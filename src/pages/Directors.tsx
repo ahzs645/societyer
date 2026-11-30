@@ -239,6 +239,9 @@ export function DirectorsPage() {
   };
 
   const selectedProblems = selected ? directorProblems(selected) : [];
+  // The position the open director has on the register now (a change needs its effective day and source).
+  const originalPosition = selected?._id ? (directors ?? []).find((director: any) => director._id === selected._id)?.position : undefined;
+  const positionChanged = Boolean(selected?._id && originalPosition !== undefined && selected.position !== originalPosition);
   const showSelectedProblems = selectedProblems.length > 0 && (Boolean(selected?._id) || problemsRevealed);
   const deleteSelected = async () => {
     if (!selected?._id || !canManage) return;
@@ -264,6 +267,18 @@ export function DirectorsPage() {
       toast.error("Director not saved", selectedProblems[0]);
       return;
     }
+    if (positionChanged) {
+      const evidence = selected.positionChangeEvidence ?? {};
+      const missing = !evidence.effectiveDate ? "the effective day" : !/^https?:\/\//i.test(String(evidence.sourceUrl ?? "").trim()) ? "a source link (https://…)" : !String(evidence.sourceReference ?? "").trim() ? "a citation" : null;
+      if (missing) {
+        toast.error("Position not changed yet", `Add ${missing} for the change to ${selected.position}.`);
+        return;
+      }
+      if (evidence.effectiveDate > todayDateOnly()) {
+        toast.error("Position not changed yet", "The effective day can't be in the future; record a future appointment in the person's history.");
+        return;
+      }
+    }
     try {
     if (selected._id) {
       // Consent on file follows the consent register (set when a consent is
@@ -275,7 +290,9 @@ export function DirectorsPage() {
       await create({ societyId: society._id, ...selected, aliases: cleanAliases(selected.aliases) });
     }
     setOpen(false);
-    } catch(error:any){toast.error(error.message);}
+    } catch (error: unknown) {
+      toast.error("Director not saved", error instanceof Error ? error.message : String(error));
+    }
   };
 
   const records = (directors ?? []) as any[];
@@ -378,6 +395,17 @@ export function DirectorsPage() {
             onUpdate={canManage ? async ({ recordId, fieldName, value }) => {
               // Consent follows the consent register; it is recorded in the drawer.
               if (fieldName === "consentOnFile") return;
+              // A position change on the legal register needs its effective day and source:
+              // open the director with the new position so they can be recorded, not a bare save.
+              if (fieldName === "position") {
+                const record = records.find((row) => String(row._id) === String(recordId));
+                if (record && value !== record.position) {
+                  setSelected({ ...record, position: value });
+                  setOpen(true);
+                  toast.info("Record when the change takes effect", "A position change on the director register needs its effective day and the resolution or minutes it comes from.");
+                }
+                return;
+              }
               await update({
                 id: recordId as Id<"directors">,
                 patch: { [fieldName]: value } as any,
@@ -529,12 +557,6 @@ export function DirectorsPage() {
                 ]}
               />
             </Field>
-            {selected._id&&selected.position!==(directors??[]).find((d:any)=>d._id===selected._id)?.position&&<div className="card__body col" style={{gap:8}}>
-              <p>Record this position change with its effective day and reviewed evidence. The previous register values are retained in person history.</p>
-              <Field label="Position effective day"><input className="input" type="date" value={selected.positionChangeEvidence?.effectiveDate??''} onChange={e=>setSelected({...selected,positionChangeEvidence:{...selected.positionChangeEvidence,effectiveDate:e.target.value,reviewStatus:'verified'}})}/></Field>
-              <Field label="Position change source URL"><input className="input" value={selected.positionChangeEvidence?.sourceUrl??''} onChange={e=>setSelected({...selected,positionChangeEvidence:{...selected.positionChangeEvidence,sourceUrl:e.target.value,reviewStatus:'verified'}})}/></Field>
-              <Field label="Position change citation"><input className="input" value={selected.positionChangeEvidence?.sourceReference??''} onChange={e=>setSelected({...selected,positionChangeEvidence:{...selected.positionChangeEvidence,sourceReference:e.target.value,reviewStatus:'verified'}})}/></Field>
-            </div>}
             <Field label="Board position" hint="The title this director holds on the board. Officer appointments are recorded in Role holders.">
               <Select
                 value={selected.position}
@@ -542,6 +564,18 @@ export function DirectorsPage() {
                 options={["President", "Vice President", "Treasurer", "Secretary", "Director"].map((p) => ({ value: p, label: p }))}
               />
             </Field>
+            {positionChanged && <div className="director-position-change col" style={{ gap: 8 }}>
+              <p className="muted">Changing the position from {originalPosition} to {selected.position}: record when it takes effect and where it was decided. The previous position is kept in the person's history.</p>
+              <Field label="Effective day" hint="The day the change took effect; today or earlier. A future appointment is recorded in history instead.">
+                <DatePicker value={selected.positionChangeEvidence?.effectiveDate ?? ""} max={todayDateOnly()} onChange={(effectiveDate) => setSelected({ ...selected, positionChangeEvidence: { ...selected.positionChangeEvidence, effectiveDate, reviewStatus: "verified" } })} />
+              </Field>
+              <Field label="Source link" hint="A link to the resolution or minutes (for example, the document's link in Documents).">
+                <input className="input" type="url" placeholder="https://" value={selected.positionChangeEvidence?.sourceUrl ?? ""} onChange={(e) => setSelected({ ...selected, positionChangeEvidence: { ...selected.positionChangeEvidence, sourceUrl: e.target.value, reviewStatus: "verified" } })} />
+              </Field>
+              <Field label="Citation" hint="Where in the source: a resolution number, page or section.">
+                <input className="input" placeholder="Resolution 2026-04, item 3" value={selected.positionChangeEvidence?.sourceReference ?? ""} onChange={(e) => setSelected({ ...selected, positionChangeEvidence: { ...selected.positionChangeEvidence, sourceReference: e.target.value, reviewStatus: "verified" } })} />
+              </Field>
+            </div>}
             <div className="row director-drawer__pair">
               <Field label="Term start">
                 <DatePicker value={selected.termStart} onChange={(v) => setSelected({ ...selected, termStart: v })} />

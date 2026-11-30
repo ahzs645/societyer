@@ -68,8 +68,20 @@ const SWIPE_DISMISS_RATIO = 0.4;
 
 function normalize(arg?: string | ToastOpts): ToastOpts {
   if (arg == null) return {};
-  if (typeof arg === "string") return { description: arg };
-  return arg;
+  if (typeof arg === "string") return { description: readableServerError(arg) };
+  return typeof arg.description === "string" ? { ...arg, description: readableServerError(arg.description) } : arg;
+}
+
+/**
+ * A Convex error reaches the page as "[CONVEX M(directors:update)] [Request ID:
+ * …] Server Error Uncaught ConvexError: <message> at handler (…)". Show the
+ * message a person can act on; a redacted one says so in words.
+ */
+export function readableServerError(text: string): string {
+  if (!/^\[CONVEX [A-Z]\(/.test(text.trim())) return text;
+  const uncaught = text.match(/Uncaught (?:ConvexError|Error): ([\s\S]*?)(?:\n\s+at |\s+Called by client|$)/);
+  if (uncaught?.[1]?.trim()) return uncaught[1].trim();
+  return "The server couldn't complete this. Try again; if it keeps happening, the change may need details the form doesn't show.";
 }
 
 function prefersReducedMotion() {
