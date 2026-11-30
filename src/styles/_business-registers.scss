@@ -232,4 +232,6 @@
   .register-money-grid { grid-template-columns: minmax(0, 1fr); }
   .register-field-row { grid-template-columns: minmax(0, 1fr); }
   .register-lines__row { grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)); font-size: token(fs-xs); }
+  // Numeric headings may wrap ("Taxable / gross") instead of running into the next column.
+  .register-lines__row--head > span { white-space: normal; line-height: 1.25; }
 }

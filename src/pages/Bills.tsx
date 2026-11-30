@@ -234,7 +234,7 @@ export function BillsPage() {
           if (field.name === "vendorName") {
             if (!bill.vendorName) return <span className="muted">No vendor yet</span>;
             if (!bill.provider) return undefined;
-            return <span className="bill-vendor-cell">{bill.vendorName} <ImportedBadge provider={bill.provider} posted={!bill.unpostedImport} compact /></span>;
+            return <span className="bill-vendor-cell">{bill.vendorName} <ImportedBadge provider={bill.provider} posted={!bill.unpostedImport} iconOnly /></span>;
           }
           if (field.name === "balanceCents") return <Money cents={bill.balanceCents} currency={bill.currency} tone={bill.status === "overdue" ? "out" : "auto"} />;
           return undefined;
