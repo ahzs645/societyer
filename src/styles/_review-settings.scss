@@ -305,8 +305,11 @@
 @media (max-width: 560px) {
   /* Match the full-bleed cards around it instead of sitting in its own gutter. */
   .app-shell.is-mobile .page > .import-candidates-notice {
+    // Wide pages fix children at 100% width; full-bleed needs the gutters back.
+    width: auto;
+    max-width: none;
     border-radius: 0;
-    border-right-width: 0;
+    border-inline-width: 0;
     margin-inline: calc(-1 * var(--page-gutter));
   }
 }

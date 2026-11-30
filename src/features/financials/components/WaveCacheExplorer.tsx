@@ -90,18 +90,21 @@ export function WaveCacheExplorer({
   return (
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="card__head">
-        <h2 className="card__title">Wave data cache</h2>
-        <span className="card__subtitle">
-          {summary ? (
-            <>
-              {summary.businessName} · {totalResources} resources · {summary.structureTypes?.length ?? 0} structures · {formatDateTime(summary.fetchedAtISO)}
-            </>
-          ) : (
-            <>No cached Wave snapshot yet.</>
-          )}
-        </span>
+        {/* Title over its details, so the actions keep their own room. */}
+        <div style={{ minWidth: 0 }}>
+          <h2 className="card__title">Wave data cache</h2>
+          <span className="card__subtitle">
+            {summary ? (
+              <>
+                {summary.businessName} · {totalResources} resources · {summary.structureTypes?.length ?? 0} structures · {formatDateTime(summary.fetchedAtISO)}
+              </>
+            ) : (
+              <>No cached Wave snapshot yet.</>
+            )}
+          </span>
+        </div>
         <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button className={mode === "resources" ? "btn btn--accent btn--sm" : "btn btn--ghost btn--sm"} onClick={() => onModeChange("resources")}>
+          <button className={mode === "resources" ? "btn btn--accent btn--sm" : "btn btn--ghost btn--sm"} onClick={() => { onSearchChange(""); onModeChange("resources"); }}>
             <Database size={12} /> Data
           </button>
           <button className={mode === "structures" ? "btn btn--accent btn--sm" : "btn btn--ghost btn--sm"} onClick={() => onModeChange("structures")}>
@@ -152,7 +155,8 @@ export function WaveCacheExplorer({
                     <span style={{ flex: "none" }}><Badge>{waveResourceBadgeLabel(row)}</Badge></span>
                     {(row.typeValue || row.subtypeValue) && (
                       <span className="record-cell__text muted">
-                        {[humanizeWaveEnum(row.typeValue), humanizeWaveEnum(row.subtypeValue)].filter(Boolean).join(" · ")}
+                        {/* The separator keeps "Money account · Asset" apart where the cell is read as one line (phone cards). */}
+                        {"· "}{[humanizeWaveEnum(row.typeValue), humanizeWaveEnum(row.subtypeValue)].filter(Boolean).join(" · ")}
                       </span>
                     )}
                   </span>
@@ -450,13 +454,16 @@ function WaveCacheControls({
       )}
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <input
-          className="input"
-          value={search}
-          onChange={(event) => onSearchChange(event.target.value)}
-          placeholder={mode === "resources" ? "Search cached Wave data" : "Search structures"}
-          style={{ minWidth: 220, flex: "1 1 280px", maxWidth: 420 }}
-        />
+        {/* The data table has its own search in its toolbar; only structures need this one. */}
+        {mode !== "resources" && (
+          <input
+            className="input"
+            value={search}
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder="Search structures"
+            style={{ minWidth: 220, flex: "1 1 280px", maxWidth: 420 }}
+          />
+        )}
         {showAccountViews && (
           <button
             className={hideZeroAccounts ? "btn btn--accent btn--sm" : "btn btn--ghost btn--sm"}

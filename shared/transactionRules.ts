@@ -324,6 +324,12 @@ function titleCase(value: string): string {
 }
 
 /**
+ * A description that is a sentence about the transaction ("Imported on January
+ * 5…", "This transaction was split…"), not a payee: never a rule suggestion.
+ */
+const NOTE_LEAD = /^(imported (on|from)|this transaction|matched to)\b/;
+
+/**
  * Starter rules from frequent payees that no existing rule covers yet. The
  * suggested category is the most common category already used for that payee.
  */
@@ -335,7 +341,7 @@ export function suggestStarterRules(
   const groups = new Map<string, RuleTransaction[]>();
   for (const txn of transactions) {
     const key = payeeKey(transactionPayee(txn));
-    if (!key) continue;
+    if (!key || NOTE_LEAD.test(key)) continue;
     const list = groups.get(key) ?? [];
     list.push(txn);
     groups.set(key, list);

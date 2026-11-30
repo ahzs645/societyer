@@ -892,6 +892,9 @@
   }
   .app-shell.is-mobile .page :is(.card, .stat-grid, .onboarding-compact, .record-show__summary):not(.card *):not(.card--boxed) {
     margin-inline: calc(-1 * var(--page-gutter));
+    // A grid parent that starts its items (payroll calculator) would keep the
+    // card at the column width and only shift it left.
+    justify-self: stretch;
     border-inline-width: 0;
     border-radius: 0;
     box-shadow: none;

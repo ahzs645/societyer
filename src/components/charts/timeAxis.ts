@@ -33,12 +33,38 @@ export function timeTicks(dates: string[], plotWidth: number, minGap = 64): Axis
 
   const every = Math.max(1, Math.ceil(minGap / Math.max(1, avgGap(candidates) * pxPerRow)));
   const picked = candidates.filter((_, i) => i % every === 0);
-  return picked.map((index, i) => {
+  const ticks = picked.map((index, i) => {
     const date = dates[index];
     if (yearly) return { index, label: date.slice(0, 4) };
     const withYear = i === 0 || date.slice(5, 7) === "01" || picked[i - 1] === undefined || dates[picked[i - 1]].slice(0, 4) !== date.slice(0, 4);
     return { index, label: formatMonth(date, withYear) };
   });
+  return withoutOverlaps(ticks, pxPerRow, plotWidth);
+}
+
+/** Rough width of an axis label at the chart's 11px type. */
+const LABEL_CHAR_PX = 6.5;
+const LABEL_GAP_PX = 8;
+
+/**
+ * Drops ticks whose labels would touch the one before: labels with a year
+ * ("Dec 2025", "Mar 2026") are wider than the spacing `minGap` assumed, and
+ * the first label is start-anchored, so it reaches further right. Mirrors the
+ * chart's anchoring: the first label starts at its tick, one near the right
+ * edge ends at it, the rest are centred.
+ */
+function withoutOverlaps(ticks: AxisTick[], pxPerRow: number, plotWidth: number): AxisTick[] {
+  const kept: AxisTick[] = [];
+  let lastRight = Number.NEGATIVE_INFINITY;
+  ticks.forEach((tick, i) => {
+    const x = tick.index * pxPerRow;
+    const width = tick.label.length * LABEL_CHAR_PX;
+    const left = i === 0 ? x : x > plotWidth - 28 ? x - width : x - width / 2;
+    if (left < lastRight + LABEL_GAP_PX) return;
+    kept.push(tick);
+    lastRight = left + width;
+  });
+  return kept;
 }
 
 function avgGap(indexes: number[]) {

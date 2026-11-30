@@ -455,7 +455,12 @@ export function RecordTable({
       // The table's frame around the list (borders, phone selection controls) fits inside the limit too.
       const list = node.querySelector<HTMLElement>(".record-table__virtuoso");
       const frame = list ? node.offsetHeight - list.offsetHeight : 0;
-      const next = Math.max(240, Math.floor(limit - node.getBoundingClientRect().top - frame));
+      // A table far down a long page (phones: Financials › Transactions under its filters and
+      // totals) would otherwise shrink to a 240px box; it gets most of a screen and the page
+      // scrolls to it instead.
+      const scrollerHeight = scroller?.clientHeight ?? window.innerHeight;
+      const floor = window.matchMedia("(max-width: 767px)").matches ? Math.max(240, Math.round(scrollerHeight * 0.75)) : 240;
+      const next = Math.max(floor, Math.floor(limit - node.getBoundingClientRect().top - frame));
       setViewportHeight(current => Math.abs(current - next) < 2 ? current : next);
     };
     update();

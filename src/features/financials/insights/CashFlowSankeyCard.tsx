@@ -24,8 +24,10 @@ import { sankeyReportDocument } from "./sankeyReportDocument";
 type AccountRow = { _id: string; accountType?: string; isRestricted?: boolean };
 
 const BANK_TYPES = new Set(["Bank", "Credit"]);
-const FUND_TITLES = ["Money in", "Funds", "Money out"];
-const ACCOUNT_TITLES = ["Money in", "Accounts", "Money out"];
+// "Net": each category's refunds are netted against it, so these totals are
+// smaller than the gross Money in / Money out tiles above the chart.
+const FUND_TITLES = ["Net in", "Funds", "Net out"];
+const ACCOUNT_TITLES = ["Net in", "Accounts", "Net out"];
 
 /**
  * "Where the money went": money in by category, through the organization's

@@ -84,6 +84,16 @@
   .treasurer-funding-table th:nth-child(3),
   .treasurer-funding-table th:nth-child(4) { width: 112px; }
   .treasurer-funding-table td { overflow-wrap: anywhere; }
+  // A half-width card at laptop width left the source about 40px ("Employme nt"):
+  // there the type column gives way and the amounts narrow, by the card's own width.
+  .treasurer-funding-mix-card { container: funding-mix / inline-size; }
+  @container funding-mix (max-width: 560px) {
+    .treasurer-funding-table th:nth-child(2),
+    .treasurer-funding-table td:nth-child(2) { display: none; }
+    .treasurer-funding-table th:nth-child(3),
+    .treasurer-funding-table th:nth-child(4) { width: 96px; }
+    .treasurer-funding-table td { overflow-wrap: break-word; }
+  }
 }
 @media (max-width: 760px) {
   .table.treasurer-funding-table { min-width: 680px; }
@@ -191,12 +201,6 @@
 .financials-snapshot__currency {
   width: 100px;
 }
-// The title row needs this room on the narrowest phones; More still shows the connection.
-@media (max-width: 360px) {
-  .financials-provider-badge {
-    display: none;
-  }
-}
 
 .financials-subscriptions__actions {
   display: flex;
@@ -213,9 +217,9 @@
     margin-left: 0;
   }
 }
-.financials-summary-card__stats {
-  margin: 0 token('s-4') token('s-4');
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+// The bank/ledger figures: one row of standard tiles above the range bar.
+.financials-summary-stats {
+  margin-bottom: token('s-4');
 }
 @media (max-width: 560px) {
   .financials-snapshot {
@@ -248,14 +252,6 @@
   }
 }
 @media (max-width: 760px) {
-  // The summary's stats are the card body: no second bordered box inside it.
-  .financials-summary-card__stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin: 0;
-    border: 0;
-    border-top: 1px solid token('border-color-light');
-    border-radius: 0;
-  }
   .financials-tabs {
     margin-bottom: token('s-3');
   }

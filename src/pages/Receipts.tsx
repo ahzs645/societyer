@@ -175,7 +175,7 @@ export function ReceiptsPage() {
         actions={<button type="button" className="btn-action btn-action--primary" onClick={() => openNew()} disabled={!canWrite || busy}><Plus size={12} /> New donation record</button>}
       />
       <Banner tone={officialReady ? "info" : "warn"} title={officialReady ? "Official receipt preparation available" : "Acknowledgements available"}>
-        <p>{registrationMessage} <a href="#charity-registration">Charity registration and evidence</a></p>
+        <p>{registrationMessage} <a href="#charity-registration">Review charity registration and evidence</a>.</p>
         <p>The official route currently supports cash gifts in CAD with no donor advantage. Print the preparation for an authorized paper signature, then retain the signed copy and record its issue.</p>
       </Banner>
       {historicalCount > 0 && <Banner tone="info" title="Historical records retained">

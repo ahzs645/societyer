@@ -166,9 +166,8 @@
     gap: 8px;
     max-height: 280px;
     overflow: auto;
-    padding: 10px;
-    border: 1px solid token(border);
-    border-radius: 8px;
+    // The fieldset around it is the box; a second border inside read as doubled.
+    padding: 0;
   }
   &__fieldset {
     border: 1px solid token(border);

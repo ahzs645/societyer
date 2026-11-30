@@ -156,6 +156,7 @@ export async function waveListAccounts(args: { allowDemo?: boolean; businessId?:
         ),
         isRestricted: /grant|restricted|deferred/i.test(`${node.name} ${node.subtype?.value ?? ""}`),
         restrictedPurpose: /grant|restricted/i.test(node.name) ? node.name : undefined,
+        providerSubtype: subtypeValue || undefined,
       } satisfies WaveAccount;
       if (shouldImportWaveAccount(account)) rows.push(account);
     }

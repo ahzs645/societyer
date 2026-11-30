@@ -387,8 +387,9 @@ export function TransactionRulesPage() {
                     {suggestion.suggestedCategory ? ` · usually ${suggestion.suggestedCategory}` : ""}
                   </div>
                   <div className="rule-suggestion__actions">
-                    <button type="button" className="btn btn--sm" disabled={!canWrite} onClick={() => fromSuggestion(suggestion)}>
-                      Create rule from these {suggestion.count} transactions
+                    {/* The count is on the line above; the button stays one line. */}
+                    <button type="button" className="btn btn--sm" disabled={!canWrite} onClick={() => fromSuggestion(suggestion)} aria-label={`Create a rule from these ${suggestion.count} transactions`}>
+                      Create rule
                     </button>
                     {extend && (
                       <button type="button" className="btn btn--sm btn--ghost" disabled={!canWrite} onClick={() => addToRule(suggestion, extend)}>

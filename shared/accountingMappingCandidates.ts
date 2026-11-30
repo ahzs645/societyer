@@ -27,6 +27,8 @@ export type WaveAccount = {
   balanceCents: number;
   isRestricted: boolean;
   restrictedPurpose?: string;
+  /** Wave's subtype value (PAYABLE_BILLS, CASH_AND_BANK…). */
+  providerSubtype?: string;
 };
 
 export type WaveTransaction = {

@@ -1,4 +1,7 @@
 import { Link } from "react-router-dom";
+import { Ban } from "lucide-react";
+import { EmptyState } from "./ui";
+import { PageHeader } from "../pages/_helpers";
 import { useSociety } from "../hooks/useSociety";
 import { normalizeOrganizationIdentity, LEGAL_FORM_LABELS } from "../../shared/organization/normalize";
 import { ROUTE_IDENTITY, routeAllowedForOrganization } from "../lib/routeIdentity";
@@ -39,27 +42,26 @@ export function EntityKindGate({ routeKey, children }: { routeKey: string; child
   const alternative = ALTERNATIVES[routeKey];
   return (
     <div className="page" data-testid="entity-kind-unavailable">
-      <div className="card" style={{ maxWidth: 720 }}>
-        <div className="card__head">
-          <h2 className="card__title">{identity.label} is not used for this kind of organization</h2>
-          <span className="card__subtitle">
-            {society?.name ?? "This workspace"}: {normalized.legalFormLabel}. This page applies to {applicableTo}.
-          </span>
-        </div>
-        <div className="card__body col">
-          <div className="muted">
-            Existing records are preserved. If the entity type is wrong, correct it on the organization profile.
-            {normalized.issues.map(issue => <p key={issue.code}>{issue.message}</p>)}
-          </div>
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+      <PageHeader title={identity.label} subtitle={`${society?.name ?? "This workspace"} · ${normalized.legalFormLabel}`} />
+      <EmptyState
+        icon={<Ban size={20} aria-hidden="true" />}
+        title="Not used for this kind of organization"
+        description={
+          <>
+            This page applies to {applicableTo}. Existing records are preserved; if the entity type is wrong, correct it on the organization profile.
+            {normalized.issues.map(issue => <span key={issue.code} className="entity-kind-gate__issue">{issue.message}</span>)}
+          </>
+        }
+        action={
+          <div className="row" style={{ gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
             {alternative && kind === "corporation" && (
               <Link to={alternative.to} className="btn btn--accent">{alternative.label}</Link>
             )}
             <Link to="/app" className="btn">Back to dashboard</Link>
             <Link to="/app/society" className="btn">Organization profile</Link>
           </div>
-        </div>
-      </div>
+        }
+      />
     </div>
   );
 }

@@ -22,6 +22,8 @@
 .banner__content { flex: 1 1 auto; min-width: 0; }
 .banner__title { font-weight: 600; margin-bottom: 2px; }
 .banner__body { color: token('text-secondary'); }
+// Links in a banner's sentence read as links, not as more of the sentence.
+.banner__body a { color: token('accent'); }
 .banner__dismiss {
   flex: 0 0 auto;
   @include flex-center-center;
@@ -267,3 +269,6 @@
 /* ============================================================
    Table scroll wrap — sticky first column + scroll shadows
    ============================================================ */
+
+/* A page that doesn't apply to this organization: each identity issue on its own line. */
+.entity-kind-gate__issue { display: block; margin-top: token('s-1'); }

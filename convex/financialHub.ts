@@ -12,7 +12,7 @@ import { providers } from "./providers/env";
 import { redactWaveDiagnostic } from "./providers/waveDiagnostics";
 import { invalidRuleIds, rulePatchForTransaction, ruleReferenceIndex } from "../shared/transactionRules";
 import { aliasedCounterparty } from "../shared/payeeAliases";
-import { assertProviderConnectionRemovable, importBrowserWaveTransactionsPortable, refreshFinancialProviderDataPortable } from "../shared/functions/financialProviderRefresh";
+import { assertProviderConnectionRemovable, collapseProviderSystemAccounts, importBrowserWaveTransactionsPortable, refreshFinancialProviderDataPortable } from "../shared/functions/financialProviderRefresh";
 import {
   connectionsPortable,
   disconnectPortable,
@@ -393,6 +393,7 @@ export const _replaceSyncedData = internalMutation({
         balanceCents: v.number(),
         isRestricted: v.boolean(),
         restrictedPurpose: v.optional(v.string()),
+        providerSubtype: v.optional(v.string()),
       }),
     ),
     transactions: v.array(
@@ -446,6 +447,7 @@ export const importBrowserWaveTransactions = authorizedMutation("financialHub:im
         balanceCents: v.optional(v.number()),
         isRestricted: v.boolean(),
         restrictedPurpose: v.optional(v.string()),
+        providerSubtype: v.optional(v.string()),
       }),
     ),
     transactions: v.array(
@@ -534,6 +536,37 @@ export const getConnection = authorizedQuery("financialHub:getConnection", query
   args: { id: v.id("financialConnections") },
   returns: v.any(),
   handler: async (ctx, args) => getConnectionPortable(await toPortableQueryCtx(ctx), args),
+});
+
+/**
+ * Applies the system-account rule (shared/providerSystemAccounts.ts) to a
+ * connection synced before accounts carried their provider subtype: the
+ * subtype comes from the Wave cache, then duplicates fold into one account.
+ * Later syncs keep it that way on their own. Run once per connection:
+ *   npx convex run financialHub:_foldProviderSystemAccounts '{"societyId":"…","connectionId":"…"}'
+ */
+export const _foldProviderSystemAccounts = internalMutation({
+  args: { societyId: v.id("societies"), connectionId: v.id("financialConnections") },
+  returns: v.object({ stamped: v.number(), folded: v.number() }),
+  handler: async (ctx, args) => {
+    const portable = await toPortableMutationCtx(ctx);
+    await getOwned(portable, "financialConnections", args.connectionId, args.societyId);
+    const accounts = await ctx.db.query("financialAccounts").withIndex("by_connection", (q) => q.eq("connectionId", args.connectionId)).collect();
+    let stamped = 0;
+    for (const account of accounts) {
+      if (account.societyId !== args.societyId || account.providerSubtype) continue;
+      const cached = await ctx.db
+        .query("waveCacheResources")
+        .withIndex("by_society_external", (q) => q.eq("societyId", args.societyId).eq("externalId", account.externalId))
+        .first();
+      const subtype = typeof cached?.subtypeValue === "string" ? cached.subtypeValue.trim().toUpperCase() : "";
+      if (!subtype) continue;
+      await ctx.db.patch(account._id, { providerSubtype: subtype });
+      stamped++;
+    }
+    const folded = await collapseProviderSystemAccounts(portable, String(args.societyId), String(args.connectionId));
+    return { stamped, folded };
+  },
 });
 
 export const _markSyncError = internalMutation({
