@@ -359,6 +359,90 @@ a.auth__submit { text-decoration: none; }
   text-transform: uppercase;
 }
 
+// ---------- Local development sign-in (dev server only) ----------
+.auth-local {
+  @include flex-column;
+  gap: token('s-3');
+  padding: token('s-3');
+  border: 1px dashed token('border-alpha-strong');
+  border-radius: token('r-md');
+}
+.auth-local__header {
+  @include flex-center;
+  gap: token('s-2');
+}
+.auth-local__title {
+  margin: 0;
+  color: token('text-primary');
+  @include text-label;
+}
+.auth-local__group {
+  @include flex-column;
+  gap: token('s-1');
+}
+.auth-local__workspace {
+  margin: 0;
+  color: token('text-tertiary');
+  @include text-tiny;
+}
+.auth-local__list {
+  @include flex-column;
+  gap: token('s-1');
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.auth-local__user {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: token('s-2');
+  width: 100%;
+  min-height: token('tap-target');
+  padding: token('s-2') token('s-3');
+  border: 1px solid token('border-alpha');
+  border-radius: token('r-md');
+  background: token('bg-panel');
+  color: token('text-primary');
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color token('motion-fade-fast') token('ease-fade');
+
+  &:hover:not(:disabled) { background: token('bg-hover-alpha'); }
+  &:focus-visible {
+    outline: token('focus-ring-width') solid token('focus-ring-color');
+    outline-offset: token('focus-ring-offset');
+  }
+  &:disabled { cursor: default; opacity: token('opacity-disabled'); }
+  &.is-busy { cursor: progress; opacity: 1; }
+}
+.auth-local__name {
+  overflow: hidden;
+  font-weight: token('fw-medium');
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.auth-local__role {
+  color: token('text-secondary');
+  @include text-tiny;
+  align-self: center;
+}
+.auth-local__email {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: token('text-tertiary');
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  @include text-tiny;
+}
+.auth-local__empty {
+  margin: 0;
+  color: token('text-secondary');
+  @include text-tiny;
+
+  code { font-family: token('font-mono'); }
+}
+
 // ---------- Below the card + footer ----------
 // Clerk mode: Clerk's widget brings its own card (AuthShell variant
 // "plain"); the sign-in / sign-up switch sits under it as an .auth__after line.
