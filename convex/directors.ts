@@ -44,7 +44,14 @@ export const update = authorizedMutation("directors:update", mutation)({
   args: {
     id: v.id("directors"),
     patch: v.object({
-      positionChangeEvidence:v.optional(v.object({effectiveDate:v.string(),sourceUrl:v.string(),sourceReference:v.string(),reviewStatus:v.string()})),
+      positionChangeEvidence:v.optional(v.object({
+        // "correction": the register was wrong (a typo); "change": the position actually changed.
+        kind:v.optional(v.union(v.literal("correction"),v.literal("change"))),
+        effectiveDate:v.optional(v.string()),
+        sourceUrl:v.optional(v.string()),
+        sourceReference:v.optional(v.string()),
+        reviewStatus:v.optional(v.string()),
+      })),
       firstName: v.optional(v.string()),
       lastName: v.optional(v.string()),
       memberId: v.optional(v.id("members")),

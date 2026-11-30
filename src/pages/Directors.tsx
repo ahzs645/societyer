@@ -16,6 +16,7 @@ import { directorProblems, directorTermLapsed, eligibilityScopeFor, roleHolderEl
 import { CustomFieldsPanel } from "../components/CustomFieldsPanel";
 import { Select } from "../components/Select";
 import { DatePicker } from "../components/DatePicker";
+import { Segmented } from "../components/primitives";
 import { Checkbox } from "../components/Controls";
 import { useConfirm } from "../components/Modal";
 import { useToast } from "../components/Toast";
@@ -242,6 +243,7 @@ export function DirectorsPage() {
   // The position the open director has on the register now (a change needs its effective day and source).
   const originalPosition = selected?._id ? (directors ?? []).find((director: any) => director._id === selected._id)?.position : undefined;
   const positionChanged = Boolean(selected?._id && originalPosition !== undefined && selected.position !== originalPosition);
+  const positionChangeKind: "correction" | "change" = selected?.positionChangeEvidence?.kind ?? "change";
   const showSelectedProblems = selectedProblems.length > 0 && (Boolean(selected?._id) || problemsRevealed);
   const deleteSelected = async () => {
     if (!selected?._id || !canManage) return;
@@ -267,11 +269,15 @@ export function DirectorsPage() {
       toast.error("Director not saved", selectedProblems[0]);
       return;
     }
-    if (positionChanged) {
+    if (positionChanged && positionChangeKind === "change") {
       const evidence = selected.positionChangeEvidence ?? {};
-      const missing = !evidence.effectiveDate ? "the effective day" : !/^https?:\/\//i.test(String(evidence.sourceUrl ?? "").trim()) ? "a source link (https://…)" : !String(evidence.sourceReference ?? "").trim() ? "a citation" : null;
-      if (missing) {
-        toast.error("Position not changed yet", `Add ${missing} for the change to ${selected.position}.`);
+      const sourceUrl = String(evidence.sourceUrl ?? "").trim();
+      if (!evidence.effectiveDate) {
+        toast.error("Position not changed yet", `Choose the day the change to ${selected.position} took effect, or mark it as correcting a mistake.`);
+        return;
+      }
+      if (sourceUrl && !/^https?:\/\//i.test(sourceUrl)) {
+        toast.error("Position not changed yet", "The source link needs to start with https://, or leave it empty and add it later.");
         return;
       }
       if (evidence.effectiveDate > todayDateOnly()) {
@@ -284,6 +290,13 @@ export function DirectorsPage() {
       // Consent on file follows the consent register (set when a consent is
       // recorded), so the drawer never writes back the copy it opened with.
       const { _id, _creationTime, societyId, directoryPersonId, entityId, consentOnFile, ...patch } = selected;
+      if (!positionChanged) delete patch.positionChangeEvidence;
+      else if (patch.positionChangeEvidence) {
+        const { kind = "change", effectiveDate, sourceUrl, sourceReference } = patch.positionChangeEvidence;
+        patch.positionChangeEvidence = kind === "correction"
+          ? { kind }
+          : { kind, effectiveDate, ...(sourceUrl?.trim() ? { sourceUrl: sourceUrl.trim(), sourceReference: sourceReference?.trim() || undefined, reviewStatus: "verified" } : {}) };
+      }
       patch.aliases = cleanAliases(patch.aliases);
       await update({ id: _id, patch });
     } else {
@@ -402,7 +415,7 @@ export function DirectorsPage() {
                 if (record && value !== record.position) {
                   setSelected({ ...record, position: value });
                   setOpen(true);
-                  toast.info("Record when the change takes effect", "A position change on the director register needs its effective day and the resolution or minutes it comes from.");
+                  toast.info("Confirm the position change", "Say whether this corrects a mistake or is a real change (with the day it took effect), then save.");
                 }
                 return;
               }
@@ -565,16 +578,28 @@ export function DirectorsPage() {
               />
             </Field>
             {positionChanged && <div className="director-position-change col" style={{ gap: 8 }}>
-              <p className="muted">Changing the position from {originalPosition} to {selected.position}: record when it takes effect and where it was decided. The previous position is kept in the person's history.</p>
-              <Field label="Effective day" hint="The day the change took effect; today or earlier. A future appointment is recorded in history instead.">
-                <DatePicker value={selected.positionChangeEvidence?.effectiveDate ?? ""} max={todayDateOnly()} onChange={(effectiveDate) => setSelected({ ...selected, positionChangeEvidence: { ...selected.positionChangeEvidence, effectiveDate, reviewStatus: "verified" } })} />
-              </Field>
-              <Field label="Source link" hint="A link to the resolution or minutes (for example, the document's link in Documents).">
-                <input className="input" type="url" placeholder="https://" value={selected.positionChangeEvidence?.sourceUrl ?? ""} onChange={(e) => setSelected({ ...selected, positionChangeEvidence: { ...selected.positionChangeEvidence, sourceUrl: e.target.value, reviewStatus: "verified" } })} />
-              </Field>
-              <Field label="Citation" hint="Where in the source: a resolution number, page or section.">
-                <input className="input" placeholder="Resolution 2026-04, item 3" value={selected.positionChangeEvidence?.sourceReference ?? ""} onChange={(e) => setSelected({ ...selected, positionChangeEvidence: { ...selected.positionChangeEvidence, sourceReference: e.target.value, reviewStatus: "verified" } })} />
-              </Field>
+              <p className="muted">Changing the position from {originalPosition} to {selected.position}. The previous value is kept in the person's history.</p>
+              <Segmented<"correction" | "change">
+                aria-label="Why the position is changing"
+                value={positionChangeKind}
+                onChange={(kind) => setSelected({ ...selected, positionChangeEvidence: { ...selected.positionChangeEvidence, kind } })}
+                items={[{ id: "change", label: "The position changed" }, { id: "correction", label: "Correcting a mistake" }]}
+              />
+              {positionChangeKind === "correction" ? (
+                <p className="muted">Saved as a correction: the register was wrong and {selected.position} is what it should have said. No date or source needed.</p>
+              ) : <>
+                <Field label="Effective day" hint="The day the change took effect; today or earlier. A future appointment is recorded in history instead.">
+                  <DatePicker value={selected.positionChangeEvidence?.effectiveDate ?? ""} max={todayDateOnly()} onChange={(effectiveDate) => setSelected({ ...selected, positionChangeEvidence: { ...selected.positionChangeEvidence, kind: "change", effectiveDate } })} />
+                </Field>
+                <Field label="Source link (optional)" hint="The resolution or minutes, for example the document's link in Documents. Without one the change still saves; its history entry waits for evidence.">
+                  <input className="input" type="url" placeholder="https://" value={selected.positionChangeEvidence?.sourceUrl ?? ""} onChange={(e) => setSelected({ ...selected, positionChangeEvidence: { ...selected.positionChangeEvidence, kind: "change", sourceUrl: e.target.value } })} />
+                </Field>
+                {Boolean(selected.positionChangeEvidence?.sourceUrl?.trim()) && (
+                  <Field label="Citation (optional)" hint="Where in the source: a resolution number, page or section.">
+                    <input className="input" placeholder="Resolution 2026-04, item 3" value={selected.positionChangeEvidence?.sourceReference ?? ""} onChange={(e) => setSelected({ ...selected, positionChangeEvidence: { ...selected.positionChangeEvidence, kind: "change", sourceReference: e.target.value } })} />
+                  </Field>
+                )}
+              </>}
             </div>}
             <div className="row director-drawer__pair">
               <Field label="Term start">

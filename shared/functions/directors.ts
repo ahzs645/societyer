@@ -39,7 +39,13 @@ export interface DirectorCreateArgs {
 }
 
 export interface DirectorPatch {
-  positionChangeEvidence?: {effectiveDate:string;sourceUrl:string;sourceReference:string;reviewStatus:string};
+  /**
+   * Why the position is changing. A correction fixes a register mistake and
+   * needs no evidence; a change needs its effective day, and its source
+   * (resolution or minutes) can follow later: without one the history entry
+   * is kept as pending evidence rather than blocking the edit.
+   */
+  positionChangeEvidence?: { kind?: "correction" | "change"; effectiveDate?: string; sourceUrl?: string; sourceReference?: string; reviewStatus?: string };
   firstName?: string;
   lastName?: string;
   memberId?: string;
@@ -126,13 +132,25 @@ export async function directorUpdate(ctx: PortableMutationCtx, { id, patch }: { 
   }
   assertValid(directorProblems({ ...authorizedRow, ...values }), "Director");
   if(patch.position!==undefined&&patch.position!==authorizedRow.position){
-    if(!positionChangeEvidence||!exactDay(positionChangeEvidence.effectiveDate))throw new Error("Record the effective day and source evidence for a position change.");
-    requireEvidence(positionChangeEvidence);
-    if(positionChangeEvidence.reviewStatus!=="verified")throw new Error("Review position-change evidence before changing the current register.");
+    const changeKind=positionChangeEvidence?.kind??"change";
+    if(changeKind==="correction"){
+      await recordPositionCorrection(ctx,{societyId,id,row:authorizedRow,position:patch.position});
+      await ctx.db.patch(id, values);
+      return;
+    }
+    if(!positionChangeEvidence||!exactDay(positionChangeEvidence.effectiveDate))throw new Error("Choose the day the position change took effect, or mark it as correcting a mistake.");
     if(positionChangeEvidence.effectiveDate>todayDateOnly())throw new Error("Record a future appointment in history; the current register changes when it takes effect.");
+    const hasSource=Boolean(positionChangeEvidence.sourceUrl?.trim());
+    if(!hasSource){
+      // No resolution or minutes on hand yet: change the register and keep the history entry pending its evidence.
+      await recordUnsourcedPositionChange(ctx,{societyId,id,row:authorizedRow,position:patch.position,effectiveDate:positionChangeEvidence.effectiveDate});
+      await ctx.db.patch(id, values);
+      return;
+    }
+    requireEvidence({...positionChangeEvidence,sourceReference:positionChangeEvidence.sourceReference?.trim()||"Linked source"});
     const linkedMember=authorizedRow.memberId?await getOwned(ctx,"members",authorizedRow.memberId,societyId):null;
     const personId=authorizedRow.directoryPersonId??linkedMember?.directoryPersonId??await createContact(ctx,{societyId,fullName:`${authorizedRow.firstName} ${authorizedRow.lastName}`.trim(),sourceKey:`director:${id}`});
-    const source={sourceUrl:positionChangeEvidence.sourceUrl,sourceReference:positionChangeEvidence.sourceReference,reviewStatus:'verified'};
+    const source={sourceUrl:positionChangeEvidence.sourceUrl,sourceReference:positionChangeEvidence.sourceReference?.trim()||"Linked source",reviewStatus:'verified'};
     if(!authorizedRow.directoryPersonId){
       const existingOccurrences=await ctx.db.query('personOccurrences').withIndex('by_record',q=>q.eq('societyId',societyId).eq('recordTable','directors').eq('recordId',id)).collect();
       const occurrenceId=existingOccurrences[0]?._id??await observe(ctx,{societyId,observation:{occurrenceKey:`register:directors:${id}`,recordTable:'directors',recordId:id,personName:`${authorizedRow.firstName} ${authorizedRow.lastName}`,context:'Director register identity',observedDate:positionChangeEvidence.effectiveDate,...source}});
@@ -150,4 +168,44 @@ export async function directorUpdate(ctx: PortableMutationCtx, { id, patch }: { 
 export async function directorRemove(ctx: PortableMutationCtx, { id }: { id: string }): Promise<void> {
   await requireOwnedRow(ctx, "directors", id);
   await ctx.db.delete(id);
+}
+
+type PositionEditArgs = { societyId: string; id: string; row: Record<string, any>; position: string };
+
+/** The director's person, for history; a new contact when none is linked yet (its identity stays unconfirmed). */
+async function directorPerson(ctx: PortableMutationCtx, { societyId, id, row }: Omit<PositionEditArgs, "position">): Promise<string> {
+  if (row.directoryPersonId) return String(row.directoryPersonId);
+  const member = row.memberId ? await getOwned(ctx, "members", row.memberId, societyId) : null;
+  if (member?.directoryPersonId) return String(member.directoryPersonId);
+  return createContact(ctx, { societyId, fullName: `${row.firstName} ${row.lastName}`.trim(), sourceKey: `director:${id}` });
+}
+
+/** History evidence for an edit made in Societyer without an outside source: pending, never verified. */
+function registerEditSource(id: string, key: string, reference: string) {
+  return { sourceExternalIds: [`societyer:directors:${id}:${key}`], sourceReference: reference, reviewStatus: "pending" as const };
+}
+
+/** A register mistake fixed (the position was never the old value): an observation in history, no evidence needed. */
+async function recordPositionCorrection(ctx: PortableMutationCtx, { societyId, id, row, position }: PositionEditArgs) {
+  const personId = await directorPerson(ctx, { societyId, id, row });
+  const today = todayDateOnly();
+  const key = `correction:${today}:${row.position}:${position}`;
+  await addEvent(ctx, { societyId, personId, event: {
+    eventKey: `director:${id}:${key}`, kind: "observation", scope: `director:${id}`,
+    title: `Position corrected from ${row.position} to ${position}`, value: position, effectiveDate: today, transition: "observed",
+    details: `The register said ${row.position}; corrected to ${position} as a data-entry fix, not a change of office.`,
+    ...registerEditSource(id, key, "Director register correction"),
+  } });
+}
+
+/** A real position change without its resolution or minutes yet: dated, kept pending its evidence. */
+async function recordUnsourcedPositionChange(ctx: PortableMutationCtx, { societyId, id, row, position, effectiveDate }: PositionEditArgs & { effectiveDate: string }) {
+  const personId = await directorPerson(ctx, { societyId, id, row });
+  const key = `role:${effectiveDate}:${position}`;
+  await addEvent(ctx, { societyId, personId, event: {
+    eventKey: `director:${id}:${key}`, kind: "role", scope: `director:${id}`,
+    title: `Position changed to ${position}`, value: position, effectiveDate, transition: "changed",
+    details: `Changed from ${row.position}. Add the resolution or minutes to confirm it.`,
+    ...registerEditSource(id, key, "Director register edit (source to follow)"),
+  } });
 }
