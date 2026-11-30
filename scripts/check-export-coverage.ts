@@ -65,6 +65,7 @@ const NON_WORKSPACE_EXPORT_TABLES = new Set([
   "procurementSourcePublications", "procurementImportJobs", "procurementSyncBatches",
   "procurementServicePublications", "procurementServiceRollouts",
   // Server-side publisher credential (key hash) bound to this deployment.
+  "procurementReaderPreferences", "procurementFeedShares",
   "procurementPublisherConnections",
   "procurementAnalyticsArtifacts", "procurementAnalyticsBundles", "procurementAnalytics",
   // Short-lived maintenance ownership coordinates writes on this deployment.

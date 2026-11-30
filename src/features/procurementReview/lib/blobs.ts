@@ -21,12 +21,12 @@ export class SnapshotAccessError extends Error {
 
 export function createBlobReader(
   societyId: string,
-  options: { siteUrl?: string; fetch?: (input: string, init?: RequestInit) => Promise<Response> } = {},
+  options: { publication?: string; document?: string; siteUrl?: string; fetch?: (input: string, init?: RequestInit) => Promise<Response> } = {},
 ): BlobReader {
   const siteUrl = options.siteUrl ?? convexAuthSiteUrl();
   const request = options.fetch ?? authenticatedFetch;
   return async (path, signal) => {
-    const url = `${siteUrl}/procurement-review/blob?${new URLSearchParams({ societyId, path })}`;
+    const url = `${siteUrl}/procurement-review/blob?${new URLSearchParams({ societyId, path, ...(options.publication && options.document && { publication: options.publication, document: options.document }) })}`;
     let response: Response;
     try {
       // The route returns bytes directly; never forward the session token through a redirect.

@@ -385,3 +385,38 @@ Signed-in Owner reads, complete lists, filters, notice metadata, real broker
 downloads, body search and live analytics are verified. Exact within-minute
 deadline refresh is additionally covered by the browser fixture; the production
 clock was not changed to test it.
+
+## Share the BC Bid feed with another workspace
+
+Release the catalog service (including its analysis worker), Convex, and the
+frontend, in that order. Include both portal origins in the catalog service's
+existing CORS configuration. Keep DDC North's current workspace binding,
+reader settings, signing keys, publisher key, folder and serving publication.
+A subscriber needs no catalog file, publishing credential or new import.
+The existing deployment reader is the default for older workspaces.
+
+1. In First Form, open **Procurement review → settings → Connection and feed**
+   and copy its workspace ID.
+2. In the same settings in DDC North, enter First Form's ID and choose **Share
+   feed**. This grants access to the published notices, awards and their
+   attachments. Triage and tasks stay in the recipient workspace. Shared
+   review endpoints exclude the publisher's evidence, including in analytics.
+3. In First Form select **DDC North Inc. · shared feed**. Open an opportunity
+   and its attachment to verify the service origin and the SharePoint broker.
+4. To use First Form's own feed, select **This workspace’s publication**.
+   The saved folder, reader and publisher settings are retained. An independent
+   feed needs its own publication. Disabling the procurement module preserves
+   these choices.
+5. DDC North can choose **Stop sharing**. Convex stops minting shared grants
+   and authorizing new attachment downloads. Previously issued service grants
+   expire within ten minutes.
+
+To offer another saved SharePoint reader, an operator sets
+`PROCUREMENT_READER_PROFILES` on Convex, for example
+`[{"id":"FIRSTFORM","label":"First Form procurement","workspaces":["<First Form ID>"]}]`.
+Set `PROCUREMENT_READER_FIRSTFORM_` followed by each of `TENANT_ID`, `CLIENT_ID`,
+`CLIENT_SECRET`, `SITE_ID`, `DRIVE_ID` and `TRANSFER_HOSTS` in the same backend.
+Grant the application read access to its intended procurement library. Settings
+shows the connection to the listed workspaces only. The publisher for an
+independent feed must write to the matching library and workspace folder.
+A shared feed uses its publisher's reader for verified notice attachments.

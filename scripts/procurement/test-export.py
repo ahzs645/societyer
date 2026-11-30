@@ -3,6 +3,34 @@ spec = importlib.util.spec_from_file_location('exporter', pathlib.Path(__file__)
 exporter = importlib.util.module_from_spec(spec); spec.loader.exec_module(exporter)
 
 class ExportTests(unittest.TestCase):
+    def test_public_listings_emit_only_public_notice_fields_for_the_destination(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            source = root / 'review.jsonl'
+            output = root / 'public'
+            output.mkdir()
+            records = [
+                dict(type='record', record=dict(id=f'{kind}:1', kind=kind, title='Bridge work',
+                     updatedAt='2026-11-24', data={'issuedBy': 'City', 'successfulSupplier': 'ABC',
+                     'contractValue': 100, 'privateNote': 'PRIVATE_SENTINEL',
+                     'detailFields': {'note': 'PRIVATE_SENTINEL'}, 'summary': ['PRIVATE_SENTINEL'],
+                     'attachments': [{'url': 'https://private.invalid/PRIVATE_SENTINEL'}]}))
+                for kind in ('opportunity', 'award')]
+            entries = records + [dict(type=kind, data='PRIVATE_SENTINEL') for kind in ('document', 'evidence', 'taxonomy')]
+            source.write_text(''.join(json.dumps(entry) + '\n' for entry in entries))
+            manifest = dict(snapshotId='snapshot', publishedAt='2026-11-24', files={'PRIVATE_SENTINEL': {}},
+                            counts={'PRIVATE_SENTINEL': 1}, catalog={'sha256': 'f' * 64},
+                            review={'counts': {'opportunity': 1, 'award': 1}},
+                            coverage={'complete': False, 'sources': [{'error': 'PRIVATE_SENTINEL'}]})
+            counts = exporter.export_public_listings(source, manifest, 'destination', 'folder', output)
+            self.assertEqual(counts, dict(procurementRecords=2, procurementDetails=2,
+                                          procurementEvidence=0, procurementDocuments=0))
+            for filename in output.glob('*.json*'):
+                self.assertNotIn('PRIVATE_SENTINEL', filename.read_text())
+            rows = [json.loads(row) for row in (output / 'procurementRecords.jsonl').read_text().splitlines()]
+            self.assertTrue(all(row['societyId'] == 'destination' and row['documents'] == 0 for row in rows))
+            self.assertEqual((rows[1]['supplier'], rows[1]['value']), ('ABC', 100))
+
     def test_references_are_compact_and_shared_and_raw_notice_fields_are_omitted(self):
         with tempfile.TemporaryDirectory() as temp:
             root = pathlib.Path(temp); db = sqlite3.connect(root/'catalog.sqlite')

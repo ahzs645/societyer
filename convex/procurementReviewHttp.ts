@@ -4,7 +4,7 @@ import type { Id } from "./_generated/dataModel";
 import type { HttpRouter } from "convex/server";
 import { hostedPrincipal } from "./lib/authIdentity";
 import { pinnedSiteCors } from "./sharePointHttp";
-import { createProcurementSharePointAdapter } from "../shared/procurementReview/storage";
+import { selectedProcurementReader } from "../shared/procurementReview/storage";
 import { deploymentCapabilities, PROCUREMENT_REVIEW_UNAVAILABLE_MESSAGE } from "../shared/deploymentCapabilities";
 import { isProcurementReviewBlobPath, procurementReviewDrivePath } from "../shared/procurementReview/paths";
 
@@ -31,16 +31,36 @@ export function registerProcurementReviewRoutes(http: HttpRouter) {
     const societyId = params.get("societyId");
     const path = params.get("path");
     if (!societyId || !isProcurementReviewBlobPath(path)) return new Response("That file is not part of a published procurement snapshot.", { status: 400, headers });
-    let folder: string | null;
+    const workspace = societyId as Id<"societies">;
+    let folder: string | null, owner = societyId, reader = "default";
     try {
-      // The query checks membership, documents:read and that the module is on for this workspace.
-      ({ folder } = await ctx.runQuery(api.procurementReview.folder, { societyId: societyId as Id<"societies"> }));
+      const scope = await ctx.runQuery(api.procurementReview.folder, { societyId: workspace, download: true });
+      folder = scope.folder;
+      reader = scope.reader ?? "default";
+      if (scope.feedOwner) {
+        // A shared grant covers published notice files only. The snapshot manifest
+        // and catalog archives also contain private review evidence.
+        const publication = params.get("publication"), key = params.get("document");
+        if (!path.startsWith("files/") || !publication || !/^[A-Za-z0-9_-]{1,181}$/.test(publication) || !key || key.length > 500)
+          return new Response("Choose a published notice attachment.", { status: 403, headers });
+        const grant = await ctx.runAction(api.procurementCatalogActions.grant, { societyId: workspace });
+        if (!grant.sharedFeed || grant.sharedFeed.owner !== scope.feedOwner) throw new Error("Feed changed.");
+        const url = new URL(`/v1/${encodeURIComponent(societyId)}/p/${publication}/document`, grant.baseUrl);
+        url.searchParams.set("key", key);
+        const response = await fetch(url, { headers: { Authorization: "Bearer " + grant.token }, redirect: "error" });
+        if (!response.ok) throw new Error("Document lookup failed.");
+        const document = await response.json();
+        const match = /^files\/([a-f0-9]{64})(?:\.part-(\d{3}))?$/.exec(path);
+        if (!document || !match || document.sha256 !== match[1] ||
+            !(match[2] === undefined ? document.parts === 0 : Number(match[2]) < document.parts)) throw new Error("Unpublished document.");
+        ({ folder, owner, reader } = grant.sharedFeed);
+      }
     } catch {
       return new Response("Procurement review is unavailable or access was denied.", { status: 403, headers });
     }
     if (!folder) return new Response("No SharePoint folder is set up for procurement review.", { status: 409, headers });
     try {
-      const bytes = await createProcurementSharePointAdapter(process.env).downloadByPath(procurementReviewDrivePath(folder, path));
+      const bytes = await selectedProcurementReader(process.env, owner, reader).downloadByPath(procurementReviewDrivePath(folder, path));
       if (!bytes) return new Response("Not published.", { status: 404, headers });
       headers.set("Content-Type", path === "manifest.json" ? "application/json" : "application/octet-stream");
       // The manifest moves on every publish and documents are workspace records: never cache in shared or browser caches.

@@ -40,13 +40,13 @@ export class AnalysisWorker {
     });
   }
   private failPending(error: Error) { for (const entry of this.pending.values()) { clearTimeout(entry.timer); entry.reject(error); } this.pending.clear(); }
-  async request(request: unknown, asOf: number) {
+  async request(request: unknown, asOf: number, shared = false) {
     await this.ready;
     if (this.pending.size >= 8) throw new Error("Analysis queue is busy; retry shortly.");
     return new Promise<{ resultJson: string; asOf: number }>((resolve, reject) => {
       const id = ++this.nextId;
       const timer = setTimeout(() => { this.pending.delete(id); reject(new Error("Analysis timed out; narrow the filters.")); }, 30_000);
-      this.pending.set(id, { resolve, reject, timer }); this.worker.postMessage({ id, request, asOf });
+      this.pending.set(id, { resolve, reject, timer }); this.worker.postMessage({ id, request, asOf, shared });
     });
   }
   close() { this.failPending(new Error("Analytical catalog was closed.")); void this.worker.terminate(); }

@@ -55,9 +55,30 @@ const triage = new URLSearchParams(location.search).has('fixtureTriage') ? {
   canCreateTask: true, actionItems: new Map(),
   set: rejectWrite, createTask: rejectWrite, addToTask: rejectWrite,
 } : null;
+const { FeedSettings } = await import('/src/features/procurementReview/components/FeedSettings');
+const fixtureSettings = new URLSearchParams(location.search).has('feedSettings');
+if (fixtureSettings) {
+  let settings = {
+    reader: 'default', feedOwner: null, canShare: false, recipients: [],
+    readers: [{ id: 'default', label: 'Deployment reader' }, { id: 'firstform', label: 'First Form reader' }],
+    feeds: [{ id: 'ddc', label: 'DDC North' }],
+  };
+  const listeners = new Set();
+  const watch = localDataClient.watchQuery.bind(localDataClient);
+  localDataClient.watchQuery = (reference, ...args) => getFunctionName(reference) === 'procurementFeeds:settings'
+    ? { localQueryResult: () => settings, onUpdate: fn => { listeners.add(fn); return () => listeners.delete(fn); } }
+    : watch(reference, ...args);
+  const mutate = localDataClient.mutation.bind(localDataClient);
+  localDataClient.mutation = async (reference, args, ...rest) => {
+    if (getFunctionName(reference) !== 'procurementFeeds:select') return mutate(reference, args, ...rest);
+    settings = { ...settings, feedOwner: args.feedOwner, reader: args.reader ?? settings.reader };
+    for (const listener of listeners) listener();
+    return null;
+  };
+}
 function ServiceFixture(){const access=useCatalogAccess('synthetic-workspace','https://catalog.fixture.test');const source=React.useMemo(()=>createHttpReaderSource(access,catalog),[access]);return h(ProcurementReader,{source,triage,header:h('h1',null,'Synthetic service catalog')});}
 createRoot(document.getElementById('root')).render(
   h(React.StrictMode,null,h(ConvexProvider, { client: localDataClient }, h(AuthProvider, null, h(ToastProvider, null, h(ConfirmProvider, null, h(PromptProvider, null, h(BrowserRouter, null,
-    h(WorkspaceReady, null, h('main', {className:'page procurement-review',style:{height:'100dvh',overflowY:'auto'}}, h(ServiceFixture))))))))),
+    h(WorkspaceReady, null, h('main', {className:'page procurement-review',style:{height:'100dvh',overflowY:'auto'}}, (fixtureSettings ? h(FeedSettings, {societyId:"recipient"}) : h(ServiceFixture)))))))))),
 ));
 </script></body></html>

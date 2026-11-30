@@ -39,6 +39,8 @@ export type TaxonomyCodeList = { scheme: "UNSPSC"; version: string; terms: [code
 
 export type ReaderSource = {
   catalog: ReaderCatalog;
+  /** A subscribed publication carries notices and attachments. Its publisher keeps review evidence private. */
+  sharedFeed?: boolean;
   /** Publication metrics prepared once on the server; drill-downs return at most 50 records. */
   useAnalysis?: (request: AnalysisRequest) => AnalysisState & { retry: () => void };
   /** Hosted interactive page; absent for the offline snapshot host. */

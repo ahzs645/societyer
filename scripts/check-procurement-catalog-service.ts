@@ -12,9 +12,9 @@ import { createCatalogService } from "../server/procurement-catalog/server";
 const root = mkdtempSync(join(tmpdir(), "catalog-http-")), societyId = "fixture-ddc", folder = "Zoer/bc-bid-monitor/fixture-ddc";
 const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
 const issuer = "https://fixture.convex.site", adminSecret = "test-only-" + "a".repeat(40), origin = "https://fixture.ddcnorth.test";
-const grant = (workspace = societyId) => {
+const grant = (workspace = societyId, shared = false) => {
   const now = Math.floor(Date.now() / 1000), head = Buffer.from(JSON.stringify({ alg: "ES256", typ: "JWT", kid: "fixture" })).toString("base64url");
-  const claims = Buffer.from(JSON.stringify({ iss: issuer, aud: "procurement-catalog", sub: "fixture-user", societyId: workspace, folder, iat: now, exp: now + 600 })).toString("base64url");
+  const claims = Buffer.from(JSON.stringify({ iss: issuer, aud: shared ? "procurement-shared-feed" : "procurement-catalog", ...(shared && { feedOwner: societyId }), sub: "fixture-user", societyId: workspace, folder, iat: now, exp: now + 600 })).toString("base64url");
   const data = head + "." + claims;
   return data + "." + sign("sha256", Buffer.from(data), { key: privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url");
 };
@@ -24,7 +24,7 @@ const unspsc = [["72000000", "Building and Facility Construction and Maintenance
 async function fixture(publicationId: string) {
   const directory = join(root, "export-" + publicationId); mkdirSync(directory);
   const scope = { societyId, generation: publicationId + "-reader-v2" }, recordKey = "opportunity:roads";
-  const rows: Record<string, any[]> = { procurementRecords: [{ ...scope, recordKey, kind: "opportunity", title: "Fictional road works", organization: "Example", status: "open", date: "2026-11-10", updatedAt: "2026-11-10T00:00:00Z", analyticsJson: JSON.stringify({ sourceId: "bcbid", closingAt: "2027-01-01T20:00:00Z", industryCategories: ["Construction"], privateUnusedAnalytics: "not in list" }) }], procurementDetails: [{ ...scope, recordKey, dataJson: '{"body":"Underground zebra conduits"}' }], procurementDocuments: [], procurementEvidence: [{ ...scope, recordKey, source: "fixture", dataJson: '{"id":"review","note":"Workspace-private evidence"}' }], procurementTaxonomyTerms: unspsc.map(([code, title, parent]) => ({ societyId, key: "taxonomy-term:UNSPSC:UNv260801:" + code, releaseId, scheme: "UNSPSC", version: "UNv260801", code, title, parentKey: parent ? "taxonomy-term:UNSPSC:UNv260801:" + parent : null })) };
+  const rows: Record<string, any[]> = { procurementRecords: [{ ...scope, recordKey, kind: "opportunity", title: "Fictional road works", organization: "Example", status: "open", date: "2026-11-10", updatedAt: "2026-11-10T00:00:00Z", analyticsJson: JSON.stringify({ sourceId: "bcbid", closingAt: "2027-01-01T20:00:00Z", industryCategories: ["Construction"], privateUnusedAnalytics: "not in list" }) }], procurementDetails: [{ ...scope, recordKey, dataJson: '{"body":"Underground zebra conduits"}' }], procurementDocuments: [{ ...scope, recordKey, documentKey: "roads-spec", name: "Spec.pdf", mediaType: "application/pdf", sha256: "d".repeat(64), sourceUrl: "", status: "ready", bytes: 20, parts: 0, available: true }], procurementEvidence: [{ ...scope, recordKey, source: "fixture", dataJson: '{"id":"review","note":"Workspace-private evidence"}' }], procurementTaxonomyTerms: unspsc.map(([code, title, parent]) => ({ societyId, key: "taxonomy-term:UNSPSC:UNv260801:" + code, releaseId, scheme: "UNSPSC", version: "UNv260801", code, title, parentKey: parent ? "taxonomy-term:UNSPSC:UNv260801:" + parent : null })) };
   const tables: Record<string, any> = {}, zip = new JSZip();
   for (const table of ALL_TABLES) { const data = rows[table].map(row => canonical(row) + "\n").join(""); writeFileSync(join(directory, table + ".jsonl"), data); tables[table] = { path: table + ".jsonl", rowCount: rows[table].length, bytes: Buffer.byteLength(data), sha256: hash(data) }; if ((TABLES as readonly string[]).includes(table)) zip.file(table + "/documents.jsonl", data); }
   const archive = await zip.generateAsync({ type: "nodebuffer" }); writeFileSync(join(directory, "metadata.zip"), archive);
@@ -69,6 +69,18 @@ try {
   const reviews = await (await call(prefix + "/reviews")).json(); assert.equal(reviews.rows.length, 1);
   const analysisResponse = await call(prefix + "/analysis", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ request: { view: "opportunities" }, asOf: Date.now() }) });
   assert.equal(analysisResponse.status, 200, await analysisResponse.clone().text()); assert.equal((await analysisResponse.json()).result.type, "opportunities"); assert.equal(analysisResponse.headers.get("cache-control"), "no-store");
+  const sharedHeaders = { Authorization: "Bearer " + grant("recipient", true) };
+  const shared = (path: string, init: RequestInit = {}) => call("/v1/recipient/p/one/" + path, { ...init, headers: { ...init.headers, ...sharedHeaders } });
+  assert.equal((await call(prefix + "/reviews", { headers: sharedHeaders })).status, 401);
+  assert.equal((await (await shared("list/opportunity.json")).json())[0].title, list[0].title);
+  assert.equal((await (await shared("notice?key=opportunity%3Aroads")).json()).documents[0].documentKey, "roads-spec");
+  assert(!JSON.stringify((await (await shared("notice?key=opportunity%3Aroads")).json()).summary).includes("privateUnused"));
+  assert.deepEqual(await (await shared("document?key=roads-spec")).json(), { sha256: "d".repeat(64), parts: 0 });
+  assert.equal(await (await shared("document?key=unknown")).json(), null);
+  for (const path of ["reviews", "review?key=opportunity%3Aroads"]) assert.deepEqual(await (await shared(path)).json(), { rows: [], truncated: false });
+  const analysis = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ request: { view: "decisions" }, asOf: Date.now() }) };
+  assert.equal((await (await call(prefix + "/analysis", analysis)).json()).result.data.coverage.evidenceRows, 1);
+  assert.equal((await (await shared("analysis", analysis)).json()).result.data.coverage.evidenceRows, 0);
   const second = await fixture("two");
   const tampered = openCatalog(join(root, "staging", societyId, "catalog.sqlite"), false); tampered.prepare("UPDATE details SET source_json='{}'").run(); tampered.close();
   assert.equal((await activate(second)).status, 503, "failed preparation never switches the pointer");

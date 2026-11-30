@@ -10,6 +10,8 @@ import { requireEnabledModule } from "./lib/moduleSettings";
 import { validateWorkspaceProcurementReviewFolder } from "../shared/procurementReview/paths";
 import { deploymentCapabilities, PROCUREMENT_REVIEW_UNAVAILABLE_MESSAGE } from "../shared/deploymentCapabilities";
 
+import { preferences, sharedFeed } from "./lib/procurementFeeds";
+
 export function catalogServiceConfiguration(societyId: string) {
   if (!deploymentCapabilities(process.env).procurementReview) throw new Error(PROCUREMENT_REVIEW_UNAVAILABLE_MESSAGE);
   const enabled = (process.env.PROCUREMENT_CATALOG_ALLOWED_WORKSPACES ?? "").split(",").map(value => value.trim()).filter(Boolean);
@@ -26,11 +28,21 @@ export async function requireConvexCatalogWritable(ctx: MutationCtx, societyId: 
 }
 export const configuration = authorizedQuery("procurementCatalog:configuration", query)({
   args: { societyId: v.id("societies"), preview: v.optional(v.boolean()), controls: v.optional(v.boolean()) },
-  returns: v.object({ source: v.union(v.literal("convex"), v.literal("service")), baseUrl: v.union(v.string(), v.null()), serviceAvailable: v.optional(v.boolean()), qualifiedPublications: v.optional(v.number()), convexFallbackAvailable: v.optional(v.boolean()) }),
+  returns: v.object({ source: v.union(v.literal("convex"), v.literal("service")), baseUrl: v.union(v.string(), v.null()), sharedFeedId: v.optional(v.id("societies")), sharedFeedName: v.optional(v.string()), publicationId: v.optional(v.string()), serviceAvailable: v.optional(v.boolean()), qualifiedPublications: v.optional(v.number()), convexFallbackAvailable: v.optional(v.boolean()) }),
   handler: async (ctx, { societyId, preview, controls }) => {
     const society = await requireEnabledModule(ctx, societyId, "procurementReview");
     const source = society.integrationSettings?.procurementCatalogSource ?? "convex";
     if (preview || controls) await requirePermissionPortable(await toPortableQueryCtx(ctx), societyId, "settings:write");
+    const selected = (await preferences(ctx, societyId))?.feedOwner;
+    if (selected && !controls) {
+      const feed = await sharedFeed(ctx, societyId, selected);
+      let baseUrl: string | null = null;
+      if (feed) {
+        try { baseUrl = catalogServiceConfiguration(selected).baseUrl; } catch { /* Allow switching back when provisioning changes. */ }
+      }
+      const latest = feed && baseUrl ? await ctx.db.query("procurementServicePublications").withIndex("by_latest", q => q.eq("societyId", selected).eq("folder", feed.folder)).order("desc").first() : null;
+      return { source: "service" as const, baseUrl, sharedFeedId: selected, ...(feed && { sharedFeedName: feed.name }), ...(latest && { publicationId: latest.publicationId }) };
+    }
     const baseUrl = source === "service" || preview ? catalogServiceConfiguration(societyId).baseUrl : null;
     if (!controls) return { source, baseUrl };
     let serviceAvailable = false;
@@ -46,14 +58,20 @@ export const configuration = authorizedQuery("procurementCatalog:configuration",
 /** Internal because only the Node signer should consume this identity assertion. */
 export const authorizeGrant = internalQuery({
   args: { societyId: v.id("societies") },
-  returns: v.object({ userId: v.string(), folder: v.string(), baseUrl: v.string() }),
+  returns: v.object({ userId: v.string(), folder: v.string(), baseUrl: v.string(), feedOwner: v.optional(v.id("societies")), reader: v.optional(v.string()) }),
   handler: async (ctx, { societyId }) => {
-    const { baseUrl } = catalogServiceConfiguration(societyId);
     const portable = await toPortableQueryCtx(ctx);
     if (portable.principal.kind !== "user" || portable.principal.gatewayService) throw new Error("Sign in to read this workspace's catalog.");
     const user = await requirePermissionPortable(portable, societyId, "documents:read");
     const society = await requireEnabledModule(ctx, societyId, "procurementReview");
     const folder = society.integrationSettings?.procurementReviewFolder;
+    const selected = (await preferences(ctx, societyId))?.feedOwner;
+    if (selected) {
+      const feed = await sharedFeed(ctx, societyId, selected);
+      if (!feed) throw new Error("This shared feed is unavailable.");
+      return { userId: user._id, feedOwner: selected, folder: feed.folder, reader: feed.reader, ...catalogServiceConfiguration(selected) };
+    }
+    const { baseUrl } = catalogServiceConfiguration(societyId);
     if (!folder) throw new Error("Configure a procurement publication folder first.");
     return { userId: user._id, folder: validateWorkspaceProcurementReviewFolder(societyId, folder), baseUrl };
   },

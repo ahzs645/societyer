@@ -69,6 +69,12 @@ export const procurementPublicationFields = {
   coverage: v.optional(v.object({ complete: v.boolean(), sources: v.array(v.object({ source: v.string(), complete: v.boolean(), windowStart: v.optional(v.string()), windowEnd: v.optional(v.string()), collectedAt: v.optional(v.string()), error: v.optional(v.string()) })) })),
 };
 export const procurementTables = {
+  procurementReaderPreferences: defineTable({
+    societyId: v.id("societies"), reader: v.string(), feedOwner: v.optional(v.id("societies")),
+  }).index("by_society", ["societyId"]),
+  procurementFeedShares: defineTable({
+    societyId: v.id("societies"), recipient: v.id("societies"), folder: v.string(), reader: v.string(),
+  }).index("by_pair", ["societyId", "recipient"]).index("by_recipient", ["recipient"]),
   // Serving receipts and qualification evidence, never another copy of catalog rows.
   procurementServicePublications: defineTable({
     societyId: v.id("societies"), folder: v.string(), publicationId: v.string(), generation: v.string(), inventoryHash: v.string(),

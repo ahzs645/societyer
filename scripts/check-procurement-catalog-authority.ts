@@ -13,6 +13,8 @@ const t = convexTest(schema, {
   "./authorization.js": () => import("../convex/authorization"), "./procurementCatalog.js": () => import("../convex/procurementCatalog"),
   "./procurementCatalogActions.js": () => import("../convex/procurementCatalogActions"), "./procurementCatalogOperator.js": () => import("../convex/procurementCatalogOperator"),
   "./procurementStatus.js": () => import("../convex/procurementStatus"), "./procurementReview.js": () => import("../convex/procurementReview"),
+  "./http.js": () => import("../convex/http"),
+  "./procurementFeeds.js": () => import("../convex/procurementFeeds"),
   "./procurementImport.js": () => import("../convex/procurementImport"),
 } as any), api: any = anyApi;
 const issuer = betterAuthIssuer(), pair = generateKeyPairSync("ec", { namedCurve: "prime256v1" }), now = Date.now();
@@ -105,6 +107,99 @@ assert.equal((await reader.query(api.procurementStatus.get, args)).lastSuccessfu
 await owner.mutation(api.procurementReview.setFolder, { ...args, folder: "" });
 await owner.mutation(api.procurementReview.setFolder, { ...args, folder: fixture.folder });
 assert.equal((await reader.query(api.procurementCatalog.configuration, args)).source, "service");
+// An existing, retired source shares a publication without provisioning another service or publisher.
+const buyer = t.withIdentity({ subject: "recipient-owner", issuer });
+const recipient = { societyId: fixture.other };
+await t.run(async ctx => {
+  await ctx.db.patch(fixture.other, { disabledModules: ["+procurementReview"] });
+  await ctx.db.insert("users", { societyId: fixture.other, email: "recipient@example.invalid", displayName: "Recipient", role: "Owner", status: "Active", authSubject: "recipient-owner", authIssuer: issuer, authProvider: "better-auth", createdAtISO: "2026-11-26" });
+});
+const selectFeed = { ...recipient, feedOwner: fixture.societyId };
+const share = { ...args, recipient: fixture.other, enabled: true };
+process.env.PROCUREMENT_READER_PROFILES = JSON.stringify([{ id: "BUYER", label: "Recipient reader", workspaces: [fixture.other] }]);
+for (const key of ["TENANT_ID", "CLIENT_ID", "CLIENT_SECRET", "SITE_ID", "DRIVE_ID", "TRANSFER_HOSTS"]) process.env["PROCUREMENT_READER_BUYER_" + key] = "synthetic";
+await assert.rejects(buyer.mutation(api.procurementFeeds.select, selectFeed), /unavailable/);
+await assert.rejects(owner.mutation(api.procurementFeeds.select, { ...args, reader: "BUYER", feedOwner: null }), /connection/);
+await assert.rejects(reader.mutation(api.procurementFeeds.share, share), /permission|settings/i);
+const publisherId = await t.run(async ctx => {
+  const actor = await ctx.db.query("users").withIndex("by_society", q => q.eq("societyId", fixture.societyId)).first();
+  return ctx.db.insert("procurementPublisherConnections", { societyId: fixture.societyId, keyHash: "8".repeat(64), createdBy: actor!._id, createdAt: now, updatedAt: now, enabled: true });
+});
+const publisherBefore = await t.run(ctx => ctx.db.get(publisherId));
+const before = await t.run(ctx => ctx.db.get(fixture.societyId));
+await buyer.mutation(api.procurementFeeds.select, { ...recipient, reader: "BUYER", feedOwner: null });
+await owner.mutation(api.procurementFeeds.share, share);
+await buyer.mutation(api.procurementFeeds.select, selectFeed);
+const selected = await buyer.query(api.procurementCatalog.configuration, recipient);
+assert.equal(selected.sharedFeedId, fixture.societyId);
+assert.equal(selected.publicationId, "publication-3");
+const sharedGrant = await buyer.action(api.procurementCatalogActions.grant, recipient);
+assert.equal(sharedGrant.sharedFeed.reader, "default");
+assert.equal(verify("Bearer " + sharedGrant.token, fixture.other).aud, "procurement-shared-feed");
+assert.throws(() => verify("Bearer " + sharedGrant.token, fixture.societyId));
+// The broker authenticates the consumer, verifies a file against its publication,
+// and reads it with the source's saved connection. No other source path is reachable.
+process.env.PROCUREMENT_SHAREPOINT_CLIENT_ID = "22222222-2222-2222-2222-222222222222";
+process.env.PROCUREMENT_SHAREPOINT_TENANT_ID = "11111111-1111-1111-1111-111111111111";
+process.env.PROCUREMENT_SHAREPOINT_TRANSFER_HOSTS = "files.example.test";
+const blob = (path: string) => buyer.fetch("/procurement-review/blob?" + new URLSearchParams({ ...recipient, path, publication: "publication-3", document: "spec" }));
+const fileHash = "e".repeat(64);
+const originalFetch = globalThis.fetch;
+const graph: string[] = [];
+globalThis.fetch = async (input, init) => {
+  const url = String(input);
+  if (url.startsWith("https://catalog.fixture.test/")) {
+    assert.equal(new URL(url).pathname, "/v1/" + fixture.other + "/p/publication-3/document");
+    assert.equal(verify(new Headers(init?.headers).get("Authorization")!, fixture.other).feedOwner, fixture.societyId);
+    return Response.json({ sha256: fileHash, parts: 2 });
+  }
+  if (url.startsWith("https://login.microsoftonline.com/")) return Response.json({ access_token: "fixture", token_type: "Bearer", expires_in: 3600 });
+  graph.push(url);
+  return new Response("fixture bytes");
+};
+try {
+  for (const path of ["manifest.json", "snapshots/20261018T150000Z-56ff28d1550f/catalog.part-000", "files/" + fileHash, "files/" + fileHash + ".part-002", "files/" + "f".repeat(64) + ".part-000"]) {
+    assert.equal((await blob(path)).status, 403);
+  }
+  assert.deepEqual(graph, []);
+  const download = await blob("files/" + fileHash + ".part-001");
+  assert.equal(download.status, 200, await download.text());
+  assert.equal(graph[0], "https://graph.microsoft.com/v1.0/drives/synthetic/root:/" + fixture.folder + "/files/" + fileHash + ".part-001:/content");
+} finally {
+  globalThis.fetch = originalFetch;
+}
+await t.run(ctx => ctx.db.patch(fixture.other, { disabledModules: [] }));
+await assert.rejects(buyer.action(api.procurementCatalogActions.grant, recipient), /disabled/);
+await t.run(ctx => ctx.db.patch(fixture.other, { disabledModules: ["+procurementReview"] }));
+assert.equal((await buyer.query(api.procurementFeeds.settings, recipient)).feedOwner, fixture.societyId);
+await owner.mutation(api.procurementFeeds.share, { ...share, enabled: false });
+assert.equal((await buyer.query(api.procurementCatalog.configuration, recipient)).baseUrl, null);
+await assert.rejects(buyer.action(api.procurementCatalogActions.grant, recipient), /unavailable/);
+await buyer.mutation(api.procurementFeeds.select, { ...recipient, feedOwner: null });
+const restored = await buyer.query(api.procurementFeeds.settings, recipient);
+assert.equal(restored.reader, "BUYER");
+assert.deepEqual(restored.feeds, []);
+assert.deepEqual(await buyer.query(api.procurementCatalog.configuration, recipient), { source: "convex", baseUrl: null });
+assert.deepEqual(await t.run(ctx => ctx.db.get(fixture.societyId)), before);
+assert.deepEqual(await t.run(ctx => ctx.db.get(publisherId)), publisherBefore);
+const ownFolder = "Zoer/bc-bid-monitor/" + fixture.other;
+await buyer.mutation(api.procurementReview.setFolder, { ...recipient, folder: ownFolder });
+for (const key of ["TENANT_ID", "CLIENT_ID", "TRANSFER_HOSTS"]) process.env["PROCUREMENT_READER_BUYER_" + key] = process.env["PROCUREMENT_SHAREPOINT_" + key];
+process.env.PROCUREMENT_READER_BUYER_DRIVE_ID = "recipient-drive";
+const ownRequests: string[] = [];
+globalThis.fetch = async input => {
+  const url = String(input);
+  if (url.startsWith("https://login.microsoftonline.com/")) return Response.json({ access_token: "fixture", token_type: "Bearer", expires_in: 3600 });
+  ownRequests.push(url);
+  return new Response("own file");
+};
+try {
+  const ownFile = await blob("files/" + fileHash);
+  assert.equal(ownFile.status, 200, await ownFile.text());
+  assert.deepEqual(ownRequests, ["https://graph.microsoft.com/v1.0/drives/recipient-drive/root:/" + ownFolder + "/files/" + fileHash + ":/content"]);
+} finally {
+  globalThis.fetch = originalFetch;
+}
 await t.run(ctx => ctx.db.patch(fixture.societyId, { disabledModules: [] }));
 await assert.rejects(reader.action(api.procurementCatalogActions.grant, args), /disabled/);
 console.log("Catalog authority checks passed: scoped grants, settings permissions, immutable receipts, parity qualification, fallback and workspace-scoped retirement.");

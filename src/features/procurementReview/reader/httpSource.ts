@@ -13,7 +13,7 @@ export type ServiceCatalog = ReaderCatalog & { publicationId: string };
 import { CatalogAccess } from "./catalogAccess";
 export { CatalogAccess } from "./catalogAccess";
 type Notice = { summary: RecordSummary; dataJson: string; removed: boolean; documents: StoredProcurementDocument[] } | null;
-export function createHttpReaderSource(access: CatalogAccess, catalog: ServiceCatalog): ReaderSource & { warm: (kind: string) => Promise<void> } {
+export function createHttpReaderSource(access: CatalogAccess, catalog: ServiceCatalog, sharedFeed = false): ReaderSource & { warm: (kind: string) => Promise<void> } {
   const prefix = "/p/" + encodeURIComponent(catalog.publicationId);
   const loads = new Map<string, Promise<RecordList>>(), lists = new Map<string, Progressive<RecordList>>(), notices = new Map<string, Progressive<Notice>>();
   const load = (kind: string) => {
@@ -37,7 +37,7 @@ export function createHttpReaderSource(access: CatalogAccess, catalog: ServiceCa
     throw error;
   });
   return {
-    catalog,
+    catalog, sharedFeed,
     warm: async kind => { await load(kind); },
     useList(kind) {
       if (!lists.has(kind)) lists.set(kind, progressive<RecordList>(async emit => emit(await load(kind))));
@@ -55,8 +55,8 @@ export function createHttpReaderSource(access: CatalogAccess, catalog: ServiceCa
     searchText: (query, kind, signal) => access.read(prefix + "/search?" + new URLSearchParams({ q: query, kind, limit: "100" }), { signal }),
     useAnalysis(request) { return useHttpAnalysis(access, prefix, request); },
     loadTaxonomy,
-    readDocument: (document, signal) => readProcurementDocument(access.societyId, document, signal),
-    previewId: document => `procurement:${access.societyId}:${catalog.generation}:${document.documentKey}`,
+    readDocument: (document, signal) => readProcurementDocument(access.societyId, document, signal, catalog.publicationId),
+    previewId: document => `procurement:${access.societyId}:${catalog.generation}:${document.documentKey}:${document.sha256}`,
   };
 }
 function useHttpAnalysis(access: CatalogAccess, prefix: string, request: AnalysisRequest): AnalysisState & { retry: () => void } {

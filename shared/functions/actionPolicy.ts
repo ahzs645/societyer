@@ -166,6 +166,7 @@ export function actionPermission(name: string, kind: "query" | "mutation" | "act
   const [domain, action] = name.split(":");
   if (domain === "seed" || domain.endsWith("Backfill") || domain === "seedRecordTableMetadata") return null;
   if (domain === "microsoftMeetings" || domain === "microsoftMeetingsActions") return "settings:write";
+  if (domain === "procurementFeeds") return kind === "query" ? "settings:read" : "settings:write";
   if (name === "procurementCatalog:setSource") return "settings:write";
   if (domain === "procurementCatalog" || domain === "procurementCatalogActions") return "documents:read";
   // The server-side publisher key is workspace configuration; its handlers also require a signed-in person.

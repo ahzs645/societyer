@@ -40,6 +40,7 @@ export const EXPLICIT_SERVER_ONLY = new Set([
   "procurementReview:review",
   "procurementReview:reviews",
 
+  "procurementFeeds:select", "procurementFeeds:settings", "procurementFeeds:share",
   "procurementReview:setFolder",
   // The workspace's bid triage of hosted catalog records, joined in the hosted reader.
   "procurementTriage:list",

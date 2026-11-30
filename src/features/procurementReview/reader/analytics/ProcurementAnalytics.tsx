@@ -57,7 +57,7 @@ function LoadedProcurementAnalytics() {
   const { can } = usePermissions();
   const operator = can("settings:write");
   const hasAwards = (source.catalog.counts.award ?? 0) > 0;
-  const views = VIEWS.filter((view) => (hasAwards || view.group !== "Awards") && (view.id !== "compare" || source.useAnalysis) && (view.id !== "quality" || operator));
+  const views = VIEWS.filter((view) => (!source.sharedFeed || view.id !== "decisions") && (hasAwards || view.group !== "Awards") && (view.id !== "compare" || source.useAnalysis) && (view.id !== "quality" || operator));
   const requested = nav.params.get(ANALYSIS_PARAM);
   const view = views.find((item) => item.id === requested) ?? views[0];
   const choose = (next: View) => nav.update(viewPatch(next, views[0].id));

@@ -13,8 +13,8 @@ export type StoredProcurementDocument = {
  * `cachedDocument`), so opening its preview again, or downloading the file
  * being previewed, doesn't read it from SharePoint a second time.
  */
-export async function readProcurementDocument(societyId: string, document: StoredProcurementDocument, signal?: AbortSignal): Promise<ArrayBuffer> {
-  return cachedDocument(`${societyId}:${document.sha256}`, () => createBlobReader(societyId), document, signal);
+export async function readProcurementDocument(societyId: string, document: StoredProcurementDocument, signal?: AbortSignal, publication?: string): Promise<ArrayBuffer> {
+  return cachedDocument(`${societyId}:${document.sha256}`, () => createBlobReader(societyId, { publication, document: document.documentKey }), document, signal);
 }
 
 /** The same, through any snapshot reader (the no-login demo reads its bundled snapshot). */

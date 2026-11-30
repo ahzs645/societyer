@@ -9,6 +9,7 @@ import { Tooltip } from "../../../components/Tooltip";
 import { useSociety } from "../../../hooks/useSociety";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { isStaticDemoRuntime } from "../../../lib/staticRuntime";
+import { FeedSettings } from "../components/FeedSettings";
 import { FolderSetupCard } from "../components/FolderSetupCard";
 import { CatalogSourceControls } from "../components/CatalogSourceControls";
 import { ProcurementReader } from "../reader/ProcurementReader";
@@ -41,18 +42,27 @@ export function ProcurementReviewPage() {
 function HostedSourceChoice() {
   const society = useSociety();
   const [params] = useSearchParams(), preview = params.get("catalogPreview") === "service";
-  return society && (society.integrationSettings?.procurementCatalogSource === "service" || preview) && society.integrationSettings?.procurementReviewFolder
-    ? <ServiceHost key={society._id} societyId={society._id} preview={preview} /> : <HostedProcurementReview />;
+  const { can } = usePermissions();
+  const configuration = useQuery(api.procurementCatalog.configuration, society ? { societyId: society._id, preview } : "skip") as {
+    source: string; baseUrl: string | null; sharedFeedId?: string; sharedFeedName?: string; publicationId?: string;
+  } | undefined;
+  if (!society || !configuration) return <PageLoading variant="detail" />;
+  if (configuration.sharedFeedId && !configuration.baseUrl) return <div className="page procurement-review">
+    <PageHeader title="Procurement review" subtitle="The selected shared feed is unavailable." />
+    {can("settings:write") && <FeedSettings societyId={society._id} />}
+  </div>;
+  if (configuration.baseUrl && (configuration.sharedFeedId || society.integrationSettings?.procurementReviewFolder)) {
+    return <ServiceReaderHost key={society._id + (configuration.sharedFeedId ?? "")} societyId={society._id} baseUrl={configuration.baseUrl}
+      feedName={configuration.sharedFeedName} publicationId={configuration.publicationId} preview={preview && configuration.source !== "service"} />;
+  }
+  return <HostedProcurementReview />;
 }
-function ServiceHost({ societyId, preview }: { societyId: string; preview: boolean }) {
-  const configuration = useQuery(api.procurementCatalog.configuration, { societyId, preview }) as { source: string; baseUrl: string | null } | undefined;
-  return configuration?.baseUrl ? <ServiceReaderHost societyId={societyId} baseUrl={configuration.baseUrl} preview={preview && configuration.source !== "service"} /> : <PageLoading variant="detail" />;
-}
-function ServiceReaderHost({ societyId, baseUrl, preview }: { societyId: string; baseUrl: string; preview: boolean }) {
+function ServiceReaderHost({ societyId, baseUrl, preview, feedName, publicationId }: { societyId: string; baseUrl: string; preview: boolean; feedName?: string; publicationId?: string }) {
+  const shared = feedName !== undefined;
   const { can, loaded } = usePermissions(), [settings, setSettings] = useState(false);
   const access = useCatalogAccess(societyId, baseUrl);
   const triage = useWorkspaceTriage(societyId);
-  const publication = useQuery(api.procurementStatus.get, { societyId }) as PublicationStatus | undefined;
+  const publication = useQuery(api.procurementStatus.get, shared ? "skip" : { societyId }) as PublicationStatus | undefined;
   const [source, setSource] = useState<ReaderSource | null>(null), [error, setError] = useState<string | null>(null);
   const current = useRef<ReaderSource | null>(null), sequence = useRef(0);
   const refresh = useCallback(async (live: () => boolean = () => true) => {
@@ -61,25 +71,27 @@ function ServiceReaderHost({ societyId, baseUrl, preview }: { societyId: string;
       const catalog = await access.read<ServiceCatalog | null>("/catalog");
       if (!catalog) { if (!current.current && live()) setError("No catalog has been activated yet."); return; }
       if (catalog.publicationId === current.current?.catalog.publicationId) { if (live()) setError(null); return; }
-      const next = createHttpReaderSource(access, catalog);
+      const next = createHttpReaderSource(access, catalog, shared);
       // Keep the entire previous reader visible until the replacement list is ready.
       const kind = new URLSearchParams(window.location.search).get("kind") === "award" ? "award" : "opportunity";
       await next.warm(catalog.counts[kind] ? kind : catalog.counts.opportunity ? "opportunity" : "award");
       if (attempt !== sequence.current || !live()) return;
       current.current = next; setSource(next); setError(null);
     } catch (failure) { if (attempt === sequence.current && live()) setError(failure instanceof Error ? failure.message : "The catalog is temporarily unavailable."); }
-  }, [access]);
-  useEffect(() => { let active = true; const load = () => void refresh(() => active); load(); window.addEventListener("focus", load); return () => { active = false; window.removeEventListener("focus", load); }; }, [refresh, publication?.lastSuccessful?.generation]);
+  }, [access, shared]);
+  useEffect(() => { let active = true; const load = () => void refresh(() => active); load(); window.addEventListener("focus", load); return () => { active = false; window.removeEventListener("focus", load); }; }, [refresh, publicationId, publication?.lastSuccessful?.generation]);
   const canConfigure = loaded && can("settings:write");
   const header = <>
     <PageHeader title="Procurement review"
-      subtitle={source ? undefined : NO_CATALOG_YET}
+      subtitle={shared ? `BC Bid feed shared by ${feedName}` : source ? undefined : NO_CATALOG_YET}
       status={source && <CatalogStatus catalog={source.catalog} publication={publication} readOnly={loaded && !can("documents:write")} operator={canConfigure}
         onSettings={canConfigure && !preview && !settings ? () => setSettings(true) : undefined} settingsLabel="Catalog source settings" />}
       info={!source && publication ? <PublicationDetails status={publication} operator={canConfigure} /> : undefined}
       actions={!source && canConfigure && !preview && !settings ? <button type="button" className="btn-action btn-action--icon" aria-label="Catalog source settings" onClick={() => setSettings(true)}><Settings2 size={14} aria-hidden="true" /></button> : undefined} />
-    {canConfigure && (preview || settings) && <CatalogSourceControls societyId={societyId} previewReady={Boolean(source) && !error} onClose={preview ? undefined : () => setSettings(false)} />}
+    {canConfigure && (preview || settings) && <FeedSettings societyId={societyId} />}
+    {canConfigure && !shared && (preview || settings) && <CatalogSourceControls societyId={societyId} previewReady={Boolean(source) && !error} onClose={preview ? undefined : () => setSettings(false)} />}
     {source && <PublicationState status={publication} whileReading operator={canConfigure} />}
+    {shared && settings && <button className="btn" onClick={() => setSettings(false)}>Close settings</button>}
     {error && <div className="card"><div className="card__body" role="alert">{error} <button type="button" className="btn" onClick={() => void refresh()}>Retry</button></div></div>}
   </>;
   return <div className="page procurement-review">{source ? <ProcurementReader key={source.catalog.publicationId} source={source} header={header} triage={triage} /> : <>{header}{!error && <p role="status">Loading procurement…</p>}</>}</div>;
@@ -120,6 +132,7 @@ function HostedProcurementReview() {
     <div className="page procurement-review">
       {!folder || settings ? <>
         {header}
+        {canConfigure && <FeedSettings societyId={society._id} />}
         <FolderSetupCard societyId={society._id} folder={folder} canConfigure={canConfigure} onSaved={() => setSettings(false)} onCancel={folder ? () => setSettings(false) : undefined} />
         {canConfigure && folder && <CatalogSourceControls societyId={society._id} />}
       </> : catalog === undefined ? <>

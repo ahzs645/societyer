@@ -5,12 +5,15 @@ import { timingSafeEqual } from "node:crypto";
 import { gunzipSync, gzip } from "node:zlib";
 import { promisify } from "node:util";
 import { openCatalog, catalogMeta, readRow, readRows, boundedReviews, sqliteSelfTest, unspscCodeList } from "./database";
+import { browserListRow } from "./model";
 import { CatalogHttpError, grantVerifier, safeIdentifier, type WorkspaceBinding } from "./grants";
 import { currentPath, previousPath, releasePath, switchCurrent, type ActivationReceipt, type ActivationRequest } from "./releases";
 import { AnalysisWorker, prepareInWorker, qualifyInWorker } from "./workers";
 
 export type ServiceConfig = { root: string; issuer: string; publicKeys: Record<string, string>; workspaces: WorkspaceBinding[]; origins: string[]; adminSecret: string; onError?: (error: unknown) => void };
 type Runtime = { directory: string; receipt: ActivationReceipt; db: ReturnType<typeof openCatalog>; analysis: AnalysisWorker; readers: number; retired: boolean };
+// New service endpoints must opt into the notice-only audience explicitly.
+const sharedPublicationRoutes = new Set(["analysis", "list", "taxonomy", "document", "notice", "review", "reviews", "search"]);
 const fail = (status: number, message: string): never => { throw new CatalogHttpError(status, message); };
 async function body(request: IncomingMessage, maximum: number): Promise<any> {
   if (!request.headers["content-type"]?.startsWith("application/json")) fail(415, "Use application/json.");
@@ -124,7 +127,10 @@ export async function createCatalogService(config: ServiceConfig) {
         return;
       }
       if (path[0] !== "v1" || !path[1]) fail(404, "Unknown catalog route.");
-      const workspace = safeIdentifier(path[1]); verify(request.headers.authorization, workspace);
+      const recipient = safeIdentifier(path[1]);
+      const grant = verify(request.headers.authorization, recipient);
+      const workspace = grant.feedOwner ?? recipient;
+      const shared = grant.aud === "procurement-shared-feed";
       if (path.length === 3 && path[2] === "catalog" && request.method === "GET") {
         const directory = currentPath(root, workspace);
         if (!directory) { json(response, 200, null); return; }
@@ -132,16 +138,17 @@ export async function createCatalogService(config: ServiceConfig) {
         json(response, 200, { generation: receipt.generation, publicationId: receipt.publicationId, publishedAt: receipt.publishedAt, counts: receipt.counts }); return;
       }
       if (path[2] !== "p" || !path[3]) fail(404, "Unknown catalog route.");
+      if (shared && !sharedPublicationRoutes.has(path[4])) fail(404, "Unknown shared feed route.");
       const runtime = await publication(workspace, safeIdentifier(path[3])), { db, directory } = runtime;
       reading = runtime; runtime.readers++;
       // Time-sensitive analyses have their own clock and cannot be cached immutably.
       if (path.length === 5 && path[4] === "analysis" && request.method === "POST") {
         const input = await body(request, 8000);
-        const result = await runtime.analysis.request(input.request, input.asOf);
+        const result = await runtime.analysis.request(input.request, input.asOf, shared);
         json(response, 200, { result: JSON.parse(result.resultJson), asOf: result.asOf, computedAt: Date.now() }); return;
       }
       if (request.method !== "GET") fail(405, "Method not allowed.");
-      response.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+      response.setHeader("Cache-Control", shared ? "private, no-store" : "private, max-age=31536000, immutable");
       if (path.length === 6 && path[4] === "list" && /^(opportunity|award)\.json$/.test(path[5])) {
         const file = join(directory, "list-" + path[5] + ".gz");
         response.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -168,11 +175,19 @@ export async function createCatalogService(config: ServiceConfig) {
       }
       const key = url.searchParams.get("key") ?? "";
       if (key.length > 500) fail(400, "Record key is too long.");
+      if (shared && path.length === 5 && path[4] === "document") {
+        const document = readRow(db, "procurementDocuments", key);
+        const row = document?.row;
+        json(response, 200, row?.available && readRow(db, "procurementRecords", row.recordKey)
+          ? { sha256: row.sha256, parts: row.parts } : null);
+        return;
+      }
       if (path.length === 5 && path[4] === "notice") {
         const notice = readRow(db, "procurementRecords", key), detail = readRow(db, "procurementDetails", key);
-        json(response, 200, notice ? { summary: notice.row, dataJson: detail?.row.dataJson ?? "{}", documents: readRows(db, "procurementDocuments", key, notice.removed), removed: notice.removed } : null); return;
+        json(response, 200, notice ? { summary: shared ? browserListRow(notice.row) : notice.row, dataJson: detail?.row.dataJson ?? "{}", documents: readRows(db, "procurementDocuments", key, notice.removed), removed: notice.removed } : null); return;
       }
       if (path.length === 5 && (path[4] === "review" || path[4] === "reviews")) {
+        if (shared) { json(response, 200, { rows: [], truncated: false }); return; }
         const { rows, truncated } = boundedReviews(db, path[4] === "review" ? key : undefined);
         json(response, 200, { rows: rows.map(row => ({ recordKey: row.recordKey, source: row.source, dataJson: row.dataJson })), truncated }); return;
       }

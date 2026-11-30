@@ -18,7 +18,9 @@ test("service reader loads awards lazily, renders the complete list and reuses n
   await page.getByText("Synthetic award 0", { exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "Synthetic award 0", exact: true })).toBeVisible();
   expect(await page.evaluate(() => (window as any).__catalogRequests.filter((path: string) => { const url = new URL(path); return url.pathname.endsWith("/notice") && url.searchParams.get("key") === "award:00000"; }).length)).toBe(1);
-  await expect(page.getByRole("region", { name: /^Documents/ }).getByText("Addendum 12.pdf", { exact: true })).toBeVisible();
+  const documents = page.locator("details").filter({ has: page.getByRole("heading", { name: /^Documents/ }) });
+  await documents.locator("summary").click();
+  await expect(documents.getByText("Addendum 12.pdf", { exact: true })).toBeVisible();
   expect(failures).toEqual([]);
 });
 
@@ -59,11 +61,23 @@ test("the opportunity opens with its bid decision and contains page overscroll",
   // The notice opens in the record side panel (an overlay drawer outside the app layout), as other records do.
   await expect(page.getByRole("dialog", { name: /^Opportunity/ })).toBeVisible();
   await expect(page.getByRole("dialog", { name: /^Opportunity/ }).getByRole("button", { name: "Close", exact: true })).toBeVisible();
-  const documents = notice.getByRole("region", { name: /^Documents/ });
+  const documents = notice.getByRole("heading", { name: /^Documents/ });
   await expect(documents).toBeVisible();
   const decisionBox = await decision.boundingBox();
   const documentsBox = await documents.boundingBox();
   expect(decisionBox!.y + decisionBox!.height).toBeLessThanOrEqual(documentsBox!.y);
   await expect(page.locator("html")).toHaveCSS("overscroll-behavior-y", "none");
   await expect(page.locator("main.page")).toHaveCSS("overscroll-behavior-y", "none");
+});
+
+test("First Form can switch to the shared feed and return to its saved reader", async ({ page }) => {
+  await page.goto("/tests/fixtures/procurement-service.html?feedSettings=1");
+  const connection = page.getByLabel("SharePoint connection");
+  const feed = page.getByLabel("BC Bid feed");
+  await connection.selectOption("firstform");
+  await expect(connection).toHaveValue("firstform");
+  await feed.selectOption("ddc");
+  await expect(page.getByText(/Shared notices and attachments use the publisher/)).toBeVisible();
+  await feed.selectOption("");
+  await expect(connection).toHaveValue("firstform");
 });

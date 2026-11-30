@@ -2,7 +2,7 @@
 """Operator-only: verify SharePoint snapshot, export metadata for Convex import.
 No file bytes or extracted document text are copied to Convex. See the runbook.
 """
-import argparse, concurrent.futures, datetime, gzip, hashlib, json, os, pathlib, re, sqlite3, urllib.parse, urllib.request, zipfile
+import argparse, concurrent.futures, datetime, gzip, hashlib, json, os, pathlib, re, sqlite3, tempfile, urllib.parse, urllib.request, zipfile
 from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation
 from integrity import ALL_TABLES, TABLES, canonical, seal_export, validate_export
@@ -346,6 +346,49 @@ def export_review(path, manifest, society, folder, output, suffix=None):
     finally:
         for h in writer.handles.values(): h.close()
 
+# Only source notice facts may cross workspace boundaries. In particular, free-form nested
+# metadata, review evidence, URL query strings and the source workspace's files stay private.
+PUBLIC_NOTICE_FIELDS = frozenset("""
+    opportunityId externalId referenceNumber solicitationNumber issuedBy issuingOrganization
+    issuedFor buyer closingAt closingDate awardDate issueDate publishedAt postedDate
+    title status opportunityType type solicitationType successfulSupplier supplier
+    contractValue contractValueText currency place region sourceId
+    description opportunityDescription descriptionText sourceDescriptionText
+""".split())
+
+def export_public_listings(path, manifest, society, folder, output, suffix=None):
+    review = manifest.get('review')
+    if not review:
+        raise ValueError('Public listings require a verified compact notice publication')
+    validate_compact_source(path, review)
+    source_counts = {kind: review['counts'].get(kind, 0) for kind in NOTICE_KINDS}
+    # Rebuild the destination metadata rather than carrying source workspace inventories/errors.
+    public_manifest = {key: manifest[key] for key in ('snapshotId', 'publishedAt', 'publicationId', 'collectedAt') if key in manifest}
+    public_manifest.update(counts=source_counts, files={}, catalog={'sha256': manifest['catalog']['sha256']},
+                           coverage={'complete': False, 'sources': []})
+    writer = MetadataWriter(public_manifest, society, folder, output, suffix or 'public-listings-v1')
+    try:
+        with path.open() as source:
+            for line in source:
+                entry = json.loads(line)
+                if entry['type'] != 'record':
+                    continue
+                row = entry['record']
+                if row['kind'] not in NOTICE_KINDS:
+                    raise ValueError('Unexpected public listing kind')
+                if not all(isinstance(row.get(key), str) for key in ('id', 'title', 'updatedAt')):
+                    raise ValueError('Malformed notice identity')
+                data = {key: value for key, value in row['data'].items()
+                        if key in PUBLIC_NOTICE_FIELDS and type(value) in (str, int, float)}
+                writer.record(dict(id=row['id'], kind=row['kind'], title=row['title'],
+                                   updated_at=row['updatedAt'], data=json.dumps(data, allow_nan=False)))
+        if any(writer.kinds.get(kind, 0) != count for kind, count in source_counts.items()):
+            raise ValueError('Public listing counts differ from the source publication')
+        return writer.finish()
+    finally:
+        for handle in writer.handles.values():
+            handle.close()
+
 def download(config, folder, output):
     body = urllib.parse.urlencode(dict(client_id=config['clientId'], client_secret=config['clientSecret'], scope='https://graph.microsoft.com/.default', grant_type='client_credentials')).encode()
     req = urllib.request.Request(f"https://login.microsoftonline.com/{config['tenantId']}/oauth2/v2.0/token", data=body)
@@ -397,17 +440,28 @@ def main():
     parser.add_argument('--baseline', help='Previous successfully applied private export; emit retry-safe changed-row delta')
     parser.add_argument('--keep-source', action='store_true', help='Retain the verified source locally for companion-only publishing; keep this directory private')
     parser.add_argument('--config', required=True); parser.add_argument('--society-id', required=True); parser.add_argument('--folder'); parser.add_argument('--output', required=True)
+    parser.add_argument('--public-listings-from', metavar='SOURCE_WORKSPACE', help='Publish only public notice fields from this workspace into the named destination workspace')
     args = parser.parse_args(); os.umask(0o077)
+    if args.public_listings_from and (args.keep_source or args.public_listings_from == args.society_id or
+                                     not all(re.fullmatch(r'[A-Za-z0-9_-]{1,100}', value)
+                                             for value in (args.public_listings_from, args.society_id))):
+        parser.error('Use distinct source and destination workspace IDs and omit --keep-source for public listings')
     folder = args.folder or f'Zoer/bc-bid-monitor/{args.society_id}'
     if folder != f'Zoer/bc-bid-monitor/{args.society_id}' and not folder.startswith(f'Zoer/bc-bid-monitor/{args.society_id}/'): raise ValueError('Folder must belong to workspace')
     output = pathlib.Path(args.output); output.mkdir(parents=True, exist_ok=False, mode=0o700)
     config = json.loads(pathlib.Path(args.config).expanduser().read_text())
-    catalog, manifest = download(config, folder, output)
-    try:
-        method = export_review if manifest.get('review') else export
-        counts = method(catalog, manifest, args.society_id, folder, output, args.generation_suffix)
-    finally:
-        if not args.keep_source: catalog.unlink(missing_ok=True)
+    if args.public_listings_from:
+        # Even an interrupted run must never leave the private source inside a publishable export.
+        with tempfile.TemporaryDirectory(prefix='private-procurement-source-') as temporary:
+            catalog, manifest = download(config, f'Zoer/bc-bid-monitor/{args.public_listings_from}', pathlib.Path(temporary))
+            counts = export_public_listings(catalog, manifest, args.society_id, folder, output, args.generation_suffix)
+    else:
+        catalog, manifest = download(config, folder, output)
+        try:
+            method = export_review if manifest.get('review') else export
+            counts = method(catalog, manifest, args.society_id, folder, output, args.generation_suffix)
+        finally:
+            if not args.keep_source: catalog.unlink(missing_ok=True)
     if args.baseline:
         from delta import plan_delta
         plan_delta(args.baseline, output)

@@ -31,6 +31,7 @@ import type { Doc } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import { authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
 import { requireEnabledModule } from "./lib/moduleSettings";
+import { preferences } from "./lib/procurementFeeds";
 import { defaultIntegrationSettings } from "../shared/integrationSettings";
 import { validateWorkspaceProcurementReviewFolder } from "../shared/procurementReview/paths";
 import {
@@ -48,9 +49,9 @@ export const folder = authorizedQuery(
   "procurementReview:folder",
   query,
 )({
-  args: { societyId: v.id("societies") },
-  returns: v.object({ folder: v.union(v.string(), v.null()) }),
-  handler: async (ctx, { societyId }) => {
+  args: { societyId: v.id("societies"), download: v.optional(v.boolean()) },
+  returns: v.object({ folder: v.union(v.string(), v.null()), reader: v.optional(v.string()), feedOwner: v.optional(v.id("societies")) }),
+  handler: async (ctx, { societyId, download }) => {
     requireDeploymentSupport();
     const society: Doc<"societies"> = await requireEnabledModule(
       ctx,
@@ -58,7 +59,9 @@ export const folder = authorizedQuery(
       "procurementReview",
     );
     const folder = society.integrationSettings?.procurementReviewFolder;
+    const saved = download ? await preferences(ctx, societyId) : null;
     return {
+      ...(saved && { reader: saved.reader, feedOwner: saved.feedOwner }),
       folder: folder
         ? validateWorkspaceProcurementReviewFolder(societyId, folder)
         : null,

@@ -10,6 +10,7 @@
  * offline snapshot, and awards, which aren't triaged), and nothing at all
  * when there is neither.
  */
+import { useReaderSource } from "../source";
 import { Skeleton } from "../../../../components/ui";
 import type { TriageTaskNotice } from "../../../../../shared/procurementTriage";
 import type { ReviewModel } from "../../lib/review";
@@ -39,8 +40,9 @@ export function DecisionPanel({
   /** Show the triage's keyboard shortcuts (desktop). */
   hint: boolean;
 }) {
+  const { sharedFeed } = useReaderSource();
   const reviewed = review && !review.empty;
-  const verdict = reviewed ? (
+  const verdict = sharedFeed ? null : reviewed ? (
     <ReviewVerdict review={review} detailsId={detailsId} />
   ) : reviewLoading && control ? (
     <div className="procurement-verdict" aria-busy="true">
