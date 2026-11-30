@@ -270,6 +270,7 @@
     "test:governance-timezone": "tsx scripts/check-governance-timezone.ts",
     "test:grant-feed-parsers": "tsx scripts/check-grant-feed-parsers.ts",
     "test:authorization-policy": "tsx scripts/check-authorization-policy.ts",
+    "test:workspace-documents": "tsx scripts/check-workspace-documents.ts",
     "test:hosted-identity": "tsx scripts/check-hosted-identity.ts",
     "test:auth-broker": "tsx scripts/check-auth-broker.ts",
     "test:authenticator-browser": "tsx scripts/check-authenticator-browser.ts",

@@ -17,6 +17,7 @@ import { buildPrivacyPolicyDraft, privacyPolicyDraftTitle, privacyPolicyDraftTag
 
 import { assertValid, validateDocumentInput } from "../recordValidation";
 import { documentCategoryLabel, governanceSlotForCategory, isInternalDocumentRecord, normalizeDocumentCategory } from "../documentCategories";
+import { readWorkspaceDocuments } from "./workspaceDocuments";
 import { governingDocumentAudience, governingDocumentSlot, type GoverningDocumentField } from "../governingDocuments";
 import { normalizeDocumentReviewStatus, storedDocumentReviewStatus } from "../documentReviewStatus";
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
@@ -367,14 +368,9 @@ async function listVisibleDocuments(
 ) {
   const principalId = await principalUserId(ctx, societyId);
   const [docs, linkedMaterials, accessContext, inCamera] = await Promise.all([
-    // Internal import rows are excluded inside the query, so the local engine
-    // never loads their (large) content; `omitted` projects heavy fields away.
-    ctx.db
-      .query("documents")
-      .withIndex("by_society", (q) => q.eq("societyId", societyId))
-      .filter((doc) => !isInternalDocumentRecord(doc))
-      .omitFields(...omitted)
-      .collect(),
+    // Internal import rows are never read (see readWorkspaceDocuments);
+    // `omitted` projects heavy fields away.
+    readWorkspaceDocuments(ctx, societyId, omitted),
     ctx.db
       .query("meetingMaterials")
       .withIndex("by_society", (q) => q.eq("societyId", societyId))
@@ -634,13 +630,7 @@ export async function reviewQueuesPortable(
 ) {
   const principalId = await principalUserId(ctx, societyId);
   const [documentGroups, recentlyOpened, tasks, comments, signatures, materials, accessContext] = await Promise.all([
-    ctx.db
-      .query("documents")
-      .withIndex("by_society", (q) => q.eq("societyId", societyId))
-      .filter((doc) => !isInternalDocumentRecord(doc))
-      .omitFields(...DOCUMENT_SUMMARY_OMITTED_FIELDS)
-      .collect()
-      .then((rows) => [rows]),
+    readWorkspaceDocuments(ctx, societyId, DOCUMENT_SUMMARY_OMITTED_FIELDS).then((rows) => [rows]),
     ctx.db
       .query("documents")
       .withIndex("by_last_opened", (q) => q.eq("societyId", societyId))
@@ -1092,10 +1082,8 @@ export async function createLocalDocumentFromConnectorPortable(
   const uploader = await requireSocietyMembership(ctx, args.societyId);
   const sourceIds = args.sourceExternalIds ?? [];
   if (!args.skipDuplicateCheck) {
-    const existing = await ctx.db
-      .query("documents")
-      .withIndex("by_society", (q) => q.eq("societyId", args.societyId))
-      .collect();
+    // Import bookkeeping rows aren't documents anyone can open, so they never count as duplicates.
+    const existing = await readWorkspaceDocuments(ctx, args.societyId, ["content"]);
     const duplicate = existing.find((document) => {
       if (document.fileName && document.fileName === args.fileName) return true;
       const existingSourceIds = document.sourceExternalIds ?? [];
