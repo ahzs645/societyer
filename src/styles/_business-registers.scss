@@ -24,16 +24,33 @@
   .payroll-stats .stat-tile__label-text { white-space: normal; }
 }
 
-// The readiness mark sits beside its heading, not on a line of its own.
-.payroll-setup-panel .register-field-row > div {
+// Payroll setup: four checks in one row (two on narrow screens, one on phones),
+// each mark beside its heading; a gap below it before the page's tabs.
+.payroll-setup-panel { margin-bottom: token(s-4); }
+.payroll-setup-panel__actions {
+  display: flex;
+  align-items: center;
+  gap: token(s-1);
+  margin-left: auto;
+}
+.payroll-setup-panel__checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: token(s-3) token(s-4);
+}
+.payroll-setup-panel__checks > div {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
   column-gap: token(s-2);
+  row-gap: 2px;
   align-items: baseline;
-  margin-bottom: token(s-3);
+  min-width: 0;
   > svg { grid-row: 1; align-self: center; color: token(text-tertiary); }
+  > svg.payroll-setup-panel__done { color: token(success); }
   > :not(svg) { grid-column: 2; margin: 0; }
   > h3 { font-size: token(fs-sm); font-weight: token(fw-semibold); }
+  > p { font-size: token(fs-sm); }
+  > p.muted { font-size: token(fs-xs); }
 }
 
 .register-money-grid {

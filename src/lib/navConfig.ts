@@ -40,7 +40,16 @@ export const DEFAULT_PINNED_ROUTES: readonly string[] = [
 type NavIcon = ComponentType<{ size?: number | string }>;
 
 /** One child row of a nav parent: a route path, optionally relabelled inside the tree. */
-export type NavChildConfig = string | { to: string; label?: string; end?: boolean };
+export type NavChildConfig = string | {
+  to: string;
+  label?: string;
+  end?: boolean;
+  /**
+   * Pages reached as tabs of this one (the Books tabs under Accounting): they
+   * get no row of their own, and this row stays highlighted on them.
+   */
+  also?: string[];
+};
 
 /**
  * The sidebar's two-level structure. Top-level entries are either a single
@@ -252,16 +261,23 @@ export const NAV_TREE: readonly NavTreeConfigEntry[] = [
       "/app/treasurer",
       "/app/invoices",
       "/app/bills",
-      "/app/financials/planning",
-      "/app/payroll",
-      "/app/payroll/calculator",
+      "/app/bills/vendors",
+      // The calculator and payroll tools open from the Payroll page's header.
+      { to: "/app/payroll", also: ["/app/payroll/calculator"] },
       "/app/corporate-cards",
       "/app/investments",
       "/app/financials/accounts",
-      "/app/financials/accounting",
-      "/app/financials/reports",
-      "/app/financials/journal-entries",
-      "/app/financials/chart-of-accounts",
+      // One row for the books: its pages are the tabs across the top of each (BooksNav).
+      {
+        to: "/app/financials/accounting",
+        also: [
+          "/app/financials/planning",
+          "/app/financials/reports",
+          "/app/financials/journal-entries",
+          "/app/financials/chart-of-accounts",
+          "/app/financials/books-settings",
+        ],
+      },
       "/app/reconciliation",
       "/app/financials/receipts",
       "/app/approvals",

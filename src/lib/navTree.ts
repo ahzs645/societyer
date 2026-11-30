@@ -12,6 +12,8 @@ export type NavTreeChild = {
   /** Label used inside the tree only (e.g. "Overview" for Financials). */
   treeLabel?: string;
   end?: boolean;
+  /** Routes shown as this page's tabs: no row of their own, and they highlight this one. */
+  also?: string[];
 };
 
 export type NavTreeParentNode = {
@@ -52,10 +54,13 @@ function resolveTree(): NavTreeNode[] {
       const config = typeof child === "string" ? { to: child } : child;
       if (!assertRoute(config.to) || placed.has(config.to)) continue;
       placed.add(config.to);
+      const also = (config.also ?? []).filter((path) => assertRoute(path) && !placed.has(path));
+      for (const path of also) placed.add(path);
       children.push({
         to: config.to,
         ...(config.label ? { treeLabel: config.label } : {}),
         ...(config.end ? { end: true } : {}),
+        ...(also.length ? { also } : {}),
       });
     }
     if (children.length === 0) continue;
@@ -116,13 +121,19 @@ function routeMatches(to: string, pathname: string, end?: boolean) {
  */
 export function navRouteForPath(pathname: string): string | null {
   let best: string | null = null;
+  let bestLength = -1;
   for (const node of RESOLVED_NAV_TREE) {
-    const candidates = node.kind === "item" ? [node] : node.children;
+    const candidates: Array<{ to: string; also?: string[] }> = node.kind === "item" ? [node] : node.children;
     for (const candidate of candidates) {
       // `end` only constrains highlighting; for ownership a detail path under
-      // Financials still belongs to it.
-      if (!routeMatches(candidate.to, pathname, candidate.to === "/app")) continue;
-      if (!best || candidate.to.length > best.length) best = candidate.to;
+      // Financials still belongs to it. A tab page (`also`) belongs to its row.
+      for (const path of [candidate.to, ...(candidate.also ?? [])]) {
+        if (!routeMatches(path, pathname, path === "/app")) continue;
+        if (path.length > bestLength) {
+          best = candidate.to;
+          bestLength = path.length;
+        }
+      }
     }
   }
   return best;

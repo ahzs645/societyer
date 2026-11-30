@@ -271,9 +271,12 @@ export function PayrollPage() {
         </p>
       )}
 
-      <MobileFold title="Payroll setup" summary="Employees, provider, CRA and workers' compensation">
-        <PayrollSetupPanel societyId={society._id} onOpenSettings={() => setDrawer({ kind: "settings" })} />
-      </MobileFold>
+      <PayrollSetupPanel
+        societyId={society._id}
+        context="payroll"
+        onOpenSettings={() => setDrawer({ kind: "settings" })}
+        frame={(panel, summary) => <MobileFold title="Payroll setup" summary={summary}>{panel}</MobileFold>}
+      />
 
       <Tabs<PayrollTab>
         value={tab}
