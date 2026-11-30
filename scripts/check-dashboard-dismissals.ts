@@ -550,6 +550,10 @@ const restoreSocietyEvidence = () => db.patch(S, {
   const snoozed = (await flagById(ruleId))!;
   assert.deepEqual(snoozed.snooze, { untilISO: inDays(7), snoozedByName: "Mina Patel" });
   assert.equal(snoozed.dismissal, undefined, "a snooze hides nothing");
+  // The hosted query validates its return value: every field a flag carries must be declared there.
+  const { complianceFlagValidator } = await import("../convex/lib/dashboardComplianceFlagValidator");
+  const declared = new Set(Object.keys(complianceFlagValidator.fields));
+  assert.deepEqual(Object.keys(snoozed).filter((key) => !declared.has(key)), [], "the dashboard:summary return validator declares every flag field");
   assert.equal(snoozed.remediationStatus, "open", "the row keeps its review workflow");
   assert.equal(outstanding(await flags()), outstanding(before), "a snoozed requirement stays in the counts");
   assert.ok(!nudgeableFindings(await flags()).some((row) => row.ruleId === ruleId), "and is left out of nudges");
