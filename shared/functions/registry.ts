@@ -240,7 +240,7 @@ const BILLING_COMMERCE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "recordLinks:transactionLinks", handler: recordLinksFns.transactionLinksPortable }),
   definePortableQuery({ name: "recordLinks:documentLinks", handler: recordLinksFns.documentLinksPortable }),
   definePortableQuery({ name: "recordLinks:importedSources", handler: recordLinksFns.importedSourcesPortable }),
-  definePortableQuery({ name: "recordLinks:importedRows", handler: recordLinksFns.importedRowsPortable }),
+  definePortableQuery({ name: "recordLinks:importedLines", handler: recordLinksFns.importedLinesPortable }),
   definePortableMutation({ name: "bills:linkBankPayment", handler: billsFns.linkBankPaymentPortable }),
   definePortableMutation({ name: "financialHub:importBrowserWaveTransactions", handler: financialProviderRefreshFns.importBrowserWaveTransactionsPortable }),
   definePortableQuery({ name: "payrollCalculation:workspace", handler: payrollCalculationFns.workspacePortable }),
@@ -386,6 +386,8 @@ const GOVERNING_EVIDENCE_FUNCTIONS: PortableFunctionDef[] = [
 // Its own list: one more entry in the main array makes the union too complex for tsc.
 const PAYROLL_PROVIDER_DRAW_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "payroll:linkProviderDraws", handler: payrollProviderDrawsFns.linkProviderDrawsPortable }),
+  // A bank line's grant entries (transaction panel).
+  definePortableQuery({ name: "grants:linksForTransaction", handler: grantsFns.linksForTransactionPortable }),
 ];
 
 const INSURANCE_CLAUSE_FUNCTIONS: PortableFunctionDef[] = [

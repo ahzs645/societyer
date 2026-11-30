@@ -578,3 +578,19 @@
   font-size: token('fs-sm');
   > :last-child { flex: 1 1 auto; min-width: 0; }
 }
+.imported-data__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token('s-2') token('s-3');
+}
+.imported-data__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token('s-2');
+  margin: 0;
+  color: token('text-secondary');
+  font-size: token('fs-sm');
+}
+.imported-data__head > .btn { margin-left: auto; }

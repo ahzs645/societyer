@@ -24,6 +24,7 @@ import {
   removeReportPortable,
   upsertTransactionPortable,
   removeTransactionPortable,
+  linksForTransactionPortable,
 } from "../shared/functions/grants";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 
@@ -343,4 +344,11 @@ export const removeTransaction = authorizedMutation("grants:removeTransaction", 
   args: { id: v.id("grantTransactions"), actingUserId: v.optional(v.id("users")) },
   returns: v.any(),
   handler: async (ctx, args) => removeTransactionPortable(await toPortableMutationCtx(ctx), args),
+});
+
+// The grants a bank transaction is recorded against (transaction panel).
+export const linksForTransaction = authorizedQuery("grants:linksForTransaction", query)({
+  args: { id: v.id("financialTransactions") },
+  returns: v.array(v.object({ _id: v.string(), grantId: v.string(), grantTitle: v.string(), direction: v.string(), amountCents: v.number(), date: v.string() })),
+  handler: async (ctx, args) => linksForTransactionPortable(await toPortableQueryCtx(ctx), args),
 });

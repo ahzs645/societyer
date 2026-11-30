@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { authorizedQuery } from "./lib/authorizedServer";
 import { query } from "./lib/untypedServer";
 import { toPortableQueryCtx } from "./lib/portable";
-import { documentLinksPortable, importedRowsPortable, importedSourcesPortable, sourceRecordsPortable, transactionLinksPortable } from "../shared/functions/recordLinks";
+import { documentLinksPortable, importedLinesPortable, importedSourcesPortable, sourceRecordsPortable, transactionLinksPortable } from "../shared/functions/recordLinks";
 
 // Where a record came from (its imported source rows) and what it links to.
 // The handlers apply each target's own read rule; restricted payloads are
@@ -86,11 +86,13 @@ export const importedSources = authorizedQuery("recordLinks:importedSources", qu
   handler: async (ctx, args) => importedSourcesPortable(await toPortableQueryCtx(ctx), args),
 });
 
-export const importedRows = authorizedQuery("recordLinks:importedRows", query)({
-  args: { societyId: v.id("societies"), sourceKey: v.string() },
+export const importedLines = authorizedQuery("recordLinks:importedLines", query)({
+  args: { societyId: v.id("societies") },
   returns: v.object({
     rows: v.array(v.object({
       _id: v.string(),
+      externalSystem: v.string(),
+      sourceFile: v.union(v.null(), v.object({ _id: v.string(), title: v.string() })),
       externalId: v.optional(v.string()),
       sourceTitle: v.string(),
       sourceDate: v.optional(v.string()),
@@ -104,5 +106,5 @@ export const importedRows = authorizedQuery("recordLinks:importedRows", query)({
     })),
     truncated: v.boolean(),
   }),
-  handler: async (ctx, args) => importedRowsPortable(await toPortableQueryCtx(ctx), args),
+  handler: async (ctx, args) => importedLinesPortable(await toPortableQueryCtx(ctx), args),
 });

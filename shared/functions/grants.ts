@@ -608,3 +608,32 @@ export async function removeTransactionPortable(
   });
   await ctx.db.delete(id);
 }
+
+/**
+ * The grants a bank transaction is recorded against (its entries in each
+ * grant's restricted ledger), for the transaction panel's "Grant" section.
+ */
+export type GrantTransactionLink = { _id: string; grantId: string; grantTitle: string; direction: string; amountCents: number; date: string };
+
+export async function linksForTransactionPortable(ctx: PortableQueryCtx, { id }: { id: string }): Promise<GrantTransactionLink[]> {
+  const txn = await ctx.db.get(id, "financialTransactions");
+  if (!txn) return [];
+  const societyId = String(txn.societyId);
+  await requireSocietyMembership(ctx, societyId);
+  const entries = (await ctx.db.query("grantTransactions").withIndex("by_financial_transaction", (q) => q.eq("financialTransactionId", id)).take(20))
+    .filter((entry) => String(entry.societyId) === societyId);
+  const links: GrantTransactionLink[] = [];
+  for (const entry of entries) {
+    const grant = await ctx.db.get(String(entry.grantId), "grants");
+    if (!grant || String(grant.societyId) !== societyId) continue;
+    links.push({
+      _id: String(entry._id),
+      grantId: String(grant._id),
+      grantTitle: String(grant.title ?? "Grant"),
+      direction: String(entry.direction),
+      amountCents: Number(entry.amountCents),
+      date: String(entry.date),
+    });
+  }
+  return links;
+}

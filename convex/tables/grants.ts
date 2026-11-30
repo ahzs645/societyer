@@ -189,7 +189,8 @@ export const grantTables = {
     notes: v.optional(v.string()),
   })
     .index("by_society", ["societyId"])
-    .index("by_grant", ["grantId"]),
+    .index("by_grant", ["grantId"])
+    .index("by_financial_transaction", ["financialTransactionId"]),
 
   grantEmployeeLinks: defineTable({
     societyId: v.id("societies"),

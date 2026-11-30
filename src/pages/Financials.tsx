@@ -57,7 +57,7 @@ import {
   WaveHealthPanel,
   redactWaveHealthResult,
 } from "../features/financials/components/WaveHealthPanel";
-import { WaveCacheExplorer } from "../features/financials/components/WaveCacheExplorer";
+import { WaveResourceDrawer } from "../features/financials/components/WaveCacheExplorer";
 import { OperatingSubscriptionsCard, ProviderCard } from "../features/financials/components/FinancialDashboardCards";
 import { StatTile } from "../components/StatTile";
 import { InvestedReservesTile, useInvestedReserves } from "../features/businessRegisters/InvestedReserves";
@@ -671,45 +671,31 @@ export function FinancialsPage() {
       {tab === "overview" && <FinancialInsightsLazy society={society} moreMetrics={mobileMoreMetrics} hideBudgetChart={isMobile && hasBankData} />}
 
       {tab === "imported" && (
-        <ImportedDataTab
-          societyId={String(society._id)}
-          liveWave={activeConnection ? (
-            <WaveCacheExplorer
-              societyId={society._id}
-              syncConnectionId={activeConnection?._id}
-              syncFinancials={browserBackedWaveConnection ? undefined : sync}
-              busy={busy}
-              mode={waveMode}
-              onModeChange={setWaveMode}
-              onRefresh={refreshWaveCache}
-              resources={waveResources ?? []}
-              resourceType={waveResourceType}
-              resourceTypes={waveResourceTypes}
-              accountView={waveAccountView}
-              search={waveSearch}
-              selectedResource={selectedWaveResource}
-              selectedResourceId={selectedWaveResourceId}
-              hideZeroAccounts={hideZeroWaveAccounts}
-              structures={waveStructures ?? []}
-              summary={waveSummary}
-              onHideZeroAccountsChange={setHideZeroWaveAccounts}
-              onAccountViewChange={setWaveAccountView}
-              onResourceTypeChange={(type) => {
-                setWaveResourceType(type);
-                setSelectedWaveResourceId(null);
-              }}
-              onSearchChange={setWaveSearch}
-              onSelectResource={(id) => setSelectedWaveResourceId(id)}
-            />
-          ) : null}
-          importForm={(accounts ?? []).length > 0 ? (
-            <BankCsvImportCard
-              societyId={society._id}
-              accounts={accounts ?? []}
-              onImported={completeTransactions.refresh}
-            />
-          ) : null}
-        />
+        <>
+          <ImportedDataTab
+            societyId={String(society._id)}
+            liveWave={Boolean(activeConnection)}
+            onOpenWaveResource={(id) => setSelectedWaveResourceId(id)}
+            onRefreshWave={activeConnection ? refreshWaveCache : undefined}
+            refreshingWave={busy}
+            importForm={(accounts ?? []).length > 0 ? (
+              <BankCsvImportCard
+                societyId={society._id}
+                accounts={accounts ?? []}
+                onImported={completeTransactions.refresh}
+              />
+            ) : null}
+          />
+          <WaveResourceDrawer
+            open={Boolean(selectedWaveResourceId)}
+            societyId={society._id}
+            syncConnectionId={activeConnection?._id}
+            syncFinancials={browserBackedWaveConnection ? undefined : sync}
+            resource={selectedWaveResource}
+            fallback={null}
+            onClose={() => setSelectedWaveResourceId(null)}
+          />
+        </>
       )}
 
       {tab === "subscriptions" && (

@@ -37,6 +37,7 @@ import type { ReviewSegment } from "./transactionFilters";
 import { transactionDeepLink } from "./transactionDeepLink";
 import { SourceRecordPanel } from "../../../components/SourceRecordPanel";
 import { ReconciliationSection } from "./TransactionReconciliation";
+import { TransactionGrantSection } from "./TransactionGrantSection";
 
 /** A transactions-table row as the Financials page maps it. */
 export type PanelTransaction = {
@@ -445,6 +446,8 @@ export function TransactionDetailPanel({
               onBlur={commitMemo}
             />
           </section>
+
+          <TransactionGrantSection societyId={societyId} transaction={record} canWrite={canWrite} />
 
           <section className="transaction-panel__section" aria-labelledby="txn-panel-receipt">
             <h3 className="transaction-panel__heading" id="txn-panel-receipt">

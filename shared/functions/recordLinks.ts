@@ -282,8 +282,8 @@ export async function documentLinksPortable(
 const FINANCE_IMPORT_TABLES = new Set(["bills", "accountingCounterparties", "financialTransactions", "financialAccounts", "financialConnections", "journalEntries", "payRuns", "payStatements", "employees"]);
 /** Provenance rows read to build the source list (imports write one or two per record). */
 const IMPORTED_SCAN_LIMIT = 12_000;
-/** Rows one source view lists. */
-const IMPORTED_ROWS_LIMIT = 2_000;
+/** Lines the Imported data table lists. */
+const IMPORTED_LINES_LIMIT = 6_000;
 
 export type ImportedSourceSummary = {
   /** `${externalSystem}|${sourceDocumentId}`: the source document an import was read from. */
@@ -386,25 +386,42 @@ export async function importedSourcesPortable(ctx: PortableQueryCtx, { societyId
   return { sources, truncated };
 }
 
-/** One import's rows, for its table: what each source line became, its status and payload. Finance read. */
-export async function importedRowsPortable(ctx: PortableQueryCtx, { societyId, sourceKey }: { societyId: string; sourceKey: string }): Promise<{ rows: ImportedSourceRow[]; truncated: boolean }> {
+/** One imported line across every finance import, tagged with where it came from. */
+export type ImportedLine = ImportedSourceRow & {
+  externalSystem: string;
+  /** The file it was read from, when the reader may open it. */
+  sourceFile: { _id: string; title: string } | null;
+};
+
+/**
+ * Every finance import's lines in one list (Imported data): each tagged with
+ * its system and source file, what it became and its review status. Sources
+ * that only fed governance records (Paperless minutes, filings) are left to
+ * their own pages. Finance read; rows follow each target's read rule.
+ */
+export async function importedLinesPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }): Promise<{ rows: ImportedLine[]; truncated: boolean }> {
   const reader = await importedRowReader(ctx, societyId);
-  const split = sourceKey.indexOf("|");
-  if (split < 0) throw new Error("Unknown import source.");
-  const externalSystem = sourceKey.slice(0, split), sourceDocumentId = sourceKey.slice(split + 1);
-  const candidates = sourceDocumentId
-    ? await ctx.db.query<EvidenceRow>("sourceEvidence").withIndex("by_source", (q) => q.eq("sourceDocumentId", sourceDocumentId)).take(IMPORTED_SCAN_LIMIT + 1)
-    : await ctx.db.query<EvidenceRow>("sourceEvidence").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(IMPORTED_SCAN_LIMIT + 1);
-  const payrollRecords = canReadPayrollRecordsAs(ctx, reader.user);
-  const rows: ImportedSourceRow[] = [];
+  const candidates = await ctx.db.query<EvidenceRow>("sourceEvidence").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(IMPORTED_SCAN_LIMIT + 1);
   let truncated = candidates.length > IMPORTED_SCAN_LIMIT;
+  if (truncated) candidates.length = IMPORTED_SCAN_LIMIT;
+  const financeSources = new Set(candidates.filter((row) => row.targetTable && FINANCE_IMPORT_TABLES.has(row.targetTable)).map(importedSourceKey));
+  const opens = await documentAccessPredicate(ctx, societyId);
+  const files = new Map<string, { _id: string; title: string } | null>();
+  const payrollRecords = canReadPayrollRecordsAs(ctx, reader.user);
+  const rows: ImportedLine[] = [];
   for (const raw of candidates) {
-    if (String(raw.societyId) !== societyId || raw.externalSystem !== externalSystem || (raw.sourceDocumentId ?? "") !== sourceDocumentId) continue;
-    if (!(await reader.canRead(raw))) continue;
-    if (rows.length >= IMPORTED_ROWS_LIMIT) { truncated = true; break; }
+    if (!financeSources.has(importedSourceKey(raw)) || !(await reader.canRead(raw))) continue;
+    if (rows.length >= IMPORTED_LINES_LIMIT) { truncated = true; break; }
+    const fileId = raw.sourceDocumentId;
+    if (fileId && !files.has(fileId)) {
+      const document = await ctx.db.get<DocumentRow>(fileId, "documents");
+      files.set(fileId, document && String(document.societyId) === societyId && opens(document) ? { _id: String(document._id), title: documentTitle(document) } : null);
+    }
     const row = sourceEvidenceForReader(raw, payrollRecords);
     rows.push({
       _id: String(row._id),
+      externalSystem: row.externalSystem,
+      sourceFile: fileId ? files.get(fileId) ?? null : null,
       ...(row.externalId ? { externalId: row.externalId } : {}),
       sourceTitle: row.sourceTitle,
       ...(row.sourceDate ? { sourceDate: row.sourceDate } : {}),
@@ -417,6 +434,5 @@ export async function importedRowsPortable(ctx: PortableQueryCtx, { societyId, s
       ...(row.notes ? { notes: row.notes } : {}),
     });
   }
-  rows.sort((a, b) => (b.sourceDate ?? "").localeCompare(a.sourceDate ?? "") || a.sourceTitle.localeCompare(b.sourceTitle));
   return { rows, truncated };
 }

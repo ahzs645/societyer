@@ -413,3 +413,14 @@
   .payee-names__count { grid-column: 1; grid-row: 2; }
   .payee-names__actions { grid-column: 2; grid-row: 1 / span 2; }
 }
+
+/* The transaction's grant: "Received from Canada Summer Jobs · $17,437". */
+.transaction-grant {
+  display: flex;
+  align-items: center;
+  gap: token(s-2);
+  margin-bottom: token(s-2);
+  font-size: token(fs-sm);
+  > svg { flex: none; color: token(text-tertiary); }
+}
+.transaction-grant__text { flex: 1 1 auto; min-width: 0; }
