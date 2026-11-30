@@ -9,6 +9,7 @@
 
 import { documentAccessPredicate } from "./documents";
 import type { PortableQueryCtx } from "../portable/ctx";
+import { readWorkspaceDocuments } from "./workspaceDocuments";
 import { getOwned } from "./access";
 import { readableProjectionPermissions } from "./projectionPermissions";
 import { requirePermissionPortable } from "./permissions";
@@ -17,10 +18,7 @@ export async function overviewPortable(ctx: PortableQueryCtx, { societyId }: { s
   await requirePermissionPortable(ctx, societyId, "documents:read");
   const readable = await readableProjectionPermissions(ctx, societyId, ["documents:read", "meetings:read"]);
   const [allDocuments, allMaterials] = await Promise.all([
-    ctx.db
-      .query("documents")
-      .withIndex("by_society", (q) => q.eq("societyId", societyId))
-      .collect(),
+    readWorkspaceDocuments(ctx, societyId),
     ctx.db
       .query("meetingMaterials")
       .withIndex("by_society", (q) => q.eq("societyId", societyId))

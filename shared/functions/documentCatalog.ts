@@ -25,6 +25,7 @@ import {
   normalizeDocumentCategory,
 } from "../documentCategories";
 import { attachDocumentProvenance, documentProvenance, documentProvenanceCached, sourceSystemLabel } from "../documentProvenance";
+import { readWorkspaceDocuments, workspaceDocumentQueries } from "./workspaceDocuments";
 import { normalizeDocumentReviewStatus } from "../documentReviewStatus";
 import {
   buildDocumentGroups,
@@ -44,16 +45,12 @@ type Row = Record<string, any>;
  * (`inCameraWithheld`) with no provenance.
  */
 async function visibleSocietyDocuments(ctx: PortableQueryCtx, societyId: string, withProvenance = true) {
-  const visible = () =>
-    ctx.db
-      .query("documents")
-      .withIndex("by_society", (q) => q.eq("societyId", societyId))
-      .filter((doc: Row) => !isInternalDocumentRecord(doc));
   const [policy, docs, provenance] = await Promise.all([
     documentReadPolicy(ctx, societyId),
-    visible().omitFields("content").collect(),
+    readWorkspaceDocuments(ctx, societyId, ["content"]),
     withProvenance
-      ? visible().collectProjected("documentCatalog.provenance/v1", (doc: Row) => ({ id: String(doc._id), value: documentProvenance(doc) }))
+      ? Promise.all(workspaceDocumentQueries(ctx, societyId).map((query) =>
+        query.collectProjected("documentCatalog.provenance/v1", (doc: Row) => ({ id: String(doc._id), value: documentProvenance(doc) })))).then((pages) => pages.flat())
       : Promise.resolve([]),
   ]);
   const byId = new Map(provenance.map((entry) => [entry.id, entry.value]));
