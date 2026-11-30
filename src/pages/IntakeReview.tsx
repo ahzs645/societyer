@@ -54,7 +54,7 @@ function recordHref(table: string, id: string): string {
     case "deadlines": return "/app/deadlines";
     case "filings": return "/app/filings";
     case "sourceEvidence": return "/app/records-archive";
-    case "transactionCandidates": return "/app/finance-imports";
+    case "transactionCandidates": return "/app/financials?tab=imported&view=statements";
     default: return "/app/documents";
   }
 }

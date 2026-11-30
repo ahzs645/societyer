@@ -257,7 +257,13 @@ export const NAV_TREE: readonly NavTreeConfigEntry[] = [
     icon: PiggyBank,
     area: "finance",
     children: [
-      { to: "/app/financials", label: "Overview", end: true },
+      // Financials' tab row covers the receipt inbox, rules, tags and statement imports (FinancialsNav).
+      {
+        to: "/app/financials",
+        label: "Overview",
+        end: true,
+        also: ["/app/financials/receipts", "/app/transaction-rules", "/app/financials/tags", "/app/finance-imports"],
+      },
       "/app/treasurer",
       "/app/invoices",
       "/app/bills",
@@ -279,13 +285,9 @@ export const NAV_TREE: readonly NavTreeConfigEntry[] = [
         ],
       },
       "/app/reconciliation",
-      "/app/financials/receipts",
       "/app/approvals",
       "/app/spend-budgets",
-      "/app/transaction-rules",
-      "/app/financials/tags",
       "/app/financials/year-end",
-      "/app/finance-imports",
       "/app/grants",
       "/app/receipts",
       "/app/membership",

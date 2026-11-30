@@ -16,6 +16,7 @@ import { useToast } from "../../../components/Toast";
 import { pluralize } from "../../../lib/format";
 import { FINANCE_TAG_COLORS, FINANCE_TAG_NAME_MAX, tagColor, tagNameProblem } from "../../../../shared/financeTags";
 import { useFinanceTags, type FinanceTagGroupRow, type FinanceTagRow } from "../transactions/useFinanceTags";
+import { FinancialsNav } from "../components/FinancialsNav";
 
 type Editing =
   | { kind: "group"; group?: FinanceTagGroupRow }
@@ -102,6 +103,7 @@ export function TransactionTagsPage() {
           </button>
         }
       />
+      <FinancialsNav current="tags" />
 
       {!tags.loaded ? (
         <div className="card"><div className="card__body"><div className="record-table__loading">{Array.from({ length: 3 }).map((_, i) => <div key={i} className="record-table__loading-row" />)}</div></div></div>

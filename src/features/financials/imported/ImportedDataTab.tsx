@@ -1,10 +1,11 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "convex/react";
 import { FileText, RefreshCw } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { Badge, Drawer, EmptyState } from "../../../components/ui";
 import { Money } from "../../../components/Money";
+import { Segmented } from "../../../components/primitives";
 import { formatDate } from "../../../lib/format";
 import { evidenceReviewStatusLabel, evidenceReviewStatusTone } from "../../../../shared/documentReviewStatus";
 import { FIELD_TYPES, RecordListTable, RecordTableEmpty, staticRecordTable } from "@/platform/record-engine";
@@ -116,7 +117,7 @@ const IMPORTED_TABLE = staticRecordTable({
  * pay run…) and whether it still needs review; new import sources appear on
  * their own, from their provenance rows.
  */
-export function ImportedDataTab({ societyId, liveWave, onOpenWaveResource, onRefreshWave, refreshingWave, importForm }: {
+export function ImportedDataTab({ societyId, liveWave, onOpenWaveResource, onRefreshWave, refreshingWave, importForm, statements }: {
   societyId: string;
   /** Include the live Wave connection's records. */
   liveWave: boolean;
@@ -125,7 +126,18 @@ export function ImportedDataTab({ societyId, liveWave, onOpenWaveResource, onRef
   refreshingWave?: boolean;
   /** Bring in more (bank or card CSV). */
   importForm: ReactNode | null;
+  /** Imported statements, budgets and reports awaiting verification. */
+  statements: ReactNode;
 }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requested = searchParams.get("view");
+  const view: ImportedView = requested === "statements" || (requested === "import" && importForm) ? requested : "records";
+  const setView = (next: ImportedView) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === "records") params.delete("view");
+    else params.set("view", next);
+    setSearchParams(params, { replace: true });
+  };
   const lines = useQuery(api.recordLinks.importedLines, { societyId: societyId as never }) as { rows: ImportedLine[]; truncated: boolean } | undefined;
   const resources = useQuery(api.waveCache.resources, liveWave ? { societyId: societyId as never, limit: 2000 } : "skip") as WaveCacheRow[] | undefined;
   const [openLineId, setOpenLineId] = useState<string | null>(null);
@@ -166,8 +178,18 @@ export function ImportedDataTab({ societyId, liveWave, onOpenWaveResource, onRef
   const openLine = openLineId ? (lines?.rows ?? []).find((line) => line._id === openLineId) ?? null : null;
   const loading = lines === undefined || (liveWave && resources === undefined);
 
+  const views: Array<{ id: ImportedView; label: string; count?: number }> = [
+    { id: "records", label: "Records", count: records.length || undefined },
+    { id: "statements", label: "Statements to verify" },
+    ...(importForm ? [{ id: "import" as const, label: "Import a file" }] : []),
+  ];
+
   return (
     <div className="imported-data">
+      <Segmented className="imported-data__views" aria-label="Imported data views" value={view} onChange={setView} items={views} />
+      {view === "statements" && statements}
+      {view === "import" && importForm}
+      {view === "records" && <>
       <div className="imported-data__head">
         <p className="imported-data__summary">
           {counts.map(([source, count]) => `${source} ${count.toLocaleString()}`).join(" · ")}
@@ -211,10 +233,12 @@ export function ImportedDataTab({ societyId, liveWave, onOpenWaveResource, onRef
       <Drawer open={Boolean(openLine)} onClose={() => setOpenLineId(null)} title={openLine?.sourceTitle ?? "Imported record"}>
         {openLine && <ImportedLineDetails line={openLine} />}
       </Drawer>
-      {importForm}
+      </>}
     </div>
   );
 }
+
+type ImportedView = "records" | "statements" | "import";
 
 function ImportedLineDetails({ line }: { line: ImportedLine }) {
   const href = recordHref(line);

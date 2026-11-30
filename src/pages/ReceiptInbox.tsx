@@ -19,6 +19,7 @@ import { ReceiptBulkUpload } from "../features/financials/receipts/ReceiptBulkUp
 import { ReceiptInboxItem } from "../features/financials/receipts/ReceiptInboxItem";
 import { errorMessage } from "../features/financials/banking/types";
 import type { InboxItem, ReceiptInboxData } from "../features/financials/receipts/types";
+import { FinancialsNav } from "../features/financials/components/FinancialsNav";
 
 const INBOX_TABS = ["unmatched", "matched", "discarded"] as const;
 type InboxTab = (typeof INBOX_TABS)[number];
@@ -98,6 +99,7 @@ export function ReceiptInboxPage() {
           </>
         }
       />
+      <FinancialsNav current="receipts" />
 
       <ReceiptBulkUpload societyId={society._id} canWrite={canWrite} />
 

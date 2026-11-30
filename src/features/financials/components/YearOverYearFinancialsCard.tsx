@@ -126,7 +126,7 @@ export function YearOverYearFinancialsCard({
           <EmptyState
             size="sm"
             title="No financial statements yet"
-            description="Record each year's approved statements, or import them from Finance imports, to compare years here."
+            description="Record each year's approved statements, or import them (Financials › Imported data › Statements to verify), to compare years here."
           />
         ) : (
           <ReportTable<Meta>

@@ -1,6 +1,6 @@
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { useSociety } from "../hooks/useSociety";
@@ -12,7 +12,7 @@ import { Select } from "../components/Select";
 import { useConfirm } from "../components/Modal";
 import { useToast } from "../components/Toast";
 import { useUndoableAction } from "../hooks/useUndoableAction";
-import { Archive, Banknote, ClipboardCheck, FileSearch, GitBranch, Plus } from "lucide-react";
+import { Archive, ClipboardCheck, FileSearch, GitBranch, Plus } from "lucide-react";
 import { todayDateOnly } from "../../shared/dateOnly";
 import { ImportCandidatesNotice } from "../components/ImportCandidatesNotice";
 import {
@@ -680,10 +680,20 @@ export function MeetingEvidencePage() {
   );
 }
 
+/** Finance imports moved into Financials › Imported data (statements to verify); old links land there. */
 export function FinanceImportsPage() {
+  return <Navigate to="/app/financials?tab=imported&view=statements" replace />;
+}
+
+/**
+ * Imported budgets, statements, treasurer reports and transaction candidates
+ * awaiting verification: the "Statements to verify" view of Financials ›
+ * Imported data (formerly its own Finance imports page).
+ */
+export function FinanceImportsRegisters() {
   const { society, data } = useRegisters();
-  if (society === undefined) return <PageLoading />;
-  if (society === null) return <SeedPrompt />;
+  if (society === undefined) return <p className="muted" role="status">Loading statements to verify…</p>;
+  if (society === null) return null;
 
   const budgets = (data?.budgetSnapshots ?? NO_ROWS) as EvidenceRow[];
   const statements = (data?.financialStatementImports ?? NO_ROWS) as EvidenceRow[];
@@ -691,17 +701,12 @@ export function FinanceImportsPage() {
   const transactions = (data?.transactionCandidates ?? NO_ROWS) as EvidenceRow[];
 
   return (
-    <div className="page">
+    <div className="finance-imports-registers">
       <RegisterAccessNotice resources={data?.restrictedResources} />
-      <PageHeader
-        title="Finance imports"
-        icon={<Banknote size={16} />}
-        iconColor="green"
-        subtitle="Imported budgets, statements and reports to verify."
-        info={<p>Imported budget snapshots, financial statements, treasurer reports, and transaction candidates awaiting verification.</p>}
-        actions={<Link className="btn-action" to="/app/imports" aria-label="Review imports"><FileSearch size={12} /> <span className="evidence-action-label">Review imports</span></Link>}
-      />
-      <ImportCandidatesNotice noun="finance" targets={["financialStatementImports", "budgetSnapshots"]} kinds={["financialStatementImport", "budgetSnapshot", "treasurerReport", "transactionCandidate"]} documentCategory="FinancialStatement" emptyRegister={!budgets.length && !statements.length} />
+      <div className="finance-imports-registers__head">
+        <p className="muted">Imported budget snapshots, financial statements, treasurer reports and transaction candidates awaiting verification.</p>
+        <Link className="btn btn--ghost btn--sm" to="/app/imports"><FileSearch size={12} aria-hidden="true" /> Review imports</Link>
+      </div>
       <div className="stat-grid" style={{ marginBottom: 16 }}>
         <Stat label="Budgets" value={data?.restrictedResources?.includes("financials") ? "Restricted" : budgets.length} />
         <Stat label="Statements" value={data?.restrictedResources?.includes("financials") ? "Restricted" : statements.length} />

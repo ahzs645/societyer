@@ -26,6 +26,7 @@ import { conditionToDraft, draftFromRule, emptyRuleDraft, type RuleEditorDraft }
 import type { ApplyRulesResult, RuleRow, RulesWorkspace } from "../features/financials/rules/types";
 import { useUndoRuleBatch } from "../features/financials/rules/useUndoRuleBatch";
 import { PayeeNamesSection } from "../features/financials/transactions/PayeeNamesSection";
+import { FinancialsNav } from "../features/financials/components/FinancialsNav";
 
 /**
  * Transaction categorisation rules: an ordered list ("If … then …") applied
@@ -200,6 +201,7 @@ export function TransactionRulesPage() {
           </>
         }
       />
+      <FinancialsNav current="rules" />
 
       {workspace === undefined ? (
         <div className="card"><div className="card__body"><div className="record-table__loading">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="record-table__loading-row" />)}</div></div></div>

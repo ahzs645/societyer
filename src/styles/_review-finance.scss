@@ -594,3 +594,19 @@
   font-size: token('fs-sm');
 }
 .imported-data__head > .btn { margin-left: auto; }
+.imported-data__views {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
+  .segmented__btn { white-space: nowrap; }
+}
+// Statements to verify: the registers sit flat in the Imported data tab.
+.finance-imports-registers { display: flex; flex-direction: column; gap: token('s-3'); }
+.finance-imports-registers__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token('s-2') token('s-3');
+  > p { flex: 1 1 280px; margin: 0; font-size: token('fs-sm'); }
+}
+.finance-imports-registers > .stat-grid { margin-bottom: 0; }

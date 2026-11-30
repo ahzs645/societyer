@@ -23,6 +23,7 @@ import { isDemoMode } from "../lib/demoMode";
 import { parseBankCsv, type ParsedCsvRow } from "../lib/bankCsv";
 import { CategorizationProvenance, TransactionRulesBar } from "../features/financials/rules";
 import { ImportedDataTab } from "../features/financials/imported/ImportedDataTab";
+import { FinancialsNav } from "../features/financials/components/FinancialsNav";
 import { MatchReceiptsButton } from "../features/financials/receipts/MatchReceiptsButton";
 import { RuleDrawerProvider } from "../features/financials/transactions/RuleDrawerHost";
 import { TransactionsBulkBar } from "../features/financials/transactions/TransactionsBulkBar";
@@ -45,8 +46,7 @@ import {
 import { isSplitTransaction, splitLabel, transactionTagIds } from "../../shared/transactionLines";
 import { Database, Download, FileUp, Keyboard, Link2, PiggyBank, PlusCircle, RefreshCw, ShieldCheck, Table2, Trash2 } from "lucide-react";
 import { InfoPopover } from "../components/InfoPopover";
-import { Tabs } from "../components/primitives";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useToast } from "../components/Toast";
 import { appliesBcSocietyRules } from "../../shared/entityRuleScope";
@@ -96,6 +96,9 @@ import type { FinanceMoreMetrics } from "../features/financials/insights/Financi
 import { TransactionLinkFilters } from "../features/financials/insights/TransactionLinkFilters";
 import { useIsMobile } from "../lib/useIsMobile";
 import { BudgetGridDrawer } from "../features/financials/components/BudgetGridDrawer";
+
+// Financials › Imported data › Statements to verify (formerly the Finance imports page).
+const FinanceImportsRegisters = lazy(() => import("./EvidenceRegisters").then((m) => ({ default: m.FinanceImportsRegisters })));
 
 const FINANCIALS_TABS = ["overview", "transactions", "imported", "subscriptions"] as const;
 
@@ -593,21 +596,9 @@ export function FinancialsPage() {
           )
         }
       />
-      <ImportCandidatesNotice noun="financial statement" targets={["financials", "financialStatements", "financialStatementImports"]} kinds={["financialStatement", "financialStatementImport", "budgetSnapshot", "treasurerReport"]} documentCategory="FinancialStatement" emptyRegister={!(items ?? []).length} also={{ to: "/app/finance-imports", label: "Imported statements and budget snapshots awaiting verification are in Finance imports" }} />
+      <ImportCandidatesNotice noun="financial statement" targets={["financials", "financialStatements", "financialStatementImports"]} kinds={["financialStatement", "financialStatementImport", "budgetSnapshot", "treasurerReport"]} documentCategory="FinancialStatement" emptyRegister={!(items ?? []).length} also={{ to: "/app/financials?tab=imported&view=statements", label: "Imported statements and budget snapshots awaiting verification are in Imported data" }} />
 
-      <div className="financials-tabs">
-        <Tabs<typeof tab>
-          value={tab}
-          onChange={setTab}
-          ariaLabel="Financials sections"
-          items={[
-            { id: "overview", label: "Overview" },
-            { id: "transactions", label: "Transactions" },
-            { id: "imported", label: "Imported data" },
-            { id: "subscriptions", label: "Subscriptions" },
-          ]}
-        />
-      </div>
+      <FinancialsNav current={tab} onSelectTab={setTab} />
 
       {tab === "transactions" && <TransactionRulesBar societyId={society._id} onlyWhenActionable />}
       {(tab === "transactions" || tab === "overview") && (
@@ -685,6 +676,7 @@ export function FinancialsPage() {
                 onImported={completeTransactions.refresh}
               />
             ) : null}
+            statements={<Suspense fallback={<p className="muted" role="status">Loading statements to verify…</p>}><FinanceImportsRegisters /></Suspense>}
           />
           <WaveResourceDrawer
             open={Boolean(selectedWaveResourceId)}
