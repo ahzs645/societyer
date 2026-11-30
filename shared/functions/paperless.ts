@@ -158,6 +158,8 @@ export async function recordVerifiedConnectionTestPortable(
     apiVersion?: string;
     serverVersion?: string;
     error?: string;
+    /** The server didn't answer at all (down, or only on its local network). */
+    unreachable?: boolean;
     demo: boolean;
   },
 ) {
@@ -170,7 +172,8 @@ export async function recordVerifiedConnectionTestPortable(
   if (!connection) return null;
   await getOwned(ctx, "paperlessConnections", connection._id, args.societyId);
   await ctx.db.patch(connection._id, {
-    status: args.ok ? "connected" : "error",
+    // "unreachable" keeps the connection enabled: it works again once the server answers.
+    status: args.ok ? "connected" : args.unreachable ? "unreachable" : "error",
     baseUrl: args.baseUrl,
     apiVersion: args.apiVersion,
     serverVersion: args.serverVersion,

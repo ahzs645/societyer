@@ -10,6 +10,7 @@ import { ExternalLink, RefreshCw, UploadCloud } from "lucide-react";
 import { useState } from "react";
 import { isLocalDataRuntime, isStaticDemoRuntime } from "../lib/staticRuntime";
 import { openableExternalUrl } from "../lib/externalUrl";
+import { SourceLink } from "./SourceLink";
 
 export function PaperlessDocumentAction({
   documentId,
@@ -56,15 +57,14 @@ export function PaperlessDocumentAction({
   return (
     <>
       {paperlessUrl && (
-        <a
+        <SourceLink
           className="btn-action"
           href={paperlessUrl}
-          target="_blank"
-          rel="noreferrer"
           title="Open in Paperless-ngx"
+          offlineLabel="Paperless not reachable"
         >
           <ExternalLink size={12} /> Paperless
-        </a>
+        </SourceLink>
       )}
       {sync && !paperlessUrl && (
         <span title={sync.lastError ?? `Paperless status: ${sync.status}`}>

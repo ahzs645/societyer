@@ -4,7 +4,8 @@ import { PdfPreview } from "./PdfPreview";
 import { DocxPreview } from "./DocxPreview";
 import { ScrollArea } from "./ScrollArea";
 import { EmailPreview } from "./EmailPreview";
-import { Download, FileWarning, Loader2, ShieldCheck } from "lucide-react";
+import { Download, ExternalLink, FileWarning, Loader2, RefreshCw, ShieldCheck, WifiOff } from "lucide-react";
+import type { SourceReachability } from "../lib/sourceReachability";
 import type { Id } from "../../convex/_generated/dataModel";
 import { restoredDocumentFile } from "../lib/documentOpen";
 import { fetchDocumentDownload } from "../lib/documentDownload";
@@ -41,6 +42,7 @@ export function DocumentPreviewPane({
   extractedText,
   onOpenFile,
   loadBytes,
+  viewerSource,
 }: {
   document: { _id: string; fileName?: string; mimeType?: string; sha256?: string; latestVersionId?: string; externalReference?: ExternalDocumentReference } | null;
   getDownloadTarget?: (args: { versionId: Id<"documentVersions"> }) => Promise<any>;
@@ -50,6 +52,11 @@ export function DocumentPreviewPane({
   onOpenFile?: () => void;
   /** Private-storage adapters supply verified bytes without exposing a remote URL. */
   loadBytes?: (signal: AbortSignal) => Promise<ArrayBuffer>;
+  /**
+   * The file is only kept at a source's viewer page (e.g. Paperless), which
+   * can't be previewed here. `state` says whether this device can reach it.
+   */
+  viewerSource?: { name: string; state: SourceReachability | null; onRecheck?: () => void };
 }) {
   const [status, setStatus] = useState<PreviewStatus>("loading");
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
@@ -61,6 +68,7 @@ export function DocumentPreviewPane({
   const [origin, setOrigin] = useState<"saved" | "version" | "link" | null>(null);
   const fileName = document?.fileName;
   const ext = extensionOf(fileName);
+  const hasViewerSource = Boolean(viewerSource);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,6 +116,10 @@ export function DocumentPreviewPane({
         }
         if (cancelled) return;
         if (!bytes) {
+          if (!url && hasViewerSource) {
+            setStatus("external");
+            return;
+          }
           if (!url || url.startsWith("demo://")) {
             setStatus(LEGACY_LABELS[ext] ? "legacy" : "unavailable");
             return;
@@ -201,7 +213,7 @@ export function DocumentPreviewPane({
       controller.abort();
       if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
     };
-  }, [loadBytes, getDownloadTarget, document?._id, document?.latestVersionId, document?.sha256, document?.mimeType, document?.externalReference, fallbackUrl, fileName, hasAnyFile]);
+  }, [loadBytes, getDownloadTarget, document?._id, document?.latestVersionId, document?.sha256, document?.mimeType, document?.externalReference, fallbackUrl, fileName, hasAnyFile, hasViewerSource]);
 
   const docxFailed = useCallback((error: unknown) => {
     console.error("Failed to render document preview", error);
@@ -209,8 +221,29 @@ export function DocumentPreviewPane({
   }, []);
   const extracted = extractedText?.trim();
   return (
-    <ScrollArea className="document-preview-pane" viewportClassName="document-preview-pane__viewport" tabIndex={0} role="region" aria-label="Document preview">
-      {status === "external" && <div className="minutes-docx-preview__status"><p>This linked document opens at its source. No file preview is stored in Societyer.</p>{onOpenFile && <button type="button" className="btn" onClick={onOpenFile}>Open at source</button>}</div>}
+    <ScrollArea className={status === "external" && viewerSource ? "document-preview-pane document-preview-pane--compact" : "document-preview-pane"} viewportClassName="document-preview-pane__viewport" tabIndex={0} role="region" aria-label="Document preview">
+      {status === "external" && !viewerSource && <div className="minutes-docx-preview__status"><p>This linked document opens at its source. No file preview is stored in Societyer.</p>{onOpenFile && <button type="button" className="btn" onClick={onOpenFile}>Open at source</button>}</div>}
+      {status === "external" && viewerSource && (
+        <div className="document-preview-pane__message">
+          {viewerSource.state === "unreachable" ? (
+            <>
+              <p role="status"><WifiOff size={16} aria-hidden /> The file is kept in {viewerSource.name}, which isn't reachable from this device. It may be down, or only available on its local network. The record{extracted ? " and the text read at import stay" : " stays"} available here.</p>
+              {viewerSource.onRecheck && <button type="button" className="btn btn--sm" onClick={viewerSource.onRecheck}><RefreshCw size={12} /> Check again</button>}
+            </>
+          ) : (
+            <>
+              <p>The file is kept in {viewerSource.name}; no copy is stored in Societyer, so it opens there.</p>
+              {onOpenFile && <button type="button" className="btn btn--sm" disabled={viewerSource.state === "checking"} onClick={onOpenFile}><ExternalLink size={12} /> {viewerSource.state === "checking" ? `Checking ${viewerSource.name}…` : `Open in ${viewerSource.name}`}</button>}
+            </>
+          )}
+          {extracted && (
+            <details className="document-preview-pane__extracted" open>
+              <summary>Text read at import ({extracted.length.toLocaleString()} characters)</summary>
+              <pre>{extracted.slice(0, 20_000)}{extracted.length > 20_000 ? "\n…" : ""}</pre>
+            </details>
+          )}
+        </div>
+      )}
       {origin === "saved" && status !== "loading" && (
         <div className="document-preview-pane__origin"><ShieldCheck size={12} /> Showing the saved original</div>
       )}

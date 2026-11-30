@@ -20,6 +20,7 @@ import { type StructuredMinutesEdit } from "../lib/structuredMinutes";
 import { minutesQuorumLabel } from "../../../../shared/minutesQuorum";
 import { materialEffectiveStatus } from "../lib/meetingMaterialAccess";
 import { NameAutocomplete } from "../../../components/NameAutocomplete";
+import { SourceLink } from "../../../components/SourceLink";
 import {
   APPENDIX_COLUMNS,
   DIRECTOR_APPOINTMENT_COLUMNS,
@@ -377,9 +378,9 @@ export function SourceDocumentRow({
             </a>
           )}
           {document.url && !downloadUrl ? (
-            <a className="btn btn--ghost btn--sm" href={document.url} target="_blank" rel="noreferrer">
+            <SourceLink className="btn btn--ghost btn--sm" href={document.url}>
               <ExternalLink size={12} /> Open
-            </a>
+            </SourceLink>
           ) : null}
           {canPull && (
             <button className="btn btn--ghost btn--sm" disabled={!canPull || busy} onClick={pull}>

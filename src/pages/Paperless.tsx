@@ -10,9 +10,11 @@ import { Badge, Field } from "../components/ui";
 import { Toggle } from "../components/Controls";
 import { formatDateTime } from "../lib/format";
 import { Database, ExternalLink, RefreshCw, Tags, UploadCloud } from "lucide-react";
+import { usePaperlessReachability } from "../lib/sourceReachability";
 import { useEffect, useState } from "react";
 import { openableExternalUrl } from "../lib/externalUrl";
 import { InfoPopover } from "../components/InfoPopover";
+import { SourceLink } from "../components/SourceLink";
 
 export function PaperlessPage() {
   const society = useSociety();
@@ -46,6 +48,9 @@ export function PaperlessPage() {
   const connection = status?.connection;
   const runtime = status?.runtime;
   const connected = connection?.status === "connected";
+  // Still enabled while the server can't be reached (down, or off its local network).
+  const unreachable = connection?.status === "unreachable";
+  const enabled = connected || unreachable || connection?.status === "error";
   const demoAvailable = society.demoMode === true || isStaticDemoRuntime();
   const providerAvailable = runtime?.live === true || demoAvailable;
   const rawServerUrl = connection?.baseUrl ?? runtime?.baseUrl;
@@ -106,7 +111,7 @@ export function PaperlessPage() {
               <RefreshCw size={12} /> Test
             </button>
             <button className="btn-action btn-action--primary" disabled={busy || !canConfigure || !providerAvailable} onClick={save}>
-              <UploadCloud size={12} /> {connected ? "Save connection" : "Enable connection"}
+              <UploadCloud size={12} /> {enabled ? "Save connection" : "Enable connection"}
             </button>
           </>
         }
@@ -127,11 +132,18 @@ export function PaperlessPage() {
           </div>
           <div className="card__body col" style={{ gap: 12 }}>
             <div className="row" style={{ justifyContent: "space-between" }}>
-              <span className="muted">Status</span>
+              <span className="muted" title="The result of the last connection test, run from the Societyer server">Server check</span>
               <Badge tone={connected ? "success" : connection?.status === "error" ? "danger" : "warn"}>
-                {localOnly ? "Unavailable locally" : connected ? connection?.demo ? "Demo connection" : "Connected" : connection?.status ?? "Not enabled"}
+                {localOnly ? "Unavailable locally" : connected ? connection?.demo ? "Demo connection" : "Connected" : unreachable ? "Not reachable from the server" : connection?.status === "error" ? "Error" : "Not enabled"}
               </Badge>
             </div>
+            {serverUrl && !localOnly && <DeviceReachabilityRow serverUrl={serverUrl} />}
+            {connection?.lastCheckedAtISO && (
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <span className="muted">Last checked</span>
+                <span>{formatDateTime(connection.lastCheckedAtISO)}</span>
+              </div>
+            )}
             <div className="row" style={{ justifyContent: "space-between" }}>
               <span className="muted">Runtime</span>
               <Badge tone={runtime?.live ? "success" : "info"}>
@@ -157,7 +169,7 @@ export function PaperlessPage() {
                 </span>
               </div>
             )}
-            {connection?.lastError && <div className="alert alert--danger">{connection.lastError}</div>}
+            {connection?.lastError && <div className={unreachable ? "callout callout--warn" : "callout callout--danger"} role="status"><div className="callout__body">{connection.lastError}</div></div>}
             {connection && (
             <div className="row">
                 <button
@@ -261,20 +273,38 @@ export function PaperlessPage() {
                     {sync.status ? sync.status.charAt(0).toUpperCase() + sync.status.slice(1) : "Queued"}
                   </Badge>
                   {openableExternalUrl(sync.paperlessDocumentUrl) && (
-                    <a className="btn btn--ghost btn--sm" href={openableExternalUrl(sync.paperlessDocumentUrl)!} target="_blank" rel="noreferrer">
+                    <SourceLink className="btn btn--ghost btn--sm" href={openableExternalUrl(sync.paperlessDocumentUrl)!}>
                       <ExternalLink size={12} /> Open
-                    </a>
+                    </SourceLink>
                   )}
                 </div>
               </div>
               <div className="tag-list" style={{ marginTop: 8 }}>
                 {sync.tags.map((tag: string) => <Badge key={tag}>{tag}</Badge>)}
               </div>
-              {sync.lastError && <div className="alert alert--danger" style={{ marginTop: 8 }}>{sync.lastError}</div>}
+              {sync.lastError && <div className="callout callout--danger" role="status" style={{ marginTop: 8, marginBottom: 0 }}><div className="callout__body">{sync.lastError}</div></div>}
             </div>
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Whether this browser can reach Paperless; links to its documents only open when it can. */
+function DeviceReachabilityRow({ serverUrl }: { serverUrl: string }) {
+  const { state, recheck } = usePaperlessReachability(serverUrl, serverUrl);
+  return (
+    <div className="row" style={{ justifyContent: "space-between", gap: 12 }}>
+      <span className="muted">From this device</span>
+      <span className="row" style={{ gap: 6 }}>
+        <Badge tone={state === "reachable" ? "success" : state === "unreachable" ? "warn" : "info"}>
+          {state === "reachable" ? "Reachable" : state === "unreachable" ? "Not reachable" : "Checking…"}
+        </Badge>
+        <button type="button" className="btn btn--ghost btn--sm" disabled={state === "checking"} onClick={() => void recheck()} title="Check again whether this device can reach Paperless">
+          <RefreshCw size={12} /> Check
+        </button>
+      </span>
     </div>
   );
 }

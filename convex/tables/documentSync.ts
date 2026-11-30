@@ -28,7 +28,7 @@ export const documentSyncTables = {
 
   paperlessConnections: defineTable({
     societyId: v.id("societies"),
-    status: v.string(), // connected | disconnected | error
+    status: v.string(), // connected | disconnected | error | unreachable
     baseUrl: v.optional(v.string()),
     apiVersion: v.optional(v.string()),
     serverVersion: v.optional(v.string()),

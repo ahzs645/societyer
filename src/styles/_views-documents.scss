@@ -24,6 +24,8 @@
   color-scheme: light;
 }
 .document-preview-pane__viewport { display: flex; flex-direction: column; }
+// Only a message (a file kept at its source): no tall empty frame.
+.document-preview-pane--compact { height: auto; min-height: 0; }
 .document-preview-pane__viewport > :is(.pdf-preview, .docx-preview) { flex: 1 1 auto; min-height: 0; }
 .document-preview-pane__viewport > :is(.document-preview-pane__origin, .document-preview-pane__text, .email-preview, .document-preview-pane__sheets, .document-preview-pane__message) { flex-shrink: 0; }
 .document-preview-pane__viewport > .document-preview-pane__text { max-height: none; overflow: visible; }

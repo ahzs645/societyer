@@ -82,12 +82,43 @@ async function parseResponse(response: Response) {
   }
 }
 
+/** Marks a Paperless server that didn't answer, as opposed to one that refused a request. */
+export const PAPERLESS_UNREACHABLE_PREFIX = "Paperless-ngx isn't reachable";
+
+function unreachableError(detail: string) {
+  let host = "the configured server";
+  try {
+    host = new URL(paperlessBaseUrl()).host;
+  } catch {
+    // Keep the generic name.
+  }
+  return new Error(`${PAPERLESS_UNREACHABLE_PREFIX} from the Societyer server (${host}: ${detail}). It may be down, or only available on its local network; try again once it's reachable.`);
+}
+
+export function isPaperlessUnreachableMessage(message: unknown) {
+  return typeof message === "string" && message.startsWith(PAPERLESS_UNREACHABLE_PREFIX);
+}
+
 async function paperlessFetch(path: string, init?: RequestInit) {
-  const response = await fetch(buildUrl(path), {
-    ...init,
-    signal: init?.signal ?? AbortSignal.timeout(15_000),
-    headers: liveHeaders(init?.headers),
-  });
+  // Configuration errors (no URL or token) surface as they are, before any request.
+  const url = buildUrl(path);
+  const headers = liveHeaders(init?.headers);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      signal: init?.signal ?? AbortSignal.timeout(15_000),
+      headers,
+    });
+  } catch (error) {
+    // DNS, TLS and connection failures and timeouts: nothing answered.
+    const name = error instanceof Error ? error.name : "";
+    throw unreachableError(name === "TimeoutError" || name === "AbortError" ? "no answer within 15 seconds" : "no connection");
+  }
+  // A reverse proxy answering for a stopped Paperless.
+  if (response.status === 502 || response.status === 503 || response.status === 504) {
+    throw unreachableError(`proxy returned ${response.status}`);
+  }
   if (!response.ok) {
     throw new Error(`Paperless-ngx request failed with status ${response.status}.`);
   }

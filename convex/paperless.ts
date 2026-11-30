@@ -10,6 +10,7 @@ import {
   getPaperlessTask,
   listPaperlessDocuments,
   paperlessDocumentUrl,
+  isPaperlessUnreachableMessage,
   paperlessRuntimeStatus,
   testPaperlessConnection,
   uploadDocumentToPaperless,
@@ -670,6 +671,7 @@ export const testConnection = authorizedAction("paperless:testConnection", actio
       apiVersion: result.apiVersion,
       serverVersion: result.serverVersion,
       error: result.error,
+      unreachable: !result.ok && isPaperlessUnreachableMessage(result.error),
       demo: result.demo,
     });
     return result;
@@ -685,6 +687,7 @@ export const recordConnectionTest = internalMutation({
     apiVersion: v.optional(v.string()),
     serverVersion: v.optional(v.string()),
     error: v.optional(v.string()),
+    unreachable: v.optional(v.boolean()),
     demo: v.boolean(),
   },
   returns: v.any(),

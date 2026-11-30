@@ -20,6 +20,8 @@ import { useIsMobile } from "../lib/useIsMobile";
 import { RecordNotFound } from "../components/RecordNotFound";
 import { UnsupportedDetailsBadge } from "../components/UnsupportedDetailsBadge";
 import { PaperlessDocumentAction } from "../components/PaperlessDocumentAction";
+import { SourceLink } from "../components/SourceLink";
+import { usePaperlessReachability } from "../lib/sourceReachability";
 import { useRecordQuery } from "../hooks/useRecordQuery";
 import { formatDate, formatDateTime } from "../lib/format";
 import { documentHasFile, formatBytes, openDocumentFile, restoredDocumentFile } from "../lib/documentOpen";
@@ -61,6 +63,7 @@ import {
   Save,
   ShieldCheck,
   Trash2,
+  WifiOff,
 } from "lucide-react";
 
 export function DocumentWorkbenchPage() {
@@ -120,6 +123,9 @@ function DocumentWorkbench({ id }: { id: string | undefined }) {
     externalReference: document.externalReference,
   } : null, [document, latest, provenance]);
 
+  // A file kept only in Paperless: the server may be down or only on its local network.
+  const paperlessSource = usePaperlessReachability(document && !document.externalReference && !document.storageId && !latest && !savedOriginal ? document.url : undefined);
+
   const societies = useSocieties();
   const documentSocietyId = document?.societyId ? String(document.societyId) : undefined;
   const canSwitchToDocumentSociety = Boolean(documentSocietyId && societies?.some((candidate: any) => String(candidate._id) === documentSocietyId));
@@ -173,6 +179,9 @@ function DocumentWorkbench({ id }: { id: string | undefined }) {
     });
     if (result === "simulated") toast.info("Demo mode — no stored file is available.");
     else if (result === "none") toast.info("No file or link is attached to this document.", "Upload the file from File history to keep a copy here.");
+  };
+  const openFileReported = () => {
+    void openFile().catch((error: unknown) => toast.error("Could not open document", error instanceof Error ? error.message : String(error)));
   };
 
   const saveComment = async () => {
@@ -238,11 +247,17 @@ function DocumentWorkbench({ id }: { id: string | undefined }) {
         actions={
           <>
             <UnsupportedDetailsBadge table="documents" id={document._id} />
-            {!document.externalReference && <PaperlessDocumentAction societyId={society._id} documentId={document._id} disabled={!canEdit || !downloadAvailable} />}
-            {!document.externalReference && <button className="btn-action" disabled={!downloadAvailable} onClick={() => { void openFile().catch((error: any) => toast.error("Could not open document", error?.message ?? String(error))); }}>
-              {savedOriginal || latest ? <Download size={12} /> : <ExternalLink size={12} />}
-              {savedOriginal ? "Open saved original" : latest ? "Open file" : document.url ? "Open source link" : "Open file"}
-            </button>}
+            {!document.externalReference && <PaperlessDocumentAction societyId={society._id} documentId={document._id} disabled={!canEdit || !downloadAvailable || Boolean(paperlessSource.origin)} />}
+            {!document.externalReference && (paperlessSource.state === "unreachable" ? (
+              <button className="btn-action" disabled title="Paperless isn't reachable from this device. It may be down, or only available on its local network.">
+                <WifiOff size={12} /> Paperless not reachable
+              </button>
+            ) : (
+              <button className="btn-action" disabled={!downloadAvailable} onClick={openFileReported}>
+                {savedOriginal || latest ? <Download size={12} /> : <ExternalLink size={12} />}
+                {savedOriginal ? "Open saved original" : latest ? "Open file" : paperlessSource.origin ? "Open in Paperless" : document.url ? "Open source link" : "Open file"}
+              </button>
+            ))}
           </>
         }
       />
@@ -260,7 +275,7 @@ function DocumentWorkbench({ id }: { id: string | undefined }) {
           <div className="card">
             <div className="card__head document-workbench-head">
               <h2 className="card__title">Review workbench</h2>
-              {openable && downloadAvailable && <DocumentPreviewButton document={openable} label="Expand preview" />}
+              {openable && downloadAvailable && !paperlessSource.origin && <DocumentPreviewButton document={openable} label="Expand preview" />}
               <span className="card__subtitle">
                 {openComments} open comment{openComments === 1 ? "" : "s"} · {(signatures ?? []).length} signature{(signatures ?? []).length === 1 ? "" : "s"}
               </span>
@@ -269,10 +284,11 @@ function DocumentWorkbench({ id }: { id: string | undefined }) {
               <DocumentPreviewPane
                 document={openable}
                 getDownloadTarget={getDownloadTarget}
-                fallbackUrl={legacyUrl ?? document.url ?? null}
+                fallbackUrl={paperlessSource.origin ? null : legacyUrl ?? document.url ?? null}
                 hasAnyFile={downloadAvailable}
                 extractedText={extractedTextOf(document.content)}
-                onOpenFile={() => { void openFile(); }}
+                onOpenFile={openFileReported}
+                viewerSource={paperlessSource.origin ? { name: "Paperless", state: paperlessSource.state, onRecheck: () => void paperlessSource.recheck() } : undefined}
               />
             </div>
           </div>
@@ -532,7 +548,7 @@ function SourceDetailsCard({ document, provenance, savedOriginal, latest }: {
           {provenance?.sourceSystem && <><dt>Source</dt><dd>{sourceSystemLabel(provenance.sourceSystem)}</dd></>}
           {provenance?.sourcePath && <><dt>Path</dt><dd className="mono">{provenance.sourcePath}</dd></>}
           {provenance?.sourceDate && <><dt>Source date</dt><dd>{provenance.sourceDate}</dd></>}
-          {document.url && /^https?:\/\//i.test(document.url) && <><dt>Link</dt><dd><a href={document.url} target="_blank" rel="noreferrer noopener">Open at source <ExternalLink size={11} /></a></dd></>}
+          {document.url && /^https?:\/\//i.test(document.url) && <><dt>Link</dt><dd><SourceLink href={document.url}>Open at source <ExternalLink size={11} /></SourceLink></dd></>}
           {!!provenance?.externalIds.length && <><dt>Source ids</dt><dd className="mono">{provenance.externalIds.slice(0, 4).join(", ")}</dd></>}
           {size && <><dt>Size</dt><dd>{size}</dd></>}
           {sha && <><dt>SHA-256</dt><dd className="mono document-facts__hash" title={sha}>{sha}</dd></>}

@@ -777,3 +777,10 @@
     }
   }
 }
+
+/* A source link (Paperless) this device can't reach: plain text, not a link. */
+.source-link--offline {
+  display: inline-flex;
+  align-items: center;
+  gap: token('s-1');
+}

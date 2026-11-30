@@ -330,6 +330,11 @@
   border-color: token('orange-6');
 }
 
+.callout--danger {
+  background: token('danger-soft');
+  border-color: token('red-6');
+}
+
 @media (max-width: 760px) {
 
   .asset-mobile-card {

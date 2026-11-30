@@ -1,6 +1,7 @@
 import { getRestoredFile } from "./workspaceArchiveFiles";
 import { openDocumentDownloadTarget, type DocumentDownloadTarget } from "./documentStorage";
 import { triggerBlobDownload } from "./zip";
+import { checkSourceReachable, paperlessOriginOf, SourceUnavailableError } from "./sourceReachability";
 import type { ExternalDocumentReference } from "../features/externalDocuments/types";
 
 /**
@@ -9,7 +10,8 @@ import type { ExternalDocumentReference } from "../features/externalDocuments/ty
  *      intake source file still cached on this device (by SHA),
  *   2. the latest uploaded version,
  *   3. a legacy Convex storage file,
- *   4. the external link (Drive, Paperless, …) as a last resort.
+ *   4. the external link (Drive, Paperless, …) as a last resort; a Paperless link
+ *      that this device can't reach throws `SourceUnavailableError` instead.
  * Lookups happen on demand, never per rendered row (finding D-21).
  */
 export type OpenableDocument = {
@@ -98,6 +100,10 @@ export async function openDocumentFile(
     }
   }
   if (doc.url && /^https?:\/\//i.test(doc.url)) {
+    // A Paperless server may only be reachable on its local network: say so
+    // instead of opening a tab that can't load.
+    const paperlessOrigin = paperlessOriginOf(doc.url);
+    if (paperlessOrigin && !(await checkSourceReachable(paperlessOrigin))) throw new SourceUnavailableError();
     window.open(doc.url, "_blank", "noopener,noreferrer");
     return "external";
   }

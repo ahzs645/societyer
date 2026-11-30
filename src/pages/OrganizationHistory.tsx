@@ -12,6 +12,7 @@ import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { RecordNotFound } from "../components/RecordNotFound";
 import { MoreActionsMenu } from "../components/MoreActionsMenu";
 import { Badge, Drawer, Field } from "../components/ui";
+import { SourceLink } from "../components/SourceLink";
 import { Modal } from "../components/Modal";
 import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
@@ -2179,9 +2180,9 @@ function SourceDocumentRow({ source, societyId }: { source: any; societyId: any 
           </a>
         )}
         {url && (
-          <a className="btn btn--ghost btn--sm" href={url} target="_blank" rel="noreferrer">
+          <SourceLink className="btn btn--ghost btn--sm" href={url} offlineLabel="Paperless not reachable">
             <ExternalLink size={12} /> Open Paperless
-          </a>
+          </SourceLink>
         )}
         {canPull && (
           <button className="btn btn--ghost btn--sm" disabled={!canWrite || (busy)} onClick={pull}>

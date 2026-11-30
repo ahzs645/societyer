@@ -700,6 +700,7 @@ details.exports-tables {
     border-radius: 0;
     background: transparent;
   }
+  .document-workbench-page .document-preview-pane--compact { height: auto; }
   // Comment form: the short page number sits beside its anchor text.
   .document-workbench-page .structured-minutes-editor__grid {
     grid-template-columns: 96px minmax(0, 1fr);
