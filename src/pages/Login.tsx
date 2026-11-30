@@ -16,6 +16,7 @@ import { authEmailAllowed, authEmailPolicyMessage } from "../../shared/authEmail
 import { appUrl, startMicrosoftSignIn } from "../auth/microsoftSignIn";
 import { MicrosoftLogo } from "../auth/MicrosoftLogo";
 import { isAccountLinkSignIn, signInOptions } from "../auth/signInOptions";
+import { LocalDevSignIn, localDevSignIn } from "../auth/LocalDevSignIn";
 
 const ClerkLogin = lazy(() => import("../auth/ClerkLogin"));
 const SecondFactorPrompt = lazy(() => import("../auth/SecondFactorPrompt"));
@@ -121,7 +122,7 @@ function EmailSignIn({ safeRedirect, onSecondFactor }: { safeRedirect: string; o
     prefilledInvitation.current = invitationToken;
     setEmail(current => current || invitation.email);
   }, [invitation, invitationToken]);
-  const [busy, setBusy] = useState<"email" | "microsoft" | "resend" | null>(null);
+  const [busy, setBusy] = useState<"email" | "microsoft" | "resend" | "local" | null>(null);
   const [error, setError] = useState<AuthFailure | null>(() =>
     searchParams.get("sso") === "failed"
       ? new AuthFailure("other", "Microsoft sign-in was not completed. Please try again.")
@@ -396,6 +397,19 @@ function EmailSignIn({ safeRedirect, onSecondFactor }: { safeRedirect: string; o
 
       <form onSubmit={onSubmit} className="auth__form">
         <fieldset className="auth__fieldset" disabled={busy !== null}>
+          {localDevSignIn && mode === "sign-in" && !linking && (
+            <>
+              <LocalDevSignIn
+                config={localDevSignIn}
+                callbackURL={appUrl(safeRedirect)}
+                disabled={busy !== null}
+                onBusy={(active) => { setBusy(active ? "local" : null); if (active) { setError(null); setNotice(null); } }}
+                onError={(cause, fallback) => fail(cause, fallback)}
+                onSecondFactor={onSecondFactor}
+              />
+              <div className="auth__divider" role="separator"><span>or</span></div>
+            </>
+          )}
           {microsoftEnabled && mode !== "forgot" && (
             <>
               <button
