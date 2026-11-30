@@ -3,10 +3,13 @@ import { parseDateOnly } from "../dateOnly";
 import { operatorWaveBusinessId, providerDeploymentEnv } from "../providerWorkspaceBindings";
 import { getOwned, requireRolePortable } from "./access";
 import { assertNativePayrollBankPatch, nativePayrollBankLink } from "./payrollPaymentGuard";
+import { systemAccountKey } from "../providerSystemAccounts";
 
 export type ProviderAccountInput = {
   externalId: string; name: string; currency: string; accountType: string;
   balanceCents?: number; isRestricted: boolean; restrictedPurpose?: string;
+  /** The provider's subtype; system subtypes merge into one account (shared/providerSystemAccounts). */
+  providerSubtype?: string;
 };
 export type ProviderTransactionInput = {
   externalId: string; accountExternalId: string; date: string; description: string;
@@ -35,6 +38,72 @@ function uniqueByExternal<T extends { externalId: string }>(rows: T[], limit: nu
   }
   return result;
 }
+/** Every provider id an account answers to: its own and any folded into it. */
+function accountExternalIds(row: PortableDoc): string[] {
+  return [row.externalId, ...(Array.isArray(row.aliasExternalIds) ? row.aliasExternalIds : [])];
+}
+/** Provider id -> stored account, aliases included. */
+function accountsByAnyExternal(rows: PortableDoc[]) {
+  const result = new Map<string, PortableDoc>();
+  for (const row of rows) for (const id of accountExternalIds(row)) if (!result.has(id) || id === row.externalId) result.set(id, row);
+  return result;
+}
+const ACCOUNT_REFERENCES = [
+  ["financialTransactions", "accountId"],
+  ["journalLines", "accountId"],
+  ["accountingAccountMappings", "financialAccountId"],
+  ["reconciliationRuns", "financialAccountId"],
+  ["reconciliationPeriods", "accountId"],
+  ["bankAccountProfiles", "accountId"],
+] as const;
+/** Whether anything recorded against the account (so folding it would orphan that record). */
+async function accountReferenced(ctx: PortableQueryCtx, account: PortableDoc, siblings: PortableDoc[]) {
+  if (siblings.some(row => row.parentAccountId === account._id)) return true;
+  for (const [table, field] of ACCOUNT_REFERENCES) {
+    const rows = await ctx.db.query(table).withIndex("by_account", q => q.eq(field, account._id)).take(1);
+    if (rows.length) return true;
+  }
+  return false;
+}
+
+/**
+ * Applies the system-account rule (shared/providerSystemAccounts.ts) to one
+ * connection: duplicates of a system account fold into the first stored one,
+ * which takes their provider ids as aliases and their balances. A duplicate
+ * that anything was recorded against stays its own account. Returns how many
+ * rows were folded.
+ */
+export async function collapseProviderSystemAccounts(ctx: PortableMutationCtx, societyId: string, connectionId: string) {
+  const rows = (await bounded(ctx.db.query("financialAccounts").withIndex("by_connection", q => q.eq("connectionId", connectionId)), MAX_ACCOUNTS, "Provider accounts"))
+    .filter(row => row.societyId === societyId);
+  const groups = new Map<string, PortableDoc[]>();
+  for (const row of rows) {
+    const key = systemAccountKey({ providerSubtype: row.providerSubtype, name: String(row.name ?? ""), accountType: String(row.accountType ?? ""), currency: String(row.currency ?? "") });
+    if (key) groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  let folded = 0;
+  for (const members of groups.values()) {
+    if (members.length < 2) continue;
+    const referenced = new Set<string>();
+    for (const row of members) if (await accountReferenced(ctx, row, rows)) referenced.add(row._id);
+    // Keep the account that already carries records, else the oldest.
+    const ordered = [...members].sort((a, b) => Number(referenced.has(b._id)) - Number(referenced.has(a._id)) || (a._creationTime ?? 0) - (b._creationTime ?? 0));
+    const [keep, ...rest] = ordered;
+    const aliases = new Set(accountExternalIds(keep).slice(1));
+    let balance = Number(keep.balanceCents ?? 0);
+    for (const row of rest) {
+      if (referenced.has(row._id)) continue;
+      for (const id of accountExternalIds(row)) aliases.add(id);
+      balance += Number(row.balanceCents ?? 0);
+      await ctx.db.delete(row._id);
+      folded++;
+    }
+    aliases.delete(keep.externalId);
+    await ctx.db.patch(keep._id, { aliasExternalIds: [...aliases].sort(), balanceCents: balance });
+  }
+  return folded;
+}
+
 function storedByExternal(rows: PortableDoc[], label: string) {
   const result = new Map<string, PortableDoc>();
   for (const row of rows) {
@@ -76,7 +145,10 @@ async function postedTransaction(ctx: PortableQueryCtx, row: PortableDoc) {
  * Removed source rows remain historical records rather than dangling payments. */
 export async function refreshFinancialProviderDataPortable(ctx: PortableMutationCtx, args: { societyId: string; connectionId: string; accounts: ProviderAccountInput[]; transactions: ProviderTransactionInput[] }) {
   const incomingAccounts = uniqueByExternal(args.accounts, MAX_ACCOUNTS, "Provider accounts"), incomingTransactions = uniqueByExternal(args.transactions, MAX_TRANSACTIONS, "Provider transactions");
-  const rows = await providerRows(ctx, args.societyId, args.connectionId), accounts = storedByExternal(rows.accounts, "Provider accounts"), transactions = storedByExternal(rows.transactions, "Provider transactions");
+  const rows = await providerRows(ctx, args.societyId, args.connectionId), transactions = storedByExternal(rows.transactions, "Provider transactions");
+  storedByExternal(rows.accounts, "Provider accounts");
+  // Folded system accounts answer to their aliases too (shared/providerSystemAccounts.ts).
+  const accounts = accountsByAnyExternal(rows.accounts);
   if (new Set([...accounts.keys(), ...incomingAccounts.keys()]).size > MAX_ACCOUNTS || new Set([...transactions.keys(), ...incomingTransactions.keys()]).size > MAX_TRANSACTIONS) throw new Error("The retained provider history exceeds this atomic refresh bound. Split the connection/history before importing more records; no existing records were removed.");
   const protectedIds = new Set<string>(), postedIds = new Set<string>(), frozenAccounts = new Set<string>();
   for (const row of rows.transactions) {
@@ -99,13 +171,28 @@ export async function refreshFinancialProviderDataPortable(ctx: PortableMutation
     if (old && (protectedIds.has(old._id) || postedIds.has(old._id)) && (old.date !== input.date || old.amountCents !== input.amountCents || old.accountId !== nextAccountId)) throw new Error(`Provider transaction ${id} is linked to a recorded payment or posted journal. Its amount, date and source account cannot change during refresh; use an explicit dated correction. Existing payment history was retained.`);
     if (old) await assertNativePayrollBankPatch(ctx, old, { date: input.date, amountCents: input.amountCents, accountId: nextAccountId ?? `new:${input.accountExternalId}` });
   }
-  const ids = new Map(rows.accounts.map(row => [row.externalId, row._id]));
   let insertedAccounts = 0, insertedTransactions = 0, updatedTransactions = 0;
+  // A folded account's balance is the sum of every provider account it stands for.
+  const aliasBalances = new Map<string, number>();
   for (const [id, input] of incomingAccounts) {
-    const old = accounts.get(id), patch = { societyId: args.societyId, connectionId: args.connectionId, externalId: id, name: input.name, currency: input.currency, accountType: input.accountType, balanceCents: input.balanceCents ?? old?.balanceCents ?? 0, isRestricted: input.isRestricted, ...(input.restrictedPurpose === undefined ? {} : { restrictedPurpose: input.restrictedPurpose }) };
+    const old = accounts.get(id);
+    if (old && old.externalId !== id) {
+      aliasBalances.set(old._id, (aliasBalances.get(old._id) ?? 0) + (input.balanceCents ?? 0));
+      continue;
+    }
+    const patch = { societyId: args.societyId, connectionId: args.connectionId, externalId: id, name: input.name, currency: input.currency, accountType: input.accountType, balanceCents: input.balanceCents ?? old?.balanceCents ?? 0, isRestricted: input.isRestricted, ...(input.restrictedPurpose === undefined ? {} : { restrictedPurpose: input.restrictedPurpose }), ...(input.providerSubtype === undefined ? {} : { providerSubtype: input.providerSubtype }) };
     if (old) await ctx.db.patch(old._id, patch);
-    else { ids.set(id, await ctx.db.insert("financialAccounts", patch)); insertedAccounts++; }
+    else { await ctx.db.insert("financialAccounts", patch); insertedAccounts++; }
   }
+  for (const [accountId, extra] of aliasBalances) {
+    const row = await ctx.db.get(accountId, "financialAccounts");
+    const own = row ? incomingAccounts.get(row.externalId)?.balanceCents ?? (incomingAccounts.has(row.externalId) ? 0 : null) : null;
+    if (row) await ctx.db.patch(accountId, { balanceCents: (own ?? 0) + extra });
+  }
+  const foldedAccounts = await collapseProviderSystemAccounts(ctx, args.societyId, args.connectionId);
+  const finalAccounts = await bounded(ctx.db.query("financialAccounts").withIndex("by_connection", q => q.eq("connectionId", args.connectionId)), MAX_ACCOUNTS, "Provider accounts");
+  const ids = new Map<string, string>();
+  for (const row of finalAccounts) for (const id of accountExternalIds(row)) if (!ids.has(id) || id === row.externalId) ids.set(id, row._id);
   for (const [id, input] of incomingTransactions) {
     const old = transactions.get(id), accountId = ids.get(input.accountExternalId)!;
     const patch: Record<string, unknown> = { societyId: args.societyId, connectionId: args.connectionId, externalId: id, accountId, date: input.date, amountCents: input.amountCents, description: input.description };
@@ -115,7 +202,7 @@ export async function refreshFinancialProviderDataPortable(ctx: PortableMutation
     if (old) { await assertNativePayrollBankPatch(ctx, old, patch); await ctx.db.patch(old._id, patch); updatedTransactions++; }
     else { await ctx.db.insert("financialTransactions", patch); insertedTransactions++; }
   }
-  return { accounts: ids.size, importedAccounts: incomingAccounts.size, transactions: incomingTransactions.size, insertedAccounts, insertedTransactions, updatedTransactions, skippedTransactions: args.transactions.length - incomingTransactions.size, retainedAccounts: rows.accounts.filter(row => !incomingAccounts.has(row.externalId)).length, retainedTransactions: rows.transactions.filter(row => !incomingTransactions.has(row.externalId)).length };
+  return { accounts: finalAccounts.length, foldedAccounts, importedAccounts: incomingAccounts.size, transactions: incomingTransactions.size, insertedAccounts, insertedTransactions, updatedTransactions, skippedTransactions: args.transactions.length - incomingTransactions.size, retainedAccounts: rows.accounts.filter(row => !incomingAccounts.has(row.externalId)).length, retainedTransactions: rows.transactions.filter(row => !incomingTransactions.has(row.externalId)).length };
 }
 
 /** Demo cleanup must not remove real source evidence attached to a payment. */

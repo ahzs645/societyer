@@ -391,14 +391,21 @@ export function FinancialsPage() {
       ? []
       : [<StatTile key="ledger-assets" label="Ledger assets" value={<Money variant="hero" trimWholeCents cents={ledgerAssetCents} />} />]),
   ] : [];
+  const syncedAt = activeConnection?.lastSyncAtISO ? formatDateTime(activeConnection.lastSyncAtISO) : null;
+  const lastSynced = syncedAt ? `Last synced ${syncedAt}` : null;
+  const restrictedCents = hub ? hub.totalBalance - hub.unrestricted : 0;
+  // With nothing restricted, "Unrestricted" would repeat the balance: say so under it instead.
+  const bankBalanceSub = restrictedCents === 0
+    ? (syncedAt ? `All unrestricted · synced ${syncedAt}` : "All unrestricted")
+    : (syncedAt ? `Synced ${syncedAt}` : undefined);
   const bankBalanceTile = hasBankData && hub
-    ? <StatTile label="Bank balance" value={<Money variant="hero" trimWholeCents cents={hub.totalBalance} />} />
+    ? <StatTile label="Bank balance" value={<Money variant="hero" trimWholeCents cents={hub.totalBalance} />} sub={bankBalanceSub} />
     : null;
   const bankTiles = hasBankData && hub ? [
     <StatTile key="unrestricted" label="Unrestricted" value={<Money variant="hero" trimWholeCents cents={hub.unrestricted} />} tone={hub.unrestricted < 0 ? "danger" : "neutral"} />,
     <StatTile key="restricted" label="Restricted funds" value={<Money variant="hero" trimWholeCents cents={hub.totalBalance - hub.unrestricted} />} />,
   ] : [];
-  const lastSynced = activeConnection?.lastSyncAtISO ? `Last synced ${formatDateTime(activeConnection.lastSyncAtISO)}` : null;
+  const desktopBankTiles = restrictedCents === 0 ? [] : bankTiles;
   const hasInvestedReserves = Boolean(investedReserves && investedReserves.activeCount > 0);
   const mobileMoreMetrics: FinanceMoreMetrics | undefined = isMobile
     ? {
@@ -507,9 +514,6 @@ export function FinancialsPage() {
           activeConnection ? (
             <>
               <FinanceCreateMenu />
-              <span className="financials-provider-badge" title={`Connected to ${providerLabel(activeConnection.provider)}`}>
-                <Badge tone="success">{providerLabel(activeConnection.provider)}</Badge>
-              </span>
               <MoreActionsMenu
                 items={[
                   { id: "accounting", label: "Accounting", icon: <PiggyBank size={14} />, onSelect: () => navigate("/app/financials/accounting") },
@@ -652,19 +656,14 @@ export function FinancialsPage() {
 
       {tab === "wave" && waveHealth && <WaveHealthPanel result={waveHealth} />}
 
-      {/* Phones show these figures in the trends' "More metrics" fold instead (bank balance as a headline tile). */}
-      {tab === "overview" && !isMobile && (ledgerTiles.length > 0 || bankTiles.length > 0) && (
-        <div className="card financials-summary-card" style={{ marginBottom: 16 }}>
-          <div className="card__head">
-            <h2 className="card__title">{ledgerTiles.length > 0 ? "Internal ledger summary" : "Bank summary"}</h2>
-            {lastSynced && <span className="card__subtitle">{lastSynced}</span>}
-          </div>
-          <div className="stat-grid financials-summary-card__stats">
-            {ledgerTiles}
-            {bankBalanceTile}
-            {bankTiles}
-            <InvestedReservesTile societyId={society._id} />
-          </div>
+      {/* Phones show these figures in the trends' "More metrics" fold instead (bank balance as a headline tile).
+          Desktop: one row of standard tiles, lined up with the range tiles below. */}
+      {tab === "overview" && !isMobile && (ledgerTiles.length > 0 || bankBalanceTile) && (
+        <div className="stat-grid financials-summary-stats" aria-label={ledgerTiles.length > 0 ? "Ledger and bank summary" : "Bank summary"}>
+          {bankBalanceTile}
+          {desktopBankTiles}
+          {ledgerTiles}
+          <InvestedReservesTile societyId={society._id} />
         </div>
       )}
 
@@ -934,6 +933,8 @@ export function FinancialsPage() {
                 inlineEdit={txnSurface.inlineEdit}
                 renderCell={({ record: t, field }) => {
                   if (field.name === "description" && t.payeeRenamed) return <span title={t.description}>{t.payeeName}</span>;
+                  // Phones show one text column: the payee reads better than "e-Transfer debit Ref 20…".
+                  if (field.name === "description" && isMobile && t.counterparty && t.counterparty !== t.description) return <span title={t.description}>{t.counterparty}</span>;
                   if (field.name === "counterparty") return t.payeeRenamed ? <span title={t.counterparty || t.description}>{t.payeeName}</span> : undefined;
                   if (field.name === "date") return <span title={formatDate(t.date, "EEEE, MMMM d, yyyy")}>{formatShortDate(t.date, todayISO)}</span>;
                   if (field.name === "account") return <span className="muted">{t.account || "—"}</span>;

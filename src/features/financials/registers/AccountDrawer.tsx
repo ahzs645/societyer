@@ -234,7 +234,7 @@ function AccountFacts({ account }: { account: ChartAccountRecord }) {
     <dl className="books-register__facts">
       <div><dt>Balance</dt><dd><Money cents={account.balanceCents} currency={currency} /></dd></div>
       <div><dt>Opening balance</dt><dd><Money cents={account.openingBalanceCents} currency={currency} /></dd></div>
-      <div><dt>Lines</dt><dd className="num">{account.lineCount}</dd></div>
+      <div><dt>Lines</dt><dd>{account.lineCount.toLocaleString()}</dd></div>
       <div className="books-register__facts-link">
         <Link to={`/app/financials/reports/general-ledger?account=${encodeURIComponent(account._id)}`}>
           <BookOpen size={12} aria-hidden="true" /> Open in general ledger

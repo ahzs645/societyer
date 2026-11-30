@@ -16,9 +16,11 @@
   align-items: start;
 }
 
-// Five totals: one row, not four and an orphan beside empty space.
+// Five totals: one row, not four and an orphan beside empty space. Fit by the
+// row's own width, so an open pay-run drawer drops to fewer columns instead
+// of breaking labels mid-word ("GROS S PAY").
 @media (min-width: 1280px) {
-  .payroll-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .payroll-stats { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
   .payroll-stats .stat-tile__label-text { white-space: normal; }
 }
 

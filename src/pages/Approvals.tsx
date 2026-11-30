@@ -380,7 +380,8 @@ export function ApprovalsPage() {
                   ? <><strong>{pluralize(counts.awaitingMe, "claim")}</strong> {counts.awaitingMe === 1 ? "needs" : "need"} your approval.</>
                   : queue.approverAccess.value === "finance_writers" && !queue.currentUser.hasFinanceWrite
                     ? "You can review claims here. Approving requires finance edit access in this workspace."
-                    : "Nothing needs your approval right now."}
+                    // With an empty queue the empty state below already says so.
+                    : records.length ? "Nothing needs your approval right now." : "Approval rules"}
               </span>
               <span className="muted approvals-policy__rules">
                 {policyRules.map((rule) => `${formatMoney(rule.minAmountCents, { trimWholeCents: true })}+ needs ${rule.requiredApprovals}`).join(" · ")}

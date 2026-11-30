@@ -22,6 +22,8 @@ import {
   normalizeEvidenceReviewStatus,
 } from "../../shared/documentReviewStatus";
 import { StatTile } from "../components/StatTile";
+import { Money } from "../components/Money";
+import { formatDate } from "../lib/format";
 import type { MenuSection } from "../components/Menu";
 import { entityHref } from "../components/HoverCard/entityRefs";
 import {
@@ -95,6 +97,9 @@ type RegisterRecord = Record<string, unknown> & { _id: string; row: EvidenceRow 
 
 type RegisterDefinition = {
   table: StaticRecordTableDefinition;
+  /** Every field, hidden columns included, in order: the details drawer lists them. */
+  fields: StaticFieldDefinition[];
+  singular: string;
   values: (row: EvidenceRow) => Record<string, unknown>;
 };
 
@@ -140,7 +145,10 @@ function registerDefinition({
   /** A "Source" column for the row's source documents (off where the row is itself a source link). */
   sourceColumn?: boolean;
 }): RegisterDefinition {
+  const allFields = [...fields, STATUS_FIELD, ...(sourceColumn ? [SOURCE_FIELD] : [])];
   return {
+    fields: allFields,
+    singular,
     table: staticRecordTable({
       id: `evidence-register:${name}`,
       nameSingular: `evidenceRegister${name[0].toUpperCase()}${name.slice(1)}`,
@@ -148,7 +156,7 @@ function registerDefinition({
       labelSingular: singular,
       labelPlural: plural,
       labelIdentifierFieldName: identifier,
-      fields: [...fields, STATUS_FIELD, ...(sourceColumn ? [SOURCE_FIELD] : [])],
+      fields: allFields,
     }),
     values: (row) => ({ ...values(row), status: registerStatusLabel(row.status), sourceDocuments: row.sourceDocumentIds?.length ?? 0 }),
   };
@@ -297,13 +305,13 @@ const STATEMENT_IMPORTS = registerDefinition({
   plural: "Statement imports",
   identifier: "statementType",
   fields: [
-    { name: "statementType", label: "Type", fieldType: FIELD_TYPES.TEXT, size: 200 },
+    { name: "statementType", label: "Type", fieldType: FIELD_TYPES.TEXT, size: 220 },
     { name: "periodEnd", label: "Period end", fieldType: FIELD_TYPES.DATE, size: 120 },
     { name: "revenueCents", label: "Revenue", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true } },
     { name: "expensesCents", label: "Expenses", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true } },
   ],
   values: (row) => ({
-    statementType: row.statementType ?? "",
+    statementType: statementTypeLabel(row.statementType),
     periodEnd: row.periodEnd ?? null,
     revenueCents: row.revenueCents ?? null,
     expensesCents: row.expensesCents ?? null,
@@ -335,12 +343,13 @@ const TRANSACTION_CANDIDATES = registerDefinition({
   plural: "Transactions",
   identifier: "description",
   fields: [
-    { name: "description", label: "Description", fieldType: FIELD_TYPES.TEXT, size: 280, config: { groupable: false } },
+    { name: "description", label: "Description", fieldType: FIELD_TYPES.TEXT, size: 260, config: { groupable: false } },
     { name: "transactionDate", label: "Date", fieldType: FIELD_TYPES.DATE, size: 120 },
-    { name: "debitCredit", label: "Debit/Credit", fieldType: FIELD_TYPES.TEXT, size: 120 },
+    { name: "debitCredit", label: "Debit/Credit", fieldType: FIELD_TYPES.TEXT, size: 110 },
     { name: "amountCents", label: "Amount", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true } },
-    { name: "chequeNumber", label: "Cheque/ref", fieldType: FIELD_TYPES.TEXT, size: 120 },
-    { name: "balanceCents", label: "Balance", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true } },
+    // In the column picker and the details drawer: the table keeps Status in view at laptop width.
+    { name: "chequeNumber", label: "Cheque/ref", fieldType: FIELD_TYPES.TEXT, size: 120, isVisible: false },
+    { name: "balanceCents", label: "Balance", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true }, isVisible: false },
   ],
   values: (row) => ({
     description: row.description ?? "",
@@ -929,6 +938,8 @@ function Register({
     () => rows.map((row) => ({ ...definition.values(row), _id: String(row._id), row })),
     [rows, definition],
   );
+  const [openId, setOpenId] = useState<string | null>(null);
+  const openRecord = openId ? records.find((record) => record._id === openId) ?? null : null;
   return (
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="card__head">
@@ -953,10 +964,70 @@ function Register({
         renderRowActions={renderRowActions}
         rowMenuSections={rowMenuSections}
         bulkActions={bulkActions}
+        onOpen={(record) => setOpenId(record._id)}
         emptyState={restricted && rows.length === 0 ? <RecordTableEmpty title="This section requires additional access" /> : empty}
       />
+      <Drawer
+        open={Boolean(openRecord)}
+        onClose={() => setOpenId(null)}
+        title={openRecord ? registerRecordTitle(definition, openRecord) : definition.singular}
+        footer={openRecord && renderRowActions ? <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>{renderRowActions(openRecord)}</div> : undefined}
+      >
+        {openRecord && <RegisterRecordDetails definition={definition} record={openRecord} renderCell={renderCell} />}
+      </Drawer>
     </div>
   );
+}
+
+/** The drawer title: the row's identifying value, else the register's noun. */
+function registerRecordTitle(definition: RegisterDefinition, record: RegisterRecord) {
+  const value = record[definition.table.objectMetadata.labelIdentifierFieldName ?? ""];
+  return typeof value === "string" && value.trim() ? value : definition.singular;
+}
+
+/** Every field of a register row, hidden columns included, the way its cells read. */
+function RegisterRecordDetails({
+  definition,
+  record,
+  renderCell,
+}: {
+  definition: RegisterDefinition;
+  record: RegisterRecord;
+  renderCell?: (cell: { record: RegisterRecord; field: FieldMetadata }) => ReactNode | undefined;
+}) {
+  return (
+    <dl className="document-facts register-record-details">
+      {definition.fields.map((field) => {
+        const metadata = definition.table.objectMetadata.fields.find((candidate) => candidate.name === field.name);
+        const custom = metadata ? renderCell?.({ record, field: metadata }) : undefined;
+        return (
+          <div key={field.name} className="register-record-details__row">
+            <dt>{field.label}</dt>
+            <dd>{custom !== undefined ? custom : registerFieldValue(field, record)}</dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
+function registerFieldValue(field: StaticFieldDefinition, record: RegisterRecord): ReactNode {
+  if (field.name === "status") return <Status value={record.row.status} />;
+  if (field.name === "sourceDocuments") return <SourceDocumentsCell row={record.row} />;
+  const value = record[field.name];
+  if (value === null || value === undefined || value === "") return <span className="muted">—</span>;
+  if (field.fieldType === FIELD_TYPES.CURRENCY && typeof value === "number") return <Money cents={value} />;
+  if (field.fieldType === FIELD_TYPES.DATE && typeof value === "string") return formatDate(value);
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  return String(value);
+}
+
+/** Stored statement types (`income_statement`, `full_statement`…) as words. */
+function statementTypeLabel(value: unknown) {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw) return "";
+  const words = raw.replace(/[_-]+/g, " ").replace(/\s+/g, " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** Register counts: the tone only applies once the count is non-zero. */

@@ -6,8 +6,11 @@
 
 /* ---------------------------------------------------------------- panel */
 
+// Fills the side-panel slot like the bill and vendor drawers (a fixed 440px
+// left an empty strip in the 480px slot); 440px is only its floor.
 .transaction-panel {
-  width: min(440px, 100vw);
+  width: 100%;
+  min-width: min(440px, 100vw);
 }
 
 .transaction-panel__body {

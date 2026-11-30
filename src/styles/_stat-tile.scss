@@ -113,3 +113,13 @@
     box-shadow: inset 0 0 0 2px token('accent');
   }
 }
+
+// A four-across row squeezed by a side panel (Grants with a record open):
+// wrap the labels instead of cutting them to "ACTIVE AW…". The row's own
+// width decides, not the viewport's; phones keep their compact cells.
+@media (min-width: 761px) {
+  .stat-grid { container: stat-grid / inline-size; }
+  @container stat-grid (max-width: 640px) {
+    .stat-tile__label-text { white-space: normal; overflow-wrap: anywhere; }
+  }
+}

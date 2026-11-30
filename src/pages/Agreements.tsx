@@ -19,6 +19,7 @@ import {
   RecordTableFilterChips,
   RecordTableFilterPopover,
   useObjectRecordTableData,
+  RecordTableEmpty,
 } from "@/platform/record-engine";
 import { formatDate, money, relative } from "../lib/format";
 import { AGREEMENT_KIND_LABELS, AGREEMENT_STATUS_LABELS, RENEWAL_DECISION_LABELS, type AgreementKind, type AgreementStatus, type RenewalDecision } from "../../shared/agreements";
@@ -225,7 +226,9 @@ export function AgreementsPage() {
           <RecordTableFilterChips />
           <RecordTable
             loading={tableData.loading || agreements === undefined}
-            emptyState={all.length ? "No agreements match these filters." : "No agreements yet. Add one, or convert agreements recorded as system gaps."}
+            emptyState={all.length
+              ? <RecordTableEmpty variant="filtered" title="No agreements match these filters" />
+              : <RecordTableEmpty title="No agreements yet" description="Add one, or convert agreements recorded as system gaps." />}
             renderCell={({ record: row, field }) => {
               if (field.name === "title") return (
                 <span title={row.agreementNumber ? `${row.title} · ${row.agreementNumber}` : row.title} style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>

@@ -240,7 +240,6 @@ export function PayrollPage() {
           value={<Money variant="hero" trimWholeCents cents={summary ? summary.ytdCpp2EmployeeCents + summary.ytdCpp2EmployerCents : null} />}
           sub="Employee and employer additional CPP"
           onClick={() => setTab("runs")}
-          pressed={tab === "runs"}
           actionLabel="Show CPP2 pay run amounts"
         />
       </StatStrip>

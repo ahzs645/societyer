@@ -316,8 +316,8 @@ export function PayrollCalculatorWorkspace({
             />
           </Field>
         )}
-        <Link to="/app/payroll?setup=1">
-          Registered payroll account and provider settings
+        <Link className="btn btn--ghost btn--sm payroll-calculator__setup-link" to="/app/payroll?setup=1">
+          Payroll account and provider settings
         </Link>
       </div>
       <PayrollViewSettings

@@ -103,12 +103,13 @@
   font-size: token(fs-xs);
   line-height: 1.25;
 }
-// Twelve across: the colour and word carry the status, the icon took the room
-// that "Not started" and "Reconciled" need.
-@media (min-width: 1101px) {
+// Twelve across only where each month gets ~95px (beside the sidebar); there
+// the colour and word carry the status, the icon took the room that
+// "Not started" and "Nov – Now" need. Below that, two rows of six.
+@media (min-width: 1441px) {
   .recon-month__status svg { display: none; }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1440px) {
   .recon-month-strip { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 @media (max-width: 560px) {

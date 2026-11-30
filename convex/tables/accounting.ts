@@ -32,6 +32,11 @@ export const accountingTables = {
     isRestricted: v.boolean(),
     restrictedPurpose: v.optional(v.string()),
     sourceSystem: v.optional(v.string()), // societyer | ledgersmb | wave | csv | browser
+    // The provider's own subtype (Wave PAYABLE_BILLS, TRANSFERS…); system
+    // subtypes merge into one account (shared/providerSystemAccounts.ts).
+    providerSubtype: v.optional(v.string()),
+    // Other provider ids folded into this account by that rule; syncs resolve them here.
+    aliasExternalIds: v.optional(v.array(v.string())),
     normalBalance: v.optional(v.string()), // debit | credit
     // Sub-account of another account in the same statement section and
     // currency (see shared/accountHierarchy.ts); statements roll it up.

@@ -104,7 +104,7 @@ export function PayrollViewSettings({
     });
   }
   return (
-    <details className="payroll-calculator__notice">
+    <details className="disclosure payroll-calculator__notice">
       <summary>Customize payroll views</summary>
       <p>
         Visibility, order, favorites and expanded sections are saved for your

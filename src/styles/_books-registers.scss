@@ -117,7 +117,9 @@
     font-size: token('fs-sm');
   }
 }
+// Its own row under the figures, so it never squeezes beside one.
 .books-register__facts-link {
+  grid-column: 1 / -1;
   display: flex;
   align-items: flex-end;
   font-size: token('fs-sm');

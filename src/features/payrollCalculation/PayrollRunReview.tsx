@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link, useNavigate } from "react-router-dom";
 import { Landmark } from "lucide-react";
+import { DatePicker } from "../../components/DatePicker";
 import { FIELD_TYPES, RecordListTable, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
 import { api } from "@/lib/convexApi";
 import type {
@@ -539,20 +540,10 @@ function PayrollPaymentForm({
       </p>
       <div className="payroll-calculator__form-grid">
         <Field label="Bank payment search from">
-          <input
-            className="input"
-            type="date"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-          />
+          <DatePicker value={from} onChange={setFrom} clearable={false} />
         </Field>
         <Field label="Bank payment search through">
-          <input
-            className="input"
-            type="date"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-          />
+          <DatePicker value={to} onChange={setTo} clearable={false} />
         </Field>
       </div>
       {transactions.loader}

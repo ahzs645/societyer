@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { FileSearch } from "lucide-react";
+import { Banner } from "./ui";
 import { api } from "@/lib/convexApi";
 import { useSociety } from "../hooks/useSociety";
 import { usePermissions } from "../hooks/usePermissions";
@@ -12,6 +14,9 @@ import { useOptionalQuery } from "../hooks/useOptionalQuery";
  * to the matching documents.
  *
  *   <ImportCandidatesNotice noun="policy" targets={["policies"]} kinds={["policy"]} documentCategory="Policy" />
+ *
+ * Dismissing it hides it on this device until something new arrives (any of
+ * its counts grows past what was showing when it was dismissed).
  */
 export function ImportCandidatesNotice({
   noun,
@@ -60,10 +65,22 @@ export function ImportCandidatesNotice({
   const approvedLink = approvedTargetCount >= approvedKindCount && approvedTarget.length === 1
     ? `/app/imports?status=Approved&target=${encodeURIComponent(approvedTarget[0][0])}`
     : approvedKind.length === 1 ? `/app/imports?status=Approved&kind=${encodeURIComponent(approvedKind[0][0])}` : "/app/imports?status=Approved";
+  const counts: NoticeCounts = { candidates, approved: emptyRegister ? approved : 0, docs: emptyRegister || candidates > 0 ? docs : 0 };
+  const storageKey = society ? `societyer:import-notice-dismissed:${String(society._id)}:${noun}` : null;
+  const [dismissed, setDismissed] = useState<NoticeCounts | null>(() => readDismissed(storageKey));
+  const [dismissedKey, setDismissedKey] = useState(storageKey);
+  if (dismissedKey !== storageKey) {
+    setDismissedKey(storageKey);
+    setDismissed(readDismissed(storageKey));
+  }
   if (!candidates && !(approved && emptyRegister) && (!docs || !emptyRegister) && !(also && emptyRegister)) return null;
+  if (dismissed && !hasNewItems(counts, dismissed)) return null;
+  const dismiss = () => {
+    setDismissed(counts);
+    writeDismissed(storageKey, counts);
+  };
   return (
-    <div className="import-candidates-notice" role="status">
-      <FileSearch size={14} aria-hidden="true" />
+    <Banner tone="info" icon={<FileSearch aria-hidden="true" />} onDismiss={dismiss} className="import-candidates-notice">
       <span>
         {candidates > 0 && (
           <>
@@ -92,6 +109,36 @@ export function ImportCandidatesNotice({
           </>
         )}
       </span>
-    </div>
+    </Banner>
   );
+}
+
+type NoticeCounts = { candidates: number; approved: number; docs: number };
+
+function hasNewItems(now: NoticeCounts, dismissed: NoticeCounts) {
+  return now.candidates > dismissed.candidates || now.approved > dismissed.approved || now.docs > dismissed.docs;
+}
+
+function readDismissed(key: string | null): NoticeCounts | null {
+  if (!key) return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    const value = parsed as Record<string, unknown>;
+    const count = (field: string) => (typeof value[field] === "number" ? (value[field] as number) : 0);
+    return { candidates: count("candidates"), approved: count("approved"), docs: count("docs") };
+  } catch {
+    return null;
+  }
+}
+
+function writeDismissed(key: string | null, counts: NoticeCounts) {
+  if (!key) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(counts));
+  } catch {
+    // Private mode or storage blocked: it stays dismissed for this visit only.
+  }
 }
