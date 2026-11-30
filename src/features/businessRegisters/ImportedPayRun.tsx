@@ -16,6 +16,8 @@ export function isProviderImportedRun(run: PayRunRow | null | undefined): run is
 
 /** Financials → Transactions with this bank transaction open. */
 const transactionHref = (transactionId: string) => `/app/financials?tab=transactions&transaction=${encodeURIComponent(transactionId)}`;
+/** The general ledger for one account (the payroll clearing account's entries). */
+const accountLedgerHref = (accountId: string) => `/app/financials/reports/general-ledger?account=${encodeURIComponent(accountId)}`;
 
 function deductionsCents(run: Pick<PayRunLineRow, "cppEmployeeCents" | "cpp2EmployeeCents" | "eiEmployeeCents" | "incomeTaxCents" | "otherDeductionsCents">) {
   return run.cppEmployeeCents + (run.cpp2EmployeeCents ?? 0) + run.eiEmployeeCents + run.incomeTaxCents + (run.otherDeductionsCents ?? 0);
@@ -24,10 +26,10 @@ function deductionsCents(run: Pick<PayRunLineRow, "cppEmployeeCents" | "cpp2Empl
 /**
  * The read-only body of an imported pay run: what the provider handled, the
  * period and totals, each employee's line, their pay statements and the bank
- * withdrawal that paid the run. The amounts belong to the provider's register,
+ * draw that paid the run. The amounts belong to the provider's register,
  * so they are corrected there and imported again, never edited here.
  */
-export function ImportedPayRunDetails({ societyId, run, today }: { societyId: string; run: PayRunRow & { providerName: string }; today: string }) {
+export function ImportedPayRunDetails({ societyId, run, today, clearingAccount }: { societyId: string; run: PayRunRow & { providerName: string }; today: string; clearingAccount?: { _id: string; name: string } | null }) {
   const provider = run.providerName.trim();
   const remitted = run.providerHandles?.remittances === true, filed = run.providerHandles?.slips === true;
   const scheduled = Boolean(today) && isScheduledPayRun(run, today);
@@ -44,10 +46,14 @@ export function ImportedPayRunDetails({ societyId, run, today }: { societyId: st
       <div><dt>Pay date</dt><dd>{formatDate(run.payDate)}{scheduled && <> <Badge tone="info">Scheduled</Badge></>}</dd></div>
       {run.runType && run.runType !== "regular" && <div><dt>Run type</dt><dd>{run.runType.replace(/_/g, " ")}</dd></div>}
       <div><dt>{provider} run ID</dt><dd className="mono">{run.providerRunId || "—"}</dd></div>
-      <div><dt>Bank withdrawal</dt><dd>{run.transactionId
+      <div><dt>Bank draw</dt><dd>{run.drawCents ? <><Money cents={run.drawCents} />{" "}</> : null}{run.transactionId
         ? <Link to={transactionHref(run.transactionId)}><Landmark size={12} aria-hidden="true" /> View transaction</Link>
-        : <span className="muted">{scheduled ? "Not paid yet" : "Not matched yet"}</span>}</dd></div>
+        : <span className="muted">{scheduled ? "Not drawn yet" : "Not matched yet"}</span>}</dd></div>
+      {clearingAccount && <div><dt>{clearingAccount.name}</dt><dd>{run.clearingEntryCount
+        ? <Link to={accountLedgerHref(clearingAccount._id)}>{run.clearingEntryCount === 1 ? "1 entry" : `${run.clearingEntryCount} entries`} for this run</Link>
+        : <span className="muted">No entries matched yet</span>}</dd></div>}
     </dl>
+    {run.drawCents ? <p className="register-hint">{provider} draws each run from the bank in one debit: the gross pay plus the employer's CPP, CPP2 and EI. It pays employees and remits the deductions from that draw.</p> : null}
     {scheduled && <p className="register-hint">This run is scheduled for {formatDate(run.payDate)}. It isn't counted in paid-to-date payroll figures until then.</p>}
     <section className="register-section">
       <h3 className="register-section__title">Totals</h3>

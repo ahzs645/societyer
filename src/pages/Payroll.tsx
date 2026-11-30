@@ -54,6 +54,24 @@ export function PayrollPage() {
   const { canWrite } = useFinancePermissions();
   const workspace = useQuery(api.payroll.workspace, society ? { societyId: society._id } : "skip") as PayrollWorkspace | undefined;
   const generateSlips = usePermissionedMutation(api.payroll.generateSlips, canWrite);
+  const linkProviderDraws = usePermissionedMutation(api.payroll.linkProviderDraws, canWrite);
+  // Imported provider runs, paid by now, whose bank draw isn't linked yet.
+  const unlinkedDraws = (workspace?.runs ?? []).filter((run) => run.source === "import" && run.providerName?.trim() && !run.transactionId && (run.drawCents ?? 0) > 0 && run.payDate <= (workspace?.today ?? "")).length;
+  const linkDraws = async () => {
+    if (!society) return;
+    try {
+      const result = await linkProviderDraws({ societyId: society._id });
+      const parts = [
+        result.linked ? `${pluralize(result.linked, "run")} linked to its bank draw` : "No new bank draws linked",
+        result.clearingEntries ? `${pluralize(result.clearingEntries, "clearing entry", "clearing entries")} matched` : "",
+        result.ambiguous ? `${pluralize(result.ambiguous, "run")} with more than one possible draw (link those from the transaction)` : "",
+        result.unmatched ? `${pluralize(result.unmatched, "run")} with no draw found yet` : "",
+      ].filter(Boolean);
+      toast.success("Bank draws checked", `${parts.join(". ")}.`);
+    } catch (error) {
+      toast.error("Couldn't link bank draws", error instanceof Error ? error.message : String(error));
+    }
+  };
   const syncDeadlines = useMutation(api.payroll.syncDeadlines);
   const [tab, setTab] = useUrlTab(TABS, "runs");
   const [searchParams, setSearchParams] = useSearchParams();
@@ -185,6 +203,9 @@ export function PayrollPage() {
                     ]
                   : []),
                 { id: "import", label: "Import pay runs from CSV", icon: <FileUp size={14} />, disabled: !canWrite, onSelect: () => setDrawer({ kind: "import" }) },
+                ...(unlinkedDraws || workspace?.settings.clearingAccountId
+                  ? [{ id: "draws", label: unlinkedDraws ? `Link bank draws (${unlinkedDraws} unlinked)` : "Link bank draws", icon: <Landmark size={14} />, disabled: !canWrite, onSelect: () => void linkDraws() }]
+                  : []),
                 { id: "slips", label: `Prepare T4 slips for ${prepYear}`, icon: <FileText size={14} />, disabled: !canWrite || !workspace?.runs.some((run) => run.payDate.startsWith(String(prepYear)) && run.lines.length), onSelect: () => void generate(prepYear) },
                 { id: "settings", label: "Payroll settings", icon: <Settings2 size={14} />, onSelect: () => setDrawer({ kind: "settings" }) },
               ]}
@@ -363,7 +384,7 @@ export function PayrollPage() {
         />
       )}
 
-      <PayRunDrawer open={openDrawer?.kind === "run" && (!openDrawer.id || Boolean(activeRun))} onClose={close} societyId={society._id} run={activeRun} employees={employees} canWrite={canWrite} today={workspace?.today ?? ""} />
+      <PayRunDrawer open={openDrawer?.kind === "run" && (!openDrawer.id || Boolean(activeRun))} onClose={close} societyId={society._id} run={activeRun} employees={employees} canWrite={canWrite} today={workspace?.today ?? ""} clearingAccount={workspace?.clearingAccount ?? null} />
       <RemittanceDrawer open={openDrawer?.kind === "remittance"} onClose={close} remittance={activeRemittance} canWrite={canWrite} today={workspace?.today ?? ""} />
       <SlipDrawer open={openDrawer?.kind === "slip"} onClose={close} societyId={society._id} slip={activeSlip} employees={employees} canWrite={canWrite} defaultYear={slipYear} />
       <RoeDrawer open={openDrawer?.kind === "roe"} onClose={close} societyId={society._id} roe={activeRoe} employees={employees} canWrite={canWrite} />

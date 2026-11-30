@@ -16,6 +16,7 @@ import {
   payrollSyncDeadlinesPortable,
 } from "../shared/functions/businessRegisters";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
+import { linkProviderDrawsPortable } from "../shared/functions/payrollProviderDraws";
 import { payRunLineValidator, providerHandlesValidator } from "./tables/businessRegisters";
 
 // Payroll register: record-keeping for pay runs, CRA remittances, year-end
@@ -74,6 +75,8 @@ export const saveSettings = authorizedMutation("payroll:saveSettings", mutation)
     remittanceNoticeReference: v.optional(v.string()),
     payrollAccountNumber: v.optional(v.string()),
     providerName: v.optional(v.string()),
+    // null clears it; left out keeps the saved account.
+    clearingAccountId: v.optional(v.union(v.id("financialAccounts"), v.null())),
     workersCompProvider: v.optional(v.string()),
     workersCompAccount: v.optional(v.string()),
     workersCompCadence: v.optional(v.string()),
@@ -187,4 +190,11 @@ export const syncDeadlines = authorizedMutation("payroll:syncDeadlines", mutatio
   args: { societyId: v.id("societies") },
   returns: v.any(),
   handler: async (ctx, args) => payrollSyncDeadlinesPortable(await toPortableMutationCtx(ctx), args),
+});
+
+// Links imported provider pay runs to their bank draw and clearing-account entries.
+export const linkProviderDraws = authorizedMutation("payroll:linkProviderDraws", mutation)({
+  args: { societyId: v.id("societies") },
+  returns: v.object({ linked: v.number(), alreadyLinked: v.number(), ambiguous: v.number(), unmatched: v.number(), clearingEntries: v.number() }),
+  handler: async (ctx, args) => linkProviderDrawsPortable(await toPortableMutationCtx(ctx), args),
 });

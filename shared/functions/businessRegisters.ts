@@ -19,6 +19,7 @@
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, principalUserId, requireOwnedRow, requireSocietyMembership } from "./access";
 import { cleanRemittanceRp } from "../payrollRemittance";
+import { payRunDrawCents } from "../payrollDraws";
 import { requirePermissionPortable, type Permission } from "./permissions";
 import { resolutionCalendarDate, resolutionTimeZone } from "../writtenResolutionEvidence";
 import {
@@ -281,6 +282,20 @@ export async function syncRegisterDeadlines(ctx: PortableMutationCtx, societyId:
   return { created, updated, removed, completed };
 }
 
+/** Account types a payroll clearing account may have. */
+export const PAYROLL_CLEARING_ACCOUNT_TYPES: readonly string[] = ["Asset", "Liability"];
+
+/** The clearing account's entries matched to each run, counted by run (bounded). */
+async function clearingEntriesByRun(ctx: PortableQueryCtx, societyId: string, accountId: string | undefined) {
+  const counts = new Map<string, number>();
+  if (!accountId) return { account: null, counts };
+  const account = await ctx.db.get(accountId, "financialAccounts");
+  if (!account || account.societyId !== societyId) return { account: null, counts };
+  const lines = await ctx.db.query("financialTransactions").withIndex("by_account_match", (q) => q.eq("accountId", accountId).eq("matchedKind", "payroll")).take(5000);
+  for (const line of lines) if (typeof line.matchedId === "string") counts.set(line.matchedId, (counts.get(line.matchedId) ?? 0) + 1);
+  return { account: { _id: String(account._id), name: String(account.name ?? "Payroll clearing") }, counts };
+}
+
 function decoratePayRun(run: Row) {
   return {
     ...run,
@@ -297,7 +312,10 @@ export async function payrollWorkspacePortable(ctx: PortableQueryCtx, { societyI
   const today = await organizationToday(ctx, societyId);
   const settings = await loadSettings(ctx, societyId);
   const schedule = scheduleOf(settings);
-  const runs = (await rows(ctx, "payRuns", societyId)).map(decoratePayRun).sort((a, b) => b.payDate.localeCompare(a.payDate));
+  const clearing = await clearingEntriesByRun(ctx, societyId, settings?.clearingAccountId);
+  const runs = (await rows(ctx, "payRuns", societyId)).map(decoratePayRun)
+    .map((run) => ({ ...run, drawCents: payRunDrawCents(run), clearingEntryCount: clearing.counts.get(String(run._id)) ?? 0 }))
+    .sort((a, b) => b.payDate.localeCompare(a.payDate));
   const remittances = (await rows(ctx, "payrollRemittances", societyId))
     .map((row) => {
       const status = remittanceStatus(row as any, today);
@@ -331,6 +349,7 @@ export async function payrollWorkspacePortable(ctx: PortableQueryCtx, { societyI
   return {
     today,
     settings: settings ?? { remitterType: "regular" },
+    clearingAccount: clearing.account,
     scheduleComplete: scheduleIsComplete(schedule),
     runs,
     remittances,
@@ -362,7 +381,7 @@ export async function payrollWorkspacePortable(ctx: PortableQueryCtx, { societyI
 
 export async function payrollSaveSettingsPortable(
   ctx: PortableMutationCtx,
-  args: { societyId: string; remitterType: string; province?: string; cadence?: string; dueRule?: string; dueValue?: number; remittanceEffectiveFrom?: string; remittanceNoticeReference?: string; payrollAccountNumber?: string; providerName?: string; workersCompProvider?: string; workersCompAccount?: string; workersCompCadence?: string; workersCompFirstDueDate?: string },
+  args: { societyId: string; remitterType: string; province?: string; cadence?: string; dueRule?: string; dueValue?: number; remittanceEffectiveFrom?: string; remittanceNoticeReference?: string; payrollAccountNumber?: string; providerName?: string; clearingAccountId?: string | null; workersCompProvider?: string; workersCompAccount?: string; workersCompCadence?: string; workersCompFirstDueDate?: string },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
   const existing = await loadSettings(ctx, args.societyId), remitterType = oneOf(args.remitterType, REMITTER_TYPES, "Remitter type");
@@ -378,6 +397,13 @@ export async function payrollSaveSettingsPortable(
     workersCompFirstDueDate: optionalDate(args.workersCompFirstDueDate, "Workers' compensation due date"), updatedAtISO: nowISO(),
   };
   if (!scheduleIsComplete(fields)) throw new Error("Enter a complete remittance schedule with a valid day or interval.");
+  // The provider's payroll clearing account: an asset or liability account of this workspace.
+  let clearingAccountId: string | undefined = args.clearingAccountId === undefined ? existing?.clearingAccountId : undefined;
+  if (args.clearingAccountId) {
+    const account = await getOwned(ctx, "financialAccounts", args.clearingAccountId, args.societyId);
+    if (!PAYROLL_CLEARING_ACCOUNT_TYPES.includes(String(account.accountType))) throw new Error("Choose an asset or liability account as the payroll clearing account.");
+    clearingAccountId = args.clearingAccountId;
+  }
   if (fields.workersCompCadence && !fields.workersCompFirstDueDate) throw new Error("Workers' compensation: enter the next due date.");
   const rpIdentity = (value: unknown) => typeof value === "string" ? value.replace(/\s/g, "").toUpperCase() : "";
   if (rpIdentity(fields.payrollAccountNumber) !== rpIdentity(existing?.payrollAccountNumber)) {
@@ -399,8 +425,8 @@ export async function payrollSaveSettingsPortable(
     if (history.length > 100) throw new Error("Keep at most 100 documented remitter transitions in this register.");
   }
   const scheduleFields = changed ? { remittanceBaseline: existing?.remittanceBaseline || previous, remittanceScheduleHistory: history } : {};
-  if (existing) await ctx.db.patch(existing._id, { ...fields, ...scheduleFields });
-  else await ctx.db.insert("payrollSettings", compact({ societyId: args.societyId, ...fields, ...scheduleFields }));
+  if (existing) await ctx.db.patch(existing._id, { ...fields, clearingAccountId, ...scheduleFields });
+  else await ctx.db.insert("payrollSettings", compact({ societyId: args.societyId, ...fields, clearingAccountId, ...scheduleFields }));
   await rebuildRemittances(ctx, args.societyId); await syncRegisterDeadlines(ctx, args.societyId);
 }
 
