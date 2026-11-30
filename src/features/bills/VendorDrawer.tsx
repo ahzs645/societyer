@@ -16,6 +16,7 @@ import { ImportedBadge } from "../../components/ImportedBadge";
 import { SourceRecordPanel } from "../../components/SourceRecordPanel";
 import { BillStatusPill } from "./BillStatusPill";
 import { errorMessage, type BillRow, type BillsWorkspace, type BillVendor } from "./types";
+import { displayProviderExternalId } from "../../../shared/providerExternalIds";
 
 const BILL_STATUS_COLOR: Record<string, string> = {
   draft: "gray", awaiting_approval: "purple", open: "blue", scheduled: "teal", partially_paid: "orange", paid: "green", overdue: "red", canceled: "gray",
@@ -196,7 +197,7 @@ export function VendorDrawer({
             {vendor.phone && <div><dt>Phone</dt><dd>{vendor.phone}</dd></div>}
             {vendor.taxIdentifier && <div><dt>GST/HST number</dt><dd>{vendor.taxIdentifier}</dd></div>}
             {vendor.provider && <div><dt>Source</dt><dd><ImportedBadge provider={vendor.provider} /></dd></div>}
-            {vendor.provider && vendor.externalId && <div><dt>{providerLabel(vendor.provider)} vendor id</dt><dd className="mono">{vendor.externalId}</dd></div>}
+            {vendor.provider && vendor.externalId && <div><dt>{providerLabel(vendor.provider)} vendor id</dt><dd className="mono" title={vendor.externalId}>{displayProviderExternalId(vendor.provider, vendor.externalId)}</dd></div>}
           </dl>
           {vendor.paymentDetails && <p className="claim-drawer__notes"><strong>How to pay:</strong> {vendor.paymentDetails}</p>}
           {vendor.address && <p className="claim-drawer__notes vendor-address">{vendor.address}</p>}

@@ -199,6 +199,10 @@ class QueryBuilder<T extends PortableDoc> implements PortableQuery<T> {
     return (await this.collect()).map(project);
   }
 
+  async takeProjected<R>(n: number, _key: string, project: (doc: T) => R): Promise<R[]> {
+    return (await this.take(n)).map(project);
+  }
+
   async take(n: number): Promise<T[]> {
     return this.run().slice(0, n).map(this.out);
   }

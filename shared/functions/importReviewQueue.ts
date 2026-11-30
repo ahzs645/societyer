@@ -287,9 +287,27 @@ export async function removalImpactPortable(ctx: PortableQueryCtx, { sessionId }
   };
 }
 
+/**
+ * Most candidate rows the page-banner counts read. Each row carries its JSON
+ * state, so a large import (tens of thousands of candidates) can't be read in
+ * one query; past this the counts are lower bounds and `truncated` is set.
+ */
+export const PENDING_SCAN_LIMIT = 2000;
+
 export async function pendingByTargetPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   await requireSocietyMembership(ctx, societyId);
-  const { items } = await loadQueue(ctx, societyId);
+  const [sessionDocs, recordItems] = await Promise.all([
+    docsByCategory(ctx, societyId, SESSION_CATEGORY),
+    // Same projection and memo key as loadQueue, so warm local reads load no content.
+    ctx.db
+      .query("documents")
+      .withIndex("by_society_category", (q) => q.eq("societyId", societyId).eq("category", RECORD_CATEGORY))
+      .filter((doc) => isImportRecord(doc))
+      .takeProjected(PENDING_SCAN_LIMIT + 1, QUEUE_ITEM_PROJECTION, queueItem),
+  ]);
+  const truncated = recordItems.length > PENDING_SCAN_LIMIT;
+  const sessionIds = new Set(sessionDocs.filter(isImportSession).map((doc) => String(doc._id)));
+  const items = recordItems.slice(0, PENDING_SCAN_LIMIT).filter((item) => sessionIds.has(item.sessionId));
   const byTarget = new Map<string, number>();
   const byKind = new Map<string, number>();
   const approvedByTarget = new Map<string, number>();
@@ -310,5 +328,6 @@ export async function pendingByTargetPortable(ctx: PortableQueryCtx, { societyId
     pending: [...byTarget.values()].reduce((sum, count) => sum + count, 0),
     approvedByTarget: Object.fromEntries(approvedByTarget),
     approvedByKind: Object.fromEntries(approvedByKind),
+    truncated,
   };
 }

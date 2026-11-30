@@ -1,9 +1,9 @@
 import { Link } from "react-router-dom";
-import { useQuery } from "convex/react";
 import { FileSearch } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { useSociety } from "../hooks/useSociety";
 import { usePermissions } from "../hooks/usePermissions";
+import { useOptionalQuery } from "../hooks/useOptionalQuery";
 
 /**
  * "N candidates awaiting review" on the page imported records will land on
@@ -36,8 +36,8 @@ export function ImportCandidatesNotice({
 }) {
   const society = useSociety();
   const { loaded, can } = usePermissions();
-  const pending = useQuery(api.importSessions.pendingByTarget, society && loaded && can("settings:read") ? { societyId: society._id } : "skip");
-  const categoryCounts = useQuery(api.documents.categoryCounts, society && documentCategory && loaded && can("documents:read") ? { societyId: society._id } : "skip");
+  const pending = useOptionalQuery(api.importSessions.pendingByTarget, society && loaded && can("settings:read") ? { societyId: society._id } : "skip");
+  const categoryCounts = useOptionalQuery(api.documents.categoryCounts, society && documentCategory && loaded && can("documents:read") ? { societyId: society._id } : "skip");
   const byTarget: Record<string, number> = pending?.byTarget ?? {};
   const byKind: Record<string, number> = pending?.byKind ?? {};
   const targetMatches = Object.entries(byTarget).filter(([target]) => targets.some((wanted) => target.toLowerCase() === wanted.toLowerCase()));
@@ -67,7 +67,7 @@ export function ImportCandidatesNotice({
       <span>
         {candidates > 0 && (
           <>
-            <strong>{candidates.toLocaleString()} {noun} candidate{candidates === 1 ? "" : "s"}</strong> from imports {candidates === 1 ? "is" : "are"} awaiting review.{" "}
+            <strong>{candidates.toLocaleString()}{pending?.truncated ? "+" : ""} {noun} candidate{candidates === 1 ? "" : "s"}</strong> from imports {candidates === 1 ? "is" : "are"} awaiting review.{" "}
             <Link to={queueLink}>Review in the import queue</Link>
             {docs > 0 ? " · " : null}
           </>

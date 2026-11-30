@@ -184,6 +184,11 @@ class LocalQueryBuilder<T extends PortableDoc> implements PortableQuery<T> {
     return this.db.projectRows(this.table, await this.run(), this.omitted, key, project);
   }
 
+  async takeProjected<R>(n: number, key: string, project: (doc: T) => R): Promise<R[]> {
+    if (!Number.isSafeInteger(n) || n < 0) throw new Error("takeProjected() requires a non-negative safe integer");
+    return this.db.projectRows(this.table, (await this.run()).slice(0, n), this.omitted, key, project);
+  }
+
   async collect(): Promise<T[]> {
     return this.output(await this.run());
   }

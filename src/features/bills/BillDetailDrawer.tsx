@@ -23,6 +23,7 @@ import { BillStatusPill } from "./BillStatusPill";
 import { TagChips } from "../financials/transactions/TagPicker";
 import { useFinanceTags } from "../financials/transactions/useFinanceTags";
 import { errorMessage, type BillRow, type BillsWorkspace } from "./types";
+import { displayProviderExternalId } from "../../../shared/providerExternalIds";
 
 const EVENT_DOT: Record<string, string> = {
   approved: "approved",
@@ -204,7 +205,7 @@ export function BillDetailDrawer({
         <div><dt>Paid</dt><dd><Money cents={bill.paidCents} currency={bill.currency} /></dd></div>
         {bill.scheduledDate && bill.status !== "canceled" && <div><dt>Planned payment</dt><dd>{formatDate(bill.scheduledDate)}</dd></div>}
         {vendor?.paymentDetails && <div><dt>How to pay</dt><dd>{vendor.paymentDetails}</dd></div>}
-        {bill.provider && bill.externalId && <div><dt>{source} bill id</dt><dd className="mono">{bill.externalId}</dd></div>}
+        {bill.provider && bill.externalId && <div><dt>{source} bill id</dt><dd className="mono" title={bill.externalId}>{displayProviderExternalId(bill.provider, bill.externalId)}</dd></div>}
       </dl>
       {unposted && bill.status !== "canceled" && (
         <InspectorNote title={`Imported from ${source} · not posted`}>

@@ -85,6 +85,10 @@ class ConvexPortableQuery<T extends PortableDoc> implements PortableQuery<T> {
     return (await this.collect()).map(project);
   }
 
+  async takeProjected<R>(n: number, _key: string, project: (doc: T) => R): Promise<R[]> {
+    return (await this.take(n)).map(project);
+  }
+
   async take(n: number): Promise<T[]> {
     if (!this.predicates.length) return ((await this.inner.take(n)) as T[]).map((row) => this.project(row));
     if (!Number.isSafeInteger(n) || n < 0) throw new Error("take() requires a non-negative safe integer");

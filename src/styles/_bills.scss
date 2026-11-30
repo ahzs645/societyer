@@ -119,3 +119,13 @@
 
 .vendor-totals { margin-bottom: token(s-3); }
 .vendor-address { white-space: pre-line; }
+
+// Vendor cell with an "imported from" badge after the name.
+.bill-vendor-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: token('s-2');
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}

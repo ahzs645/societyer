@@ -168,6 +168,8 @@ export interface PortableQuery<T extends PortableDoc = PortableDoc> {
    * read-only. On Convex this is exactly `(await collect()).map(project)`.
    */
   collectProjected<R>(key: string, project: (doc: T) => R): Promise<R[]>;
+  /** `collectProjected` for at most `n` rows (same memo key semantics); a bounded read of heavy rows. */
+  takeProjected<R>(n: number, key: string, project: (doc: T) => R): Promise<R[]>;
   take(n: number): Promise<T[]>;
   first(): Promise<T | null>;
   unique(): Promise<T | null>;

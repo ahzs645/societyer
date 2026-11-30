@@ -229,9 +229,13 @@ export function BillsPage() {
         onRecordClick={(id) => openBill(id)}
         renderCell={({ record, field }) => {
           const bill = record as BillRecord;
-          if (field.name === "status") return <><BillStatusPill status={bill.status} daysOverdue={bill.daysOverdue} />{bill.provider && <ImportedBadge provider={bill.provider} posted={!bill.unpostedImport} compact />}</>;
+          if (field.name === "status") return <BillStatusPill status={bill.status} daysOverdue={bill.daysOverdue} />;
           if (field.name === "billNumber") return bill.billNumber ? <span className="num">{bill.billNumber}</span> : <span className="muted">—</span>;
-          if (field.name === "vendorName") return bill.vendorName ? undefined : <span className="muted">No vendor yet</span>;
+          if (field.name === "vendorName") {
+            if (!bill.vendorName) return <span className="muted">No vendor yet</span>;
+            if (!bill.provider) return undefined;
+            return <span className="bill-vendor-cell">{bill.vendorName} <ImportedBadge provider={bill.provider} posted={!bill.unpostedImport} compact /></span>;
+          }
           if (field.name === "balanceCents") return <Money cents={bill.balanceCents} currency={bill.currency} tone={bill.status === "overdue" ? "out" : "auto"} />;
           return undefined;
         }}

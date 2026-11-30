@@ -48,6 +48,7 @@ import {
 import { SOURCE_VERSION_STATUS_LABELS, type SourceVersionStatus } from "../../shared/documentVersioning";
 import { LinkExternalDocumentDialog } from "../features/externalDocuments/LinkExternalDocumentDialog";
 import { useExternalDocumentActions } from "../features/externalDocuments/useExternalDocumentActions";
+import { useOptionalQuery } from "../hooks/useOptionalQuery";
 
 type ShowFilter = "all" | "needs_review" | "duplicates" | "versions";
 
@@ -69,7 +70,7 @@ export function DocumentsPage() {
   // Light projection: no content blobs, no per-row queries (findings D-16, D-21).
   const browse = useQuery(api.documents.browse, society ? { societyId: society._id } : "skip");
   const reviewQueues = useQuery(api.documents.reviewQueues, society ? { societyId: society._id } : "skip");
-  const pendingImports = useQuery(api.importSessions.pendingByTarget, society && canReviewImports ? { societyId: society._id } : "skip");
+  const pendingImports = useOptionalQuery(api.importSessions.pendingByTarget, society && canReviewImports ? { societyId: society._id } : "skip");
   const create = useMutation(api.documents.create);
   const flag = useMutation(api.documents.flagForDeletion);
   const remove = useMutation(api.documents.remove);
@@ -410,7 +411,7 @@ export function DocumentsPage() {
             <div>
               <h2 className="card__title"><FileSearch size={14} /> Import candidates awaiting review</h2>
               <p className="card__subtitle">
-                {pendingImports.pending.toLocaleString()} staged record{pendingImports.pending === 1 ? "" : "s"}
+                {pendingImports.pending.toLocaleString()}{pendingImports.truncated ? "+" : ""} staged record{pendingImports.pending === 1 ? "" : "s"}
                 {pendingDocumentCandidates ? `, ${pendingDocumentCandidates.toLocaleString()} of them document candidates,` : ""} stay metadata-only until a reviewer approves them in one queue across every import session.
               </p>
             </div>

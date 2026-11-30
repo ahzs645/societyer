@@ -281,7 +281,8 @@ export function PayrollPage() {
           renderCell={({ record, field }) => {
             if (field.name === "payDate") return <span className="num">{formatDate(record.payDate)}{workspace && isScheduledPayRun(record, workspace.today) && <> <Badge tone="info">Scheduled</Badge></>}</span>;
             if (field.name === "balanced") return record.balanced ? <Badge tone="success">Adds up</Badge> : <Badge tone="warn">Check amounts</Badge>;
-            if (field.name === "source") return <Badge tone={record.source === "import" ? "info" : "neutral"}>{record.source === "import" ? "Imported" : "Entered"}</Badge>;
+            if (field.name === "source") return <Badge tone={record.source === "import" ? "info" : "neutral"}>{record.source === "import" ? (record.providerName ? record.providerName : "Imported") : "Entered"}</Badge>;
+            if (field.name === "remittableCents" && record.providerHandles?.remittances) return <span className="muted">Remitted by {record.providerName ?? "provider"}</span>;
             return undefined;
           }}
           emptyState={

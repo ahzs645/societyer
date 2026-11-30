@@ -286,7 +286,8 @@ function decoratePayRun(run: Row) {
     ...run,
     lines: run.lines ?? [],
     headcount: (run.lines ?? []).length,
-    remittableCents: remittableCents(run as any),
+    // A run whose source deductions the provider remitted owes nothing through Societyer.
+    remittableCents: providerHandlesRemittances(run) ? 0 : remittableCents(run as any),
     differenceCents: payRunDifferenceCents(run as any),
   };
 }
