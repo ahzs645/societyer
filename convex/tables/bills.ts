@@ -126,11 +126,16 @@ export const billTables = {
     canceledAtISO: v.optional(v.string()),
     cancelReason: v.optional(v.string()),
     source: v.optional(v.string()), // manual | upload
+    // The bill's identity in the accounting provider it was imported from
+    // (e.g. provider "wave" + Wave's bill id). Both set or both absent.
+    provider: v.optional(v.string()),
+    externalId: v.optional(v.string()),
     createdByUserId: v.optional(v.id("users")),
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
   })
     .index("by_society", ["societyId"])
     .index("by_society_status", ["societyId", "status"])
-    .index("by_vendor", ["vendorId"]),
+    .index("by_vendor", ["vendorId"])
+    .index("by_society_external", ["societyId", "provider", "externalId"]),
 };

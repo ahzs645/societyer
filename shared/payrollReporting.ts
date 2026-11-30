@@ -21,6 +21,8 @@ export type PayrollStatementEarning = {
   vacationableCents: number;
   ehtCents: number;
   workSafeCents: number;
+  /** Year-to-date amount for this earning as printed by a provider statement. */
+  yearToDateCents?: number;
 };
 export type PayrollStatementTotals = {
   grossCents: number;
@@ -56,6 +58,37 @@ export type PayrollStatementYearToDate = {
   insurableCents: number;
   insurableHours?: number;
 };
+/** Where a statement came from. Absent on Societyer's own calculated statements. */
+export type PayrollStatementSource = {
+  kind: "provider_import";
+  /** Display name of the payroll provider, e.g. "Wave". */
+  provider: string;
+  /** The provider's stable statement key (never a personal identifier). */
+  reference?: string;
+};
+/**
+ * Year-to-date amounts exactly as a provider printed them. Unlike
+ * `yearToDate`, every field is optional: providers rarely print pensionable or
+ * insurable totals, and nothing here is recomputed.
+ */
+export type PayrollStatementReportedYearToDate = {
+  year: number;
+  grossCents?: number;
+  nonTaxableCashCents?: number;
+  nonCashTaxableCents?: number;
+  cppEmployeeCents?: number;
+  cpp2EmployeeCents?: number;
+  eiEmployeeCents?: number;
+  federalTaxCents?: number;
+  provincialTaxCents?: number;
+  incomeTaxCents?: number;
+  otherDeductionsCents?: number;
+  netCents?: number;
+};
+export type PayrollStatementLeaveBalances = {
+  vacationHours?: number;
+  sickHours?: number;
+};
 export type PayrollStatement = {
   schemaVersion: 1;
   calculationId: string;
@@ -68,6 +101,8 @@ export type PayrollStatement = {
     name: string;
     employeeNumber?: string;
     provinceOfEmployment: string;
+    /** Mailing address as printed on a provider statement. */
+    address?: string;
   };
   currency: string;
   periodStart: string;
@@ -90,6 +125,12 @@ export type PayrollStatement = {
   finalizedAtISO?: string;
   correctionOf?: string;
   warnings: string[];
+  /** Provider-imported statements only; native statements leave these unset. */
+  source?: PayrollStatementSource;
+  paidBy?: string;
+  hoursWorked?: number;
+  leaveBalances?: PayrollStatementLeaveBalances;
+  reportedYearToDate?: PayrollStatementReportedYearToDate;
 };
 export type PayrollStatementDto = PayrollStatement;
 export type PayrollFilingAddress = {
@@ -247,6 +288,21 @@ function finite(value: unknown, label: string) {
     throw new Error(`${label} must be a finite non-negative number.`);
   return value;
 }
+/**
+ * Keys that must never appear anywhere in a statement snapshot, compared with
+ * spaces, underscores and hyphens removed: social insurance numbers (including
+ * Wave's `sxn` / `formatted_sxn`), birth dates and bank account details.
+ */
+const SENSITIVE_STATEMENT_KEY =
+  /^(sin|sxn|formattedsxn|formattedsin|socialinsurancenumber|birthday|birthdate|dateofbirth|dob|bankaccount|bankaccountnumber|accountnumber|transitnumber|institutionnumber|bankcredentials)$/i;
+/** A SIN written with separators (123-456-782 / 123 456 782) that passes the Luhn check. */
+function containsFormattedSin(value: string) {
+  for (const match of value.matchAll(/(?<!\d)(\d{3})[ -](\d{3})[ -](\d{3})(?!\d)/g)) {
+    const digits = `${match[1]}${match[2]}${match[3]}`;
+    if (!/^0{9}$/.test(digits) && luhn(digits)) return true;
+  }
+  return false;
+}
 function noSensitiveIdentifiers(value: unknown) {
   const pending: Array<{ value: unknown; depth: number }> = [
       { value, depth: 0 },
@@ -261,11 +317,11 @@ function noSensitiveIdentifiers(value: unknown) {
       throw new Error("Pay statement data must be bounded and acyclic.");
     seen.add(item.value);
     for (const [key, child] of Object.entries(item.value)) {
-      if (
-        /^(sin|socialInsuranceNumber|social_insurance_number|bankAccountNumber|bankCredentials)$/i.test(
-          key,
-        )
-      )
+      if (SENSITIVE_STATEMENT_KEY.test(key.replace(/[\s_-]/g, "")))
+        throw new Error(
+          "Sensitive filing identifiers cannot be included in pay statement snapshots.",
+        );
+      if (typeof child === "string" && containsFormattedSin(child))
         throw new Error(
           "Sensitive filing identifiers cannot be included in pay statement snapshots.",
         );
@@ -324,6 +380,15 @@ export function validatePayrollStatement(
     ...Object.fromEntries(
       BASE_FIELDS.map((key) => [key, cents(line[key], `Earning ${key}`, true)]),
     ),
+    ...(line.yearToDateCents == null
+      ? {}
+      : {
+          yearToDateCents: cents(
+            line.yearToDateCents,
+            "Earning year-to-date",
+            true,
+          ),
+        }),
   })) as PayrollStatementEarning[];
   const totals = Object.fromEntries(
     TOTAL_FIELDS.map((key) => [key, cents(raw.totals?.[key], key, true)]),
@@ -457,6 +522,9 @@ export function validatePayrollStatement(
         "Province of employment",
         20,
       ),
+      ...(raw.employee?.address == null || raw.employee.address === ""
+        ? {}
+        : { address: text(raw.employee.address, "Employee address", 2000) }),
     },
     currency: raw.currency,
     periodStart,
@@ -485,7 +553,85 @@ export function validatePayrollStatement(
     finalizedAtISO: optionalText(raw.finalizedAtISO, "Finalized timestamp"),
     correctionOf: optionalText(raw.correctionOf, "Corrected calculation", 1000),
     warnings: strings(raw.warnings, "Statement warning"),
+    ...providerFields(raw, payDate),
   };
+}
+const REPORTED_YTD_FIELDS = [
+  "grossCents",
+  "nonTaxableCashCents",
+  "nonCashTaxableCents",
+  "cppEmployeeCents",
+  "cpp2EmployeeCents",
+  "eiEmployeeCents",
+  "federalTaxCents",
+  "provincialTaxCents",
+  "incomeTaxCents",
+  "otherDeductionsCents",
+  "netCents",
+] as const;
+/** The optional provider-import fields, present only when the input has them. */
+function providerFields(
+  raw: PayrollStatement,
+  payDate: string,
+): Pick<
+  PayrollStatement,
+  "source" | "paidBy" | "hoursWorked" | "leaveBalances" | "reportedYearToDate"
+> {
+  const result: Pick<
+    PayrollStatement,
+    "source" | "paidBy" | "hoursWorked" | "leaveBalances" | "reportedYearToDate"
+  > = {};
+  if (raw.source != null) {
+    if (raw.source.kind !== "provider_import")
+      throw new Error("Choose a supported pay statement source.");
+    const reference = optionalText(
+      raw.source.reference,
+      "Provider statement reference",
+      1000,
+    );
+    result.source = {
+      kind: "provider_import",
+      provider: text(raw.source.provider, "Payroll provider", 120),
+      ...(reference ? { reference } : {}),
+    };
+  }
+  const paidBy = optionalText(raw.paidBy, "Payment method", 200);
+  if (paidBy) result.paidBy = paidBy;
+  if (raw.hoursWorked != null)
+    result.hoursWorked = finite(raw.hoursWorked, "Hours worked");
+  if (raw.leaveBalances != null) {
+    const balances: PayrollStatementLeaveBalances = {};
+    // Balances can be overdrawn, so negative hours are kept as printed.
+    for (const [key, label] of [
+      ["vacationHours", "Vacation hour balance"],
+      ["sickHours", "Sick hour balance"],
+    ] as const) {
+      const hours = raw.leaveBalances[key];
+      if (hours == null) continue;
+      if (typeof hours !== "number" || !Number.isFinite(hours))
+        throw new Error(`${label} must be a finite number of hours.`);
+      balances[key] = hours;
+    }
+    result.leaveBalances = balances;
+  }
+  if (raw.reportedYearToDate != null) {
+    const ytd = raw.reportedYearToDate;
+    if (!Number.isInteger(ytd.year) || ytd.year !== Number(payDate.slice(0, 4)))
+      throw new Error(
+        "Reported year-to-date amounts must belong to the payment year.",
+      );
+    const reported: PayrollStatementReportedYearToDate = { year: ytd.year };
+    for (const key of REPORTED_YTD_FIELDS)
+      if (ytd[key] != null)
+        reported[key] = cents(ytd[key], `Reported YTD ${key}`, true);
+    result.reportedYearToDate = reported;
+  }
+  return result;
+}
+export function isProviderImportedStatement(
+  statement: Pick<PayrollStatement, "source">,
+): boolean {
+  return statement.source?.kind === "provider_import";
 }
 export const cleanPayrollStatement = validatePayrollStatement;
 function money(amount: number, currency: string) {
@@ -500,7 +646,15 @@ export function payrollStatementReport(
 ): BrandedReportData {
   const statement = validatePayrollStatement(input),
     m = (value: number) => money(value, statement.currency),
-    totals = statement.totals;
+    totals = statement.totals,
+    // Provider-imported statements are records of what the provider printed:
+    // they carry no Societyer calculation, rule edition or draft state.
+    provider = statement.source?.kind === "provider_import"
+      ? statement.source.provider
+      : undefined,
+    earningYtd = statement.earnings.some(
+      (line) => line.yearToDateCents != null,
+    );
   const columns = [
     { key: "label", label: "Description" },
     {
@@ -526,6 +680,9 @@ export function payrollStatementReport(
         { key: "rate", label: "Rate", align: "right" },
         { key: "amount", label: "Amount", align: "right" },
         { key: "cash", label: "Cash", align: "right" },
+        ...(earningYtd
+          ? [{ key: "ytd", label: "Year to date", align: "right" as const }]
+          : []),
       ],
       rows: statement.earnings.map((line) => ({
         key: line.key,
@@ -538,6 +695,9 @@ export function payrollStatementReport(
             : `${m(line.rateCents)}${line.multiplier != null && line.multiplier !== 1 ? ` × ${line.multiplier}` : ""}`,
           m(line.amountCents),
           m(line.cashCents),
+          ...(earningYtd
+            ? [line.yearToDateCents == null ? "—" : m(line.yearToDateCents)]
+            : []),
         ],
       })),
     },
@@ -629,8 +789,23 @@ export function payrollStatementReport(
       ],
     },
   ];
+  // Provider pay stubs don't print employer contributions; an all-zero
+  // employer section would read as a recorded zero rather than "not printed".
+  if (
+    provider &&
+    !totals.cppEmployerCents &&
+    !totals.cpp2EmployerCents &&
+    !totals.eiEmployerCents &&
+    !statement.employerCosts.length
+  )
+    sections.pop();
   sections.splice(1, 0, {
     title: "Earning classification bases",
+    ...(provider
+      ? {
+          description: `Derived from each earning's type when the statement was imported; ${provider} does not print these classifications.`,
+        }
+      : {}),
     columns: [
       { key: "earning", label: "Earning" },
       ...BASE_FIELDS.map((key) => ({
@@ -678,7 +853,55 @@ export function payrollStatementReport(
       ]),
     });
   }
-  sections.push({
+  if (statement.reportedYearToDate) {
+    const y = statement.reportedYearToDate;
+    const printed = (
+      [
+        ["Gross income", y.grossCents],
+        ["Nontaxable cash items", y.nonTaxableCashCents],
+        ["Taxable noncash benefits", y.nonCashTaxableCents],
+        ["Employee CPP", y.cppEmployeeCents],
+        ["Employee CPP2", y.cpp2EmployeeCents],
+        ["Employee EI", y.eiEmployeeCents],
+        ["Federal income tax", y.federalTaxCents],
+        ["Provincial income tax", y.provincialTaxCents],
+        ["Income tax withheld", y.incomeTaxCents],
+        ["Other deductions", y.otherDeductionsCents],
+        ["Net pay", y.netCents],
+      ] as Array<[string, number | undefined]>
+    ).filter((entry): entry is [string, number] => entry[1] != null);
+    if (printed.length)
+      sections.push({
+        title: `${y.year} year to date${provider ? ` as printed by ${provider}` : ""}`,
+        columns,
+        rows: rows(printed),
+      });
+  }
+  if (
+    statement.hoursWorked != null ||
+    statement.leaveBalances?.vacationHours != null ||
+    statement.leaveBalances?.sickHours != null
+  )
+    sections.push({
+      title: "Hours and leave balances",
+      columns: [
+        { key: "label", label: "Description" },
+        { key: "hours", label: "Hours", align: "right" },
+      ],
+      rows: (
+        [
+          ["Hours worked", statement.hoursWorked],
+          ["Vacation hours available", statement.leaveBalances?.vacationHours],
+          ["Sick hours available", statement.leaveBalances?.sickHours],
+        ] as Array<[string, number | undefined]>
+      )
+        .filter((entry): entry is [string, number] => entry[1] != null)
+        .map(([label, hours], index) => ({
+          key: `hours-${index}`,
+          cells: [label, String(hours)],
+        })),
+    });
+  if (!provider) sections.push({
     title: "Calculation record",
     // Full-width labelled records keep long URLs, formulas and fingerprints
     // readable in the native PDF engine without shrinking a label column.
@@ -741,11 +964,14 @@ export function payrollStatementReport(
     currency: statement.currency,
     filterSummary: [
       `Employer: ${statement.employer.name}${statement.employer.address ? ` · ${statement.employer.address}` : ""}`,
-      `Employee: ${statement.employee.name}${statement.employee.employeeNumber ? ` · ${statement.employee.employeeNumber}` : ""}`,
+      `Employee: ${statement.employee.name}${statement.employee.employeeNumber ? ` · ${statement.employee.employeeNumber}` : ""}${statement.employee.address ? ` · ${statement.employee.address}` : ""}`,
       `Work period: ${statement.periodStart} to ${statement.periodEnd}`,
       `Payment date: ${statement.payDate} · ${statement.currency}`,
       `Province of employment: ${statement.employee.provinceOfEmployment}`,
-      `Status: ${statement.status} · ${statement.runType}`,
+      provider
+        ? `Imported from ${provider}`
+        : `Status: ${statement.status} · ${statement.runType}`,
+      ...(statement.paidBy ? [`Paid by: ${statement.paidBy}`] : []),
     ],
     sections,
     warnings: [
@@ -755,12 +981,12 @@ export function payrollStatementReport(
             "Federal/provincial allocation is unavailable for the combined income-tax amount; no split has been invented.",
           ]
         : []),
-      ...(statement.status !== "finalized"
+      ...(!provider && statement.status !== "finalized"
         ? [
             `${statement.status === "reversed" ? "Reversed" : "Draft/review"} calculation; this statement does not establish an active finalized payment.`,
           ]
         : []),
-      ...(!statement.yearToDate
+      ...(!statement.yearToDate && !statement.reportedYearToDate
         ? ["Year-to-date totals are not available for this statement."]
         : []),
     ],
@@ -781,7 +1007,9 @@ export function payrollStatementCsv(input: PayrollStatement): string {
       ["Pay date", statement.payDate],
       ["Currency", statement.currency],
       ["Status", statement.status],
-      ["Calculation version", statement.calculationVersion],
+      ...(statement.source
+        ? [["Imported from", statement.source.provider]]
+        : [["Calculation version", statement.calculationVersion]]),
       [],
       [
         "Work date",
@@ -809,6 +1037,13 @@ export function payrollStatementCsv(input: PayrollStatement): string {
       [],
       ["Same-employer YTD", "Value"],
       ...Object.entries(statement.yearToDate ?? {}),
+      ...(statement.reportedYearToDate
+        ? [
+            [],
+            ["Provider-printed YTD", "Value"],
+            ...Object.entries(statement.reportedYearToDate),
+          ]
+        : []),
     ];
   return `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
 }

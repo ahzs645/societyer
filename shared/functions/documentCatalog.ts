@@ -17,6 +17,7 @@
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireSocietyMembership } from "./access";
 import { documentReadPolicy, requireDocumentAccess } from "./documents";
+import { canReadPayrollRecords, sourceEvidenceForReader } from "./payrollRecordAccess";
 import { withheldInCameraDocument } from "../minutesPrivacy";
 import {
   documentCategoryGroupKey,
@@ -303,7 +304,10 @@ export async function versionsForPortable(ctx: PortableQueryCtx, { id }: { id: s
 export async function evidenceForPortable(ctx: PortableQueryCtx, { id }: { id: string }) {
   const document = await requireDocumentAccess(ctx, id);
   const rows = await ctx.db.query("sourceEvidence").withIndex("by_source", (q) => q.eq("sourceDocumentId", id)).collect();
-  const own = rows.filter((row: Row) => String(row.societyId) === String(document.societyId));
+  const payrollRecords = await canReadPayrollRecords(ctx, String(document.societyId));
+  const own = rows
+    .filter((row: Row) => String(row.societyId) === String(document.societyId))
+    .map((row: Row) => sourceEvidenceForReader(row, payrollRecords));
   const materials = (await ctx.db.query("meetingMaterials").withIndex("by_document", (q) => q.eq("documentId", id)).collect())
     .filter((row: Row) => String(row.societyId) === String(document.societyId));
   const meetingIds = [...new Set([document.meetingId, ...materials.map((row: Row) => row.meetingId)].filter(Boolean).map(String))];
@@ -322,7 +326,7 @@ export async function evidenceForPortable(ctx: PortableQueryCtx, { id }: { id: s
         summary: row.summary,
         sourceDate: row.sourceDate,
         accessLevel: row.accessLevel,
-        excerpt: row.accessLevel === "restricted" ? undefined : row.excerpt,
+        excerpt: row.excerpt,
       })),
     evidenceTotal: own.length,
     meetings: meetings.map((meeting) => ({ _id: meeting._id, title: meeting.title, scheduledAt: meeting.scheduledAt, type: meeting.type })),

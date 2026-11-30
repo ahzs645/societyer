@@ -43,6 +43,7 @@ type AccountRow = PortableDoc & {
   balanceCents?: number;
   isRestricted?: boolean;
   sourceSystem?: string;
+  parentAccountId?: string;
 };
 
 type ProfileRow = PortableDoc & {
@@ -114,6 +115,32 @@ export async function cashLedgerAccountId(ctx: PortableQueryCtx, societyId: stri
 }
 
 /**
+ * Reorder sorted rows in place so each sub-account follows its parent (and
+ * its parent's earlier sub-accounts), keeping the sort among siblings. A
+ * sub-account whose parent isn't listed stays where the sort put it.
+ */
+function nestSubAccounts<T extends { _id: string; parentAccountId?: string }>(rows: T[]) {
+  const listed = new Set(rows.map((row) => row._id));
+  const children = new Map<string, T[]>();
+  for (const row of rows) {
+    if (!row.parentAccountId || !listed.has(row.parentAccountId) || row.parentAccountId === row._id) continue;
+    children.set(row.parentAccountId, [...(children.get(row.parentAccountId) ?? []), row]);
+  }
+  if (!children.size) return;
+  const ordered: T[] = [];
+  const placed = new Set<string>();
+  const place = (row: T) => {
+    if (placed.has(row._id)) return;
+    placed.add(row._id);
+    ordered.push(row);
+    for (const child of children.get(row._id) ?? []) place(child);
+  };
+  for (const row of rows) if (!row.parentAccountId || !listed.has(row.parentAccountId)) place(row);
+  for (const row of rows) place(row); // a parent cycle: keep every row
+  rows.splice(0, rows.length, ...ordered);
+}
+
+/**
  * Money accounts for the Accounts page: source, feed health, last activity,
  * current balance and linked ledger account, plus the ledger accounts an
  * account can be linked to and counts per tab.
@@ -159,9 +186,12 @@ export async function overviewPortable(ctx: PortableQueryCtx, { societyId }: { s
         ? { _id: id, label: ledgerLabel(account), isSelf: true }
         : null;
     const lastActivityDate = lines.reduce<string | undefined>((max, line) => (!max || line.date > max ? line.date : max), undefined);
+    const parent = account.parentAccountId ? accountById.get(String(account.parentAccountId)) : undefined;
     return {
       _id: id,
       name: account.name,
+      // A sub-account (e.g. a Vancity savings account under "Vancity Account") lists under its parent.
+      ...(parent ? { parentAccountId: String(parent._id), parentName: parent.name } : {}),
       code: account.code,
       accountType: account.accountType,
       kind,
@@ -191,6 +221,7 @@ export async function overviewPortable(ctx: PortableQueryCtx, { societyId }: { s
     };
   });
   rows.sort((a, b) => Number(a.archived) - Number(b.archived) || String(a.code ?? "9999").localeCompare(String(b.code ?? "9999")) || a.name.localeCompare(b.name));
+  nestSubAccounts(rows);
 
   const active = rows.filter((row) => !row.archived);
   const counts = Object.fromEntries(BANK_ACCOUNT_TABS.map((tab) => [tab.id, active.filter((row) => bankAccountMatchesTab(row, tab.id)).length])) as Record<BankAccountTab, number>;

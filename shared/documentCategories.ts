@@ -56,6 +56,8 @@ export const KNOWN_DOCUMENT_CATEGORIES: readonly KnownDocumentCategory[] = [
   { key: "Insurance", label: "Insurance", tone: "orange", pickable: true },
   { key: "Grant", label: "Grant", tone: "success", pickable: true, aliases: ["grants"] },
   { key: "Receipt", label: "Receipt", tone: "neutral", pickable: true, aliases: ["receipts"] },
+  // Pay stubs print the employee's SIN: these open only with payroll access (functions/payrollRecordAccess.ts).
+  { key: "Payroll", label: "Payroll", tone: "neutral", pickable: true, aliases: ["payroll records", "pay stub", "pay stubs", "pay statement", "pay statements"] },
   { key: "CourtOrder", label: "Court order", tone: "danger", pickable: true, aliases: ["court orders"] },
   { key: "Audit", label: "Audit", tone: "warn", pickable: true },
   { key: "Correspondence", label: "Correspondence", tone: "neutral", pickable: true },

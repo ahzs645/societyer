@@ -18,7 +18,7 @@ import { Money } from "../components/Money";
 import { MoreActionsMenu } from "../components/MoreActionsMenu";
 import { useToast } from "../components/Toast";
 import { formatDate, pluralize } from "../lib/format";
-import { periodLabel, REMITTANCE_STATUS_LABEL, ROE_REASONS, ROE_STATUS_LABEL, SLIP_STATUS_LABEL } from "../../shared/businessRegisters";
+import { isScheduledPayRun, periodLabel, REMITTANCE_STATUS_LABEL, ROE_REASONS, ROE_STATUS_LABEL, SLIP_STATUS_LABEL } from "../../shared/businessRegisters";
 import { PayrollImportDrawer, PayRunDrawer, PayrollSettingsDrawer, RemittanceDrawer, RoeDrawer, SlipDrawer } from "../features/businessRegisters/PayrollDrawers";
 import { useOnceWhen } from "../features/businessRegisters/formHelpers";
 import type { PayrollWorkspace } from "../features/businessRegisters/types";
@@ -201,7 +201,7 @@ export function PayrollPage() {
           label={`Gross pay, ${currentYear}`}
           icon={<Wallet size={14} />}
           value={<Money variant="hero" trimWholeCents cents={summary ? summary.ytdGrossCents : null} />}
-          sub={summary ? pluralize(summary.ytdRunCount, "pay run") : undefined}
+          sub={summary ? `${pluralize(summary.ytdRunCount, "pay run")}${summary.scheduledRunCount ? ` + ${summary.scheduledRunCount} scheduled` : ""}` : undefined}
           onClick={() => setTab("runs")}
           pressed={tab === "runs"}
           actionLabel="Show pay runs"
@@ -232,7 +232,7 @@ export function PayrollPage() {
           label={`Source deductions, ${currentYear}`}
           icon={<CalendarClock size={14} />}
           value={<Money variant="hero" trimWholeCents cents={summary ? summary.ytdRemittableCents : null} />}
-          sub="CPP, CPP2, EI and income tax"
+          sub={summary?.scheduledRunCount ? "CPP, CPP2, EI and income tax, paid runs only" : "CPP, CPP2, EI and income tax"}
         />
         <StatTile
           label={`CPP2, ${currentYear}`}
@@ -279,7 +279,7 @@ export function PayrollPage() {
           loading={workspace === undefined}
           onRecordClick={(id) => openLinked(PAY_RUN_PARAM, id)}
           renderCell={({ record, field }) => {
-            if (field.name === "payDate") return <span className="num">{formatDate(record.payDate)}</span>;
+            if (field.name === "payDate") return <span className="num">{formatDate(record.payDate)}{workspace && isScheduledPayRun(record, workspace.today) && <> <Badge tone="info">Scheduled</Badge></>}</span>;
             if (field.name === "balanced") return record.balanced ? <Badge tone="success">Adds up</Badge> : <Badge tone="warn">Check amounts</Badge>;
             if (field.name === "source") return <Badge tone={record.source === "import" ? "info" : "neutral"}>{record.source === "import" ? "Imported" : "Entered"}</Badge>;
             return undefined;

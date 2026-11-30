@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, CheckCheck, ChevronDown, ChevronUp, CircleCheck, CircleDashed, Link2, Maximize2, MessageSquare, Minimize2, PenLine, RotateCcw, Zap } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, CheckCheck, ChevronDown, ChevronUp, Link2, Maximize2, MessageSquare, Minimize2, PenLine, RotateCcw, Zap } from "lucide-react";
 import { Drawer } from "../../../components/ui";
 import { Tabs } from "../../../components/primitives";
 import { NotesPanel } from "../../../components/NotesPanel";
@@ -7,7 +7,7 @@ import { Money } from "../../../components/Money";
 import type { OriginalExpense } from "../../../../shared/expenseCurrency";
 import { ShortcutHint } from "../../../components/ShortcutHint";
 import { useToast } from "../../../components/Toast";
-import { formatDate, formatDateTime, pluralize } from "../../../lib/format";
+import { formatDate, pluralize } from "../../../lib/format";
 import { normalizeRuleText, transactionPayee } from "../../../../shared/transactionRules";
 import { findPayeeAlias } from "../../../../shared/payeeAliases";
 import { CategorizationProvenance } from "../rules/CategorizationProvenance";
@@ -35,6 +35,8 @@ import { useSpendBudgetOptions } from "./useSpendBudgetOptions";
 import { Select } from "../../../components/Select";
 import type { ReviewSegment } from "./transactionFilters";
 import { transactionDeepLink } from "./transactionDeepLink";
+import { SourceRecordPanel } from "../../../components/SourceRecordPanel";
+import { ReconciliationSection } from "./TransactionReconciliation";
 
 /** A transactions-table row as the Financials page maps it. */
 export type PanelTransaction = {
@@ -62,6 +64,8 @@ export type PanelTransaction = {
   reconciledAtISO?: string;
   reconciledByName?: string;
   matchedKind?: string;
+  /** The matched record's id (a bill, a pay run…), read with matchedKind. */
+  matchedId?: string;
   reconciliationNote?: string;
   fundRestrictionId?: string;
   accountingAccountId?: string;
@@ -77,16 +81,6 @@ const CATEGORIZED_BY_PHRASES: Record<CategorizedByValue, string> = {
   suggestion: "a suggestion",
   manual: "hand",
   imported: "the import",
-};
-
-const MATCH_LABELS: Record<string, string> = {
-  filing: "a filing",
-  receipt: "a receipt",
-  payroll: "a payroll run",
-  manual: "the bank statement",
-  invoice: "an invoice",
-  claim: "an expense claim",
-  bill: "a bill payment",
 };
 
 /** The raw payee a rule or a rename should match. */
@@ -346,6 +340,7 @@ export function TransactionDetailPanel({
               <div><dt>Date</dt><dd>{formatDate(record.date)}</dd></div>
               <div><dt>Account</dt><dd>{record.account || "—"}</dd></div>
               <div><dt>Method</dt><dd>{record.method || "—"}</dd></div>
+              {record.counterparty && <div><dt>Counterparty</dt><dd>{record.counterparty}</dd></div>}
               <div><dt>Status</dt><dd>{record.status === "pending" ? <span className="transaction-panel__status is-pending">Pending</span> : "Posted"}</dd></div>
               {fundName && !splitLabel(record) && <div><dt>Fund</dt><dd>{fundName}</dd></div>}
               {record.amountCents < 0 && (budgets.options.length > 0 || record.spendBudgetId) && (
@@ -480,6 +475,7 @@ export function TransactionDetailPanel({
           </section>
 
           <ReconciliationSection record={record} />
+          <SourceRecordPanel societyId={societyId} targetTable="financialTransactions" targetId={record._id} variant="panel" />
           <OtherTransactionsSection payee={displayPayee} others={others} onNavigate={navigateTo} />
         </>
       )}
@@ -492,35 +488,6 @@ export function TransactionDetailPanel({
         onClose={() => setRenameTarget(null)}
       />
     </Drawer>
-  );
-}
-
-function ReconciliationSection({ record }: { record: PanelTransaction }) {
-  return (
-    <section className="transaction-panel__section" aria-labelledby="txn-panel-recon">
-      <h3 className="transaction-panel__heading" id="txn-panel-recon">Reconciliation</h3>
-      {record.reconciledAtISO ? (
-        <div className="transaction-panel__recon is-matched">
-          <CircleCheck size={16} aria-hidden="true" />
-          <div>
-            <div>Matched to {MATCH_LABELS[record.matchedKind ?? "manual"] ?? "a record"}</div>
-            <div className="transaction-panel__meta">
-              {formatDateTime(record.reconciledAtISO)}
-              {record.reconciledByName ? ` by ${record.reconciledByName}` : ""}
-              {record.reconciliationNote ? ` · ${record.reconciliationNote}` : ""}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="transaction-panel__recon">
-          <CircleDashed size={16} aria-hidden="true" />
-          <div>
-            <div>Not reconciled yet</div>
-            <div className="transaction-panel__meta">It is matched when its statement period is reconciled.</div>
-          </div>
-        </div>
-      )}
-    </section>
   );
 }
 

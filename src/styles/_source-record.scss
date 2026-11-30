@@ -1,0 +1,96 @@
+@use "tokens" as *;
+
+/* Source record panel (src/components/SourceRecordPanel.tsx): where an
+ * imported record came from, with its raw payload collapsed below the facts.
+ * Also the imported-from badge and the linked-record rows that bills, bank
+ * lines and documents use to point at each other. */
+
+.source-record__list {
+  display: grid;
+  gap: token(s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source-record__item {
+  display: grid;
+  gap: token(s-2);
+  min-width: 0;
+
+  & + & {
+    padding-top: token(s-3);
+    border-top: 1px solid token(border);
+  }
+}
+
+.source-record__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token(s-2);
+  min-width: 0;
+}
+
+.source-record__title {
+  min-width: 0;
+  font-size: token(fs-sm);
+  font-weight: token(fw-semibold);
+  color: token(text-primary);
+  overflow-wrap: anywhere;
+}
+
+.source-record__withheld {
+  display: flex;
+  align-items: center;
+  gap: token(s-1);
+  margin: 0;
+  font-size: token(fs-xs);
+}
+
+.source-record__payload {
+  font-size: token(fs-sm);
+
+  > summary { cursor: pointer; color: token(text-secondary); }
+
+  pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: token(font-mono);
+    font-size: token(fs-xs);
+    line-height: 1.5;
+    max-height: 360px;
+    overflow: auto;
+    margin: token(s-2) 0;
+    padding: token(s-2);
+    background: token(bg-subtle);
+    border-radius: token(r-sm);
+    color: token(text-primary);
+  }
+}
+
+/* "Imported from Wave" next to a record's status. */
+.imported-badge {
+  display: inline-flex;
+  margin-left: token(s-1);
+  vertical-align: middle;
+}
+
+/* A short list of records this one links to (bank lines, pay runs, employees). */
+.record-links {
+  display: grid;
+  gap: token(s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: token(fs-sm);
+
+  > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px token(s-2);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}

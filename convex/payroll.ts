@@ -16,7 +16,7 @@ import {
   payrollSyncDeadlinesPortable,
 } from "../shared/functions/businessRegisters";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
-import { payRunLineValidator } from "./tables/businessRegisters";
+import { payRunLineValidator, providerHandlesValidator } from "./tables/businessRegisters";
 
 // Payroll register: record-keeping for pay runs, CRA remittances, year-end
 // slips and records of employment. Nothing here runs payroll or pays the CRA.
@@ -46,6 +46,7 @@ const payRunArgs = {
   clearLines: v.optional(v.boolean()),
   providerName: v.optional(v.string()),
   providerRunId: v.optional(v.string()),
+  providerHandles: v.optional(providerHandlesValidator),
   runType: v.optional(v.string()),
   correctsRunId: v.optional(v.id("payRuns")),
   correctionOfProviderRunId: v.optional(v.string()),
@@ -92,6 +93,7 @@ export const importPayRuns = authorizedMutation("payroll:importPayRuns", mutatio
   args: {
     societyId: v.id("societies"),
     providerName: v.optional(v.string()),
+    providerHandles: v.optional(providerHandlesValidator),
     runs: v.array(v.object(payRunArgs)),
   },
   returns: v.any(),

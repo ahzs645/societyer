@@ -1,5 +1,6 @@
 import { isUncategorized } from "../../../../shared/transactionRules";
 import { isSplitTransaction, transactionHasTag, type TransactionLine } from "../../../../shared/transactionLines";
+import { needsStatementReview } from "../../../../shared/transactionAttention";
 
 /**
  * The transactions tab's own filters, applied before the record table's:
@@ -10,7 +11,7 @@ import { isSplitTransaction, transactionHasTag, type TransactionLine } from "../
 
 export type ReviewSegment = "to_review" | "reviewed";
 
-export type CategorisationMethod = "rule" | "auto" | "manual" | "matched" | "uncategorised";
+export type CategorisationMethod = "rule" | "auto" | "manual" | "matched" | "uncategorised" | "flagged";
 
 export const CATEGORISATION_METHOD_OPTIONS: ReadonlyArray<{ value: CategorisationMethod; label: string; hint: string }> = [
   { value: "rule", label: "Rule", hint: "Categorised by one of your rules" },
@@ -18,6 +19,7 @@ export const CATEGORISATION_METHOD_OPTIONS: ReadonlyArray<{ value: Categorisatio
   { value: "manual", label: "Manual", hint: "Categorised or split by hand" },
   { value: "matched", label: "Matched", hint: "Matched to a receipt, invoice, claim, payroll run or filing" },
   { value: "uncategorised", label: "Uncategorised", hint: "No category yet" },
+  { value: "flagged", label: "Flagged for review", hint: "A statement import flagged it for review (its reconciliation note says why)" },
 ];
 
 export type FilterableTransaction = {
@@ -25,6 +27,7 @@ export type FilterableTransaction = {
   category?: string | null;
   categorizedBy?: string | null;
   matchedKind?: string | null;
+  reconciliationNote?: string | null;
   reviewedAtISO?: string | null;
   tagIds?: readonly string[] | null;
   lines?: readonly TransactionLine[] | null;
@@ -50,6 +53,7 @@ export function categorisationMethods(txn: FilterableTransaction): Categorisatio
   else if (txn.categorizedBy === "suggestion" || (!uncategorised && (!txn.categorizedBy || txn.categorizedBy === "imported"))) methods.push("auto");
   // "manual" matches are lines cleared against the bank statement, not a record.
   if (txn.matchedKind && txn.matchedKind !== "manual") methods.push("matched");
+  if (needsStatementReview(txn)) methods.push("flagged");
   return methods;
 }
 

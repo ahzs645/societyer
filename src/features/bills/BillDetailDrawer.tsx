@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Ban, CalendarCheck, Check, CircleDollarSign, Landmark, Pencil, Undo2, X } from "lucide-react";
+import { Ban, CalendarCheck, Check, CircleDollarSign, Landmark, Link2, Pencil, Undo2, X } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { usePermissionedMutation } from "../../hooks/usePermissionedMutation";
@@ -11,11 +11,14 @@ import { usePrompt } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { formatMoney } from "../../lib/money";
-import { BILL_PAYMENT_METHOD_LABEL, BILL_TERMS_LABEL, canPayStatus, isBillPaymentMethod, normalizeBillTerms } from "../../../shared/bills";
+import { BILL_PAYMENT_METHOD_LABEL, BILL_TERMS_LABEL, canPayStatus, isBillPaymentMethod, normalizeBillTerms, providerLabel } from "../../../shared/bills";
 import { FINANCE_EDIT_REQUIRED_REASON } from "../../../shared/expenseApprovals";
 import { BillDocumentDropZone } from "./BillDocumentDropZone";
 import { BillAdjustments } from "./BillAdjustments";
 import { BillPaymentForm } from "./BillPaymentForm";
+import { BillLinkBankPaymentForm } from "./BillLinkBankPaymentForm";
+import { ImportedBadge } from "../../components/ImportedBadge";
+import { SourceRecordPanel } from "../../components/SourceRecordPanel";
 import { BillStatusPill } from "./BillStatusPill";
 import { TagChips } from "../financials/transactions/TagPicker";
 import { useFinanceTags } from "../financials/transactions/useFinanceTags";
@@ -39,6 +42,8 @@ const EVENT_DOT: Record<string, string> = {
  * reason), the lines and where they post, payments with their bank matches
  * (record, or remove to undo and unlink), the planned payment date, the bill
  * file and the activity trail. Canceling an approved bill reverses its entry.
+ * A bill imported from Wave and never posted says so, links bank payments
+ * instead of posting them, and shows its source record.
  */
 export function BillDetailDrawer({
   bill,
@@ -87,6 +92,10 @@ export function BillDetailDrawer({
   const funds = new Map(workspace.funds.map((fund) => [fund._id, fund.name]));
   const awaiting = bill.status === "awaiting_approval";
   const payable = canPayStatus(bill.status);
+  // Imported from Wave and never posted: payments are linked to bank lines, never posted.
+  const unposted = bill.unpostedImport;
+  const source = providerLabel(bill.provider);
+  const reversingUnposted = Boolean(reversingPayment && unposted);
 
   const run = async (label: string, action: () => Promise<unknown>, success: string, description?: string) => {
     setBusy(true);
@@ -130,7 +139,8 @@ export function BillDetailDrawer({
     try {
       if (!paymentReversalReason.trim()) throw new Error("Explain why this payment is being reversed.");
       await removePayment({ id: bill._id as Id<"bills">, paymentKey: reversingPayment, date: paymentReversalDate, reason: paymentReversalReason });
-      toast.success("Payment reversed", "The original payment and its dated reversal remain in the history.");
+      if (reversingUnposted) toast.success("Bank payment unlinked", "Nothing was posted, so the books are unchanged.");
+      else toast.success("Payment reversed", "The original payment and its dated reversal remain in the history.");
       setReversingPayment(null);
     } catch (error) { setPaymentReversalError(errorMessage(error, "Could not reverse the payment.")); }
     finally { setBusy(false); }
@@ -172,7 +182,7 @@ export function BillDetailDrawer({
       )}
       {payable && !paying && canWrite && (
         <button type="button" className="btn btn--accent" disabled={busy} onClick={() => setPaying(true)}>
-          <CircleDollarSign size={12} aria-hidden="true" /> Record payment
+          {unposted ? <><Link2 size={12} aria-hidden="true" /> Link bank payment</> : <><CircleDollarSign size={12} aria-hidden="true" /> Record payment</>}
         </button>
       )}
     </>
@@ -183,6 +193,7 @@ export function BillDetailDrawer({
       <div className="claim-drawer__hero">
         <Money cents={bill.status === "canceled" ? bill.totalCents : bill.balanceCents} currency={bill.currency} variant="hero" struck={bill.status === "canceled"} />
         <BillStatusPill status={bill.status} daysOverdue={bill.daysOverdue} />
+        {bill.provider && <ImportedBadge provider={bill.provider} posted={!unposted} />}
       </div>
       <dl className="claim-drawer__facts">
         <div><dt>Vendor</dt><dd>{bill.vendorName ?? <span className="muted">Not set</span>}</dd></div>
@@ -193,7 +204,14 @@ export function BillDetailDrawer({
         <div><dt>Paid</dt><dd><Money cents={bill.paidCents} currency={bill.currency} /></dd></div>
         {bill.scheduledDate && bill.status !== "canceled" && <div><dt>Planned payment</dt><dd>{formatDate(bill.scheduledDate)}</dd></div>}
         {vendor?.paymentDetails && <div><dt>How to pay</dt><dd>{vendor.paymentDetails}</dd></div>}
+        {bill.provider && bill.externalId && <div><dt>{source} bill id</dt><dd className="mono">{bill.externalId}</dd></div>}
       </dl>
+      {unposted && bill.status !== "canceled" && (
+        <InspectorNote title={`Imported from ${source} · not posted`}>
+          This bill came from {source} and was never posted to these books: there is no journal entry, so Accounts payable doesn't owe it.
+          {" "}Its payments are linked to the bank lines that paid them, without posting. Recording a payment, credit or write-off here is turned off, because it would leave Accounts payable out of balance.
+        </InspectorNote>
+      )}
       {bill.notes && <p className="claim-drawer__notes">{bill.notes}</p>}
       {bill.possibleDuplicate && bill.status !== "canceled" && (
         <InspectorNote tone="warn" title="Possible duplicate">
@@ -256,6 +274,9 @@ export function BillDetailDrawer({
             <tr><td colSpan={2}>Total</td><td className="num"><Money cents={bill.totalCents} currency={bill.currency} /></td></tr>
           </tfoot>
         </table>
+        {unposted && (
+          <p className="muted bill-detail__posting">Not posted to the books: no journal entry was made for this imported bill{bill.lines.some((line) => !line.accountId) ? ", and its line has no account" : ""}.</p>
+        )}
         {bill.journalEntryId && (
           <p className="muted bill-detail__posting">
             Posted {formatDate(bill.billDate)}: debit the accounts above, credit {workspace.accounts.payables?.label ?? "Accounts payable"}. <Link to={`/app/financials/journal-entries?entry=${encodeURIComponent(String(bill.journalEntryId))}`}>Open the journal entry</Link>
@@ -263,13 +284,15 @@ export function BillDetailDrawer({
         )}
       </section>
 
-      <BillAdjustments key={bill._id} bill={bill} workspace={workspace} canWrite={canWrite} />
+      {!unposted && <BillAdjustments key={bill._id} bill={bill} workspace={workspace} canWrite={canWrite} />}
       {(payable || bill.payments.length > 0) && (
         <section className="claim-drawer__section" aria-labelledby="bill-payments">
           <h3 id="bill-payments" className="claim-drawer__section-title">Payments</h3>
-          {paying && (
+          {paying && (unposted ? (
+            <BillLinkBankPaymentForm bill={bill} workspace={workspace} canWrite={canWrite} onDone={() => setPaying(false)} onCancel={() => setPaying(false)} />
+          ) : (
             <BillPaymentForm bill={bill} workspace={workspace} defaultMethod={vendor?.paymentMethod} canWrite={canWrite} onDone={() => setPaying(false)} onCancel={() => setPaying(false)} />
-          )}
+          ))}
           {bill.payments.filter((payment) => !payment.kind || payment.kind === "payment").length === 0 ? (
             !paying && <p className="muted">No payments recorded yet.</p>
           ) : (
@@ -286,14 +309,19 @@ export function BillDetailDrawer({
                     </span>
                     {payment.transaction && (
                       <span className="bill-payments__match">
-                        <Landmark size={12} aria-hidden="true" /> {payment.reversedDate ? "Previously linked to" : "Matched to"} {payment.transaction.description} ({formatDate(payment.transaction.date)})
+                        <Landmark size={12} aria-hidden="true" /> {payment.reversedDate ? "Previously linked to" : "Paid by"}{" "}
+                        <Link to={`/app/financials?tab=transactions&transactionId=${encodeURIComponent(payment.transaction._id)}`}>
+                          {payment.transaction.counterparty || payment.transaction.description}
+                        </Link>
+                        {" "}· {[formatDate(payment.transaction.date), payment.transaction.method, payment.transaction.accountLabel].filter(Boolean).join(" · ")} · <Money cents={-payment.transaction.amountCents} currency={bill.currency} />
                       </span>
                     )}
+                    {unposted && !payment.journalEntryId && <span className="muted">Linked, not posted</span>}
                   </span>
                   {payment.reversalReason && <p className="muted">{payment.reversalReason}</p>}
                   {canWrite && !payment.reversedDate && ["approved", "scheduled"].includes(bill.lifecycle) && (
                     <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => { setReversingPayment(payment.key); setPaymentReversalDate(payment.date > workspace.today ? payment.date : workspace.today); setPaymentReversalReason(""); setPaymentReversalError(""); setPaying(false); }}>
-                      <Undo2 size={12} aria-hidden="true" /> {payment.financialTransactionId ? "Remove and unmatch" : "Remove"}
+                      <Undo2 size={12} aria-hidden="true" /> {unposted ? "Remove link" : payment.financialTransactionId ? "Remove and unmatch" : "Remove"}
                     </button>
                   )}
                 </li>
@@ -301,11 +329,13 @@ export function BillDetailDrawer({
             </ul>
           )}
           {reversingPayment && <form className="form-stack" aria-label="Reverse bill payment" onSubmit={(event) => { event.preventDefault(); void reversePayment(); }}>
-            <p className="muted">This correction posts a reversal on the selected date. The original payment stays in earlier statements. A linked bank transaction is unmatched, and its previous accounting is restored on the correction date when applicable.</p>
+            <p className="muted">{reversingUnposted
+              ? "Nothing was posted for this payment, so nothing is reversed in the books. The payment is marked removed on the selected date and the bank line is unmatched; its category and reconciliation stay as they are."
+              : "This correction posts a reversal on the selected date. The original payment stays in earlier statements. A linked bank transaction is unmatched, and its previous accounting is restored on the correction date when applicable."}</p>
             <Field label="Payment reversal date"><input className="input" type="date" value={paymentReversalDate} min={bill.payments.find((payment) => payment.key === reversingPayment)?.date} max={workspace.today} onChange={(event) => setPaymentReversalDate(event.target.value)} /></Field>
             <Field label="Payment reversal reason"><textarea className="input textarea" maxLength={1000} value={paymentReversalReason} onChange={(event) => setPaymentReversalReason(event.target.value)} /></Field>
             {paymentReversalError && <p className="field__error" role="alert">{paymentReversalError}</p>}
-            <div className="pay-form__actions"><button type="button" className="btn" disabled={busy} onClick={() => setReversingPayment(null)}>Cancel payment reversal</button><button type="submit" className="btn btn--accent" disabled={busy || !canWrite}>Post payment reversal</button></div>
+            <div className="pay-form__actions"><button type="button" className="btn" disabled={busy} onClick={() => setReversingPayment(null)}>Cancel payment reversal</button><button type="submit" className="btn btn--accent" disabled={busy || !canWrite}>{reversingUnposted ? "Remove link" : "Post payment reversal"}</button></div>
           </form>}
         </section>
       )}
@@ -347,6 +377,8 @@ export function BillDetailDrawer({
           <p className="muted">No document attached.</p>
         )}
       </section>
+
+      <SourceRecordPanel societyId={societyId} targetTable="bills" targetId={bill._id} />
 
       <section className="claim-drawer__section" aria-labelledby="bill-activity">
         <h3 id="bill-activity" className="claim-drawer__section-title">Activity</h3>

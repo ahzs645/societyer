@@ -2870,6 +2870,7 @@ export const RECORD_TABLE_OBJECTS: SeedObject[] = [
             { value: "uncategorized", label: "No category", color: "amber" },
             { value: "receipt", label: "Receipt missing", color: "red" },
             { value: "unreviewed", label: "Not reviewed", color: "blue" },
+            { value: "flagged", label: "Flagged for review", color: "orange" },
           ],
         },
       },

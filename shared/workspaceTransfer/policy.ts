@@ -56,7 +56,7 @@ export const TRANSFER_COPY_TABLES = [
   "membershipFeePeriods", "membershipRuleVersions", "minuteBookItems", "minutes", "motionEvidence", "motionTemplates", "motions", "nameSearchItems",
   "notes", "noticeDeliveries", "notificationReceipts", "notificationRules", "notifications", "objectMetadata",
   "operatingSubscriptions", "orgChartAssignmentRevisions", "orgChartAssignments", "organizationAddresses", "organizationIdentifiers", "organizationRegistrations", "organizationSeats", "organizationTaxRegistrations",
-  "paperlessConnections", "paperlessDocumentSyncs", "pathwayAudit", "pathwayRuns", "pathwaySteps", "payRuns", "payeeAliases",
+  "paperlessConnections", "paperlessDocumentSyncs", "pathwayAudit", "pathwayRuns", "pathwaySteps", "payRuns", "payStatements", "payeeAliases",
   "payrollCalculations", "payrollEarningCodes", "payrollEmployeeProfiles", "payrollEmployerProfiles", "payrollOpeningBalances", "payrollRemittancePlans", "payrollRemittanceReadiness", "payrollRemittanceSettlements",
   "payrollRemittances", "payrollRoeWorkflowCases", "payrollRuleEditions", "payrollSettings", "payrollSlips", "payrollTd1Declarations", "payrollVacationPeriods", "payrollVacationRequests",
   "payrollWorkDays", "pendingEmails", "peopleDirectory", "personContactPoints", "personHistoryEvents", "personMerges", "personOccurrences", "pipaTrainings",

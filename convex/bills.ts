@@ -13,6 +13,7 @@ import {
   recordAdjustmentPortable,
   reverseAdjustmentPortable,
   removePaymentPortable,
+  linkBankPaymentPortable,
   markPaidPortable,
   cancelPortable,
   removePortable,
@@ -51,6 +52,8 @@ export const upsert = authorizedMutation("bills:upsert", mutation)({
     notes: v.optional(v.string()),
     documentId: v.optional(v.id("documents")),
     source: v.optional(v.string()),
+    provider: v.optional(v.string()),
+    externalId: v.optional(v.string()),
   },
   returns: v.any(),
   handler: async (ctx, args) => upsertPortable(await toPortableMutationCtx(ctx), args),
@@ -106,6 +109,13 @@ export const removePayment = authorizedMutation("bills:removePayment", mutation)
   args: { id: v.id("bills"), paymentKey: v.string(), date: v.optional(v.string()), reason: v.optional(v.string()) },
   returns: v.any(),
   handler: async (ctx, args) => removePaymentPortable(await toPortableMutationCtx(ctx), args),
+});
+
+// Imported, never-posted bills only: links the bank line that paid it without journal entries.
+export const linkBankPayment = authorizedMutation("bills:linkBankPayment", mutation)({
+  args: { id: v.id("bills"), financialTransactionId: v.id("financialTransactions"), method: v.optional(v.string()), reference: v.optional(v.string()) },
+  returns: v.object({ key: v.string(), created: v.boolean(), remainingCents: v.number() }),
+  handler: async (ctx, args) => linkBankPaymentPortable(await toPortableMutationCtx(ctx), args),
 });
 
 export const markPaid = authorizedMutation("bills:markPaid", mutation)({

@@ -136,14 +136,20 @@ export async function requirePermissionPortable(
   if (!hasPermission(String(user.role), permission)) {
     throw new Error(`Permission ${permission} required.`);
   }
-  if (ctx.principal.kind === "service") {
-    const scopes = ctx.principal.scopes;
-    const resource = permission.split(":")[0];
-    if (!scopes.includes("*") && !scopes.includes(permission) && !scopes.includes(`${resource}:*`)) {
-      throw new Error(`Service scope ${permission} required.`);
-    }
-  }
+  if (!serviceScopeAllows(ctx, permission)) throw new Error(`Service scope ${permission} required.`);
   return user;
+}
+
+function serviceScopeAllows(ctx: PortableQueryCtx, permission: Permission) {
+  if (ctx.principal.kind !== "service") return true;
+  const scopes = ctx.principal.scopes;
+  const resource = permission.split(":")[0];
+  return scopes.includes("*") || scopes.includes(permission) || scopes.includes(`${resource}:*`);
+}
+
+/** Whether an already-resolved membership holds a permission, including the service scope. Never throws. */
+export function principalHasPermission(ctx: PortableQueryCtx, user: { role?: unknown }, permission: Permission) {
+  return hasPermission(String(user.role), permission) && serviceScopeAllows(ctx, permission);
 }
 
 /** Inspect the declared role policy, never grant access to the operation itself. */

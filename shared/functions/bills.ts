@@ -31,6 +31,11 @@
  * (`assertBooksOpen`), so a closed period or locked date refuses it.
  *
  * Vendors are `accountingCounterparties` rows of kind "vendor".
+ *
+ * Bills imported from an accounting provider (`provider` + `externalId`, e.g.
+ * Wave) without an approval entry were never posted here: the posting paths
+ * (record payment, mark paid, credits and write-offs) refuse them, and
+ * linkBankPayment records which bank line paid one without journal entries.
  */
 
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
@@ -54,6 +59,7 @@ import {
   billPaidCents,
   billPaidCentsAsOf,
   billSubmitProblem,
+  billPaymentMethodFromBank,
   billTotalCents,
   canPayStatus,
   cashBasisPostingLines,
@@ -65,11 +71,13 @@ import {
   isBillPaymentMethod,
   isCalendarDate,
   isDueSoon,
+  isUnpostedImportedBill,
   normalizeBillTerms,
   paymentPostingLines,
   recognizedCashShares,
   reversalLines,
   summarizeBills,
+  unpostedImportedBillMessage,
   validateBillLines,
   vendorTotals,
   type BillCashShare,
@@ -160,6 +168,9 @@ type BillRow = {
   canceledAtISO?: string;
   cancelReason?: string;
   source?: string;
+  /** Identity in the accounting provider the bill was imported from. */
+  provider?: string;
+  externalId?: string;
   createdByUserId?: string;
   createdAtISO: string;
   updatedAtISO: string;
@@ -180,6 +191,9 @@ type VendorRow = {
   defaultTerms?: string;
   paymentMethod?: string;
   paymentDetails?: string;
+  /** Where the vendor came from ("societyer" when added here, e.g. "wave" when imported). */
+  provider?: string;
+  externalId?: string;
   createdAtISO: string;
   updatedAtISO: string;
 };
@@ -204,6 +218,7 @@ type TransactionRow = {
   description: string;
   amountCents: number;
   counterparty?: string;
+  method?: string;
   category?: string;
   accountingAccountId?: string;
   categorizedBy?: string;
@@ -445,6 +460,8 @@ function decorate(bill: BillRow, today: string, accountsById: Map<string, Accoun
     ...bill,
     lifecycle: bill.status,
     status,
+    /** Imported from a provider and never posted: payments are linked, not posted. */
+    unpostedImport: isUnpostedImportedBill(bill),
     totalCents,
     paidCents: paid,
     balanceCents,
@@ -458,7 +475,7 @@ function decorate(bill: BillRow, today: string, accountsById: Map<string, Accoun
       return {
         ...rest,
         cashAccountLabel: payment.cashAccountId ? accountLabel(accountsById.get(payment.cashAccountId)) : undefined,
-        transaction: txn ? { _id: txn._id, date: txn.date, description: txn.description, amountCents: txn.amountCents } : undefined,
+        transaction: txn ? { _id: txn._id, date: txn.date, description: txn.description, counterparty: txn.counterparty, method: txn.method, amountCents: txn.amountCents, accountLabel: accountLabel(accountsById.get(txn.accountId)) } : undefined,
       };
     }),
   };
@@ -526,7 +543,9 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
       if (payment.reversedDate && payment.financialTransactionId && (released.get(payment.financialTransactionId) ?? "") < payment.reversedDate) released.set(payment.financialTransactionId, payment.reversedDate);
     }
   }
-  const since = addDays(today, -400);
+  // Imported bills can predate the usual window; their bank lines are offered back to their bill date.
+  const importedSince = rows.filter((row) => row.unpostedImport && row.balanceCents > 0 && row.status !== "canceled").map((row) => addDays(row.billDate, -7)).sort()[0];
+  const since = [addDays(today, -400), importedSince].filter((date): date is string => Boolean(date)).sort()[0];
   const moneyOut = transactions
     .filter((txn) => Number(txn.amountCents) < 0 && String(txn.date) >= since)
     .map((txn) => ({
@@ -535,6 +554,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
       amountCents: txn.amountCents,
       description: txn.description,
       counterparty: txn.counterparty,
+      method: txn.method,
       accountId: txn.accountId,
       accountLabel: accountLabel(accountsById.get(txn.accountId)),
       category: txn.category,
@@ -567,6 +587,8 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
         defaultTerms: row.defaultTerms,
         paymentMethod: row.paymentMethod,
         paymentDetails: row.paymentDetails,
+        // Imported vendors keep their provider identity; vendors added here say "societyer".
+        ...(row.provider && row.provider !== "societyer" ? { provider: row.provider, externalId: row.externalId } : {}),
         ...totals,
       };
     })
@@ -651,7 +673,31 @@ type UpsertArgs = {
   notes?: string;
   documentId?: string;
   source?: string;
+  /** Accounting provider the bill came from (e.g. "wave"), with its bill id. */
+  provider?: string;
+  externalId?: string;
 };
+
+/**
+ * A bill's provider identity: both parts or neither, at most one bill per
+ * provider id in a workspace, and fixed once recorded.
+ */
+async function providerIdentity(ctx: PortableQueryCtx, args: UpsertArgs, existing?: BillRow): Promise<{ provider: string; externalId: string } | undefined> {
+  const provider = cleanText(args.provider, 60)?.toLowerCase();
+  const externalId = cleanText(args.externalId, 200);
+  if (!provider && !externalId) return undefined;
+  if (!provider || !externalId) throw new Error("Enter both the provider and its bill ID, or neither.");
+  if (existing?.provider || existing?.externalId) {
+    if (existing.provider !== provider || existing.externalId !== externalId) throw new Error("A bill's provider identity can't be changed.");
+    return undefined;
+  }
+  const duplicate = await ctx.db
+    .query("bills")
+    .withIndex("by_society_external", (q) => q.eq("societyId", args.societyId).eq("provider", provider).eq("externalId", externalId))
+    .first();
+  if (duplicate && String(duplicate._id) !== args.id) throw new Error("A bill with this provider bill ID is already recorded.");
+  return { provider, externalId };
+}
 
 /**
  * Create a draft or save changes. Drafts may be incomplete (an uploaded bill
@@ -706,7 +752,7 @@ export async function upsertPortable(ctx: PortableMutationCtx, args: UpsertArgs)
     if (existing.status === "approved" || existing.status === "scheduled") {
       throw new Error("Approved bills are already in the books and can't be edited. Cancel the bill and enter it again, or attach the document from the bill panel.");
     }
-    const patch: Record<string, unknown> = { ...fields, updatedAtISO: at, ...(args.documentId ? { documentId: args.documentId } : {}) };
+    const patch: Record<string, unknown> = { ...fields, updatedAtISO: at, ...(args.documentId ? { documentId: args.documentId } : {}), ...(await providerIdentity(ctx, args, existing)) };
     const events = [event("edited", "Details edited", actor)];
     if (existing.status === "awaiting_approval") {
       if (actor.id && !(existing.editedByUserIds ?? []).includes(String(actor.id))) patch.editedByUserIds = [...(existing.editedByUserIds ?? []), String(actor.id)];
@@ -720,7 +766,9 @@ export async function upsertPortable(ctx: PortableMutationCtx, args: UpsertArgs)
     return { id: args.id, duplicateOf: duplicateOf(args.id) };
   }
   const source = args.source === "upload" ? "upload" : "manual";
+  const external = await providerIdentity(ctx, args);
   const id = await ctx.db.insert("bills", {
+    ...external,
     societyId: args.societyId,
     status: "draft",
     ...fields,
@@ -898,6 +946,8 @@ type PaymentArgs = {
 };
 
 async function payOne(ctx: PortableMutationCtx, bill: BillRow, actor: Actor, args: Omit<PaymentArgs, "id">, today: string) {
+  // Never posted: a payment would debit Accounts payable with no credit to clear (and the stand-in line has no account).
+  if (isUnpostedImportedBill(bill)) throw new Error(unpostedImportedBillMessage(bill));
   const total = billTotalCents(bill.lines);
   const status = deriveBillStatus({ lifecycle: bill.status, dueDate: bill.dueDate, totalCents: total, payments: bill.payments }, today);
   if (!canPayStatus(status)) {
@@ -1092,6 +1142,7 @@ export async function removePaymentPortable(ctx: PortableMutationCtx, args: { id
     if (args.date && args.date !== payment.reversedDate || args.reason !== undefined && requestedReason !== payment.reversalReason) throw new Error("That payment was already reversed with different details.");
     return id;
   }
+  if (isUnpostedImportedBill(bill)) return unlinkUnpostedPayment(ctx, bill, payment, actor, args);
   if (!["approved", "scheduled"].includes(bill.status)) throw new Error("Reversing a payment requires an approved bill.");
   if ((bill.payments ?? []).some((row) => !row.reversedDate && row.sourcePaymentKey === payment.key)) throw new Error("Reverse the linked refund before removing its payment.");
   const today = await organizationToday(ctx, bill.societyId), date = args.date ?? today;
@@ -1156,6 +1207,97 @@ export async function removePaymentPortable(ctx: PortableMutationCtx, args: { id
   const payments = bill.payments.map((row) => row.key === payment.key ? { ...row, reversedDate: date, reversedAtISO: nowISO(), reversalReason: reason, reversalJournalEntryId, cashBasisReversalJournalEntryId, restoredTransactionJournalEntryId } : row);
   await ctx.db.patch(id, { payments, paidCents: billPaidCents(payments), updatedAtISO: nowISO(), timeline: withEvents(bill, event("payment_reversed", `Payment reversed effective ${date}${transaction ? " and bank transaction unlinked" : ""} · ${reason}`, actor, -payment.amountCents)) });
   return id;
+}
+
+/**
+ * Record which money-out bank line paid an imported, never-posted bill, in
+ * the shape the import writes: a payment dated the bank line's date for its
+ * amount, linked by `financialTransactionId`, and the line matched to the
+ * bill (`matchedKind: "bill"`). Nothing is posted, and the line keeps its
+ * category and reconciliation. Linking the same line again changes nothing.
+ */
+export async function linkBankPaymentPortable(ctx: PortableMutationCtx, args: { id: string; financialTransactionId: string; method?: string; reference?: string }) {
+  await requireFunctionAction(ctx, "bills:linkBankPayment", "mutation", args);
+  const bill = await requireOwnedRow<BillRow>(ctx, "bills", args.id);
+  const actor = await actorFor(ctx, bill.societyId);
+  if (!isUnpostedImportedBill(bill)) throw new Error("Only imported bills that were never posted link a bank payment without posting. Record the payment instead.");
+  const txn = await getOwned<TransactionRow>(ctx, "financialTransactions", args.financialTransactionId, bill.societyId);
+  const existing = (bill.payments ?? []).find((payment) => !payment.reversedDate && payment.financialTransactionId === txn._id);
+  if (existing) {
+    if (txn.matchedKind === "bill" && txn.matchedId === bill._id) return { key: existing.key, created: false, remainingCents: billTotalCents(bill.lines) - billPaidCents(bill.payments) };
+    if (!MATCHABLE_KINDS.has(txn.matchedKind) || (txn.matchedKind === "bill" && txn.matchedId)) throw new Error("That bank transaction's match changed since it was linked; review it before linking again.");
+    await ctx.db.patch(txn._id, { matchedKind: "bill", matchedId: bill._id });
+    return { key: existing.key, created: false, remainingCents: billTotalCents(bill.lines) - billPaidCents(bill.payments) };
+  }
+  if (bill.status !== "approved" && bill.status !== "scheduled") throw new Error(bill.status === "canceled" ? "A canceled bill can't take payments." : "Only an approved bill can take a payment.");
+  if (!(txn.amountCents < 0)) throw new Error("Only money-out bank transactions can be linked to a bill payment.");
+  const amountCents = -txn.amountCents;
+  const total = billTotalCents(bill.lines);
+  const balance = total - billPaidCents(bill.payments);
+  if (balance <= 0) throw new Error("This bill is already paid.");
+  if (amountCents > balance) throw new Error(`The bank transaction (${money(amountCents)}) is more than the ${money(balance)} balance.`);
+  if (!MATCHABLE_KINDS.has(txn.matchedKind)) throw new Error(`That bank transaction is already matched to a ${txn.matchedKind} record.`);
+  if (txn.matchedKind === "bill" && txn.matchedId && txn.matchedId !== bill._id) throw new Error("That bank transaction is already linked to another bill.");
+  const all = await loadBills(ctx, bill.societyId);
+  if (all.some((other) => (other.payments ?? []).some((payment) => !payment.reversedDate && payment.financialTransactionId === txn._id))) {
+    throw new Error("That bank transaction is already linked to a bill payment.");
+  }
+  const method = isBillPaymentMethod(args.method) ? args.method : billPaymentMethodFromBank(txn.method);
+  const reference = cleanText(args.reference, 100);
+  const key = randomKey("pay");
+  const payment: StoredPayment = {
+    key,
+    date: txn.date,
+    amountCents,
+    method,
+    financialTransactionId: txn._id,
+    transactionBefore: snapshotOf(txn),
+    note: "Linked to the bank line without posting (imported bill).",
+    recordedAtISO: nowISO(),
+    recordedByName: actor.name,
+    ...(reference ? { reference } : {}),
+  };
+  await ctx.db.patch(txn._id, { matchedKind: "bill", matchedId: bill._id });
+  const payments = [...(bill.payments ?? []), payment];
+  const remaining = total - billPaidCents(payments);
+  await ctx.db.patch(bill._id, {
+    payments,
+    paidCents: billPaidCents(payments),
+    ...(remaining <= 0 && bill.status === "scheduled" ? { status: "approved", scheduledDate: undefined } : {}),
+    updatedAtISO: nowISO(),
+    timeline: withEvents(bill, event("payment", `Bank payment linked, not posted${remaining <= 0 ? " · paid in full" : ""}`, actor, amountCents)),
+  });
+  return { key, created: true, remainingCents: remaining };
+}
+
+/**
+ * Take a linked bank payment off an imported, never-posted bill. Nothing was
+ * posted, so nothing is reversed in the books: the payment stays on the bill,
+ * marked reversed on the chosen date, and the bank line's match goes back to
+ * what it was before the link. Its category and reconciliation are untouched.
+ */
+async function unlinkUnpostedPayment(ctx: PortableMutationCtx, bill: BillRow, payment: StoredPayment, actor: Actor, args: { date?: string; reason?: string }) {
+  if (bill.status !== "approved" && bill.status !== "scheduled") throw new Error("Reversing a payment requires an approved bill.");
+  if (payment.journalEntryId || payment.cashBasisJournalEntryId) throw new Error("This payment was posted to the books; review its journal entries before removing it.");
+  const today = await organizationToday(ctx, bill.societyId);
+  const date = args.date ?? today;
+  const reason = args.reason === undefined ? "Recorded in error" : cleanText(args.reason, 1000);
+  if (!isCalendarDate(date) || date < payment.date || date > today) throw new Error("Choose a reversal date between the original payment and today.");
+  if (!reason) throw new Error("Explain why the payment is being reversed.");
+  let unlinked = false;
+  if (payment.financialTransactionId) {
+    const transaction = await getOwned<TransactionRow>(ctx, "financialTransactions", payment.financialTransactionId, bill.societyId);
+    if (transaction.matchedKind === "bill" && transaction.matchedId === bill._id) {
+      const before = payment.transactionBefore;
+      await ctx.db.patch(transaction._id, { matchedKind: before?.matchedKind, matchedId: before?.matchedId });
+      unlinked = true;
+    } else if (transaction.matchedKind || transaction.matchedId) {
+      throw new Error("The linked bank match changed; review it before reversing this payment.");
+    }
+  }
+  const payments = bill.payments.map((row) => row.key === payment.key ? { ...row, reversedDate: date, reversedAtISO: nowISO(), reversalReason: reason } : row);
+  await ctx.db.patch(bill._id, { payments, paidCents: billPaidCents(payments), updatedAtISO: nowISO(), timeline: withEvents(bill, event("payment_reversed", `Payment removed effective ${date}${unlinked ? " and bank transaction unlinked" : ""} (nothing was posted) · ${reason}`, actor, -payment.amountCents)) });
+  return bill._id;
 }
 
 /** Pay the whole balance of several approved bills on one date from one account. */
@@ -1337,6 +1479,7 @@ export async function recordAdjustmentPortable(ctx: PortableMutationCtx, args: {
   await requireFunctionAction(ctx, "bills:recordAdjustment", "mutation", args);
   const bill = await requireOwnedRow<BillRow>(ctx, "bills", args.id);
   const actor = await actorFor(ctx, bill.societyId);
+  if (isUnpostedImportedBill(bill)) throw new Error(unpostedImportedBillMessage(bill));
   if (!["approved", "scheduled"].includes(bill.status)) throw new Error("Adjustments require an approved bill.");
   if (!["credit", "write_off", "refund"].includes(args.kind)) throw new Error("Choose a supported adjustment.");
   const reason = cleanText(args.reason, 1000), idempotencyKey = cleanText(args.idempotencyKey, 100), reference = cleanText(args.reference, 100);

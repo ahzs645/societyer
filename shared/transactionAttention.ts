@@ -6,7 +6,7 @@ import { isUncategorized } from "./transactionRules";
  */
 export const RECEIPT_ATTENTION_THRESHOLD_CENTS = 75_00;
 
-export type AttentionReason = "uncategorized" | "receipt" | "unreviewed";
+export type AttentionReason = "uncategorized" | "receipt" | "unreviewed" | "flagged";
 
 export type CategorizedByValue = "rule" | "suggestion" | "manual" | "imported";
 
@@ -18,6 +18,7 @@ export type AttentionTransaction = {
   receiptDocumentId?: string | null;
   reviewedAtISO?: string | null;
   reconciledAtISO?: string | null;
+  reconciliationNote?: string | null;
 };
 
 /** How the category was set; a category with no stamp came in with the import. */
@@ -33,9 +34,18 @@ export function needsReceipt(txn: AttentionTransaction): boolean {
 }
 
 /**
+ * A statement import flagged the line for review (e.g. a Vancity line with no
+ * Wave match): its reconciliation note asks for a review.
+ */
+export function needsStatementReview(txn: Pick<AttentionTransaction, "reconciliationNote">): boolean {
+  return /\breview/i.test(String(txn.reconciliationNote ?? ""));
+}
+
+/**
  * Why a line needs someone: no category, a missing receipt on a larger
- * payment, or a category set automatically (rule or suggestion) that nobody
- * has reviewed and that isn't reconciled yet.
+ * payment, a category set automatically (rule or suggestion) that nobody
+ * has reviewed and that isn't reconciled yet, or a statement import that
+ * flagged it for review and nobody has reviewed it since.
  */
 export function attentionReasons(txn: AttentionTransaction): AttentionReason[] {
   const reasons: AttentionReason[] = [];
@@ -43,6 +53,7 @@ export function attentionReasons(txn: AttentionTransaction): AttentionReason[] {
   if (needsReceipt(txn)) reasons.push("receipt");
   const automatic = txn.categorizedBy === "rule" || txn.categorizedBy === "suggestion";
   if (automatic && !txn.reviewedAtISO && !txn.reconciledAtISO) reasons.push("unreviewed");
+  if (needsStatementReview(txn) && !txn.reviewedAtISO) reasons.push("flagged");
   return reasons;
 }
 
@@ -50,6 +61,7 @@ export const ATTENTION_LABELS: Record<AttentionReason, string> = {
   uncategorized: "No category",
   receipt: "Receipt missing",
   unreviewed: "Not reviewed",
+  flagged: "Flagged for review",
 };
 
 export const CATEGORIZED_BY_LABELS: Record<CategorizedByValue, string> = {

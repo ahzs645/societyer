@@ -3,6 +3,7 @@ import type { PayrollT4AnnualRecord } from "../payrollReporting";
 import { getOwned } from "./access";
 import { payrollBounded, payrollOrganization, payrollRead, type PayrollRow } from "./payrollCalculationData";
 import { payrollYear } from "../payrollCalculationValidation";
+import { providerHandlesSlips } from "../businessRegisters";
 
 type AnnualRecord = PayrollT4AnnualRecord & { sourceCount: number; complete: boolean };
 type RoeSource = { employeeId: string; employeeName: string; payFrequency: string; periods: Array<{ periodStart: string; periodEnd: string; payDate: string; insurableEarningsCents: number; insurableHours: number }>; complete: boolean };
@@ -61,7 +62,10 @@ export async function exportContextPortable(ctx: PortableQueryCtx, args: { socie
   };
   if (cursor.phase === "recorded_runs") for (const run of page.page) {
     sourceCount++;
-    if (!Array.isArray(run.lines) || !run.lines.length) { blockers.add(`Recorded run ${run._id} has no employee allocations. Allocate its actual amounts before filing.`); continue; }
+    // The provider issued and filed this run's slips: it adds no annual T4 figures here (its ROE periods still count).
+    const providerFiled = providerHandlesSlips(run);
+    if (providerFiled) warnings.add(`Recorded run ${run._id}: year-end slips were filed by ${String(run.providerName || "the payroll provider")}; left out of annual figures.`);
+    if (!Array.isArray(run.lines) || !run.lines.length) { if (!providerFiled) blockers.add(`Recorded run ${run._id} has no employee allocations. Allocate its actual amounts before filing.`); continue; }
     // Public register writes already bound this to 5,000; retain an explicit
     // completeness failure for malformed/imported records rather than truncate.
     if (run.lines.length > 5000) throw new Error("A recorded run exceeds the complete 5,000-line filing bound. Reconcile its source records before export.");
@@ -88,7 +92,7 @@ export async function exportContextPortable(ctx: PortableQueryCtx, args: { socie
       }
       // The opening phase replaces annual figures, not actual ROE period
       // history. Other employees in this run are independent source lines.
-      if (represented) continue;
+      if (represented || providerFiled) continue;
       try {
         if (typeof line.provinceOfEmployment !== "string" || !line.provinceOfEmployment.trim()) throw new Error(`${label} is missing the actual province of employment.`);
         const bases = line.classifiedBases;

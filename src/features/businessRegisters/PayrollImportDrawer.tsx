@@ -24,9 +24,9 @@ export function PayrollImportDrawer({ open, onClose, societyId, canWrite, defaul
   const toast = useToast(), importRuns = usePermissionedMutation(api.payroll.importPayRuns, canWrite);
   const [text, setText] = useState(""), [fileName, setFileName] = useState(""), [provider, setProvider] = useState(""), [busy, setBusy] = useState(false);
   const [mapping, setMapping] = useState<Partial<Record<PayrollCsvField, number | null>>>({});
-  const [confirmZero, setConfirmZero] = useState(false), [standardShares, setStandardShares] = useState(false);
+  const [confirmZero, setConfirmZero] = useState(false), [standardShares, setStandardShares] = useState(false), [providerHandled, setProviderHandled] = useState(false);
   const result = useMemo<PayrollCsvResult | null>(() => text ? parsePayrollCsv(text, { mapping, providerName: provider, confirmMissingAsZero: confirmZero, standardEmployerShares: standardShares }) : null, [text, mapping, provider, confirmZero, standardShares]);
-  useEffect(() => { if (!open) return; setText(""); setFileName(""); setProvider(defaultProvider || ""); setMapping({}); setConfirmZero(false); setStandardShares(false); }, [open, defaultProvider]);
+  useEffect(() => { if (!open) return; setText(""); setFileName(""); setProvider(defaultProvider || ""); setMapping({}); setConfirmZero(false); setStandardShares(false); setProviderHandled(false); }, [open, defaultProvider]);
   const read = async (file?: File) => {
     if (!file) return;
     try { if (file.size > 2_000_000) throw new Error("Choose a payroll CSV smaller than 2 MB."); setText(await file.text()); setFileName(file.name); setMapping({}); setConfirmZero(false); }
@@ -37,7 +37,7 @@ export function PayrollImportDrawer({ open, onClose, societyId, canWrite, defaul
     if (!result?.runs.length || result.errors.length || result.requiresReview || !canWrite) return;
     setBusy(true);
     try {
-      const outcome = await importRuns({ societyId, providerName: provider || undefined, runs: result.runs.map((run) => ({ ...run, lines: run.lines.length ? run.lines : undefined })) });
+      const outcome = await importRuns({ societyId, providerName: provider || undefined, ...(providerHandled ? { providerHandles: { remittances: true, slips: true } } : {}), runs: result.runs.map((run) => ({ ...run, lines: run.lines.length ? run.lines : undefined })) });
       toast.success(`Imported ${pluralize(outcome.created, "pay run")}`, outcome.skipped ? `${pluralize(outcome.skipped, "identical run")} already recorded were skipped.` : undefined); onClose();
     } catch (error) { toast.error("Couldn't import the pay runs", errorMessage(error)); } finally { setBusy(false); }
   };
@@ -45,6 +45,7 @@ export function PayrollImportDrawer({ open, onClose, societyId, canWrite, defaul
     <p className="register-hint">Import one row per employee per provider run. Combined income tax and separate federal/provincial tax have distinct mappings. Missing amounts stay unknown until you map them or explicitly confirm zeroes. Provider/run IDs distinguish bonuses and corrections on the same pay date. <a href={sampleHref} download="payroll-sample.csv">Download a sample file</a>.</p>
     <label className="register-file"><FileUp size={16} aria-hidden="true" /><span>{fileName || "Choose a CSV file"}</span><input type="file" accept=".csv,text/csv" onChange={(event) => void read(event.target.files?.[0])} disabled={!canWrite} /></label>
     <Field label="Payroll provider"><input className="input" value={provider} onChange={(event) => setProvider(event.target.value)} disabled={!canWrite} /></Field>
+    <Checkbox checked={providerHandled} onChange={setProviderHandled} label={`${provider.trim() || "The provider"} remitted these runs' deductions and filed their year-end slips`} hint="The runs still count toward employees' year-to-date figures. No CRA remittances, draft T4s or their deadlines are created for them." disabled={!canWrite || !provider.trim()} />
     {result && <>
       <h3>Column mapping</h3><p className="register-hint">Tax mapping: {result.taxMode === 'split' ? 'federal + provincial + any separately mapped additional tax' : result.taxMode === 'combined' ? 'combined income tax; split values are retained when supplied' : 'missing — map the tax columns or confirm zero'}. Known zeroes are retained as zero; blank cells are listed below.</p>
       <div className="register-money-grid">{result.mapping.map((entry) => <Field key={entry.field} label={PAYROLL_CSV_FIELD_LABELS[entry.field]}><Select value={entry.column === null ? '' : String(entry.column)} onChange={(value) => { setMapping((previous) => ({ ...previous, [entry.field]: value === '' ? null : Number(value) })); setConfirmZero(false); }} options={result.headers.map((header, index) => ({ value: String(index), label: `${index + 1}. ${header}` }))} clearable clearLabel="Not mapped" disabled={!canWrite} /></Field>)}</div>

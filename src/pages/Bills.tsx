@@ -20,6 +20,7 @@ import { BILL_TABS, billMatchesTab, type BillTab } from "../../shared/bills";
 import { BillDrawer } from "../features/bills/BillDrawer";
 import { BillDetailDrawer } from "../features/bills/BillDetailDrawer";
 import { BillStatusPill } from "../features/bills/BillStatusPill";
+import { ImportedBadge } from "../components/ImportedBadge";
 import { BillsBulkBar } from "../features/bills/BillsBulkBar";
 import { useCanUploadBill, useUploadBillDocument } from "../features/bills/BillDocumentDropZone";
 import { errorMessage, type BillRecord, type BillRow, type BillsWorkspace } from "../features/bills/types";
@@ -228,7 +229,7 @@ export function BillsPage() {
         onRecordClick={(id) => openBill(id)}
         renderCell={({ record, field }) => {
           const bill = record as BillRecord;
-          if (field.name === "status") return <BillStatusPill status={bill.status} daysOverdue={bill.daysOverdue} />;
+          if (field.name === "status") return <><BillStatusPill status={bill.status} daysOverdue={bill.daysOverdue} />{bill.provider && <ImportedBadge provider={bill.provider} posted={!bill.unpostedImport} compact />}</>;
           if (field.name === "billNumber") return bill.billNumber ? <span className="num">{bill.billNumber}</span> : <span className="muted">—</span>;
           if (field.name === "vendorName") return bill.vendorName ? undefined : <span className="muted">No vendor yet</span>;
           if (field.name === "balanceCents") return <Money cents={bill.balanceCents} currency={bill.currency} tone={bill.status === "overdue" ? "out" : "auto"} />;

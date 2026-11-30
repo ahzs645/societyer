@@ -1,0 +1,277 @@
+/**
+ * PORTABLE FUNCTIONS: where a record came from, and what it links to.
+ *
+ * sourceRecords: the provenance rows (`sourceEvidence`) for one record, for
+ *   the "Source record" panel: the system it came from (Wave, Vancity…), its
+ *   id there, the source document, review status and the raw payload. Gated
+ *   by the target record's own read rule (finance read for bills, vendors,
+ *   bank lines and pay runs; employee read for employees; document access
+ *   for documents). Restricted excerpts are withheld unless the reader may
+ *   open payroll records (shared/functions/payrollRecordAccess.ts), and a
+ *   source document is named only when the reader may open it.
+ * transactionLinks: what a bank line is matched to (a bill, a pay run or an
+ *   employee), named for the transaction panel. Finance read.
+ * documentLinks: what a document is attached to: the bank lines it is the
+ *   receipt for (finance read) and, for a pay stub, its pay statement's pay
+ *   run and employee. Opening a pay stub at all needs payroll access.
+ */
+
+import type { PortableDoc, PortableQueryCtx } from "../portable/ctx";
+import { getOwned, requireSocietyMembership } from "./access";
+import { documentAccessPredicate, requireDocumentAccess } from "./documents";
+import { principalHasPermission, requirePermissionPortable, type Permission } from "./permissions";
+import { canReadPayrollRecordsAs, sourceEvidenceForReader } from "./payrollRecordAccess";
+
+/** At most this many provenance rows per record; imports write one or two. */
+const SOURCE_RECORD_LIMIT = 50;
+/** A receipt is attached to a handful of bank lines at most. */
+const RECEIPT_LINK_LIMIT = 25;
+
+/** Each table the panel can show, and the read permission(s) its records need. "document" uses document access. */
+const SOURCE_TARGETS: Record<string, readonly Permission[] | "document"> = {
+  bills: ["financials:read"],
+  accountingCounterparties: ["financials:read"],
+  financialTransactions: ["financials:read"],
+  financialAccounts: ["financials:read"],
+  financialConnections: ["financials:read"],
+  journalEntries: ["financials:read"],
+  payRuns: ["financials:read"],
+  payStatements: ["financials:read", "employees:read"],
+  employees: ["employees:read"],
+  documents: "document",
+};
+
+export const SOURCE_RECORD_TABLES = Object.keys(SOURCE_TARGETS);
+
+type EvidenceRow = PortableDoc & {
+  societyId: string;
+  sourceDocumentId?: string;
+  externalSystem: string;
+  externalId?: string;
+  sourceTitle: string;
+  sourceDate?: string;
+  evidenceKind: string;
+  targetTable?: string;
+  targetId?: string;
+  sensitivity: string;
+  accessLevel: string;
+  summary: string;
+  excerpt?: string;
+  excerptWithheld?: boolean;
+  status: string;
+  notes?: string;
+  createdAtISO: string;
+};
+
+type DocumentRow = PortableDoc & { societyId: string; title?: string; fileName?: string };
+type TransactionRow = PortableDoc & {
+  societyId: string;
+  date: string;
+  description: string;
+  counterparty?: string;
+  amountCents: number;
+  method?: string;
+  matchedKind?: string;
+  matchedId?: string;
+  receiptDocumentId?: string;
+};
+type BillRow = PortableDoc & { societyId: string; vendorName?: string; billNumber?: string; billDate: string; provider?: string; journalEntryId?: string };
+type PayRunRow = PortableDoc & { societyId: string; periodStart: string; periodEnd: string; payDate: string; netCents: number; providerName?: string };
+type EmployeeRow = PortableDoc & { societyId: string; firstName: string; lastName: string };
+type PayStatementRow = PortableDoc & {
+  societyId: string;
+  payRunId?: string;
+  employeeId?: string;
+  provider: string;
+  periodStart: string;
+  periodEnd: string;
+  payDate: string;
+  statement: { employee: { name: string }; totals: { netCents: number } };
+};
+
+export type SourceRecordView = {
+  _id: string;
+  externalSystem: string;
+  externalId?: string;
+  sourceTitle: string;
+  sourceDate?: string;
+  evidenceKind: string;
+  status: string;
+  summary: string;
+  sensitivity: string;
+  /** The raw source payload as imported (usually JSON). Absent when withheld. */
+  excerpt?: string;
+  /** Restricted payload the reader may not open (payroll records need payroll access). */
+  excerptWithheld: boolean;
+  notes?: string;
+  createdAtISO: string;
+  /** The source document, when the reader may open it. */
+  sourceDocument: { _id: string; title: string } | null;
+  /** A source document exists but the reader may not open it. */
+  sourceDocumentWithheld: boolean;
+};
+
+export type MatchedRecordLink =
+  | { kind: "bill"; id: string; label: string; date: string; imported: boolean }
+  | { kind: "payRun"; id: string; label: string; date: string }
+  | { kind: "employee"; id: string; label: string };
+
+export type ReceiptTransactionLink = { _id: string; date: string; payee: string; amountCents: number; method?: string };
+export type PayStubLink = {
+  _id: string;
+  provider: string;
+  periodStart: string;
+  periodEnd: string;
+  payDate: string;
+  netCents: number;
+  payRun: { _id: string; label: string } | null;
+  employee: { _id: string; name: string } | null;
+};
+
+function documentTitle(document: DocumentRow) {
+  return String(document.title ?? document.fileName ?? "Document");
+}
+
+function employeeName(employee: EmployeeRow) {
+  return `${employee.firstName} ${employee.lastName}`.trim();
+}
+
+function payRunLabel(run: PayRunRow) {
+  return `Pay run ${run.periodStart} to ${run.periodEnd}, paid ${run.payDate}`;
+}
+
+/** The target exists in this workspace and the reader may read it; returns the reader's membership. */
+async function requireTargetRead(ctx: PortableQueryCtx, societyId: string, targetTable: string, targetId: string) {
+  const rule = SOURCE_TARGETS[targetTable];
+  if (!rule) throw new Error("Source records aren't kept for that kind of record.");
+  if (rule === "document") {
+    const document = await requireDocumentAccess(ctx, targetId);
+    if (String(document.societyId) !== societyId) throw new Error("documents not found.");
+    return requireSocietyMembership(ctx, societyId);
+  }
+  let user = await requireSocietyMembership(ctx, societyId);
+  for (const permission of rule) user = await requirePermissionPortable(ctx, societyId, permission);
+  await getOwned(ctx, targetTable, targetId, societyId);
+  return user;
+}
+
+/** Where one record came from: its provenance rows, newest first, shaped for the reader. */
+export async function sourceRecordsPortable(
+  ctx: PortableQueryCtx,
+  { societyId, targetTable, targetId }: { societyId: string; targetTable: string; targetId: string },
+): Promise<SourceRecordView[]> {
+  const user = await requireTargetRead(ctx, societyId, targetTable, targetId);
+  const rows = (await ctx.db
+    .query<EvidenceRow>("sourceEvidence")
+    .withIndex("by_target", (q) => q.eq("targetTable", targetTable).eq("targetId", targetId))
+    .take(SOURCE_RECORD_LIMIT + 1))
+    .filter((row) => String(row.societyId) === societyId);
+  if (rows.length > SOURCE_RECORD_LIMIT) rows.length = SOURCE_RECORD_LIMIT;
+  const payrollRecords = canReadPayrollRecordsAs(ctx, user);
+  const opens = await documentAccessPredicate(ctx, societyId);
+  const documentIds = [...new Set(rows.map((row) => row.sourceDocumentId).filter((id): id is string => Boolean(id)))];
+  const documents = new Map<string, DocumentRow | null>();
+  for (const id of documentIds) {
+    const document = await ctx.db.get<DocumentRow>(id, "documents");
+    documents.set(id, document && String(document.societyId) === societyId && opens(document) ? document : null);
+  }
+  return rows
+    .map((raw) => {
+      const row = sourceEvidenceForReader(raw, payrollRecords);
+      const document = row.sourceDocumentId ? documents.get(row.sourceDocumentId) ?? null : null;
+      return {
+        _id: String(row._id),
+        externalSystem: row.externalSystem,
+        ...(row.externalId ? { externalId: row.externalId } : {}),
+        sourceTitle: row.sourceTitle,
+        ...(row.sourceDate ? { sourceDate: row.sourceDate } : {}),
+        evidenceKind: row.evidenceKind,
+        status: row.status,
+        summary: row.summary,
+        sensitivity: row.sensitivity,
+        ...(row.excerpt !== undefined ? { excerpt: row.excerpt } : {}),
+        excerptWithheld: row.excerptWithheld === true,
+        ...(row.notes ? { notes: row.notes } : {}),
+        createdAtISO: row.createdAtISO,
+        sourceDocument: document ? { _id: String(document._id), title: documentTitle(document) } : null,
+        sourceDocumentWithheld: Boolean(row.sourceDocumentId && !document),
+      };
+    })
+    .sort((a, b) => b.createdAtISO.localeCompare(a.createdAtISO));
+}
+
+/** What a bank line is matched to, named: a bill, a pay run or (for older manual matches) an employee. */
+export async function transactionLinksPortable(ctx: PortableQueryCtx, { id }: { id: string }): Promise<{ matched: MatchedRecordLink | null }> {
+  const txn = await ctx.db.get<TransactionRow>(id, "financialTransactions");
+  if (!txn || typeof txn.societyId !== "string") throw new Error("financialTransactions not found.");
+  const user = await requirePermissionPortable(ctx, txn.societyId, "financials:read");
+  const matchedId = txn.matchedId ? String(txn.matchedId) : "";
+  if (!matchedId) return { matched: null };
+  if (txn.matchedKind === "bill") {
+    const bill = await ctx.db.get<BillRow>(matchedId, "bills");
+    if (!bill || bill.societyId !== txn.societyId) return { matched: null };
+    const label = [bill.vendorName ?? "Bill", bill.billNumber].filter(Boolean).join(" · ");
+    return { matched: { kind: "bill", id: String(bill._id), label, date: bill.billDate, imported: Boolean(bill.provider) && !bill.journalEntryId } };
+  }
+  if (txn.matchedKind === "payroll") {
+    // Payroll matches name a pay run; older manual matches named an employee.
+    const run = await ctx.db.get<PayRunRow>(matchedId, "payRuns");
+    if (run && run.societyId === txn.societyId) return { matched: { kind: "payRun", id: String(run._id), label: payRunLabel(run), date: run.payDate } };
+    if (!principalHasPermission(ctx, user, "employees:read")) return { matched: null };
+    const employee = await ctx.db.get<EmployeeRow>(matchedId, "employees");
+    if (employee && employee.societyId === txn.societyId) return { matched: { kind: "employee", id: String(employee._id), label: employeeName(employee) } };
+  }
+  return { matched: null };
+}
+
+/** What a document is attached to: bank lines it is the receipt for, and the pay statement a pay stub belongs to. */
+export async function documentLinksPortable(
+  ctx: PortableQueryCtx,
+  { id }: { id: string },
+): Promise<{ transactions: ReceiptTransactionLink[]; moreTransactions: boolean; payStubs: PayStubLink[] }> {
+  // Payroll documents (pay stubs) are refused here unless the reader has payroll access.
+  const document = await requireDocumentAccess(ctx, id);
+  const societyId = String(document.societyId);
+  const user = await requireSocietyMembership(ctx, societyId);
+  const finance = principalHasPermission(ctx, user, "financials:read");
+  const employees = principalHasPermission(ctx, user, "employees:read");
+
+  let transactions: ReceiptTransactionLink[] = [];
+  let moreTransactions = false;
+  if (finance) {
+    const rows = (await ctx.db
+      .query<TransactionRow>("financialTransactions")
+      .withIndex("by_receipt_document", (q) => q.eq("receiptDocumentId", id))
+      .take(RECEIPT_LINK_LIMIT + 1))
+      .filter((row) => row.societyId === societyId);
+    moreTransactions = rows.length > RECEIPT_LINK_LIMIT;
+    transactions = rows
+      .slice(0, RECEIPT_LINK_LIMIT)
+      .map((row) => ({ _id: String(row._id), date: row.date, payee: row.counterparty || row.description, amountCents: row.amountCents, ...(row.method ? { method: row.method } : {}) }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }
+
+  const payStubs: PayStubLink[] = [];
+  if (finance && employees) {
+    const statements = (await ctx.db
+      .query<PayStatementRow>("payStatements")
+      .withIndex("by_original_document", (q) => q.eq("originalDocumentId", id))
+      .take(RECEIPT_LINK_LIMIT))
+      .filter((row) => row.societyId === societyId);
+    for (const statement of statements) {
+      const run = statement.payRunId ? await ctx.db.get<PayRunRow>(statement.payRunId, "payRuns") : null;
+      const employee = statement.employeeId ? await ctx.db.get<EmployeeRow>(statement.employeeId, "employees") : null;
+      payStubs.push({
+        _id: String(statement._id),
+        provider: statement.provider,
+        periodStart: statement.periodStart,
+        periodEnd: statement.periodEnd,
+        payDate: statement.payDate,
+        netCents: statement.statement.totals.netCents,
+        payRun: run && run.societyId === societyId ? { _id: String(run._id), label: payRunLabel(run) } : null,
+        employee: employee && employee.societyId === societyId ? { _id: String(employee._id), name: employeeName(employee) } : null,
+      });
+    }
+  }
+  return { transactions, moreTransactions, payStubs };
+}

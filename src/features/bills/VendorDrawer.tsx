@@ -11,7 +11,9 @@ import { Money } from "../../components/Money";
 import { useToast } from "../../components/Toast";
 import { formatDate } from "../../lib/format";
 import { formatMoney } from "../../lib/money";
-import { BILL_PAYMENT_METHODS, BILL_PAYMENT_METHOD_LABEL, BILL_STATUSES, BILL_STATUS_LABEL, BILL_TERMS, BILL_TERMS_LABEL, isBillPaymentMethod, normalizeBillTerms, type BillPaymentMethod, type BillTerms } from "../../../shared/bills";
+import { BILL_PAYMENT_METHODS, BILL_PAYMENT_METHOD_LABEL, BILL_STATUSES, BILL_STATUS_LABEL, BILL_TERMS, BILL_TERMS_LABEL, isBillPaymentMethod, normalizeBillTerms, providerLabel, type BillPaymentMethod, type BillTerms } from "../../../shared/bills";
+import { ImportedBadge } from "../../components/ImportedBadge";
+import { SourceRecordPanel } from "../../components/SourceRecordPanel";
 import { BillStatusPill } from "./BillStatusPill";
 import { errorMessage, type BillRow, type BillsWorkspace, type BillVendor } from "./types";
 
@@ -193,6 +195,8 @@ export function VendorDrawer({
             {vendor.email && <div><dt>Email</dt><dd><a href={`mailto:${vendor.email}`}>{vendor.email}</a></dd></div>}
             {vendor.phone && <div><dt>Phone</dt><dd>{vendor.phone}</dd></div>}
             {vendor.taxIdentifier && <div><dt>GST/HST number</dt><dd>{vendor.taxIdentifier}</dd></div>}
+            {vendor.provider && <div><dt>Source</dt><dd><ImportedBadge provider={vendor.provider} /></dd></div>}
+            {vendor.provider && vendor.externalId && <div><dt>{providerLabel(vendor.provider)} vendor id</dt><dd className="mono">{vendor.externalId}</dd></div>}
           </dl>
           {vendor.paymentDetails && <p className="claim-drawer__notes"><strong>How to pay:</strong> {vendor.paymentDetails}</p>}
           {vendor.address && <p className="claim-drawer__notes vendor-address">{vendor.address}</p>}
@@ -245,7 +249,11 @@ export function VendorDrawer({
                     <tr key={payment.key}>
                       <td>{formatDate(payment.date)}</td>
                       <td><Link to={`/app/bills?bill=${encodeURIComponent(payment.billId)}`}>{payment.billNumber ?? "Bill"}</Link></td>
-                      <td>{isBillPaymentMethod(payment.method) ? BILL_PAYMENT_METHOD_LABEL[payment.method] : payment.method}{payment.transaction ? <span className="muted"> · matched</span> : null}</td>
+                      <td>
+                        {isBillPaymentMethod(payment.method) ? BILL_PAYMENT_METHOD_LABEL[payment.method] : payment.method}
+                        {payment.transaction ? <> · <Link to={`/app/financials?tab=transactions&transactionId=${encodeURIComponent(payment.transaction._id)}`}>bank line</Link></> : null}
+                        {payment.reversedDate ? <span className="muted"> · removed</span> : null}
+                      </td>
                       <td>{payment.reference ?? <span className="muted">—</span>}</td>
                       <td className="num"><Money cents={payment.amountCents} currency={payment.currency} /></td>
                     </tr>
@@ -254,6 +262,8 @@ export function VendorDrawer({
               </table>
             )}
           </section>
+
+          <SourceRecordPanel societyId={societyId} targetTable="accountingCounterparties" targetId={vendor._id} />
         </>
       )}
 

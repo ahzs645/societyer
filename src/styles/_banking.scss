@@ -9,6 +9,8 @@
 .bank-accounts-card { margin-top: token(s-3); }
 .bank-accounts-table__name { display: block; font-weight: token(fw-semibold); }
 .bank-accounts-table__meta { display: block; margin-top: 2px; font-size: token(fs-xs); }
+/* A sub-account sits indented under its parent account. */
+.bank-accounts-table__sub { display: block; padding-left: token(s-4); }
 .bank-accounts-table__reason { display: block; max-width: 22ch; margin-top: 2px; color: token(text-secondary); font-size: token(fs-xs); }
 .bank-accounts-card__total {
   display: flex;

@@ -48,6 +48,8 @@ export type PayRunRow = Omit<PayRunLineRow, "employeeId" | "employeeName" | "pro
   source: string;
   providerName?: string;
   providerRunId?: string;
+  /** The provider remitted this run's deductions / filed its year-end slips. */
+  providerHandles?: { remittances: boolean; slips: boolean };
   runType?: string;
   correctsRunId?: string;
   correctionOfProviderRunId?: string;
@@ -151,6 +153,9 @@ export type PayrollWorkspace = {
     ytdCpp2EmployeeCents: number;
     ytdCpp2EmployerCents: number;
     ytdRunCount: number;
+    /** This year's runs dated after today: not in the paid-to-date figures above. */
+    scheduledRunCount: number;
+    scheduledGrossCents: number;
     openRemittanceCount: number;
     overdueRemittanceCount: number;
     outstandingCents: number;

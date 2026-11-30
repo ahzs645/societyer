@@ -29,6 +29,9 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { todayDateOnly } from "../../shared/dateOnly";
 import { useToast } from "../components/Toast";
 import { EMPLOYEE_PARAM } from "../features/businessRegisters/payrollLinks";
+import { EmployeePayStatements } from "../features/businessRegisters/ImportedPayStatements";
+import { SourceRecordPanel } from "../components/SourceRecordPanel";
+import { PAYROLL_RECORD_PERMISSION } from "../../shared/functions/payrollRecordAccess";
 
 /** Text fields the employee drawer edits, as stored. */
 const EMPLOYEE_TEXT_FIELDS = [
@@ -38,7 +41,9 @@ const EMPLOYEE_TEXT_FIELDS = [
 
 type EmployeeTextField = (typeof EMPLOYEE_TEXT_FIELDS)[number];
 type EmployeeFlags = { annualSalaryCents?: number; hourlyWageCents?: number; cppExempt?: boolean; eiExempt?: boolean };
-type EmployeeDoc = { _id: string } & EmployeeFlags & Partial<Record<EmployeeTextField, string>>;
+/** Provider identity is shown, not edited, in the drawer. */
+type EmployeeProvider = { providerName?: string; providerEmployeeId?: string };
+type EmployeeDoc = { _id: string } & EmployeeFlags & EmployeeProvider & Partial<Record<EmployeeTextField, string>>;
 type EmployeePatch = EmployeeFlags & Partial<Record<EmployeeTextField, string>>;
 
 const centsToDollarInput = (cents: number | undefined) => (typeof cents === "number" ? String(cents / 100) : "");
@@ -84,6 +89,9 @@ export function EmployeesPage() {
   const society = useSociety();
   const permissions = usePermissions();
   const canWrite = permissions.loaded && permissions.can("employees:write");
+  // Birth date and home address are payroll records; the server leaves them
+  // out of the list for everyone else.
+  const canReadPersonal = permissions.loaded && permissions.can(PAYROLL_RECORD_PERMISSION);
   const items = useQuery(api.employees.list, society ? { societyId: society._id } : "skip");
   const create = usePermissionedMutation(api.employees.create, canWrite);
   const update = usePermissionedMutation(api.employees.update, canWrite);
@@ -277,11 +285,17 @@ export function EmployeesPage() {
               <Field label="Last name"><input className="input" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></Field>
             </div>
             <Field label="Email"><input className="input" value={form.email ?? ""} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
+            {editing && linkedEmployee?.providerName && (
+              <Field label="Payroll provider">
+                <div>{linkedEmployee.providerName}{linkedEmployee.providerEmployeeId && <> · <span className="mono">{linkedEmployee.providerEmployeeId}</span></>}</div>
+              </Field>
+            )}
             <div className="row" style={{ gap: 12 }}>
               <Field label="Phone"><input className="input" inputMode="tel" value={form.phone ?? ""} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
-              <Field label="Birth date"><DatePicker value={form.birthDate ?? ""} onChange={(value) => setForm({ ...form, birthDate: value })} /></Field>
+              {canReadPersonal && <Field label="Birth date"><DatePicker value={form.birthDate ?? ""} onChange={(value) => setForm({ ...form, birthDate: value })} /></Field>}
             </div>
-            <StructuredAddressFields
+            {!canReadPersonal && <p className="field__hint">Birth date and home address are payroll records. Owners and Admins can see them.</p>}
+            {canReadPersonal && <StructuredAddressFields
               value={{
                 street: form.addressLine1,
                 unit: form.addressLine2,
@@ -299,7 +313,7 @@ export function EmployeesPage() {
                 postalCode: address.postalCode,
                 country: address.country,
               })}
-            />
+            />}
             <Field label="Role"><input className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} /></Field>
             <div className="row" style={{ gap: 12 }}>
               <Field label="Type">
@@ -334,6 +348,12 @@ export function EmployeesPage() {
               </div>
             )}
           </fieldset>
+        )}
+        {editing && linkedEmployee && canReadPersonal && permissions.can("financials:read") && (
+          <div style={{ marginTop: 16, paddingTop: 12, borderTop: "1px dashed var(--border)" }}>
+            <EmployeePayStatements societyId={society._id} employeeId={linkedEmployee._id} />
+            <SourceRecordPanel societyId={society._id} targetTable="employees" targetId={linkedEmployee._id} variant="drawer" />
+          </div>
         )}
       </Drawer>
     </div>

@@ -18,7 +18,7 @@ const RESOURCE_GROUPS: Record<string, readonly string[]> = {
   deadlines: ["deadlines", "complianceObligations", "postIncorporation", "significantIndividualSteps", "annualCycle", "dashboardRemediation", "continuity"],
   commitments: ["commitments", "goals"],
   agreements: ["agreements"],
-  financials: ["financials", "accounting", "financialReview", "treasury", "financialHub", "reconciliation", "transactionRules", "transactionLines", "financeTags", "payeeAliases", "invoices", "invoicePreferences", "billingDocuments", "commerceReports", "billingAutomation", "billingAutomationActions", "bills", "receipts", "expenseReports", "assets", "insurance", "inventoryHub", "fundingSources", "dividends", "yearEnd", "payroll", "corporateCards", "investments", "bankAccounts", "receiptInbox", "spendBudgets", "costPlanning", "payrollCalculation", "payrollLeave", "payrollTd1", "payrollRules", "payrollRoeWorkflow", "payrollRemittance"],
+  financials: ["financials", "accounting", "financialReview", "treasury", "financialHub", "reconciliation", "transactionRules", "transactionLines", "financeTags", "payeeAliases", "invoices", "invoicePreferences", "billingDocuments", "commerceReports", "billingAutomation", "billingAutomationActions", "bills", "receipts", "expenseReports", "assets", "insurance", "inventoryHub", "fundingSources", "dividends", "yearEnd", "payroll", "corporateCards", "investments", "bankAccounts", "receiptInbox", "spendBudgets", "costPlanning", "payrollCalculation", "payrollLeave", "payrollTd1", "payrollRules", "payrollRoeWorkflow", "payrollRemittance", "payStatements"],
   elections: ["elections"], grants: ["grants", "grantSources"],
   documents: ["documents", "documentSources", "documentVersions", "documentComments", "files", "paperless", "library", "policies", "starterPolicyTemplates", "constating", "bylawAmendments", "bylawRules", "evidenceRegisters", "shareCertificates", "signatures", "entitySigners", "retention", "recordsLocation", "inspections", "legalOperations", "representationGaps", "procurementReview", "procurementStatus", "procurementAnalytics", "procurementTriage"],
   users: ["users", "invitations"], tasks: ["pathways", "tasks", "workflows", "workflowPackages", "workflowCatalog", "notifications", "notes", "aiChat", "aiChatActions", "aiAgents", "aiFilterActions"],
@@ -100,6 +100,7 @@ const OPAQUE_IDENTIFIERS: Record<string, readonly string[]> = {
   "payrollRules:saveDraft": ["baseOfficialId"],
   // Provider run/worker identities are retained text, not local table IDs.
   "payroll:savePayRun": ["providerRunId", "correctionOfProviderRunId", "providerEmployeeId"],
+  "employees:create": ["providerEmployeeId"],
   // Observation keys live within a minutes record; both minutes IDs remain owned references.
   "minutes:carryForwardAction": ["sourceEntryId"],
   // Task handlers validate known source-correlation keys or actual completion IDs.
@@ -169,6 +170,10 @@ export function actionPermission(name: string, kind: "query" | "mutation" | "act
   if (domain === "procurementCatalog" || domain === "procurementCatalogActions") return "documents:read";
   // The server-side publisher key is workspace configuration; its handlers also require a signed-in person.
   if (domain === "procurementPublisher") return kind === "query" ? "settings:read" : "settings:write";
+  // Source records and links between records: the handlers apply each target's own read rule.
+  if (name === "recordLinks:transactionLinks") return "financials:read";
+  if (name === "recordLinks:documentLinks") return "documents:read";
+  if (domain === "recordLinks") return "society:read";
   // Things attached to a task read and change with the task.
   if (domain === "taskAttachments") return kind === "query" ? "tasks:read" : "tasks:write";
   // Named list views are shared with the workspace: every member may choose one;

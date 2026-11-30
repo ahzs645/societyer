@@ -64,7 +64,11 @@
   &--uncategorized { background: token(warn-soft); color: token(amber-11); }
   &--receipt { background: token(danger-soft); color: token(red-11); }
   &--unreviewed { background: token(info-soft); color: token(blue-11); }
+  &--flagged { background: token(warn-soft); color: token(orange-11); }
 }
+
+/* A statement import's "needs review" note under Reconciliation. */
+.transaction-panel__review-note { color: token(warn-text); }
 
 .transaction-panel__section {
   display: flex;

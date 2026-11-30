@@ -24,6 +24,9 @@ const remittanceRuleValidator = v.object(remittanceRuleFields);
  * `investments:` sourceKey on the deadlines table.
  */
 
+/** What an external payroll provider already did for a pay run (shared/businessRegisters.ts ProviderHandles). */
+export const providerHandlesValidator = v.object({ remittances: v.boolean(), slips: v.boolean() });
+
 export const payRunLineValidator = v.object({
   employeeId: v.optional(v.id("employees")),
   providerEmployeeId: v.optional(v.string()),
@@ -92,6 +95,8 @@ export const businessRegisterTables = {
     source: v.string(), // manual | import
     providerName: v.optional(v.string()),
     providerRunId: v.optional(v.string()),
+    // The provider remitted this run's deductions / filed its year-end slips: no remittances, slips or their deadlines here.
+    providerHandles: v.optional(providerHandlesValidator),
     runType: v.optional(v.string()),
     correctsRunId: v.optional(v.id("payRuns")),
     correctionOfProviderRunId: v.optional(v.string()),

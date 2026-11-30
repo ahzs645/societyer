@@ -127,12 +127,12 @@ export function BankAccountsTable({
         const row = record.account;
         if (field.name === "name")
           return (
-            <>
-              <span className="bank-accounts-table__name">{row.name}</span>
+            <span className={row.parentAccountId ? "bank-accounts-table__sub" : undefined}>
+              <span className="bank-accounts-table__name">{row.parentAccountId ? <span aria-hidden="true">↳ </span> : null}{row.name}</span>
               <span className="muted bank-accounts-table__meta">
-                {[row.institution, row.lastFour ? `••${row.lastFour}` : null, row.kindLabel, row.isRestricted ? "Restricted" : null, row.archived ? "Archived" : null].filter(Boolean).join(" · ")}
+                {[row.parentName ? `Sub-account of ${row.parentName}` : null, row.institution, row.lastFour ? `••${row.lastFour}` : null, row.kindLabel, row.isRestricted ? "Restricted" : null, row.archived ? "Archived" : null].filter(Boolean).join(" · ")}
               </span>
-            </>
+            </span>
           );
         if (field.name === "status")
           return (

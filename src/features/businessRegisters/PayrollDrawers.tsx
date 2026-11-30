@@ -27,6 +27,8 @@ import {
 } from "../../../shared/businessRegisters";
 import { centsToInput, FieldRow, inputToCents, MoneyField } from "./formHelpers";
 import type { PayRunRow, PayrollEmployee, RemittanceRow, RoeRow, SlipRow } from "./types";
+import { ImportedPayStatements } from "./ImportedPayStatements";
+import { ImportedPayRunDetails, isProviderImportedRun } from "./ImportedPayRun";
 
 const AMOUNT_FIELDS = [
   ["grossCents", "Taxable gross pay"],
@@ -49,6 +51,12 @@ const AMOUNT_FIELDS = [
 type AmountKey = (typeof AMOUNT_FIELDS)[number][0];
 type LineDraft = { employeeId?: string; providerEmployeeId?: string; employeeName: string; amounts: Record<AmountKey, string>; persisted?: boolean };
 
+/** "Remittances and slips handled by Wave" for a provider-handled run. */
+function providerHandledLabel(run: Pick<PayRunRow, "providerName" | "providerHandles">) {
+  const what = run.providerHandles?.remittances && run.providerHandles?.slips ? "Remittances and slips" : run.providerHandles?.remittances ? "Remittances" : "Slips";
+  return `${what} handled by ${run.providerName || "the payroll provider"}`;
+}
+
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message.replace(/^.*Uncaught Error:\s*/, "").split("\n")[0] : "Something went wrong.";
 }
@@ -63,6 +71,7 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
   const [amounts, setAmounts] = useState<Record<AmountKey, string>>({} as Record<AmountKey, string>);
   const [byEmployee, setByEmployee] = useState(false), [lines, setLines] = useState<LineDraft[]>([]), [notes, setNotes] = useState(""), [busy, setBusy] = useState(false);
   const [identity, setIdentity] = useState({ providerName: "", providerRunId: "", runType: "regular", correctsRunId: "", correctionOfProviderRunId: "" });
+  const [handles, setHandles] = useState({ remittances: false, slips: false });
   const activeEmployees = useMemo(() => (employees || []).filter((employee) => employee.active), [employees]);
   const frozen = !!run?.calculationId, editable = canWrite && !frozen;
   const draftAmounts = (value?: Record<string, unknown>) => Object.fromEntries(AMOUNT_FIELDS.map(([key]) => [key, value ? ["federalTaxCents", "provincialTaxCents", "additionalIncomeTaxCents"].includes(key) && value[key] === undefined ? "" : centsToInput(Number(value[key] || 0)) : ""])) as Record<AmountKey, string>;
@@ -75,6 +84,7 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
     setLines(run ? run.lines.map((line) => ({ employeeId: line.employeeId, providerEmployeeId: line.providerEmployeeId, employeeName: line.employeeName, persisted: true, amounts: draftAmounts(line as unknown as Record<string, unknown>) })) : activeEmployees.map((employee) => ({ employeeId: employee._id, providerEmployeeId: employee.providerEmployeeId || employee.employeeNumber, employeeName: employee.name, amounts: draftAmounts() })));
     setNotes(run?.notes || "");
     setIdentity({ providerName: run?.providerName || "", providerRunId: run?.providerRunId || "", runType: run?.runType || "regular", correctsRunId: run?.correctsRunId || "", correctionOfProviderRunId: run?.correctionOfProviderRunId || "" });
+    setHandles({ remittances: !!run?.providerHandles?.remittances, slips: !!run?.providerHandles?.slips });
   }, [open, run, today, activeEmployees]);
   const lineTotals = useMemo(() => {
     const parsed = lines.map((line) => ({ employeeId: line.employeeId, providerEmployeeId: line.providerEmployeeId, employeeName: line.employeeName, ...Object.fromEntries(AMOUNT_FIELDS.filter(([key]) => !["federalTaxCents", "provincialTaxCents", "additionalIncomeTaxCents"].includes(key) || line.amounts[key]?.trim()).map(([key]) => [key, inputToCents(line.amounts[key]) || 0])) } as PayRunLine)).filter((line, index) => lines[index].persisted || PAY_RUN_AMOUNT_FIELDS.some((field) => Number(line[field]) !== 0));
@@ -94,7 +104,8 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
       const drafts = byEmployee ? lines.map((line) => line.amounts) : [amounts];
       if (!frozen && drafts.some((draft) => AMOUNT_FIELDS.some(([key]) => draft[key]?.trim() && inputToCents(draft[key]) === undefined))) throw new Error("Enter valid monetary amounts before saving.");
       await save({ ...(run ? { id: run._id } : {}), societyId, ...period,
-        ...(!frozen ? { ...identity, ...(byEmployee ? { lines: lineTotals.lines } : { ...totals, ...(run?.lines.length ? { clearLines: true } : {}) }) } : {}), notes: notes || undefined });
+        // A new run left unchecked inherits from the run it corrects; an edit always states both.
+        ...(!frozen ? { ...identity, ...(run || handles.remittances || handles.slips ? { providerHandles: handles } : {}), ...(byEmployee ? { lines: lineTotals.lines } : { ...totals, ...(run?.lines.length ? { clearLines: true } : {}) }) } : {}), notes: notes || undefined });
       toast.success(run ? "Pay run saved" : "Pay run added", "Employee detail, remittances and deadlines are up to date."); onClose();
     } catch (error) { toast.error("Couldn't save the pay run", errorMessage(error)); } finally { setBusy(false); }
   };
@@ -103,12 +114,20 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
     setBusy(true);
     try { await remove({ id: run._id }); toast.success("Pay run removed"); onClose(); } catch (error) { toast.error("Couldn't remove the pay run", errorMessage(error)); } finally { setBusy(false); }
   };
+  // A provider's run is its register's record: read-only, with no save or remove.
+  if (isProviderImportedRun(run)) return <Drawer open={open} onClose={onClose} title="Pay run" size="wide" footer={<><span className="register-drawer__spacer" /><button className="btn" onClick={onClose}>Close</button></>}>
+    <ImportedPayRunDetails societyId={societyId} run={run} today={today} />
+  </Drawer>;
   return <Drawer open={open} onClose={onClose} title={run ? "Pay run" : "New pay run"} size="wide" footer={<>
     {run && editable && <button className="btn btn--ghost btn--danger-text" onClick={del} disabled={busy}>Remove</button>}<span className="register-drawer__spacer" /><button className="btn" onClick={onClose}>{canWrite ? "Cancel" : "Close"}</button>{canWrite && <button className="btn btn--accent" onClick={submit} disabled={busy}>Save</button>}
   </>}>
     <InspectorNote title={frozen ? "Finalized calculation" : "Payroll register"}>{frozen ? "Financial fields are frozen. Notes can be updated; corrections use a new calculation linked to this run." : "Record manual or provider payroll here. Employee detail is preserved on later edits. Use payroll calculations for native calculated earnings and deductions."}</InspectorNote>
     <FieldRow>{([['periodStart', 'Period start'], ['periodEnd', 'Period end'], ['payDate', 'Pay date']] as const).map(([key, label]) => <Field key={key} label={label} required><DatePicker value={period[key]} onChange={(value) => setPeriod({ ...period, [key]: value })} disabled={!editable} /></Field>)}</FieldRow>
     <FieldRow><Field label="Payroll provider"><input className="input" value={identity.providerName} onChange={(event) => setIdentity({ ...identity, providerName: event.target.value })} disabled={!editable} /></Field><Field label="Provider run ID"><input className="input" value={identity.providerRunId} onChange={(event) => setIdentity({ ...identity, providerRunId: event.target.value })} disabled={!editable} /></Field><Field label="Run type"><Select value={identity.runType} onChange={(runType) => setIdentity({ ...identity, runType })} options={PAY_RUN_TYPES.map((value) => ({ value, label: value.replace(/_/g, ' ') }))} disabled={!editable} /></Field></FieldRow>
+    {!frozen && (identity.providerName.trim() || handles.remittances || handles.slips) ? <FieldRow>
+      <Checkbox checked={handles.remittances} onChange={(remittances) => setHandles({ ...handles, remittances })} label={`${identity.providerName.trim() || "The provider"} remitted the source deductions`} hint="No CRA remittance or deadline is created for this run." disabled={!editable} />
+      <Checkbox checked={handles.slips} onChange={(slips) => setHandles({ ...handles, slips })} label={`${identity.providerName.trim() || "The provider"} filed the year-end slips`} hint="No draft T4 or slip deadline is created for this run." disabled={!editable} />
+    </FieldRow> : null}
     {['correction', 'reversal'].includes(identity.runType) && <FieldRow><Field label="Original pay run ID"><input className="input" value={identity.correctsRunId} onChange={(event) => setIdentity({ ...identity, correctsRunId: event.target.value })} disabled={!editable} /></Field><Field label="Or original provider run ID"><input className="input" value={identity.correctionOfProviderRunId} onChange={(event) => setIdentity({ ...identity, correctionOfProviderRunId: event.target.value })} disabled={!editable} /></Field></FieldRow>}
     <Checkbox checked={byEmployee} onChange={(value) => { if (!value) setAmounts(draftAmounts(lineTotals)); setByEmployee(value); }} label={run?.lines.length ? "Keep employee detail (turn off to replace it with aggregate totals)" : "Enter amounts by employee"} disabled={!editable} />
     {byEmployee ? <section className="register-section"><h3 className="register-section__title">By employee</h3>{lines.map((line, index) => <fieldset className="register-employee" key={`${index}-${line.employeeId || line.providerEmployeeId || 'manual'}`}><legend>{line.employeeName || `Employee ${index + 1}`}</legend>
@@ -118,9 +137,11 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
       {editable && lines.length > 1 && <button className="btn btn--sm btn--ghost btn--danger-text" onClick={() => setLines((previous) => previous.filter((_, i) => i !== index))}>Remove employee line</button>}
     </fieldset>)}{editable && <button className="btn btn--sm" onClick={() => setLines([...lines, { employeeName: '', amounts: draftAmounts() }])}>Add employee line</button>}<p className="register-hint">Standard shares fill matching CPP/CPP2 and 1.4× EI only when selected. Keep actual provider amounts, including any approved reduced EI multiplier.</p></section>
       : <section className="register-section"><h3 className="register-section__title">Run totals</h3><div className="register-money-grid">{AMOUNT_FIELDS.map(([key, label]) => <MoneyField key={key} label={label} value={amounts[key] || ''} onChange={(value) => setAmounts({ ...amounts, [key]: value })} disabled={!editable} />)}</div></section>}
+    {run?.providerHandles && (run.providerHandles.remittances || run.providerHandles.slips) ? <InspectorNote title={providerHandledLabel(run)}>Kept for the register and employees' year-to-date figures. Societyer does not create {run.providerHandles.remittances && run.providerHandles.slips ? "remittances or slips" : run.providerHandles.remittances ? "remittances" : "slips"} for this run.</InspectorNote> : null}
     <dl className="register-summary"><div><dt>Taxable gross</dt><dd><Money cents={totals.grossCents} /></dd></div><div><dt>Net cash pay</dt><dd><Money cents={totals.netCents} /></dd></div><div><dt>Owed to the CRA, including CPP2</dt><dd><Money cents={remittableCents(totals)} /></dd></div></dl>
     {payRunDifferenceCents(totals) !== 0 && <InspectorNote tone="warn" title="The amounts don't add up">Taxable gross, less non-cash benefits, plus non-taxable cash, less employee deductions differs from the recorded net cash by <Money cents={payRunDifferenceCents(totals)} />.</InspectorNote>}
     {run?.sourceMissingFields?.length ? <p className="register-hint">Import fields explicitly confirmed as zero: {run.sourceMissingFields.join(', ')}.</p> : null}
+    {run?.source === "import" && <ImportedPayStatements societyId={societyId} payRunId={run._id} />}
     <Field label="Notes"><textarea className="textarea" rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} disabled={!canWrite} /></Field>
     {run?.transactionId && <p className="register-hint">Matched to the net-pay line in the bank feed.</p>}
   </Drawer>;

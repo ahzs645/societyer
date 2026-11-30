@@ -266,7 +266,9 @@ export const accountingTables = {
     .index("by_society_budget_date", ["societyId", "spendBudgetId", "date"])
     .index("by_society_counterparty_external_type", ["societyId", "counterpartyExternalId", "counterpartyResourceType"])
     .index("by_society_category_account_external", ["societyId", "categoryAccountExternalId"])
-    .index("by_society_category", ["societyId", "category"]),
+    .index("by_society_category", ["societyId", "category"])
+    // The transactions a receipt document is attached to (the document page links back).
+    .index("by_receipt_document", ["receiptDocumentId"]),
 
   reconciliationRuns: defineTable({
     societyId: v.id("societies"),

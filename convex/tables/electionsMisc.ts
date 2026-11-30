@@ -442,7 +442,13 @@ export const electionsMiscTables = {
     cppExempt: v.boolean(),
     eiExempt: v.boolean(),
     notes: v.optional(v.string()),
-  }).index("by_society", ["societyId"]),
+    // The employee's identity in the payroll provider their history came from
+    // (e.g. "Wave" + Wave's employee id). Both set or both absent.
+    providerName: v.optional(v.string()),
+    providerEmployeeId: v.optional(v.string()),
+  })
+    .index("by_society", ["societyId"])
+    .index("by_society_provider_employee", ["societyId", "providerName", "providerEmployeeId"]),
 
   courtOrders: defineTable({
     societyId: v.id("societies"),

@@ -269,6 +269,61 @@ export function payRunImportKey(run: PayRunIdentity & { periodStart: string; per
   const provider = (run.providerName || "").trim().toLowerCase(), type = run.runType || "regular", correction = (run.correctionOfProviderRunId || run.correctsRunId || "").trim(), providerRunId = run.providerRunId?.trim();
   return JSON.stringify(providerRunId ? [provider, "provider", providerRunId, type, correction] : [provider, "period", run.periodStart, run.periodEnd, run.payDate, type, correction]);
 }
+
+/**
+ * What the external payroll provider already did for a run (e.g. Wave): it
+ * remitted the source deductions to the CRA, and/or it issued and filed the
+ * year-end slips. Such runs stay in the register and in employees' year-to-date
+ * figures, but never produce remittances, slips or their deadlines here.
+ */
+export type ProviderHandles = { remittances: boolean; slips: boolean };
+type ProviderHandledRun = { providerHandles?: Partial<ProviderHandles> | null; readonly [field: string]: unknown };
+export function providerHandlesRemittances(run: ProviderHandledRun): boolean {
+  return run.providerHandles?.remittances === true;
+}
+export function providerHandlesSlips(run: ProviderHandledRun): boolean {
+  return run.providerHandles?.slips === true;
+}
+
+/**
+ * A run dated after `today` (the organization's calendar day) is scheduled,
+ * not paid: a provider register can already hold the next run. It stays in
+ * the register but out of paid-to-date figures until its pay date.
+ */
+export function isScheduledPayRun(run: { payDate: string }, today: string): boolean {
+  return run.payDate > today;
+}
+
+export type PayrollYearTotals = {
+  grossCents: number;
+  remittableCents: number;
+  cpp2EmployeeCents: number;
+  cpp2EmployerCents: number;
+  /** Runs paid in the year so far (pay date on or before today). */
+  runCount: number;
+  /** Runs later in the year, not yet paid; none of their amounts are in the totals above. */
+  scheduledRunCount: number;
+  scheduledGrossCents: number;
+};
+
+/** A calendar year's paid-to-date payroll totals, with that year's scheduled runs counted separately. */
+export function payrollYearTotals(runs: ReadonlyArray<PayRunAmounts & { payDate: string }>, year: number, today: string): PayrollYearTotals {
+  const totals: PayrollYearTotals = { grossCents: 0, remittableCents: 0, cpp2EmployeeCents: 0, cpp2EmployerCents: 0, runCount: 0, scheduledRunCount: 0, scheduledGrossCents: 0 };
+  for (const run of runs) {
+    if (Number(run.payDate.slice(0, 4)) !== year) continue;
+    if (isScheduledPayRun(run, today)) {
+      totals.scheduledRunCount += 1;
+      totals.scheduledGrossCents += Math.round(run.grossCents || 0);
+      continue;
+    }
+    totals.runCount += 1;
+    totals.grossCents += Math.round(run.grossCents || 0);
+    totals.remittableCents += remittableCents(run);
+    totals.cpp2EmployeeCents += Math.round(run.cpp2EmployeeCents || 0);
+    totals.cpp2EmployerCents += Math.round(run.cpp2EmployerCents || 0);
+  }
+  return totals;
+}
 export type PayRunClassifiedBases = { cashCents: number; taxableCents: number; pensionableCents: number; insurableCents: number; vacationableCents: number; ehtCents: number; workSafeCents: number };
 export type PayRunLine = PayRunAmounts & { employeeId?: string; providerEmployeeId?: string; employeeName: string; provinceOfEmployment?: string; ehtLocationId?: string; ehtAttributionBasis?: "primary_reporting" | "reasonable_allocation"; ehtAttributionEvidence?: string; vacationAccruedCents?: number; vacationPaidCents?: number; sickPaidDaysUsed?: number; sickUnpaidDaysUsed?: number; deductionYtdDelta?: PayrollDeductionYtd; classifiedBases?: PayRunClassifiedBases; regularClassifiedBases?: PayRunClassifiedBases; bonusClassifiedBases?: PayRunClassifiedBases; insurableHours?: number };
 
@@ -344,12 +399,14 @@ export type SlipTotals = { employmentIncomeCents: number; cppCents: number; cpp2
  * of the pay runs paid in that year (pay date decides the year, as for T4s).
  */
 export function slipTotalsFromPayRuns(
-  runs: ReadonlyArray<{ payDate: string; providerName?: string; lines?: ReadonlyArray<Partial<PayRunLine>> }>,
+  runs: ReadonlyArray<{ payDate: string; providerName?: string; lines?: ReadonlyArray<Partial<PayRunLine>> } & ProviderHandledRun>,
   year: number,
 ): Map<string, SlipTotals & { employeeName: string; employeeId?: string; providerEmployeeId?: string; providerName?: string }> {
   const byEmployee = new Map<string, SlipTotals & { employeeName: string; employeeId?: string; providerEmployeeId?: string; providerName?: string }>();
   for (const run of runs) {
     if (Number(String(run.payDate).slice(0, 4)) !== year) continue;
+    // The provider already issued and filed this run's slips.
+    if (providerHandlesSlips(run)) continue;
     for (const line of run.lines ?? []) {
       const key = line.employeeId ? `id:${line.employeeId}` : line.providerEmployeeId ? `provider:${String(run.providerName || "").trim().toLowerCase()}:${line.providerEmployeeId}` : `name:${String(line.employeeName ?? "").trim().toLowerCase()}`;
       if (key === "name:") continue;
@@ -827,11 +884,11 @@ export function splitCents(total: number, weights: number[]): number[] {
 
 export type RemittancePeriodTotal = { periodStart: string; periodEnd: string; dueDate: string | null; amountDueCents: number; payRunCount: number; schedule?: RemittanceScheduleRule };
 
-/** One remittance per period that has pay runs, its amount what those runs owe the CRA. */
-export function remittancesFromPayRuns(runs: ReadonlyArray<PayRunAmounts & { payDate: string }>, schedule: RemittanceSchedule | null | undefined): RemittancePeriodTotal[] {
+/** One remittance per period that has pay runs, its amount what those runs owe the CRA. Runs the provider remitted are left out. */
+export function remittancesFromPayRuns(runs: ReadonlyArray<PayRunAmounts & { payDate: string } & ProviderHandledRun>, schedule: RemittanceSchedule | null | undefined): RemittancePeriodTotal[] {
   const byPeriod = new Map<string, RemittancePeriodTotal>();
   for (const run of runs) {
-    if (!isCalendarDate(run.payDate)) continue;
+    if (!isCalendarDate(run.payDate) || providerHandlesRemittances(run)) continue;
     const effective = schedule ? remittanceScheduleForPayDate(run.payDate, schedule) : null;
     const nativePeriod = remittancePeriodFor(run.payDate, effective) ?? { start: monthStart(run.payDate), end: monthEnd(run.payDate) };
     const period = { ...nativePeriod };
@@ -881,6 +938,7 @@ function dollars(centsValue: number) {
 export type RegisterDeadlineInput = {
   remittances: ReadonlyArray<{ periodStart: string; periodEnd: string; dueDate?: string | null; amountDueCents: number; paidCents?: number; paidOn?: string }>;
   slips: ReadonlyArray<{ year: number; slipType: string; status: string }>;
+  /** Pay dates of runs whose year-end slips are prepared here (not filed by the provider). */
   payDates: ReadonlyArray<string>;
   roes: ReadonlyArray<{ _id: string; employeeName: string; dueDate?: string; status: string }>;
   settings: { workersCompFirstDueDate?: string; workersCompCadence?: string; workersCompProvider?: string } | null;

@@ -62,6 +62,11 @@ import {
   slipFilingDeadline,
   slipTotalsFromPayRuns,
   sumPayRunLines,
+  providerHandlesRemittances,
+  providerHandlesSlips,
+  isScheduledPayRun,
+  payrollYearTotals,
+  type ProviderHandles,
   type RegisterDeadline,
   type RemittanceSchedule,
 } from "../businessRegisters";
@@ -151,10 +156,11 @@ function scheduleOf(settings: Row | null): RemittanceSchedule {
 /**
  * Bring the remittance rows in line with the pay runs: one row per remittance
  * period that has pay runs, its amount the sum of what those runs owe the CRA.
- * Rows that recorded a payment are kept even when their runs are gone.
+ * Rows that recorded a payment are kept even when their runs are gone. Runs
+ * the payroll provider remitted owe nothing here.
  */
 async function rebuildRemittances(ctx: PortableMutationCtx, societyId: string) {
-  const schedule = scheduleOf(await loadSettings(ctx, societyId)), runs = await rows(ctx, "payRuns", societyId), existing = await rows(ctx, "payrollRemittances", societyId);
+  const schedule = scheduleOf(await loadSettings(ctx, societyId)), runs = (await rows(ctx, "payRuns", societyId)).filter((run) => !providerHandlesRemittances(run)), existing = await rows(ctx, "payrollRemittances", societyId);
   const protectedRows = existing.filter((row) => row.paidOn || Number(row.paidCents || 0) > 0);
   for (const [index, row] of protectedRows.entries()) if (protectedRows.slice(index + 1).some((other) => row.periodStart <= other.periodEnd && row.periodEnd >= other.periodStart)) throw new Error("Recorded paid remittance periods overlap. Reconcile those records before rebuilding the schedule.");
   const wanted = new Map(remittancesFromPayRuns(runs.filter((run) => !protectedRows.some((row) => run.payDate >= row.periodStart && run.payDate <= row.periodEnd)) as any, schedule).map((item) => [`${item.periodStart}|${item.periodEnd}`, item]));
@@ -193,7 +199,7 @@ async function wantedRegisterDeadlines(ctx: PortableQueryCtx, societyId: string,
     {
       remittances: await rows(ctx, "payrollRemittances", societyId),
       slips: await rows(ctx, "payrollSlips", societyId),
-      payDates: (await rows(ctx, "payRuns", societyId)).map((run: Row) => String(run.payDate)),
+      payDates: (await rows(ctx, "payRuns", societyId)).filter((run: Row) => !providerHandlesSlips(run)).map((run: Row) => String(run.payDate)),
       roes: (await rows(ctx, "recordsOfEmployment", societyId)).map((roe: Row) => ({ ...roe, _id: String(roe._id) })),
       settings: await loadSettings(ctx, societyId),
       holdings: (await rows(ctx, "investmentHoldings", societyId)).map((holding: Row) => ({ ...holding, _id: String(holding._id) })),
@@ -294,7 +300,7 @@ export async function payrollWorkspacePortable(ctx: PortableQueryCtx, { societyI
   const remittances = (await rows(ctx, "payrollRemittances", societyId))
     .map((row) => {
       const status = remittanceStatus(row as any, today);
-      const periodRuns = runs.filter((run) => run.payDate >= row.periodStart && run.payDate <= row.periodEnd);
+      const periodRuns = runs.filter((run) => !providerHandlesRemittances(run) && run.payDate >= row.periodStart && run.payDate <= row.periodEnd);
       return { ...row, status, period: periodLabel(row.periodStart, row.periodEnd), payRunCount: periodRuns.length, outstandingCents: Math.max(0, row.amountDueCents - (row.paidCents ?? 0)) };
     })
     .sort((a, b) => b.periodStart.localeCompare(a.periodStart));
@@ -308,8 +314,16 @@ export async function payrollWorkspacePortable(ctx: PortableQueryCtx, { societyI
         .sort((a, b) => a.name.localeCompare(b.name))
     : null;
   const year = Number(today.slice(0, 4));
-  const ytd = runs.filter((run) => Number(run.payDate.slice(0, 4)) === year);
-  const open = remittances.filter((row) => row.status !== "paid" && row.amountDueCents > 0);
+  // Paid to date only: runs dated after today are scheduled, and the part of
+  // a remittance that comes from them isn't owed yet.
+  const ytd = payrollYearTotals(runs, year, today);
+  const scheduledRemittableCents = (row: Row) => runs
+    .filter((run) => !providerHandlesRemittances(run) && isScheduledPayRun(run, today) && run.payDate >= row.periodStart && run.payDate <= row.periodEnd)
+    .reduce((sum, run) => sum + run.remittableCents, 0);
+  const open = remittances
+    .filter((row) => row.status !== "paid" && row.amountDueCents > 0)
+    .map((row) => ({ ...row, owedNowCents: Math.max(0, row.outstandingCents - scheduledRemittableCents(row)) }))
+    .filter((row) => row.owedNowCents > 0);
   const nextDue = open.filter((row) => row.dueDate).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))[0] ?? null;
   const lastYear = year - 1;
   const lastYearSlips = slips.filter((slip) => slip.year === lastYear);
@@ -324,15 +338,17 @@ export async function payrollWorkspacePortable(ctx: PortableQueryCtx, { societyI
     employees,
     summary: {
       year,
-      ytdGrossCents: ytd.reduce((sum, run) => sum + run.grossCents, 0),
-      ytdRemittableCents: ytd.reduce((sum, run) => sum + run.remittableCents, 0),
-      ytdCpp2EmployeeCents: ytd.reduce((sum, run) => sum + Number(run.cpp2EmployeeCents || 0), 0),
-      ytdCpp2EmployerCents: ytd.reduce((sum, run) => sum + Number(run.cpp2EmployerCents || 0), 0),
-      ytdRunCount: ytd.length,
+      ytdGrossCents: ytd.grossCents,
+      ytdRemittableCents: ytd.remittableCents,
+      ytdCpp2EmployeeCents: ytd.cpp2EmployeeCents,
+      ytdCpp2EmployerCents: ytd.cpp2EmployerCents,
+      ytdRunCount: ytd.runCount,
+      scheduledRunCount: ytd.scheduledRunCount,
+      scheduledGrossCents: ytd.scheduledGrossCents,
       openRemittanceCount: open.length,
       overdueRemittanceCount: open.filter((row) => row.status === "overdue").length,
-      outstandingCents: open.reduce((sum, row) => sum + row.outstandingCents, 0),
-      nextRemittance: nextDue ? { dueDate: nextDue.dueDate, amountCents: nextDue.outstandingCents, period: nextDue.period, status: nextDue.status } : null,
+      outstandingCents: open.reduce((sum, row) => sum + row.owedNowCents, 0),
+      nextRemittance: nextDue ? { dueDate: nextDue.dueDate, amountCents: nextDue.owedNowCents, period: nextDue.period, status: nextDue.status } : null,
       slipYear: lastYear,
       slipDeadline: slipFilingDeadline(lastYear, settings?.province || "BC"),
       slipCount: lastYearSlips.length,
@@ -396,8 +412,18 @@ export type PayRunInput = {
   lines?: Array<Record<string, any>>; clearLines?: boolean;
   providerName?: string; providerRunId?: string; runType?: string; correctsRunId?: string; correctionOfProviderRunId?: string;
   sourceMissingFields?: string[]; missingValuesConfirmed?: boolean;
+  /** The provider remitted this run's deductions and/or filed its year-end slips. */
+  providerHandles?: ProviderHandles | null;
   transactionId?: string; notes?: string;
 };
+
+function normalizeProviderHandles(value: PayRunInput["providerHandles"], providerName: string | undefined): ProviderHandles | undefined {
+  if (!value) return undefined;
+  if (typeof value.remittances !== "boolean" || typeof value.slips !== "boolean") throw new Error("Choose whether the provider handled remittances and slips.");
+  if (!value.remittances && !value.slips) return undefined;
+  if (!providerName) throw new Error("Name the payroll provider that handled this run's remittances or slips.");
+  return { remittances: value.remittances, slips: value.slips };
+}
 
 async function normalizePayRun(ctx: PortableQueryCtx, societyId: string, input: PayRunInput) {
   const periodStart = requireDate(input.periodStart, "Period start"), periodEnd = requireDate(input.periodEnd, "Period end"), payDate = requireDate(input.payDate, "Pay date");
@@ -411,7 +437,9 @@ async function normalizePayRun(ctx: PortableQueryCtx, societyId: string, input: 
     if (!original) throw new Error("The original provider run is not recorded. Import it before its correction.");
     correctsRunId = String(original._id);
   }
-  if (correctsRunId) { const original = await getOwned(ctx, "payRuns", correctsRunId, societyId); if (original.calculationId) throw new Error("Use the payroll calculation correction workflow for a calculated pay run."); }
+  // A correction of a provider-handled run is handled by the provider too, unless stated otherwise.
+  let originalProviderHandles: ProviderHandles | undefined;
+  if (correctsRunId) { const original = await getOwned(ctx, "payRuns", correctsRunId, societyId); if (original.calculationId) throw new Error("Use the payroll calculation correction workflow for a calculated pay run."); originalProviderHandles = original.providerHandles; }
   if (adjustment && !correctsRunId) throw new Error("Corrections and reversals must identify the original pay run.");
   if (input.sourceMissingFields?.length && !input.missingValuesConfirmed) throw new Error("Review missing CSV amounts and explicitly confirm zero values before importing.");
   if ((input.sourceMissingFields?.length || 0) > 40) throw new Error("The import has too many missing amount fields.");
@@ -450,7 +478,8 @@ async function normalizePayRun(ctx: PortableQueryCtx, societyId: string, input: 
   if (runType === "reversal" && PAY_RUN_AMOUNT_FIELDS.some((field) => totals[field] > 0)) throw new Error("A reversal uses negative amounts to offset the original run.");
   if (input.transactionId) await getOwned(ctx, "financialTransactions", input.transactionId, societyId);
   assertNoCardNumber(input.notes, "Notes");
-  return compact({ periodStart, periodEnd, payDate, ...totals, lines: lines.length ? lines : undefined, providerName, providerRunId, runType, correctsRunId, correctionOfProviderRunId,
+  const providerHandles = normalizeProviderHandles(input.providerHandles === undefined ? originalProviderHandles : input.providerHandles, providerName);
+  return compact({ periodStart, periodEnd, payDate, ...totals, lines: lines.length ? lines : undefined, providerName, providerRunId, providerHandles, runType, correctsRunId, correctionOfProviderRunId,
     sourceMissingFields: input.sourceMissingFields?.length ? [...new Set(input.sourceMissingFields)].map((value) => String(value).slice(0, 80)) : undefined,
     missingValuesConfirmed: input.sourceMissingFields?.length ? !!input.missingValuesConfirmed : undefined,
     transactionId: input.transactionId || undefined, notes: cleanText(input.notes, 2000) });
@@ -463,6 +492,7 @@ export async function payrollSavePayRunPortable(ctx: PortableMutationCtx, args: 
   if (before?.calculationId) {
     const immutable = ["periodStart", "periodEnd", "payDate", "providerName", "providerRunId", "runType", "correctsRunId", "correctionOfProviderRunId", "federalTaxCents", "provincialTaxCents", "additionalIncomeTaxCents", ...PAY_RUN_AMOUNT_FIELDS];
     if (args.clearLines || args.lines !== undefined && JSON.stringify(args.lines) !== JSON.stringify(before.lines || []) || immutable.some((field) => (args as any)[field] !== undefined && (args as any)[field] !== before[field])) throw new Error("Calculated pay runs are immutable. Create a correction calculation instead.");
+    if (args.providerHandles?.remittances || args.providerHandles?.slips) throw new Error("A calculated pay run's remittances and slips are prepared here, not by a payroll provider.");
     if (args.transactionId) await getOwned(ctx, "financialTransactions", args.transactionId, args.societyId);
     await ctx.db.patch(args.id!, { notes: cleanText(args.notes, 2000), ...(Object.hasOwn(args, "transactionId") ? { transactionId: args.transactionId || undefined } : {}), updatedAtISO: nowISO() });
     return args.id;
@@ -479,14 +509,14 @@ export async function payrollSavePayRunPortable(ctx: PortableMutationCtx, args: 
   if (fields.correctsRunId && fields.correctsRunId === args.id) throw new Error("A pay run cannot correct itself.");
   if (fields.providerRunId && (await rows(ctx, "payRuns", args.societyId)).some((row) => row._id !== args.id && payRunImportKey(row) === payRunImportKey(fields as any))) throw new Error("This provider run ID is already recorded. Use a distinct correction run ID.");
   let id = args.id;
-  if (id) await ctx.db.patch(id, { ...fields, lines: fields.lines, transactionId: fields.transactionId, notes: fields.notes, providerName: fields.providerName, source: before?.source || "manual", updatedAtISO: nowISO() });
+  if (id) await ctx.db.patch(id, { ...fields, lines: fields.lines, transactionId: fields.transactionId, notes: fields.notes, providerName: fields.providerName, providerHandles: fields.providerHandles, source: before?.source || "manual", updatedAtISO: nowISO() });
   else id = await ctx.db.insert("payRuns", { societyId: args.societyId, ...fields, source: "manual", createdAtISO: nowISO(), updatedAtISO: nowISO() });
   await rebuildRemittances(ctx, args.societyId); await syncRegisterDeadlines(ctx, args.societyId);
   return id;
 }
 
 /** Provider/run identities distinguish regular, additional, correction and reversal payrolls. */
-export async function payrollImportPayRunsPortable(ctx: PortableMutationCtx, args: { societyId: string; providerName?: string; runs: PayRunInput[] }) {
+export async function payrollImportPayRunsPortable(ctx: PortableMutationCtx, args: { societyId: string; providerName?: string; providerHandles?: ProviderHandles; runs: PayRunInput[] }) {
   await requireSocietyMembership(ctx, args.societyId);
   if (!Array.isArray(args.runs) || !args.runs.length) throw new Error("Choose a file with at least one pay run.");
   if (args.runs.length > 500) throw new Error("Import up to 500 pay runs at a time.");
@@ -509,6 +539,7 @@ export async function payrollImportPayRunsPortable(ctx: PortableMutationCtx, arg
   let created = 0, skipped = 0;
   for (const input of args.runs) {
     const providerName = cleanText(input.providerName || args.providerName, 120), identity = { ...input, providerName, runType: (input.runType || "regular") as PayRunType };
+    const providerHandles = input.providerHandles ?? args.providerHandles;
     if (identity.runType !== "regular" && !input.providerRunId) throw new Error("Additional payroll and correction imports require a provider run ID.");
     const key = payRunImportKey(identity), duplicate = byKey.get(key);
     const lines = (input.lines || []).map((line) => matchEmployee(line, providerName || ""));
@@ -517,9 +548,14 @@ export async function payrollImportPayRunsPortable(ctx: PortableMutationCtx, arg
       const lineKey = (line: Record<string, any>) => line.employeeId ? `id:${line.employeeId}` : line.providerEmployeeId ? `provider:${line.providerEmployeeId}` : `name:${String(line.employeeName || "").toLowerCase()}`;
       const detail = (items: Array<Record<string, any>>) => JSON.stringify(items.map((line) => [lineKey(line), ...PAY_RUN_AMOUNT_FIELDS.map((field) => Number(line[field] || 0)), ...["federalTaxCents", "provincialTaxCents", "additionalIncomeTaxCents"].map((field) => line[field] ?? null)]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
       if (["periodStart", "periodEnd", "payDate"].some((field) => (input as any)[field] !== duplicate[field]) || PAY_RUN_AMOUNT_FIELDS.some((field) => Number((totals as any)[field] || 0) !== Number(duplicate[field] || 0)) || ["federalTaxCents", "provincialTaxCents", "additionalIncomeTaxCents"].some((field) => (totals as any)[field] !== undefined && (totals as any)[field] !== duplicate[field]) || lines.length > 0 && detail(lines) !== detail(duplicate.lines || [])) throw new Error("This provider run ID already has different dates, amounts or employee allocations. Import a separate correction run instead of replacing history.");
+      // Re-importing the same run can record what the provider handled; the history itself is unchanged.
+      if (providerHandles !== undefined && !duplicate.calculationId) {
+        const handled = normalizeProviderHandles(providerHandles, providerName);
+        if (JSON.stringify(handled ?? null) !== JSON.stringify(duplicate.providerHandles ?? null)) { await ctx.db.patch(duplicate._id, { providerHandles: handled, updatedAtISO: nowISO() }); duplicate.providerHandles = handled; }
+      }
       skipped++; continue;
     }
-    const fields = await normalizePayRun(ctx, args.societyId, { ...input, lines, providerName });
+    const fields = await normalizePayRun(ctx, args.societyId, { ...input, lines, providerName, providerHandles });
     const id = await ctx.db.insert("payRuns", { societyId: args.societyId, ...fields, source: "import", createdAtISO: nowISO(), updatedAtISO: nowISO() });
     const inserted = { _id: id, ...fields }; existing.push(inserted); byKey.set(key, inserted); created++;
   }
@@ -624,7 +660,9 @@ export async function payrollGenerateSlipsPortable(ctx: PortableMutationCtx, { s
   const taxYear = Math.round(Number(year));
   if (!(taxYear >= 2000 && taxYear <= 2100)) throw new Error("Tax year: enter a year.");
   const runs = await rows(ctx, "payRuns", societyId);
+  // Runs whose slips the provider filed are left out of the totals.
   const totals = slipTotalsFromPayRuns(runs as any, taxYear);
+  if (!totals.size && runs.some((run) => Number(String(run.payDate).slice(0, 4)) === taxYear && providerHandlesSlips(run))) throw new Error(`The payroll provider filed the ${taxYear} slips for these pay runs. No draft slips are needed.`);
   if (!totals.size) throw new Error(`No pay runs in ${taxYear} list employees. Add per-employee lines to the runs first.`);
   const slips = (await rows(ctx, "payrollSlips", societyId)).filter((slip) => slip.year === taxYear && slip.slipType === "T4");
   let created = 0, updated = 0, kept = 0;

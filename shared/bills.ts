@@ -583,3 +583,43 @@ export function vendorTotals(bills: ReadonlyArray<VendorBillLike>) {
 export function normalizeBillTerms(value: unknown): BillTerms {
   return BILL_TERMS.includes(value as BillTerms) ? (value as BillTerms) : DEFAULT_BILL_TERMS;
 }
+
+/* ------------------------------------------------- imported, never posted */
+
+const PROVIDER_LABELS: Record<string, string> = { wave: "Wave", vancity: "Vancity", quickbooks: "QuickBooks", xero: "Xero" };
+
+/** "wave" → "Wave"; an unknown provider keeps its own name, capitalised. */
+export function providerLabel(provider: string | null | undefined): string {
+  const key = String(provider ?? "").trim().toLowerCase();
+  if (!key) return "";
+  return PROVIDER_LABELS[key] ?? key.charAt(0).toUpperCase() + key.slice(1);
+}
+
+/**
+ * A bill imported from an accounting provider (e.g. Wave) that was never
+ * posted to these books: it has a provider identity but no approval entry,
+ * so Accounts payable never owed it. Paying, crediting or writing it off
+ * through the normal flow would debit Accounts payable with nothing to clear.
+ */
+export function isUnpostedImportedBill(bill: { provider?: string | null; journalEntryId?: string | null }): boolean {
+  return Boolean(bill.provider) && !bill.journalEntryId;
+}
+
+/** Why the posting paths refuse an imported, never-posted bill, and what to do instead. */
+export function unpostedImportedBillMessage(bill: { provider?: string | null }): string {
+  const source = providerLabel(bill.provider) || "another system";
+  return `This bill was imported from ${source} and was never posted to these books, so Accounts payable doesn't owe it. Recording a payment, credit or write-off here would post to Accounts payable with nothing to clear. Use "Link bank payment" to record which bank line paid it, without journal entries.`;
+}
+
+/** The bill payment method a bank line's own method reads as ("Interac e-Transfer" → e_transfer). */
+export function billPaymentMethodFromBank(method: string | null | undefined): BillPaymentMethod {
+  const text = String(method ?? "").toLowerCase();
+  if (!text) return "other";
+  if (/e-?\s?transfer|interac/.test(text)) return "e_transfer";
+  if (/pre-?\s?authori[sz]ed|\bpad\b/.test(text)) return "pre_authorized_debit";
+  if (/cheque|check/.test(text)) return "cheque";
+  if (/visa|mastercard|amex|credit card|\bcard\b/.test(text)) return "card";
+  if (/\bcash\b/.test(text)) return "cash";
+  if (/\beft\b|online|bill pay|transfer/.test(text)) return "eft";
+  return "other";
+}

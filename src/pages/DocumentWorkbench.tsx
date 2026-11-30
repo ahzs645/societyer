@@ -43,6 +43,8 @@ import { documentCategoryLabel, documentCategoryOptions, normalizeDocumentCatego
 import { governingDocumentAudience } from "../../shared/governingDocuments";
 import { SOURCE_VERSION_STATUSES, SOURCE_VERSION_STATUS_LABELS, type SourceVersionStatus } from "../../shared/documentVersioning";
 import { ExternalDocumentDetails } from "../features/externalDocuments/ExternalDocumentDetails";
+import { SourceRecordPanel } from "../components/SourceRecordPanel";
+import { DocumentRecordLinksCard } from "../components/DocumentRecordLinksCard";
 import { useExternalDocumentActions } from "../features/externalDocuments/useExternalDocumentActions";
 import {
   ArrowLeft,
@@ -279,6 +281,8 @@ function DocumentWorkbench({ id }: { id: string | undefined }) {
           {!document.externalReference && <SourceDetailsCard document={document} provenance={provenance} savedOriginal={savedOriginal} latest={latest} />}
           {!document.externalReference && <DocumentVersionsPanel documentId={document._id} canEdit={canEdit} />}
           <DocumentEvidencePanel documentId={document._id} />
+          <DocumentRecordLinksCard documentId={document._id} />
+          <SourceRecordPanel societyId={String(document.societyId ?? society._id)} targetTable="documents" targetId={String(document._id)} variant="card" />
 
           <div className="card">
             <div className="card__head">

@@ -568,6 +568,8 @@ async function filterRegisterSourceRows(ctx: PortableQueryCtx, societyId: string
   const linked = rows.filter(row => row.sourceDocumentId || row.documentId || row.sourceDocumentIds?.length || row.documentIds?.length);
   if (!linked.length && table !== "sourceEvidence") return rows;
   const visible = await filterDocumentLinkedRows(ctx, societyId, table === "sourceEvidence" ? rows : linked, table);
+  // Evidence is filtered whole and comes back reader-shaped (restricted excerpts withheld).
+  if (table === "sourceEvidence") return visible;
   const allowed = new Set(visible.map(row => String(row._id)));
   const linkedIds = new Set(linked.map(row => String(row._id)));
   return rows.filter(row => (table !== "sourceEvidence" && !linkedIds.has(String(row._id))) || allowed.has(String(row._id)));

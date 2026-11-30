@@ -31,6 +31,7 @@ import { documentPreparationReviewView, isAnnualPacketRecord } from "../preparat
 import { withheldInCameraDocument } from "../minutesPrivacy";
 import { inCameraDocumentTest, publicInCameraDocumentTest } from "./minutesPrivacy";
 import { assertReceiptEvidenceContentUnchanged, assertReceiptEvidenceDocumentMayBeDeleted } from "./receiptRetention";
+import { canReadPayrollRecordsAs, isPayrollDocument, sourceEvidenceForReader } from "./payrollRecordAccess";
 
 // Documents are listed whatever their category (finding D-04): categories are
 // an open, normalized model (shared/documentCategories.ts). Only Societyer's
@@ -51,6 +52,8 @@ type AccessSubjectContext = {
   committeeIds?: string[];
   attendeeNames?: string[];
   groups?: string[];
+  /** May open payroll records (pay stubs carry SINs). Absent means no. */
+  payrollRecords?: boolean;
 };
 
 const ACCESS_RANK: Record<string, number> = {
@@ -166,6 +169,8 @@ export function canAccessDocument(
   requiredAccess = "view",
 ) {
   if (!document) return false;
+  // Before any role bypass, grant or meeting link: payroll documents need payroll access.
+  if (isPayrollDocument(document) && !context.payrollRecords) return false;
   if (context.userRole === "Owner" || context.userRole === "Admin") return true;
   if (document.archivedAtISO || document.flaggedForDeletion) return false;
 
@@ -189,17 +194,18 @@ export function canAccessDocument(
   return roleAtLeast(context.userRole, "Director");
 }
 
-function documentAccessContextFromUser(user: any, committeeIds: string[] = []): AccessSubjectContext {
+function documentAccessContextFromUser(user: any, committeeIds: string[] = [], payrollRecords = false): AccessSubjectContext {
   return {
     userId: user?._id ? String(user._id) : undefined,
     userRole: user?.role,
     memberId: user?.memberId ? String(user.memberId) : undefined,
     directorId: user?.directorId ? String(user.directorId) : undefined,
     committeeIds,
+    payrollRecords,
   };
 }
 
-async function documentAccessContextForActor(
+export async function documentAccessContextForActor(
   ctx: PortableQueryCtx | PortableMutationCtx,
   societyId: any,
   actingUserId?: any,
@@ -220,7 +226,7 @@ async function documentAccessContextForActor(
     )
     .map((row: any) => String(row.committeeId));
 
-  return documentAccessContextFromUser(user, Array.from(new Set(committeeIds)));
+  return documentAccessContextFromUser(user, Array.from(new Set(committeeIds)), canReadPayrollRecordsAs(ctx, user));
 }
 
 /** Labels/email are review hints, never authorization keys. */
@@ -308,7 +314,11 @@ export async function filterDocumentLinkedRows(ctx: PortableQueryCtx, societyId:
     const documents = await Promise.all([...ids].map((id) => ctx.db.get(id, "documents")));
     return documents.every((document) => allows(document));
   }));
-  return rows.filter((_, index) => results[index]);
+  const visible = rows.filter((_, index) => results[index]);
+  if (table !== "sourceEvidence") return visible;
+  // Restricted evidence stays listed; its raw excerpt needs payroll access.
+  const payrollRecords = canReadPayrollRecordsAs(ctx, actor);
+  return visible.map((row) => sourceEvidenceForReader(row, payrollRecords));
 }
 
 export async function publicDocumentAccessPredicate(ctx: PortableQueryCtx, societyId: string) {

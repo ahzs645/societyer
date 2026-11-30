@@ -269,7 +269,8 @@ export function FinancialsPage() {
   const allRecords = useMemo(
     () => decorateTransactions((transactions ?? []).filter((t: any) => !focusedTransactionId || focusedTransactionIds.has(String(t._id))).map((t: any) => ({
       ...t,
-      account: accountsById.get(t.accountId)?.name ?? "",
+      // A sub-account reads under its parent ("Vancity Account › Savings"), so filtering by the parent finds its lines.
+      account: accountPath(accountsById, t.accountId),
       currency: accountsById.get(t.accountId)?.currency,
       items: new Set([
         ...(linksByTransactionId.get(t._id) ?? []).map((link: any) => String(link.assetId ?? link.inventoryItemId ?? link._id)),
@@ -1381,6 +1382,16 @@ function BankCsvImportCard({
       </MobileFold>
     </div>
   );
+}
+
+type AccountNameRow = { name?: string; parentAccountId?: string | null };
+
+/** An account's name, after its parent's for a sub-account. */
+function accountPath(accountsById: ReadonlyMap<string, AccountNameRow>, accountId: string): string {
+  const account = accountsById.get(accountId);
+  if (!account) return "";
+  const parent = account.parentAccountId ? accountsById.get(String(account.parentAccountId)) : undefined;
+  return parent?.name ? `${parent.name} › ${account.name ?? ""}` : account.name ?? "";
 }
 
 function providerLabel(provider: string | undefined) {

@@ -15,7 +15,7 @@ import {
   payrollText,
 } from "../payrollCalculationValidation";
 import { payrollFingerprint } from "../payrollProvenance";
-import { addCraPayrollWorkingDays } from "../businessRegisters";
+import { addCraPayrollWorkingDays, providerHandlesRemittances } from "../businessRegisters";
 import {
   assertPayrollBooksOpen,
   payrollMirror,
@@ -112,7 +112,8 @@ async function source(
   payrollDate(obligation.periodEnd, "Obligation end");
   if (obligation.periodEnd < obligation.periodStart)
     throw new Error("The remittance period is invalid.");
-  const runs = await payrollBounded(
+  // Runs the payroll provider remitted are not part of this obligation (rebuildRemittances leaves them out).
+  const runs = (await payrollBounded(
     ctx.db
       .query<PayrollRow>("payRuns")
       .withIndex("by_society_pay_date", (q) =>
@@ -123,7 +124,7 @@ async function source(
       ),
     100,
     "Remittance pay runs",
-  );
+  )).filter((run) => !providerHandlesRemittances(run));
   boundedSize(runs);
   if (!runs.length)
     throw new Error(

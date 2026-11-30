@@ -106,6 +106,8 @@ const payrollRulesFns = lazyHandlers(() => import("./payrollRules"), "payrollRul
 const payrollRoeWorkflowFns = lazyHandlers(() => import("./payrollRoeWorkflow"), "payrollRoeWorkflow");
 const payrollRemittanceFns = lazyHandlers(() => import("./payrollRemittance"), "payrollRemittance");
 const payrollLeaveFns = lazyHandlers(() => import("./payrollLeave"), "payrollLeave");
+const payStatementsFns = lazyHandlers(() => import("./payStatements"), "payStatements");
+const recordLinksFns = lazyHandlers(() => import("./recordLinks"), "recordLinks");
 const financialProviderRefreshFns = lazyHandlers(() => import("./financialProviderRefresh"), "financialProviderRefresh");
 import * as signaturesFns from "./signatures";
 import * as bylawRulesFns from "./bylawRules";
@@ -230,6 +232,12 @@ const BILLING_COMMERCE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "payrollLeave:savePeriod", handler: payrollLeaveFns.savePeriodPortable }),
   definePortableMutation({ name: "payrollLeave:saveRequest", handler: payrollLeaveFns.saveRequestPortable }),
   definePortableMutation({ name: "payrollLeave:transitionRequest", handler: payrollLeaveFns.transitionRequestPortable }),
+  definePortableQuery({ name: "payStatements:forPayRun", handler: payStatementsFns.forPayRunPortable }),
+  definePortableQuery({ name: "payStatements:forEmployee", handler: payStatementsFns.forEmployeePortable }),
+  definePortableQuery({ name: "recordLinks:sourceRecords", handler: recordLinksFns.sourceRecordsPortable }),
+  definePortableQuery({ name: "recordLinks:transactionLinks", handler: recordLinksFns.transactionLinksPortable }),
+  definePortableQuery({ name: "recordLinks:documentLinks", handler: recordLinksFns.documentLinksPortable }),
+  definePortableMutation({ name: "bills:linkBankPayment", handler: billsFns.linkBankPaymentPortable }),
   definePortableMutation({ name: "financialHub:importBrowserWaveTransactions", handler: financialProviderRefreshFns.importBrowserWaveTransactionsPortable }),
   definePortableQuery({ name: "payrollCalculation:workspace", handler: payrollCalculationFns.workspacePortable }),
   definePortableQuery({ name: "payrollCalculation:preview", handler: payrollCalculationFns.previewPortable }),

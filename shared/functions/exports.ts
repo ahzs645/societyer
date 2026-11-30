@@ -16,6 +16,7 @@ import type { PortableQueryCtx } from "../portable/ctx";
 import { documentAccessPredicate, filterDocumentLinkedRows } from "./documents";
 import { requireSocietyMembership } from "./access";
 import { exportRowsForReader } from "./minutesPrivacy";
+import { employeeRowsForReader } from "./employees";
 import { createDownloadUrl } from "../storage/signedUrl";
 import { sharePointDownloadBrokerUrl } from "../storage/sharePointBrokerUrl";
 import { visibleDirectoryRows } from "./peopleDirectory";
@@ -627,6 +628,7 @@ async function paginateForSociety(
     visibleRows = visibleRows.filter((row, index) => row.kind !== "document" || allows(documents[index]));
   }
   visibleRows = await exportRowsForReader(ctx, societyId, table, visibleRows);
+  if (table === "employees") visibleRows = await employeeRowsForReader(ctx, societyId, visibleRows);
   return { ...page, page: visibleRows.map((row: Record<string, any>) => sanitizeRow(row, options)) };
 }
 

@@ -30,6 +30,9 @@ export type BankAccountRow = {
   reconciledThrough?: string;
   archived: boolean;
   archivedAtISO?: string;
+  /** Set on a sub-account, which lists right under its parent. */
+  parentAccountId?: string;
+  parentName?: string;
 };
 
 export type BankAccountsOverview = {
