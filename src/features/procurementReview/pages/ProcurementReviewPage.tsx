@@ -1,3 +1,4 @@
+import { ProcurementInsuranceWorkspace } from "../reader/insuranceWorkspace";
 import { lazy, Suspense, useEffect, useMemo, useState, useRef, useCallback, type ReactNode } from "react";
 import { useQuery } from "convex/react";
 import { useSearchParams } from "react-router-dom";
@@ -47,15 +48,19 @@ function HostedSourceChoice() {
     source: string; baseUrl: string | null; sharedFeedId?: string; sharedFeedName?: string; publicationId?: string;
   } | undefined;
   if (!society || !configuration) return <PageLoading variant="detail" />;
-  if (configuration.sharedFeedId && !configuration.baseUrl) return <div className="page procurement-review">
+  // The insurance workspace context wraps every reader the page can show.
+  const withInsurance = (reader: ReactNode) => (
+    <ProcurementInsuranceWorkspace.Provider value={{ societyId: society._id, name: society.name }}>{reader}</ProcurementInsuranceWorkspace.Provider>
+  );
+  if (configuration.sharedFeedId && !configuration.baseUrl) return withInsurance(<div className="page procurement-review">
     <PageHeader title="Procurement review" subtitle="The selected shared feed is unavailable." />
     {can("settings:write") && <FeedSettings societyId={society._id} />}
-  </div>;
+  </div>);
   if (configuration.baseUrl && (configuration.sharedFeedId || society.integrationSettings?.procurementReviewFolder)) {
-    return <ServiceReaderHost key={society._id + (configuration.sharedFeedId ?? "")} societyId={society._id} baseUrl={configuration.baseUrl}
-      feedName={configuration.sharedFeedName} publicationId={configuration.publicationId} preview={preview && configuration.source !== "service"} />;
+    return withInsurance(<ServiceReaderHost key={society._id + (configuration.sharedFeedId ?? "")} societyId={society._id} baseUrl={configuration.baseUrl}
+      feedName={configuration.sharedFeedName} publicationId={configuration.publicationId} preview={preview && configuration.source !== "service"} />);
   }
-  return <HostedProcurementReview />;
+  return withInsurance(<HostedProcurementReview />);
 }
 function ServiceReaderHost({ societyId, baseUrl, preview, feedName, publicationId }: { societyId: string; baseUrl: string; preview: boolean; feedName?: string; publicationId?: string }) {
   const shared = feedName !== undefined;
