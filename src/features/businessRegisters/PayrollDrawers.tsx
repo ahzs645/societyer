@@ -63,8 +63,10 @@ function errorMessage(error: unknown) {
 
 /* ------------------------------------------------------------------ pay run */
 
-export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrite, today }: {
+export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrite, today, clearingAccount }: {
   open: boolean; onClose: () => void; societyId: string; run: PayRunRow | null; employees: PayrollEmployee[] | null; canWrite: boolean; today: string;
+  /** Payroll settings' clearing account, for a provider run's matched entries. */
+  clearingAccount?: { _id: string; name: string } | null;
 }) {
   const toast = useToast(), save = usePermissionedMutation(api.payroll.savePayRun, canWrite), remove = usePermissionedMutation(api.payroll.removePayRun, canWrite);
   const [period, setPeriod] = useState({ periodStart: "", periodEnd: "", payDate: "" });
@@ -116,7 +118,7 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
   };
   // A provider's run is its register's record: read-only, with no save or remove.
   if (isProviderImportedRun(run)) return <Drawer open={open} onClose={onClose} title="Pay run" size="wide" footer={<><span className="register-drawer__spacer" /><button className="btn" onClick={onClose}>Close</button></>}>
-    <ImportedPayRunDetails societyId={societyId} run={run} today={today} />
+    <ImportedPayRunDetails societyId={societyId} run={run} today={today} clearingAccount={clearingAccount} />
   </Drawer>;
   return <Drawer open={open} onClose={onClose} title={run ? "Pay run" : "New pay run"} size="wide" footer={<>
     {run && editable && <button className="btn btn--ghost btn--danger-text" onClick={del} disabled={busy}>Remove</button>}<span className="register-drawer__spacer" /><button className="btn" onClick={onClose}>{canWrite ? "Cancel" : "Close"}</button>{canWrite && <button className="btn btn--accent" onClick={submit} disabled={busy}>Save</button>}

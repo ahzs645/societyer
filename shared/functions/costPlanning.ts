@@ -61,7 +61,14 @@ export async function booksCurrency(ctx: Ctx, societyId: string): Promise<{ base
 
 async function payrollReadiness(ctx: Ctx, societyId: string) {
   const settings = await ctx.db.query<Row>("payrollSettings").withIndex("by_society", (q) => q.eq("societyId", societyId)).first();
+  const clearing = settings?.clearingAccountId ? await ctx.db.get<Row>(String(settings.clearingAccountId), "financialAccounts") : null;
+  // The latest imported provider run says whether the provider remits and files (Wave Payroll does both).
+  const latestRun = (await ctx.db.query<Row>("payRuns").withIndex("by_society_pay_date", (q) => q.eq("societyId", societyId)).order("desc").take(25))
+    .find((run) => run.source === "import" && label(run.providerName));
   return { settingsSaved: Boolean(settings), providerName: label(settings?.providerName) || undefined, hasPayrollAccount: Boolean(settings?.payrollAccountNumber), remitterType: settings?.remitterType,
+    clearingAccountName: clearing && clearing.societyId === societyId ? label(clearing.name) || undefined : undefined,
+    importedProviderName: latestRun ? label(latestRun.providerName) || undefined : undefined,
+    providerRemits: latestRun?.providerHandles?.remittances === true, providerFilesSlips: latestRun?.providerHandles?.slips === true,
     scheduleComplete: Boolean(settings && scheduleIsComplete({ remitterType: settings.remitterType, cadence: settings.cadence, dueRule: settings.dueRule, dueValue: settings.dueValue })),
     workersCompProvider: label(settings?.workersCompProvider) || undefined, hasWorkersCompAccount: Boolean(settings?.workersCompAccount), workersCompCadence: settings?.workersCompCadence, workersCompFirstDueDate: settings?.workersCompFirstDueDate };
 }

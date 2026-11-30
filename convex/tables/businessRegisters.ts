@@ -66,6 +66,9 @@ export const businessRegisterTables = {
     remittanceScheduleHistory: v.optional(v.array(v.object({ ...remittanceRuleFields, effectiveFrom: v.string(), noticeReference: v.string() }))),
     payrollAccountNumber: v.optional(v.string()), // CRA payroll program account (RP)
     providerName: v.optional(v.string()),
+    // Where the provider books its payroll draws before the run clears them
+    // (Wave: "Wave Payroll Clearing"); shared/functions/payrollProviderDraws.ts.
+    clearingAccountId: v.optional(v.id("financialAccounts")),
     workersCompProvider: v.optional(v.string()), // WorkSafeBC | WSIB | Other
     workersCompAccount: v.optional(v.string()),
     workersCompCadence: v.optional(v.string()), // annual | quarterly | monthly

@@ -271,6 +271,7 @@
     "test:grant-feed-parsers": "tsx scripts/check-grant-feed-parsers.ts",
     "test:authorization-policy": "tsx scripts/check-authorization-policy.ts",
     "test:workspace-documents": "tsx scripts/check-workspace-documents.ts",
+    "test:payroll-provider-draws": "tsx scripts/check-payroll-provider-draws.ts",
     "test:source-reachability": "tsx scripts/check-source-reachability.ts",
     "test:provider-system-accounts": "tsx scripts/check-provider-system-accounts.ts",
     "test:local-dev-sign-in": "tsx scripts/check-local-dev-sign-in.ts",

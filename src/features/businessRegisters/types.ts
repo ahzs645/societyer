@@ -45,6 +45,10 @@ export type PayRunRow = Omit<PayRunLineRow, "employeeId" | "employeeName" | "pro
   headcount: number;
   remittableCents: number;
   differenceCents: number;
+  /** A provider's bank draw for the run: gross plus employer CPP, CPP2 and EI. */
+  drawCents?: number;
+  /** Payroll clearing-account entries matched to the run. */
+  clearingEntryCount?: number;
   source: string;
   providerName?: string;
   providerRunId?: string;
@@ -131,6 +135,8 @@ export type PayrollSettings = {
   remittanceScheduleHistory?: RemittanceScheduleChange[];
   payrollAccountNumber?: string;
   providerName?: string;
+  /** Where the provider books its payroll draws (shared/functions/payrollProviderDraws.ts). */
+  clearingAccountId?: string;
   workersCompProvider?: string;
   workersCompAccount?: string;
   workersCompCadence?: string;
@@ -140,6 +146,8 @@ export type PayrollSettings = {
 export type PayrollWorkspace = {
   today: string;
   settings: PayrollSettings;
+  /** The settings' clearing account, when it still exists. */
+  clearingAccount?: { _id: string; name: string } | null;
   scheduleComplete: boolean;
   runs: PayRunRow[];
   remittances: RemittanceRow[];

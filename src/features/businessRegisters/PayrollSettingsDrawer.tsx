@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { usePermissionedMutation } from "../../hooks/usePermissionedMutation";
 import { Drawer, Field, InspectorNote } from "../../components/ui";
@@ -8,6 +9,11 @@ import { useToast } from "../../components/Toast";
 import { REMITTANCE_CADENCES, REMITTANCE_CADENCE_LABEL, REMITTANCE_DUE_RULES, REMITTANCE_DUE_RULE_LABEL, REMITTER_TYPES, REMITTER_TYPE_LABEL, WORKERS_COMP_CADENCES, WORKERS_COMP_CADENCE_LABEL, WORKERS_COMP_PROVIDERS } from "../../../shared/businessRegisters";
 import { FieldRow } from "./formHelpers";
 import type { PayrollSettings } from "./types";
+import type { Id } from "../../../convex/_generated/dataModel";
+/** Account types a payroll clearing account may have (as the server checks). */
+const CLEARING_ACCOUNT_TYPES = new Set(["Asset", "Liability"]);
+type AccountChoice = { _id: string; name?: string; code?: string; accountType?: string };
+
 function errorMessage(error: unknown) { return error instanceof Error ? error.message.replace(/^.*Uncaught Error:\s*/, "").split("\n")[0] : "Something went wrong."; }
 
 export function PayrollSettingsDrawer({ open, onClose, societyId, settings, canWrite }: { open: boolean; onClose: () => void; societyId: string; settings: PayrollSettings; canWrite: boolean }) {
@@ -15,6 +21,11 @@ export function PayrollSettingsDrawer({ open, onClose, societyId, settings, canW
   const save = usePermissionedMutation(api.payroll.saveSettings, canWrite);
   const [form, setForm] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const accounts = useQuery(api.financialHub.accounts, open ? { societyId } : "skip") as AccountChoice[] | undefined;
+  const clearingOptions = useMemo(() => (accounts ?? [])
+    .filter((account) => CLEARING_ACCOUNT_TYPES.has(String(account.accountType)))
+    .map((account) => ({ value: String(account._id), label: [account.code, account.name || "Unnamed account"].filter(Boolean).join(" · ") }))
+    .sort((a, b) => a.label.localeCompare(b.label)), [accounts]);
   useEffect(() => {
     if (!open) return;
     setForm({
@@ -27,6 +38,7 @@ export function PayrollSettingsDrawer({ open, onClose, societyId, settings, canW
       remittanceNoticeReference: "",
       payrollAccountNumber: settings.payrollAccountNumber ?? "",
       providerName: settings.providerName ?? "",
+      clearingAccountId: settings.clearingAccountId ?? "",
       workersCompProvider: settings.workersCompProvider ?? "",
       workersCompAccount: settings.workersCompAccount ?? "",
       workersCompCadence: settings.workersCompCadence ?? "",
@@ -49,6 +61,7 @@ export function PayrollSettingsDrawer({ open, onClose, societyId, settings, canW
         remittanceNoticeReference: scheduleChanged ? form.remittanceNoticeReference || undefined : undefined,
         payrollAccountNumber: form.payrollAccountNumber || undefined,
         providerName: form.providerName || undefined,
+        clearingAccountId: form.clearingAccountId ? form.clearingAccountId as Id<"financialAccounts"> : settings.clearingAccountId ? null : undefined,
         workersCompProvider: form.workersCompProvider || undefined,
         workersCompAccount: form.workersCompAccount || undefined,
         workersCompCadence: form.workersCompCadence || undefined,
@@ -108,6 +121,9 @@ export function PayrollSettingsDrawer({ open, onClose, societyId, settings, canW
           <Field label="CRA payroll account" hint="The RP program account number."><input className="input" value={form.payrollAccountNumber ?? ""} onChange={(event) => setForm({ ...form, payrollAccountNumber: event.target.value })} disabled={!canWrite} /></Field>
           <Field label="Payroll provider"><input className="input" value={form.providerName ?? ""} onChange={(event) => setForm({ ...form, providerName: event.target.value })} disabled={!canWrite} /></Field>
         </FieldRow>
+        <Field label="Payroll clearing account" hint="Where the provider books each payroll draw before the run clears it (Wave: “Wave Payroll Clearing”). Link bank draws on Payroll matches its entries to their pay runs.">
+          <Select value={form.clearingAccountId ?? ""} onChange={(clearingAccountId) => setForm({ ...form, clearingAccountId })} options={clearingOptions} placeholder={accounts === undefined ? "Loading accounts…" : "Choose an asset or liability account"} clearable clearLabel="None" disabled={!canWrite} />
+        </Field>
       </section>
       <section className="register-section">
         <h3 className="register-section__title">Workers' compensation (optional)</h3>

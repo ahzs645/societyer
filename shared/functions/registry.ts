@@ -109,6 +109,7 @@ const payrollRemittanceFns = lazyHandlers(() => import("./payrollRemittance"), "
 const payrollLeaveFns = lazyHandlers(() => import("./payrollLeave"), "payrollLeave");
 const payStatementsFns = lazyHandlers(() => import("./payStatements"), "payStatements");
 const recordLinksFns = lazyHandlers(() => import("./recordLinks"), "recordLinks");
+const payrollProviderDrawsFns = lazyHandlers(() => import("./payrollProviderDraws"), "payrollProviderDraws");
 const financialProviderRefreshFns = lazyHandlers(() => import("./financialProviderRefresh"), "financialProviderRefresh");
 import * as signaturesFns from "./signatures";
 import * as bylawRulesFns from "./bylawRules";
@@ -380,6 +381,11 @@ const GOVERNING_EVIDENCE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "society:setGoverningDocumentEvidence", handler: governingDocumentEvidenceFns.setGoverningDocumentEvidencePortable }),
   definePortableMutation({ name: "society:verifyGoverningDocumentCurrent", handler: governingDocumentEvidenceFns.verifyGoverningDocumentCurrentPortable }),
   definePortableMutation({ name: "society:recordPrivacyReview", handler: governingDocumentEvidenceFns.recordPrivacyReviewPortable }),
+];
+
+// Its own list: one more entry in the main array makes the union too complex for tsc.
+const PAYROLL_PROVIDER_DRAW_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableMutation({ name: "payroll:linkProviderDraws", handler: payrollProviderDrawsFns.linkProviderDrawsPortable }),
 ];
 
 const INSURANCE_CLAUSE_FUNCTIONS: PortableFunctionDef[] = [
@@ -888,6 +894,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   ...ORGANIZATION_REGISTRY_FUNCTIONS,
   ...DASHBOARD_DISMISSAL_FUNCTIONS,
   ...GOVERNING_EVIDENCE_FUNCTIONS,
+  ...PAYROLL_PROVIDER_DRAW_FUNCTIONS,
   // invoices
   definePortableMutation({ name: "invoices:upsertTemplate", handler: invoicesFns.upsertTemplatePortable }),
   definePortableMutation({ name: "invoices:upsertPriceList", handler: invoicesFns.upsertPriceListPortable }),

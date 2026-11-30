@@ -11,6 +11,10 @@ export type PayrollPlanningReadiness = {
   remitterType?: string; scheduleComplete: boolean;
   workersCompProvider?: string; hasWorkersCompAccount: boolean;
   workersCompCadence?: string; workersCompFirstDueDate?: string;
+  /** Payroll settings' clearing account, by name. */
+  clearingAccountName?: string;
+  /** The provider of the latest imported pay run, and what it handles. */
+  importedProviderName?: string; providerRemits?: boolean; providerFilesSlips?: boolean;
 };
 type PlanningReadinessWorkspace = { payrollReadiness: PayrollPlanningReadiness | null };
 type EmployeeReadinessPage = { page: Array<{ _id: string; name: string; status?: string }>; isDone: boolean };
@@ -26,7 +30,10 @@ export function PayrollSetupPanel({ societyId, onOpenSettings }: { societyId: st
   if (!canReadFinance) return null;
   const readiness = workspace?.payrollReadiness;
   const providerReady = Boolean(readiness?.providerName);
-  const remittanceReady = Boolean(readiness?.settingsSaved && readiness.hasPayrollAccount && readiness.scheduleComplete);
+  // A provider that remits (Wave Payroll) needs only the RP account on record here.
+  const providerRemits = readiness?.providerRemits === true;
+  const remitter = readiness?.providerName || readiness?.importedProviderName || "The provider";
+  const remittanceReady = Boolean(readiness?.settingsSaved && readiness.hasPayrollAccount && (readiness.scheduleComplete || providerRemits));
   const workersCompReady = Boolean(readiness?.workersCompProvider && readiness.hasWorkersCompAccount && readiness.workersCompCadence && readiness.workersCompFirstDueDate);
   const mark = (ready: boolean) => ready ? <CheckCircle2 size={16} aria-hidden="true" /> : <Circle size={16} aria-hidden="true" />;
   const settingsAction = onOpenSettings
@@ -38,10 +45,14 @@ export function PayrollSetupPanel({ societyId, onOpenSettings }: { societyId: st
       {!workspace ? <p className="muted" role="status">Loading payroll setup…</p> : readiness == null ? <p className="muted">Employee read permission is required to view payroll setup details. You can still plan manual or vacant positions using reviewed cost assumptions.</p> : <>
         <div className="register-field-row">
           <div>{mark(Boolean(employees?.page.length))}<h3>Employee records</h3><p>{employees ? employees.page.length ? "Staff records available" : employees.isDone ? "No employee records yet" : "More employee records are available" : "Loading employee choices…"}</p><p className="muted">{employees?.page.length ? `${pluralize(employees.page.length, "record")} on the first page${employees.isDone ? "." : "; the staff picker can load more."} Link a staff cost to reuse employment dates, or keep a vacant position manual.` : "Add current staff records when they are ready. Vacant positions can be planned without creating an employee."}</p></div>
-          <div>{mark(providerReady)}<h3>Payroll provider</h3><p>{readiness.providerName || "Provider not recorded"}</p><p className="muted">Record the provider or service used to prepare actual pay runs. Enter or import the resulting gross pay and deductions on Payroll.</p></div>
+          <div>{mark(providerReady)}<h3>Payroll provider</h3><p>{readiness.providerName || (readiness.importedProviderName ? `${readiness.importedProviderName} (from imported pay runs; not saved in settings)` : "Provider not recorded")}</p><p className="muted">{providerReady
+            ? <>{readiness.providerFilesSlips ? `${readiness.providerName} files the year-end slips. ` : ""}{readiness.clearingAccountName ? `Its payroll draws clear through ${readiness.clearingAccountName}.` : "Choose its payroll clearing account in settings to connect each draw to its pay run."}</>
+            : "Record the provider or service used to prepare actual pay runs. Enter or import the resulting gross pay and deductions on Payroll."}</p></div>
         </div>
         <div className="register-field-row">
-          <div>{mark(remittanceReady)}<h3>CRA remittances</h3><p>{remittanceReady ? `${REMITTER_TYPE_LABEL[readiness.remitterType as RemitterType] ?? readiness.remitterType ?? "Remittance"} schedule recorded` : "Review account and remittance schedule"}</p><p className="muted">{readiness.hasPayrollAccount ? "Payroll account recorded. " : "Add the CRA payroll program account. "}{readiness.settingsSaved && readiness.scheduleComplete ? "Confirm the remitter type and dates against the CRA notice." : "Save the remitter type and dates from the CRA notice so actual remittance deadlines can be tracked."}</p></div>
+          <div>{mark(remittanceReady)}<h3>CRA remittances</h3><p>{providerRemits ? `Remitted by ${remitter}` : remittanceReady ? `${REMITTER_TYPE_LABEL[readiness.remitterType as RemitterType] ?? readiness.remitterType ?? "Remittance"} schedule recorded` : "Review account and remittance schedule"}</p><p className="muted">{providerRemits
+            ? <>{remitter} remits each run's source deductions from its payroll draw, so no remittance deadlines are tracked here. {readiness.hasPayrollAccount ? "CRA payroll account recorded." : "Add the CRA payroll program account (RP) for reference; it isn't in the provider's export."}</>
+            : <>{readiness.hasPayrollAccount ? "Payroll account recorded. " : "Add the CRA payroll program account. "}{readiness.settingsSaved && readiness.scheduleComplete ? "Confirm the remitter type and dates against the CRA notice." : "Save the remitter type and dates from the CRA notice so actual remittance deadlines can be tracked."}</>}</p></div>
           <div>{mark(workersCompReady)}<h3>Workers’ compensation</h3><p>{workersCompReady ? `${readiness.workersCompProvider} reporting recorded` : readiness.workersCompProvider ? `${readiness.workersCompProvider}: complete reporting details` : "Review coverage and reporting"}</p><p className="muted">{workersCompReady ? `Next reporting date: ${formatDate(readiness.workersCompFirstDueDate!)}. Review whether premiums are included in your employer cost assumptions.` : "When coverage applies, record the board, account and reporting dates in payroll settings. Include the reviewed employer cost in your forecast."}</p></div>
         </div>
       </>}
