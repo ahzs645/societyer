@@ -88,12 +88,13 @@ export function WaveCacheExplorer({
   const openTableHref = `/app/financials/wave/${openTableType}${accountView === "transaction" ? "" : `?accountView=${accountView}`}`;
 
   return (
-    <div className="card" style={{ marginBottom: 16 }}>
-      <div className="card__head">
+    // Flat on the Imported data tab: a section, not a card (it was a card inside the page's own frame).
+    <section className="imported-wave" aria-label="Wave live data">
+      <div className="imported-wave__head">
         {/* Title over its details, so the actions keep their own room. */}
         <div style={{ minWidth: 0 }}>
-          <h2 className="card__title">Wave data cache</h2>
-          <span className="card__subtitle">
+          <h2 className="imported-wave__title">Wave (live connection)</h2>
+          <span className="imported-wave__subtitle">
             {summary ? (
               <>
                 {summary.businessName} · {totalResources} resources · {summary.structureTypes?.length ?? 0} structures · {formatDateTime(summary.fetchedAtISO)}
@@ -183,7 +184,7 @@ export function WaveCacheExplorer({
           />
 
           {hiddenResourceCount > 0 && (
-            <div className="card__body muted" style={{ borderTop: "1px solid var(--border)", fontSize: 12 }}>
+            <div className="muted imported-wave__note">
               Hidden {hiddenResourceCount} Wave row{hiddenResourceCount === 1 ? "" : "s"} from this view. Use All accounts to see Wave's internal rows.
             </div>
           )}
@@ -222,7 +223,7 @@ export function WaveCacheExplorer({
           </tbody>
         </table>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -418,7 +419,7 @@ function WaveCacheControls({
   const showAccountViews = mode === "resources" && (resourceType === "account" || resourceType === "all");
 
   return (
-    <div className="card__body wave-controls" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
+    <div className="wave-controls" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
       {mode === "resources" && (
         <>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>

@@ -22,6 +22,7 @@ import { BudgetLinesTable, type BudgetLine } from "../features/financials/compon
 import { isDemoMode } from "../lib/demoMode";
 import { parseBankCsv, type ParsedCsvRow } from "../lib/bankCsv";
 import { CategorizationProvenance, TransactionRulesBar } from "../features/financials/rules";
+import { ImportedDataTab } from "../features/financials/imported/ImportedDataTab";
 import { MatchReceiptsButton } from "../features/financials/receipts/MatchReceiptsButton";
 import { RuleDrawerProvider } from "../features/financials/transactions/RuleDrawerHost";
 import { TransactionsBulkBar } from "../features/financials/transactions/TransactionsBulkBar";
@@ -45,7 +46,7 @@ import { isSplitTransaction, splitLabel, transactionTagIds } from "../../shared/
 import { Database, Download, FileUp, Keyboard, Link2, PiggyBank, PlusCircle, RefreshCw, ShieldCheck, Table2, Trash2 } from "lucide-react";
 import { InfoPopover } from "../components/InfoPopover";
 import { Tabs } from "../components/primitives";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useToast } from "../components/Toast";
 import { appliesBcSocietyRules } from "../../shared/entityRuleScope";
@@ -96,7 +97,7 @@ import { TransactionLinkFilters } from "../features/financials/insights/Transact
 import { useIsMobile } from "../lib/useIsMobile";
 import { BudgetGridDrawer } from "../features/financials/components/BudgetGridDrawer";
 
-const FINANCIALS_TABS = ["overview", "transactions", "wave", "subscriptions"] as const;
+const FINANCIALS_TABS = ["overview", "transactions", "imported", "subscriptions"] as const;
 
 export function FinancialsPage() {
   const { canWrite, canEditSettings, canManageIntegration } = useFinancePermissions();
@@ -170,6 +171,13 @@ export function FinancialsPage() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // "Wave data" became "Imported data" (every source, not one provider): old links still land there.
+  useEffect(() => {
+    if (searchParams.get("tab") !== "wave") return;
+    const next = new URLSearchParams(searchParams);
+    next.set("tab", "imported");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [tab, setTab] = useUrlTab(FINANCIALS_TABS, "overview");
   const waveResources = useQuery(
     api.waveCache.resources,
@@ -468,7 +476,7 @@ export function FinancialsPage() {
   const runWaveHealthCheck = async () => {
     if (!society) return;
     setWaveHealthBusy(true);
-    setTab("wave");
+    setTab("imported");
     try {
       const result = redactWaveHealthResult(await checkWaveHealth({
         societyId: society._id,
@@ -595,13 +603,13 @@ export function FinancialsPage() {
           items={[
             { id: "overview", label: "Overview" },
             { id: "transactions", label: "Transactions" },
-            { id: "wave", label: "Wave data" },
+            { id: "imported", label: "Imported data" },
             { id: "subscriptions", label: "Subscriptions" },
           ]}
         />
       </div>
 
-      {tab === "transactions" && <TransactionRulesBar societyId={society._id} />}
+      {tab === "transactions" && <TransactionRulesBar societyId={society._id} onlyWhenActionable />}
       {(tab === "transactions" || tab === "overview") && (
         <div className={`financials-snapshot financials-snapshot--${tab}`} role="status">
           <span className="financials-snapshot__text">
@@ -615,13 +623,6 @@ export function FinancialsPage() {
           {tab === "transactions" && <MatchReceiptsButton societyId={society._id} />}
           {completeTransactions.error && <span className="field__error">{completeTransactions.error}</span>}
         </div>
-      )}
-      {tab === "transactions" && (accounts ?? []).length > 0 && (
-        <BankCsvImportCard
-          societyId={society._id}
-          accounts={accounts ?? []}
-          onImported={completeTransactions.refresh}
-        />
       )}
 
       {tab === "overview" && !activeConnection && (
@@ -654,7 +655,7 @@ export function FinancialsPage() {
         </div>
       )}
 
-      {tab === "wave" && waveHealth && <WaveHealthPanel result={waveHealth} />}
+      {tab === "imported" && waveHealth && <WaveHealthPanel result={waveHealth} />}
 
       {/* Phones show these figures in the trends' "More metrics" fold instead (bank balance as a headline tile).
           Desktop: one row of standard tiles, lined up with the range tiles below. */}
@@ -669,45 +670,46 @@ export function FinancialsPage() {
 
       {tab === "overview" && <FinancialInsightsLazy society={society} moreMetrics={mobileMoreMetrics} hideBudgetChart={isMobile && hasBankData} />}
 
-      {tab === "wave" && activeConnection && (
-        <WaveCacheExplorer
-          societyId={society._id}
-          syncConnectionId={activeConnection?._id}
-          syncFinancials={browserBackedWaveConnection ? undefined : sync}
-          busy={busy}
-          mode={waveMode}
-          onModeChange={setWaveMode}
-          onRefresh={refreshWaveCache}
-          resources={waveResources ?? []}
-          resourceType={waveResourceType}
-          resourceTypes={waveResourceTypes}
-          accountView={waveAccountView}
-          search={waveSearch}
-          selectedResource={selectedWaveResource}
-          selectedResourceId={selectedWaveResourceId}
-          hideZeroAccounts={hideZeroWaveAccounts}
-          structures={waveStructures ?? []}
-          summary={waveSummary}
-          onHideZeroAccountsChange={setHideZeroWaveAccounts}
-          onAccountViewChange={setWaveAccountView}
-          onResourceTypeChange={(type) => {
-            setWaveResourceType(type);
-            setSelectedWaveResourceId(null);
-          }}
-          onSearchChange={setWaveSearch}
-          onSelectResource={(id) => setSelectedWaveResourceId(id)}
+      {tab === "imported" && (
+        <ImportedDataTab
+          societyId={String(society._id)}
+          liveWave={activeConnection ? (
+            <WaveCacheExplorer
+              societyId={society._id}
+              syncConnectionId={activeConnection?._id}
+              syncFinancials={browserBackedWaveConnection ? undefined : sync}
+              busy={busy}
+              mode={waveMode}
+              onModeChange={setWaveMode}
+              onRefresh={refreshWaveCache}
+              resources={waveResources ?? []}
+              resourceType={waveResourceType}
+              resourceTypes={waveResourceTypes}
+              accountView={waveAccountView}
+              search={waveSearch}
+              selectedResource={selectedWaveResource}
+              selectedResourceId={selectedWaveResourceId}
+              hideZeroAccounts={hideZeroWaveAccounts}
+              structures={waveStructures ?? []}
+              summary={waveSummary}
+              onHideZeroAccountsChange={setHideZeroWaveAccounts}
+              onAccountViewChange={setWaveAccountView}
+              onResourceTypeChange={(type) => {
+                setWaveResourceType(type);
+                setSelectedWaveResourceId(null);
+              }}
+              onSearchChange={setWaveSearch}
+              onSelectResource={(id) => setSelectedWaveResourceId(id)}
+            />
+          ) : null}
+          importForm={(accounts ?? []).length > 0 ? (
+            <BankCsvImportCard
+              societyId={society._id}
+              accounts={accounts ?? []}
+              onImported={completeTransactions.refresh}
+            />
+          ) : null}
         />
-      )}
-
-      {tab === "wave" && !activeConnection && (
-        <div className="card financials-empty-card">
-          <EmptyState
-            icon={<Database size={18} />}
-            title="No bookkeeping source connected"
-            description="Connect Wave to browse synced accounts, vendors and transactions here."
-            action={<button className="btn-action" onClick={() => setTab("overview")}>Connect from Overview</button>}
-          />
-        </div>
       )}
 
       {tab === "subscriptions" && (

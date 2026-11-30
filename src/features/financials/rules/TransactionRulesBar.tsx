@@ -16,7 +16,11 @@ import { useUndoRuleBatch } from "./useUndoRuleBatch";
  * the rules would categorise, an "Apply rules" action with a preview and an
  * Undo toast, and a link to manage rules.
  */
-export function TransactionRulesBar({ societyId }: { societyId: string }) {
+export function TransactionRulesBar({ societyId, onlyWhenActionable = false }: {
+  societyId: string;
+  /** Show only when uncategorised transactions match a rule (Transactions tab): no standing "no rules yet" prompt. */
+  onlyWhenActionable?: boolean;
+}) {
   const workspace = useQuery(api.transactionRules.workspace, { societyId: societyId as any }) as RulesWorkspace | undefined;
   const applyRules = useMutation(api.transactionRules.applyToUncategorized);
   const confirm = useConfirm();
@@ -28,6 +32,7 @@ export function TransactionRulesBar({ societyId }: { societyId: string }) {
 
   const pending = workspace.pendingMatches;
   const activeRules = workspace.rules.filter((rule) => rule.enabled).length;
+  if (onlyWhenActionable && (activeRules === 0 || pending === 0)) return null;
 
   const apply = async () => {
     const byRule = new Map<string, { name: string; count: number }>();

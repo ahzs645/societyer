@@ -275,3 +275,148 @@ export async function documentLinksPortable(
   }
   return { transactions, moreTransactions, payStubs };
 }
+
+/* ------------------------------------------------------------ imported data */
+
+/** Records a finance import can create; a source counts as a finance import when it fed one of these. */
+const FINANCE_IMPORT_TABLES = new Set(["bills", "accountingCounterparties", "financialTransactions", "financialAccounts", "financialConnections", "journalEntries", "payRuns", "payStatements", "employees"]);
+/** Provenance rows read to build the source list (imports write one or two per record). */
+const IMPORTED_SCAN_LIMIT = 12_000;
+/** Rows one source view lists. */
+const IMPORTED_ROWS_LIMIT = 2_000;
+
+export type ImportedSourceSummary = {
+  /** `${externalSystem}|${sourceDocumentId}`: the source document an import was read from. */
+  key: string;
+  externalSystem: string;
+  title: string;
+  sourceDocument: { _id: string; title: string } | null;
+  rows: number;
+  linked: number;
+  needsReview: number;
+  firstDate?: string;
+  lastDate?: string;
+  /** Rows per record kind (bills, financialTransactions, payRuns…). */
+  tables: Record<string, number>;
+};
+
+export type ImportedSourceRow = {
+  _id: string;
+  externalId?: string;
+  sourceTitle: string;
+  sourceDate?: string;
+  targetTable?: string;
+  targetId?: string;
+  status: string;
+  summary: string;
+  excerpt?: string;
+  excerptWithheld: boolean;
+  notes?: string;
+};
+
+function importedSourceKey(row: Pick<EvidenceRow, "externalSystem" | "sourceDocumentId">) {
+  return `${row.externalSystem}|${row.sourceDocumentId ?? ""}`;
+}
+
+/** The rows a reader may see: each target table's own read rule, documents by document access. */
+async function importedRowReader(ctx: PortableQueryCtx, societyId: string) {
+  const user = await requirePermissionPortable(ctx, societyId, "financials:read");
+  const opens = await documentAccessPredicate(ctx, societyId);
+  const allowed = new Map<string, boolean>();
+  for (const [table, rule] of Object.entries(SOURCE_TARGETS)) {
+    if (rule === "document") continue;
+    allowed.set(table, rule.every((permission) => principalHasPermission(ctx, user, permission)));
+  }
+  const documents = new Map<string, boolean>();
+  return {
+    user,
+    async canRead(row: EvidenceRow) {
+      if (!row.targetTable || !row.targetId) return true;
+      if (row.targetTable === "documents") {
+        if (!documents.has(row.targetId)) {
+          const document = await ctx.db.get<DocumentRow>(row.targetId, "documents");
+          documents.set(row.targetId, Boolean(document && String(document.societyId) === societyId && opens(document)));
+        }
+        return documents.get(row.targetId) === true;
+      }
+      return allowed.get(row.targetTable) === true;
+    },
+  };
+}
+
+/**
+ * Every finance import the workspace holds, one entry per source document
+ * (the Wave history export, a Vancity statement, a later CSV…): how many
+ * records it fed, how many are linked or still need review. Provider-agnostic,
+ * so a new import shows up here without code for it. Finance read.
+ */
+export async function importedSourcesPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }): Promise<{ sources: ImportedSourceSummary[]; truncated: boolean }> {
+  const reader = await importedRowReader(ctx, societyId);
+  const rows = await ctx.db.query<EvidenceRow>("sourceEvidence").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(IMPORTED_SCAN_LIMIT + 1);
+  const truncated = rows.length > IMPORTED_SCAN_LIMIT;
+  if (truncated) rows.length = IMPORTED_SCAN_LIMIT;
+  const groups = new Map<string, EvidenceRow[]>();
+  for (const row of rows) groups.set(importedSourceKey(row), [...(groups.get(importedSourceKey(row)) ?? []), row]);
+  const opens = await documentAccessPredicate(ctx, societyId);
+  const sources: ImportedSourceSummary[] = [];
+  for (const [key, members] of groups) {
+    if (!members.some((row) => row.targetTable && FINANCE_IMPORT_TABLES.has(row.targetTable))) continue;
+    const visible: EvidenceRow[] = [];
+    for (const row of members) if (await reader.canRead(row)) visible.push(row);
+    if (!visible.length) continue;
+    const first = visible[0];
+    const document = first.sourceDocumentId ? await ctx.db.get<DocumentRow>(first.sourceDocumentId, "documents") : null;
+    const readable = document && String(document.societyId) === societyId && opens(document) ? document : null;
+    const dates = visible.map((row) => row.sourceDate).filter((date): date is string => Boolean(date)).sort();
+    const tables: Record<string, number> = {};
+    for (const row of visible) if (row.targetTable) tables[row.targetTable] = (tables[row.targetTable] ?? 0) + 1;
+    sources.push({
+      key,
+      externalSystem: first.externalSystem,
+      title: readable ? documentTitle(readable) : `${first.externalSystem} import`,
+      sourceDocument: readable ? { _id: String(readable._id), title: documentTitle(readable) } : null,
+      rows: visible.length,
+      linked: visible.filter((row) => row.status === "Linked" || row.status === "Verified").length,
+      needsReview: visible.filter((row) => row.status === "NeedsReview").length,
+      ...(dates.length ? { firstDate: dates[0], lastDate: dates[dates.length - 1] } : {}),
+      tables,
+    });
+  }
+  sources.sort((a, b) => (b.lastDate ?? "").localeCompare(a.lastDate ?? "") || a.title.localeCompare(b.title));
+  return { sources, truncated };
+}
+
+/** One import's rows, for its table: what each source line became, its status and payload. Finance read. */
+export async function importedRowsPortable(ctx: PortableQueryCtx, { societyId, sourceKey }: { societyId: string; sourceKey: string }): Promise<{ rows: ImportedSourceRow[]; truncated: boolean }> {
+  const reader = await importedRowReader(ctx, societyId);
+  const split = sourceKey.indexOf("|");
+  if (split < 0) throw new Error("Unknown import source.");
+  const externalSystem = sourceKey.slice(0, split), sourceDocumentId = sourceKey.slice(split + 1);
+  const candidates = sourceDocumentId
+    ? await ctx.db.query<EvidenceRow>("sourceEvidence").withIndex("by_source", (q) => q.eq("sourceDocumentId", sourceDocumentId)).take(IMPORTED_SCAN_LIMIT + 1)
+    : await ctx.db.query<EvidenceRow>("sourceEvidence").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(IMPORTED_SCAN_LIMIT + 1);
+  const payrollRecords = canReadPayrollRecordsAs(ctx, reader.user);
+  const rows: ImportedSourceRow[] = [];
+  let truncated = candidates.length > IMPORTED_SCAN_LIMIT;
+  for (const raw of candidates) {
+    if (String(raw.societyId) !== societyId || raw.externalSystem !== externalSystem || (raw.sourceDocumentId ?? "") !== sourceDocumentId) continue;
+    if (!(await reader.canRead(raw))) continue;
+    if (rows.length >= IMPORTED_ROWS_LIMIT) { truncated = true; break; }
+    const row = sourceEvidenceForReader(raw, payrollRecords);
+    rows.push({
+      _id: String(row._id),
+      ...(row.externalId ? { externalId: row.externalId } : {}),
+      sourceTitle: row.sourceTitle,
+      ...(row.sourceDate ? { sourceDate: row.sourceDate } : {}),
+      ...(row.targetTable ? { targetTable: row.targetTable } : {}),
+      ...(row.targetId ? { targetId: row.targetId } : {}),
+      status: row.status,
+      summary: row.summary,
+      ...(row.excerpt !== undefined ? { excerpt: row.excerpt } : {}),
+      excerptWithheld: row.excerptWithheld === true,
+      ...(row.notes ? { notes: row.notes } : {}),
+    });
+  }
+  rows.sort((a, b) => (b.sourceDate ?? "").localeCompare(a.sourceDate ?? "") || a.sourceTitle.localeCompare(b.sourceTitle));
+  return { rows, truncated };
+}

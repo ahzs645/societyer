@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { authorizedQuery } from "./lib/authorizedServer";
 import { query } from "./lib/untypedServer";
 import { toPortableQueryCtx } from "./lib/portable";
-import { documentLinksPortable, sourceRecordsPortable, transactionLinksPortable } from "../shared/functions/recordLinks";
+import { documentLinksPortable, importedRowsPortable, importedSourcesPortable, sourceRecordsPortable, transactionLinksPortable } from "../shared/functions/recordLinks";
 
 // Where a record came from (its imported source rows) and what it links to.
 // The handlers apply each target's own read rule; restricted payloads are
@@ -61,4 +61,48 @@ export const documentLinks = authorizedQuery("recordLinks:documentLinks", query)
     })),
   }),
   handler: async (ctx, args) => documentLinksPortable(await toPortableQueryCtx(ctx), args),
+});
+
+// Every finance import (Wave history, a Vancity statement, a CSV…), one entry
+// per source document, and one import's rows. Finance read; rows follow each
+// target's own read rule and restricted payloads are withheld.
+export const importedSources = authorizedQuery("recordLinks:importedSources", query)({
+  args: { societyId: v.id("societies") },
+  returns: v.object({
+    sources: v.array(v.object({
+      key: v.string(),
+      externalSystem: v.string(),
+      title: v.string(),
+      sourceDocument: v.union(v.null(), v.object({ _id: v.string(), title: v.string() })),
+      rows: v.number(),
+      linked: v.number(),
+      needsReview: v.number(),
+      firstDate: v.optional(v.string()),
+      lastDate: v.optional(v.string()),
+      tables: v.record(v.string(), v.number()),
+    })),
+    truncated: v.boolean(),
+  }),
+  handler: async (ctx, args) => importedSourcesPortable(await toPortableQueryCtx(ctx), args),
+});
+
+export const importedRows = authorizedQuery("recordLinks:importedRows", query)({
+  args: { societyId: v.id("societies"), sourceKey: v.string() },
+  returns: v.object({
+    rows: v.array(v.object({
+      _id: v.string(),
+      externalId: v.optional(v.string()),
+      sourceTitle: v.string(),
+      sourceDate: v.optional(v.string()),
+      targetTable: v.optional(v.string()),
+      targetId: v.optional(v.string()),
+      status: v.string(),
+      summary: v.string(),
+      excerpt: v.optional(v.string()),
+      excerptWithheld: v.boolean(),
+      notes: v.optional(v.string()),
+    })),
+    truncated: v.boolean(),
+  }),
+  handler: async (ctx, args) => importedRowsPortable(await toPortableQueryCtx(ctx), args),
 });

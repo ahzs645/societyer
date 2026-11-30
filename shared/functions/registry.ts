@@ -238,6 +238,8 @@ const BILLING_COMMERCE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "recordLinks:sourceRecords", handler: recordLinksFns.sourceRecordsPortable }),
   definePortableQuery({ name: "recordLinks:transactionLinks", handler: recordLinksFns.transactionLinksPortable }),
   definePortableQuery({ name: "recordLinks:documentLinks", handler: recordLinksFns.documentLinksPortable }),
+  definePortableQuery({ name: "recordLinks:importedSources", handler: recordLinksFns.importedSourcesPortable }),
+  definePortableQuery({ name: "recordLinks:importedRows", handler: recordLinksFns.importedRowsPortable }),
   definePortableMutation({ name: "bills:linkBankPayment", handler: billsFns.linkBankPaymentPortable }),
   definePortableMutation({ name: "financialHub:importBrowserWaveTransactions", handler: financialProviderRefreshFns.importBrowserWaveTransactionsPortable }),
   definePortableQuery({ name: "payrollCalculation:workspace", handler: payrollCalculationFns.workspacePortable }),
