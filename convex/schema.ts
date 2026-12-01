@@ -402,6 +402,7 @@ export default defineSchema({
     membershipClassName: v.optional(v.string()),
     membershipClassId: v.optional(v.id("rightsClasses")),
     officerTitle: v.optional(v.string()),
+    officerDisplayTitle: v.optional(v.string()),
     directorTerm: v.optional(v.string()),
     startDate: v.optional(v.string()),
     endDate: v.optional(v.string()),

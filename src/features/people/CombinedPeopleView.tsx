@@ -5,6 +5,7 @@ import { Badge } from "../../components/ui";
 import { entityHref } from "../../components/HoverCard/entityRefs";
 import { formatDate } from "../../lib/format";
 import { normalizeOptionChoice, optionChoices, optionLabel } from "../../lib/orgHubOptions";
+import { roleHolderOfficerTitles } from "../../../shared/orgHubOptions";
 import type { DirectoryPersonOption } from "../../components/PersonPicker";
 import { FIELD_TYPES, RecordListTable, RecordTableEmpty, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
 import {
@@ -32,6 +33,7 @@ type RoleRecord = {
   fullName?: string;
   roleType?: string;
   officerTitle?: string;
+  officerDisplayTitle?: string;
   additionalOfficerTitles?: string[];
   status?: string;
   startDate?: string;
@@ -93,13 +95,8 @@ function combinePeople<T extends RoleRecord>(directors: readonly BoardRecord[], 
       ...(person.directors.length ? ["director"] : []),
       ...person.roles.map((role) => normalizeOptionChoice("representativeTypes", role.roleType)).filter(Boolean),
     ])],
-    officerTitles: [...new Set(person.roles.filter((role) => role.roleType === "officer").flatMap(officerTitles))].join(", "),
+    officerTitles: [...new Set(person.roles.filter((role) => role.roleType === "officer").flatMap(roleHolderOfficerTitles))].join(", "),
   }));
-}
-
-function officerTitles(role: RoleRecord) {
-  return [role.officerTitle, ...(role.additionalOfficerTitles ?? [])]
-    .map((title) => optionLabel("officerTitles", normalizeOptionChoice("officerTitles", title))).filter(Boolean);
 }
 
 export function CombinedPeopleView<T extends RoleRecord>({
@@ -199,7 +196,7 @@ function PersonRoles<T extends RoleRecord>({ person, canAddOfficer, canWrite, on
   const officers = person.roles.filter((role) => role.roleType === "officer");
   const otherRoles = person.roles.filter((role) => role.roleType !== "officer");
   const renderRole = (role: T) => {
-    const label = role.roleType === "officer" ? officerTitles(role).join(" · ") || "Officer" : optionLabel("representativeTypes", role.roleType) || "Role holder";
+    const label = role.roleType === "officer" ? roleHolderOfficerTitles(role).join(" · ") || "Officer" : optionLabel("representativeTypes", role.roleType) || "Role holder";
     return (
       <PersonRoleEntry key={role._id} status={optionLabel("roleHolderStatuses", role.status)} start={role.startDate} end={role.endDate}>
         {canWrite ? <button type="button" className="btn-link" onClick={() => onEditRole(role)}>{label}</button> : label}

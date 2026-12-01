@@ -124,11 +124,16 @@ function toChartTree(node: OrgTreeNode): { chart: ChartNode; children: ReturnTyp
   return { chart, children: node.children.map(toChartTree) };
 }
 
+// Director titles wrap in the fixed-width cards. Reserve room in the layout
+// for long portfolios so they do not run into the next row of the chart.
+const wrappedRoleHeight = (role = "") => Math.max(0, Math.ceil(role.length / 24) - 1) * 16;
+
 const heightOf = (node: ChartNode) =>
-  node.kind === "team" ? TEAM_HEADER + node.members.length * TEAM_ROW + 8
+  node.kind === "team" ? TEAM_HEADER + node.members.reduce((height, member) =>
+    height + TEAM_ROW + (member.type === "director" ? wrappedRoleHeight(member.role) : 0), 0) + 8
     : node.kind === "group" ? GROUP_HEIGHT
     : node.kind === "root" ? 40
-    : PERSON_HEIGHT;
+    : PERSON_HEIGHT + (node.kind === "director" ? wrappedRoleHeight(node.role) : 0);
 
 /** Tidy tree: each subtree gets its children's width, parents centre over them, rows size to their tallest card. */
 export function layoutOrgTree(root: OrgTreeNode): PositionedNode[] {

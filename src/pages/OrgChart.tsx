@@ -20,14 +20,15 @@ import { useSociety } from "../hooks/useSociety";
 import { useThemePreference } from "../hooks/useThemePreference";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { Badge } from "../components/ui";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { GitBranch, ListTree, Network, X } from "lucide-react";
 import { DatePicker } from "../components/DatePicker";
 import { Select } from "../components/Select";
 import { todayDateOnly } from "../../shared/dateOnly";
 import { useIsMobile } from "../lib/useIsMobile";
 import { InfoPopover } from "../components/InfoPopover";
-import { normalizeOptionChoice, optionLabel } from "../lib/orgHubOptions";
+import { normalizeOptionChoice } from "../lib/orgHubOptions";
+import { Checkbox } from "../components/Controls";
 import {
   buildOrgTree,
   descendantKeys,
@@ -146,12 +147,17 @@ function isCurrentDirector(d: any): boolean {
   return directorActiveOn(d, todayDateOnly());
 }
 
-function boardRoleLabel(position = "Director", officerTitles: readonly string[] = []) {
+function boardRoleLabel(position = "Director", officerTitles: readonly string[] = [], proposedTitles: readonly string[] = []) {
   const boardPosition = position || "Director";
-  const boardTitleKey = normalizeOptionChoice("officerTitles", boardPosition);
-  const officerTitleKeys = new Set(officerTitles.map((title) => normalizeOptionChoice("officerTitles", title)));
-  officerTitleKeys.delete(boardTitleKey);
-  return [boardPosition, ...Array.from(officerTitleKeys, (title) => optionLabel("officerTitles", title))].join(" · ");
+  const seen = new Set([normalizeOptionChoice("officerTitles", boardPosition).toLowerCase()]);
+  const titles = [boardPosition];
+  for (const title of [...officerTitles, ...proposedTitles.map((proposal) => `${proposal} (proposed)`)]) {
+    const key = normalizeOptionChoice("officerTitles", title).toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    titles.push(title);
+  }
+  return titles.join(" · ");
 }
 
 export function OrgChartPage() {
@@ -161,6 +167,8 @@ export function OrgChartPage() {
   const canEditAssignments = can("settings:write");
   // As-of date (YYYY-MM-DD); "" = live. Time-travel to a past org structure.
   const [asOf, setAsOf] = useState<string>("");
+  const [params, setParams] = useSearchParams();
+  const showProposals = !asOf && params.get("proposed") === "1";
   const [selected, setSelected] = useState<string | null>(null);
   // Phones get the outline by default: a canvas of tiny boxes is hard to read
   // and pan with a thumb. Either view is one tap away.
@@ -169,7 +177,10 @@ export function OrgChartPage() {
   const mode = modeChoice ?? (isMobile ? "list" : "chart");
 
   const dateForFilter = asOf || todayDateOnly();
-  const directors = useQuery(api.directors.list, society && can("directors:read") ? { societyId: society._id, officerAsOf: dateForFilter } : "skip");
+  const directors = useQuery(api.directors.list, society && can("directors:read") ? {
+    societyId: society._id, officerAsOf: dateForFilter, ...(!asOf && can("documents:read") ? { includeProposedOfficers: true } : {}),
+  } : "skip");
+  const hasProposals = !asOf && directors?.some((director: { proposedOfficerTitles?: string[] }) => director.proposedOfficerTitles?.length);
   const employees = useQuery(api.employees.list, society && can("employees:read") ? { societyId: society._id } : "skip");
   const volunteers = useQuery(api.volunteers.list, society && can("volunteers:read") ? { societyId: society._id } : "skip");
   const liveAssignments = useQuery(api.orgChartAssignments.list, society && canReadAssignments ? { societyId: society._id } : "skip");
@@ -187,7 +198,7 @@ export function OrgChartPage() {
         type: "director",
         id: String(director._id),
         name: `${director.firstName} ${director.lastName}`.trim(),
-        role: boardRoleLabel(director.position, director.officerTitles),
+        role: boardRoleLabel(director.position, director.officerTitles, showProposals ? director.proposedOfficerTitles : undefined),
         status: director.status,
         href: "/app/directors",
       }));
@@ -214,7 +225,7 @@ export function OrgChartPage() {
         href: "/app/volunteers",
       }));
     return [...directorPeople, ...employeePeople, ...volunteerPeople];
-  }, [directors, employees, volunteers, asOf, dateForFilter]);
+  }, [directors, employees, volunteers, asOf, dateForFilter, showProposals]);
 
   const assignments = useMemo(() => (asOf ? asOfAssignments : liveAssignments) ?? [], [asOf, asOfAssignments, liveAssignments]);
   const assignmentBySubject = useMemo(
@@ -249,7 +260,7 @@ export function OrgChartPage() {
   );
   // Fit the viewport again whenever the structure changes (React Flow's
   // fitView only runs on mount, which happens before the records arrive).
-  const structureKey = useMemo(() => layoutOrgTree(tree).map((entry) => `${entry.node.key}@${entry.parentKey ?? ""}`).join("|"), [tree]);
+  const structureKey = useMemo(() => layoutOrgTree(tree).map((entry) => `${entry.node.key}@${entry.parentKey ?? ""}:${entry.height}`).join("|"), [tree]);
 
   const [flow, setFlow] = useState<ReactFlowInstance | null>(null);
   // The instance belongs to the mounted canvas; drop it when the outline replaces it.
@@ -350,6 +361,12 @@ export function OrgChartPage() {
           <span className="org-legend org-legend--employee">{counts.employee} staff</span>
           <span className="org-legend org-legend--volunteer">{counts.volunteer} {counts.volunteer === 1 ? "volunteer" : "volunteers"}</span>
         </span>
+        {hasProposals && <Checkbox label="Show proposed appointments" checked={showProposals} onChange={(checked) => setParams((previous) => {
+          const next = new URLSearchParams(previous);
+          if (checked) next.set("proposed", "1");
+          else next.delete("proposed");
+          return next;
+        }, { replace: true })} />}
         <label className="org-chart-toolbar__asof" title="Reconstruct the org chart at a past date">
           <span>As of</span>
           <DatePicker value={asOf} onChange={(value) => setAsOf(value)} style={{ width: 150 }} />

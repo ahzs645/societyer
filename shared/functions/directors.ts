@@ -15,6 +15,7 @@ import { requirePermissionPortable } from "./permissions";
 import { directorConsentAssessments } from "./businessEvidence";
 import { consentStateSatisfied, type DirectorConsentState } from "../directorConsentRecords";
 import { roleHoldersInOffice } from "../societyRenderContext";
+import { roleHolderOfficerTitles } from "../orgHubOptions";
 
 export interface DirectorCreateArgs {
   societyId: string;
@@ -69,7 +70,11 @@ export interface DirectorPatch {
   notes?: string;
 }
 
-export async function directorsList(ctx: PortableQueryCtx, { societyId, officerAsOf }: { societyId: string; officerAsOf?: string }) {
+export async function directorsList(ctx: PortableQueryCtx, { societyId, officerAsOf, includeProposedOfficers }: {
+  societyId: string;
+  officerAsOf?: string;
+  includeProposedOfficers?: boolean;
+}) {
   await requireSocietyMembership(ctx, societyId);
   const directors = await ctx.db
     .query("directors")
@@ -78,23 +83,32 @@ export async function directorsList(ctx: PortableQueryCtx, { societyId, officerA
   if (officerAsOf === undefined) return directors;
 
   await requirePermissionPortable(ctx, societyId, "directors:read");
+  if (includeProposedOfficers) await requirePermissionPortable(ctx, societyId, "documents:read");
   if (!exactDay(officerAsOf)) throw new Error("Choose a valid org chart date.");
   const officers = await ctx.db.query("roleHolders")
     .withIndex("by_society_role", (q) => q.eq("societyId", societyId).eq("roleType", "officer"))
     .collect();
   const titlesByPerson = new Map<string, Set<string>>();
-  for (const officer of roleHoldersInOffice(officers, "officer", officerAsOf)) {
-    if (!officer.directoryPersonId || !["current", "former"].includes(officer.status)) continue;
-    const personId = String(officer.directoryPersonId);
-    const titles = titlesByPerson.get(personId) ?? new Set<string>();
-    for (const title of [officer.officerTitle, ...(officer.additionalOfficerTitles ?? [])]) {
-      if (typeof title === "string" && title.trim()) titles.add(title.trim());
+  const proposalsByPerson = new Map<string, Set<string>>();
+  const inOffice = roleHoldersInOffice(officers.filter((officer) => ["current", "former"].includes(officer.status)), "officer", officerAsOf);
+  const proposals = includeProposedOfficers ? officers.filter((officer) => officer.status === "proposed") : [];
+  for (const [rows, byPerson] of [[inOffice, titlesByPerson], [proposals, proposalsByPerson]] as const) {
+    for (const officer of rows) {
+      if (!officer.directoryPersonId) continue;
+      const personId = String(officer.directoryPersonId);
+      const titles = byPerson.get(personId) ?? new Set<string>();
+      roleHolderOfficerTitles({
+        officerTitle: officer.officerTitle,
+        officerDisplayTitle: officer.officerDisplayTitle,
+        additionalOfficerTitles: officer.additionalOfficerTitles,
+      }).forEach((title) => titles.add(title));
+      byPerson.set(personId, titles);
     }
-    titlesByPerson.set(personId, titles);
   }
   return directors.map((director) => ({
     ...director,
     officerTitles: [...(titlesByPerson.get(String(director.directoryPersonId)) ?? [])],
+    ...(includeProposedOfficers ? { proposedOfficerTitles: [...(proposalsByPerson.get(String(director.directoryPersonId)) ?? [])] } : {}),
   }));
 }
 

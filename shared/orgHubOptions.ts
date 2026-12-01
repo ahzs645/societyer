@@ -376,6 +376,16 @@ export function officerTitleLabel(value: unknown): string {
   return code.replace(/_+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+/** Preserve the full appointed portfolio title alongside the standard office code. */
+export function roleHolderOfficerTitles({ officerTitle, officerDisplayTitle, additionalOfficerTitles }: {
+  officerTitle?: string;
+  officerDisplayTitle?: string;
+  additionalOfficerTitles?: readonly string[];
+}): string[] {
+  const primary = officerDisplayTitle?.trim() || (officerTitle ? officerTitleLabel(officerTitle) : "");
+  return [...new Set([primary, ...(additionalOfficerTitles ?? []).filter(Boolean).map(officerTitleLabel)].filter(Boolean))];
+}
+
 export function assertAllowedOption(setName: OptionSetName, value: unknown, label: string, optional = true) {
   const text = cleanText(value);
   if (!text && optional) return;

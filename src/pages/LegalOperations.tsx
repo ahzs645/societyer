@@ -83,6 +83,7 @@ type RoleHolderDraft = {
   membershipClassName?: string;
   membershipClassId?: Id<"rightsClasses">;
   officerTitle?: string;
+  officerDisplayTitle?: string;
   directorTerm?: string;
   startDate?: string;
   endDate?: string;
@@ -248,6 +249,7 @@ export function RoleHoldersPage() {
       membershipClassName: empty(roleHolder.membershipClassName),
       membershipClassId: roleHolder.membershipClassId,
       officerTitle: empty(roleHolder.officerTitle),
+      officerDisplayTitle: roleHolder.roleType === "officer" ? (roleHolder.officerDisplayTitle ?? "") : undefined,
       directorTerm: empty(roleHolder.directorTerm),
       startDate: empty(roleHolder.startDate),
       endDate: empty(roleHolder.endDate),
@@ -410,9 +412,11 @@ export function RoleHoldersPage() {
             <RecordTableFilterChips />
             <RecordTable
               loading={tableData.loading || rows === undefined}
-              renderCell={({ field, value }) => {
-                // Officer titles are stored as option keys (privacy_officer).
-                if (field.name === "officerTitle" && value) return <span>{optionLabel("officerTitles", String(value))}</span>;
+              renderCell={({ field, value, record }) => {
+                if (field.name === "officerTitle") {
+                  const title = (record.roleType === "officer" && record.officerDisplayTitle) || optionLabel("officerTitles", String(value ?? ""));
+                  if (title) return <span title={String(title)}>{String(title)}</span>;
+                }
                 return undefined;
               }}
               renderRowActions={(record) => (
@@ -563,6 +567,11 @@ export function RoleHoldersPage() {
               <OptionSelect label="Officer title" setName="officerTitles" value={draft.officerTitle ?? ""} emptyLabel="No title" onChange={(value) => setDraft({ ...draft, officerTitle: value })} />
               <OptionSelect label="Director term" setName="directorTerms" value={draft.directorTerm ?? ""} emptyLabel="No term" onChange={(value) => setDraft({ ...draft, directorTerm: value })} />
             </div>
+            {draft.roleType === "officer" && (
+              <Field label="Full officer title" hint="Optional. This wording appears in People and on the org chart.">
+                <input className="input" value={draft.officerDisplayTitle ?? ""} onChange={(event) => setDraft({ ...draft, officerDisplayTitle: event.target.value })} placeholder="Vice-President of Technology" />
+              </Field>
+            )}
             <div className="grid two">
               <Field label="Gender (for document grammar)">
                 <Select value={draft.gender ?? ""} onChange={(value) => setDraft({ ...draft, gender: value })}

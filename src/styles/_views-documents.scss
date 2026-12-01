@@ -730,6 +730,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.org-node--director .org-node__role,
+.org-node__member--director .org-node__role {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .org-node .org-node__handle {
   width: 6px;
   height: 6px;

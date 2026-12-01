@@ -85,15 +85,21 @@ test("one person shows their board term and linked officer appointment", async (
   await expect(drawer.getByLabel("Full name", { exact: true })).toHaveValue("Alex Example");
   await drawer.getByRole("button", { name: "Officer title", exact: true }).click();
   await page.getByRole("option", { name: "Vice-President", exact: true }).click();
+  await drawer.getByRole("textbox", { name: "Full officer title", exact: true }).fill("Vice-President of Research and Development");
+  await drawer.getByRole("button", { name: "Status", exact: true }).click();
+  await page.getByRole("option", { name: "Proposed", exact: true }).click();
   await drawer.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(person.getByText("Vice-President", { exact: true })).toBeVisible();
+  await expect(person.getByText("Vice-President of Research and Development", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "By record", exact: true }).click();
   await expect(page.getByText("Share / right class", { exact: true }).first()).toBeVisible();
   await expect(page).toHaveURL(/tab=records/);
 
   await visit("/app/org-chart", "Org chart");
   await page.getByRole("button", { name: "Outline", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Alex Example Director · Vice-President", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Alex Example Director", exact: true })).toBeVisible();
+  await page.getByText("Show proposed appointments", { exact: true }).click();
+  await expect(page.getByRole("button", { name: "Alex Example Director · Vice-President of Research and Development (proposed)", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/proposed=1/);
 });
 
 async function openAllSidebarGroups(page: Page) {

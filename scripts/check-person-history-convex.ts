@@ -37,13 +37,16 @@ await t.run(async ctx => {
     ...office, directoryPersonId: personId, officerTitle: 'vice_president', startDate: '2025-05-01', endDate: '2026-01-01',
   });
   await ctx.db.insert('roleHolders', { ...office, officerTitle: 'treasurer' });
-  await ctx.db.insert('roleHolders', { ...office, directoryPersonId: personId, status: 'proposed', officerTitle: 'secretary' });
+  await ctx.db.insert('roleHolders', { ...office, directoryPersonId: personId, status: 'proposed', officerTitle: 'vice_president', officerDisplayTitle: 'Vice-President of Research and Development' });
   await ctx.db.insert('roleHolders', { ...office, directoryPersonId: personId, status: 'needs_review', officerTitle: 'treasurer' });
   await ctx.db.insert('roleHolders', { ...office, directoryPersonId: personId, roleType: 'director', officerTitle: 'president' });
 });
-const officeOn = async (officerAsOf: string) => (await owner.query(api.directors.list, { societyId: ids.societyId, officerAsOf }))
-  .find((director: { _id: string }) => director._id === directorId)?.officerTitles;
-assert.deepEqual(await officeOn('2025-04-30'), []);
-assert.deepEqual(await officeOn('2025-05-01'), ['vice_president']);
-assert.deepEqual(await officeOn('2026-01-01'), []);
+const boardOn = async (officerAsOf: string, includeProposedOfficers?: boolean) => (await owner.query(api.directors.list, {
+  societyId: ids.societyId, officerAsOf, ...(includeProposedOfficers ? { includeProposedOfficers } : {}),
+})).find((director: { _id: string }) => director._id === directorId);
+assert.deepEqual((await boardOn('2025-04-30')).officerTitles, []);
+assert.deepEqual((await boardOn('2025-05-01')).officerTitles, ['Vice-President']);
+assert.deepEqual((await boardOn('2026-01-01')).officerTitles, []);
+assert.equal((await boardOn('2026-01-01')).proposedOfficerTitles, undefined);
+assert.deepEqual((await boardOn('2026-01-01', true)).proposedOfficerTitles, ['Vice-President of Research and Development']);
 assert.equal(await t.run(async ctx=>(await ctx.db.get(ids.minuteId))!.discussion),'Immutable fictional wording');fs.writeFileSync('work/pgair-review/validation/person-history-convex.json',JSON.stringify({passed:true,schema:true,documentAcl:true,serviceScopes:true,sourceIdentityRevocation:true,approvedMinuteOverlayImmutable:true},null,2));console.log('Hosted schema, source ACL, service scopes, review history and immutable minutes overlays passed; no live backend used.');

@@ -101,6 +101,7 @@ export interface UpsertRoleHolderArgs {
   membershipClassName?: string;
   membershipClassId?: string;
   officerTitle?: string;
+  officerDisplayTitle?: string;
   directorTerm?: string;
   startDate?: string;
   endDate?: string;
@@ -220,6 +221,8 @@ export async function upsertRoleHolderPortable(
     membershipClassName: cleanText(args.membershipClassName),
     membershipClassId: args.membershipClassId,
     officerTitle: cleanText(args.officerTitle),
+    ...(args.roleType !== "officer" ? { officerDisplayTitle: undefined }
+      : args.officerDisplayTitle !== undefined ? { officerDisplayTitle: cleanText(args.officerDisplayTitle) } : {}),
     directorTerm: cleanText(args.directorTerm),
     startDate: cleanText(args.startDate),
     endDate: cleanText(args.endDate),

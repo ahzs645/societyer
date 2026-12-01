@@ -1,4 +1,4 @@
-import { officerTitleLabel } from "./orgHubOptions";
+import { roleHolderOfficerTitles } from "./orgHubOptions";
 import { formatLongDate } from "./locale";
 import { capitalizeFirst, itThem, joinNames, pluralize, shareClassNoun, shareQuantityLabel, type ShareClassNaming } from "./nlg";
 import { deriveCurrentHoldings, type RightsholdingTransferRecord } from "./equityLedger";
@@ -174,6 +174,7 @@ export interface NamedRow {
   roleType?: string;
   status?: string;
   officerTitle?: string;
+  officerDisplayTitle?: string;
   additionalOfficerTitles?: string[];
   directorTerm?: string;
   startDate?: string | null;
@@ -189,14 +190,7 @@ function inOffice(row: NamedRow, day: string): boolean {
 
 /** "President and Secretary" from a person's officer rows. */
 function combinedTitles(rows: NamedRow[]): string {
-  const titles: string[] = [];
-  for (const row of rows) {
-    for (const value of [row.officerTitle, ...(row.additionalOfficerTitles ?? [])]) {
-      if (!value) continue;
-      const label = officerTitleLabel(value);
-      if (!titles.includes(label)) titles.push(label);
-    }
-  }
+  const titles = [...new Set(rows.flatMap(roleHolderOfficerTitles))];
   return joinNames(titles.length ? titles : ["Officer"]);
 }
 

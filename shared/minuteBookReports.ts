@@ -25,6 +25,7 @@ import { deriveCurrentHoldings, holdingsAsOf, type RightsholdingTransferRecord }
 import { activeCertificates, type CertificateEvent } from "./shareCertificates";
 import { computeVotingPower, votesPerShareOf } from "./votingPower";
 import { formatLongDate } from "./locale";
+import { roleHolderOfficerTitles } from "./orgHubOptions";
 import { looksLikeOrganization } from "./nlg";
 import {
   canonicalizeJurisdictionCode,
@@ -77,6 +78,7 @@ export interface ReportRoleHolder {
   startDate?: string | null;
   endDate?: string | null;
   officerTitle?: string;
+  officerDisplayTitle?: string;
   additionalOfficerTitles?: string[];
   street?: string; unit?: string; city?: string; provinceState?: string; postalCode?: string; country?: string;
   serviceStreet?: string; serviceUnit?: string; serviceCity?: string; serviceProvinceState?: string; servicePostalCode?: string; serviceCountry?: string;
@@ -348,7 +350,7 @@ function officersFrom(input: MinuteBookReportInput): OfficeHolding[] {
     name: clean(row.fullName),
     start: day(row.startDate),
     end: day(row.endDate),
-    title: [clean(row.officerTitle), ...(row.additionalOfficerTitles ?? []).map(clean)].filter(Boolean).join(" and ") || "Officer",
+    title: roleHolderOfficerTitles(row).join(" and ") || "Officer",
     row,
   }));
 }
