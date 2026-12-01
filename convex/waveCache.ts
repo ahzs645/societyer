@@ -1,8 +1,8 @@
-import { operatorWaveBusinessId, providerDeploymentEnv } from "../shared/providerWorkspaceBindings";
+import { resolveWaveAccess } from "./lib/waveAccess";
 // @ts-nocheck
 import { authorizedAction, authorizedQuery } from "./lib/authorizedServer";
 import { v } from "convex/values";
-import { action, internalMutation, query } from "./_generated/server";
+import { action, internalMutation, internalQuery, query } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { waveFetchSnapshot, waveHealthCheck, waveInvoicePaymentProbe } from "./providers/waveData";
 import { redactWaveDiagnostic, waveEnvironmentStatus } from "./providers/waveDiagnostics";
@@ -96,12 +96,15 @@ export const sync = authorizedAction("waveCache:sync", action)({
       : await findWaveConnection(ctx, societyId);
     const society = await ctx.runQuery(api.society.getById, { id: societyId });
     const allowDemo = connection?.demo === true && society?.demoMode === true;
-    const assignedBusinessId = allowDemo ? undefined : operatorWaveBusinessId(String(societyId), businessId ?? connection?.externalBusinessId, providerDeploymentEnv("SOCIETYER_WAVE_WORKSPACE_BINDINGS_JSON"));
+    // Wave is per workspace: without a connection there is nothing to sync.
+    if (!connection) throw new Error("Connect Wave for this workspace first.");
+    const access = allowDemo ? null : await resolveWaveAccess(ctx, { societyId, connection, requestedBusinessId: businessId ?? connection?.externalBusinessId });
     try {
       const snapshot = await waveFetchSnapshot({
-        businessId: allowDemo ? connection?.externalBusinessId : assignedBusinessId,
+        businessId: allowDemo ? connection?.externalBusinessId : access?.businessId,
         allowDemo,
         restrictToBusiness: !allowDemo,
+        accessToken: access?.accessToken,
       });
       const snapshotId = await ctx.runMutation(internal.waveCache._replaceSnapshot, {
         societyId,
@@ -128,6 +131,7 @@ export const sync = authorizedAction("waveCache:sync", action)({
       throw new Error(redactWaveDiagnostic(err?.message ?? "Wave cache refresh failed.", [
         businessId,
         connection?.externalBusinessId,
+        access?.accessToken,
       ]));
     }
   },
@@ -139,16 +143,18 @@ export const healthCheck = authorizedAction("waveCache:healthCheck", action)({
     businessId: v.optional(v.string()),
   },
   returns: v.any(),
-  handler: async (_ctx, { societyId, businessId }) => {
-    const assignedBusinessId = operatorWaveBusinessId(String(societyId), businessId, providerDeploymentEnv("SOCIETYER_WAVE_WORKSPACE_BINDINGS_JSON"));
+  handler: async (ctx, { societyId, businessId }) => {
+    const connection = await ctx.runQuery(internal.waveCache._waveConnection, { societyId });
+    const access = await resolveWaveAccess(ctx, { societyId, connection, requestedBusinessId: businessId });
     try {
-      return await waveHealthCheck({ businessId: assignedBusinessId, restrictToBusiness: true });
+      return await waveHealthCheck({ businessId: access.businessId, restrictToBusiness: true, accessToken: access.accessToken });
     } catch (err: any) {
       const env = waveEnvironmentStatus();
-      const live = env.some((row) => row.name === "WAVE_ACCESS_TOKEN" && row.present);
+      const live = access.source === "workspace" || env.some((row) => row.name === "WAVE_ACCESS_TOKEN" && row.present);
       return {
         provider: "wave",
         mode: live ? "live" : "not_configured",
+        credentialSource: access.source,
         ok: false,
         status: "fail",
         checkedAtISO: new Date().toISOString(),
@@ -158,7 +164,7 @@ export const healthCheck = authorizedAction("waveCache:healthCheck", action)({
             id: "health-check",
             label: "Health check",
             status: "fail",
-            message: redactWaveDiagnostic(err?.message ?? "Wave health check failed.", [businessId]),
+            message: redactWaveDiagnostic(err?.message ?? "Wave health check failed.", [businessId, access.accessToken]),
           },
         ],
       };
@@ -175,16 +181,17 @@ export const invoicePaymentProbe = authorizedAction("waveCache:invoicePaymentPro
     maxPayments: v.optional(v.number()),
   },
   returns: v.any(),
-  handler: async (_ctx, args) => {
+  handler: async (ctx, args) => {
     if (args.allAccessibleBusinesses) throw new Error("Workspace Wave probes cannot enumerate other businesses.");
-    const businessId = operatorWaveBusinessId(String(args.societyId), args.businessId, providerDeploymentEnv("SOCIETYER_WAVE_WORKSPACE_BINDINGS_JSON"));
+    const connection = await ctx.runQuery(internal.waveCache._waveConnection, { societyId: args.societyId });
+    const access = await resolveWaveAccess(ctx, { societyId: args.societyId, connection, requestedBusinessId: args.businessId });
     try {
-      return await waveInvoicePaymentProbe({ ...args, businessId, allAccessibleBusinesses: false, restrictToBusiness: true });
+      return await waveInvoicePaymentProbe({ ...args, businessId: access.businessId, allAccessibleBusinesses: false, restrictToBusiness: true, accessToken: access.accessToken });
     } catch (err: any) {
       return {
         provider: "wave",
         ok: false,
-        error: redactWaveDiagnostic(err?.message ?? "Wave invoice payment probe failed.", [args.businessId]),
+        error: redactWaveDiagnostic(err?.message ?? "Wave invoice payment probe failed.", [args.businessId, access.accessToken]),
       };
     }
   },
@@ -269,6 +276,28 @@ export const _replaceSnapshot = internalMutation({
     }
 
     return snapshotId;
+  },
+});
+
+/**
+ * The workspace's Wave connection for server-side credential lookup. Called
+ * only from this module's authorized actions, after their workspace check.
+ */
+export const _waveConnection = internalQuery({
+  args: { societyId: v.id("societies") },
+  returns: v.any(),
+  handler: async (ctx, { societyId }) => {
+    await requireSocietyMembership(await toPortableQueryCtx(ctx), societyId);
+    const rows = await ctx.db
+      .query("financialConnections")
+      .withIndex("by_society_provider", (q) => q.eq("societyId", societyId).eq("provider", "wave"))
+      .collect();
+    // A workspace's own credential first, then the connected (legacy) row.
+    const row = rows.find((candidate) => candidate.credentialVaultItemId && candidate.status === "connected")
+      ?? rows.find((candidate) => candidate.status === "connected")
+      ?? rows[0]
+      ?? null;
+    return row ? { _id: row._id, externalBusinessId: row.externalBusinessId, credentialVaultItemId: row.credentialVaultItemId } : null;
   },
 });
 

@@ -5,13 +5,14 @@ const WAVE_ENV_VARS = [
     name: "WAVE_ACCESS_TOKEN",
     required: true,
     secret: true,
-    purpose: "Wave GraphQL bearer token",
+    // Legacy: a workspace's own token in the access vault comes first.
+    purpose: "Deployment Wave token, used only for a workspace the operator bound to it",
   },
   {
     name: "WAVE_BUSINESS_ID",
     required: true,
     secret: false,
-    purpose: "Business selected for live sync",
+    purpose: "Business for the deployment token; a workspace connection keeps its own",
   },
   {
     name: "WAVE_CLIENT_ID",
@@ -57,6 +58,9 @@ const SENSITIVE_DIAGNOSTIC_KEYS = new Set([
   "secret",
   "token",
 ]);
+
+/** Where live Wave calls get their token: the workspace's access vault, or the legacy deployment env. */
+export type WaveCredentialSource = "workspace" | "deployment";
 
 export type WaveEnvStatus = {
   name: string;

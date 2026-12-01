@@ -4,7 +4,7 @@ import { isLocalDataRuntime } from "../../../lib/staticRuntime";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { entityHref } from "../../../components/HoverCard/entityRefs";
-import { useAction, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { Download, ExternalLink, FileText, RefreshCw } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -21,6 +21,8 @@ import { minutesQuorumLabel } from "../../../../shared/minutesQuorum";
 import { materialEffectiveStatus } from "../lib/meetingMaterialAccess";
 import { NameAutocomplete } from "../../../components/NameAutocomplete";
 import { SourceLink } from "../../../components/SourceLink";
+import { usePaperless } from "../../../hooks/usePaperless";
+import { PAPERLESS_UNREACHABLE_TITLE, SourceUnavailableError } from "../../../lib/sourceReachability";
 import {
   APPENDIX_COLUMNS,
   DIRECTOR_APPOINTMENT_COLUMNS,
@@ -325,27 +327,29 @@ export function SourceDocumentRow({
   );
   const { can } = usePermissions();
   const canPullSource = can("documents:write") && can("settings:write");
-  const pullSourceDocument = useAction(api.paperless.pullSourceDocument);
+  // Pulling needs this workspace's Paperless connection; in browser mode, also this device's token.
+  const paperless = usePaperless(societyId, { enabled: canPullSource && !!externalId?.match(/^paperless:\d+$/i) });
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   // Pulling copies the Paperless file into Convex, which the no-native-storage
   // mode forbids — keep "Open Paperless" but hide the pull/refresh action.
   const nativeUploads = useWorkspaceStoragePolicy().nativeUploads;
-  const canPull = canPullSource && !isLocalDataRuntime() && !!externalId?.match(/^paperless:\d+$/i) && nativeUploads;
+  const canPull = canPullSource && paperless.active && !isLocalDataRuntime() && !!externalId?.match(/^paperless:\d+$/i) && nativeUploads;
+  const needsDeviceToken = paperless.browserMode && !paperless.hasDeviceToken;
   const hasActions = !!document.latestVersionId || !!document.fileName || !!document.sha256 || !!downloadUrl || (!!document.url && !downloadUrl) || canPull;
 
   const pull = async () => {
-    if (!canPull) return;
+    if (!canPull || !externalId || needsDeviceToken) return;
     setBusy(true);
     try {
-      const result = await pullSourceDocument({
-        societyId,
+      const result = await paperless.pullSource({
         documentId: document._id,
         externalId,
       });
       toast.success(`Pulled ${result.fileName} from Paperless-ngx`);
-    } catch (error: any) {
-      toast.error(error?.message ?? "Could not pull the Paperless source document");
+    } catch (error) {
+      if (error instanceof SourceUnavailableError) toast.error(PAPERLESS_UNREACHABLE_TITLE, error.message);
+      else toast.error(error instanceof Error && error.message ? error.message : "Could not pull the Paperless source document");
     } finally {
       setBusy(false);
     }
@@ -383,7 +387,12 @@ export function SourceDocumentRow({
             </SourceLink>
           ) : null}
           {canPull && (
-            <button className="btn btn--ghost btn--sm" disabled={!canPull || busy} onClick={pull}>
+            <button
+              className="btn btn--ghost btn--sm"
+              disabled={!canPull || busy || needsDeviceToken}
+              title={needsDeviceToken ? "Add your Paperless token on this device first (Paperless-ngx page)" : undefined}
+              onClick={pull}
+            >
               {busy ? <RefreshCw size={12} /> : <Download size={12} />}
               {busy ? "Pulling" : document.storageId ? "Refresh" : "Pull"}
             </button>

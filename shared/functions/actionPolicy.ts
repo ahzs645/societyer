@@ -146,6 +146,8 @@ const OPAQUE_IDENTIFIERS: Record<string, readonly string[]> = {
   "agm:logNoticeDelivery": ["providerMessageId"],
   "subscriptions:upsertPlan": ["stripePriceId"],
   "paperless:recordSyncResult": ["paperlessTaskId"],
+  // Browser mode: the task id is Paperless's own, read by a staff browser.
+  "paperless:recordBrowserSyncResult": ["paperlessTaskId"],
   "legalOperations:upsertGeneratedLegalDocument": ["syngrafiiFileId", "syngrafiiDocumentId", "syngrafiiPackageId"],
   "legalOperations:upsertJurisdictionMetadata": ["nuansReservationReportTypeId", "sourceOptionId"],
   // A notes action item's id inside meetings.noteActionItems, not a row.
@@ -199,6 +201,13 @@ export function actionPermission(name: string, kind: "query" | "mutation" | "act
   // The published-snapshot folder is module configuration, which Admin or Owner may change.
   if (name === "procurementReview:setFolder") return "settings:write";
   if (name === "documentSources:save" || name === "documentSources:setEnabled") return "settings:write";
+  // Connecting a workspace's own Paperless or Wave stores its API token in the access
+  // vault. Same permission as the existing connection settings (paperless:upsertConnection,
+  // financialHub:markConnectionConnected); the handlers also require Admin.
+  if (name === "paperless:connect") return "documents:write";
+  if (name === "financialHub:saveWaveCredential") return "financials:write";
+  // Browser mode: a staff browser records what it did at Paperless. Document rules apply in the handlers.
+  if (["paperless:recordBrowserConnectionTest", "paperless:recordBrowserSyncResult", "paperless:recordBrowserSyncRefresh"].includes(name)) return "documents:write";
   if (name === "documentSources:browse" || name === "documentSources:resolve") return "documents:read";
   if (name === "procurementAnalytics:request") return "documents:read";
   if (resource === "audit") return kind === "query" ? "audit:read" : "settings:write";

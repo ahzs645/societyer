@@ -272,10 +272,11 @@ export const INTEGRATION_CATALOG: IntegrationManifest[] = [
     category: "Documents",
     summary: "Sync Societyer documents to Paperless-ngx and stage OCR-discovered records for review.",
     description:
-      "Uses the existing Paperless-ngx adapter for upload sync, tag profiles, source pulls, meeting discovery, bylaws history, and reviewed import sessions.",
+      "Connected per workspace on the Paperless-ngx page: through the Societyer server (token kept in the access vault) or from staff browsers on the office network. Covers upload sync, tag profiles, source pulls, meeting discovery, bylaws history, and reviewed import sessions.",
     status: "ready",
     capabilities: ["documents:paperless_sync", "documents:ocr_import", "documents:source_staging"],
-    requiredSecrets: ["PAPERLESS_NGX_URL", "PAPERLESS_NGX_TOKEN"],
+    // The address and token belong to each workspace's connection, not the deployment.
+    requiredSecrets: [],
     dataMappings: [
       "documents/documentVersions -> Paperless documents",
       "Societyer categories -> Paperless tags/document types",

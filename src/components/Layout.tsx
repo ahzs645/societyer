@@ -107,6 +107,7 @@ import { RouteAccessGate } from "./RouteAccessGate";
 import { InspectorHost, InspectorProvider } from "./InspectorPanel";
 import { MenuRow, MenuSectionLabel, Pill, TintedIconTile } from "./ui";
 import { isModuleEnabled, type ModuleKey } from "../lib/modules";
+import { usePaperlessConnected } from "../hooks/usePaperless";
 import { getRouteIdentity, routeAllowedForOrganization, routeLabelForOrganization, type IconTone, type LucideIcon } from "../lib/routeIdentity";
 import { useStaticCommands } from "../lib/useStaticCommands";
 import { useTranslation } from "react-i18next";
@@ -715,6 +716,9 @@ export function Layout() {
   const pinnedRouteSet = useMemo(() => new Set(pinnedRoutes), [pinnedRoutes]);
   const pinnedNav = useMemo(() => getPinnedNav(pinnedRoutes), [pinnedRoutes]);
   const { can } = usePermissions();
+  // Paperless is opt-in per workspace: its page joins the menu once it's connected
+  // (until then, Integrations has the "Connect Paperless" entry).
+  const paperlessConnected = usePaperlessConnected(society?._id, isModuleEnabled(society, "paperless") && can("documents:read"));
   // The firm-wide Portfolio rolls up multiple entities; with a single entity it
   // has nothing to aggregate, so hide its sidebar nav item (the switcher's
   // "All entities" row is gated the same way).
@@ -756,9 +760,10 @@ export function Layout() {
           (!item.module || isModuleEnabled(society, item.module)) &&
           routeAllowedForOrganization(item, society) &&
           navAllowedForEntityCount(item) &&
+          (item.to !== "/app/paperless" || paperlessConnected) &&
           (!item.permission || can(item.permission)),
       ).filter((entry) => entry.kind !== "item" || !pinnedRouteSet.has(entry.item.to)),
-    [society, isMultiEntity, can, pinnedRouteSet],
+    [society, isMultiEntity, can, pinnedRouteSet, paperlessConnected],
   );
   const getNavItemLabel = (item: NavItem) => {
     const label = routeLabelForOrganization(item, society as any);

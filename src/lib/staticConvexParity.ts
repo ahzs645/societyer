@@ -84,6 +84,7 @@ export const STATIC_OFFLINE_NOOP_WRITES: ReadonlySet<string> = new Set([
   "notifications:sendDigest",
   "paperless:disconnect",
   "paperless:pullSourceDocument",
+  "paperless:refreshSync",
   "subscriptions:simulateActivation",
   "transcripts:runPipeline",
   "workflows:inspectPdfTemplate",
@@ -116,7 +117,13 @@ export function isStaticGenericCrud(name: string): boolean {
 
 /** These hosted capabilities fail explicitly; they must never report a local save. */
 export const STATIC_UNSUPPORTED_WRITES: ReadonlyMap<string, string> = new Map([
-  ["microsoftMeetingsActions:discover", "Teams transcript discovery requires the connected workspace and its Microsoft connector. Import a downloaded transcript locally instead."],
+  ["paperless:connect", "Connecting a workspace's own Paperless needs a connected workspace. It isn't available in local or demo mode."],
+  ["paperless:recordBrowserConnectionTest", "Paperless browser mode needs a connected workspace. It isn't available in local or demo mode."],
+  ["paperless:recordBrowserSyncResult", "Paperless browser mode needs a connected workspace. It isn't available in local or demo mode."],
+  ["paperless:recordPulledSourceDocument", "Pulling a Paperless file needs a connected workspace. It isn't available in local or demo mode."],
+  ["paperless:recordBrowserSyncRefresh", "Paperless browser mode needs a connected workspace. It isn't available in local or demo mode."],
+  ["financialHub:saveWaveCredential", "Saving a Wave access token needs a connected workspace. It isn't available in local or demo mode."],
+  ["microsoftMeetingsActions:discover","Teams transcript discovery requires the connected workspace and its Microsoft connector. Import a downloaded transcript locally instead."],
   ["microsoftMeetingsActions:importMeeting", "Teams transcript import requires the connected workspace and its Microsoft connector. Import a downloaded transcript locally instead."],
   ["microsoftMeetings:assignSpeakerToUser", "Verified Teams user links require the connected workspace. Review local transcript speakers using the local people directory instead."],
   ["workspaceMfa:setPolicy", "Workspace two-factor authentication policy requires a connected workspace and a verified Owner session. It cannot be changed in local or demo mode."],

@@ -7,6 +7,7 @@ import { INTEGRATION_CATALOG } from "../../shared/integrationCatalog";
 import { useCurrentUserId } from "../hooks/useCurrentUser";
 import { usePermissions } from "../hooks/usePermissions";
 import { useSociety } from "../hooks/useSociety";
+import { usePaperlessConnected } from "../hooks/usePaperless";
 import { PageLoading, SeedPrompt } from "./_helpers";
 import { Badge, Button, Drawer, Field, SettingsShell } from "../components/ui";
 import { InfoPopover } from "../components/InfoPopover";
@@ -374,7 +375,10 @@ export function IntegrationMarketplacePage() {
 }
 
 function IntegrationDeepLinks({ item }: { item: CatalogItem }) {
-  const links = integrationLinksFor(item.slug);
+  const society = useSociety();
+  // Paperless is opt-in per workspace: until it's connected, only offer to connect it.
+  const paperlessConnected = usePaperlessConnected(society?._id, item.slug === "paperless-ngx");
+  const links = integrationLinksFor(item.slug, paperlessConnected);
   if (links.length === 0) return null;
   return (
     <div className="col" style={{ gap: 8 }}>
@@ -390,16 +394,18 @@ function IntegrationDeepLinks({ item }: { item: CatalogItem }) {
   );
 }
 
-function integrationLinksFor(slug: string) {
+function integrationLinksFor(slug: string, paperlessConnected: boolean) {
   const links: Record<string, Array<{ label: string; to: string; primary?: boolean }>> = {
     "board-pack-workflow": [
       { label: "Review board-pack packages", to: "/app/workflow-packages", primary: true },
       { label: "Follow-up tasks", to: "/app/tasks" },
     ],
-    "paperless-ngx": [
-      { label: "Paperless setup", to: "/app/paperless", primary: true },
-      { label: "Review imports", to: "/app/imports?source=Paperless" },
-    ],
+    "paperless-ngx": paperlessConnected
+      ? [
+          { label: "Paperless setup", to: "/app/paperless", primary: true },
+          { label: "Review imports", to: "/app/imports?source=Paperless" },
+        ]
+      : [{ label: "Connect Paperless", to: "/app/paperless", primary: true }],
     "wave-browser": [
       { label: "Wave workspace", to: "/app/browser-connectors?connector=wave", primary: true },
       { label: "Staged imports", to: "/app/imports?source=Wave%20browser%20connector" },

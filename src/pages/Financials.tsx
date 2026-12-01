@@ -44,7 +44,8 @@ import {
   type TransactionFilterState,
 } from "../features/financials/transactions/transactionFilters";
 import { isSplitTransaction, splitLabel, transactionTagIds } from "../../shared/transactionLines";
-import { Database, Download, FileUp, Keyboard, Link2, PiggyBank, PlusCircle, RefreshCw, ShieldCheck, Table2, Trash2 } from "lucide-react";
+import { Database, Download, FileUp, Keyboard, KeyRound, Link2, PiggyBank, PlusCircle, RefreshCw, ShieldCheck, Table2, Trash2 } from "lucide-react";
+import { WaveCredentialDrawer } from "../features/financials/components/WaveCredentialDrawer";
 import { InfoPopover } from "../components/InfoPopover";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -160,6 +161,8 @@ export function FinancialsPage() {
   const [busy, setBusy] = useState(false);
   const [waveHealthBusy, setWaveHealthBusy] = useState(false);
   const [waveHealth, setWaveHealth] = useState<any>(null);
+  // Connecting Wave with this workspace's own access token (kept in the access vault).
+  const [waveCredentialOpen, setWaveCredentialOpen] = useState(false);
   const [budgetForm, setBudgetForm] = useState<{ id?: string; category: string; planned: string } | null>(null);
   const [budgetErrors, setBudgetErrors] = useState<FieldErrors>({});
   const [budgetGridOpen, setBudgetGridOpen] = useState(false);
@@ -435,7 +438,7 @@ export function FinancialsPage() {
   const connect = async () => {
     if (!society) return;
     if (!canConnectWave) {
-      toast.warn("Wave credentials are not configured for this workspace.");
+      setWaveCredentialOpen(true);
       return;
     }
     setBusy(true);
@@ -556,6 +559,9 @@ export function FinancialsPage() {
                   },
                   { id: "cache", label: "Cache", icon: <Database size={14} />, disabled: !canEditSettings || (busy), onSelect: refreshWaveCache },
                   { id: "check", label: "Check", icon: <ShieldCheck size={14} />, disabled: !canEditSettings || (busy || waveHealthBusy), onSelect: runWaveHealthCheck },
+                  ...(activeConnection.provider === "wave" && !browserBackedWaveConnection && !activeConnection.demo
+                    ? [{ id: "wave-token", label: "Wave access token", icon: <KeyRound size={14} />, disabled: !canManageIntegration, onSelect: () => setWaveCredentialOpen(true) }]
+                    : []),
                   { disabled: !canManageIntegration,
                     id: "disconnect",
                     label: "Disconnect",
@@ -586,9 +592,9 @@ export function FinancialsPage() {
               />
               <button
                 className="btn-action btn-action--primary"
-                disabled={!canManageIntegration || (busy || !canConnectWave)}
+                disabled={!canManageIntegration || busy}
                 onClick={connect}
-                title={!canConnectWave ? "Configure Wave credentials before connecting this workspace." : undefined}
+                title={!canConnectWave ? "Connect with this workspace's own Wave access token." : undefined}
               >
                 <Link2 size={12} /> Connect Wave
               </button>
@@ -627,7 +633,7 @@ export function FinancialsPage() {
               ) : waveDemoAvailable ? (
                 <>Demo mode — connecting seeds a fictional book so the dashboard lights up.</>
               ) : (
-                <>Wave credentials are not configured, so this workspace will not receive demo financial data.</>
+                <>Connect with this workspace's own Wave access token. It's kept in the access vault.</>
               )}
             </span>
           </div>
@@ -636,7 +642,7 @@ export function FinancialsPage() {
               name="Wave"
               desc="Free bookkeeping, REST + GraphQL API."
               status={waveLive ? "live" : waveDemoAvailable ? "demo" : "setup"}
-              onConnect={canConnectWave ? connect : undefined}
+              onConnect={canManageIntegration ? connect : undefined}
               setupHref="/app/browser-connectors?connector=wave"
               busy={busy}
             />
@@ -1049,6 +1055,18 @@ export function FinancialsPage() {
           </div>
         </>
       )}
+
+      <WaveCredentialDrawer
+        open={waveCredentialOpen}
+        onClose={() => setWaveCredentialOpen(false)}
+        societyId={society._id}
+        current={activeConnection?.provider === "wave" && !browserBackedWaveConnection ? activeConnection : null}
+        onSaved={async (connectionId) => {
+          const result = await sync({ connectionId });
+          completeTransactions.refresh();
+          toast.success("Connected to Wave", result ? `Synced ${result.accounts} accounts, ${result.transactions} transactions.` : undefined);
+        }}
+      />
 
       <Drawer
         open={!!subscriptionForm}

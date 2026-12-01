@@ -187,6 +187,79 @@ export async function writeCorporationKeyToVault(ctx: MutationCtx, input: {
   return { vaultItemId: id, outcome: "created" };
 }
 
+/**
+ * Stores an integration's API token (Paperless-ngx, Wave) in the access vault
+ * for server-side use, replacing the value of the record already linked to the
+ * connection. Requires Admin, like changing the connection. The value never
+ * reaches a log, activity text or a client; servers read it with
+ * `_revealForServer`.
+ */
+export async function writeIntegrationCredentialToVault(ctx: MutationCtx, input: {
+  societyId: Id<"societies">;
+  actingUserId?: Id<"users">;
+  existingVaultItemId?: Id<"secretVaultItems">;
+  name: string;
+  service: string;
+  value: string;
+  accessUrl?: string;
+}): Promise<Id<"secretVaultItems">> {
+  const value = input.value.trim();
+  if (!value) throw new ConvexError({ code: "NO_SECRET_VALUE", message: "Enter the API token." });
+  if (value.length > 4096) throw new ConvexError({ code: "SECRET_TOO_LONG", message: "That API token is too long." });
+  const { user } = await assertVaultWrite(ctx, input.societyId, input.actingUserId);
+  const now = new Date().toISOString();
+  const secretPatch = {
+    secretEncrypted: await encryptSecret(value),
+    secretPreview: previewFor(value),
+    secretUpdatedAtISO: now,
+    secretUpdatedByUserId: user?._id,
+    storageMode: "stored_encrypted",
+  };
+  const existing = input.existingVaultItemId ? await ctx.db.get(input.existingVaultItemId) : null;
+  if (existing && existing.societyId === input.societyId) {
+    if (existing.revealPolicy === "owner_only" && !canActAs(user?.role, "Owner")) {
+      throw new ConvexError({ code: "FORBIDDEN", message: "Owner role required to change the value of an Owner-only record." });
+    }
+    await ctx.db.patch(existing._id, {
+      ...secretPatch,
+      status: "Active",
+      ...(input.accessUrl ? { accessUrl: input.accessUrl } : {}),
+      updatedAtISO: now,
+    });
+    await logActivity(ctx, existing, user?.displayName ?? "You", "updated", `Updated access vault record "${existing.name}".`);
+    return existing._id;
+  }
+  const id = await ctx.db.insert("secretVaultItems", {
+    societyId: input.societyId,
+    name: input.name,
+    service: input.service,
+    credentialType: "api_key",
+    ...secretPatch,
+    ...(input.accessUrl ? { accessUrl: input.accessUrl } : {}),
+    revealPolicy: "owner_admin",
+    status: "Active",
+    sensitivity: "high",
+    accessLevel: "restricted",
+    createdAtISO: now,
+    updatedAtISO: now,
+  });
+  await logActivity(ctx, { societyId: input.societyId, _id: id }, user?.displayName ?? "You", "created", `Created access vault record "${input.name}".`);
+  return id;
+}
+
+/** An integration stopped using its stored token: drop the value and mark the record revoked. */
+export async function revokeIntegrationCredential(ctx: MutationCtx, input: {
+  societyId: Id<"societies">;
+  vaultItemId: Id<"secretVaultItems">;
+  actorName: string;
+}): Promise<void> {
+  const existing = await ctx.db.get(input.vaultItemId);
+  if (!existing || existing.societyId !== input.societyId) return;
+  const now = new Date().toISOString();
+  await ctx.db.patch(existing._id, { secretEncrypted: undefined, status: "Revoked", updatedAtISO: now });
+  await logActivity(ctx, existing, input.actorName, "revoked", `Revoked access vault record "${existing.name}".`);
+}
+
 export const list = authorizedQuery("secrets:list", query)({
   args: { societyId: v.id("societies") },
   returns: v.any(),

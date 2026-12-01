@@ -62,9 +62,10 @@ function env(name: string): string | undefined {
   }
 }
 
-async function waveGraphQL<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+/** `workspaceToken` is the workspace's own Wave token; without it the legacy deployment token applies. */
+async function waveGraphQL<T>(workspaceToken: string | undefined, query: string, variables: Record<string, unknown>): Promise<T> {
   const endpoint = waveGraphQLEndpoint();
-  const token = env("WAVE_ACCESS_TOKEN");
+  const token = workspaceToken ?? env("WAVE_ACCESS_TOKEN");
   if (!token) {
     throw new Error("Live Wave sync requires WAVE_ACCESS_TOKEN.");
   }
@@ -80,12 +81,12 @@ async function waveGraphQL<T>(query: string, variables: Record<string, unknown>)
 
   if (!response.ok) {
     const detail = (await response.text().catch(() => "")).trim();
-    throw new Error(redactWaveDiagnostic(detail || `Wave request failed with status ${response.status}.`, variableStrings(variables)));
+    throw new Error(redactWaveDiagnostic(detail || `Wave request failed with status ${response.status}.`, [...variableStrings(variables), token]));
   }
 
   const data = await response.json();
   if ((data as any)?.errors?.length) {
-    throw new Error(redactWaveDiagnostic((data as any).errors.map((row: any) => row.message).join("; "), variableStrings(variables)));
+    throw new Error(redactWaveDiagnostic((data as any).errors.map((row: any) => row.message).join("; "), [...variableStrings(variables), token]));
   }
   return (data as any).data as T;
 }
@@ -94,13 +95,13 @@ function variableStrings(variables: Record<string, unknown>) {
   return Object.values(variables).filter((value): value is string => typeof value === "string");
 }
 
-export async function waveListAccounts(args: { allowDemo?: boolean; businessId?: string } = {}): Promise<{ provider: "wave" | "demo"; accounts: WaveAccount[] }> {
+export async function waveListAccounts(args: { allowDemo?: boolean; businessId?: string; accessToken?: string } = {}): Promise<{ provider: "wave" | "demo"; accounts: WaveAccount[] }> {
   const p = providers.accounting();
-  if (p.id === "demo") {
+  if (!args.accessToken && p.id === "demo") {
     if (args.allowDemo) return { provider: "demo", accounts: DEMO_ACCOUNTS };
     throw new Error("Live Wave sync requires WAVE_ACCESS_TOKEN.");
   }
-  const businessId = args?.businessId ?? env("WAVE_BUSINESS_ID");
+  const businessId = args?.businessId ?? (args.accessToken ? undefined : env("WAVE_BUSINESS_ID"));
   if (!businessId) {
     throw new Error("Live Wave sync requires WAVE_BUSINESS_ID.");
   }
@@ -138,7 +139,7 @@ export async function waveListAccounts(args: { allowDemo?: boolean; businessId?:
   let page = 1;
   let totalPages = 1;
   do {
-    const data = await waveGraphQL<any>(query, { businessId, page, pageSize: 100 });
+    const data = await waveGraphQL<any>(args?.accessToken, query, { businessId, page, pageSize: 100 });
     const connection = data?.business?.accounts;
     totalPages = connection?.pageInfo?.totalPages ?? page;
     for (const edge of connection?.edges ?? []) {
@@ -190,16 +191,17 @@ export async function waveListTransactions(args?: {
   sinceISO?: string;
   businessId?: string;
   allowDemo?: boolean;
+  accessToken?: string;
 }): Promise<{ provider: "wave" | "demo"; transactions: WaveTransaction[] }> {
   const p = providers.accounting();
-  if (p.id === "demo") {
+  if (!args?.accessToken && p.id === "demo") {
     if (!args?.allowDemo) throw new Error("Live Wave sync requires WAVE_ACCESS_TOKEN.");
     const filtered = args?.sinceISO
       ? DEMO_TX.filter((t) => t.date >= args!.sinceISO!)
       : DEMO_TX;
     return { provider: "demo", transactions: filtered };
   }
-  const businessId = args?.businessId ?? env("WAVE_BUSINESS_ID");
+  const businessId = args?.businessId ?? (args?.accessToken ? undefined : env("WAVE_BUSINESS_ID"));
   if (!businessId) {
     throw new Error("Live Wave sync requires WAVE_BUSINESS_ID.");
   }
@@ -244,7 +246,7 @@ export async function waveListTransactions(args?: {
   let page = 1;
   let totalPages = 1;
   do {
-    const data = await waveGraphQL<any>(query, { businessId, page, pageSize: 100 });
+    const data = await waveGraphQL<any>(args?.accessToken, query, { businessId, page, pageSize: 100 });
     const connection = data?.business?.invoices;
     totalPages = connection?.pageInfo?.totalPages ?? page;
     for (const edge of connection?.edges ?? []) {

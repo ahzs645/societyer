@@ -7,6 +7,7 @@ import {
   waveEnvironmentStatus,
   waveEnv,
   waveGraphQLEndpoint,
+  type WaveCredentialSource,
 } from "./waveDiagnostics";
 
 type WaveResourceType =
@@ -67,6 +68,8 @@ export type WaveHealthStep = {
 export type WaveHealthCheckResult = {
   provider: "wave";
   mode: "live" | "not_configured";
+  /** Where the token came from: the workspace's access vault, or the deployment's legacy WAVE_ACCESS_TOKEN. */
+  credentialSource: WaveCredentialSource;
   ok: boolean;
   status: "pass" | "warn" | "fail";
   checkedAtISO: string;
@@ -145,8 +148,11 @@ const STRUCTURE_TYPES = [
   "MoneyTransactionsCreateInput",
 ];
 
-async function waveGraphQL<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
-  const token = waveEnv("WAVE_ACCESS_TOKEN");
+/** A workspace's own Wave token, or undefined for the legacy deployment token. */
+type WaveToken = string | undefined;
+
+async function waveGraphQL<T>(workspaceToken: WaveToken, query: string, variables: Record<string, unknown> = {}): Promise<T> {
+  const token = workspaceToken ?? waveEnv("WAVE_ACCESS_TOKEN");
   if (!token) {
     throw new Error("Wave data cache requires WAVE_ACCESS_TOKEN.");
   }
@@ -171,24 +177,25 @@ async function waveGraphQL<T>(query: string, variables: Record<string, unknown> 
 
   if (!response.ok) {
     const detail = payload?.errors?.map((row: any) => row.message).join("; ") || text.trim();
-    throw new Error(redactWaveDiagnostic(detail || `Wave request failed with status ${response.status}.`, variableStrings(variables)));
+    throw new Error(redactWaveDiagnostic(detail || `Wave request failed with status ${response.status}.`, [...variableStrings(variables), token]));
   }
 
   if (payload?.errors?.length) {
-    throw new Error(redactWaveDiagnostic(payload.errors.map((row: any) => row.message).join("; "), variableStrings(variables)));
+    throw new Error(redactWaveDiagnostic(payload.errors.map((row: any) => row.message).join("; "), [...variableStrings(variables), token]));
   }
 
   return payload.data as T;
 }
 
-export async function waveFetchSnapshot(args?: { businessId?: string; allowDemo?: boolean; restrictToBusiness?: boolean }): Promise<WaveSnapshotPayload> {
-  if (!waveEnv("WAVE_ACCESS_TOKEN")) {
+export async function waveFetchSnapshot(args?: { businessId?: string; allowDemo?: boolean; restrictToBusiness?: boolean; accessToken?: string }): Promise<WaveSnapshotPayload> {
+  const token: WaveToken = args?.accessToken ?? waveEnv("WAVE_ACCESS_TOKEN");
+  if (!token) {
     if (args?.allowDemo) return demoWaveSnapshot(args?.businessId ?? waveEnv("WAVE_BUSINESS_ID"));
     throw new Error("Wave data cache requires WAVE_ACCESS_TOKEN.");
   }
 
-  const businesses = args?.restrictToBusiness ? [await waveBusiness(args.businessId!)] : await waveListBusinesses();
-  const businessId = args?.businessId ?? waveEnv("WAVE_BUSINESS_ID") ?? businesses[0]?.id;
+  const businesses = args?.restrictToBusiness ? [await waveBusiness(token, args.businessId!)] : await waveListBusinesses(token);
+  const businessId = args?.businessId ?? (args?.accessToken ? undefined : waveEnv("WAVE_BUSINESS_ID")) ?? businesses[0]?.id;
   if (!businessId) {
     throw new Error("Wave data cache requires WAVE_BUSINESS_ID or at least one accessible Wave business.");
   }
@@ -204,15 +211,15 @@ export async function waveFetchSnapshot(args?: { businessId?: string; allowDemo?
     salesTaxes,
     structures,
   ] = await Promise.all([
-    waveBusiness(businessId),
-    waveConnection(businessId, "accounts", ACCOUNT_CONNECTION_QUERY),
-    waveConnection(businessId, "vendors", VENDOR_CONNECTION_QUERY),
-    waveConnection(businessId, "customers", CUSTOMER_CONNECTION_QUERY),
-    waveConnection(businessId, "products", PRODUCT_CONNECTION_QUERY),
-    waveConnection(businessId, "invoices", INVOICE_CONNECTION_QUERY),
-    waveConnection(businessId, "estimates", ESTIMATE_CONNECTION_QUERY),
-    waveConnection(businessId, "salesTaxes", SALES_TAX_CONNECTION_QUERY),
-    waveStructures(),
+    waveBusiness(token, businessId),
+    waveConnection(token, businessId, "accounts", ACCOUNT_CONNECTION_QUERY),
+    waveConnection(token, businessId, "vendors", VENDOR_CONNECTION_QUERY),
+    waveConnection(token, businessId, "customers", CUSTOMER_CONNECTION_QUERY),
+    waveConnection(token, businessId, "products", PRODUCT_CONNECTION_QUERY),
+    waveConnection(token, businessId, "invoices", INVOICE_CONNECTION_QUERY),
+    waveConnection(token, businessId, "estimates", ESTIMATE_CONNECTION_QUERY),
+    waveConnection(token, businessId, "salesTaxes", SALES_TAX_CONNECTION_QUERY),
+    waveStructures(token),
   ]);
 
   const resources: WaveSnapshotResource[] = [
@@ -414,14 +421,16 @@ export async function waveInvoicePaymentProbe(args: {
   restrictToBusiness?: boolean;
   maxInvoices?: number;
   maxPayments?: number;
+  accessToken?: string;
 } = {}): Promise<WaveInvoicePaymentProbeResult> {
-  if (!waveEnv("WAVE_ACCESS_TOKEN")) {
+  const token: WaveToken = args.accessToken ?? waveEnv("WAVE_ACCESS_TOKEN");
+  if (!token) {
     throw new Error("Wave invoice payment probe requires WAVE_ACCESS_TOKEN.");
   }
 
   const checkedAtISO = new Date().toISOString();
-  const businesses = args.restrictToBusiness ? [await waveBusiness(args.businessId!)] : await waveListBusinesses();
-  const configuredBusinessId = waveEnv("WAVE_BUSINESS_ID")?.trim();
+  const businesses = args.restrictToBusiness ? [await waveBusiness(token, args.businessId!)] : await waveListBusinesses(token);
+  const configuredBusinessId = args.accessToken ? undefined : waveEnv("WAVE_BUSINESS_ID")?.trim();
   const selectedBusinessId = args.businessId?.trim() ?? configuredBusinessId ?? businesses[0]?.id;
   const targets = args.allAccessibleBusinesses
     ? businesses
@@ -435,7 +444,7 @@ export async function waveInvoicePaymentProbe(args: {
   let paymentsFound = 0;
 
   for (const business of targets) {
-    const invoices = await waveInvoicePaymentInvoiceList(business.id, maxInvoices);
+    const invoices = await waveInvoicePaymentInvoiceList(token, business.id, maxInvoices);
     let businessInvoicesExamined = 0;
     let businessPaymentsFound = 0;
 
@@ -443,7 +452,7 @@ export async function waveInvoicePaymentProbe(args: {
       businessInvoicesExamined += 1;
       invoicesExamined += 1;
 
-      const detail = await waveInvoicePaymentDetail(business.id, invoice.id);
+      const detail = await waveInvoicePaymentDetail(token, business.id, invoice.id);
       const invoicePayments = detail?.payments ?? [];
       businessPaymentsFound += invoicePayments.length;
       paymentsFound += invoicePayments.length;
@@ -514,20 +523,24 @@ function demoWaveStructures(): WaveSnapshotStructure[] {
   });
 }
 
-export async function waveHealthCheck(args: { businessId?: string; restrictToBusiness?: boolean } = {}): Promise<WaveHealthCheckResult> {
+export async function waveHealthCheck(args: { businessId?: string; restrictToBusiness?: boolean; accessToken?: string } = {}): Promise<WaveHealthCheckResult> {
   const checkedAtISO = new Date().toISOString();
+  const workspaceCredential = Boolean(args.accessToken?.trim());
   const env = waveEnvironmentStatus();
   const steps: WaveHealthStep[] = [];
-  const token = waveEnv("WAVE_ACCESS_TOKEN")?.trim();
-  const configuredBusinessId = waveEnv("WAVE_BUSINESS_ID")?.trim();
+  const token = workspaceCredential ? args.accessToken?.trim() : waveEnv("WAVE_ACCESS_TOKEN")?.trim();
+  const configuredBusinessId = workspaceCredential ? undefined : waveEnv("WAVE_BUSINESS_ID")?.trim();
   const argumentBusinessId = args.businessId?.trim();
-  const missingRequired = env.filter((row) => row.required && !row.present && !(row.name === "WAVE_BUSINESS_ID" && argumentBusinessId));
+  // A workspace's own token in the access vault replaces the deployment's Wave environment.
+  const missingRequired = workspaceCredential ? [] : env.filter((row) => row.required && !row.present && !(row.name === "WAVE_BUSINESS_ID" && argumentBusinessId));
 
   steps.push({
     id: "environment",
-    label: "Environment",
+    label: workspaceCredential ? "Workspace credential" : "Environment",
     status: missingRequired.length > 0 ? "fail" : "pass",
-    message: missingRequired.length > 0
+    message: workspaceCredential
+      ? "Using this workspace's Wave access token from the access vault."
+      : missingRequired.length > 0
       ? `Missing required Wave environment: ${missingRequired.map((row) => row.name).join(", ")}.`
       : "Required Wave environment is configured.",
   });
@@ -541,6 +554,7 @@ export async function waveHealthCheck(args: { businessId?: string; restrictToBus
     return {
       provider: "wave",
       mode,
+      credentialSource: workspaceCredential ? "workspace" : "deployment",
       ok: status !== "fail",
       status,
       checkedAtISO,
@@ -568,7 +582,7 @@ export async function waveHealthCheck(args: { businessId?: string; restrictToBus
 
   let businesses: any[] = [];
   try {
-    businesses = args.restrictToBusiness ? [await waveBusiness(args.businessId!)] : await waveListBusinesses();
+    businesses = args.restrictToBusiness ? [await waveBusiness(token, args.businessId!)] : await waveListBusinesses(token);
     steps.push({
       id: "api-probe",
       label: "Wave API probe",
@@ -601,7 +615,7 @@ export async function waveHealthCheck(args: { businessId?: string; restrictToBus
     ? "firstAccessible"
     : undefined;
 
-  if (!configuredBusinessId && selectedBusinessId) {
+  if (!configuredBusinessId && !(workspaceCredential && argumentBusinessId) && selectedBusinessId) {
     steps.push({
       id: "business-selection",
       label: "Business selection",
@@ -628,7 +642,7 @@ export async function waveHealthCheck(args: { businessId?: string; restrictToBus
 
   let business: WaveHealthCheckResult["business"] = { source: businessSource };
   try {
-    const row = await waveBusiness(selectedBusinessId);
+    const row = await waveBusiness(token, selectedBusinessId);
     business = {
       source: businessSource,
       name: row?.name,
@@ -658,7 +672,7 @@ export async function waveHealthCheck(args: { businessId?: string; restrictToBus
   }
 
   try {
-    const accounts = await waveAccountsProbe(selectedBusinessId);
+    const accounts = await waveAccountsProbe(token, selectedBusinessId);
     steps.push({
       id: "accounts",
       label: "Accounts probe",
@@ -678,7 +692,7 @@ export async function waveHealthCheck(args: { businessId?: string; restrictToBus
   return finish("live", business);
 }
 
-async function waveListBusinesses(): Promise<any[]> {
+async function waveListBusinesses(token: WaveToken): Promise<any[]> {
   const query = `
     query($page: Int!, $pageSize: Int!) {
       businesses(page: $page, pageSize: $pageSize) {
@@ -698,15 +712,15 @@ async function waveListBusinesses(): Promise<any[]> {
       }
     }
   `;
-  return await connectionPages<any>(query, {}, "businesses");
+  return await connectionPages<any>(token, query, {}, "businesses");
 }
 
-async function waveInvoicePaymentInvoiceList(businessId: string, maxInvoices: number): Promise<any[]> {
+async function waveInvoicePaymentInvoiceList(token: WaveToken, businessId: string, maxInvoices: number): Promise<any[]> {
   const rows: any[] = [];
   let page = 1;
   let totalPages = 1;
   do {
-    const data = await waveGraphQL<any>(INVOICE_PAYMENT_LIST_QUERY, { businessId, page, pageSize: PAGE_SIZE });
+    const data = await waveGraphQL<any>(token, INVOICE_PAYMENT_LIST_QUERY, { businessId, page, pageSize: PAGE_SIZE });
     const connection = data?.business?.invoices;
     totalPages = connection?.pageInfo?.totalPages ?? page;
     for (const edge of connection?.edges ?? []) {
@@ -718,12 +732,12 @@ async function waveInvoicePaymentInvoiceList(businessId: string, maxInvoices: nu
   return rows;
 }
 
-async function waveInvoicePaymentDetail(businessId: string, invoiceId: string): Promise<any> {
-  const data = await waveGraphQL<any>(INVOICE_PAYMENT_DETAIL_QUERY, { businessId, invoiceId });
+async function waveInvoicePaymentDetail(token: WaveToken, businessId: string, invoiceId: string): Promise<any> {
+  const data = await waveGraphQL<any>(token, INVOICE_PAYMENT_DETAIL_QUERY, { businessId, invoiceId });
   return data?.business?.invoice ?? null;
 }
 
-async function waveAccountsProbe(businessId: string): Promise<{ totalCount: number }> {
+async function waveAccountsProbe(token: WaveToken, businessId: string): Promise<{ totalCount: number }> {
   const query = `
     query($businessId: ID!, $page: Int!, $pageSize: Int!) {
       business(id: $businessId) {
@@ -741,13 +755,13 @@ async function waveAccountsProbe(businessId: string): Promise<{ totalCount: numb
       }
     }
   `;
-  const data = await waveGraphQL<any>(query, { businessId, page: 1, pageSize: 1 });
+  const data = await waveGraphQL<any>(token, query, { businessId, page: 1, pageSize: 1 });
   const connection = data?.business?.accounts;
   if (!connection) throw new Error("Wave accounts query returned no account connection.");
   return { totalCount: Number(connection.pageInfo?.totalCount ?? connection.edges?.length ?? 0) };
 }
 
-async function waveBusiness(businessId: string): Promise<any> {
+async function waveBusiness(token: WaveToken, businessId: string): Promise<any> {
   const query = `
     query($businessId: ID!) {
       business(id: $businessId) {
@@ -778,16 +792,17 @@ async function waveBusiness(businessId: string): Promise<any> {
       }
     }
   `;
-  const data = await waveGraphQL<any>(query, { businessId });
+  const data = await waveGraphQL<any>(token, query, { businessId });
   if (!data?.business) throw new Error("Wave business not found.");
   return data.business;
 }
 
-async function waveConnection(businessId: string, field: string, query: string): Promise<any[]> {
-  return await connectionPages<any>(query, { businessId }, field);
+async function waveConnection(token: WaveToken, businessId: string, field: string, query: string): Promise<any[]> {
+  return await connectionPages<any>(token, query, { businessId }, field);
 }
 
 async function connectionPages<T>(
+  token: WaveToken,
   query: string,
   variables: Record<string, unknown>,
   field: string,
@@ -796,7 +811,7 @@ async function connectionPages<T>(
   let page = 1;
   let totalPages = 1;
   do {
-    const data = await waveGraphQL<any>(query, { ...variables, page, pageSize: PAGE_SIZE });
+    const data = await waveGraphQL<any>(token, query, { ...variables, page, pageSize: PAGE_SIZE });
     const connection = data?.business?.[field] ?? data?.[field];
     totalPages = connection?.pageInfo?.totalPages ?? page;
     for (const edge of connection?.edges ?? []) {
@@ -807,7 +822,7 @@ async function connectionPages<T>(
   return rows;
 }
 
-async function waveStructures(): Promise<WaveSnapshotStructure[]> {
+async function waveStructures(token: WaveToken): Promise<WaveSnapshotStructure[]> {
   const query = `
     query($typeName: String!) {
       __type(name: $typeName) {
@@ -837,7 +852,7 @@ async function waveStructures(): Promise<WaveSnapshotStructure[]> {
   `;
   const rows = await Promise.all(
     STRUCTURE_TYPES.map(async (typeName) => {
-      const data = await waveGraphQL<any>(query, { typeName });
+      const data = await waveGraphQL<any>(token, query, { typeName });
       const raw = data?.__type;
       if (!raw) return null;
       const fields = raw.fields ?? raw.inputFields ?? raw.enumValues ?? raw.possibleTypes ?? [];

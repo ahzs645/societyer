@@ -11421,6 +11421,28 @@
     ]
   },
   {
+    "key": "convex:financialHub:saveWaveCredential",
+    "surface": "convex",
+    "name": "financialHub:saveWaveCredential",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/financialHub.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
     "key": "convex:financialHub:summary",
     "surface": "convex",
     "name": "financialHub:summary",
@@ -21686,6 +21708,28 @@
     ]
   },
   {
+    "key": "convex:paperless:connect",
+    "surface": "convex",
+    "name": "paperless:connect",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paperless.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
     "key": "convex:paperless:connectionStatus",
     "surface": "convex",
     "name": "paperless:connectionStatus",
@@ -21708,20 +21752,7 @@
     "kind": "action",
     "access": "authenticated",
     "source": "convex/paperless.ts",
-    "idArguments": [
-      {
-        "path": "societyId",
-        "table": "societies",
-        "array": false,
-        "optional": false
-      },
-      {
-        "path": "actingUserId",
-        "table": "users",
-        "array": false,
-        "optional": true
-      }
-    ]
+    "idArguments": []
   },
   {
     "key": "convex:paperless:createDiscoveryImportSession",
@@ -21730,20 +21761,7 @@
     "kind": "action",
     "access": "authenticated",
     "source": "convex/paperless.ts",
-    "idArguments": [
-      {
-        "path": "societyId",
-        "table": "societies",
-        "array": false,
-        "optional": false
-      },
-      {
-        "path": "actingUserId",
-        "table": "users",
-        "array": false,
-        "optional": true
-      }
-    ]
+    "idArguments": []
   },
   {
     "key": "convex:paperless:createMeetingMinutesImportSession",
@@ -21752,20 +21770,7 @@
     "kind": "action",
     "access": "authenticated",
     "source": "convex/paperless.ts",
-    "idArguments": [
-      {
-        "path": "societyId",
-        "table": "societies",
-        "array": false,
-        "optional": false
-      },
-      {
-        "path": "actingUserId",
-        "table": "users",
-        "array": false,
-        "optional": true
-      }
-    ]
+    "idArguments": []
   },
   {
     "key": "convex:paperless:createTransposedImportSession",
@@ -21774,20 +21779,7 @@
     "kind": "action",
     "access": "authenticated",
     "source": "convex/paperless.ts",
-    "idArguments": [
-      {
-        "path": "societyId",
-        "table": "societies",
-        "array": false,
-        "optional": false
-      },
-      {
-        "path": "actingUserId",
-        "table": "users",
-        "array": false,
-        "optional": true
-      }
-    ]
+    "idArguments": []
   },
   {
     "key": "convex:paperless:disconnect",
@@ -21884,6 +21876,72 @@
         "table": "societies",
         "array": false,
         "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:paperless:recordBrowserConnectionTest",
+    "surface": "convex",
+    "name": "paperless:recordBrowserConnectionTest",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paperless.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:paperless:recordBrowserSyncRefresh",
+    "surface": "convex",
+    "name": "paperless:recordBrowserSyncRefresh",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paperless.ts",
+    "idArguments": [
+      {
+        "path": "syncId",
+        "table": "paperlessDocumentSyncs",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:paperless:recordBrowserSyncResult",
+    "surface": "convex",
+    "name": "paperless:recordBrowserSyncResult",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paperless.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "versionId",
+        "table": "documentVersions",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
       }
     ]
   },
@@ -29878,6 +29936,22 @@
         "table": "financialConnections",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:waveCache:_waveConnection",
+    "surface": "convex",
+    "name": "waveCache:_waveConnection",
+    "kind": "query",
+    "access": "service",
+    "source": "convex/waveCache.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
       }
     ]
   },

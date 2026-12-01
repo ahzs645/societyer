@@ -177,6 +177,9 @@ export const communicationsTables = {
     status: v.string(), // connected | disconnected | error
     accountLabel: v.optional(v.string()),
     externalBusinessId: v.optional(v.string()),
+    // The workspace's own provider token (Wave), in the access vault. Absent on a
+    // legacy row, which uses the operator-bound deployment token.
+    credentialVaultItemId: v.optional(v.id("secretVaultItems")),
     syncMode: v.optional(v.string()), // public_api | browser | demo
     browserProfileKey: v.optional(v.string()),
     browserProfileSocietyId: v.optional(v.string()),

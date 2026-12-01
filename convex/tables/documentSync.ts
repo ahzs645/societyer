@@ -29,7 +29,13 @@ export const documentSyncTables = {
   paperlessConnections: defineTable({
     societyId: v.id("societies"),
     status: v.string(), // connected | disconnected | error | unreachable
+    // server: the Societyer server calls Paperless; browser: only staff browsers
+    // on the organization's network do. Absent on rows saved before modes (server).
+    mode: v.optional(v.union(v.literal("server"), v.literal("browser"))),
     baseUrl: v.optional(v.string()),
+    // Server mode: the workspace's own API token, in the access vault. Absent on
+    // a legacy row, which uses the operator-assigned deployment archive.
+    credentialVaultItemId: v.optional(v.id("secretVaultItems")),
     apiVersion: v.optional(v.string()),
     serverVersion: v.optional(v.string()),
     autoCreateTags: v.boolean(),

@@ -10,6 +10,10 @@ import {
 } from "./providers/accounting";
 import { providers } from "./providers/env";
 import { redactWaveDiagnostic } from "./providers/waveDiagnostics";
+import { resolveWaveAccess } from "./lib/waveAccess";
+import { writeIntegrationCredentialToVault } from "./secrets";
+import type { MutationCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
 import { invalidRuleIds, rulePatchForTransaction, ruleReferenceIndex } from "../shared/transactionRules";
 import { aliasedCounterparty } from "../shared/payeeAliases";
 import { assertProviderConnectionRemovable, collapseProviderSystemAccounts, importBrowserWaveTransactionsPortable, refreshFinancialProviderDataPortable } from "../shared/functions/financialProviderRefresh";
@@ -229,9 +233,17 @@ export const oauthUrl = authorizedQuery("financialHub:oauthUrl", query)({
     await requireSocietyMembership(await toPortableQueryCtx(ctx), societyId);
     const p = providers.accounting();
     const society = await ctx.db.get(societyId);
+    // The deployment's Wave token is a legacy option for the workspace the operator bound to it.
+    let deploymentAssigned = false;
+    try {
+      operatorWaveBusinessId(String(societyId), undefined, providerDeploymentEnv("SOCIETYER_WAVE_WORKSPACE_BINDINGS_JSON"));
+      deploymentAssigned = true;
+    } catch {
+      deploymentAssigned = false;
+    }
     return {
       provider: p.id,
-      live: p.live,
+      live: p.live && deploymentAssigned,
       demoAvailable: society?.demoMode === true,
     };
   },
@@ -273,6 +285,72 @@ export const markConnectionConnected = authorizedMutation("financialHub:markConn
       syncMode: args.demo ? "demo" : "public_api",
       connectedAtISO: new Date().toISOString(),
       demo: args.demo,
+    };
+    if (match) {
+      await ctx.db.patch(match._id, payload);
+      return match._id;
+    }
+    return await ctx.db.insert("financialConnections", payload);
+  },
+});
+
+type SaveWaveCredentialArgs = {
+  societyId: Id<"societies">;
+  externalBusinessId: string;
+  accessToken?: string;
+  accountLabel?: string;
+  actingUserId?: Id<"users">;
+};
+
+/**
+ * Connects Wave with this workspace's own access token, kept in the access
+ * vault (never on the connection, never returned). Leaving the token blank
+ * keeps the saved one for the same business. Needs Admin, like connecting Wave.
+ */
+export const saveWaveCredential = authorizedMutation("financialHub:saveWaveCredential", mutation)({
+  args: {
+    societyId: v.id("societies"),
+    externalBusinessId: v.string(),
+    accessToken: v.optional(v.string()),
+    accountLabel: v.optional(v.string()),
+    actingUserId: v.optional(v.id("users")),
+  },
+  returns: v.id("financialConnections"),
+  handler: async (ctx: MutationCtx, args: SaveWaveCredentialArgs): Promise<Id<"financialConnections">> => {
+    await requireRole(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Admin" });
+    const businessId = args.externalBusinessId.trim();
+    if (!businessId || businessId.length > 512) throw new Error("Enter the Wave business ID.");
+    const existing = await ctx.db
+      .query("financialConnections")
+      .withIndex("by_society_provider", (q) => q.eq("societyId", args.societyId).eq("provider", "wave"))
+      .collect();
+    const match = existing.find((row) => row.syncMode !== "browser") ?? null;
+    const token = args.accessToken?.trim();
+    let credentialVaultItemId = match?.credentialVaultItemId;
+    if (token) {
+      credentialVaultItemId = await writeIntegrationCredentialToVault(ctx, {
+        societyId: args.societyId,
+        actingUserId: args.actingUserId,
+        existingVaultItemId: match?.credentialVaultItemId,
+        name: "Wave access token",
+        service: "Wave",
+        value: token,
+      });
+    } else if (!credentialVaultItemId || match?.externalBusinessId !== businessId) {
+      // A saved token is kept only for the same business.
+      throw new Error("Enter the Wave access token.");
+    }
+    const payload = {
+      societyId: args.societyId,
+      provider: "wave",
+      status: "connected",
+      accountLabel: args.accountLabel?.trim() || match?.accountLabel || "Wave book",
+      externalBusinessId: businessId,
+      credentialVaultItemId,
+      syncMode: "public_api",
+      connectedAtISO: new Date().toISOString(),
+      lastError: undefined,
+      demo: false,
     };
     if (match) {
       await ctx.db.patch(match._id, payload);
@@ -497,10 +575,12 @@ export const sync = authorizedAction("financialHub:sync", action)({
     }
     const society = await ctx.runQuery(api.society.getById, { id: conn.societyId });
     const allowDemo = conn.demo === true && society?.demoMode === true;
-    const businessId = allowDemo ? undefined : operatorWaveBusinessId(String(conn.societyId), conn.externalBusinessId, providerDeploymentEnv("SOCIETYER_WAVE_WORKSPACE_BINDINGS_JSON"));
+    // The connection's own vault token first; the deployment token only for a legacy row.
+    const access = allowDemo ? null : await resolveWaveAccess(ctx, { societyId: conn.societyId, connection: conn, requestedBusinessId: conn.externalBusinessId });
+    const businessId = access?.businessId;
     try {
-      const accountResult = await waveListAccounts({ allowDemo, businessId });
-      const transactionResult = await waveListTransactions({ allowDemo, businessId });
+      const accountResult = await waveListAccounts({ allowDemo, businessId, accessToken: access?.accessToken });
+      const transactionResult = await waveListTransactions({ allowDemo, businessId, accessToken: access?.accessToken });
       const { accounts } = accountResult;
       const { transactions } = transactionResult;
       if ((accountResult.provider === "demo" || transactionResult.provider === "demo") && !allowDemo) {
@@ -522,7 +602,7 @@ export const sync = authorizedAction("financialHub:sync", action)({
       });
       return { accounts: accounts.length, transactions: transactions.length };
     } catch (err: any) {
-      const safeError = redactWaveDiagnostic(err?.message ?? "Unknown error");
+      const safeError = redactWaveDiagnostic(err?.message ?? "Unknown error", [access?.accessToken]);
       await ctx.runMutation(internal.financialHub._markSyncError, {
         connectionId,
         error: safeError,

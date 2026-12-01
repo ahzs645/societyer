@@ -2,8 +2,10 @@ import { importSectionPermission } from "../../shared/importPromotionPermissions
 import { usePermissions } from "@/hooks/usePermissions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { usePaperless } from "../hooks/usePaperless";
+import { PAPERLESS_UNREACHABLE_TITLE, SourceUnavailableError } from "../lib/sourceReachability";
 import { Sparkles } from "lucide-react";
-import { useAction, useConvex, useMutation, useQuery } from "convex/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { useSociety } from "../hooks/useSociety";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
@@ -141,9 +143,9 @@ export function ImportSessionsPage() {
   const applyDocuments = useMutation(api.importSessions.applyApprovedDocuments);
   const applySections = useMutation(api.importSessions.applyApprovedSectionRecords);
   const compactApplied = useMutation(api.importSessions.compactAppliedRecords);
-  const scanPaperlessMeetings = useAction(api.paperless.createMeetingMinutesImportSession);
-  const scanPaperlessDiscovery = useAction(api.paperless.createDiscoveryImportSession);
-  const scanPaperlessTransposed = useAction(api.paperless.createTransposedImportSession);
+  // Paperless scans show only once this workspace has connected Paperless.
+  const paperless = usePaperless(society?._id, { enabled: loaded && can("documents:read") });
+  const paperlessNeedsToken = paperless.browserMode && !paperless.hasDeviceToken;
 
   const [createOpen, setCreateOpen] = useState(false);
   const [csvOpen, setCsvOpen] = useState(false);
@@ -387,19 +389,23 @@ export function ImportSessionsPage() {
     }
   };
 
+  const paperlessScanError = (error: unknown, fallback: string) => {
+    if (error instanceof SourceUnavailableError) toast.error(PAPERLESS_UNREACHABLE_TITLE, error.message);
+    else toast.error(error instanceof Error && error.message ? error.message : fallback);
+  };
+
   const runPaperlessMeetingScan = async () => {
     if (!society || paperlessBusy) return;
     setPaperlessBusy(true);
     try {
-      const result = await scanPaperlessMeetings({
-        societyId: society._id,
+      const result = await paperless.runImport("meetingMinutes", {
         query: paperlessQuery.trim() || undefined,
         maxDocuments: paperlessLimit,
       });
       pickSession(result.sessionId);
       toast.success("Paperless meeting scan staged", `${result.candidateDocuments} candidate docs, ${result.meetingMinutes} meeting records`);
     } catch (error: any) {
-      toast.error(error?.message ?? "Paperless meeting scan failed");
+      paperlessScanError(error, "Paperless meeting scan failed");
     } finally {
       setPaperlessBusy(false);
     }
@@ -409,15 +415,14 @@ export function ImportSessionsPage() {
     if (!society || discoveryBusy) return;
     setDiscoveryBusy(true);
     try {
-      const result = await scanPaperlessDiscovery({
-        societyId: society._id,
+      const result = await paperless.runImport("discovery", {
         query: discoveryQuery.trim() || undefined,
         maxDocuments: discoveryLimit,
       });
       pickSession(result.sessionId);
       toast.success("Paperless discovery staged", `${result.candidateDocuments} candidates from ${result.scannedDocuments} documents`);
     } catch (error: any) {
-      toast.error(error?.message ?? "Paperless discovery scan failed");
+      paperlessScanError(error, "Paperless discovery scan failed");
     } finally {
       setDiscoveryBusy(false);
     }
@@ -427,15 +432,14 @@ export function ImportSessionsPage() {
     if (!society || transposeBusy) return;
     setTransposeBusy(true);
     try {
-      const result = await scanPaperlessTransposed({
-        societyId: society._id,
+      const result = await paperless.runImport("transposed", {
         query: transposeQuery.trim() || undefined,
         maxDocuments: transposeLimit,
       });
       pickSession(result.sessionId);
       toast.success("Paperless transposition staged", `${result.sources} sources from ${result.scannedDocuments} documents`);
     } catch (error: any) {
-      toast.error(error?.message ?? "Paperless transposition failed");
+      paperlessScanError(error, "Paperless transposition failed");
     } finally {
       setTransposeBusy(false);
     }
@@ -684,11 +688,21 @@ export function ImportSessionsPage() {
         </div>
       </div>
 
+      {paperless.active && (
       <details className="card import-connectors">
         <summary className="card__head">
           <span className="card__title"><ShieldAlert size={14} /> Stage records from Paperless-ngx</span>
-          <span className="card__subtitle">Scan a connected Paperless server into a new review session.</span>
+          <span className="card__subtitle">
+            {paperless.browserMode
+              ? "Scan this workspace's Paperless from this browser into a new review session."
+              : "Scan a connected Paperless server into a new review session."}
+          </span>
         </summary>
+        {paperlessNeedsToken && (
+          <div className="callout callout--warn" role="status" style={{ margin: 12 }}>
+            <div className="callout__body">Add your Paperless token on this device on the <Link to="/app/paperless">Paperless-ngx page</Link> to run these scans here.</div>
+          </div>
+        )}
         <div className="import-scan-grid">
           <div className="card import-scan-card">
             <div className="card__head import-scan-card__head">
@@ -696,7 +710,7 @@ export function ImportSessionsPage() {
                 <h2 className="card__title">Paperless meeting scan</h2>
                 <p className="card__subtitle">Creates a review session from live Paperless meeting-minute documents.</p>
               </div>
-              <button className="btn-action btn-action--primary" disabled={!(canWrite && loaded && can("documents:write")) || (paperlessBusy)} onClick={runPaperlessMeetingScan}>
+              <button className="btn-action btn-action--primary" disabled={!(canWrite && loaded && can("documents:write")) || paperlessBusy || paperlessNeedsToken} onClick={runPaperlessMeetingScan}>
                 <FileText size={12} /> {paperlessBusy ? "Scanning..." : "Scan minutes"}
               </button>
             </div>
@@ -716,7 +730,7 @@ export function ImportSessionsPage() {
                 <h2 className="card__title">Paperless expanded discovery</h2>
                 <p className="card__subtitle">Creates a review session across app sections with source evidence, risk flags, and target modules.</p>
               </div>
-              <button className="btn-action btn-action--primary" disabled={!(canWrite && loaded && can("documents:write")) || (discoveryBusy)} onClick={runPaperlessDiscoveryScan}>
+              <button className="btn-action btn-action--primary" disabled={!(canWrite && loaded && can("documents:write")) || discoveryBusy || paperlessNeedsToken} onClick={runPaperlessDiscoveryScan}>
                 <Archive size={12} /> {discoveryBusy ? "Scanning..." : "Scan sections"}
               </button>
             </div>
@@ -736,7 +750,7 @@ export function ImportSessionsPage() {
                 <h2 className="card__title">Paperless transposition</h2>
                 <p className="card__subtitle">Reads Paperless OCR into section-native review records for filings, deadlines, publications, insurance, grants, records, HR, volunteers, and privacy training.</p>
               </div>
-              <button className="btn-action btn-action--primary" disabled={!(canWrite && loaded && can("documents:write")) || (transposeBusy)} onClick={runPaperlessTransposeScan}>
+              <button className="btn-action btn-action--primary" disabled={!(canWrite && loaded && can("documents:write")) || transposeBusy || paperlessNeedsToken} onClick={runPaperlessTransposeScan}>
                 <Archive size={12} /> {transposeBusy ? "Transposing..." : "Transpose records"}
               </button>
             </div>
@@ -751,6 +765,7 @@ export function ImportSessionsPage() {
           </div>
         </div>
       </details>
+      )}
 
       <Drawer
         open={createOpen}

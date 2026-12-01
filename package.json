@@ -357,6 +357,7 @@
     "test:structured-address": "tsx scripts/check-structured-address.ts",
     "test:local-recovery": "playwright test -c playwright.offline-rollout.config.ts offline-rollout-local-recovery.spec.ts",
     "test:provider-gap-qualification": "tsx scripts/check-provider-gap-qualification.ts",
+    "test:paperless-wave-credentials": "tsx scripts/check-paperless-wave-workspace-credentials.ts",
     "test:workflow-runner-integration": "tsx scripts/check-workflow-runner-integration.ts",
     "test:filing-ledger-handoffs": "tsx scripts/check-filing-ledger-handoffs.ts",
     "test:ai-file-ingestion": "tsx scripts/check-ai-file-ingestion.ts",

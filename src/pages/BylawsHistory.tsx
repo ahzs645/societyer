@@ -3,7 +3,9 @@ import { isModuleEnabled } from "../lib/modules";
 import { authenticatedFetch } from "@/lib/authToken";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useAction, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
+import { usePaperless } from "../hooks/usePaperless";
+import { PAPERLESS_UNREACHABLE_TITLE, SourceUnavailableError } from "../lib/sourceReachability";
 import { api } from "@/lib/convexApi";
 import { usePermissions } from "../hooks/usePermissions";
 import { useSociety } from "../hooks/useSociety";
@@ -91,7 +93,11 @@ type View = (typeof VIEWS)[number];
 export function BylawsHistoryPage() {
   const society = useSociety();
   const { loaded, can } = usePermissions();
-  const canScanPaperless = loaded && can("documents:write") && can("settings:write");
+  const canEditBylaws = loaded && can("documents:write") && can("settings:write");
+  // The Paperless scan shows only once this workspace has connected Paperless.
+  const paperless = usePaperless(society?._id, { enabled: loaded && can("documents:read") });
+  const paperlessNeedsToken = paperless.browserMode && !paperless.hasDeviceToken;
+  const canScanPaperless = canEditBylaws && paperless.active;
   // The BC Registry bylaws connector reads BC society bylaw filings (Societies
   // Online). Other entity types do not file bylaws there.
   const docs = organizationVocabulary(society);
@@ -104,7 +110,6 @@ export function BylawsHistoryPage() {
     api.bylawAmendments.list,
     society ? { societyId: society._id } : "skip",
   );
-  const scanPaperlessBylaws = useAction(api.paperless.createBylawsHistoryImportSession);
 
   const [view, setView] = useUrlTab<View>(VIEWS, "timeline");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -165,8 +170,7 @@ export function BylawsHistoryPage() {
     }
     setPaperlessBusy(true);
     try {
-      const result = await scanPaperlessBylaws({
-        societyId: society._id,
+      const result = await paperless.runImport("bylawsHistory", {
         query: paperlessQuery.trim() || undefined,
         maxDocuments: paperlessLimit,
       });
@@ -176,8 +180,9 @@ export function BylawsHistoryPage() {
         `Paperless ${docs.bylawsNoun} review staged`,
         `${result.bylawAmendments ?? 0} candidate version(s), ${result.visionQueue ?? 0} needing page review`,
       );
-    } catch (error: any) {
-      toast.error(`Could not scan Paperless ${docs.bylawsNoun}`, serverActionErrorMessage("Scanning Paperless", error, "Check the Paperless connection and try again."));
+    } catch (error) {
+      if (error instanceof SourceUnavailableError) toast.error(PAPERLESS_UNREACHABLE_TITLE, error.message);
+      else toast.error(`Could not scan Paperless ${docs.bylawsNoun}`, serverActionErrorMessage("Scanning Paperless", error, "Check the Paperless connection and try again."));
     } finally {
       setPaperlessBusy(false);
     }
@@ -233,7 +238,7 @@ export function BylawsHistoryPage() {
         info={<p>Every filed amendment from incorporation to today — with the diff at each step and the assembled current text.</p>}
         actions={
           <>
-            {canScanPaperless ? (
+            {canEditBylaws ? (
               <CreateMenu items={[{ id: "amendment", label: "New amendment", onSelect: () => navigate("/app/bylaw-diff") }]} />
             ) : (
               <Link to="/app/bylaw-diff" className="btn-action"><GitCompare size={12} /> Review amendments</Link>
@@ -245,7 +250,7 @@ export function BylawsHistoryPage() {
                 ...(canScanPaperless || canStageRegistry
                   ? [{
                       id: "import",
-                      label: registryStagingAvailable ? "Import from Paperless or BC Registry…" : "Import from Paperless…",
+                      label: canScanPaperless && canStageRegistry ? "Import from Paperless or BC Registry…" : canScanPaperless ? "Import from Paperless…" : "Import from BC Registry…",
                       icon: <Bot size={12} />,
                       hint: needsServer ? "Needs a server connection" : undefined,
                       disabled: needsServer,
@@ -289,7 +294,7 @@ export function BylawsHistoryPage() {
         <div className="card__head">
           <h2 className="card__title"><Bot size={14} /> Import bylaw versions</h2>
           <InfoPopover label="About importing bylaw versions">
-            <p>{registryStagingAvailable ? "Stage BC Registry and Paperless sources" : "Stage Paperless sources"} as markdown {docs.bylawsNoun} versions, then approve them in Import Sessions before they update this timeline.</p>
+            <p>{registryStagingAvailable && paperless.active ? "Stage BC Registry and Paperless sources" : registryStagingAvailable ? "Stage BC Registry sources" : "Stage Paperless sources"} as markdown {docs.bylawsNoun} versions, then approve them in Import Sessions before they update this timeline.</p>
             <p>Digital OCR is normalized into Markdown automatically. Scan-only PDFs are queued for page-by-page vision transcription and should stay pending until a reviewer confirms the text.</p>
           </InfoPopover>
           <div className="row" style={{ gap: 6, marginLeft: "auto" }}>
@@ -305,7 +310,13 @@ export function BylawsHistoryPage() {
         </div>
         <div className="card__body col" style={{ gap: 12 }}>
           <p className="muted" style={{ margin: 0, fontSize: "var(--fs-sm)" }}>Staged versions wait for review in Import Sessions.</p>
+          {paperlessNeedsToken && (
+            <p className="muted" role="status" style={{ margin: 0, fontSize: "var(--fs-sm)" }}>
+              Add your Paperless token on this device on the <Link to="/app/paperless">Paperless-ngx page</Link> to scan from here.
+            </p>
+          )}
           <div className="row" style={{ gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
+            {paperless.active && (<>
             <Field label="Paperless search">
               <input
                 className="input"
@@ -325,9 +336,10 @@ export function BylawsHistoryPage() {
                 onChange={(event) => setPaperlessLimit(Number(event.target.value) || 1)}
               />
             </Field>
-            <button className="btn-action btn-action--primary" disabled={!canScanPaperless || paperlessBusy || needsServer} title={needsServer ? serverConnectionMessage("Scanning Paperless") : undefined} onClick={runPaperlessBot}>
+            <button className="btn-action btn-action--primary" disabled={!canScanPaperless || paperlessBusy || needsServer || paperlessNeedsToken} title={needsServer ? serverConnectionMessage("Scanning Paperless") : undefined} onClick={runPaperlessBot}>
               <Database size={12} /> {paperlessBusy ? "Scanning..." : "Scan Paperless"}
             </button>
+            </>)}
             {registryStagingAvailable && (
               <button className="btn-action" disabled={!canStageRegistry || registryBusy || needsServer} title={needsServer ? serverConnectionMessage("Staging BC Registry bylaws") : undefined} onClick={runRegistryBot}>
                 <FileDown size={12} /> {registryBusy ? "Staging..." : "Stage BC Registry"}

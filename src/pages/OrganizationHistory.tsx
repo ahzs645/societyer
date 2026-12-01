@@ -4,7 +4,7 @@ import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { usePermissions } from "@/hooks/usePermissions";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useAction, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { useSociety } from "../hooks/useSociety";
 import { useUrlTab } from "../hooks/useUrlTab";
@@ -13,6 +13,8 @@ import { RecordNotFound } from "../components/RecordNotFound";
 import { MoreActionsMenu } from "../components/MoreActionsMenu";
 import { Badge, Drawer, Field } from "../components/ui";
 import { SourceLink } from "../components/SourceLink";
+import { usePaperless } from "../hooks/usePaperless";
+import { PAPERLESS_UNREACHABLE_TITLE, SourceUnavailableError } from "../lib/sourceReachability";
 import { Modal } from "../components/Modal";
 import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
@@ -2118,7 +2120,9 @@ function SourceDocumentRow({ source, societyId }: { source: any; societyId: any 
   const { loaded, can } = usePermissions();
   const canWrite = loaded && can("documents:write") && can("settings:write");
   const downloadUrl = useQuery(api.files.getUrl, source?.storageId ? { storageId: source.storageId } : "skip");
-  const pullSourceDocument = useAction(api.paperless.pullSourceDocument);
+  const hasPaperlessSource = Boolean(source?._id && sourcePaperlessExternalId(source));
+  // Pulling needs this workspace's Paperless connection; in browser mode, also this device's token.
+  const paperless = usePaperless(societyId, { enabled: canWrite && hasPaperlessSource });
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const label = source ? sourceLabel(source) : "Missing source";
@@ -2126,21 +2130,22 @@ function SourceDocumentRow({ source, societyId }: { source: any; societyId: any 
   // Pulling copies the Paperless file into Convex, which the no-native-storage
   // mode forbids — keep "Open Paperless" but hide the pull/refresh action.
   const nativeUploads = useWorkspaceStoragePolicy().nativeUploads;
-  const canPull = !isLocalDataRuntime() && Boolean(source?._id && sourcePaperlessExternalId(source)) && nativeUploads;
+  const canPull = !isLocalDataRuntime() && paperless.active && hasPaperlessSource && nativeUploads;
+  const needsDeviceToken = paperless.browserMode && !paperless.hasDeviceToken;
 
   const pull = async () => {
     const externalId = sourcePaperlessExternalId(source);
-    if (!canWrite || !canPull || !source?._id || !externalId) return;
+    if (!canWrite || !canPull || !source?._id || !externalId || needsDeviceToken) return;
     setBusy(true);
     try {
-      const result = await pullSourceDocument({
-        societyId,
+      const result = await paperless.pullSource({
         documentId: source._id,
         externalId,
       });
       toast.success(`Pulled ${result.fileName} from Paperless-ngx`);
-    } catch (error: any) {
-      toast.error(error?.message ?? "Could not pull the Paperless source document");
+    } catch (error) {
+      if (error instanceof SourceUnavailableError) toast.error(PAPERLESS_UNREACHABLE_TITLE, error.message);
+      else toast.error(error instanceof Error && error.message ? error.message : "Could not pull the Paperless source document");
     } finally {
       setBusy(false);
     }
@@ -2185,7 +2190,12 @@ function SourceDocumentRow({ source, societyId }: { source: any; societyId: any 
           </SourceLink>
         )}
         {canPull && (
-          <button className="btn btn--ghost btn--sm" disabled={!canWrite || (busy)} onClick={pull}>
+          <button
+            className="btn btn--ghost btn--sm"
+            disabled={!canWrite || busy || needsDeviceToken}
+            title={needsDeviceToken ? "Add your Paperless token on this device first (Paperless-ngx page)" : undefined}
+            onClick={pull}
+          >
             {busy ? <RefreshCw size={12} /> : <Download size={12} />}
             {busy ? "Pulling" : source.storageId ? "Refresh file" : "Pull file"}
           </button>
