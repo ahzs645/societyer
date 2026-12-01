@@ -330,3 +330,28 @@ export function summarizeExternalFilesManifest(value: unknown): ExternalFilesMan
   const number = (key: string) => Number((counts as Row)[key]) || 0;
   return { total: number("total"), paperless: number("paperless"), sharepoint: number("sharepoint"), externalUrl: number("externalUrl"), providerLocator: number("providerLocator"), unavailable: number("unavailable") };
 }
+
+/** A document whose file is a Paperless copy or a link into Paperless. */
+function paperlessLink(url: unknown): boolean {
+  if (typeof url !== "string" || !url) return false;
+  if (/paperless/i.test(url)) return true;
+  return /\/(?:api\/)?documents\/\d+\/(?:details|preview|download|thumb)?\/?$/i.test(url);
+}
+
+/** Per-document view of external-files.json for an import preview: where the files that aren't in the ZIP live. */
+export function summarizeExternalFileLinks(value: unknown): { inPaperless: number; otherLinks: number; unavailable: number } | null {
+  if (!value || typeof value !== "object" || (value as Row).kind !== "societyer.externalFilesManifest") return null;
+  const files = Array.isArray((value as Row).files) ? (value as { files: unknown[] }).files : [];
+  const paperless = new Set<string>(), other = new Set<string>(), unavailable = new Set<string>();
+  files.forEach((file, index) => {
+    if (!file || typeof file !== "object") return;
+    const row = file as Row;
+    const key = typeof row.documentId === "string" ? row.documentId : `file-${index}`;
+    if (row.kind === "unavailable") unavailable.add(key);
+    else if (row.kind === "paperless" || (row.kind === "external-url" && paperlessLink(row.url))) paperless.add(key);
+    else other.add(key);
+  });
+  for (const key of paperless) { other.delete(key); unavailable.delete(key); }
+  for (const key of other) unavailable.delete(key);
+  return { inPaperless: paperless.size, otherLinks: other.size, unavailable: unavailable.size };
+}

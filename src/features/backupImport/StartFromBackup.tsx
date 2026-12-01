@@ -159,18 +159,30 @@ export function StartFromBackup() {
 
   const busy = reading || running || cancelling !== null;
   const report = preview?.plan.report;
+  // Two groups: what needs someone after the import, and what is fine as it is.
   const notImported = useMemo(() => {
-    if (!report) return [];
-    const lines: string[] = ["Logins: people from the backup are added without a login; invite them when the workspace is open."];
-    if (preview?.connections?.needsReentry) lines.push(`${number(preview.connections.needsReentry)} connections need their credential entered again.`);
-    if (preview?.sealed && secretsFileNeedsPassword(preview.sealed) && !passwordCheck?.ok) lines.push("Passwords and tokens: sealed in this backup; they come across only with the backup password.");
-    if (!preview?.sealed) lines.push("Passwords and tokens: not in this backup (or not usable); enter them again.");
-    if (preview?.plan.missingFiles.length) lines.push(`${number(preview.plan.missingFiles.length)} files listed in the backup aren't inside it (external links, Paperless or SharePoint copies, or files that were unavailable).`);
+    const needsYou: string[] = [];
+    const noAction: string[] = [];
+    if (!report) return { needsYou, noAction };
+    needsYou.push("Logins: sign-ins don't travel in a backup. Everyone comes across as a member with their role; invite them from the checklist when the workspace opens.");
+    const entries = preview?.connections?.entries ?? [];
+    const plugins = entries.filter((entry) => entry.provider === "plugin");
+    const reconnect = entries.filter((entry) => entry.needsReentry && entry.provider !== "plugin");
+    if (reconnect.length) needsYou.push(`Connect again: ${reconnect.map((entry) => entry.label.charAt(0).toUpperCase() + entry.label.slice(1)).join(", ")}. Their sign-ins or keys aren't in this backup; everything they already brought in comes across.`);
+    if (preview?.sealed && secretsFileNeedsPassword(preview.sealed) && !passwordCheck?.ok) needsYou.push("Passwords and tokens: sealed in this backup; they come across only with the backup password.");
+    if (!preview?.sealed) needsYou.push("Passwords and tokens: not in this backup (or not usable); enter them again.");
+    const links = preview?.fileLinks;
+    if (links?.unavailable) needsYou.push(`${number(links.unavailable)} files were missing when the backup was made; their records come across without them.`);
     const dropped = report.findings.filter((finding) => finding.severity === "warning" && finding.code.endsWith("_DROPPED")).reduce((sum, finding) => sum + finding.count, 0);
-    if (dropped) lines.push(`${number(dropped)} records can't be brought in as they are (links to records the backup doesn't hold, or work still running when it was made).`);
+    if (dropped) needsYou.push(`${number(dropped)} records can't be brought in as they are (links to records the backup doesn't hold, or work still running when it was made).`);
+
+    if (links?.inPaperless) noAction.push(`${number(links.inPaperless)} documents are kept in Paperless, not in this ZIP. Their links come across and open whenever you're on the network Paperless is on.`);
+    if (links?.otherLinks) noAction.push(`${number(links.otherLinks)} documents are web links; they come across as links.`);
+    if (!links && preview?.plan.missingFiles.length) noAction.push(`${number(preview.plan.missingFiles.length)} files are kept outside the ZIP (Paperless, SharePoint or web links); their links come across.`);
+    for (const plugin of plugins) noAction.push(`${plugin.label}: an add-on installed on the old server, so it isn't copied. Install it again from Integrations if you use it.`);
     const skipped = report.findings.filter((finding) => finding.code === "TABLE_NOT_IMPORTED").map((finding) => finding.table).filter(Boolean);
-    if (skipped.length) lines.push(`Not brought in: ${number(skipped.length)} kinds of server-only data, such as cached copies from connected services, sign-in sessions and this server's own settings. They rebuild on their own once connections are set up.`);
-    return lines;
+    if (skipped.length) noAction.push(`${number(skipped.length)} kinds of server-only data (cached copies from connected services, the AI model list, sign-in sessions and this server's own settings) are left behind and rebuild on their own.`);
+    return { needsYou, noAction };
   }, [preview, report, passwordCheck]);
   const blocking = report?.findings.filter((finding) => finding.severity === "blocking") ?? [];
 
@@ -240,7 +252,9 @@ export function StartFromBackup() {
               <StatTile label="Records" value={number(report.rows)} icon={<Database size={14} />} sub={`${number(Object.values(report.tables).filter((table) => table.copied > 0).length)} kinds of record`} />
               <StatTile label="Files" value={number(report.files.count)} icon={<Archive size={14} />} sub={report.files.count ? `${megabytes(report.files.bytes)}, checksums checked on upload` : "No saved files"} />
               {preview.connections && <StatTile label="Connections" value={number(preview.connections.total)} icon={<Plug size={14} />} sub={`${number(preview.connections.needsReentry)} need a credential entered again`} />}
-              {preview.externalFiles && <StatTile label="External files" value={number(preview.externalFiles.total)} icon={<Link2 size={14} />} sub={`${number(preview.externalFiles.paperless)} Paperless · ${number(preview.externalFiles.sharepoint)} SharePoint · ${number(preview.externalFiles.unavailable)} unavailable`} />}
+              {preview.fileLinks
+                ? <StatTile label="Kept outside the ZIP" value={number(preview.fileLinks.inPaperless + preview.fileLinks.otherLinks + preview.fileLinks.unavailable)} icon={<Link2 size={14} />} sub={`${number(preview.fileLinks.inPaperless)} in Paperless · ${number(preview.fileLinks.otherLinks)} web links · ${number(preview.fileLinks.unavailable)} missing`} />
+                : preview.externalFiles && <StatTile label="External files" value={number(preview.externalFiles.total)} icon={<Link2 size={14} />} sub={`${number(preview.externalFiles.paperless)} Paperless · ${number(preview.externalFiles.sharepoint)} SharePoint · ${number(preview.externalFiles.unavailable)} unavailable`} />}
               {(preview.sealed || preview.sealedError) && (
                 <StatTile label="Passwords and tokens" value={preview.sealed ? `${number(preview.sealed.count)} ${secretsFileNeedsPassword(preview.sealed) ? "sealed" : "included"}` : "Not usable"} icon={<KeyRound size={14} />}
                   sub={preview.sealed ? (secretsFileNeedsPassword(preview.sealed) ? "Restored only with the backup password" : "No password: restored automatically") : preview.sealedError} />
@@ -252,10 +266,16 @@ export function StartFromBackup() {
               </Banner>
             )}
             <div>
-              <strong>What won't come across</strong>
+              <strong>Needs you after the import</strong>
               <ul className="muted" style={{ margin: "4px 0 0", paddingLeft: 18, display: "grid", gap: 2, fontSize: "var(--fs-sm)" }}>
-                {notImported.map((line) => <li key={line}>{line}</li>)}
+                {notImported.needsYou.map((line) => <li key={line}>{line}</li>)}
               </ul>
+              {notImported.noAction.length > 0 && <>
+                <strong style={{ display: "block", marginTop: 10 }}>No action needed</strong>
+                <ul className="muted" style={{ margin: "4px 0 0", paddingLeft: 18, display: "grid", gap: 2, fontSize: "var(--fs-sm)" }}>
+                  {notImported.noAction.map((line) => <li key={line}>{line}</li>)}
+                </ul>
+              </>}
             </div>
             <div style={{ display: "grid", gap: 10, maxWidth: 420 }}>
               <Field label="Workspace name" hint="You can change it later in the organization profile.">

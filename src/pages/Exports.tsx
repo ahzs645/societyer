@@ -21,7 +21,7 @@ import {
   type SealSecretsResult, type SealedSecretsFile,
 } from "../../shared/sealedSecrets";
 import {
-  CONNECTIONS_MANIFEST_FILE, EXTERNAL_FILES_MANIFEST_FILE, createExternalFilesCollector, summarizeConnectionsManifest, summarizeExternalFilesManifest,
+  CONNECTIONS_MANIFEST_FILE, EXTERNAL_FILES_MANIFEST_FILE, createExternalFilesCollector, summarizeConnectionsManifest, summarizeExternalFileLinks, summarizeExternalFilesManifest,
   type ConnectionsManifest,
 } from "../../shared/exportManifests";
 import { collectWorkspaceFiles, type AttachmentDownload } from "../lib/workspaceArchiveFiles";
@@ -65,6 +65,7 @@ type ImportPreview = {
   archive?: ArchiveManifest;
   connections?: ReturnType<typeof summarizeConnectionsManifest>;
   externalFiles?: ReturnType<typeof summarizeExternalFilesManifest>;
+  fileLinks?: ReturnType<typeof summarizeExternalFileLinks>;
   /** The sealed secrets file, structurally checked; opened only to verify a password. */
   sealed?: SealedSecretsFile;
   sealedError?: string;
@@ -354,6 +355,7 @@ export function ExportsPage() {
       }
       preview.connections = summarizeConnectionsManifest(sidecars[CONNECTIONS_MANIFEST_FILE]);
       preview.externalFiles = summarizeExternalFilesManifest(sidecars[EXTERNAL_FILES_MANIFEST_FILE]);
+      preview.fileLinks = summarizeExternalFileLinks(sidecars[EXTERNAL_FILES_MANIFEST_FILE]);
       if (sidecars[SEALED_SECRETS_FILE] !== undefined) {
         try {
           preview.sealed = parseSealedSecretsFile(sidecars[SEALED_SECRETS_FILE]);
@@ -599,7 +601,14 @@ export function ExportsPage() {
                   sub={`${formatNumber(importPreview.connections.needsReentry)} need a credential entered again`}
                 />
               )}
-              {importPreview.externalFiles && (
+              {importPreview.fileLinks ? (
+                <StatTile
+                  label="Kept outside the ZIP"
+                  value={formatNumber(importPreview.fileLinks.inPaperless + importPreview.fileLinks.otherLinks + importPreview.fileLinks.unavailable)}
+                  icon={<Link2 size={14} />}
+                  sub={`${formatNumber(importPreview.fileLinks.inPaperless)} in Paperless · ${formatNumber(importPreview.fileLinks.otherLinks)} web links · ${formatNumber(importPreview.fileLinks.unavailable)} missing`}
+                />
+              ) : importPreview.externalFiles && (
                 <StatTile
                   label="External files"
                   value={formatNumber(importPreview.externalFiles.total)}

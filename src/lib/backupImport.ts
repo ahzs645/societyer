@@ -14,7 +14,7 @@ import {
 } from "../../shared/workspaceTransfer/appBackup";
 import { applyPlan, pass1Doc, type ApplyProgress, type TransferDestination, type TransferPlan } from "../../shared/workspaceTransfer/engine";
 import { tableValidators, type TableValidators } from "../../shared/workspaceTransfer/validators";
-import { summarizeConnectionsManifest, summarizeExternalFilesManifest } from "../../shared/exportManifests";
+import { summarizeConnectionsManifest, summarizeExternalFileLinks, summarizeExternalFilesManifest } from "../../shared/exportManifests";
 import { parseSealedSecretsFile, type SealedSecretsFile } from "../../shared/sealedSecrets";
 
 let validatorsPromise: Promise<TableValidators> | null = null;
@@ -52,6 +52,7 @@ export type BackupImportPreview = {
   reader: BackupEntryReader;
   connections: ReturnType<typeof summarizeConnectionsManifest>;
   externalFiles: ReturnType<typeof summarizeExternalFilesManifest>;
+  fileLinks: ReturnType<typeof summarizeExternalFileLinks>;
   sealed?: SealedSecretsFile;
   sealedError?: string;
 };
@@ -74,6 +75,7 @@ export async function readBackupForImport(file: File, options: { sourceSocietyId
     fileName: file.name, backup, plan, reader,
     connections: summarizeConnectionsManifest(backup.sidecars.connections),
     externalFiles: summarizeExternalFilesManifest(backup.sidecars.externalFiles),
+    fileLinks: summarizeExternalFileLinks(backup.sidecars.externalFiles),
   };
   if (backup.sidecars.sealed !== undefined) {
     try {
