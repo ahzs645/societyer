@@ -216,7 +216,7 @@ export async function restoreBackupSecrets(convex: ImportClient, runId: string, 
 
 /** Reconnect checklist from connections.json: each connection and whether it still needs a credential. */
 export function connectionChecklist(raw: unknown, secretsRestored: boolean) {
-  const entries: Array<{ label: string; reconnect: string; needsCredential: boolean }> = [];
+  const entries: Array<{ label: string; reconnect: string; needsCredential: boolean; optional: boolean }> = [];
   const unsealed = new Set<string>();
   if (!raw || typeof raw !== "object" || (raw as { kind?: unknown }).kind !== "societyer.connectionsManifest") return { entries, credentials: [] as string[] };
   const workspaces = (raw as { workspaces?: unknown }).workspaces;
@@ -227,10 +227,17 @@ export function connectionChecklist(raw: unknown, secretsRestored: boolean) {
       if (!connection || typeof connection !== "object") continue;
       const row = connection as { label?: unknown; provider?: unknown; reconnect?: unknown; needsReentry?: unknown; credential?: { kind?: unknown } };
       const sealedVault = row.credential?.kind === "vault" && row.needsReentry === false;
-      entries.push({
-        label: String(row.label ?? row.provider ?? "Connection"), reconnect: String(row.reconnect ?? ""),
-        needsCredential: row.needsReentry !== false || (sealedVault && !secretsRestored),
-      });
+      const needsCredential = row.needsReentry !== false || (sealedVault && !secretsRestored);
+      const label = String(row.label ?? row.provider ?? "Connection");
+      // Plain wording for the person who just imported, instead of the manifest's operator notes.
+      const reconnect = row.provider === "plugin"
+        ? "Optional add-on: install it again from Integrations if you use it."
+        : !needsCredential && sealedVault
+          ? "Ready: its token came across in the backup."
+          : row.credential?.kind === "browser-session"
+            ? "Sign in again when you want new data from it; everything it already brought in is here."
+            : String(row.reconnect ?? "");
+      entries.push({ label: label.charAt(0).toUpperCase() + label.slice(1), reconnect, needsCredential, optional: row.provider === "plugin" });
     }
     const names = (list: unknown) => (Array.isArray(list) ? list : []).flatMap((item) => item && typeof item === "object" && typeof (item as { name?: unknown }).name === "string" ? [(item as { name: string }).name] : []);
     for (const name of names(record.unsealedVaultItems)) unsealed.add(name);

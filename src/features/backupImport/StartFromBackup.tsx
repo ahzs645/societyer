@@ -337,7 +337,9 @@ function FinishChecklist({ preview, result, secrets, workspaceName, onOpen }: { 
   const [inviting, setInviting] = useState<string | null>(null);
   const secretsRestored = secrets.kind === "outcome" && secrets.outcome.status === "restored";
   const reconnect = connectionChecklist(preview.backup.sidecars.connections, secretsRestored);
-  const external = preview.externalFiles;
+  const links = preview.fileLinks;
+  // Files kept in Paperless or behind links are fine; only list files that were really missing.
+  const missing = preview.plan.missingFiles.filter((file) => !/external service/i.test(file.reason));
   const sendInvite = async (person: Person) => {
     if (!person.email || person.email.endsWith(".local")) { toast.error("No email address", `Add an email for ${person.displayName || "this person"} on the Users page first.`); return; }
     setInviting(person.userId);
@@ -368,9 +370,9 @@ function FinishChecklist({ preview, result, secrets, workspaceName, onOpen }: { 
         )}
         {secrets.kind === "failed" && <Banner tone="warn" title="Passwords and tokens weren't restored">{secrets.message}</Banner>}
 
-        <ChecklistSection title="Reconnect connections" empty="This backup lists no connections." count={reconnect.entries.length}>
+        <ChecklistSection title="Connections" empty="This backup lists no connections." count={reconnect.entries.length}>
           {reconnect.entries.map((entry, index) => (
-            <li key={`${entry.label}-${index}`}><strong>{entry.label}</strong>{entry.needsCredential ? "" : " (ready)"}: <span className="muted">{entry.reconnect}</span></li>
+            <li key={`${entry.label}-${index}`}><strong>{entry.label}</strong>: <span className="muted">{entry.reconnect}</span></li>
           ))}
         </ChecklistSection>
         <ChecklistSection title="Enter credentials again" empty="Nothing to re-enter." count={reconnect.credentials.length}>
@@ -384,14 +386,17 @@ function FinishChecklist({ preview, result, secrets, workspaceName, onOpen }: { 
             </li>
           ))}
         </ChecklistSection>
-        <ChecklistSection title="Files not in the backup" empty="Every saved file came across." count={preview.plan.missingFiles.length + (external ? external.paperless + external.sharepoint : 0)}>
-          {preview.plan.missingFiles.slice(0, 25).map((file, index) => (
+        {links && (links.inPaperless > 0 || links.otherLinks > 0) && (
+          <ChecklistSection title="Files kept elsewhere" empty="" count={1}>
+            {links.inPaperless > 0 && <li className="muted">{number(links.inPaperless)} documents are kept in Paperless. Their links came across; they open whenever you're on the network Paperless is on.</li>}
+            {links.otherLinks > 0 && <li className="muted">{number(links.otherLinks)} documents are web links; they came across as links.</li>}
+          </ChecklistSection>
+        )}
+        <ChecklistSection title="Missing files" empty="No files were missing; every saved file came across." count={missing.length}>
+          {missing.slice(0, 25).map((file, index) => (
             <li key={`${file.fileName}-${index}`}><span style={{ overflowWrap: "anywhere" }}>{file.fileName}</span>: <span className="muted">{file.reason}</span></li>
           ))}
-          {preview.plan.missingFiles.length > 25 && <li className="muted">and {number(preview.plan.missingFiles.length - 25)} more (listed in the backup's external-files.json)</li>}
-          {external && external.paperless + external.sharepoint > 0 && (
-            <li className="muted">{number(external.paperless)} Paperless and {number(external.sharepoint)} SharePoint files stay where they are; reconnect those services to reach them.</li>
-          )}
+          {missing.length > 25 && <li className="muted">and {number(missing.length - 25)} more (listed in the backup's external-files.json)</li>}
         </ChecklistSection>
         <div><button type="button" className="btn btn--accent" onClick={onOpen}>Open the workspace</button></div>
       </div>
