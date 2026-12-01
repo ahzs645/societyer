@@ -132,7 +132,12 @@ export function createPaperlessFetchTransport(options: PaperlessFetchTransportOp
       }
       if (!response.ok) {
         const hint = response.status === 401 || response.status === 403 ? " Check the API token." : "";
-        throw new Error(`Paperless-ngx request failed with status ${response.status}.${hint}`);
+        // Paperless explains a refused upload (for example a field it can't accept); keep a short, single-line copy.
+        let detail = "";
+        if (response.status === 400) {
+          try { detail = (await response.text()).replace(/\s+/g, " ").trim().slice(0, 300); } catch { detail = ""; }
+        }
+        throw new Error(`Paperless-ngx request failed with status ${response.status}.${hint}${detail ? ` Paperless said: ${detail}` : ""}`);
       }
       return response;
     },
@@ -255,9 +260,9 @@ export async function uploadToPaperlessWith(transport: PaperlessTransport, input
   form.append("document", input.blob, input.fileName);
   form.append("title", input.title);
   if (input.createdISO) form.append("created", input.createdISO.slice(0, 10));
-  const tagIds = input.autoCreateTags
-    ? await ensurePaperlessTags(transport, input.tags)
-    : input.tags.map((tag) => Number(tag)).filter(Number.isFinite);
+  // Tags are names. With auto-create off, use the ones Paperless already has and skip the rest;
+  // a name made only of digits is still a name, never a tag id.
+  const tagIds = await ensurePaperlessTags(transport, input.tags, input.autoCreateTags);
   for (const tagId of tagIds) form.append("tags", String(tagId));
   const data = await readPaperlessJson(await transport.request("/api/documents/post_document/", { method: "POST", body: form }));
   return { taskId: normalizeTaskId(data) };
@@ -279,7 +284,7 @@ export async function paperlessTaskWith(transport: PaperlessTransport, taskId: s
   };
 }
 
-async function ensurePaperlessTags(transport: PaperlessTransport, names: string[]): Promise<number[]> {
+async function ensurePaperlessTags(transport: PaperlessTransport, names: string[], create = true): Promise<number[]> {
   const normalized = uniquePaperlessTags(names);
   if (normalized.length === 0) return [];
   const existing = resultRows(await readPaperlessJson(await transport.request("/api/tags/?page_size=200"))) ?? [];
@@ -295,6 +300,7 @@ async function ensurePaperlessTags(transport: PaperlessTransport, names: string[
       ids.push(existingId);
       continue;
     }
+    if (!create) continue;
     const created = await readPaperlessJson(await transport.request("/api/tags/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
