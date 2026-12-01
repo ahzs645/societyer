@@ -21,8 +21,20 @@ function env(name: string): string | undefined {
   }
 }
 
+/** A hosted deployment's URL is not a loopback address; only local backends may use the development key. */
+function isLocalDeployment() {
+  const url = env("CONVEX_CLOUD_URL") ?? env("CONVEX_SITE_URL");
+  if (!url) return true; // convex-test and other in-process runtimes
+  try {
+    const host = new URL(url).hostname;
+    return host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
+  } catch {
+    return false;
+  }
+}
+
 function localDevKey() {
-  if (env("NODE_ENV") === "production") {
+  if (env("NODE_ENV") === "production" || !isLocalDeployment()) {
     throw new ConvexError({
       code: "VAULT_KEY_MISSING",
       message: "SECRET_VAULT_ENCRYPTION_KEY is required before storing secrets in production.",
