@@ -63,6 +63,7 @@ import {
   Bot,
   Plug,
   Plus,
+  ArchiveRestore,
   Check,
   UserPlus,
   Layers,
@@ -1916,6 +1917,16 @@ export function Layout() {
               >
                 <span className="menu__item-main"><span className="menu__item-icon"><Plus /></span><span className="menu__item-label">{t("sidebar.addWorkspace")}</span></span>
               </button>
+              {auth.mode === "convex" && (
+                <button
+                  type="button"
+                  className="menu__item"
+                  role="menuitem"
+                  onClick={() => { setWorkspaceOpen(false); setMobileSidebarOpen(false); navigate("/app/society/new?restore=1"); }}
+                >
+                  <span className="menu__item-main"><span className="menu__item-icon"><ArchiveRestore /></span><span className="menu__item-label">{t("sidebar.startFromBackup")}</span></span>
+                </button>
+              )}
               {auth.mode === "convex" && (
                 <button
                   type="button"

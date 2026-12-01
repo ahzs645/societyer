@@ -16,36 +16,37 @@ import { convexPortableDb } from "./lib/portable";
 import { activePersonLinks, membershipsForIdentities, personLinkState } from "../shared/functions/identity";
 import { IMPORTED_AUTH_BINDING_FIELDS } from "../shared/workspaceIdentity";
 import { applyPolicy, QUARANTINE_FIELD, transferPolicy, type TransferRow } from "../shared/workspaceTransfer/policy";
-import { normalizeSha256, schemaDigest, societyField, societyIndexes, tableValidators, visitIds } from "../shared/workspaceTransfer/validators";
+import { normalizeSha256, schemaDigest, societyField, societyIndexes, visitIds } from "../shared/workspaceTransfer/validators";
 import { sealVaultValue } from "./secrets";
+import { restoreSecretsArgs, restoreSecretsResult, TRANSFER_VALIDATORS, transferItem } from "./lib/workspaceTransferValidators";
 
-const VALIDATORS = tableValidators(schema);
+const VALIDATORS = TRANSFER_VALIDATORS;
 const SOCIETY_INDEXES = societyIndexes(schema);
 let cachedSchemaDigest: Promise<string> | null = null;
-const currentSchemaDigest = () => (cachedSchemaDigest ??= schemaDigest(VALIDATORS));
+export const currentSchemaDigest = () => (cachedSchemaDigest ??= schemaDigest(VALIDATORS));
 
 const runArg = { runId: v.id("workspaceTransferRuns") };
-type Run = Doc<"workspaceTransferRuns">;
+export type Run = Doc<"workspaceTransferRuns">;
 type Ctx = QueryCtx | MutationCtx;
 
-async function loadRun(ctx: Ctx, runId: Id<"workspaceTransferRuns">): Promise<Run> {
+export async function loadRun(ctx: Ctx, runId: Id<"workspaceTransferRuns">): Promise<Run> {
   const run = await ctx.db.get(runId);
   if (!run) throw new Error("Transfer run not found.");
   return run;
 }
 
-function requireWritable(run: Run): Id<"societies"> | undefined {
+export function requireWritable(run: Run): Id<"societies"> | undefined {
   if (run.status !== "applying" && run.status !== "applied" && run.status !== "verified") {
     throw new Error(`Transfer run is ${run.status}; it accepts no more writes.`);
   }
   return run.destSocietyId;
 }
 
-async function mappingBySource(ctx: Ctx, runId: Id<"workspaceTransferRuns">, sourceId: string) {
+export async function mappingBySource(ctx: Ctx, runId: Id<"workspaceTransferRuns">, sourceId: string) {
   return ctx.db.query("workspaceTransferIdMap").withIndex("by_run_source", (q) => q.eq("runId", runId).eq("sourceId", sourceId)).unique();
 }
 
-async function mappingByDest(ctx: Ctx, runId: Id<"workspaceTransferRuns">, destId: string) {
+export async function mappingByDest(ctx: Ctx, runId: Id<"workspaceTransferRuns">, destId: string) {
   return ctx.db.query("workspaceTransferIdMap").withIndex("by_run_dest", (q) => q.eq("runId", runId).eq("destId", destId)).unique();
 }
 
@@ -98,11 +99,19 @@ async function refProblems(ctx: Ctx, run: Run, table: string, doc: TransferRow):
   return problems;
 }
 
+/**
+ * Extra rules for a run whose input is untrusted (a backup uploaded by a person,
+ * convex/workspaceImport.ts). Runs after the table policy and before the
+ * reference check; it may adjust the document or refuse it.
+ */
+export type WriteGuard = (ctx: MutationCtx, run: Run, table: string, doc: TransferRow) => Promise<void>;
+
 /** Policy, quarantine and ownership rules every destination write goes through. */
-async function prepareDoc(ctx: MutationCtx, run: Run, table: string, incoming: TransferRow, existing: TransferRow | null) {
+async function prepareDoc(ctx: MutationCtx, run: Run, table: string, incoming: TransferRow, existing: TransferRow | null, guard?: WriteGuard) {
   const policy = transferPolicy(table);
   if (!policy || policy.mode === "skip") throw new Error(`Table ${table} is not copied by a workspace transfer.`);
   const doc = applyPolicy(table, incoming);
+  if (guard) await guard(ctx, run, table, doc);
   let publicSlug: string | undefined;
   if (table === "societies") {
     if (typeof doc.publicSlug === "string") publicSlug = doc.publicSlug;
@@ -143,9 +152,10 @@ export const begin = internalMutation({
       }
       return existing._id;
     }
-    // A second live copy of the same workspace on one deployment is an operator mistake.
+    // A second live copy of the same workspace on one deployment is an operator mistake
+    // (a person's "Start from a backup" is their own new workspace, not a transfer).
     const duplicate = (await ctx.db.query("workspaceTransferRuns").collect())
-      .find((run) => run.sourceSocietyId === args.sourceSocietyId && run.status !== "aborted");
+      .find((run) => run.sourceSocietyId === args.sourceSocietyId && run.status !== "aborted" && run.origin !== "backup-import");
     if (duplicate) throw new Error(`Run ${duplicate.label} already transfers this workspace; abort it before starting another.`);
     const now = new Date().toISOString();
     return ctx.db.insert("workspaceTransferRuns", {
@@ -157,142 +167,175 @@ export const begin = internalMutation({
   },
 });
 
+export async function idMapPageFor(ctx: Ctx, runId: Id<"workspaceTransferRuns">, cursor: string | null) {
+  const page = await ctx.db.query("workspaceTransferIdMap").withIndex("by_run_source", (q) => q.eq("runId", runId))
+    .paginate({ cursor, numItems: 1000 });
+  return {
+    page: page.page.map((row) => ({ sourceTable: row.sourceTable, sourceId: row.sourceId, destId: row.destId, rewritten: Boolean(row.rewrittenAtISO) })),
+    isDone: page.isDone, continueCursor: page.continueCursor,
+  };
+}
+
 export const idMapPage = internalQuery({
   args: { ...runArg, cursor: v.union(v.string(), v.null()) },
   returns: v.any(),
-  handler: async (ctx, { runId, cursor }) => {
-    const page = await ctx.db.query("workspaceTransferIdMap").withIndex("by_run_source", (q) => q.eq("runId", runId))
-      .paginate({ cursor, numItems: 1000 });
-    return {
-      page: page.page.map((row) => ({ sourceTable: row.sourceTable, sourceId: row.sourceId, destId: row.destId, rewritten: Boolean(row.rewrittenAtISO) })),
-      isDone: page.isDone, continueCursor: page.continueCursor,
-    };
-  },
+  handler: async (ctx, { runId, cursor }) => idMapPageFor(ctx, runId, cursor),
 });
 
-const item = v.object({ table: v.string(), sourceId: v.string(), doc: v.any() });
+export type TransferItem = { table: string; sourceId: string; doc: unknown };
+export type InsertResult = { sourceId: string; destId: string; inserted: boolean };
+
+/** Pass 1 rows, recorded in the id map in the same transaction (see `insertBatch`). */
+export async function insertItems(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, items: TransferItem[], guard?: WriteGuard): Promise<InsertResult[]> {
+  if (items.length > 200) throw new Error("Batch too large.");
+  let run = await loadRun(ctx, runId);
+  requireWritable(run);
+  const db = convexPortableDb(ctx.db);
+  const results: InsertResult[] = [];
+  let inserted = 0;
+  for (const { table, sourceId, doc } of items) {
+    const existing = await mappingBySource(ctx, runId, sourceId);
+    if (existing) {
+      if (existing.sourceTable !== table) throw new Error(`Source id ${sourceId} was mapped as ${existing.sourceTable}.`);
+      results.push({ sourceId, destId: existing.destId, inserted: false });
+      continue;
+    }
+    if (table === "societies") {
+      if (run.destSocietyId) throw new Error("This run already created its workspace.");
+      if (sourceId !== run.sourceSocietyId) throw new Error("Only the planned source workspace can be created.");
+    } else if (!run.destSocietyId) throw new Error("Create the workspace before its rows.");
+    const prepared = await prepareDoc(ctx, run, table, doc as TransferRow, null, guard);
+    const destId = await db.insert(table, prepared.doc);
+    await ctx.db.insert("workspaceTransferIdMap", { runId, sourceTable: table, sourceId, destId });
+    if (table === "societies") {
+      await ctx.db.patch(runId, { destSocietyId: destId as Id<"societies">, ...(prepared.publicSlug ? { deferredPublicSlug: prepared.publicSlug } : {}) });
+      run = await loadRun(ctx, runId);
+    }
+    inserted += 1;
+    results.push({ sourceId, destId, inserted: true });
+  }
+  if (inserted) await ctx.db.patch(runId, { ...reopened, insertedRows: run.insertedRows + inserted, updatedAtISO: new Date().toISOString() });
+  return results;
+}
 
 /** Pass 1. Rows arrive with required references already mapped and optional ones omitted. */
 export const insertBatch = internalMutation({
-  args: { ...runArg, items: v.array(item) },
+  args: { ...runArg, items: v.array(transferItem) },
   returns: v.array(v.object({ sourceId: v.string(), destId: v.string(), inserted: v.boolean() })),
-  handler: async (ctx, { runId, items }) => {
-    if (items.length > 200) throw new Error("Batch too large.");
-    let run = await loadRun(ctx, runId);
-    requireWritable(run);
-    const db = convexPortableDb(ctx.db);
-    const results: Array<{ sourceId: string; destId: string; inserted: boolean }> = [];
-    let inserted = 0;
-    for (const { table, sourceId, doc } of items) {
-      const existing = await mappingBySource(ctx, runId, sourceId);
-      if (existing) {
-        if (existing.sourceTable !== table) throw new Error(`Source id ${sourceId} was mapped as ${existing.sourceTable}.`);
-        results.push({ sourceId, destId: existing.destId, inserted: false });
-        continue;
-      }
-      if (table === "societies") {
-        if (run.destSocietyId) throw new Error("This run already created its workspace.");
-        if (sourceId !== run.sourceSocietyId) throw new Error("Only the planned source workspace can be created.");
-      } else if (!run.destSocietyId) throw new Error("Create the workspace before its rows.");
-      const prepared = await prepareDoc(ctx, run, table, doc as TransferRow, null);
-      const destId = await db.insert(table, prepared.doc);
-      await ctx.db.insert("workspaceTransferIdMap", { runId, sourceTable: table, sourceId, destId });
-      if (table === "societies") {
-        await ctx.db.patch(runId, { destSocietyId: destId as Id<"societies">, ...(prepared.publicSlug ? { deferredPublicSlug: prepared.publicSlug } : {}) });
-        run = await loadRun(ctx, runId);
-      }
-      inserted += 1;
-      results.push({ sourceId, destId, inserted: true });
-    }
-    if (inserted) await ctx.db.patch(runId, { ...reopened, insertedRows: run.insertedRows + inserted, updatedAtISO: new Date().toISOString() });
-    return results;
-  },
+  handler: async (ctx, { runId, items }) => insertItems(ctx, runId, items),
 });
+
+export async function uploadUrlFor(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">) {
+  const run = await loadRun(ctx, runId);
+  if (!requireWritable(run)) throw new Error("Create the workspace before uploading files.");
+  return ctx.storage.generateUploadUrl();
+}
 
 export const generateUploadUrl = internalMutation({
   args: runArg,
   returns: v.string(),
-  handler: async (ctx, { runId }) => {
-    const run = await loadRun(ctx, runId);
-    if (!requireWritable(run)) throw new Error("Create the workspace before uploading files.");
-    return ctx.storage.generateUploadUrl();
-  },
+  handler: async (ctx, { runId }) => uploadUrlFor(ctx, runId),
 });
+
+export type RecordFileArgs = { runId: Id<"workspaceTransferRuns">; sourceId: string; destStorageId: string; sha256: string; size: number };
+
+/**
+ * Maps an uploaded blob after checking the destination's own checksum, and
+ * claims it for the workspace. `accept` may refuse a checked file (size caps);
+ * a refused or mismatched upload is deleted.
+ */
+export async function recordUploadedFile(ctx: MutationCtx, args: RecordFileArgs, accept?: (run: Run, size: number) => string | null) {
+  const run = await loadRun(ctx, args.runId);
+  const societyId = requireWritable(run);
+  if (!societyId) throw new Error("Create the workspace before uploading files.");
+  const storageId = ctx.db.system.normalizeId("_storage", args.destStorageId);
+  if (!storageId) throw new Error("Not a storage id.");
+  const meta = await ctx.db.system.get(storageId);
+  if (!meta) throw new Error("The uploaded file was not found.");
+  // A claimed blob belongs to a workspace: never delete or re-claim it here.
+  const claims = await ctx.db.query("storageOwnership").withIndex("by_storage", (q) => q.eq("storageId", storageId)).collect();
+  const existing = await mappingBySource(ctx, args.runId, args.sourceId);
+  if (existing) {
+    // A retried upload after an ambiguous response: keep the first copy.
+    if (existing.destId !== storageId && !claims.length) await ctx.storage.delete(storageId);
+    return { destId: existing.destId, recorded: false };
+  }
+  if (claims.length) throw new Error("The uploaded file is already claimed.");
+  if (normalizeSha256(meta.sha256) !== args.sha256.toLowerCase() || meta.size !== args.size) {
+    await ctx.storage.delete(storageId);
+    throw new Error(`File ${args.sourceId} arrived with a different checksum or size; it was deleted.`);
+  }
+  const refused = accept?.(run, meta.size);
+  if (refused) {
+    await ctx.storage.delete(storageId);
+    throw new Error(refused);
+  }
+  const now = new Date().toISOString();
+  await ctx.db.insert("storageOwnership", { storageId, societyId, createdAtISO: now });
+  await ctx.db.insert("workspaceTransferIdMap", { runId: args.runId, sourceTable: "_storage", sourceId: args.sourceId, destId: storageId });
+  await ctx.db.patch(args.runId, {
+    ...reopened, uploadedFiles: run.uploadedFiles + 1, updatedAtISO: now,
+    ...(run.uploadedFileBytes !== undefined || run.plannedFileBytes !== undefined ? { uploadedFileBytes: (run.uploadedFileBytes ?? 0) + meta.size } : {}),
+  });
+  return { destId: storageId, recorded: true };
+}
 
 /** Maps an uploaded blob after checking the destination's own checksum, and claims it for the workspace. */
 export const recordFile = internalMutation({
   args: { ...runArg, sourceId: v.string(), destStorageId: v.string(), sha256: v.string(), size: v.number() },
   returns: v.object({ destId: v.string(), recorded: v.boolean() }),
-  handler: async (ctx, args) => {
-    const run = await loadRun(ctx, args.runId);
-    const societyId = requireWritable(run);
-    if (!societyId) throw new Error("Create the workspace before uploading files.");
-    const storageId = ctx.db.system.normalizeId("_storage", args.destStorageId);
-    if (!storageId) throw new Error("Not a storage id.");
-    const meta = await ctx.db.system.get(storageId);
-    if (!meta) throw new Error("The uploaded file was not found.");
-    const existing = await mappingBySource(ctx, args.runId, args.sourceId);
-    if (existing) {
-      // A retried upload after an ambiguous response: keep the first copy.
-      if (existing.destId !== storageId) await ctx.storage.delete(storageId);
-      return { destId: existing.destId, recorded: false };
-    }
-    if (normalizeSha256(meta.sha256) !== args.sha256.toLowerCase() || meta.size !== args.size) {
-      await ctx.storage.delete(storageId);
-      throw new Error(`File ${args.sourceId} arrived with a different checksum or size; it was deleted.`);
-    }
-    const claims = await ctx.db.query("storageOwnership").withIndex("by_storage", (q) => q.eq("storageId", storageId)).collect();
-    if (claims.length) throw new Error("The uploaded file is already claimed.");
-    const now = new Date().toISOString();
-    await ctx.db.insert("storageOwnership", { storageId, societyId, createdAtISO: now });
-    await ctx.db.insert("workspaceTransferIdMap", { runId: args.runId, sourceTable: "_storage", sourceId: args.sourceId, destId: storageId });
-    await ctx.db.patch(args.runId, { ...reopened, uploadedFiles: run.uploadedFiles + 1, updatedAtISO: now });
-    return { destId: storageId, recorded: true };
-  },
+  handler: async (ctx, args) => recordUploadedFile(ctx, args),
 });
+
+/** Pass 2 rows (see `rewriteBatch`). */
+export async function rewriteItems(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, items: TransferItem[], guard?: WriteGuard): Promise<number> {
+  if (items.length > 200) throw new Error("Batch too large.");
+  const run = await loadRun(ctx, runId);
+  if (!requireWritable(run)) throw new Error("Create the workspace first.");
+  const db = convexPortableDb(ctx.db);
+  let rewritten = 0;
+  const now = new Date().toISOString();
+  for (const { table, sourceId, doc } of items) {
+    const mapping = await mappingBySource(ctx, runId, sourceId);
+    if (!mapping || mapping.sourceTable !== table) throw new Error(`No ${table} mapping for ${sourceId}.`);
+    const current = await db.get(mapping.destId, table);
+    if (!current) throw new Error(`The ${table} row for ${sourceId} is missing.`);
+    const prepared = await prepareDoc(ctx, run, table, doc as TransferRow, current, guard);
+    await db.replace(mapping.destId, prepared.doc);
+    if (table === "societies" && prepared.publicSlug !== run.deferredPublicSlug) await ctx.db.patch(runId, { deferredPublicSlug: prepared.publicSlug });
+    if (!mapping.rewrittenAtISO) {
+      await ctx.db.patch(mapping._id, { rewrittenAtISO: now });
+      rewritten += 1;
+    }
+  }
+  await ctx.db.patch(runId, { ...reopened, rewrittenRows: run.rewrittenRows + rewritten, updatedAtISO: now });
+  return rewritten;
+}
 
 /** Pass 2. Replaces each row with its final document: every typed and string-held reference rewritten. */
 export const rewriteBatch = internalMutation({
-  args: { ...runArg, items: v.array(item) },
+  args: { ...runArg, items: v.array(transferItem) },
   returns: v.number(),
-  handler: async (ctx, { runId, items }) => {
-    if (items.length > 200) throw new Error("Batch too large.");
-    const run = await loadRun(ctx, runId);
-    if (!requireWritable(run)) throw new Error("Create the workspace first.");
-    const db = convexPortableDb(ctx.db);
-    let rewritten = 0;
-    const now = new Date().toISOString();
-    for (const { table, sourceId, doc } of items) {
-      const mapping = await mappingBySource(ctx, runId, sourceId);
-      if (!mapping || mapping.sourceTable !== table) throw new Error(`No ${table} mapping for ${sourceId}.`);
-      const current = await db.get(mapping.destId, table);
-      if (!current) throw new Error(`The ${table} row for ${sourceId} is missing.`);
-      const prepared = await prepareDoc(ctx, run, table, doc as TransferRow, current);
-      await db.replace(mapping.destId, prepared.doc);
-      if (table === "societies" && prepared.publicSlug !== run.deferredPublicSlug) await ctx.db.patch(runId, { deferredPublicSlug: prepared.publicSlug });
-      if (!mapping.rewrittenAtISO) {
-        await ctx.db.patch(mapping._id, { rewrittenAtISO: now });
-        rewritten += 1;
-      }
-    }
-    await ctx.db.patch(runId, { ...reopened, rewrittenRows: run.rewrittenRows + rewritten, updatedAtISO: now });
-    return rewritten;
-  },
+  handler: async (ctx, { runId, items }) => rewriteItems(ctx, runId, items),
 });
+
+export async function completeApplyFor(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">) {
+  const run = await loadRun(ctx, runId);
+  requireWritable(run);
+  if (run.insertedRows !== run.plannedRows || run.rewrittenRows !== run.plannedRows || run.uploadedFiles !== run.plannedFiles) {
+    throw new Error(`Run is incomplete: ${run.insertedRows}/${run.plannedRows} rows inserted, ${run.rewrittenRows} rewritten, ${run.uploadedFiles}/${run.plannedFiles} files.`);
+  }
+  if (run.status === "applying") await ctx.db.patch(runId, { status: "applied", updatedAtISO: new Date().toISOString() });
+  return null;
+}
 
 export const completeApply = internalMutation({
   args: runArg,
   returns: v.null(),
-  handler: async (ctx, { runId }) => {
-    const run = await loadRun(ctx, runId);
-    requireWritable(run);
-    if (run.insertedRows !== run.plannedRows || run.rewrittenRows !== run.plannedRows || run.uploadedFiles !== run.plannedFiles) {
-      throw new Error(`Run is incomplete: ${run.insertedRows}/${run.plannedRows} rows inserted, ${run.rewrittenRows} rewritten, ${run.uploadedFiles}/${run.plannedFiles} files.`);
-    }
-    if (run.status === "applying") await ctx.db.patch(runId, { status: "applied", updatedAtISO: new Date().toISOString() });
-    return null;
-  },
+  handler: async (ctx, { runId }) => completeApplyFor(ctx, runId),
 });
+
+export type VerifyPageResult = { checked: number; issues: string[]; isDone: boolean; totalIssues: number };
 
 /**
  * Server-side reference check, one page per call (progress kept on the run):
@@ -302,46 +345,48 @@ export const completeApply = internalMutation({
 export const verifyPage = internalMutation({
   args: { ...runArg, restart: v.boolean() },
   returns: v.object({ checked: v.number(), issues: v.array(v.string()), isDone: v.boolean(), totalIssues: v.number() }),
-  handler: async (ctx, { runId, restart }) => {
-    let run = await loadRun(ctx, runId);
-    if (run.status !== "applied" && run.status !== "verified") throw new Error(`Run is ${run.status}; finish apply first.`);
-    if (restart) {
-      await ctx.db.patch(runId, { verifyCursor: undefined, verifyCheckedRows: 0, verifyIssues: 0, serverVerifiedAtISO: undefined, clientVerifiedAtISO: undefined });
-      run = await loadRun(ctx, runId);
-    }
-    const issues: string[] = [];
-    const society = run.destSocietyId ? await ctx.db.get(run.destSocietyId) : null;
-    if (!society) issues.push("The transferred workspace is missing.");
-    else if (!society.transferQuarantinedAtISO) issues.push("The transferred workspace is no longer quarantined.");
-    const db = convexPortableDb(ctx.db);
-    const budget = pageBudget();
-    for await (const mapping of mapRowsAfter(ctx, runId, run.verifyCursor)) {
-      if (budget.full()) break;
-      if (mapping.sourceTable === "_storage") {
-        const storageId = ctx.db.system.normalizeId("_storage", mapping.destId);
-        const meta = storageId ? await ctx.db.system.get(storageId) : null;
-        const claims = storageId ? await ctx.db.query("storageOwnership").withIndex("by_storage", (q) => q.eq("storageId", storageId)).collect() : [];
-        budget.take(mapping.sourceId, meta);
-        if (!meta) issues.push(`File ${mapping.sourceId} is missing.`);
-        else if (claims.length !== 1 || claims[0].societyId !== run.destSocietyId) issues.push(`File ${mapping.sourceId} is not claimed by the workspace alone.`);
-        continue;
-      }
-      const doc = await db.get(mapping.destId, mapping.sourceTable);
-      budget.take(mapping.sourceId, doc);
-      if (!doc) issues.push(`${mapping.sourceTable} ${mapping.sourceId} is missing.`);
-      else for (const problem of await refProblems(ctx, run, mapping.sourceTable, doc)) issues.push(`${problem} (${mapping.sourceId})`);
-    }
-    const isDone = !budget.full();
-    const totalIssues = (run.verifyIssues ?? 0) + issues.length;
-    await ctx.db.patch(runId, {
-      verifyCursor: isDone ? undefined : budget.last,
-      verifyCheckedRows: (run.verifyCheckedRows ?? 0) + budget.rows,
-      verifyIssues: totalIssues,
-      ...(isDone && totalIssues === 0 ? { serverVerifiedAtISO: new Date().toISOString() } : {}),
-    });
-    return { checked: budget.rows, issues: issues.slice(0, 50), isDone, totalIssues };
-  },
+  handler: async (ctx, { runId, restart }) => verifyRunPage(ctx, runId, restart),
 });
+
+export async function verifyRunPage(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, restart: boolean): Promise<VerifyPageResult> {
+  let run = await loadRun(ctx, runId);
+  if (run.status !== "applied" && run.status !== "verified") throw new Error(`Run is ${run.status}; finish apply first.`);
+  if (restart) {
+    await ctx.db.patch(runId, { verifyCursor: undefined, verifyCheckedRows: 0, verifyIssues: 0, serverVerifiedAtISO: undefined, clientVerifiedAtISO: undefined });
+    run = await loadRun(ctx, runId);
+  }
+  const issues: string[] = [];
+  const society = run.destSocietyId ? await ctx.db.get(run.destSocietyId) : null;
+  if (!society) issues.push("The transferred workspace is missing.");
+  else if (!society.transferQuarantinedAtISO) issues.push("The transferred workspace is no longer quarantined.");
+  const db = convexPortableDb(ctx.db);
+  const budget = pageBudget();
+  for await (const mapping of mapRowsAfter(ctx, runId, run.verifyCursor)) {
+    if (budget.full()) break;
+    if (mapping.sourceTable === "_storage") {
+      const storageId = ctx.db.system.normalizeId("_storage", mapping.destId);
+      const meta = storageId ? await ctx.db.system.get(storageId) : null;
+      const claims = storageId ? await ctx.db.query("storageOwnership").withIndex("by_storage", (q) => q.eq("storageId", storageId)).collect() : [];
+      budget.take(mapping.sourceId, meta);
+      if (!meta) issues.push(`File ${mapping.sourceId} is missing.`);
+      else if (claims.length !== 1 || claims[0].societyId !== run.destSocietyId) issues.push(`File ${mapping.sourceId} is not claimed by the workspace alone.`);
+      continue;
+    }
+    const doc = await db.get(mapping.destId, mapping.sourceTable);
+    budget.take(mapping.sourceId, doc);
+    if (!doc) issues.push(`${mapping.sourceTable} ${mapping.sourceId} is missing.`);
+    else for (const problem of await refProblems(ctx, run, mapping.sourceTable, doc)) issues.push(`${problem} (${mapping.sourceId})`);
+  }
+  const isDone = !budget.full();
+  const totalIssues = (run.verifyIssues ?? 0) + issues.length;
+  await ctx.db.patch(runId, {
+    verifyCursor: isDone ? undefined : budget.last,
+    verifyCheckedRows: (run.verifyCheckedRows ?? 0) + budget.rows,
+    verifyIssues: totalIssues,
+    ...(isDone && totalIssues === 0 ? { serverVerifiedAtISO: new Date().toISOString() } : {}),
+  });
+  return { checked: budget.rows, issues: issues.slice(0, 50), isDone, totalIssues };
+}
 
 /** Rows of one table that carry the workspace's id, through a `societyId`-first index. */
 export const countSocietyRows = internalQuery({
@@ -505,119 +550,123 @@ export const importedMembership = internalQuery({
  * Only after `finalize`: verification is done and the workspace is open, so the
  * activity entries recorded here are ordinary history.
  */
+export type RestoreSecretsResult = {
+  restored: string[]; kept: string[]; unmapped: string[]; settingsRestored: number; connectionsReady: Array<{ table: string; id: string }>;
+};
+
 export const restoreSecrets = internalMutation({
-  args: {
-    ...runArg,
-    items: v.array(v.object({ sourceVaultItemId: v.string(), value: v.string() })),
-    settings: v.optional(v.array(v.object({ sourceId: v.string(), status: v.string() }))),
-  },
-  returns: v.object({
-    restored: v.array(v.string()), kept: v.array(v.string()), unmapped: v.array(v.string()),
-    settingsRestored: v.number(), connectionsReady: v.array(v.object({ table: v.string(), id: v.string() })),
-  }),
-  handler: async (ctx, { runId, items, settings }) => {
-    if (items.length > 50 || (settings?.length ?? 0) > 200) throw new Error("Batch too large.");
-    const run = await loadRun(ctx, runId);
-    if (run.status !== "finalized") throw new Error("Finalize the transfer before restoring secrets.");
-    const societyId = run.destSocietyId;
-    if (!societyId) throw new Error("The run has no workspace.");
-    const now = new Date().toISOString();
-    const restored: string[] = [];
-    const kept: string[] = [];
-    const unmapped: string[] = [];
-    for (const item of items) {
-      const mapping = await mappingBySource(ctx, runId, item.sourceVaultItemId);
-      const row = mapping?.sourceTable === "secretVaultItems" ? await ctx.db.get(mapping.destId as Id<"secretVaultItems">) : null;
-      if (!mapping || !row || row.societyId !== societyId) { unmapped.push(item.sourceVaultItemId); continue; }
-      if (row.secretEncrypted) { kept.push(row._id); continue; }
-      if (!item.value) { unmapped.push(item.sourceVaultItemId); continue; }
-      await ctx.db.patch(row._id, {
-        ...(await sealVaultValue(item.value)),
-        storageMode: "stored_encrypted", status: "Active", secretUpdatedAtISO: now, updatedAtISO: now,
-      });
-      await ctx.db.insert("activity", {
-        societyId, actor: "Deployment operator (workspace transfer)", entityType: "secretVaultItem", entityId: row._id, subjectId: row._id,
-        action: "restored", summary: `Restored the stored access value for "${row.name}" from a password-sealed backup (transfer run ${run.label}).`, createdAtISO: now,
-      });
-      restored.push(row._id);
-    }
-    const hasValue = async (vaultItemId: unknown) => {
-      if (typeof vaultItemId !== "string") return false;
-      const id = ctx.db.normalizeId("secretVaultItems", vaultItemId);
-      const vault = id ? await ctx.db.get(id) : null;
-      return Boolean(vault && vault.societyId === societyId && vault.secretEncrypted && vault.status === "Active");
-    };
-    let settingsRestored = 0;
-    for (const setting of settings ?? []) {
-      if (setting.status !== "active" && setting.status !== "inactive") continue;
-      const mapping = await mappingBySource(ctx, runId, setting.sourceId);
-      if (mapping?.sourceTable !== "aiProviderSettings") continue;
-      const row = await ctx.db.get(mapping.destId as Id<"aiProviderSettings">);
-      if (!row || row.societyId !== societyId || row.status !== "needs_validation" || !await hasValue(row.secretVaultItemId)) continue;
-      await ctx.db.patch(row._id, { status: setting.status, updatedAtISO: now });
-      settingsRestored += 1;
-    }
-    // Connections whose credential now resolves (the field is optional and read generically).
-    const connectionsReady: Array<{ table: string; id: string }> = [];
-    const restoredSet = new Set(restored);
-    for (const row of await ctx.db.query("paperlessConnections").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
-      const vaultItemId = (row as Record<string, unknown>).credentialVaultItemId;
-      if (typeof vaultItemId === "string" && restoredSet.has(vaultItemId)) connectionsReady.push({ table: "paperlessConnections", id: row._id });
-    }
-    for (const row of await ctx.db.query("financialConnections").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
-      const vaultItemId = (row as Record<string, unknown>).credentialVaultItemId;
-      if (typeof vaultItemId === "string" && restoredSet.has(vaultItemId)) connectionsReady.push({ table: "financialConnections", id: row._id });
-    }
-    for (const row of await ctx.db.query("aiProviderSettings").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
-      if (row.secretVaultItemId && restoredSet.has(row.secretVaultItemId)) connectionsReady.push({ table: "aiProviderSettings", id: row._id });
-    }
-    await ctx.db.patch(runId, { updatedAtISO: now });
-    return { restored, kept, unmapped, settingsRestored, connectionsReady };
-  },
+  args: { ...runArg, ...restoreSecretsArgs },
+  returns: restoreSecretsResult,
+  handler: async (ctx, { runId, items, settings }) => restoreSecretItems(ctx, runId, items, settings, "Deployment operator (workspace transfer)"),
 });
+
+export async function restoreSecretItems(
+  ctx: MutationCtx, runId: Id<"workspaceTransferRuns">,
+  items: Array<{ sourceVaultItemId: string; value: string }>, settings: Array<{ sourceId: string; status: string }> | undefined, actor: string,
+): Promise<RestoreSecretsResult> {
+  if (items.length > 50 || (settings?.length ?? 0) > 200) throw new Error("Batch too large.");
+  const run = await loadRun(ctx, runId);
+  if (run.status !== "finalized") throw new Error("Finalize the transfer before restoring secrets.");
+  const societyId = run.destSocietyId;
+  if (!societyId) throw new Error("The run has no workspace.");
+  const now = new Date().toISOString();
+  const restored: string[] = [];
+  const kept: string[] = [];
+  const unmapped: string[] = [];
+  for (const item of items) {
+    const mapping = await mappingBySource(ctx, runId, item.sourceVaultItemId);
+    const row = mapping?.sourceTable === "secretVaultItems" ? await ctx.db.get(mapping.destId as Id<"secretVaultItems">) : null;
+    if (!mapping || !row || row.societyId !== societyId) { unmapped.push(item.sourceVaultItemId); continue; }
+    if (row.secretEncrypted) { kept.push(row._id); continue; }
+    if (!item.value) { unmapped.push(item.sourceVaultItemId); continue; }
+    await ctx.db.patch(row._id, {
+      ...(await sealVaultValue(item.value)),
+      storageMode: "stored_encrypted", status: "Active", secretUpdatedAtISO: now, updatedAtISO: now,
+    });
+    await ctx.db.insert("activity", {
+      societyId, actor, entityType: "secretVaultItem", entityId: row._id, subjectId: row._id,
+      action: "restored", summary: `Restored the stored access value for "${row.name}" from a password-sealed backup (${run.origin === "backup-import" ? "workspace created from a backup" : `transfer run ${run.label}`}).`, createdAtISO: now,
+    });
+    restored.push(row._id);
+  }
+  const hasValue = async (vaultItemId: unknown) => {
+    if (typeof vaultItemId !== "string") return false;
+    const id = ctx.db.normalizeId("secretVaultItems", vaultItemId);
+    const vault = id ? await ctx.db.get(id) : null;
+    return Boolean(vault && vault.societyId === societyId && vault.secretEncrypted && vault.status === "Active");
+  };
+  let settingsRestored = 0;
+  for (const setting of settings ?? []) {
+    if (setting.status !== "active" && setting.status !== "inactive") continue;
+    const mapping = await mappingBySource(ctx, runId, setting.sourceId);
+    if (mapping?.sourceTable !== "aiProviderSettings") continue;
+    const row = await ctx.db.get(mapping.destId as Id<"aiProviderSettings">);
+    if (!row || row.societyId !== societyId || row.status !== "needs_validation" || !await hasValue(row.secretVaultItemId)) continue;
+    await ctx.db.patch(row._id, { status: setting.status, updatedAtISO: now });
+    settingsRestored += 1;
+  }
+  // Connections whose credential now resolves (the field is optional and read generically).
+  const connectionsReady: Array<{ table: string; id: string }> = [];
+  const restoredSet = new Set(restored);
+  for (const row of await ctx.db.query("paperlessConnections").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
+    const vaultItemId = (row as Record<string, unknown>).credentialVaultItemId;
+    if (typeof vaultItemId === "string" && restoredSet.has(vaultItemId)) connectionsReady.push({ table: "paperlessConnections", id: row._id });
+  }
+  for (const row of await ctx.db.query("financialConnections").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
+    const vaultItemId = (row as Record<string, unknown>).credentialVaultItemId;
+    if (typeof vaultItemId === "string" && restoredSet.has(vaultItemId)) connectionsReady.push({ table: "financialConnections", id: row._id });
+  }
+  for (const row of await ctx.db.query("aiProviderSettings").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
+    if (row.secretVaultItemId && restoredSet.has(row.secretVaultItemId)) connectionsReady.push({ table: "aiProviderSettings", id: row._id });
+  }
+  await ctx.db.patch(runId, { updatedAtISO: now });
+  return { restored, kept, unmapped, settingsRestored, connectionsReady };
+}
 
 /** Deletes one page (up to 100 rows or files) of what the run wrote, never another workspace's, the society last. Call until `done`. */
 export const abort = internalMutation({
   args: runArg,
   returns: v.object({ deleted: v.number(), done: v.boolean() }),
-  handler: async (ctx, { runId }) => {
-    const run = await loadRun(ctx, runId);
-    if (run.status === "aborted") return { deleted: 0, done: true };
-    if (run.status === "finalized") throw new Error("The workspace is open; members may have written to it. Abort is only for unfinalized runs.");
-    if (run.status !== "aborting") await ctx.db.patch(runId, { status: "aborting", updatedAtISO: new Date().toISOString() });
-    const db = convexPortableDb(ctx.db);
-    const page = await ctx.db.query("workspaceTransferIdMap").withIndex("by_run_source", (q) => q.eq("runId", runId)).take(101);
-    const rows = page.filter((mapping) => mapping.sourceTable !== "societies").slice(0, 100);
-    const budget = pageBudget();
-    for (const mapping of rows) {
-      if (budget.full()) break;
-      if (mapping.sourceTable === "_storage") {
-        const storageId = ctx.db.system.normalizeId("_storage", mapping.destId);
-        budget.take(mapping.sourceId, null);
-        if (storageId) {
-          const claims = await ctx.db.query("storageOwnership").withIndex("by_storage", (q) => q.eq("storageId", storageId)).collect();
-          for (const claim of claims) if (claim.societyId === run.destSocietyId) await ctx.db.delete(claim._id);
-          if (await ctx.db.system.get(storageId)) await ctx.storage.delete(storageId);
-        }
-      } else {
-        const doc = await db.get(mapping.destId, mapping.sourceTable);
-        budget.take(mapping.sourceId, doc);
-        const owner = doc?.societyId;
-        if (doc && (owner === undefined || owner === run.destSocietyId)) await db.delete(mapping.destId);
-      }
-      await ctx.db.delete(mapping._id);
-    }
-    let deleted = budget.rows;
-    if (rows.length === 0) {
-      for (const mapping of page) {
-        if (await db.get(mapping.destId, "societies")) await db.delete(mapping.destId);
-        await ctx.db.delete(mapping._id);
-        deleted += 1;
-      }
-      const now = new Date().toISOString();
-      await ctx.db.patch(runId, { status: "aborted", finishedAtISO: now, updatedAtISO: now });
-      return { deleted, done: true };
-    }
-    return { deleted, done: false };
-  },
+  handler: async (ctx, { runId }) => abortRunPage(ctx, runId),
 });
+
+export async function abortRunPage(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">): Promise<{ deleted: number; done: boolean }> {
+  const run = await loadRun(ctx, runId);
+  if (run.status === "aborted") return { deleted: 0, done: true };
+  if (run.status === "finalized") throw new Error("The workspace is open; members may have written to it. Abort is only for unfinalized runs.");
+  if (run.status !== "aborting") await ctx.db.patch(runId, { status: "aborting", updatedAtISO: new Date().toISOString() });
+  const db = convexPortableDb(ctx.db);
+  const page = await ctx.db.query("workspaceTransferIdMap").withIndex("by_run_source", (q) => q.eq("runId", runId)).take(101);
+  const rows = page.filter((mapping) => mapping.sourceTable !== "societies").slice(0, 100);
+  const budget = pageBudget();
+  for (const mapping of rows) {
+    if (budget.full()) break;
+    if (mapping.sourceTable === "_storage") {
+      const storageId = ctx.db.system.normalizeId("_storage", mapping.destId);
+      budget.take(mapping.sourceId, null);
+      if (storageId) {
+        const claims = await ctx.db.query("storageOwnership").withIndex("by_storage", (q) => q.eq("storageId", storageId)).collect();
+        for (const claim of claims) if (claim.societyId === run.destSocietyId) await ctx.db.delete(claim._id);
+        if (await ctx.db.system.get(storageId)) await ctx.storage.delete(storageId);
+      }
+    } else {
+      const doc = await db.get(mapping.destId, mapping.sourceTable);
+      budget.take(mapping.sourceId, doc);
+      const owner = doc?.societyId;
+      if (doc && (owner === undefined || owner === run.destSocietyId)) await db.delete(mapping.destId);
+    }
+    await ctx.db.delete(mapping._id);
+  }
+  let deleted = budget.rows;
+  if (rows.length === 0) {
+    for (const mapping of page) {
+      if (await db.get(mapping.destId, "societies")) await db.delete(mapping.destId);
+      await ctx.db.delete(mapping._id);
+      deleted += 1;
+    }
+    const now = new Date().toISOString();
+    await ctx.db.patch(runId, { status: "aborted", finishedAtISO: now, updatedAtISO: now });
+    return { deleted, done: true };
+  }
+  return { deleted, done: false };
+}

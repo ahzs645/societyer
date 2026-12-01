@@ -193,9 +193,10 @@ Only for clients whose backend changes:
 
 `npm run transfer:workspace` (`scripts/workspace-transfer.ts`) moves **one**
 workspace (one `societies` row and everything that belongs to it) from a source
-deployment's export ZIP into a destination that already holds other workspaces.
-It only ever inserts the workspace's own rows and files and then patches those
-same rows; it never replaces, edits or deletes the destination's other data.
+deployment's export ZIP (or an in-app backup ZIP, see below) into a
+destination that already holds other workspaces. It only ever inserts the
+workspace's own rows and files and then patches those same rows; it never
+replaces, edits or deletes the destination's other data.
 
 It reads the source only from its export, so it never needs the source's keys.
 It writes to the destination only through the internal `workspaceTransfer:*`
@@ -439,26 +440,82 @@ bound to the source), and credentials in the deployment environment
 on), which the destination's operator sets. The backup's `connections.json`
 lists each connection and which of these it needs.
 
-### The in-app export ZIP is not a transfer source
+### The in-app backup ZIP as a source
 
-The transfer reads the Convex export, not the ZIP from **Data export**. The
-in-app ZIP is a per-person backup and differs in ways that would make a
-transfer silently incomplete:
+`plan`, `apply` and `verify` also read the ZIP from **Data export → Export
+ZIP**. The layout is detected (a `manifest.json`, no `documents.jsonl`), and
+`--society` becomes optional because the backup names its workspace (a device
+backup holding several organizations still needs it). The same reader,
+[`shared/workspaceTransfer/appBackup.ts`](../../shared/workspaceTransfer/appBackup.ts),
+runs in the browser for **Start from a backup** (below). It bridges the
+differences from a Convex export:
 
-| | Convex export (`npx convex export`) | In-app export ZIP |
+| | Convex export (`npx convex export`) | In-app backup ZIP, and how the reader handles it |
 | --- | --- | --- |
-| Layout | `<table>/documents.jsonl`, `_storage/documents.jsonl` + `_storage/<id>`, `_components/…` | `manifest.json`, `workspace.json` (v1) or `database/meta.json` + `database/<table>/NNNN.json` (v2), `files/<sha256>/<name>`, `connections.json`, `external-files.json`, optional `secrets.sealed.json`, `RESTORE.txt`. `plan` blocks every one of these as an unknown entry. |
-| Tables | Every schema table | Only `EXPORTABLE_TABLES` (convex/exports.ts). Tables the transfer copies but the export leaves out include `meetingSources`, `meetingTranscriptionConnections`, procurement catalogs and imports, `offlineMeetingAggregates`, and, at this release, tables not yet in the export list (`payStatements`, `procurementTriage`, `workspaceMfaPolicies`, `workspaceAccessRequestSettings`, `insuranceClauseChecks`, `invoiceDocumentRevisions`, `meetingRecordings`, `meetingPersonalNotes`, `speakerBindings`, `microsoftMeetingImports`; `npm run test:exports` lists them). |
-| Rows | All rows | What the exporting person may read: document access rules, minutes privacy, employee and personal AI settings filters. `verify` would prove a copy of a filtered view. |
-| Fields | Exact | `secretEncrypted`, `tokenHash` and `storageId` replaced by `"[redacted]"`. `storageId` is a typed `_storage` reference, so the rows fail schema validation and lose their file link. |
-| Files | By `_storage` ID with the backend's SHA-256 | By content SHA-256 under `files/`, linked through document and version IDs in `manifest.json`; Convex storage IDs are not kept. |
+| Layout | `<table>/documents.jsonl`, `_storage/documents.jsonl` + `_storage/<id>`, `_components/…` | `manifest.json`, `workspace.json` (v1) or `database/meta.json` + `database/<table>/NNNN.json` (v2), `files/<sha256>/<name>`, `connections.json`, `external-files.json`, optional `secrets.sealed.json`, `RESTORE.txt`. Every checksum in `manifest.json` is checked; the plan's export digest is the SHA-256 of `manifest.json`. |
+| Tables | Every schema table | Only tables the in-app export writes (`EXPORTABLE_TABLES`) **and** the transfer policy copies, minus `externalDocumentReferences` and `documentSources` (SharePoint locators use the deployment's SharePoint access; relink them after connecting SharePoint). Anything else in the backup is reported and dropped. |
+| Rows | All rows | What the exporting person could read. Rows of any other organization (a device backup) are ignored. A row whose **required** reference points at a row the backup doesn't hold is dropped with a warning instead of blocking, repeatedly, until the rest is consistent; so are rows that don't match this release's schema and runs that were still in progress (`blockIf`). Only a damaged organization record blocks. |
+| Fields | Exact | `"[redacted]"` values are removed. A document's `storageId` is set to the file the inventory lists for that document; a version's `storageKey` to the file listed for that version (`provider: "convex"`). A version without bytes in the ZIP becomes `storageProvider: "unavailable"`, never a RustFS/R2/SharePoint locator this deployment would sign for anyone. |
+| Files | By `_storage` ID with the backend's SHA-256 | By content SHA-256 under `files/`. Each file keeps its original storage ID as source ID when the inventory recorded it (so string-held references to it are rewritten too), otherwise `backupfile_<sha256>`. The engine hashes the bytes again before upload, and the destination checks its own hash. |
 
-Closing those gaps would mean a second, owner-only export mode that bypasses
-reader filters and keeps storage IDs, which is the Convex export. So use the
-Convex export for the records and files, and the in-app ZIP only for
-`secrets.sealed.json` (and its `connections.json` / `external-files.json` as the
-reconnect checklist). Both carry the same source workspace ID, which is what
-`restore-secrets` checks.
+`verify` compares the destination with the backup, so it proves a copy of what
+the exporting person could see. For a complete operator move, prefer the Convex
+export; use the in-app ZIP when that is what the organization has.
+
+### Start from a backup (in the app)
+
+A signed-in person who may create workspaces can do the same without an
+operator: **New workspace → Start from a backup** (also in the workspace
+switcher). It always creates a **new** workspace; it never writes into an
+existing one.
+
+1. The browser reads and checks the ZIP and shows what comes across: source,
+   records, files, connections, external files, sealed passwords and tokens,
+   and what doesn't (logins, credentials without the backup password, files
+   not inside the ZIP, dropped records). If `secrets.sealed.json` is present,
+   the backup password can be entered and is checked on the device first.
+2. **Create** calls `workspaceImport:start`: the same creator check as
+   `society:createWorkspace`, then a quarantined workspace and a run bound to
+   the caller's login (`ownerIssuer`/`ownerSubject`) and to that workspace.
+   Nobody has a membership in it, so it appears in nobody's workspace list and
+   the crons skip it.
+3. The browser drives the shared engine
+   ([`shared/workspaceTransfer/engine.ts`](../../shared/workspaceTransfer/engine.ts))
+   through the authorized `workspaceImport:*` wrappers. Each loads the run and
+   refuses it unless the caller started it; a finalized run accepts nothing.
+   On top of the engine's own checks (table policy, references only to rows the
+   run wrote, file checksums), every row is forced into the new workspace
+   (`societyId`), document versions may only point at files the run uploaded,
+   and a file ID held in text that names another workspace's file is removed.
+   Reloading the page and choosing the same ZIP resumes the run; an unfinished
+   import can be cancelled, which removes everything it wrote.
+4. After the server-side verification, `workspaceImport:finalize` opens the
+   workspace (public slug restored when free), seeds record-table metadata and
+   makes the caller its **Owner**: the imported membership with their verified
+   email when there is exactly one, otherwise a new Owner membership. Everyone
+   else stays a membership without a login.
+5. With a checked backup password, `workspaceImportActions:restoreSecrets`
+   (Node) opens the sealed file only if it is bound to the backup's workspace
+   **and** export ID, and re-seals each value with this deployment's vault key
+   (the same restore as `restore-secrets`). No value is returned. If the
+   deployment has no vault key, it reports that the workspace was created
+   without them instead of failing.
+6. The finish checklist, from `connections.json` and `external-files.json`:
+   connections to reconnect, credentials to re-enter, people to invite (a
+   targeted invitation binds their imported membership when they accept), and
+   files that weren't in the ZIP.
+
+Limits (`BACKUP_IMPORT_LIMITS`, checked in the browser and again on the
+server): a 2 GB ZIP (4 GB expanded), 200,000 records, 20,000 files of at most
+250 MB and 2 GB in total, 100 records and 2 MB per call, a 4 MB sealed file,
+and three unfinished imports per person. `npm run test:workspace-import` covers
+the round trip, another person's calls, tampered rows, caps, abort, Owner
+binding and sealed secrets.
+
+Not checked by the server: IDs of ordinary rows held inside text. They are
+rewritten when they name an imported row and otherwise left as text, as with
+anything a person types; handlers that follow a string-held ID must keep
+checking that the row belongs to the workspace.
 
 ### 8. After the transfer
 

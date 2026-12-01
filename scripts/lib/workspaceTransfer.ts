@@ -7,70 +7,29 @@
  * Every pass recomputes from the export, never from what the destination holds,
  * so a resumed or repeated run writes the same documents.
  */
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { openSealedSecrets, parseSealedSecretsFile, SEALED_SECRETS_FILE, type SealedSecretsFile } from "../../shared/sealedSecrets";
 import type { ValidatorJSON } from "convex/values";
 import { ZipArchive, exportLayout, overriddenIds, type ExportStorageFile, type ZipEntry } from "./convexExportZip";
-import { applyPolicy, QUARANTINE_FIELD, TRANSFER_TOTALS, transferPolicy, type TransferRow } from "../../shared/workspaceTransfer/policy";
+import { applyPolicy, QUARANTINE_FIELD, transferPolicy, type TransferRow } from "../../shared/workspaceTransfer/policy";
 import {
-  idPaths, idTokens, normalizeSha256, rewriteIdTokens, schemaDigest, sha256Hex, societyField, tableValidators,
+  idPaths, idTokens, normalizeSha256, schemaDigest, sha256Hex, societyField, tableValidators,
   transformValue, validateDocument, visitIds, visitStrings, type TableValidators,
 } from "../../shared/workspaceTransfer/validators";
+import {
+  applyPlan, computeTotals, finalDoc, Findings, loadIdMap, record, selectionDigest,
+  type SourceRow, type Totals, type TransferDestination, type TransferPlan, type TransferPlanReport,
+} from "../../shared/workspaceTransfer/engine";
+import { isAppBackupLayout, planAppBackup, readAppBackup, type BackupEntryReader } from "../../shared/workspaceTransfer/appBackup";
 
-export type Severity = "blocking" | "warning" | "info";
-export type Finding = { severity: Severity; code: string; table?: string; path?: string; count: number; samples: string[]; message: string };
+export { computeTotals, finalDoc } from "../../shared/workspaceTransfer/engine";
+export type { Finding, Severity, TransferDestination, TransferPlanReport } from "../../shared/workspaceTransfer/engine";
 
 type IndexEntry = { table: string; societyId?: string };
-type SourceRow = { table: string; id: string; doc: TransferRow };
-type Totals = Record<string, Record<string, Record<string, number>>>;
-
-export type TransferPlanReport = {
-  kind: "societyer.workspaceTransferPlan";
-  version: 1;
-  exportPath: string;
-  exportDigest: string;
-  schemaDigest: string;
-  planDigest: string;
-  sourceSocietyId: string;
-  sourceSocietyName: string;
-  ok: boolean;
-  rows: number;
-  files: { count: number; bytes: number };
-  layers: number;
-  tables: Record<string, { policy: string; copied: number; excluded: number; adopted: number }>;
-  stringRewrites: Record<string, number>;
-  externalFiles: Record<string, number>;
-  totals: Totals;
-  components: string[];
-  findings: Finding[];
-};
-
-export type PlanState = {
-  report: TransferPlanReport;
-  archive: ZipArchive;
-  validators: TableValidators;
-  rows: Map<string, SourceRow>;
-  files: Map<string, ExportStorageFile>;
-  sourceSocietyId: string;
-};
-
 const MAX_SAMPLES = 10;
 
-class Findings {
-  private readonly byKey = new Map<string, Finding>();
-  add(severity: Severity, code: string, message: string, detail: { table?: string; path?: string; sample?: string } = {}) {
-    const key = `${severity}|${code}|${detail.table ?? ""}|${detail.path ?? ""}`;
-    const found = this.byKey.get(key) ?? { severity, code, message, count: 0, samples: [], ...(detail.table ? { table: detail.table } : {}), ...(detail.path ? { path: detail.path } : {}) };
-    found.count += 1;
-    if (detail.sample && found.samples.length < MAX_SAMPLES) found.samples.push(detail.sample);
-    this.byKey.set(key, found);
-  }
-  list(): Finding[] {
-    const order: Record<Severity, number> = { blocking: 0, warning: 1, info: 2 };
-    return [...this.byKey.values()].sort((a, b) => order[a.severity] - order[b.severity] || a.code.localeCompare(b.code) || (a.table ?? "").localeCompare(b.table ?? ""));
-  }
-}
+/** A plan read from a ZIP on disk; close `archive` when done. */
+export type PlanState = TransferPlan<ExportStorageFile> & { archive: ZipArchive };
 
 function parseDocument(line: string, where: string): TransferRow {
   const value: unknown = JSON.parse(line);
@@ -86,10 +45,54 @@ export async function loadSchemaValidators(): Promise<TableValidators> {
   return tableValidators(schema);
 }
 
-/** Builds the plan for one source society. Reads the export once; keeps only that society's rows in memory. */
-export async function planTransfer(exportPath: string, sourceSocietyId: string, validators?: TableValidators): Promise<PlanState> {
+/** A ZIP on disk read through the in-app backup reader (shared with the browser). */
+function zipArchiveReader(archive: ZipArchive): BackupEntryReader {
+  return {
+    names: () => archive.entries.keys(),
+    size: (name) => archive.entries.get(name)?.size,
+    read: async (name) => {
+      const entry = archive.entries.get(name);
+      if (!entry) throw new Error(`The backup has no ${name}.`);
+      return new Uint8Array(await archive.bytes(entry));
+    },
+  };
+}
+
+/**
+ * Builds the plan for one source society. A Convex export (`npx convex export`)
+ * is read once, keeping only that society's rows in memory. The in-app backup
+ * ZIP (Data export) is recognized by its layout and normalized by the shared
+ * reader (shared/workspaceTransfer/appBackup.ts); `sourceSocietyId` is then
+ * optional, because the backup names its workspace.
+ */
+export async function planTransfer(exportPath: string, sourceSocietyIdOption: string | undefined, validators?: TableValidators): Promise<PlanState> {
   const schema = validators ?? await loadSchemaValidators();
   const archive = await ZipArchive.open(exportPath);
+  if (isAppBackupLayout(archive.entries.keys())) {
+    try {
+      const backup = await readAppBackup(zipArchiveReader(archive), { zipBytes: Number.MAX_SAFE_INTEGER });
+      const plan = await planAppBackup(backup, schema, { exportPath, ...(sourceSocietyIdOption ? { sourceSocietyId: sourceSocietyIdOption } : {}) });
+      const files = new Map<string, ExportStorageFile>();
+      for (const [id, file] of plan.files) {
+        files.set(id, { id, sha256: file.sha256, size: file.size, ...(file.contentType ? { contentType: file.contentType } : {}), entry: archive.entries.get(file.archivePath) });
+      }
+      return {
+        report: plan.report, validators: plan.validators, rows: plan.rows, sourceSocietyId: plan.sourceSocietyId, files, archive,
+        readFile: async (file) => {
+          if (!file.entry) throw new Error(`File ${file.id} is missing from the backup.`);
+          return new Uint8Array(await archive.bytes(file.entry));
+        },
+      };
+    } catch (error) {
+      await archive.close();
+      throw error;
+    }
+  }
+  if (!sourceSocietyIdOption) {
+    await archive.close();
+    throw new Error("--society is required for a Convex export (the source societies _id).");
+  }
+  const sourceSocietyId = sourceSocietyIdOption;
   const findings = new Findings();
   const layout = exportLayout(archive);
   for (const name of layout.unknown) findings.add("blocking", "UNKNOWN_EXPORT_ENTRY", "The export holds an entry outside the Convex export layout.", { sample: name });
@@ -298,11 +301,10 @@ export async function planTransfer(exportPath: string, sourceSocietyId: string, 
 
   const finalFindings = findings.list();
   const digestOfSchema = await schemaDigest(schema);
-  const selection = createHash("sha256");
-  for (const id of [...selected.keys(), ...selectedFiles].sort()) selection.update(`${id}\n`);
-  const planDigest = await sha256Hex(JSON.stringify({ exportDigest: archive.directoryDigest, schemaDigest: digestOfSchema, sourceSocietyId, selection: selection.digest("hex"), adopted: [...adopted].sort() }));
+  const selection = await selectionDigest([...selected.keys(), ...selectedFiles]);
+  const planDigest = await sha256Hex(JSON.stringify({ exportDigest: archive.directoryDigest, schemaDigest: digestOfSchema, sourceSocietyId, selection, adopted: [...adopted].sort() }));
   const report: TransferPlanReport = {
-    kind: "societyer.workspaceTransferPlan", version: 1, exportPath, exportDigest: archive.directoryDigest, schemaDigest: digestOfSchema, planDigest,
+    kind: "societyer.workspaceTransferPlan", version: 1, sourceLayout: "convex-export", exportPath, exportDigest: archive.directoryDigest, schemaDigest: digestOfSchema, planDigest,
     sourceSocietyId, sourceSocietyName: typeof society?.doc.name === "string" ? society.doc.name : "",
     ok: !finalFindings.some((finding) => finding.severity === "blocking"),
     rows: selected.size, files: { count: selectedFiles.size, bytes: fileBytes }, layers, tables, stringRewrites, externalFiles,
@@ -313,42 +315,22 @@ export async function planTransfer(exportPath: string, sourceSocietyId: string, 
   for (const row of selected.values()) rows.set(row.id, { ...row, doc: sourceRowDoc(row) });
   const planFiles = new Map<string, ExportStorageFile>();
   for (const id of selectedFiles) { const file = files.get(id); if (file) planFiles.set(id, file); }
-  return { report, archive, validators: schema, rows, files: planFiles, sourceSocietyId };
-}
-
-export function computeTotals(rows: Iterable<{ table: string; doc: TransferRow | null }>): Totals {
-  const totals: Totals = {};
-  for (const { table, doc } of rows) {
-    const spec = TRANSFER_TOTALS.find((candidate) => candidate.table === table);
-    if (!spec || !doc) continue;
-    const group = spec.groupBy ? String(doc[spec.groupBy] ?? "(none)") : "all";
-    const bucket = ((totals[table] ??= {})[group] ??= {});
-    for (const field of spec.sum) bucket[field] = (bucket[field] ?? 0) + (typeof doc[field] === "number" ? doc[field] : 0);
-    bucket.rows = (bucket.rows ?? 0) + 1;
-  }
-  return totals;
+  return {
+    report, archive, validators: schema, rows, files: planFiles, sourceSocietyId,
+    readFile: async (file) => {
+      if (!file.entry) throw new Error(`File ${file.id} has no bytes in the export.`);
+      return new Uint8Array(await archive.bytes(file.entry));
+    },
+  };
 }
 
 // ---------------------------------------------------------------- destination
 
-/** Calls the destination's internal functions by name, plus a raw file upload. */
-export type TransferDestination = {
-  query(name: string, args: Record<string, unknown>): Promise<unknown>;
-  mutation(name: string, args: Record<string, unknown>): Promise<unknown>;
-  uploadFile(runId: string, bytes: Uint8Array, contentType: string | undefined): Promise<string>;
-};
-
-type Mapping = { sourceTable: string; destId: string; rewritten: boolean };
 type RunRow = {
   _id: string; label: string; status: string; sourceSocietyId: string; destSocietyId?: string; plannedRows: number; plannedFiles: number;
   insertedRows: number; rewrittenRows: number; uploadedFiles: number; boundMemberships: number; planDigest: string;
   serverVerifiedAtISO?: string; clientVerifiedAtISO?: string; finishedAtISO?: string; createdAtISO: string;
 };
-
-function record(value: unknown, what: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`Unexpected ${what} from the destination.`);
-  return value as Record<string, unknown>;
-}
 
 export async function findRun(dest: TransferDestination, label: string): Promise<RunRow | null> {
   const run = await dest.query("workspaceTransfer:status", { label });
@@ -361,58 +343,6 @@ async function requireRun(dest: TransferDestination, label: string): Promise<Run
   return run;
 }
 
-async function loadIdMap(dest: TransferDestination, runId: string): Promise<Map<string, Mapping>> {
-  const map = new Map<string, Mapping>();
-  let cursor: string | null = null;
-  for (;;) {
-    const page = record(await dest.query("workspaceTransfer:idMapPage", { runId, cursor }), "id map page");
-    for (const row of page.page as Array<{ sourceTable: string; sourceId: string; destId: string; rewritten: boolean }>) {
-      map.set(row.sourceId, { sourceTable: row.sourceTable, destId: row.destId, rewritten: row.rewritten });
-    }
-    if (page.isDone) return map;
-    cursor = String(page.continueCursor);
-  }
-}
-
-/** Pass 1 document: references that resolve now are mapped, the rest omitted where the schema allows. */
-function pass1Doc(state: PlanState, row: SourceRow, map: Map<string, Mapping>): TransferRow | null {
-  const result = transformValue(state.validators.get(row.table)!, applyPolicy(row.table, row.doc), (_t, ref) => map.get(ref)?.destId ?? null, (s) => s);
-  return result.ok ? result.value as TransferRow : null;
-}
-
-/** Final document: every typed reference mapped (excluded ones dropped) and string-held ids rewritten. */
-export function finalDoc(state: PlanState, row: SourceRow, map: Map<string, Mapping>, rewrites?: Record<string, number>): TransferRow {
-  const result = transformValue(state.validators.get(row.table)!, applyPolicy(row.table, row.doc), (target, ref, path) => {
-    const mapped = map.get(ref);
-    if (mapped) return mapped.destId;
-    if (state.rows.has(ref) || state.files.has(ref)) throw new Error(`${row.table}.${path} of ${row.id} points at ${target} ${ref}, which is not written yet.`);
-    return null;
-  }, (value, path) => {
-    const rewritten = rewriteIdTokens(value, (token) => map.get(token)?.destId);
-    if (rewritten.count && rewrites) rewrites[`${row.table}.${path}`] = (rewrites[`${row.table}.${path}`] ?? 0) + rewritten.count;
-    return rewritten.value;
-  });
-  if (!result.ok) throw new Error(`${row.table} ${row.id}: required reference ${result.path} can't be resolved.`);
-  return result.value as TransferRow;
-}
-
-const MAX_BATCH_ROWS = 100;
-const MAX_BATCH_BYTES = 512 * 1024;
-
-function batches<T>(items: T[], size: (item: T) => number): T[][] {
-  const out: T[][] = [];
-  let current: T[] = [];
-  let bytes = 0;
-  for (const item of items) {
-    const itemBytes = size(item);
-    if (current.length && (current.length >= MAX_BATCH_ROWS || bytes + itemBytes > MAX_BATCH_BYTES)) { out.push(current); current = []; bytes = 0; }
-    current.push(item);
-    bytes += itemBytes;
-  }
-  if (current.length) out.push(current);
-  return out;
-}
-
 export type ApplyOptions = {
   label: string;
   sourceDeployment: string;
@@ -423,73 +353,16 @@ export type ApplyOptions = {
 };
 
 export async function applyTransfer(state: PlanState, dest: TransferDestination, options: ApplyOptions): Promise<{ runId: string; inserted: number; files: number; rewritten: number }> {
-  if (!state.report.ok) throw new Error("The plan has blocking findings; resolve them before apply.");
   const log = options.log ?? (() => undefined);
-  let writes = 0;
-  const wrote = () => {
-    writes += 1;
-    if (options.failAfterWrites !== undefined && writes >= options.failAfterWrites) throw new Error("Simulated interruption.");
-  };
-  const runId = String(await dest.mutation("workspaceTransfer:begin", {
-    label: options.label, sourceDeployment: options.sourceDeployment, sourceSocietyId: state.sourceSocietyId,
-    planDigest: state.report.planDigest, exportDigest: state.report.exportDigest, schemaDigest: state.report.schemaDigest,
-    plannedRows: state.rows.size, plannedFiles: state.files.size, ...(options.note ? { note: options.note } : {}),
-  }));
-  const map = await loadIdMap(dest, runId);
-  const before = { rows: [...map.values()].filter((m) => m.sourceTable !== "_storage").length, files: [...map.values()].filter((m) => m.sourceTable === "_storage").length };
-  log(`run ${options.label} (${runId}): ${before.rows}/${state.rows.size} rows and ${before.files}/${state.files.size} files already written`);
-
-  const insert = async (items: Array<{ table: string; sourceId: string; doc: TransferRow }>) => {
-    const results = await dest.mutation("workspaceTransfer:insertBatch", { runId, items }) as Array<{ sourceId: string; destId: string }>;
-    const tables = new Map(items.map((item) => [item.sourceId, item.table]));
-    for (const result of results) map.set(result.sourceId, { sourceTable: tables.get(result.sourceId)!, destId: result.destId, rewritten: false });
-    wrote();
-  };
-
-  const society = state.rows.get(state.sourceSocietyId)!;
-  if (!map.has(society.id)) await insert([{ table: "societies", sourceId: society.id, doc: pass1Doc(state, society, map)! }]);
-
-  for (const file of [...state.files.values()].sort((a, b) => a.id.localeCompare(b.id))) {
-    if (map.has(file.id)) continue;
-    const bytes = await state.archive.bytes(file.entry as ZipEntry);
-    const sha256 = createHash("sha256").update(bytes).digest("hex");
-    if (sha256 !== file.sha256 || bytes.length !== file.size) throw new Error(`File ${file.id} in the export doesn't match its metadata checksum.`);
-    const destStorageId = await dest.uploadFile(runId, bytes, file.contentType);
-    const recorded = record(await dest.mutation("workspaceTransfer:recordFile", { runId, sourceId: file.id, destStorageId, sha256, size: bytes.length }), "file record");
-    map.set(file.id, { sourceTable: "_storage", destId: String(recorded.destId), rewritten: true });
-    wrote();
-  }
-  log(`files: ${state.files.size} uploaded and verified`);
-
-  // Pass 1 in dependency layers.
-  for (let layer = 1; ; layer++) {
-    const ready: Array<{ table: string; sourceId: string; doc: TransferRow }> = [];
-    let waiting = 0;
-    for (const row of state.rows.values()) {
-      if (map.has(row.id)) continue;
-      const doc = pass1Doc(state, row, map);
-      if (doc) ready.push({ table: row.table, sourceId: row.id, doc });
-      else waiting += 1;
-    }
-    if (!ready.length) {
-      if (waiting) throw new Error(`${waiting} rows can't be inserted; their required references never resolve.`);
-      break;
-    }
-    for (const batch of batches(ready, (item) => JSON.stringify(item).length)) await insert(batch);
-    log(`pass 1 layer ${layer}: ${ready.length} rows`);
-  }
-
-  // Pass 2: final documents.
-  let rewritten = 0;
-  const pending = [...state.rows.values()].filter((row) => !map.get(row.id)?.rewritten).map((row) => ({ table: row.table, sourceId: row.id, doc: finalDoc(state, row, map) }));
-  for (const batch of batches(pending, (item) => JSON.stringify(item).length)) {
-    rewritten += Number(await dest.mutation("workspaceTransfer:rewriteBatch", { runId, items: batch }));
-    for (const item of batch) map.get(item.sourceId)!.rewritten = true;
-    wrote();
-  }
-  log(`pass 2: ${pending.length} rows rewritten`);
-  await dest.mutation("workspaceTransfer:completeApply", { runId });
-  return { runId, inserted: state.rows.size - before.rows, files: state.files.size - before.files, rewritten };
+  return applyPlan(state, dest, {
+    log: (line) => log(line.replace(/^run [^:]+:/, `run ${options.label}:`)),
+    ...(options.failAfterWrites !== undefined ? { failAfterWrites: options.failAfterWrites } : {}),
+    begin: async () => String(await dest.mutation("workspaceTransfer:begin", {
+      label: options.label, sourceDeployment: options.sourceDeployment, sourceSocietyId: state.sourceSocietyId,
+      planDigest: state.report.planDigest, exportDigest: state.report.exportDigest, schemaDigest: state.report.schemaDigest,
+      plannedRows: state.rows.size, plannedFiles: state.files.size, ...(options.note ? { note: options.note } : {}),
+    })),
+  });
 }
 
 function canonical(value: unknown): string {

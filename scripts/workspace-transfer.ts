@@ -1,11 +1,14 @@
 /**
- * Moves one workspace from a Convex export ZIP into a destination deployment
- * that already holds other workspaces, without touching their data.
+ * Moves one workspace from a Convex export ZIP, or from the in-app backup ZIP
+ * (Data export → Export ZIP; the layout is detected), into a destination
+ * deployment that already holds other workspaces, without touching their data.
  * Runbook: docs/shared-workspaces/migration-and-cutover.md#workspace-transfer
  *
- *   plan     --export <zip> --society <sourceSocietyId> [--out plan.json]
- *   apply    --export <zip> --society <id> --url <destination> --admin-key-env <VAR> --run <label> --source <label> [--note <text>]
- *   verify   --export <zip> --society <id> --url <destination> --admin-key-env <VAR> --run <label> [--out report.json]
+ *   plan     --export <zip> [--society <sourceSocietyId>] [--out plan.json]
+ *   apply    --export <zip> [--society <id>] --url <destination> --admin-key-env <VAR> --run <label> --source <label> [--note <text>]
+ *   verify   --export <zip> [--society <id>] --url <destination> --admin-key-env <VAR> --run <label> [--out report.json]
+ *
+ * `--society` is required for a Convex export; an in-app backup names its workspace.
  *   bind     --url <destination> --admin-key-env <VAR> --run <label> --mapping <csv> [--reason <text>]
  *   finalize --url <destination> --admin-key-env <VAR> --run <label> [--drop-public-slug]
  *            [--sealed-secrets <secrets.sealed.json|backup.zip> --secrets-password-env <VAR>]
@@ -108,7 +111,7 @@ function printPlan(report: TransferPlanReport) {
 async function main() {
   switch (command) {
     case "plan": {
-      const state = await planTransfer(need("export"), need("society"));
+      const state = await planTransfer(need("export"), values.society?.trim() || undefined);
       printPlan(state.report);
       if (values.out) writeFileSync(values.out, `${JSON.stringify(state.report, null, 2)}\n`);
       await state.archive.close();
@@ -116,7 +119,7 @@ async function main() {
     }
     case "apply": {
       const dest = destination();
-      const state = await planTransfer(need("export"), need("society"));
+      const state = await planTransfer(need("export"), values.society?.trim() || undefined);
       printPlan(state.report);
       if (!state.report.ok) return 1;
       const result = await applyTransfer(state, dest, { label: need("run"), sourceDeployment: need("source"), ...(values.note ? { note: values.note } : {}), log });
@@ -126,7 +129,7 @@ async function main() {
     }
     case "verify": {
       const dest = destination();
-      const state = await planTransfer(need("export"), need("society"));
+      const state = await planTransfer(need("export"), values.society?.trim() || undefined);
       const report = await verifyTransfer(state, dest, need("run"), log);
       for (const issue of [...report.serverIssues, ...report.problems]) log(`  ✗ ${issue}`);
       log(`files ${report.files.verified}/${report.files.planned}; totals ${JSON.stringify(report.totals.destination)}`);

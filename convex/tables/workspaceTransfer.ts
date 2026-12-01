@@ -37,7 +37,23 @@ export const workspaceTransferTables = {
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
     finishedAtISO: v.optional(v.string()),
-  }).index("by_label", ["label"]),
+    // "Start from a backup" (convex/workspaceImport.ts): a signed-in person's own
+    // run from an in-app backup ZIP, bound to their login and the workspace it created.
+    origin: v.optional(v.literal("backup-import")),
+    ownerIssuer: v.optional(v.string()),
+    ownerSubject: v.optional(v.string()),
+    sourceName: v.optional(v.string()),
+    workspaceName: v.optional(v.string()),
+    sourceExportId: v.optional(v.string()),
+    plannedFileBytes: v.optional(v.number()),
+    uploadedFileBytes: v.optional(v.number()),
+    sealedSecrets: v.optional(v.number()),
+    ownerUserId: v.optional(v.id("users")),
+    ownerMembership: v.optional(v.union(v.literal("imported"), v.literal("new"))),
+    secretsOutcome: v.optional(v.string()),
+  })
+    .index("by_label", ["label"])
+    .index("by_owner", ["ownerIssuer", "ownerSubject"]),
 
   workspaceTransferIdMap: defineTable({
     runId: v.id("workspaceTransferRuns"),

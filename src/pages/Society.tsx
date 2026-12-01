@@ -1,4 +1,5 @@
 import { GuidedOrganizationSetup } from "../components/GuidedOrganizationSetup";
+import { StartFromBackup } from "../features/backupImport/StartFromBackup";
 import { organizationStatusForFormation, validateArticlesProvisions, validateEntitySetup } from "../../shared/entitySetup";
 import { useState, useEffect } from "react";
 import { useMutation, useQuery } from "convex/react";
@@ -48,8 +49,11 @@ export function SocietyNewPage() {
   const toast = useToast();
   const [searchParams] = useSearchParams();
   const [saving, setSaving] = useState(false);
-  const canRestore = isLocalDataRuntime() && !isStaticDemoRuntime() && localWorkspaceRestoreSupported();
-  const restoreCard = canRestore ? <RestoreBackupCard
+  const canRestoreLocally = isLocalDataRuntime() && !isStaticDemoRuntime() && localWorkspaceRestoreSupported();
+  // Hosted: "Start from a backup" creates a new workspace from a Data export ZIP.
+  const canStartFromBackup = !isLocalDataRuntime() && !isStaticDemoRuntime() && auth.mode === "convex";
+  const canRestore = canRestoreLocally || canStartFromBackup;
+  const restoreCard = canStartFromBackup ? <StartFromBackup /> : canRestoreLocally ? <RestoreBackupCard
     onRestored={(summary) => {
       const restoredSocietyId = summary.preferredSocietyId;
       if (restoredSocietyId) setStoredSocietyId(restoredSocietyId as any);

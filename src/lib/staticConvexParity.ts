@@ -139,6 +139,12 @@ export const STATIC_UNSUPPORTED_WRITES: ReadonlyMap<string, string> = new Map([
   ["accessRequests:decline", "Access requests need a connected workspace with hosted sign-in. They aren't available in local or demo mode."],
   ["accessRequests:setSettings", "Access requests need a connected workspace with hosted sign-in. They aren't available in local or demo mode."],
   ["meetingTranscription:editSegment", "Paged transcription edits require the connected workspace. Export a timed transcript there and import a local copy to edit on this device."],
+  // "Start from a backup" creates a hosted workspace; a local workspace restores a backup on the device instead (Settings › Workspace storage).
+  ...[
+    // The engine's batch writes (insertBatch, recordFile, rewriteBatch, completeApply) are only reached after `start`.
+    "workspaceImport:start", "workspaceImport:generateUploadUrl",
+    "workspaceImport:verifyPage", "workspaceImport:finalize", "workspaceImport:abort", "workspaceImportActions:restoreSecrets",
+  ].map((name): [string, string] => [name, "Starting a workspace from a backup needs a connected workspace. On this device, restore the backup instead."]),
 ]);
 export function assertLocalWriteCapability(name: string): void {
   const message = STATIC_UNSUPPORTED_WRITES.get(name);

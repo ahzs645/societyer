@@ -1,0 +1,382 @@
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useConvex, useMutation, useQuery } from "convex/react";
+import { useNavigate } from "react-router-dom";
+import { Archive, Database, FileJson, KeyRound, Link2, Plug, Upload } from "lucide-react";
+import { api } from "@/lib/convexApi";
+import type { Id } from "../../../convex/_generated/dataModel";
+import { Banner, Field } from "../../components/ui";
+import { StatTile } from "../../components/StatTile";
+import { useConfirm } from "../../components/Modal";
+import { useToast } from "../../components/Toast";
+import { useAuth } from "../../auth/AuthProvider";
+import { setStoredSocietyId } from "../../hooks/useSociety";
+import {
+  abortBackupImport, connectionChecklist, readBackupForImport, restoreBackupSecrets, runBackupImport,
+  type BackupImportPreview, type BackupImportProgress, type BackupImportResult, type BackupImportRun, type RestoreSecretsOutcome,
+} from "../../lib/backupImport";
+import { BackupWorkspaceChoiceError } from "../../../shared/workspaceTransfer/appBackup";
+import { checkSealedSecretsPassword } from "../../../shared/sealedSecrets";
+
+type Person = { userId: string; email: string; displayName: string; role: string; status: string; invited: boolean };
+type SecretsState = { kind: "none" } | { kind: "outcome"; outcome: RestoreSecretsOutcome } | { kind: "failed"; message: string };
+
+const number = (value: number) => new Intl.NumberFormat().format(value);
+const megabytes = (bytes: number) => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+const message = (error: unknown, fallback: string) => error instanceof Error && error.message ? error.message : fallback;
+
+function progressLabel(progress: BackupImportProgress | null) {
+  if (!progress) return "";
+  switch (progress.phase) {
+    case "start": return "Creating the workspace…";
+    case "files": return `Uploading files: ${number(progress.done)} of ${number(progress.total)}`;
+    case "insert": return `Copying records: ${number(progress.done)} of ${number(progress.total)}`;
+    case "rewrite": return `Linking records: ${number(progress.done)} of ${number(progress.total)}`;
+    case "verify": return "Checking the copy…";
+    case "finalize": return "Opening the workspace…";
+  }
+}
+
+function progressPercent(progress: BackupImportProgress | null) {
+  if (!progress) return 0;
+  const weights = { start: [0, 2], files: [2, 30], insert: [32, 30], rewrite: [62, 30], verify: [92, 6], finalize: [98, 2] } as const;
+  const [base, span] = weights[progress.phase];
+  return Math.min(100, base + (progress.total ? (progress.done / progress.total) * span : 0));
+}
+
+/**
+ * "Start from a backup": a new workspace, owned by the signed-in person,
+ * populated from a Data export ZIP. It never writes into an existing workspace.
+ */
+export function StartFromBackup() {
+  const convex = useConvex();
+  const auth = useAuth();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const runs = useQuery(api.workspaceImport.mine, {}) as BackupImportRun[] | undefined;
+  const [file, setFile] = useState<File | null>(null);
+  const [reading, setReading] = useState(false);
+  const [readError, setReadError] = useState("");
+  const [choices, setChoices] = useState<Array<{ id: string; name: string }>>([]);
+  const [preview, setPreview] = useState<BackupImportPreview | null>(null);
+  const [workspaceName, setWorkspaceName] = useState("");
+  const [password, setPassword] = useState("");
+  const [passwordCheck, setPasswordCheck] = useState<{ ok: true; count: number } | { ok: false; message: string } | null>(null);
+  const [checkingPassword, setCheckingPassword] = useState(false);
+  const verifiedPassword = useRef("");
+  const [running, setRunning] = useState(false);
+  const [progress, setProgress] = useState<BackupImportProgress | null>(null);
+  const [runError, setRunError] = useState("");
+  const [result, setResult] = useState<BackupImportResult | null>(null);
+  const [secrets, setSecrets] = useState<SecretsState>({ kind: "none" });
+  const [cancelling, setCancelling] = useState<string | null>(null);
+
+  const unfinished = (runs ?? []).filter((run) => run.status !== "finalized");
+  const matchingRun = preview ? unfinished.find((run) => run.planDigest === preview.plan.report.planDigest) : undefined;
+
+  const inspect = async (chosen: File, sourceSocietyId?: string) => {
+    setReading(true);
+    setReadError("");
+    setPreview(null);
+    setPasswordCheck(null);
+    setPassword("");
+    verifiedPassword.current = "";
+    setResult(null);
+    setRunError("");
+    try {
+      const next = await readBackupForImport(chosen, sourceSocietyId ? { sourceSocietyId } : {});
+      setChoices([]);
+      setPreview(next);
+      setWorkspaceName(next.plan.report.sourceSocietyName);
+    } catch (error) {
+      if (error instanceof BackupWorkspaceChoiceError) setChoices(error.choices);
+      else setReadError(message(error, "The backup could not be read."));
+    } finally {
+      setReading(false);
+    }
+  };
+
+  const checkPassword = async () => {
+    if (!preview?.sealed || !password) return;
+    setCheckingPassword(true);
+    setPasswordCheck(null);
+    try {
+      // Opened on this device to prove the password; nothing is shown or kept but the count.
+      const checked = await checkSealedSecretsPassword(preview.sealed, password);
+      verifiedPassword.current = password;
+      setPasswordCheck({ ok: true, count: checked.count });
+    } catch (error) {
+      verifiedPassword.current = "";
+      setPasswordCheck({ ok: false, message: message(error, "The password could not be checked.") });
+    } finally {
+      setCheckingPassword(false);
+    }
+  };
+
+  const create = async () => {
+    if (!preview) return;
+    setRunning(true);
+    setRunError("");
+    try {
+      const done = await runBackupImport(convex, preview, { workspaceName, onProgress: setProgress });
+      setResult(done);
+      if (preview.sealed && verifiedPassword.current) {
+        try {
+          setSecrets({ kind: "outcome", outcome: await restoreBackupSecrets(convex, done.runId, preview.sealed, verifiedPassword.current) });
+        } catch (error) {
+          setSecrets({ kind: "failed", message: message(error, "The passwords and tokens could not be restored.") });
+        }
+      }
+      verifiedPassword.current = "";
+      setPassword("");
+      auth.refreshMembership(done.societyId as Id<"societies">);
+    } catch (error) {
+      setRunError(message(error, "The import stopped."));
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const cancel = async (run: { runId: string; workspaceName: string }) => {
+    if (!await confirm({
+      title: "Cancel this import?",
+      message: `Remove the partly created workspace "${run.workspaceName}" and everything copied into it so far? Your backup file isn't changed.`,
+      confirmLabel: "Cancel import", tone: "danger",
+    })) return;
+    setCancelling(run.runId);
+    try {
+      await abortBackupImport(convex, run.runId);
+      if (matchingRun?.runId === run.runId) setRunError("");
+      toast.success("Import cancelled", "The partly created workspace was removed.");
+    } catch (error) {
+      toast.error("Could not cancel the import", message(error, "Please try again."));
+    } finally {
+      setCancelling(null);
+    }
+  };
+
+  const busy = reading || running || cancelling !== null;
+  const report = preview?.plan.report;
+  const notImported = useMemo(() => {
+    if (!report) return [];
+    const lines: string[] = ["Logins: people from the backup are added without a login; invite them when the workspace is open."];
+    if (preview?.connections?.needsReentry) lines.push(`${number(preview.connections.needsReentry)} connections need their credential entered again.`);
+    if (preview?.sealed && !passwordCheck?.ok) lines.push("Passwords and tokens: sealed in this backup; they come across only with the backup password.");
+    if (!preview?.sealed) lines.push("Passwords and tokens: not in this backup (or not usable); enter them again.");
+    if (preview?.plan.missingFiles.length) lines.push(`${number(preview.plan.missingFiles.length)} files listed in the backup aren't inside it (external links, Paperless or SharePoint copies, or files that were unavailable).`);
+    const dropped = report.findings.filter((finding) => finding.severity === "warning" && finding.code.endsWith("_DROPPED")).reduce((sum, finding) => sum + finding.count, 0);
+    if (dropped) lines.push(`${number(dropped)} records can't be brought in as they are (links to records the backup doesn't hold, or work still running when it was made).`);
+    const skipped = report.findings.filter((finding) => finding.code === "TABLE_NOT_IMPORTED").map((finding) => finding.table).filter(Boolean);
+    if (skipped.length) lines.push(`Not brought in: ${skipped.slice(0, 8).join(", ")}${skipped.length > 8 ? ` and ${skipped.length - 8} more` : ""} (credentials, sessions and per-deployment settings).`);
+    return lines;
+  }, [preview, report, passwordCheck]);
+  const blocking = report?.findings.filter((finding) => finding.severity === "blocking") ?? [];
+
+  if (result && preview) {
+    return <FinishChecklist preview={preview} result={result} secrets={secrets} onOpen={() => {
+      setStoredSocietyId(result.societyId as Id<"societies">);
+      navigate("/app");
+    }} />;
+  }
+
+  return (
+    <section className="card society-create__card backup-import">
+      <div className="card__head">
+        <div>
+          <h2 className="card__title">Start from a backup</h2>
+          <span className="card__subtitle">A new workspace, filled from a Societyer backup ZIP.</span>
+        </div>
+      </div>
+      <div className="card__body" style={{ display: "grid", gap: 12 }}>
+        <p className="muted" style={{ margin: 0 }}>
+          Choose the ZIP from <strong>Data export → Export ZIP</strong>. Societyer creates a new workspace from it and makes you its Owner.
+          Nothing is written into a workspace you already have.
+        </p>
+        {unfinished.map((run) => (
+          <Banner key={run.runId} tone="warn" title={`Unfinished import: ${run.workspaceName || run.sourceName}`}>
+            <div>{number(run.insertedRows)} of {number(run.plannedRows)} records and {number(run.uploadedFiles)} of {number(run.plannedFiles)} files copied. Choose the same backup file to continue, or cancel it.</div>
+            <button type="button" className="btn btn--sm" style={{ marginTop: 6 }} disabled={busy} onClick={() => void cancel(run)}>
+              {cancelling === run.runId ? "Cancelling…" : "Cancel import"}
+            </button>
+          </Banner>
+        ))}
+        <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <label className={`btn btn--accent${busy ? " is-disabled" : ""}`} style={{ cursor: "pointer" }}>
+            <Upload size={14} /> {reading ? "Checking backup…" : preview ? "Choose another file" : "Choose backup ZIP"}
+            <input
+              className="sr-only"
+              type="file"
+              accept="application/zip,.zip"
+              disabled={busy}
+              aria-label="Backup ZIP"
+              onChange={(event) => {
+                const chosen = event.target.files?.[0];
+                event.target.value = "";
+                if (chosen) { setFile(chosen); void inspect(chosen); }
+              }}
+            />
+          </label>
+          {file && <span className="muted" style={{ fontSize: "var(--fs-sm)", minWidth: 0, overflowWrap: "anywhere" }}>{file.name}</span>}
+        </div>
+        {readError && <Banner tone="danger">{readError}</Banner>}
+        {choices.length > 0 && file && (
+          <Banner tone="info" title="This backup holds several organizations">
+            <div>Choose the one to start the new workspace from.</div>
+            <div className="row" style={{ gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+              {choices.map((choice) => (
+                <button key={choice.id} type="button" className="btn btn--sm" disabled={busy} onClick={() => void inspect(file, choice.id)}>{choice.name}</button>
+              ))}
+            </div>
+          </Banner>
+        )}
+
+        {preview && report && (
+          <>
+            <div className="stat-grid stat-grid--3">
+              <StatTile label="Source" value={report.sourceSocietyName || "Unnamed"} icon={<FileJson size={14} />} sub={preview.fileName} />
+              <StatTile label="Records" value={number(report.rows)} icon={<Database size={14} />} sub={`${number(Object.values(report.tables).filter((table) => table.copied > 0).length)} kinds of record`} />
+              <StatTile label="Files" value={number(report.files.count)} icon={<Archive size={14} />} sub={report.files.count ? `${megabytes(report.files.bytes)}, checksums checked on upload` : "No saved files"} />
+              {preview.connections && <StatTile label="Connections" value={number(preview.connections.total)} icon={<Plug size={14} />} sub={`${number(preview.connections.needsReentry)} need a credential entered again`} />}
+              {preview.externalFiles && <StatTile label="External files" value={number(preview.externalFiles.total)} icon={<Link2 size={14} />} sub={`${number(preview.externalFiles.paperless)} Paperless · ${number(preview.externalFiles.sharepoint)} SharePoint · ${number(preview.externalFiles.unavailable)} unavailable`} />}
+              {(preview.sealed || preview.sealedError) && (
+                <StatTile label="Passwords and tokens" value={preview.sealed ? `${number(preview.sealed.count)} sealed` : "Not usable"} icon={<KeyRound size={14} />} sub={preview.sealed ? "Restored only with the backup password" : preview.sealedError} />
+              )}
+            </div>
+            {blocking.length > 0 && (
+              <Banner tone="danger" title="This backup can't be imported">
+                <ul style={{ margin: 0, paddingLeft: 18 }}>{blocking.map((finding) => <li key={`${finding.code}-${finding.table ?? ""}`}>{finding.message}</li>)}</ul>
+              </Banner>
+            )}
+            <div>
+              <strong>What won't come across</strong>
+              <ul className="muted" style={{ margin: "4px 0 0", paddingLeft: 18, display: "grid", gap: 2, fontSize: "var(--fs-sm)" }}>
+                {notImported.map((line) => <li key={line}>{line}</li>)}
+              </ul>
+            </div>
+            <div style={{ display: "grid", gap: 10, maxWidth: 420 }}>
+              <Field label="Workspace name" hint="You can change it later in the organization profile.">
+                <input className="input" value={workspaceName} disabled={busy} maxLength={200} onChange={(event) => setWorkspaceName(event.target.value)} />
+              </Field>
+              {preview.sealed && (
+                <>
+                  <Field label="Backup password (optional)" hint="Checked on this device first. Without it, passwords and tokens are entered again later.">
+                    <input
+                      className="input" type="password" autoComplete="off" value={password} disabled={busy || checkingPassword}
+                      onChange={(event) => { setPassword(event.target.value); setPasswordCheck(null); verifiedPassword.current = ""; }}
+                      onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void checkPassword(); } }}
+                    />
+                  </Field>
+                  <div><button type="button" className="btn" disabled={!password || checkingPassword || busy} onClick={() => void checkPassword()}>{checkingPassword ? "Checking…" : "Check password"}</button></div>
+                  {passwordCheck && (
+                    <Banner tone={passwordCheck.ok ? "success" : "danger"}>
+                      {passwordCheck.ok ? `The password works: ${number(passwordCheck.count)} ${passwordCheck.count === 1 ? "password or token" : "passwords and tokens"} will be restored.` : passwordCheck.message}
+                    </Banner>
+                  )}
+                </>
+              )}
+            </div>
+            {matchingRun && !running && <Banner tone="info">This backup's import was started before. Continuing picks up where it stopped.</Banner>}
+            {(running || progress) && (
+              <div role="status" aria-live="polite" style={{ display: "grid", gap: 6 }}>
+                <span>{progressLabel(progress)}</span>
+                <div className="progress" aria-hidden="true"><div className="progress__fill" style={{ width: `${progressPercent(progress)}%` }} /></div>
+              </div>
+            )}
+            {runError && (
+              <Banner tone="danger" title="The import stopped">
+                <div>{runError}</div>
+                <div>Choose "Continue" to pick up where it stopped, or cancel to remove the partly created workspace.</div>
+              </Banner>
+            )}
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <button type="button" className="btn btn--accent" disabled={busy || blocking.length > 0 || !workspaceName.trim()} onClick={() => void create()}>
+                {running ? "Creating…" : runError || matchingRun ? "Continue" : "Create workspace"}
+              </button>
+              {runError && matchingRun && (
+                <button type="button" className="btn" disabled={busy} onClick={() => void cancel(matchingRun)}>Cancel import</button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function FinishChecklist({ preview, result, secrets, onOpen }: { preview: BackupImportPreview; result: BackupImportResult; secrets: SecretsState; onOpen: () => void }) {
+  const toast = useToast();
+  const people = useQuery(api.workspaceImport.people, { runId: result.runId }) as Person[] | undefined;
+  const invite = useMutation(api.invitations.create);
+  const [inviting, setInviting] = useState<string | null>(null);
+  const secretsRestored = secrets.kind === "outcome" && secrets.outcome.status === "restored";
+  const reconnect = connectionChecklist(preview.backup.sidecars.connections, secretsRestored);
+  const external = preview.externalFiles;
+  const sendInvite = async (person: Person) => {
+    if (!person.email || person.email.endsWith(".local")) { toast.error("No email address", `Add an email for ${person.displayName || "this person"} on the Users page first.`); return; }
+    setInviting(person.userId);
+    try {
+      await invite({ societyId: result.societyId, email: person.email, role: person.role, targetUserId: person.userId });
+      toast.success("Invitation sent", `${person.displayName || person.email} can now sign in to this workspace.`);
+    } catch (error) {
+      toast.error("Could not send the invitation", message(error, "Please try again."));
+    } finally {
+      setInviting(null);
+    }
+  };
+  const uninvited = (people ?? []).filter((person) => !person.invited && person.status === "Active");
+
+  return (
+    <section className="card society-create__card backup-import">
+      <div className="card__head"><h2 className="card__title">Workspace created</h2></div>
+      <div className="card__body" style={{ display: "grid", gap: 14 }}>
+        <Banner tone="success">
+          {preview.plan.report.sourceSocietyName || "Your backup"} is now a workspace you own ({result.ownerMembership === "imported" ? "your membership from the backup, with your email, became the Owner" : "you were added as its Owner"}).
+          {result.publicSlugDropped ? ` Its public page address "${result.publicSlugDropped}" is used by another workspace; choose a new one in settings.` : ""}
+        </Banner>
+        {secrets.kind === "outcome" && secrets.outcome.status === "vault-unavailable" && (
+          <Banner tone="warn" title="Passwords and tokens weren't restored">Secrets can't be restored on this server yet; the workspace was created without them. Enter them again, or ask your administrator to set up the vault and enter them then.</Banner>
+        )}
+        {secrets.kind === "outcome" && secrets.outcome.status === "restored" && (
+          <Banner tone="success">{number(secrets.outcome.restored)} of {number(secrets.outcome.sealed)} passwords and tokens restored.</Banner>
+        )}
+        {secrets.kind === "failed" && <Banner tone="warn" title="Passwords and tokens weren't restored">{secrets.message}</Banner>}
+
+        <ChecklistSection title="Reconnect connections" empty="This backup lists no connections." count={reconnect.entries.length}>
+          {reconnect.entries.map((entry, index) => (
+            <li key={`${entry.label}-${index}`}><strong>{entry.label}</strong>{entry.needsCredential ? "" : " (ready)"}: <span className="muted">{entry.reconnect}</span></li>
+          ))}
+        </ChecklistSection>
+        <ChecklistSection title="Enter credentials again" empty="Nothing to re-enter." count={reconnect.credentials.length}>
+          {reconnect.credentials.map((name) => <li key={name}>{name}</li>)}
+        </ChecklistSection>
+        <ChecklistSection title="Invite people" empty={people === undefined ? "Loading…" : "Everyone from the backup already has access or an invitation."} count={uninvited.length}>
+          {uninvited.map((person) => (
+            <li key={person.userId} className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <span style={{ minWidth: 0, overflowWrap: "anywhere" }}><strong>{person.displayName || person.email}</strong> <span className="muted">{person.email} · {person.role}</span></span>
+              <button type="button" className="btn btn--sm" disabled={inviting !== null} onClick={() => void sendInvite(person)}>{inviting === person.userId ? "Inviting…" : "Invite"}</button>
+            </li>
+          ))}
+        </ChecklistSection>
+        <ChecklistSection title="Files not in the backup" empty="Every saved file came across." count={preview.plan.missingFiles.length + (external ? external.paperless + external.sharepoint : 0)}>
+          {preview.plan.missingFiles.slice(0, 25).map((file, index) => (
+            <li key={`${file.fileName}-${index}`}><span style={{ overflowWrap: "anywhere" }}>{file.fileName}</span>: <span className="muted">{file.reason}</span></li>
+          ))}
+          {preview.plan.missingFiles.length > 25 && <li className="muted">and {number(preview.plan.missingFiles.length - 25)} more (listed in the backup's external-files.json)</li>}
+          {external && external.paperless + external.sharepoint > 0 && (
+            <li className="muted">{number(external.paperless)} Paperless and {number(external.sharepoint)} SharePoint files stay where they are; reconnect those services to reach them.</li>
+          )}
+        </ChecklistSection>
+        <div><button type="button" className="btn btn--accent" onClick={onOpen}>Open the workspace</button></div>
+      </div>
+    </section>
+  );
+}
+
+function ChecklistSection({ title, empty, count, children }: { title: string; empty: string; count: number; children: ReactNode }) {
+  return (
+    <div>
+      <strong>{title}</strong>
+      {count ? <ul style={{ margin: "4px 0 0", paddingLeft: 18, display: "grid", gap: 4 }}>{children}</ul> : <p className="muted" style={{ margin: "4px 0 0" }}>{empty}</p>}
+    </div>
+  );
+}

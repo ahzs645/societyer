@@ -91,6 +91,17 @@ const HANDLER_POLICIES = new Set([
   "http:workspaceCreationAccess", "http:currentPrincipalMemberships", "http:me", "http:gatewayApiPrincipal", "http:gatewayWorkflowBinding", "http:gatewayGeneratedDocumentAccess",
 ]);
 // Public intake/token routes retain their existing narrow, handler-level policy.
+/**
+ * "Start from a backup" (convex/workspaceImport.ts). `start` uses the same creator
+ * check as society:createWorkspace; every other call needs a signed-in person, and
+ * its handler refuses any run that person didn't start.
+ */
+export const WORKSPACE_IMPORT_FUNCTIONS: ReadonlySet<string> = new Set([
+  "workspaceImport:start", "workspaceImport:mine", "workspaceImport:status", "workspaceImport:idMapPage",
+  "workspaceImport:insertBatch", "workspaceImport:generateUploadUrl", "workspaceImport:recordFile", "workspaceImport:rewriteBatch",
+  "workspaceImport:completeApply", "workspaceImport:verifyPage", "workspaceImport:finalize", "workspaceImport:abort", "workspaceImport:people",
+  "workspaceImportActions:restoreSecrets",
+]);
 const PUBLIC_HANDLERS = new Set(["http:authCapabilities", "workspaceDomains:resolveOrigin", "http:deploymentCapabilities", "publicPortal:getSocietyBySlug", "publicPortal:volunteerIntakeContext", "publicPortal:grantIntakeContext", "transparency:publicCenter", "partyPortals:center", "volunteers:submitApplication","grants:submitApplication", "publicPortal:getByToken", "publicPortal:submit", "partyPortals:getByToken", "partyPortals:respond"]);
 
 // These identifiers are citation keys or provider identifiers, never local row
@@ -160,7 +171,7 @@ const OPAQUE_IDENTIFIERS: Record<string, readonly string[]> = {
 };
 
 export function actionPermission(name: string, kind: "query" | "mutation" | "action"): Permission | null {
-  if (HANDLER_POLICIES.has(name) || PUBLIC_HANDLERS.has(name)) return null;
+  if (HANDLER_POLICIES.has(name) || PUBLIC_HANDLERS.has(name) || WORKSPACE_IMPORT_FUNCTIONS.has(name)) return null;
   if (name === "receipts:registrationHistory") return "society:read";
   if (name === "receipts:evidenceForReview") return "society:read";
   // Each register enforces its own domain permission inside the portable handler.
@@ -300,6 +311,12 @@ async function societyForArgs(ctx: PortableQueryCtx, name: string, args: Record<
 export async function requireFunctionAction(ctx: PortableQueryCtx, name: string, kind: "query" | "mutation" | "action", args: Record<string, any>) {
   if (["society:createWorkspace", "society:create"].includes(name)) {
     await assertWorkspaceCreator(ctx, args.actingUserId); return;
+  }
+  if (WORKSPACE_IMPORT_FUNCTIONS.has(name)) {
+    if (name === "workspaceImport:start") await assertWorkspaceCreator(ctx);
+    // The list answers [] to anyone without a verified login, so the page never breaks.
+    else if (name !== "workspaceImport:mine") requireAuthenticated(ctx);
+    return;
   }
   if (["files:generateUploadUrl", "files:generateLogoUploadUrl"].includes(name) && typeof args.societyId !== "string") throw new Error("An authorized workspace is required.");
   let permission = actionPermission(name, kind);

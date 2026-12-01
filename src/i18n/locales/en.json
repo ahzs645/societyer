@@ -234,6 +234,7 @@
     "openInNewTab": "Open in new tab",
     "activeWorkspace": "Active",
     "addWorkspace": "Create workspace",
+    "startFromBackup": "Start from a backup",
     "addAccount": "Add another account",
     "manageMyWorkspaces": "Manage my workspaces",
     "viewAllEntities": "All entities",

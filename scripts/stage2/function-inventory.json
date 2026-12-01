@@ -31093,6 +31093,166 @@
     ]
   },
   {
+    "key": "convex:workspaceImport:abort",
+    "surface": "convex",
+    "name": "workspaceImport:abort",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImport:completeApply",
+    "surface": "convex",
+    "name": "workspaceImport:completeApply",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImport:finalize",
+    "surface": "convex",
+    "name": "workspaceImport:finalize",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImport:generateUploadUrl",
+    "surface": "convex",
+    "name": "workspaceImport:generateUploadUrl",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImport:idMapPage",
+    "surface": "convex",
+    "name": "workspaceImport:idMapPage",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImport:insertBatch",
+    "surface": "convex",
+    "name": "workspaceImport:insertBatch",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImport:mine",
+    "surface": "convex",
+    "name": "workspaceImport:mine",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImport:people",
+    "surface": "convex",
+    "name": "workspaceImport:people",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImport:recordFile",
+    "surface": "convex",
+    "name": "workspaceImport:recordFile",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImport:recordSecretsOutcome",
+    "surface": "convex",
+    "name": "workspaceImport:recordSecretsOutcome",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImport:restoreSecretBatch",
+    "surface": "convex",
+    "name": "workspaceImport:restoreSecretBatch",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImport:rewriteBatch",
+    "surface": "convex",
+    "name": "workspaceImport:rewriteBatch",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImport:runForOwner",
+    "surface": "convex",
+    "name": "workspaceImport:runForOwner",
+    "kind": "query",
+    "access": "service",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImport:start",
+    "surface": "convex",
+    "name": "workspaceImport:start",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImport:status",
+    "surface": "convex",
+    "name": "workspaceImport:status",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImport:verifyPage",
+    "surface": "convex",
+    "name": "workspaceImport:verifyPage",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImportActions:restoreSecrets",
+    "surface": "convex",
+    "name": "workspaceImportActions:restoreSecrets",
+    "kind": "action",
+    "access": "authenticated",
+    "source": "convex/workspaceImportActions.ts",
+    "idArguments": [
+      {
+        "path": "runId",
+        "table": "workspaceTransferRuns",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:workspaceMfa:getPolicy",
     "surface": "convex",
     "name": "workspaceMfa:getPolicy",
