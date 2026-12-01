@@ -330,7 +330,10 @@ export function filenameFromDisposition(value: string | null): string | null {
 
 function extractDocumentId(task: Record<string, unknown>): number | undefined {
   const result = isRecord(task.result) ? task.result : null;
-  const candidates = [task.related_document, task.document_id, task.documentId, result?.document_id, result?.document];
+  // Newer Paperless-ngx reports the new document in result_data / related_document_ids.
+  const resultData = isRecord(task.result_data) ? task.result_data : null;
+  const related = Array.isArray(task.related_document_ids) ? task.related_document_ids[0] : undefined;
+  const candidates = [task.related_document, task.document_id, task.documentId, result?.document_id, result?.document, resultData?.document_id, related];
   for (const candidate of candidates) {
     const value = isRecord(candidate) ? candidate.id : candidate;
     const number = Number(value);
