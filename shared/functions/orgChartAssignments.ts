@@ -68,6 +68,7 @@ export async function listAsOfPortable(
     managerType: rev.managerType,
     managerId: rev.managerId,
     managerName: rev.managerName,
+    internalTitle: rev.internalTitle,
     notes: rev.notes,
     updatedAtISO: rev.enteredAtISO,
   }));
@@ -92,81 +93,98 @@ async function closeOpenRevision(
   }
 }
 
-export async function upsertPortable(
+type Subject = { societyId: string; subjectType: string; subjectId: string };
+type Assignment = {
+  subjectName: string;
+  managerType?: string;
+  managerId?: string;
+  managerName?: string;
+  internalTitle?: string;
+  notes?: string;
+};
+
+function findAssignment(ctx: PortableMutationCtx, { societyId, subjectType, subjectId }: Subject) {
+  return ctx.db
+    .query("orgChartAssignments")
+    .withIndex("by_subject", (q) =>
+      q.eq("societyId", societyId).eq("subjectType", subjectType).eq("subjectId", subjectId),
+    )
+    .first();
+}
+
+async function saveAssignment(
   ctx: PortableMutationCtx,
-  args: {
-    societyId: string;
-    subjectType: string;
-    subjectId: string;
-    subjectName: string;
-    managerType?: string;
-    managerId?: string;
-    managerName?: string;
-    notes?: string;
-  },
+  { societyId, subjectType, subjectId }: Subject,
+  existingId: string | undefined,
+  assignment: Assignment | null,
 ) {
+  const nowISO = new Date().toISOString();
+  await closeOpenRevision(ctx, societyId, subjectType, subjectId, nowISO);
+  if (!assignment) {
+    if (existingId) await ctx.db.delete(existingId);
+    return null;
+  }
+  const subject = { societyId, subjectType, subjectId };
+  await ctx.db.insert("orgChartAssignmentRevisions", {
+    ...subject,
+    ...assignment,
+    enteredAtISO: nowISO,
+  });
+  const current = { ...assignment, updatedAtISO: nowISO };
+  if (existingId) {
+    await ctx.db.patch(existingId, current);
+    return existingId;
+  }
+  return ctx.db.insert("orgChartAssignments", { ...subject, ...current });
+}
+
+export async function upsertPortable(ctx: PortableMutationCtx, args: Subject & Omit<Assignment, "internalTitle">) {
   await requireSocietyMembership(ctx, args.societyId);
   await requireOwnedSubject(ctx, args.societyId, args.subjectType, args.subjectId);
   if (args.managerType && args.managerId) {
     await requireOwnedSubject(ctx, args.societyId, args.managerType, args.managerId);
   }
-  const existing = await ctx.db
-    .query("orgChartAssignments")
-    .withIndex("by_subject", (q) =>
-      q.eq("societyId", args.societyId).eq("subjectType", args.subjectType).eq("subjectId", args.subjectId),
-    )
-    .first();
-  const nowISO = new Date().toISOString();
-  const patch = {
+  const existing = await findAssignment(ctx, args);
+  return saveAssignment(ctx, args, existing?._id, {
     subjectName: args.subjectName,
     managerType: args.managerType || undefined,
     managerId: args.managerId || undefined,
     managerName: args.managerName || undefined,
+    internalTitle: existing?.internalTitle,
     notes: args.notes || undefined,
-    updatedAtISO: nowISO,
-  };
-  // Append a new bitemporal revision: close the open one, open a new one.
-  await closeOpenRevision(ctx, args.societyId, args.subjectType, args.subjectId, nowISO);
-  await ctx.db.insert("orgChartAssignmentRevisions", {
-    societyId: args.societyId,
-    subjectType: args.subjectType,
-    subjectId: args.subjectId,
-    subjectName: args.subjectName,
-    managerType: args.managerType || undefined,
-    managerId: args.managerId || undefined,
-    managerName: args.managerName || undefined,
-    notes: args.notes || undefined,
-    enteredAtISO: nowISO,
-  });
-  if (existing) {
-    await ctx.db.patch(existing._id, patch);
-    return existing._id;
-  }
-  return await ctx.db.insert("orgChartAssignments", {
-    societyId: args.societyId,
-    subjectType: args.subjectType,
-    subjectId: args.subjectId,
-    ...patch,
   });
 }
 
-export async function removePortable(
+export async function setInternalTitlePortable(
   ctx: PortableMutationCtx,
-  args: {
-    societyId: string;
-    subjectType: string;
-    subjectId: string;
-  },
+  args: Subject & { subjectName: string; internalTitle: string },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
   await requireOwnedSubject(ctx, args.societyId, args.subjectType, args.subjectId);
-  const existing = await ctx.db
-    .query("orgChartAssignments")
-    .withIndex("by_subject", (q) =>
-      q.eq("societyId", args.societyId).eq("subjectType", args.subjectType).eq("subjectId", args.subjectId),
-    )
-    .first();
-  // Closing the open revision with no successor records "no manager from now".
-  await closeOpenRevision(ctx, args.societyId, args.subjectType, args.subjectId, new Date().toISOString());
-  if (existing) await ctx.db.delete(existing._id);
+  const internalTitle = args.internalTitle.trim() || undefined;
+  if (internalTitle && internalTitle.length > 120) throw new Error("Use an internal title of 120 characters or fewer.");
+  const existing = await findAssignment(ctx, args);
+  if (internalTitle === existing?.internalTitle) return existing?._id ?? null;
+  return saveAssignment(ctx, args, existing?._id, internalTitle || existing?.managerId || existing?.notes ? {
+    subjectName: args.subjectName,
+    managerType: existing?.managerType,
+    managerId: existing?.managerId,
+    managerName: existing?.managerName,
+    notes: existing?.notes,
+    internalTitle,
+  } : null);
+}
+
+export async function removePortable(ctx: PortableMutationCtx, args: Subject) {
+  await requireSocietyMembership(ctx, args.societyId);
+  await requireOwnedSubject(ctx, args.societyId, args.subjectType, args.subjectId);
+  const existing = await findAssignment(ctx, args);
+  await saveAssignment(ctx, args, existing?._id, existing?.internalTitle ? {
+    subjectName: existing.subjectName,
+    managerType: undefined,
+    managerId: undefined,
+    managerName: undefined,
+    notes: existing.notes,
+    internalTitle: existing.internalTitle,
+  } : null);
 }

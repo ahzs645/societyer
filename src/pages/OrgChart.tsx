@@ -19,7 +19,7 @@ import { usePermissions } from "../hooks/usePermissions";
 import { useSociety } from "../hooks/useSociety";
 import { useThemePreference } from "../hooks/useThemePreference";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Badge } from "../components/ui";
+import { Badge, Field } from "../components/ui";
 import { Link, useSearchParams } from "react-router-dom";
 import { GitBranch, ListTree, Network, X } from "lucide-react";
 import { DatePicker } from "../components/DatePicker";
@@ -29,6 +29,7 @@ import { useIsMobile } from "../lib/useIsMobile";
 import { InfoPopover } from "../components/InfoPopover";
 import { normalizeOptionChoice } from "../lib/orgHubOptions";
 import { Checkbox } from "../components/Controls";
+import { useToast } from "../components/Toast";
 import {
   buildOrgTree,
   descendantKeys,
@@ -160,6 +161,36 @@ function boardRoleLabel(position = "Director", officerTitles: readonly string[] 
   return titles.join(" · ");
 }
 
+function InternalTitleField({ title, canEdit, onSave }: { title: string; canEdit: boolean; onSave: (value: string) => Promise<unknown> }) {
+  const [draft, setDraft] = useState(title);
+  const [saving, setSaving] = useState(false);
+  const toast = useToast();
+  if (!canEdit && !title) return null;
+  return (
+    <form onSubmit={async (event) => {
+      event.preventDefault();
+      if (!canEdit || saving || draft.trim() === title) return;
+      setSaving(true);
+      try {
+        await onSave(draft.trim());
+      } catch (error) {
+        toast.error("Internal title not saved", error instanceof Error ? error.message : String(error));
+      } finally {
+        setSaving(false);
+      }
+    }}>
+      <Field label="Internal title" hint={canEdit ? "Shown on the org chart. This does not create an officer appointment." : undefined}>
+        <input className="input" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={120} disabled={!canEdit || saving} />
+      </Field>
+      {canEdit && draft.trim() !== title && (
+        <button className="btn btn--primary btn--sm" type="submit" disabled={saving} style={{ marginTop: 8 }}>
+          {saving ? "Saving…" : "Save title"}
+        </button>
+      )}
+    </form>
+  );
+}
+
 export function OrgChartPage() {
   const society = useSociety();
   const { can } = usePermissions();
@@ -190,6 +221,12 @@ export function OrgChartPage() {
   );
   const upsertAssignment = useMutation(api.orgChartAssignments.upsert);
   const removeAssignment = useMutation(api.orgChartAssignments.remove);
+  const setInternalTitle = useMutation(api.orgChartAssignments.setInternalTitle);
+  const assignments = useMemo(() => (asOf ? asOfAssignments : liveAssignments) ?? [], [asOf, asOfAssignments, liveAssignments]);
+  const assignmentBySubject = useMemo(
+    () => new Map(((assignments ?? []) as any[]).map((a) => [`${a.subjectType}:${a.subjectId}`, a])),
+    [assignments],
+  );
 
   const allPeople = useMemo<OrgPerson[]>(() => {
     const directorPeople: OrgPerson[] = ((directors ?? []) as any[])
@@ -224,14 +261,12 @@ export function OrgChartPage() {
         status: volunteer.status,
         href: "/app/volunteers",
       }));
-    return [...directorPeople, ...employeePeople, ...volunteerPeople];
-  }, [directors, employees, volunteers, asOf, dateForFilter, showProposals]);
-
-  const assignments = useMemo(() => (asOf ? asOfAssignments : liveAssignments) ?? [], [asOf, asOfAssignments, liveAssignments]);
-  const assignmentBySubject = useMemo(
-    () => new Map(((assignments ?? []) as any[]).map((a) => [`${a.subjectType}:${a.subjectId}`, a])),
-    [assignments],
-  );
+    return [...directorPeople, ...employeePeople, ...volunteerPeople].map((person) => {
+      const internalTitle = assignmentBySubject.get(personKey(person))?.internalTitle;
+      if (!internalTitle || person.role?.split(" · ").some((role) => role.toLowerCase() === internalTitle.toLowerCase())) return person;
+      return { ...person, role: [person.role, internalTitle].filter(Boolean).join(" · ") };
+    });
+  }, [directors, employees, volunteers, asOf, dateForFilter, showProposals, assignmentBySubject]);
 
   const managerOptions = useMemo(
     () =>
@@ -340,8 +375,8 @@ export function OrgChartPage() {
         subtitle="Who reports to whom across the board, staff and volunteers."
         info={
           <>
-            <p>Select a person to set who they report to. Anyone without a reporting line sits under their group.</p>
-            <p>Reporting lines are stored separately from the people records and versioned, so “As of” can show a past structure.</p>
+            <p>Select a person to edit their internal title or reporting line. Anyone without a reporting line sits under their group.</p>
+            <p>Use “As of” to see previously saved titles and reporting lines.</p>
             {partial && <p>Only the people and reporting lines your role can read are shown.</p>}
           </>
         }
@@ -375,7 +410,7 @@ export function OrgChartPage() {
       </div>
       {asOf && (
         <p className="org-chart-note">
-          The structure on <strong>{asOf}</strong>: people active that day and the reporting lines saved then. Editing is off while viewing the past.
+          The structure on <strong>{asOf}</strong> includes the people, titles and reporting lines active that day. Editing is off while viewing the past.
         </p>
       )}
 
@@ -414,10 +449,10 @@ export function OrgChartPage() {
 
         <aside className="org-chart-layout__aside">
           <div className="card">
-            <div className="card__head"><h2 className="card__title">{selectedPerson ? "Reporting line" : "Reporting lines"}</h2></div>
+            <div className="card__head"><h2 className="card__title">Org chart details</h2></div>
             <div className="card__body col" style={{ gap: 12 }}>
               {!selectedPerson ? (
-                <div className="muted">Select a person to set who they report to.</div>
+                <div className="muted">Select a person to see their title and reporting line.</div>
               ) : (
                 <>
                   <div>
@@ -427,6 +462,18 @@ export function OrgChartPage() {
                       <Badge tone={selectedPerson.status === "Active" ? "success" : "neutral"}>{selectedPerson.status}</Badge>
                     )}
                   </div>
+                  <InternalTitleField
+                    key={JSON.stringify([selected, selectedAssignment?.internalTitle])}
+                    title={selectedAssignment?.internalTitle ?? ""}
+                    canEdit={!asOf && canEditAssignments}
+                    onSave={(internalTitle) => setInternalTitle({
+                      societyId: society._id,
+                      subjectType: selectedPerson.type,
+                      subjectId: selectedPerson.id,
+                      subjectName: selectedPerson.name || "Unnamed person",
+                      internalTitle,
+                    })}
+                  />
                   <label style={{ display: "block" }}>
                     <span className="muted" style={{ fontSize: "var(--fs-sm)" }}>Reports to</span>
                     <Select
@@ -442,7 +489,7 @@ export function OrgChartPage() {
                       ]}
                     />
                   </label>
-                  {!canEditAssignments && <p className="muted" style={{ margin: 0, fontSize: "var(--fs-sm)" }}>Changing reporting lines needs settings access.</p>}
+                  {!canEditAssignments && <p className="muted" style={{ margin: 0, fontSize: "var(--fs-sm)" }}>Editing titles and reporting lines needs settings access.</p>}
                   {selectedManagerValue && !asOf && canEditAssignments && (
                     <button className="btn btn--ghost btn--sm" style={{ alignSelf: "flex-start" }} onClick={() => saveManager(selectedPerson, "")}>
                       <X size={12} /> Clear reporting line

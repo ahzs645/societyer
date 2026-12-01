@@ -6,6 +6,7 @@ import {
   listAsOfPortable,
   upsertPortable,
   removePortable,
+  setInternalTitlePortable,
 } from "../shared/functions/orgChartAssignments";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 
@@ -50,4 +51,16 @@ export const remove = authorizedMutation("orgChartAssignments:remove", mutation)
   },
   returns: v.any(),
   handler: async (ctx, args) => removePortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const setInternalTitle = authorizedMutation("orgChartAssignments:setInternalTitle", mutation)({
+  args: {
+    societyId: v.id("societies"),
+    subjectType: v.union(v.literal("director"), v.literal("employee"), v.literal("volunteer")),
+    subjectId: v.string(),
+    subjectName: v.string(),
+    internalTitle: v.string(),
+  },
+  returns: v.union(v.id("orgChartAssignments"), v.null()),
+  handler: async (ctx, args) => setInternalTitlePortable(await toPortableMutationCtx(ctx), args),
 });

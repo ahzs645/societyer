@@ -396,6 +396,14 @@ const INSURANCE_CLAUSE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "insurance:confirmClause", handler: clauseChecks.confirmCheck }),
 ];
 
+const ORG_CHART_ASSIGNMENT_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "orgChartAssignments:list", handler: orgChartAssignmentsFns.listPortable }),
+  definePortableQuery({ name: "orgChartAssignments:listAsOf", handler: orgChartAssignmentsFns.listAsOfPortable }),
+  definePortableMutation({ name: "orgChartAssignments:upsert", handler: orgChartAssignmentsFns.upsertPortable }),
+  definePortableMutation({ name: "orgChartAssignments:remove", handler: orgChartAssignmentsFns.removePortable }),
+  definePortableMutation({ name: "orgChartAssignments:setInternalTitle", handler: orgChartAssignmentsFns.setInternalTitlePortable }),
+];
+
 export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "personHistory:overview", handler: personHistoryFns.overview }),
   definePortableQuery({ name: "personHistory:profile", handler: personHistoryFns.profile }),
@@ -723,11 +731,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   // firm
   definePortableQuery({ name: "firm:overview", handler: firmFns.overviewPortable }),
 
-  // orgChartAssignments
-  definePortableQuery({ name: "orgChartAssignments:list", handler: orgChartAssignmentsFns.listPortable }),
-  definePortableQuery({ name: "orgChartAssignments:listAsOf", handler: orgChartAssignmentsFns.listAsOfPortable }),
-  definePortableMutation({ name: "orgChartAssignments:upsert", handler: orgChartAssignmentsFns.upsertPortable }),
-  definePortableMutation({ name: "orgChartAssignments:remove", handler: orgChartAssignmentsFns.removePortable }),
+  ...ORG_CHART_ASSIGNMENT_FUNCTIONS,
 
   // shareCertificates
   definePortableQuery({ name: "shareCertificates:list", handler: shareCertificatesFns.listPortable }),

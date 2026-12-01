@@ -188,6 +188,7 @@ export const peopleTables = {
     managerType: v.optional(v.string()), // director | employee | volunteer
     managerId: v.optional(v.string()),
     managerName: v.optional(v.string()),
+    internalTitle: v.optional(v.string()),
     notes: v.optional(v.string()),
     updatedAtISO: v.string(),
   })
@@ -206,6 +207,7 @@ export const peopleTables = {
     managerType: v.optional(v.string()),
     managerId: v.optional(v.string()),
     managerName: v.optional(v.string()),
+    internalTitle: v.optional(v.string()),
     notes: v.optional(v.string()),
     enteredAtISO: v.string(),
     supersededAtISO: v.optional(v.string()),

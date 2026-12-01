@@ -12275,6 +12275,22 @@
     ]
   },
   {
+    "key": "convex:grants:linksForTransaction",
+    "surface": "convex",
+    "name": "grants:linksForTransaction",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/grants.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:grants:list",
     "surface": "convex",
     "name": "grants:list",
@@ -21616,6 +21632,22 @@
     ]
   },
   {
+    "key": "convex:orgChartAssignments:setInternalTitle",
+    "surface": "convex",
+    "name": "orgChartAssignments:setInternalTitle",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/orgChartAssignments.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:orgChartAssignments:upsert",
     "surface": "convex",
     "name": "orgChartAssignments:upsert",
@@ -25964,6 +25996,38 @@
       {
         "path": "id",
         "table": "documents",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:recordLinks:importedLines",
+    "surface": "convex",
+    "name": "recordLinks:importedLines",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/recordLinks.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:recordLinks:importedSources",
+    "surface": "convex",
+    "name": "recordLinks:importedSources",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/recordLinks.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
         "array": false,
         "optional": false
       }
@@ -41597,6 +41661,22 @@
     ]
   },
   {
+    "key": "portable:grants:linksForTransaction",
+    "surface": "portable",
+    "name": "grants:linksForTransaction",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:grants:list",
     "surface": "portable",
     "name": "grants:list",
@@ -49673,6 +49753,22 @@
     ]
   },
   {
+    "key": "portable:orgChartAssignments:setInternalTitle",
+    "surface": "portable",
+    "name": "orgChartAssignments:setInternalTitle",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:orgChartAssignments:upsert",
     "surface": "portable",
     "name": "orgChartAssignments:upsert",
@@ -52459,6 +52555,38 @@
       {
         "path": "id",
         "table": "documents",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:recordLinks:importedLines",
+    "surface": "portable",
+    "name": "recordLinks:importedLines",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:recordLinks:importedSources",
+    "surface": "portable",
+    "name": "recordLinks:importedSources",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
         "array": false,
         "optional": false
       }

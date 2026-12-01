@@ -13,3 +13,5 @@ Keep the board’s signed resolution or approved minutes in the minute book. For
 In **By person**, open the person and select **Add officer appointment**. Choose the standard **Officer title** and enter the exact wording under **Full officer title** when the office has a portfolio. Use **Proposed** while approval is pending. Once approved, record the effective date and the resolution or minutes reference in **Notes**, then set the appointment to **Current**. You can also use **New → Officer** and select the person under **Linked person**.
 
 The org chart shows an active linked officer title beside the director’s board position. Use **Show proposed appointments** to preview draft titles with a proposed label. Use **As of** to check the titles in effect on a past date. The **Board position** field is for titles held on the board itself.
+
+For a title used internally, select the person in **Org chart**, enter an **Internal title** and select **Save title**. You can do this directly from the chart with workspace settings edit access.

@@ -44,6 +44,13 @@ test("one person shows their board term and linked officer appointment", async (
     const directorId = await localDataClient.mutation("directors:create", {
       societyId, firstName: "Alex", lastName: "Example", position: "Director", status: "Active", isBCResident: true, termStart: "2025-02-10",
     });
+    const managerId = await localDataClient.mutation("directors:create", {
+      societyId, firstName: "Sam", lastName: "Manager", position: "Director", status: "Active", isBCResident: true, termStart: "2025-02-10",
+    });
+    await localDataClient.mutation("orgChartAssignments:upsert", {
+      societyId, subjectType: "director", subjectId: directorId, subjectName: fullName,
+      managerType: "director", managerId, managerName: "Sam Manager",
+    });
     const source = { sourceUrl: "https://example.invalid/form2", sourceReference: "Fictional Form 2", reviewStatus: "verified" };
     const occurrenceId = await localDataClient.mutation("personHistory:observe", {
       societyId, observation: { occurrenceKey: "test-board-record", recordTable: "directors", recordId: directorId, personName: fullName, context: "First board", ...source },
@@ -100,6 +107,24 @@ test("one person shows their board term and linked officer appointment", async (
   await page.getByText("Show proposed appointments", { exact: true }).click();
   await expect(page.getByRole("button", { name: "Alex Example Director · Vice-President of Research and Development (proposed)", exact: true })).toBeVisible();
   await expect(page).toHaveURL(/proposed=1/);
+
+  await page.getByText("Show proposed appointments", { exact: true }).click();
+  await page.getByRole("button", { name: "Alex Example Director", exact: true }).click();
+  await page.getByRole("textbox", { name: "Internal title", exact: true }).fill("Vice-President of Technology");
+  await page.getByRole("button", { name: "Save title", exact: true }).click();
+  const internalTitle = "Alex Example Director · Vice-President of Technology";
+  const titledPerson = page.getByRole("tree", { name: "Organization outline" }).getByRole("button", { name: internalTitle, exact: true });
+  await expect(titledPerson).toBeVisible();
+  const clearReportingLine = page.getByRole("button", { name: "Clear reporting line", exact: true });
+  await clearReportingLine.click();
+  await expect(clearReportingLine).toHaveCount(0);
+  await expect(titledPerson).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Outline", exact: true }).click();
+  await expect(titledPerson).toBeVisible();
+  await visit("/app/role-holders", "Corporation people");
+  await expect(person.getByText("Vice-President of Research and Development", { exact: true })).toBeVisible();
+  await expect(person.getByText("Vice-President of Technology", { exact: true })).toHaveCount(0);
 });
 
 async function openAllSidebarGroups(page: Page) {
