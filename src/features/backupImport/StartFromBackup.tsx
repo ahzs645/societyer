@@ -129,7 +129,8 @@ export function StartFromBackup() {
       }
       verifiedPassword.current = "";
       setPassword("");
-      auth.refreshMembership(done.societyId as Id<"societies">);
+      // Memberships are refreshed when the workspace is opened: refreshing here
+      // reloads the app shell and would unmount this checklist.
     } catch (error) {
       setRunError(message(error, "The import stopped."));
     } finally {
@@ -167,14 +168,15 @@ export function StartFromBackup() {
     const dropped = report.findings.filter((finding) => finding.severity === "warning" && finding.code.endsWith("_DROPPED")).reduce((sum, finding) => sum + finding.count, 0);
     if (dropped) lines.push(`${number(dropped)} records can't be brought in as they are (links to records the backup doesn't hold, or work still running when it was made).`);
     const skipped = report.findings.filter((finding) => finding.code === "TABLE_NOT_IMPORTED").map((finding) => finding.table).filter(Boolean);
-    if (skipped.length) lines.push(`Not brought in: ${skipped.slice(0, 8).join(", ")}${skipped.length > 8 ? ` and ${skipped.length - 8} more` : ""} (credentials, sessions and per-deployment settings).`);
+    if (skipped.length) lines.push(`Not brought in: ${number(skipped.length)} kinds of server-only data, such as cached copies from connected services, sign-in sessions and this server's own settings. They rebuild on their own once connections are set up.`);
     return lines;
   }, [preview, report, passwordCheck]);
   const blocking = report?.findings.filter((finding) => finding.severity === "blocking") ?? [];
 
   if (result && preview) {
-    return <FinishChecklist preview={preview} result={result} secrets={secrets} onOpen={() => {
+    return <FinishChecklist preview={preview} result={result} secrets={secrets} workspaceName={workspaceName} onOpen={() => {
       setStoredSocietyId(result.societyId as Id<"societies">);
+      auth.refreshMembership(result.societyId as Id<"societies">);
       navigate("/app");
     }} />;
   }
@@ -303,7 +305,7 @@ export function StartFromBackup() {
   );
 }
 
-function FinishChecklist({ preview, result, secrets, onOpen }: { preview: BackupImportPreview; result: BackupImportResult; secrets: SecretsState; onOpen: () => void }) {
+function FinishChecklist({ preview, result, secrets, workspaceName, onOpen }: { preview: BackupImportPreview; result: BackupImportResult; secrets: SecretsState; workspaceName: string; onOpen: () => void }) {
   const toast = useToast();
   const people = useQuery(api.workspaceImport.people, { runId: result.runId }) as Person[] | undefined;
   const invite = useMutation(api.invitations.create);
@@ -330,7 +332,7 @@ function FinishChecklist({ preview, result, secrets, onOpen }: { preview: Backup
       <div className="card__head"><h2 className="card__title">Workspace created</h2></div>
       <div className="card__body" style={{ display: "grid", gap: 14 }}>
         <Banner tone="success">
-          {preview.plan.report.sourceSocietyName || "Your backup"} is now a workspace you own ({result.ownerMembership === "imported" ? "your membership from the backup, with your email, became the Owner" : "you were added as its Owner"}).
+          {workspaceName.trim() || preview.plan.report.sourceSocietyName || "Your backup"} is now a workspace you own ({result.ownerMembership === "imported" ? "your membership from the backup, with your email, became the Owner" : "you were added as its Owner"}).
           {result.publicSlugDropped ? ` Its public page address "${result.publicSlugDropped}" is used by another workspace; choose a new one in settings.` : ""}
         </Banner>
         {secrets.kind === "outcome" && secrets.outcome.status === "vault-unavailable" && (
