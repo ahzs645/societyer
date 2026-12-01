@@ -1,6 +1,6 @@
 # Corporation people
 
-Open **People → Role holders**. The default **By person** view shows one row for each linked People directory profile, with its recorded roles and officer titles. Use the table’s search and filters to find people. Open a name to see the dates and status of individual records or to add an officer appointment.
+Open **People → Role holders**. The default **By person** view shows one row for each linked People directory profile, with its recorded roles and officer titles. Use the table’s search and filters to find people. Open a name to see board terms from the Directors register and individual role holder records in the side panel. Use the panel footer to open the profile or add an officer appointment.
 
 Use **By record** when you need to work on one role at a time, see the role's full fields, or review changes between two dates. A person with a director term and a significant-control entry can appear in two rows here. Use **Directors** to maintain the legal director register and **Share register** to record share holdings and transfers.
 

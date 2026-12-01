@@ -26,6 +26,16 @@
   text-align: right;
 }
 
+.corporation-person-panel__entries li {
+  grid-template-columns: minmax(0, 1fr) auto;
+
+  .btn-link { text-align: start; }
+}
+
+.corporation-person-panel .record-side-panel__footer {
+  flex-wrap: wrap;
+}
+
 // ------------------------------------------------------------ guided setup
 .society-create__step-count {
   display: block;

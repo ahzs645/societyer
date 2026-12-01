@@ -1,12 +1,18 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { UsersRound } from "lucide-react";
-import { Drawer } from "../../components/ui";
+import { ArrowUpRight, Plus, UsersRound } from "lucide-react";
+import { Badge } from "../../components/ui";
 import { entityHref } from "../../components/HoverCard/entityRefs";
 import { formatDate } from "../../lib/format";
 import { normalizeOptionChoice, optionChoices, optionLabel } from "../../lib/orgHubOptions";
 import type { DirectoryPersonOption } from "../../components/PersonPicker";
 import { FIELD_TYPES, RecordListTable, RecordTableEmpty, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
+import {
+  RecordPanelActionBar,
+  RecordPanelDock,
+  RecordPanelShell,
+  useRecordPanelStack,
+} from "@/platform/record-engine/record-table/components/RecordTableSidePanelStack";
 
 export type BoardRecord = {
   _id: string;
@@ -91,11 +97,6 @@ function combinePeople<T extends RoleRecord>(directors: readonly BoardRecord[], 
   }));
 }
 
-function termDetails(status?: string, start?: string, end?: string) {
-  const dates = [start && formatDate(start), end && formatDate(end)].filter(Boolean).join(" – ");
-  return [status, dates].filter(Boolean).join(" · ");
-}
-
 function officerTitles(role: RoleRecord) {
   return [role.officerTitle, ...(role.additionalOfficerTitles ?? [])]
     .map((title) => optionLabel("officerTitles", normalizeOptionChoice("officerTitles", title))).filter(Boolean);
@@ -116,7 +117,13 @@ export function CombinedPeopleView<T extends RoleRecord>({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const people = useMemo(() => combinePeople(directors, roles, directory), [directors, roles, directory]);
   const selected = people.find((person) => person._id === selectedId);
-  const close = useCallback(() => setSelectedId(null), []);
+  const panel = useRecordPanelStack(selectedId);
+  const { reset, setMinimised, setFullscreen } = panel;
+  const close = useCallback(() => { reset(); setSelectedId(null); }, [reset]);
+  const personId = selected?.personId;
+  const profile = personId && canReadDirectory ? entityHref({ kind: "person", id: personId }) : null;
+  const canAddOfficer = Boolean(personId && canReadDirectory && canWrite);
+  const initial = selected?.name.charAt(0).toUpperCase() || "?";
 
   return (
     <>
@@ -128,7 +135,11 @@ export function CombinedPeopleView<T extends RoleRecord>({
         records={people}
         loading={loading}
         savedViews={false}
-        onOpen={(person) => setSelectedId(person._id)}
+        highlightedRecordId={selectedId}
+        onOpen={(person) => {
+          if (person._id === selectedId) setMinimised(false);
+          else setSelectedId(person._id);
+        }}
         renderPhoneCard={(person, { open, selecting }) => (
           <RecordTablePhoneCard
             title={person.name}
@@ -139,67 +150,101 @@ export function CombinedPeopleView<T extends RoleRecord>({
         )}
         emptyState={<RecordTableEmpty title="No people in this register" />}
       />
-      <Drawer open={Boolean(selected)} title={selected?.name ?? "Person"} onClose={close}>
-        {selected && <PersonRoles
-          person={selected}
-          canReadDirectory={canReadDirectory}
-          canWrite={canWrite}
-          onEditRole={(role) => { close(); onEditRole(role); }}
-          onAddOfficer={(personId) => { close(); onAddOfficer(personId, selected.name); }}
-        />}
-      </Drawer>
+      {selected && (panel.minimised ? (
+        <RecordPanelDock title={selected.name} initial={initial} depth={1} onRestore={() => setMinimised(false)} onClose={close} />
+      ) : (
+        <RecordPanelShell
+          className="corporation-person-panel"
+          cardKey={selected._id}
+          peekCount={0}
+          fullscreen={panel.fullscreen}
+          onEscape={close}
+          header={
+            <div className="record-side-panel__identity">
+              <span className="record-side-panel__avatar" aria-hidden="true">{initial}</span>
+              <span className="record-side-panel__identity-copy"><strong>{selected.name}</strong></span>
+            </div>
+          }
+          actions={
+            <RecordPanelActionBar
+              fullscreen={panel.fullscreen}
+              onMinimise={() => setMinimised(true)}
+              onToggleFullscreen={() => setFullscreen(!panel.fullscreen)}
+              onClose={close}
+              closeLabel="Close"
+            />
+          }
+          footer={(profile || canAddOfficer) && <>
+            {personId && canAddOfficer && (
+              <button className="btn" type="button" onClick={() => { close(); onAddOfficer(personId, selected.name); }}>
+                <Plus size={14} aria-hidden="true" /> Add officer appointment
+              </button>
+            )}
+            {profile && <Link className="btn btn--accent record-side-panel__open" to={profile}>Open profile <ArrowUpRight size={14} aria-hidden="true" /></Link>}
+          </>}
+        >
+          <PersonRoles person={selected} canAddOfficer={canAddOfficer} canWrite={canWrite} onEditRole={(role) => { close(); onEditRole(role); }} />
+        </RecordPanelShell>
+      ))}
     </>
   );
 }
 
-function PersonRoles<T extends RoleRecord>({ person, canReadDirectory, canWrite, onEditRole, onAddOfficer }: {
+function PersonRoles<T extends RoleRecord>({ person, canAddOfficer, canWrite, onEditRole }: {
   person: PersonRow<T>;
-  canReadDirectory: boolean;
+  canAddOfficer: boolean;
   canWrite: boolean;
   onEditRole: (role: T) => void;
-  onAddOfficer: (personId: string) => void;
 }) {
-  const { personId } = person;
-  const profile = personId && canReadDirectory ? entityHref({ kind: "person", id: personId }) : null;
-  const directorRoles = person.roles.filter((role) => role.roleType === "director");
   const officers = person.roles.filter((role) => role.roleType === "officer");
-  const otherRoles = person.roles.filter((role) => role.roleType !== "director" && role.roleType !== "officer");
-  const showAddOfficer = canWrite && canReadDirectory && personId;
+  const otherRoles = person.roles.filter((role) => role.roleType !== "officer");
   const renderRole = (role: T) => {
     const label = role.roleType === "officer" ? officerTitles(role).join(" · ") || "Officer" : optionLabel("representativeTypes", role.roleType) || "Role holder";
-    const details = termDetails(optionLabel("roleHolderStatuses", role.status), role.startDate, role.endDate);
     return (
-      <li key={role._id}>
+      <PersonRoleEntry key={role._id} status={optionLabel("roleHolderStatuses", role.status)} start={role.startDate} end={role.endDate}>
         {canWrite ? <button type="button" className="btn-link" onClick={() => onEditRole(role)}>{label}</button> : label}
-        {details && <div className="muted">{details}</div>}
-      </li>
+      </PersonRoleEntry>
     );
   };
   return (
     <>
-      {profile && <Link className="btn-action" to={profile}>Person profile</Link>}
-      {!personId && <p className="muted">Link this record to a People directory profile to show it alongside the person’s other roles.</p>}
-      {person.directors.length + directorRoles.length > 0 && <section>
-        <h3>Board terms</h3>
-        <ul>
+      {!person.personId && <div className="record-side-panel__widget">
+        <p className="record-side-panel__notes">Link this record to a People directory profile to show it alongside the person’s other roles.</p>
+      </div>}
+      {person.directors.length > 0 && <section className="record-side-panel__widget">
+        <h3>Board terms <span className="muted">· Directors register</span></h3>
+        <ul className="record-side-panel__linked corporation-person-panel__entries">
           {person.directors.map((director) => (
-            <li key={director._id}>
+            <PersonRoleEntry key={director._id} status={director.status} start={director.termStart} end={director.termEnd || director.resignedAt}>
               <Link to={entityHref({ kind: "director", id: director._id })!}>{director.position || "Director"}</Link>
-              <div className="muted">{termDetails(director.status, director.termStart, director.termEnd || director.resignedAt)}</div>
-            </li>
+            </PersonRoleEntry>
           ))}
-          {directorRoles.map(renderRole)}
         </ul>
       </section>}
-      {(officers.length > 0 || showAddOfficer) && <section>
+      {(officers.length > 0 || canAddOfficer) && <section className="record-side-panel__widget">
         <h3>Officer appointments</h3>
-        {officers.length > 0 && <ul>{officers.map(renderRole)}</ul>}
-        {showAddOfficer && <button className="btn-action" type="button" onClick={() => onAddOfficer(personId)}>Add officer appointment</button>}
+        {officers.length ? <ul className="record-side-panel__linked corporation-person-panel__entries">{officers.map(renderRole)}</ul>
+          : <p className="record-side-panel__notes">No officer appointments recorded.</p>}
       </section>}
-      {otherRoles.length > 0 && <section>
-        <h3>Other roles</h3>
-        <ul>{otherRoles.map(renderRole)}</ul>
+      {otherRoles.length > 0 && <section className="record-side-panel__widget">
+        <h3>Role holder records</h3>
+        <ul className="record-side-panel__linked corporation-person-panel__entries">{otherRoles.map(renderRole)}</ul>
       </section>}
     </>
+  );
+}
+
+function PersonRoleEntry({ status, start, end, children }: { status?: string; start?: string; end?: string; children: ReactNode }) {
+  const dates = start ? [formatDate(start), end && formatDate(end)].filter(Boolean).join(" – ")
+    : end ? `Ends ${formatDate(end)}` : "";
+  const tone = /^(active|current)$/i.test(status ?? "") ? "success" : /needs\s*review/i.test(status ?? "") ? "warn" : "neutral";
+  return (
+    <li>
+      <div>
+        {children}
+        {dates && <div className="muted">{dates}</div>}
+      </div>
+      {status && <Badge tone={tone}>{status === "NeedsReview" ? "Needs review" : status}</Badge>}
+    </li>
   );
 }

@@ -50,6 +50,9 @@ test("one person shows their board term and linked officer appointment", async (
     });
     await localDataClient.mutation("personHistory:reviewMatch", { societyId, occurrenceId, personId, status: "verified", rationale: "Fictional identity confirmed", source });
     await localDataClient.mutation("legalOperations:upsertRoleHolder", {
+      societyId, roleType: "director", status: "current", fullName, startDate: "2025-02-10", directoryPersonId: personId,
+    });
+    await localDataClient.mutation("legalOperations:upsertRoleHolder", {
       societyId, roleType: "shareholder", status: "current", fullName, directoryPersonId: personId,
     });
   }, fixture.societyId);
@@ -63,10 +66,21 @@ test("one person shows their board term and linked officer appointment", async (
   await expect(page.getByRole("link", { name: "Share register", exact: true })).toHaveAttribute("href", "/app/rights-ledger");
   await expect(page.getByRole("heading", { name: "Corporation register", exact: true })).toHaveCount(0);
   await person.getByRole("button", { name: "Alex Example", exact: true }).click();
-  const personDrawer = page.getByRole("dialog", { name: "Alex Example" });
-  await expect(personDrawer.getByRole("link", { name: "Director", exact: true })).toBeVisible();
-  await expect(personDrawer.getByRole("button", { name: "Shareholder", exact: true })).toBeVisible();
-  await personDrawer.getByRole("button", { name: "Add officer appointment" }).click();
+  const personPanel = page.getByRole("dialog", { name: "Alex Example" });
+  await expect(person).toHaveClass(/record-table__row--highlighted/);
+  await expect(personPanel.getByRole("heading", { name: /Board terms.*Directors register/ })).toBeVisible();
+  await expect(personPanel.getByRole("link", { name: "Director", exact: true })).toBeVisible();
+  await expect(personPanel.getByRole("heading", { name: "Role holder records", exact: true })).toBeVisible();
+  await expect(personPanel.getByRole("button", { name: "Director", exact: true })).toBeVisible();
+  await expect(personPanel.getByRole("button", { name: "Shareholder", exact: true })).toBeVisible();
+  await expect(personPanel.getByRole("link", { name: "Open profile", exact: true })).toHaveAttribute("href", /^\/app\/people-directory\//);
+  await personPanel.getByRole("button", { name: "Full screen", exact: true }).click();
+  await expect(personPanel).toHaveClass(/record-side-panel--fullscreen/);
+  await personPanel.getByRole("button", { name: "Exit full screen", exact: true }).click();
+  await personPanel.getByRole("button", { name: "Minimise", exact: true }).click();
+  await expect(personPanel).toHaveCount(0);
+  await page.getByRole("button", { name: "Restore Alex Example", exact: true }).click();
+  await personPanel.getByRole("button", { name: "Add officer appointment" }).click();
   const drawer = page.getByRole("dialog", { name: "New role holder" });
   await expect(drawer.getByLabel("Full name", { exact: true })).toHaveValue("Alex Example");
   await drawer.getByRole("button", { name: "Officer title", exact: true }).click();
