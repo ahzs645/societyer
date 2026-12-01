@@ -16,6 +16,7 @@ import { hostedPrincipal } from "./lib/authIdentity";
 import { requireEnabledModule } from "./lib/moduleSettings";
 import { requirePermissionPortable, hasPermission } from "../shared/functions/permissions";
 import { PUBLISHER_KEY_PATTERN } from "../shared/procurementReview/publisherConnection";
+import { isDeletionPending } from "../shared/workspaceDeletionLock";
 
 const PUBLISHER_OPERATIONS = ["status", "reportSource", "publicationPolicy", "recordPublication"] as const;
 type Operation = typeof PUBLISHER_OPERATIONS[number];
@@ -73,6 +74,7 @@ async function activeConnection(ctx: MutationCtx, keyHash: string) {
   if (!PUBLISHER_KEY_PATTERN.test(keyHash)) return null;
   const connection = await ctx.db.query("procurementPublisherConnections").withIndex("by_keyHash", q => q.eq("keyHash", keyHash)).unique();
   if (!connection?.enabled) return null;
+  if (isDeletionPending(await ctx.db.get(connection.societyId))) return null;
   // The key stops working when the administrator who created it loses settings access.
   const owner = await ctx.db.get(connection.createdBy);
   if (!owner || owner.societyId !== connection.societyId || owner.status && owner.status !== "Active" || !hasPermission(String(owner.role), "settings:write")) return null;

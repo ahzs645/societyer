@@ -21,5 +21,7 @@ export const storageTables = {
     storageId: v.id("_storage"),
     societyId: v.id("societies"),
     createdAtISO: v.string(),
-  }).index("by_storage", ["storageId"]),
+  }).index("by_storage", ["storageId"])
+    // Workspace deletion finds every file a deleted workspace claimed.
+    .index("by_society", ["societyId"]),
 };

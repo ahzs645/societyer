@@ -30,6 +30,7 @@ import * as minutes from "../../shared/functions/minutes";
 import * as tasks from "../../shared/functions/tasks";
 import * as transcripts from "../../shared/functions/transcripts";
 import { convexPortableDb } from "./portable";
+import { isDeletionPending } from "../../shared/workspaceDeletionLock";
 
 /**
  * The portable functions the agent tools call, as registered in
@@ -107,6 +108,7 @@ export async function grantAccess(ctx: QueryCtx, grant: Doc<"agentGrants"> | nul
   if (Date.parse(grant.expiresAtISO) <= nowMs) return denied(401, "invalid_token", "This token has expired. Create a new one in Settings.");
   const society = await ctx.db.get(grant.societyId);
   if (!society || society.removedAtISO) return denied(401, "invalid_token", "This token's workspace no longer exists.");
+  if (isDeletionPending(society)) return denied(403, "workspace_scheduled_for_deletion", "This workspace is scheduled for deletion.");
   if (!await connectorsEnabled(ctx, grant.societyId)) {
     return denied(403, "connectors_disabled", "AI connectors are turned off for this workspace. An Owner or Admin can turn them on in Settings.");
   }

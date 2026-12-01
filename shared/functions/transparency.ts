@@ -22,6 +22,7 @@ import {
 } from "./access";
 import { createDownloadUrl } from "../storage/signedUrl";
 import { normalizeModuleSettings, type ModuleKey } from "../../src/lib/modules";
+import { isDeletionPending } from "../workspaceDeletionLock";
 
 function isSocietyModuleEnabled(society: any, key: ModuleKey) {
   return normalizeModuleSettings(society)[key];
@@ -120,6 +121,7 @@ export async function publicCenterPortable(
       .first()) ?? null;
   if (
     !society ||
+    isDeletionPending(society) ||
     !society.publicTransparencyEnabled ||
     !isSocietyModuleEnabled(society, "transparency")
   ) {

@@ -31,6 +31,7 @@ import { applyPolicy, isCopied, QUARANTINE_FIELD, transferPolicy, type TransferR
 import { idTokens, isPlainObject, schemaDigest, sha256Hex, societyField, transformValue, validateDocument, visitIds, visitStrings, type TableValidators } from "./validators";
 import { computeTotals, Findings, selectionDigest, type PlanFile, type SourceRow, type TransferPlanReport } from "./engine";
 import { BACKUP_IMPORT_LIMITS, type BackupImportLimits } from "./importLimits";
+import { DELETION_FIELDS } from "../workspaceDeletionLock";
 
 export { BACKUP_IMPORT_LIMITS, type BackupImportLimits } from "./importLimits";
 
@@ -366,6 +367,8 @@ export async function planAppBackup(backup: AppBackup, validators: TableValidato
         delete doc.removedAtISO;
         delete doc.archivedAtISO;
         delete doc[QUARANTINE_FIELD];
+        // A backup taken while deletion was pending must not bring the schedule with it.
+        for (const field of DELETION_FIELDS) delete doc[field];
       } else if (table === "documents") {
         const fileId = byDocument.get(id);
         if (fileId) doc.storageId = fileId;

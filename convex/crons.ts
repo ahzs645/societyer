@@ -105,4 +105,13 @@ crons.interval("offline meeting authorization repair", { minutes: 1 }, internal.
 // Timezone-aware billing schedules keep their next UTC occurrence on each row.
 crons.interval("billing automatic delivery", { minutes: 5 }, (internal as any).billingAutomationActions.scan, {});
 
+// Daily 10:15am UTC — purge workspaces whose 30-day deletion window has ended,
+// and restart any purge that stopped part way (convex/workspaceDeletion.ts).
+crons.daily(
+  "purge deleted workspaces",
+  { hourUTC: 10, minuteUTC: 15 },
+  internal.workspaceDeletion.purgeDue,
+  {},
+);
+
 export default crons;

@@ -90,6 +90,15 @@ const HANDLER_POLICIES = new Set([
   "accessRequests:listForWorkspace", "accessRequests:approve", "accessRequests:decline", "accessRequests:getSettings", "accessRequests:setSettings",
   "http:workspaceCreationAccess", "http:currentPrincipalMemberships", "http:me", "http:gatewayApiPrincipal", "http:gatewayWorkflowBinding", "http:gatewayGeneratedDocumentAccess",
 ]);
+/**
+ * Deleting a workspace (convex/workspaceDeletion.ts). The handlers require a
+ * signed-in Owner in a live session and work while the workspace is locked for
+ * deletion, which every other function refuses. `pending` answers [] to anyone
+ * without a verified login.
+ */
+export const WORKSPACE_DELETION_FUNCTIONS: ReadonlySet<string> = new Set([
+  "workspaceDeletion:request", "workspaceDeletion:restore", "workspaceDeletion:purgeNow", "workspaceDeletion:pending",
+]);
 // Public intake/token routes retain their existing narrow, handler-level policy.
 /**
  * "Start from a backup" (convex/workspaceImport.ts). `start` uses the same creator
@@ -171,7 +180,7 @@ const OPAQUE_IDENTIFIERS: Record<string, readonly string[]> = {
 };
 
 export function actionPermission(name: string, kind: "query" | "mutation" | "action"): Permission | null {
-  if (HANDLER_POLICIES.has(name) || PUBLIC_HANDLERS.has(name) || WORKSPACE_IMPORT_FUNCTIONS.has(name)) return null;
+  if (HANDLER_POLICIES.has(name) || PUBLIC_HANDLERS.has(name) || WORKSPACE_IMPORT_FUNCTIONS.has(name) || WORKSPACE_DELETION_FUNCTIONS.has(name)) return null;
   if (name === "receipts:registrationHistory") return "society:read";
   if (name === "receipts:evidenceForReview") return "society:read";
   // Each register enforces its own domain permission inside the portable handler.
@@ -316,6 +325,10 @@ export async function requireFunctionAction(ctx: PortableQueryCtx, name: string,
     if (name === "workspaceImport:start") await assertWorkspaceCreator(ctx);
     // The list answers [] to anyone without a verified login, so the page never breaks.
     else if (name !== "workspaceImport:mine") requireAuthenticated(ctx);
+    return;
+  }
+  if (WORKSPACE_DELETION_FUNCTIONS.has(name)) {
+    if (name !== "workspaceDeletion:pending") requireAuthenticated(ctx);
     return;
   }
   if (["files:generateUploadUrl", "files:generateLogoUploadUrl"].includes(name) && typeof args.societyId !== "string") throw new Error("An authorized workspace is required.");

@@ -107,7 +107,8 @@ function keyToPath(key: string) {
 
 export async function presignUrl(args: {
   provider?: "rustfs" | "r2";
-  method: "PUT" | "GET";
+  /** DELETE is used only by a workspace purge (convex/workspaceDeletionActions.ts). */
+  method: "PUT" | "GET" | "DELETE";
   key: string;
   expiresSeconds: number;
 }) {

@@ -27,6 +27,7 @@ import {
   type DigestRecipient,
 } from "../shared/functions/notifications";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
+import { isDeletionPending } from "../shared/workspaceDeletionLock";
 
 export { normalizeNotificationLink };
 
@@ -256,8 +257,9 @@ export const scanUpcoming = internalMutation({
     const portable = await toPortableMutationCtx(ctx);
     let created = 0;
     for (const s of societies) {
-      // A workspace still being transferred in has no reachable members yet.
-      if (!s || s.transferQuarantinedAtISO) continue;
+      // A workspace still being transferred in has no reachable members yet;
+      // one scheduled for deletion gets no new alerts.
+      if (!s || s.transferQuarantinedAtISO || isDeletionPending(s)) continue;
       created += (await scanSocietyAlerts(portable, s._id)).created;
     }
     return { societies: societies.length, created };
@@ -331,7 +333,7 @@ async function deliverToEverySociety(ctx: any, cadence: DigestCadence) {
 export const societyIds = internalQuery({
   args: {},
   returns: v.any(),
-  handler: async (ctx) => (await ctx.db.query("societies").collect()).filter((s) => !s.transferQuarantinedAtISO).map((s) => s._id),
+  handler: async (ctx) => (await ctx.db.query("societies").collect()).filter((s) => !s.transferQuarantinedAtISO && !isDeletionPending(s)).map((s) => s._id),
 });
 
 // Cron entry: the daily digest for every workspace.

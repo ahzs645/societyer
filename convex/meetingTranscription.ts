@@ -12,6 +12,7 @@ import { whisperXSettingsValidator } from "./tables/meetingTranscription";
 import { transcriptSegmentValidator } from "./tables/transcripts";
 
 import { meetingInvalidatingMutation } from "./lib/offlineMeetingInvalidation";
+import { isDeletionPending } from "../shared/workspaceDeletionLock";
 const mutation = meetingInvalidatingMutation(baseMutation);
 
 async function human(ctx: QueryCtx | MutationCtx, societyId: Id<"societies">, settings = false) {
@@ -90,6 +91,7 @@ export const apply = authorizedMutation("meetingTranscription:apply", mutation)(
 async function processorAccess(ctx: QueryCtx | MutationCtx, keyHash: string) {
   const c = await ctx.db.query("meetingTranscriptionConnections").withIndex("by_keyHash", q => q.eq("keyHash", keyHash)).unique();
   if (!c?.enabled) throw new Error("Processor access revoked.");
+  if (isDeletionPending(await ctx.db.get(c.societyId))) throw new Error("Processor access revoked.");
   const owner = await ctx.db.get(c.createdBy);
   if (!owner || owner.societyId !== c.societyId || owner.status && owner.status !== "Active" || !hasPermission(String(owner.role), "settings:write")) throw new Error("Processor administrator access revoked.");
   return c;

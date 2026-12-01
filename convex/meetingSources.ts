@@ -9,6 +9,7 @@ import { requireTranscriptReaderPortable } from "../shared/functions/minutesPriv
 import { MEETING_SOURCE_CHUNK_BYTES, MEETING_SOURCE_MAX_BYTES, MEETING_TRANSCRIPT_MAX_BYTES, validateMeetingSource } from "../shared/storage/meetingSourceProtocol";
 import { workspaceStorage } from "./providers/env";
 import { meetingRecordingPreference } from "../shared/meetingRecordingStorage";
+import { isDeletionPending } from "../shared/workspaceDeletionLock";
 
 async function access(ctx: QueryCtx | MutationCtx, meetingId: Id<"meetings">) {
   const meeting = await ctx.db.get(meetingId);
@@ -85,7 +86,7 @@ export const speechJob = internalQuery({
     const s = await ctx.db.get(a.sourceId);
     if (!s || s.jobId !== a.jobId || s.jobStatus !== "processing") return null;
     const actor = await ctx.db.get(s.actorId);
-    const accessRevoked = s.status !== "ready" || !actor || actor.societyId !== s.societyId || Boolean(actor.status && actor.status !== "Active") || !hasPermission(String(actor.role), "meetings:write");
+    const accessRevoked = s.status !== "ready" || !actor || actor.societyId !== s.societyId || Boolean(actor.status && actor.status !== "Active") || !hasPermission(String(actor.role), "meetings:write") || isDeletionPending(await ctx.db.get(s.societyId));
     return { ...s, accessRevoked };
   },
 });
@@ -96,7 +97,7 @@ export const speechProgress = internalMutation({
     const s = await ctx.db.get(a.sourceId);
     if (!s || s.jobId !== a.jobId || s.jobStatus !== "processing" || s.status !== "ready") return null;
     const actor = await ctx.db.get(s.actorId);
-    if (!actor || actor.societyId !== s.societyId || actor.status && actor.status !== "Active" || !hasPermission(String(actor.role), "meetings:write")) {
+    if (!actor || actor.societyId !== s.societyId || actor.status && actor.status !== "Active" || !hasPermission(String(actor.role), "meetings:write") || isDeletionPending(await ctx.db.get(s.societyId))) {
       await ctx.db.patch(s._id, { jobStatus: "failed", jobError: "Processing access was revoked." }); return null;
     }
     if (a.error) { await ctx.db.patch(s._id, { jobStatus: "failed", jobError: a.error.slice(0, 240) }); return null; }

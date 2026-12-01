@@ -18,6 +18,7 @@ import {
 } from "./identity";
 import { requireMembershipManager } from "./users";
 import { activeWorkspaceDomain, type WorkspaceDomainRow } from "../workspaceDomains";
+import { isDeletionPending } from "../workspaceDeletionLock";
 
 export const ACCESS_REQUEST_TEXT_LIMIT = 500;
 /** New requests one identity may send in 24 hours, across every workspace. */
@@ -102,7 +103,8 @@ export async function requestableOrigin(db: PortableDbReader, societyId: string,
 async function openForRequests(db: PortableDbReader, societyId: string, trustedOrigins: readonly string[]): Promise<SettingsRow | null> {
   const settings = await settingsFor(db, societyId);
   if (!settings?.enabled) return null;
-  if (!await db.get(societyId, "societies")) return null;
+  const society = await db.get(societyId, "societies");
+  if (!society || isDeletionPending(society)) return null;
   return await requestableOrigin(db, societyId, trustedOrigins) ? settings : null;
 }
 

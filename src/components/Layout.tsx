@@ -85,6 +85,7 @@ import {
 import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { DemoBanner } from "./DemoBanner";
+import { DeletedWorkspacesBanner, DeletedWorkspacesMenuSection } from "../features/workspaceDeletion/WorkspaceDeletion";
 import { DraftMinutesPicker } from "./DraftMinutesPicker";
 import { GlobalTaskCreate } from "@/features/tasks/GlobalTaskCreate";
 import { GlobalAssetCreate } from "@/features/assets/GlobalAssetCreate";
@@ -1887,6 +1888,7 @@ export function Layout() {
                   </button>
                 </div>
               ))}
+              <DeletedWorkspacesMenuSection />
               {(!societies || societies.length === 0) && (
                 <div className="empty-state empty-state--sm empty-state--start">
                   {t("sidebar.noSocieties")}
@@ -2084,6 +2086,7 @@ export function Layout() {
             <div className="workbench__panel">
               <DemoBanner />
               <SetupReturnBanner />
+              <DeletedWorkspacesBanner />
               <div className="workbench__body">
                 <div className="workbench__content" ref={workbenchContentRef}>
                   <Suspense fallback={<WorkbenchPageLoader />}>

@@ -12,7 +12,8 @@ import { buildICalendar } from "../shared/icalendar";
 import { assertApiPlatformServiceToken, serviceTokenValidator } from "./lib/serviceAuth";
 import { hasPermission } from "../shared/functions/permissions";
 import { requireDocumentAccess } from "../shared/functions/documents";
-import { hasVerifiedSecondFactor, requireSocietyMembership, WorkspaceMfaRequiredError, WorkspaceSignInRequiredError, workspaceSignInPolicy } from "../shared/functions/access";
+import { isDeletionPending } from "../shared/workspaceDeletionLock";
+import { hasVerifiedSecondFactor, requireSocietyMembership, WorkspaceDeletionPendingError, WorkspaceMfaRequiredError, WorkspaceSignInRequiredError, workspaceSignInPolicy } from "../shared/functions/access";
 import { toPortableQueryCtx } from "./lib/portable";
 import type { Doc, Id } from "./_generated/dataModel";
 import { assertExternalIdentityActive, linkedIdentityKeys, matchesVerifiedIdentity, membershipsForIdentities } from "../shared/functions/identity";
@@ -131,6 +132,7 @@ export const currentPrincipalMemberships = authorizedQuery("http:currentPrincipa
     }> = [];
     const lockedWorkspaces: Array<{ id: Id<"societies">; name: string; reason: "mfa" | SignInRequirement;
       canonicalOrigin?: string; logoUrl?: string; supportEmail?: string; allowedEmailDomains?: readonly string[] }> = [];
+    let deletedWorkspaceCount = 0;
     for (const user of activeRows) {
       const viaLinkedIdentity = !matchesVerifiedIdentity(user, principal);
       // Membership/lifecycle checks also apply to the picker and direct HTTP endpoints.
@@ -141,6 +143,8 @@ export const currentPrincipalMemberships = authorizedQuery("http:currentPrincipa
       } catch (error) {
         if (error instanceof WorkspaceMfaRequiredError) reason = "mfa";
         else if (error instanceof WorkspaceSignInRequiredError) reason = error.requirement;
+        // Scheduled for deletion: in no list; its Owners and Admins see it under "Deleted workspaces".
+        else if (error instanceof WorkspaceDeletionPendingError) { deletedWorkspaceCount += 1; continue; }
         // A broken binding on a linked identity hides that workspace; it must
         // not lock this session out of its own memberships.
         else if (viaLinkedIdentity) continue;
@@ -196,6 +200,8 @@ export const currentPrincipalMemberships = authorizedQuery("http:currentPrincipa
       sessionMethods,
       // Other identities this session can currently reach memberships through.
       linkedIdentityCount: Math.max(0, keys.length - 1),
+      // Memberships in workspaces scheduled for deletion (not "revoked": an Owner may restore them).
+      deletedWorkspaceCount,
     };
   },
 });
@@ -223,6 +229,7 @@ export const gatewayApiPrincipal = authorizedQuery("http:gatewayApiPrincipal", q
       return null;
     }
     if (!user.authIssuer) return null;
+    if (isDeletionPending(await ctx.db.get(societyId))) return null;
     try { await assertExternalIdentityActive((await toPortableQueryCtx(ctx)).db, user); } catch { return null; }
     return { authSubject: user.authSubject, authIssuer: user.authIssuer, authProvider: user.authProvider };
   },
@@ -265,6 +272,7 @@ export const gatewayWorkflowBinding = authorizedQuery("http:gatewayWorkflowBindi
       return null;
     }
     if (!user.authIssuer) return null;
+    if (isDeletionPending(await ctx.db.get(run.societyId))) return null;
     try { await assertExternalIdentityActive((await toPortableQueryCtx(ctx)).db, user); } catch { return null; }
     return { societyId: run.societyId, authSubject: user.authSubject, authIssuer: user.authIssuer, authProvider: user.authProvider };
   },

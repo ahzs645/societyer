@@ -3,6 +3,7 @@ import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, ROLES, type Role } from "./access";
 import { ensureCurrentMembershipPortable, requireMembershipManager } from "./users";
 import { findInvitation, hashInvitationToken, invitationAvailability, invitationIssuerAuthorized, isShareLinkInvitation, LINK_INVITATION_ROLES } from "./invitationTokens";
+import { isDeletionPending } from "../workspaceDeletionLock";
 
 export async function listPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   await requireMembershipManager(ctx, societyId, undefined, undefined);
@@ -62,12 +63,13 @@ export async function getByTokenPortable(ctx: PortableQueryCtx, { token }: { tok
   if (!invitation || invitationAvailability(invitation)) return null;
   // Token lookup is only a preview; it never returns the stored credential or inviter identity.
   const society = await ctx.db.get(invitation.societyId, "societies");
+  if (isDeletionPending(society)) return null;
   return { societyId: invitation.societyId, workspaceName: String(society?.name ?? "this workspace"), role: invitation.role, expiresAtISO: invitation.expiresAtISO, kind: invitation.kind ?? "email", ...(invitation.email ? { email: invitation.email } : {}) };
 }
 
 export async function acceptPortable(ctx: PortableMutationCtx, { token }: { token: string }) {
   const invitation = await findInvitation(ctx, token);
-  if (!invitation) return { status: "invalid-invitation" } as const;
+  if (!invitation || isDeletionPending(await ctx.db.get(String(invitation.societyId), "societies"))) return { status: "invalid-invitation" } as const;
   const unavailable = invitationAvailability(invitation);
   if (unavailable) return { status: unavailable };
   const principal = ctx.principal;
@@ -98,6 +100,7 @@ export async function pendingForAccountPortable(ctx: PortableQueryCtx) {
   for (const row of rows) {
     if (isShareLinkInvitation(row as any) || invitationAvailability(row as any) || !await invitationIssuerAuthorized(ctx, row as any)) continue;
     const society = await ctx.db.get(String(row.societyId), "societies");
+    if (isDeletionPending(society)) continue;
     if (society) available.push({ id: row._id, societyId: String(row.societyId), workspaceName: String(society.name), role: String(row.role), expiresAtISO: String(row.expiresAtISO) });
   }
   return available;
