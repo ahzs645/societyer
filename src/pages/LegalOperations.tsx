@@ -44,18 +44,14 @@ import {
 } from "@/platform/record-engine";
 import type { Id } from "../../convex/_generated/dataModel";
 import {
-  homeJurisdictionCode,
   isCorporation,
   isPreparingIncorporation,
-  organizationLabel,
   organizationTimeZone,
 } from "../../shared/organizationDomain";
-import { jurisdictionDisplayCopy } from "../../shared/jurisdictionWorkspace";
 import { todayDateOnly } from "../../shared/dateOnly";
 import { deriveCurrentHoldings } from "../lib/equity";
 import { isRedeemableClass, type StructuredShareRights } from "../../shared/equityLedger";
 import { SHARE_CLASS_PRESETS } from "../../shared/shareClassPresets";
-import { StatTile } from "../components/StatTile";
 import { NameRequestFiles } from "../features/formation/NameRequestFiles";
 import { TimeZoneSelect } from "../components/TimeZoneSelect";
 import { viewerTimeZone } from "../../shared/timeZones";
@@ -148,10 +144,13 @@ export function RoleHoldersPage() {
   const society = useSociety();
   const { can, loaded: permissionsLoaded } = usePermissions();
   const canWrite = can("documents:write");
-  const [view, setView] = useUrlTab(ROLE_HOLDER_VIEWS, "records");
   const corporationWorkspace = isCorporation(society);
-  const combined = corporationWorkspace && view === "combined";
   const [searchParams, setSearchParams] = useSearchParams();
+  // Legacy record and saved-view links still land on the underlying register.
+  const requestedRecord = searchParams.get("record");
+  const registerLink = searchParams.has("view") || Boolean(requestedRecord && !requestedRecord.includes(":"));
+  const [view, setView] = useUrlTab(ROLE_HOLDER_VIEWS, corporationWorkspace && !registerLink ? "combined" : "records");
+  const combined = corporationWorkspace && view === "combined";
   const rows = useQuery(api.legalOperations.listRoleHolders, society ? { societyId: society._id } : "skip");
   const canReadDirectors = can("directors:read");
   const canReadDirectory = can("members:read");
@@ -168,7 +167,7 @@ export function RoleHoldersPage() {
   const [currentViewId, setCurrentViewId] = useState<Id<"views"> | undefined>(undefined);
   const [filterOpen, setFilterOpen] = useState(false);
   const tableData = useObjectRecordTableData({
-    societyId: society?._id,
+    societyId: combined ? undefined : society?._id,
     nameSingular: "roleHolder",
     viewId: currentViewId,
   });
@@ -223,8 +222,6 @@ export function RoleHoldersPage() {
   if (society === null) return <SeedPrompt />;
 
   const preparingIncorporation = isPreparingIncorporation(society);
-  const jurisdictionCopy = jurisdictionDisplayCopy(society);
-  const roleSummary = summarizeCorporationRoles(rows ?? []);
   const openNew = (roleType = corporationWorkspace ? "director" : "authorized_representative") =>
     setDraft(defaultRoleHolderDraft(roleType, corporationWorkspace, preparingIncorporation));
   const openOfficerFor = (personId: string, fullName: string) => setDraft({
@@ -342,81 +339,44 @@ export function RoleHoldersPage() {
         iconColor="blue"
         subtitle={corporationWorkspace ? "Directors, officers, shareholders and controllers." : "Every governance role, with full history."}
         info={
-          <p>
-            {corporationWorkspace
-              ? `Directors, officers, shareholders, controllers, and authorized filers for ${organizationLabel(society)}.`
-              : "Every governance role — officers, incorporators, representatives and controllers — with full history."}{" "}
-            The filing register is <Link to="/app/directors">Directors</Link>; for one person across organizations, see{" "}
-            <Link to="/app/people-directory">People directory</Link>.
-          </p>
+          <>
+            {corporationWorkspace && <p>By person groups roles linked to the same profile. Open a name to see terms and appointments. Use By record to edit individual entries, review changes, or export the register.</p>}
+            <p>Use <Link to="/app/directors">Directors</Link> for the filing register and <Link to="/app/people-directory">People directory</Link> for profile details.</p>
+          </>
         }
         actions={
-          <CreateMenu
-            disabled={!canWrite}
-            items={[
-              { id: "holder", label: corporationWorkspace ? "Director" : "Role holder", onSelect: () => openNew() },
-              corporationWorkspace && { id: "officer", label: "Officer", onSelect: () => openNew("officer") },
-              corporationWorkspace && { id: "shareholder", label: "Shareholder", onSelect: () => openNew("shareholder") },
-              corporationWorkspace && { id: "controller", label: "Controller", onSelect: () => openNew("controller") },
-              corporationWorkspace && { id: "authorized_filer", label: "Authorized filer", onSelect: () => openNew("authorized_filer") },
-            ]}
-          />
+          <>
+            {corporationWorkspace && can("documents:read") && (
+              <Link className="btn-action" to="/app/rights-ledger"><UserCheck size={12} /> Share register</Link>
+            )}
+            <CreateMenu
+              disabled={!canWrite}
+              items={[
+                { id: "holder", label: corporationWorkspace ? "Director" : "Role holder", onSelect: () => openNew() },
+                corporationWorkspace && { id: "officer", label: "Officer", onSelect: () => openNew("officer") },
+                corporationWorkspace && { id: "shareholder", label: "Shareholder", onSelect: () => openNew("shareholder") },
+                corporationWorkspace && { id: "controller", label: "Controller", onSelect: () => openNew("controller") },
+                corporationWorkspace && { id: "authorized_filer", label: "Authorized filer", onSelect: () => openNew("authorized_filer") },
+              ]}
+            />
+          </>
         }
       />
 
       {corporationWorkspace && <Tabs value={view} onChange={setView} ariaLabel="Corporation people view" items={[
-        { id: "records", label: "By record" },
         { id: "combined", label: "By person" },
+        { id: "records", label: "By record" },
       ]} />}
       {!can("settings:read") && <p className="muted">Controller records require additional workspace access and are omitted from this view. The visible register is not a complete controller register.</p>}
       {combined ? (
         <CombinedPeopleView
           directors={directors ?? []} roles={records} directory={directory ?? []}
-          canReadDirectory={canReadDirectory} canReadControllers={can("settings:read")}
+          canReadDirectory={canReadDirectory}
           canWrite={canWrite} loading={rows === undefined || (canReadDirectors && directors === undefined)}
           onEditRole={(role) => setDraft(editRoleHolder(role))} onAddOfficer={openOfficerFor}
         />
       ) : <>
-      {corporationWorkspace && (
-        <>
-          <div className="stat-grid" style={{ marginBottom: 16 }}>
-            <StatTile label="Directors" value={roleSummary.directors} />
-            <StatTile label="Officers" value={roleSummary.officers} />
-            <StatTile label="Shareholders" value={roleSummary.shareholders} />
-            <StatTile label="Controllers" value={roleSummary.controllers} />
-          </div>
-
-          <section className="card" style={{ marginBottom: 16 }}>
-            <div className="card__head">
-              <div>
-                <h2 className="card__title">{sentenceCase(jurisdictionCopy.entityLabel)} register</h2>
-                <span className="card__subtitle">
-                  {homeJurisdictionCode(society)} people register. Link shareholders to the share register once shares are issued.
-                </span>
-              </div>
-              <Link className="btn-action" to="/app/rights-ledger">
-                <UserCheck size={12} /> Open share register
-              </Link>
-            </div>
-            <div className="card__body">
-              {/* Status only: adding any of these is the header's New menu. */}
-              <div className="role-register-actions">
-                {([
-                  { role: "director", count: roleSummary.directors, recorded: "Directors recorded", missing: "No directors yet" },
-                  { role: "officer", count: roleSummary.officers, recorded: "Officers recorded", missing: "No officers yet" },
-                  { role: "shareholder", count: roleSummary.shareholders, recorded: "Shareholders recorded", missing: "No shareholders yet" },
-                  { role: "controller", count: roleSummary.controllers, recorded: "Controllers recorded", missing: "No controllers yet" },
-                  { role: "authorized_filer", count: roleSummary.authorizedFilers, recorded: "Authorized filers recorded", missing: "No authorized filers yet" },
-                ] as const).map((item) => (
-                  <Badge key={item.role} tone={item.count ? "success" : "neutral"}>{item.count ? item.recorded : item.missing}</Badge>
-                ))}
-              </div>
-            </div>
-          </section>
-        </>
-      )}
-
-      <Section title="People and controllers" count={rows?.length ?? 0}>
+      <Section title={corporationWorkspace ? "Role records" : "People and controllers"} count={rows?.length ?? 0}>
         {showMetadataWarning ? (
           <RecordTableMetadataEmpty societyId={society._id} objectLabel="role holder" />
         ) : tableData.objectMetadata ? (
@@ -440,7 +400,7 @@ export function RoleHoldersPage() {
               societyId={society._id}
               objectMetadataId={tableData.objectMetadata._id as Id<"objectMetadata">}
               icon={<UsersRound size={14} />}
-              label="People and controllers"
+              label={corporationWorkspace ? "Role records" : "People and controllers"}
               views={tableData.views}
               currentViewId={currentViewId ?? tableData.views[0]?._id ?? null}
               onChangeView={(viewId) => setCurrentViewId(viewId as Id<"views">)}
@@ -2797,28 +2757,6 @@ function defaultRoleHolderDraft(roleType: string, corporationWorkspace: boolean,
   if (roleType === "controller") return { ...base, natureOfControl: "Review and document significant-control basis." };
   if (roleType === "authorized_filer") return { ...base, authorizedRepresentative: true };
   return base;
-}
-
-function sentenceCase(value: string) {
-  return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
-}
-
-function summarizeCorporationRoles(rows: RoleHolderDraft[]) {
-  return {
-    directors: countCurrentRoles(rows, ["director"]),
-    officers: countCurrentRoles(rows, ["officer", "chief_officer___manager"]),
-    shareholders: countCurrentRoles(rows, ["shareholder", "shareholder_representative"]),
-    controllers: countCurrentRoles(rows, ["controller"]),
-    authorizedFilers: countCurrentRoles(rows, ["authorized_filer", "authorized_contact_person", "authorized_representative"]),
-  };
-}
-
-function countCurrentRoles(rows: RoleHolderDraft[], roleTypes: string[]) {
-  return rows.filter((row) =>
-    Boolean(row.roleType && roleTypes.includes(row.roleType)) &&
-    row.status !== "former" &&
-    row.status !== "inactive",
-  ).length;
 }
 
 function formatChangeValue(value: unknown) {

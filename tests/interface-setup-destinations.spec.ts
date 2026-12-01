@@ -60,8 +60,8 @@ test("setup destinations work for a corporation that is preparing incorporation"
   }
   await fits(page);
   await page.getByRole("tab", { name: "Documents", exact: true }).click();
-  const articlesRow = page.locator(".society-doc-table tr", { hasText: "Articles" });
-  await expect(articlesRow.getByText("Missing", { exact: true })).toBeVisible();
+  const articlesRow = page.getByLabel("Governing documents", { exact: true }).getByRole("row", { name: /^Articles/ });
+  await expect(articlesRow.getByText("Not identified", { exact: true })).toBeVisible();
 
   // Documents: a corporation files articles, not a constitution; uploading them puts them on file.
   await articlesRow.getByRole("link", { name: "Upload Articles", exact: true }).click();
@@ -74,7 +74,7 @@ test("setup destinations work for a corporation that is preparing incorporation"
   await documentDialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Document saved", { exact: true })).toBeVisible();
   await page.goto("/app/society?tab=documents");
-  await expect(page.locator(".society-doc-table tr", { hasText: "Articles" }).getByText("On file", { exact: true })).toBeVisible();
+  await expect(articlesRow.getByText("On file", { exact: true })).toBeVisible();
 
   // Corporation people: setup's deep link opens the add form, preset and proposed.
   await page.goto("/app/role-holders?role=director&setup=directors");
@@ -87,8 +87,9 @@ test("setup destinations work for a corporation that is preparing incorporation"
   await personDialog.getByLabel("Full name", { exact: true }).fill("Jane Founder");
   await personDialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Role holder saved", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Corporation register", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Add a shareholder", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Share register", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Shareholder", exact: true }).click();
   await expect(personDialog.getByLabel("Role type", { exact: true })).toContainText("Shareholder");
   // No share class exists yet, so none is assigned.
   await expect(personDialog.getByLabel("Share class", { exact: true })).toHaveValue("");

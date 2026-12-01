@@ -326,7 +326,7 @@ For the public site:
 | Public | `/demo` Browser-only demo | The real app frontend using an in-memory Convex-compatible fixture client |
 | Public | `/public/:slug` | Transparency center with optional volunteer and grant intake pages |
 | Workspace | `/app`, `/app/society`, `/app/organization-details`, `/app/org-history` | Compliance dashboard, legal profile, organization identifiers/addresses/registrations, and source-backed history |
-| People | `/app/members`, `/app/directors`, `/app/role-holders`, `/app/committees` | Member and director registers, role holders, committees, goals, tasks, and committee-linked work |
+| People | `/app/members`, `/app/directors`, `/app/role-holders`, `/app/committees` | Member and director registers, [corporation people](docs/corporation-people.md), and committees |
 | Work | `/app/tasks`, `/app/deadlines`, `/app/commitments`, `/app/documents`, `/app/library` | Work tracking, recurring deadlines, obligation extraction, document workbench, document versions, and board/library packets |
 | Meetings & votes | `/app/meetings`, `/app/agendas`, `/app/minutes`, `/app/elections`, `/app/proposals`, `/app/proxies` | Meeting packages, AGM workflow, motions, minutes, member proposals, anonymous ballots, written resolutions, and proxies |
 | Governance records | `/app/conflicts`, `/app/attestations`, `/app/auditors`, `/app/governance-registers`, `/app/minute-book` | Conflict disclosures, annual director attestations, auditors, evidence registers, minute-book assembly, and bylaw-driven rules |

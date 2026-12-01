@@ -56,18 +56,26 @@ test("one person shows their board term and linked officer appointment", async (
 
   const visit = visitor(page, CBCA_NAME);
   await visit("/app/role-holders", "Corporation people");
-  await page.getByRole("button", { name: "By person", exact: true }).click();
-  const person = page.getByRole("table", { name: "People by person" }).getByRole("row", { name: /^Alex Example/ });
+  const person = page.getByRole("region", { name: "People table" }).getByRole("row", { name: /^Alex Example/ });
   await expect(person).toHaveCount(1);
-  await expect(person.getByRole("link", { name: "Director", exact: true })).toBeVisible();
-  await expect(person.getByRole("button", { name: "Shareholder", exact: true })).toBeVisible();
-  await person.getByRole("button", { name: "Add officer appointment" }).click();
+  await expect(person.getByText("Director", { exact: true })).toBeVisible();
+  await expect(person.getByText("Shareholder", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Share register", exact: true })).toHaveAttribute("href", "/app/rights-ledger");
+  await expect(page.getByRole("heading", { name: "Corporation register", exact: true })).toHaveCount(0);
+  await person.getByRole("button", { name: "Alex Example", exact: true }).click();
+  const personDrawer = page.getByRole("dialog", { name: "Alex Example" });
+  await expect(personDrawer.getByRole("link", { name: "Director", exact: true })).toBeVisible();
+  await expect(personDrawer.getByRole("button", { name: "Shareholder", exact: true })).toBeVisible();
+  await personDrawer.getByRole("button", { name: "Add officer appointment" }).click();
   const drawer = page.getByRole("dialog", { name: "New role holder" });
   await expect(drawer.getByLabel("Full name", { exact: true })).toHaveValue("Alex Example");
   await drawer.getByRole("button", { name: "Officer title", exact: true }).click();
   await page.getByRole("option", { name: "Vice-President", exact: true }).click();
   await drawer.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(person.getByRole("button", { name: "Vice-President", exact: true })).toBeVisible();
+  await expect(person.getByText("Vice-President", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "By record", exact: true }).click();
+  await expect(page.getByText("Share / right class", { exact: true }).first()).toBeVisible();
+  await expect(page).toHaveURL(/tab=records/);
 
   await visit("/app/org-chart", "Org chart");
   await page.getByRole("button", { name: "Outline", exact: true }).click();
@@ -254,7 +262,7 @@ test("a CBCA corporation sees corporate profile, communications, workflow, resea
   await expect(page.getByText("Your corporation's legal records and the evidence behind them.", { exact: true })).toBeVisible();
 
   // Item 9: stored record-table labels are worded for the entity at render time.
-  await visit("/app/role-holders", "Corporation people");
+  await visit("/app/role-holders?tab=records", "Corporation people");
   await expect(page.getByText("Share / right class", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Membership / right class", { exact: true })).toHaveCount(0);
 
