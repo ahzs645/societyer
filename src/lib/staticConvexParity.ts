@@ -33,6 +33,8 @@ export const STATIC_OFFLINE_NOOP_WRITES: ReadonlySet<string> = new Set([
   "communications:sendCampaign",
   "communications:sendMeetingNotice",
   "documentVersions:beginUpload",
+  // Seals vault values with the hosted deployment's key; local backups carry no sealed secrets.
+  "exportsActions:sealSecrets",
   // Receipt uploads on hosted deployments without a configured version store.
   "files:attachUploadedFileToDocument",
   "filingBot:run",

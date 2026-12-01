@@ -16,6 +16,15 @@ export type ArchiveFile = {
   reason?: string;
   externalUrl?: string;
 };
+/**
+ * A JSON file beside the records, checksummed in the manifest: `connections.json`
+ * (what to reconnect), `external-files.json` (files whose bytes are elsewhere) and
+ * `secrets.sealed.json` (password-sealed vault values). Readers that predate them
+ * ignore them.
+ */
+export type ArchiveSidecar = { path: string; kind: string; sha256: string; bytes: number };
+export const ARCHIVE_SIDECAR_PATHS = ["connections.json", "external-files.json", "secrets.sealed.json"] as const;
+const MAX_SIDECAR_BYTES = 32 * 1024 * 1024;
 /** A records chunk of a version 2 archive: one JSON array of rows of one table. */
 export type ArchiveRecordChunk = { path: string; table: string; rows: number; bytes: number; sha256: string };
 export type ArchiveManifest = {
@@ -35,6 +44,7 @@ export type ArchiveManifest = {
   externalFiles: number;
   unavailableFiles: number;
   completeStoredFiles: boolean;
+  sidecars?: ArchiveSidecar[];
 };
 /** Largest archive written or restored on a device (expanded size; plain ZIP without ZIP64). */
 export const MAX_ARCHIVE_BYTES = Math.min(3.5 * 1024 * 1024 * 1024, ZIP32_LIMIT);
@@ -111,6 +121,8 @@ export type BuildArchiveOptions = {
   /** Sees every batch of rows as it is written (e.g. to index saved files without keeping the rows). */
   onRows?: (table: string, rows: any[]) => void;
   onStatus?: (message: string) => void;
+  /** JSON files to write beside the records once the file inventory is known (see ArchiveSidecar). */
+  sidecars?: (files: readonly ArchiveFile[]) => Promise<Array<{ path: string; kind: string; value: unknown }>>;
 };
 
 /**
@@ -211,8 +223,15 @@ export async function buildWorkspaceArchive(database: any, collectFiles: (add: (
   manifest.externalFiles = manifest.files.filter(f => f.status === "external").length;
   manifest.unavailableFiles = manifest.files.filter(f => f.status === "unavailable").length;
   manifest.completeStoredFiles = manifest.unavailableFiles === 0;
+  for (const sidecar of (await options.sidecars?.(manifest.files)) ?? []) {
+    if (!ARCHIVE_SIDECAR_PATHS.some((path) => path === sidecar.path) || manifest.sidecars?.some((written) => written.path === sidecar.path)) throw new Error(`Unsupported backup file ${sidecar.path}.`);
+    const bytes = encoder.encode(JSON.stringify(sidecar.value, null, 2));
+    if (bytes.length > MAX_SIDECAR_BYTES) throw new Error(`${sidecar.path} is too large for a backup.`);
+    await zip.add(sidecar.path, bytes);
+    (manifest.sidecars ??= []).push({ path: sidecar.path, kind: sidecar.kind, sha256: await hashBytes(bytes), bytes: bytes.length });
+  }
   await zip.add("manifest.json", encoder.encode(JSON.stringify(manifest, null, 2)));
-  await zip.add("RESTORE.txt", encoder.encode("Societyer workspace archive\n\nIn a local workspace, open Settings > Workspace storage > Restore a backup and choose this ZIP. ZIP files also work in organization setup and the Data export preview. Restore replaces the selected device workspace; export its current records first if needed.\n\nRecords: workspace.json (version 1 archives) or database/ (version 2: database/meta.json and one or more JSON chunks per table, each with its SHA-256 in manifest.json). files/ contains saved originals and uploaded files; manifest.json records their SHA-256 checksums and file references. Embedded source images remain in the records. Files kept only on external services are listed as external references. Any saved file that could not be fetched is marked unavailable; those archives are labelled incomplete.\n\nOrganization exports retain the chosen recovery-secret redaction. They restore records locally, not credentials or a live server. A full device backup can contain several organizations and its retained change journal.\n"));
+  await zip.add("RESTORE.txt", encoder.encode("Societyer workspace archive\n\nIn a local workspace, open Settings > Workspace storage > Restore a backup and choose this ZIP. ZIP files also work in organization setup and the Data export preview. Restore replaces the selected device workspace; export its current records first if needed.\n\nRecords: workspace.json (version 1 archives) or database/ (version 2: database/meta.json and one or more JSON chunks per table, each with its SHA-256 in manifest.json). files/ contains saved originals and uploaded files; manifest.json records their SHA-256 checksums and file references. Embedded source images remain in the records. Files kept only on external services are listed as external references. Any saved file that could not be fetched is marked unavailable; those archives are labelled incomplete.\n\nexternal-files.json lists every file whose bytes are not in this ZIP (Paperless copies, SharePoint references, external links, storage locators) with the record it belongs to. connections.json lists each connection's settings and what it takes to reconnect it; deployment credentials are named, never included.\n\nLogins never move: people are invited again on the destination. Passwords and tokens are included only as secrets.sealed.json, sealed with the backup password chosen at export (PBKDF2-SHA256 and AES-256-GCM); without that password they can't be opened, and it can't be recovered. A deployment operator restores them with the workspace transfer's restore-secrets command.\n\nA full device backup can contain several organizations and its retained change journal.\n"));
   onProgress?.(100);
   const blob = zip.finish();
   return { blob, manifest };
@@ -248,12 +267,14 @@ async function entryText(file: Blob, entry: ZipReaderEntry, sha?: Sha256): Promi
   return parts.join("");
 }
 
-export async function readWorkspaceArchiveFile(file: File): Promise<{ database: any; manifest?: ArchiveManifest; files: Map<string, Blob> }> {
+export type ArchiveSidecars = Partial<Record<(typeof ARCHIVE_SIDECAR_PATHS)[number], unknown>>;
+
+export async function readWorkspaceArchiveFile(file: File): Promise<{ database: any; manifest?: ArchiveManifest; files: Map<string, Blob>; sidecars: ArchiveSidecars }> {
   if (file.size > MAX_ARCHIVE_BYTES) throw new Error(`Choose a backup smaller than ${MAX_ARCHIVE_LABEL}.`);
   const signature = new Uint8Array(await file.slice(0, 4).arrayBuffer());
   if (signature[0] !== 0x50 || signature[1] !== 0x4b) {
     if (file.size > MAX_SETUP_BACKUP_BYTES) throw new Error("Workspace JSON backups must be smaller than 256 MB.");
-    try { return { database: JSON.parse(await file.text()), files: new Map() }; }
+    try { return { database: JSON.parse(await file.text()), files: new Map(), sidecars: {} }; }
     catch { throw new Error(`"${file.name}" is not readable JSON or a Societyer ZIP backup.`); }
   }
   let zip: Map<string, ZipReaderEntry>;
@@ -283,7 +304,7 @@ export async function readWorkspaceArchiveFile(file: File): Promise<{ database: 
       try { value = JSON.parse(await entryText(file, zip.get(name)!)); } catch { continue; }
       if (["societyer.localWorkspaceSnapshot", "societyer.workspaceExport"].includes(value?.kind)) {
         archiveDatabaseSnapshot(value);
-        return { database: value, files: new Map() };
+        return { database: value, files: new Map(), sidecars: {} };
       }
     }
     throw new Error("The ZIP has no supported Societyer workspace database.");
@@ -325,7 +346,24 @@ export async function readWorkspaceArchiveFile(file: File): Promise<{ database: 
   }
   const rows = Object.values(database.tables ?? {}).filter(Array.isArray) as any[][];
   if (manifest.tableCount !== rows.length || manifest.rowCount !== rows.reduce((sum, table) => sum + table.length, 0) || manifest.includedFiles !== files.size || manifest.unavailableFiles !== manifest.files.filter(f => f.status === "unavailable").length || manifest.externalFiles !== manifest.files.filter(f => f.status === "external").length || manifest.completeStoredFiles !== (manifest.unavailableFiles === 0)) throw new Error("The ZIP inventory does not match its contents.");
-  return { database, manifest, files };
+  return { database, manifest, files, sidecars: await readSidecars(file, zip, manifest) };
+}
+
+/** Checksummed JSON files beside the records; unknown names are refused, absent ones are fine. */
+async function readSidecars(file: Blob, zip: Map<string, ZipReaderEntry>, manifest: ArchiveManifest): Promise<ArchiveSidecars> {
+  const sidecars: ArchiveSidecars = {};
+  if (manifest.sidecars === undefined) return sidecars;
+  if (!Array.isArray(manifest.sidecars) || manifest.sidecars.length > ARCHIVE_SIDECAR_PATHS.length) throw new Error("The ZIP manifest is invalid.");
+  for (const sidecar of manifest.sidecars) {
+    const path = ARCHIVE_SIDECAR_PATHS.find((allowed) => allowed === sidecar?.path);
+    if (!path || path in sidecars) throw new Error("The ZIP manifest is invalid.");
+    const entry = zip.get(path);
+    if (!entry || entry.size !== sidecar.bytes || entry.size > MAX_SIDECAR_BYTES) throw new Error(`The ZIP's ${path} is missing or damaged.`);
+    const bytes = await readZipEntryBytes(file, entry);
+    if (await hashBytes(bytes) !== sidecar.sha256) throw new Error(`The ZIP's ${path} failed its checksum check.`);
+    try { sidecars[path] = JSON.parse(new TextDecoder().decode(bytes)); } catch { throw new Error(`The ZIP's ${path} is not readable.`); }
+  }
+  return sidecars;
 }
 
 /** Version 2: `database/meta.json` plus checksummed record chunks, parsed one chunk at a time. */

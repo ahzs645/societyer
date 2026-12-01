@@ -145,6 +145,7 @@
     "test:org-details": "tsx scripts/check-org-detail-smoke.ts",
     "test:pdf-ingestion": "tsx scripts/check-pdf-table-normalization.ts",
     "test:exports": "tsx scripts/check-export-coverage.ts",
+    "test:sealed-secrets-export": "tsx scripts/check-sealed-secrets-export.ts",
     "test:exports:db": "tsx scripts/validate-export-database.ts",
     "test:nl-filter": "tsx scripts/check-nl-filter.ts",
     "test:record-table-utils": "tsx scripts/check-record-table-utils.ts",

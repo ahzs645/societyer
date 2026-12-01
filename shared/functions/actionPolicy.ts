@@ -22,7 +22,7 @@ const RESOURCE_GROUPS: Record<string, readonly string[]> = {
   elections: ["elections"], grants: ["grants", "grantSources"],
   documents: ["documents", "documentSources", "documentVersions", "documentComments", "files", "paperless", "library", "policies", "starterPolicyTemplates", "constating", "bylawAmendments", "bylawRules", "evidenceRegisters", "shareCertificates", "signatures", "entitySigners", "retention", "recordsLocation", "inspections", "legalOperations", "representationGaps", "procurementReview", "procurementStatus", "procurementAnalytics", "procurementTriage"],
   users: ["users", "invitations"], tasks: ["pathways", "tasks", "workflows", "workflowPackages", "workflowCatalog", "notifications", "notes", "aiChat", "aiChatActions", "aiAgents", "aiFilterActions"],
-  exports: ["exports"], audit: ["activity"], volunteers: ["volunteers"], communications: ["communications", "pendingEmails", "partyPortals", "publicPortal"],
+  exports: ["exports", "exportsActions"], audit: ["activity"], volunteers: ["volunteers"], communications: ["communications", "pendingEmails", "partyPortals", "publicPortal"],
   settings: ["apiPlatform", "aiSettings", "aiSettingsActions", "corporationSettings", "serviceProviders", "subscriptions", "programStatements", "secrets", "nameHistory", "recordLayouts", "objectMetadata", "customFields", "fieldMetadata", "views", "commandMenuItems", "importSessions", "intake", "intakeActions", "waveCache", "permissions", "transparency", "calendarFeed"],
 };
 
@@ -241,6 +241,9 @@ export function actionPermission(name: string, kind: "query" | "mutation" | "act
   // approvers about their own claims (the handler allows the requester or a
   // finance writer).
   if (name === "expenseReports:decidePolicyChange" || name === "expenseReports:remindApprovers") return "financials:read";
+  // Sealing every stored vault value into a backup reveals them all at once: the
+  // Owner-only permission (an Owner may reveal any vault value, including owner_only ones).
+  if (name === "exportsActions:sealSecrets") return "settings:manage";
   if (resource === "exports") return kind === "query" && action === "list" ? "exports:read" : "exports:download";
   // A working transcript is for the people who keep the minutes (decision A1).
   // This gate is the scope a service principal needs (minutes:read); the

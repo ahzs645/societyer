@@ -35,9 +35,12 @@ Not provided:
 - Better Auth users, accounts, password hashes and sessions are not carried
   across. Each person gets a login on the destination and the operator binds
   their imported membership to it explicitly ([identity](#5-identity-reconciliation)).
-- Vault secrets are not carried across (their ciphertext is sealed with the
-  source's `SECRET_VAULT_ENCRYPTION_KEY`). They are copied as records that say
-  *Needs review*; re-enter them.
+- Vault secrets don't travel in the Convex export (their ciphertext is sealed
+  with the source's `SECRET_VAULT_ENCRYPTION_KEY`). They are copied as records
+  that say *Needs review*. An Owner can carry the values in a password-sealed
+  in-app backup, which the operator restores after `finalize`
+  ([restore secrets](#7a-restore-secrets-from-a-sealed-backup)); otherwise
+  re-enter them.
 - Files in SharePoint, RustFS or R2 are not copied; their locators are kept.
 - No undo after `finalize`. Before it, `abort` removes everything the run wrote.
 
@@ -212,7 +215,7 @@ skipped because they name the source deployment's login identities.
 | Policy | Tables | Why |
 | --- | --- | --- |
 | `copy` | Every workspace record: members, directors, meetings, minutes, agendas, documents and versions, filings, finance, payroll, invoices, grants, procurement and so on | Copied with new IDs; every reference rewritten |
-| `copy`, with changes | `societies` (no `calendarFeedToken`; public slug held back until `finalize`), `users` (login bindings removed), `secretVaultItems` (ciphertext and preview removed, status *NeedsReview*), `aiProviderSettings` (status *needs_validation*), `meetingSources` (upload-session URL and worker lease removed), `billingAutomationRuns` (lease removed) | Bearer secrets and source-bound credentials don't move |
+| `copy`, with changes | `societies` (no `calendarFeedToken`; public slug held back until `finalize`), `users` (login bindings removed), `secretVaultItems` (ciphertext and preview removed, status *NeedsReview*, until `restore-secrets`), `aiProviderSettings` (status *needs_validation*, until its key is restored), `meetingSources` (upload-session URL and worker lease removed), `billingAutomationRuns` (lease removed) | Bearer secrets and source-bound credentials don't move |
 | `copy-disabled` | `workflows` (`scheduleEnabled: false`, schedule grant and next run removed, as in archive restore), `billingAutomationSchedules` (`active: false`), `billingAutomationSettings` (`enabled` and `senderConfirmed` false), `meetingTranscriptionConnections` (`enabled: false`, worker key hash revoked) | Nothing acts on its own until someone re-enables it on the destination |
 | `skip` | Logins and links (`externalIdentities`, `personAccounts`, `personIdentityLinks`, `accountLinkRequests`, `accountLinkEvents`, `clerkMfaSessions`), credentials (`apiClients`, `apiTokens`, `agentGrants`, `agentConnectorSettings`, `mcpOAuth*`, `partyPortals`, `webhookSubscriptions`), pending `invitations`, queues and cursors (`webhookDeliveries`, `integrationSyncStates`, `pluginInstallations`, `authEmailOutbox`, `documentUploadHandles`), per-deployment configuration (`workspaceDomains`, `workspaceSignInPolicies`, `workspaceStoragePolicies`), offline projections (`offlineMeetingDownloads`, `offlineMeetingScopes`, `offlineMeetingReceipts`, `powersync_checkpoints`), caches (`aiModelCatalogCache`, `waveCache*`), `storageOwnership` (regenerated), global `jurisdictionMetadata`, `supportLogs`, `authRateLimits`, `developmentAuthEmails`, `procurementMaintenanceLeases`, and the transfer's own tables | Set these up again on the destination with their own commands |
 
@@ -394,11 +397,74 @@ How each organization gets its logins:
 `status` prints the run, including how many memberships are bound. Unbound
 memberships stay as they are; their history is kept and nobody can use them.
 
+### 7a. Restore secrets from a sealed backup
+
+Optional. It puts vault values (connection tokens, AI provider keys, registry
+keys and other stored passwords) back without anyone re-entering them.
+
+1. Before the final export, a workspace **Owner** opens **Data export**, ticks
+   **Include passwords and tokens**, types a backup password twice (at least 12
+   characters; it can't be recovered) and downloads the ZIP. The server decrypts
+   each stored vault value and seals them all into `secrets.sealed.json`:
+   PBKDF2-SHA256 (600,000 iterations, random 16-byte salt) → AES-256-GCM
+   (random 12-byte IV), with the workspace ID and export ID as additional
+   authenticated data. Each value is recorded as revealed by that Owner, with an
+   activity entry naming the export. Admins and Directors can't choose it.
+2. The Owner gives the operator the ZIP (or just `secrets.sealed.json`) and,
+   separately, the password.
+3. After `finalize`:
+
+```sh
+read -rs BACKUP_PASSWORD && export BACKUP_PASSWORD   # typed, not echoed
+npm run transfer:workspace -- restore-secrets --url "$DEST" --admin-key-env DEST_ADMIN_KEY --run "$RUN" \
+  --sealed-secrets ~/firstform-backup.zip --secrets-password-env BACKUP_PASSWORD
+```
+
+or add the same two options to `finalize`. The CLI opens the file locally (the
+password never leaves the machine), refuses a file sealed for a different
+source workspace, and calls `workspaceTransfer:restoreSecrets` in batches. For
+each value it finds the vault row this run wrote through the ID map, seals the
+value with the **destination's** vault key, and sets the row *Active*. A row
+someone already filled on the destination is kept. AI provider settings whose
+key came back get the status they had when sealed (only while still
+*needs_validation*). Connection credential fields (`credentialVaultItemId`,
+`secretVaultItemId`) already point at the destination's vault rows after the
+transfer, so restoring the row reconnects them. Each restore is logged in the
+workspace's activity. Running it twice changes nothing.
+
+Not restored: logins (bind or invite people), API tokens, AI connector grants,
+webhook signing secrets, worker and publisher keys (all stored as hashes or
+bound to the source), and credentials in the deployment environment
+(`PAPERLESS_NGX_TOKEN`, `WAVE_ACCESS_TOKEN`, `SHAREPOINT_CLIENT_SECRET` and so
+on), which the destination's operator sets. The backup's `connections.json`
+lists each connection and which of these it needs.
+
+### The in-app export ZIP is not a transfer source
+
+The transfer reads the Convex export, not the ZIP from **Data export**. The
+in-app ZIP is a per-person backup and differs in ways that would make a
+transfer silently incomplete:
+
+| | Convex export (`npx convex export`) | In-app export ZIP |
+| --- | --- | --- |
+| Layout | `<table>/documents.jsonl`, `_storage/documents.jsonl` + `_storage/<id>`, `_components/…` | `manifest.json`, `workspace.json` (v1) or `database/meta.json` + `database/<table>/NNNN.json` (v2), `files/<sha256>/<name>`, `connections.json`, `external-files.json`, optional `secrets.sealed.json`, `RESTORE.txt`. `plan` blocks every one of these as an unknown entry. |
+| Tables | Every schema table | Only `EXPORTABLE_TABLES` (convex/exports.ts). Tables the transfer copies but the export leaves out include `meetingSources`, `meetingTranscriptionConnections`, procurement catalogs and imports, `offlineMeetingAggregates`, and, at this release, tables not yet in the export list (`payStatements`, `procurementTriage`, `workspaceMfaPolicies`, `workspaceAccessRequestSettings`, `insuranceClauseChecks`, `invoiceDocumentRevisions`, `meetingRecordings`, `meetingPersonalNotes`, `speakerBindings`, `microsoftMeetingImports`; `npm run test:exports` lists them). |
+| Rows | All rows | What the exporting person may read: document access rules, minutes privacy, employee and personal AI settings filters. `verify` would prove a copy of a filtered view. |
+| Fields | Exact | `secretEncrypted`, `tokenHash` and `storageId` replaced by `"[redacted]"`. `storageId` is a typed `_storage` reference, so the rows fail schema validation and lose their file link. |
+| Files | By `_storage` ID with the backend's SHA-256 | By content SHA-256 under `files/`, linked through document and version IDs in `manifest.json`; Convex storage IDs are not kept. |
+
+Closing those gaps would mean a second, owner-only export mode that bypasses
+reader filters and keeps storage IDs, which is the Convex export. So use the
+Convex export for the records and files, and the in-app ZIP only for
+`secrets.sealed.json` (and its `connections.json` / `external-files.json` as the
+reconnect checklist). Both carry the same source workspace ID, which is what
+`restore-secrets` checks.
+
 ### 8. After the transfer
 
 Re-create what was skipped: domains, sign-in and storage policies
 ([runbook](operator-runbook.md)), API tokens, AI connector grants, webhooks,
-integrations and invitations. Re-enter vault secrets. Re-enable workflow
+integrations and invitations. Re-enter the vault secrets `restore-secrets` didn't bring back. Re-enable workflow
 schedules, billing automation (confirm the sender first) and transcription
 workers deliberately.
 

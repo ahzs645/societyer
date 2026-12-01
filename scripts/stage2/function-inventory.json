@@ -10206,6 +10206,22 @@
     ]
   },
   {
+    "key": "convex:exports:connectionsManifest",
+    "surface": "convex",
+    "name": "exports:connectionsManifest",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/exports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:exports:countTablePage",
     "surface": "convex",
     "name": "exports:countTablePage",
@@ -10308,6 +10324,22 @@
     "kind": "query",
     "access": "authenticated",
     "source": "convex/exports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:exportsActions:sealSecrets",
+    "surface": "convex",
+    "name": "exportsActions:sealSecrets",
+    "kind": "action",
+    "access": "authenticated",
+    "source": "convex/exportsActions.ts",
     "idArguments": [
       {
         "path": "societyId",
@@ -26582,6 +26614,22 @@
     ]
   },
   {
+    "key": "convex:secrets:_unsealForExport",
+    "surface": "convex",
+    "name": "secrets:_unsealForExport",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/secrets.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:secrets:create",
     "surface": "convex",
     "name": "secrets:create",
@@ -31352,6 +31400,15 @@
     "key": "convex:workspaceTransfer:recordVerification",
     "surface": "convex",
     "name": "workspaceTransfer:recordVerification",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceTransfer.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceTransfer:restoreSecrets",
+    "surface": "convex",
+    "name": "workspaceTransfer:restoreSecrets",
     "kind": "mutation",
     "access": "service",
     "source": "convex/workspaceTransfer.ts",
@@ -39952,6 +40009,22 @@
         "table": "spendBudgets",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:exports:connectionsManifest",
+    "surface": "portable",
+    "name": "exports:connectionsManifest",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
       }
     ]
   },

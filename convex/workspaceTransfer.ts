@@ -17,6 +17,7 @@ import { activePersonLinks, membershipsForIdentities, personLinkState } from "..
 import { IMPORTED_AUTH_BINDING_FIELDS } from "../shared/workspaceIdentity";
 import { applyPolicy, QUARANTINE_FIELD, transferPolicy, type TransferRow } from "../shared/workspaceTransfer/policy";
 import { normalizeSha256, schemaDigest, societyField, societyIndexes, tableValidators, visitIds } from "../shared/workspaceTransfer/validators";
+import { sealVaultValue } from "./secrets";
 
 const VALIDATORS = tableValidators(schema);
 const SOCIETY_INDEXES = societyIndexes(schema);
@@ -489,6 +490,89 @@ export const importedMembership = internalQuery({
       .filter((row) => row.email.trim().toLowerCase() === wanted);
     if (rows.length !== 1) return { status: rows.length ? "ambiguous" : "not-found" };
     return { status: "found", userId: rows[0]._id, email: rows[0].email, role: rows[0].role, bound: Boolean(rows[0].authSubject) };
+  },
+});
+
+/**
+ * Restores vault values from a password-sealed backup (`secrets.sealed.json`),
+ * which the CLI opened locally. Each value is re-sealed with THIS deployment's
+ * vault key onto the vault row the run wrote for it (found through the id map),
+ * and the row is set Active. A row someone already gave a value on the
+ * destination is kept. AI provider settings whose key is restored get back the
+ * status they had when sealed (only while still `needs_validation`). Connection
+ * credential fields were already rewritten to the destination's vault ids by
+ * the transfer, so restoring the vault row is what reconnects them.
+ * Only after `finalize`: verification is done and the workspace is open, so the
+ * activity entries recorded here are ordinary history.
+ */
+export const restoreSecrets = internalMutation({
+  args: {
+    ...runArg,
+    items: v.array(v.object({ sourceVaultItemId: v.string(), value: v.string() })),
+    settings: v.optional(v.array(v.object({ sourceId: v.string(), status: v.string() }))),
+  },
+  returns: v.object({
+    restored: v.array(v.string()), kept: v.array(v.string()), unmapped: v.array(v.string()),
+    settingsRestored: v.number(), connectionsReady: v.array(v.object({ table: v.string(), id: v.string() })),
+  }),
+  handler: async (ctx, { runId, items, settings }) => {
+    if (items.length > 50 || (settings?.length ?? 0) > 200) throw new Error("Batch too large.");
+    const run = await loadRun(ctx, runId);
+    if (run.status !== "finalized") throw new Error("Finalize the transfer before restoring secrets.");
+    const societyId = run.destSocietyId;
+    if (!societyId) throw new Error("The run has no workspace.");
+    const now = new Date().toISOString();
+    const restored: string[] = [];
+    const kept: string[] = [];
+    const unmapped: string[] = [];
+    for (const item of items) {
+      const mapping = await mappingBySource(ctx, runId, item.sourceVaultItemId);
+      const row = mapping?.sourceTable === "secretVaultItems" ? await ctx.db.get(mapping.destId as Id<"secretVaultItems">) : null;
+      if (!mapping || !row || row.societyId !== societyId) { unmapped.push(item.sourceVaultItemId); continue; }
+      if (row.secretEncrypted) { kept.push(row._id); continue; }
+      if (!item.value) { unmapped.push(item.sourceVaultItemId); continue; }
+      await ctx.db.patch(row._id, {
+        ...(await sealVaultValue(item.value)),
+        storageMode: "stored_encrypted", status: "Active", secretUpdatedAtISO: now, updatedAtISO: now,
+      });
+      await ctx.db.insert("activity", {
+        societyId, actor: "Deployment operator (workspace transfer)", entityType: "secretVaultItem", entityId: row._id, subjectId: row._id,
+        action: "restored", summary: `Restored the stored access value for "${row.name}" from a password-sealed backup (transfer run ${run.label}).`, createdAtISO: now,
+      });
+      restored.push(row._id);
+    }
+    const hasValue = async (vaultItemId: unknown) => {
+      if (typeof vaultItemId !== "string") return false;
+      const id = ctx.db.normalizeId("secretVaultItems", vaultItemId);
+      const vault = id ? await ctx.db.get(id) : null;
+      return Boolean(vault && vault.societyId === societyId && vault.secretEncrypted && vault.status === "Active");
+    };
+    let settingsRestored = 0;
+    for (const setting of settings ?? []) {
+      if (setting.status !== "active" && setting.status !== "inactive") continue;
+      const mapping = await mappingBySource(ctx, runId, setting.sourceId);
+      if (mapping?.sourceTable !== "aiProviderSettings") continue;
+      const row = await ctx.db.get(mapping.destId as Id<"aiProviderSettings">);
+      if (!row || row.societyId !== societyId || row.status !== "needs_validation" || !await hasValue(row.secretVaultItemId)) continue;
+      await ctx.db.patch(row._id, { status: setting.status, updatedAtISO: now });
+      settingsRestored += 1;
+    }
+    // Connections whose credential now resolves (the field is optional and read generically).
+    const connectionsReady: Array<{ table: string; id: string }> = [];
+    const restoredSet = new Set(restored);
+    for (const row of await ctx.db.query("paperlessConnections").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
+      const vaultItemId = (row as Record<string, unknown>).credentialVaultItemId;
+      if (typeof vaultItemId === "string" && restoredSet.has(vaultItemId)) connectionsReady.push({ table: "paperlessConnections", id: row._id });
+    }
+    for (const row of await ctx.db.query("financialConnections").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
+      const vaultItemId = (row as Record<string, unknown>).credentialVaultItemId;
+      if (typeof vaultItemId === "string" && restoredSet.has(vaultItemId)) connectionsReady.push({ table: "financialConnections", id: row._id });
+    }
+    for (const row of await ctx.db.query("aiProviderSettings").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
+      if (row.secretVaultItemId && restoredSet.has(row.secretVaultItemId)) connectionsReady.push({ table: "aiProviderSettings", id: row._id });
+    }
+    await ctx.db.patch(runId, { updatedAtISO: now });
+    return { restored, kept, unmapped, settingsRestored, connectionsReady };
   },
 });
 

@@ -8,6 +8,8 @@
  * so a resumed or repeated run writes the same documents.
  */
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { openSealedSecrets, parseSealedSecretsFile, SEALED_SECRETS_FILE, type SealedSecretsFile } from "../../shared/sealedSecrets";
 import type { ValidatorJSON } from "convex/values";
 import { ZipArchive, exportLayout, overriddenIds, type ExportStorageFile, type ZipEntry } from "./convexExportZip";
 import { applyPolicy, QUARANTINE_FIELD, TRANSFER_TOTALS, transferPolicy, type TransferRow } from "../../shared/workspaceTransfer/policy";
@@ -338,7 +340,7 @@ export type TransferDestination = {
 
 type Mapping = { sourceTable: string; destId: string; rewritten: boolean };
 type RunRow = {
-  _id: string; label: string; status: string; destSocietyId?: string; plannedRows: number; plannedFiles: number;
+  _id: string; label: string; status: string; sourceSocietyId: string; destSocietyId?: string; plannedRows: number; plannedFiles: number;
   insertedRows: number; rewrittenRows: number; uploadedFiles: number; boundMemberships: number; planDigest: string;
   serverVerifiedAtISO?: string; clientVerifiedAtISO?: string; finishedAtISO?: string; createdAtISO: string;
 };
@@ -646,6 +648,66 @@ export async function abortTransfer(dest: TransferDestination, label: string, lo
 
 export async function transferStatus(dest: TransferDestination, label: string) {
   return requireRun(dest, label);
+}
+
+// ---------------------------------------------------------------- sealed secrets
+
+/** `secrets.sealed.json`, given directly or inside a Societyer backup ZIP (the in-app export). */
+export async function readSealedSecretsFile(path: string): Promise<SealedSecretsFile> {
+  let text: string;
+  if (/\.zip$/i.test(path)) {
+    const archive = await ZipArchive.open(path);
+    try {
+      const entry = archive.entries.get(SEALED_SECRETS_FILE);
+      if (!entry) throw new Error(`${path} has no ${SEALED_SECRETS_FILE}; export again with “Include passwords and tokens”.`);
+      text = (await archive.bytes(entry)).toString("utf8");
+    } finally {
+      await archive.close();
+    }
+  } else {
+    text = readFileSync(path, "utf8");
+  }
+  let value: unknown;
+  try { value = JSON.parse(text); } catch { throw new Error(`${path} is not JSON.`); }
+  return parseSealedSecretsFile(value);
+}
+
+export type RestoreSecretsReport = {
+  sealed: number;
+  restored: number;
+  kept: number;
+  unmapped: number;
+  settingsRestored: number;
+  connectionsReady: Array<{ table: string; id: string }>;
+};
+
+/**
+ * Opens a sealed backup locally (the password never leaves this process) and
+ * has the destination re-seal each value with its own vault key onto the vault
+ * row this run wrote. The file must belong to the run's source workspace.
+ */
+export async function restoreSealedSecrets(
+  dest: TransferDestination, label: string, sealed: SealedSecretsFile, password: string, log: (line: string) => void = () => undefined,
+): Promise<RestoreSecretsReport> {
+  const run = await requireRun(dest, label);
+  if (run.status !== "finalized") throw new Error(`Run ${label} is ${run.status}; finalize it before restoring secrets.`);
+  const payload = await openSealedSecrets(sealed, password, { sourceSocietyId: run.sourceSocietyId });
+  const report: RestoreSecretsReport = { sealed: payload.items.length, restored: 0, kept: 0, unmapped: 0, settingsRestored: 0, connectionsReady: [] };
+  for (let start = 0; start < payload.items.length; start += 25) {
+    const batch = payload.items.slice(start, start + 25);
+    const settings = batch.flatMap((item) => item.usedBy.filter((use) => use.table === "aiProviderSettings" && use.status).map((use) => ({ sourceId: use.id, status: String(use.status) })));
+    const result = record(await dest.mutation("workspaceTransfer:restoreSecrets", {
+      runId: run._id, items: batch.map((item) => ({ sourceVaultItemId: item.vaultItemId, value: item.value })), settings,
+    }), "restore result");
+    for (const item of batch) item.value = "";
+    report.restored += (result.restored as unknown[]).length;
+    report.kept += (result.kept as unknown[]).length;
+    report.unmapped += (result.unmapped as unknown[]).length;
+    report.settingsRestored += Number(result.settingsRestored);
+    report.connectionsReady.push(...(result.connectionsReady as Array<{ table: string; id: string }>));
+    log(`secrets ${Math.min(start + batch.length, payload.items.length)}/${payload.items.length}`);
+  }
+  return report;
 }
 
 export type { ValidatorJSON };

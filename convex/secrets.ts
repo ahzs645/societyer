@@ -1,6 +1,6 @@
 import { assertValid, validateAccessCustodyInput } from "../shared/recordValidation";
 import { authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
-import { internalQuery, query, mutation } from "./lib/untypedServer";
+import { internalMutation, internalQuery, query, mutation } from "./lib/untypedServer";
 import type { MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { v, ConvexError } from "convex/values";
@@ -8,6 +8,7 @@ import { requireRole, canActAs } from "./users";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 import { listPortable, removePortable } from "../shared/functions/secrets";
 import { getOwned, requireOwnedRow, requireSocietyMembership } from "../shared/functions/access";
+import { validExportId, type SealedSecretItem, type SealedSecretUse } from "../shared/sealedSecrets";
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
@@ -69,6 +70,16 @@ async function decryptSecret(value: string) {
     base64UrlToBytes(encryptedText),
   );
   return textDecoder.decode(decrypted);
+}
+
+/** Seals a value with this deployment's vault key (workspace transfer restore). */
+export async function sealVaultValue(value: string): Promise<{ secretEncrypted: string; secretPreview: string | undefined }> {
+  return { secretEncrypted: await encryptSecret(value), secretPreview: previewFor(value) };
+}
+
+/** Opens a value sealed with this deployment's vault key. Server-side only; never returned to a client. */
+export async function openVaultValue(secretEncrypted: string): Promise<string> {
+  return decryptSecret(secretEncrypted);
 }
 
 function previewFor(value: string) {
@@ -467,4 +478,63 @@ export const remove = authorizedMutation("secrets:remove", mutation)({
   args: { id: v.id("secretVaultItems"), actingUserId: v.optional(v.id("users")) },
   returns: v.any(),
   handler: async (ctx, args) => removePortable(await toPortableMutationCtx(ctx), args),
+});
+
+/**
+ * Server half of "Include passwords and tokens" in a backup export
+ * (exportsActions:sealSecrets). Decrypts every stored value of the workspace for
+ * the calling action, which re-seals them under the backup password; the
+ * plaintext never goes back to a client. Signed-in Owners only (an Owner may
+ * reveal any vault value, owner_only included). Each value is recorded as
+ * revealed, with an activity entry naming the export, as revealSecret does.
+ */
+export const _unsealForExport = internalMutation({
+  args: { societyId: v.id("societies"), exportId: v.string() },
+  returns: v.any(),
+  handler: async (ctx: MutationCtx, { societyId, exportId }: { societyId: Id<"societies">; exportId: string }) => {
+    if (!validExportId(exportId)) throw new ConvexError({ code: "INVALID_EXPORT", message: "Invalid export id." });
+    const portableCtx = await toPortableMutationCtx(ctx);
+    // A person in a live session: never an API token, AI connector or gateway service.
+    if (portableCtx.principal.kind !== "user" || portableCtx.principal.gatewayService || portableCtx.principal.sessionChecksDeferred) {
+      throw new ConvexError({ code: "FORBIDDEN", message: "Sign in as a workspace Owner to export passwords and tokens." });
+    }
+    const user = await requireSocietyMembership(portableCtx, societyId);
+    if (user.role !== "Owner") {
+      throw new ConvexError({ code: "FORBIDDEN", message: "Owner role required to export passwords and tokens." });
+    }
+    // Connection rows that use each vault item, with their status when sealed (a restore puts it back).
+    const usedBy = new Map<string, SealedSecretUse[]>();
+    const use = (vaultItemId: unknown, entry: SealedSecretUse) => {
+      if (typeof vaultItemId !== "string") return;
+      usedBy.set(vaultItemId, [...(usedBy.get(vaultItemId) ?? []), entry]);
+    };
+    for (const row of await ctx.db.query("aiProviderSettings").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
+      use(row.secretVaultItemId, { table: "aiProviderSettings", id: row._id, status: row.status });
+    }
+    // `credentialVaultItemId` is optional and newer than some schemas: read it generically.
+    for (const row of await ctx.db.query("paperlessConnections").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
+      use((row as Record<string, unknown>).credentialVaultItemId, { table: "paperlessConnections", id: row._id, status: row.status });
+    }
+    for (const row of await ctx.db.query("financialConnections").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
+      use((row as Record<string, unknown>).credentialVaultItemId, { table: "financialConnections", id: row._id, status: row.status });
+    }
+    const rows = await ctx.db.query("secretVaultItems").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect();
+    const items: SealedSecretItem[] = [];
+    const failed: Array<{ vaultItemId: string; name: string }> = [];
+    const now = new Date().toISOString();
+    for (const row of rows) {
+      if (row.storageMode !== "stored_encrypted" || !row.secretEncrypted) continue;
+      let value: string;
+      try {
+        value = await decryptSecret(row.secretEncrypted);
+      } catch {
+        failed.push({ vaultItemId: row._id, name: row.name });
+        continue;
+      }
+      items.push({ vaultItemId: row._id, name: row.name, service: row.service, credentialType: row.credentialType, value, usedBy: usedBy.get(row._id) ?? [] });
+      await ctx.db.patch(row._id, { secretLastRevealedAtISO: now, secretLastRevealedByUserId: user._id as Id<"users">, updatedAtISO: now });
+      await logActivity(ctx, row, String(user.displayName ?? "Owner"), "exported", `Included stored access value for "${row.name}" in a password-sealed backup (export ${exportId}).`);
+    }
+    return { items, failed, sealedAtISO: now };
+  },
 });

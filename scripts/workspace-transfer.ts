@@ -8,18 +8,23 @@
  *   verify   --export <zip> --society <id> --url <destination> --admin-key-env <VAR> --run <label> [--out report.json]
  *   bind     --url <destination> --admin-key-env <VAR> --run <label> --mapping <csv> [--reason <text>]
  *   finalize --url <destination> --admin-key-env <VAR> --run <label> [--drop-public-slug]
+ *            [--sealed-secrets <secrets.sealed.json|backup.zip> --secrets-password-env <VAR>]
+ *   restore-secrets --url <destination> --admin-key-env <VAR> --run <label> --sealed-secrets <file> --secrets-password-env <VAR>
  *   abort    --url <destination> --admin-key-env <VAR> --run <label>
  *   status   --url <destination> --admin-key-env <VAR> --run <label>
  *
- * The admin key is read only from the named environment variable and never printed.
+ * The admin key and the backup password are read only from the named environment
+ * variables and never printed. `restore-secrets` (or `finalize --sealed-secrets`)
+ * opens a password-sealed backup from the in-app export locally and re-seals each
+ * value with the destination's vault key onto the vault rows this run wrote.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { ConvexHttpClient } from "convex/browser";
 import type { Value } from "convex/values";
 import {
-  abortTransfer, applyTransfer, bindMemberships, finalizeTransfer, parseBindCsv, planTransfer, transferStatus, verifyTransfer,
-  type TransferDestination, type TransferPlanReport,
+  abortTransfer, applyTransfer, bindMemberships, finalizeTransfer, parseBindCsv, planTransfer, readSealedSecretsFile, restoreSealedSecrets,
+  transferStatus, verifyTransfer, type TransferDestination, type TransferPlanReport,
 } from "./lib/workspaceTransfer";
 
 const { positionals, values } = parseArgs({
@@ -29,6 +34,7 @@ const { positionals, values } = parseArgs({
     url: { type: "string" }, "admin-key-env": { type: "string" }, run: { type: "string" },
     source: { type: "string" }, note: { type: "string" }, mapping: { type: "string" }, reason: { type: "string" },
     "drop-public-slug": { type: "boolean" },
+    "sealed-secrets": { type: "string" }, "secrets-password-env": { type: "string" },
   },
 });
 const command = positionals[0];
@@ -43,10 +49,7 @@ function need(name: keyof typeof values): string {
 function destination(): TransferDestination {
   const url = need("url");
   if (!/^https?:\/\/[^/\s]+\/?$/.test(url)) throw new Error("--url must be the destination's Convex URL (https://<name>.convex.cloud).");
-  const envName = need("admin-key-env");
-  if (!/^[A-Z_][A-Z0-9_]*$/.test(envName)) throw new Error("--admin-key-env takes an environment variable NAME, not a key.");
-  const adminKey = process.env[envName];
-  if (!adminKey) throw new Error(`Environment variable ${envName} is empty.`);
+  const adminKey = envValue("admin-key-env");
   const client = new ConvexHttpClient(url, { logger: false });
   // @internal in the installed SDK (absent from its declarations); `npx convex run`
   // uses the same pair (node_modules/convex/src/cli/lib/run.ts) to call internal functions.
@@ -69,6 +72,26 @@ function destination(): TransferDestination {
       return storageId;
     },
   };
+}
+
+function envValue(option: "admin-key-env" | "secrets-password-env"): string {
+  const envName = need(option);
+  if (!/^[A-Z_][A-Z0-9_]*$/.test(envName)) throw new Error(`--${option} takes an environment variable NAME, not a value.`);
+  const value = process.env[envName];
+  if (!value) throw new Error(`Environment variable ${envName} is empty.`);
+  return value;
+}
+
+/** Restores sealed secrets when --sealed-secrets is given; both options or neither. */
+async function restoreSecrets(dest: TransferDestination, required: boolean) {
+  const file = values["sealed-secrets"];
+  if (!file && !required) {
+    if (values["secrets-password-env"]) throw new Error("--secrets-password-env needs --sealed-secrets.");
+    return;
+  }
+  const sealed = await readSealedSecretsFile(need("sealed-secrets"));
+  const report = await restoreSealedSecrets(dest, need("run"), sealed, envValue("secrets-password-env"), log);
+  log(`Secrets: ${report.restored} restored, ${report.kept} kept (already set on the destination), ${report.unmapped} not part of this run; ${report.settingsRestored} AI settings back to their status; ${report.connectionsReady.length} connections no longer need their credential re-entered.`);
 }
 
 function printPlan(report: TransferPlanReport) {
@@ -118,8 +141,19 @@ async function main() {
       return results.every((result) => result.ok) ? 0 : 1;
     }
     case "finalize": {
-      const result = await finalizeTransfer(destination(), need("run"), values["drop-public-slug"] === true);
+      const dest = destination();
+      // Read and check the sealed file before opening the workspace, so a typo doesn't leave it half done.
+      if (values["sealed-secrets"]) {
+        await readSealedSecretsFile(need("sealed-secrets"));
+        envValue("secrets-password-env");
+      }
+      const result = await finalizeTransfer(dest, need("run"), values["drop-public-slug"] === true);
       log(`Finalized: workspace ${String(result.societyId)} is open${result.publicSlug ? ` (public slug ${String(result.publicSlug)})` : ""}. Next: bind memberships.`);
+      await restoreSecrets(dest, false);
+      return 0;
+    }
+    case "restore-secrets": {
+      await restoreSecrets(destination(), true);
       return 0;
     }
     case "abort": {
@@ -133,7 +167,7 @@ async function main() {
       return 0;
     }
     default:
-      log("Usage: workspace-transfer <plan|apply|verify|bind|finalize|abort|status> … (see the header of scripts/workspace-transfer.ts)");
+      log("Usage: workspace-transfer <plan|apply|verify|bind|finalize|restore-secrets|abort|status> … (see the header of scripts/workspace-transfer.ts)");
       return 2;
   }
 }

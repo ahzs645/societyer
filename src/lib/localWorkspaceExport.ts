@@ -4,6 +4,10 @@ import { archiveFileRows, collectWorkspaceFiles, type AttachmentDownload } from 
 import { triggerBlobDownload } from "./zip";
 import { isLocalDataRuntime } from "./staticRuntime";
 import { preferredRestoredSocietyId } from "./restoredSociety";
+import {
+  CONNECTIONS_MANIFEST_FILE, CONNECTIONS_NOTES, EXTERNAL_FILES_MANIFEST_FILE, createExternalFilesCollector, deploymentCredentialStatus,
+  type ConnectionsManifest, type WorkspaceConnections,
+} from "../../shared/exportManifests";
 
 type LocalExportCapableClient = {
   exportLocalWorkspaceSnapshotAsync?: () => Promise<unknown>;
@@ -110,6 +114,7 @@ export async function downloadLocalWorkspaceZip(onProgress?: (message: string) =
     if (activeSocietyId) source.meta.activeSocietyId = activeSocietyId;
   }
   const index = workspaceFileIndex();
+  const externalFiles = createExternalFilesCollector();
   const meta: any = source ? source.meta : snapshot;
   const result = await buildWorkspaceArchive(source ?? snapshot, async (add) => {
     const tables = source ? index.tables : snapshot.tables;
@@ -131,7 +136,33 @@ export async function downloadLocalWorkspaceZip(onProgress?: (message: string) =
     const keys = new Set(attachments.map(file => JSON.stringify([file.storageProvider, file.storageKey])));
     for (const ref of meta.attachments ?? []) if (!keys.has(JSON.stringify([ref.provider, ref.storageKey]))) attachments.push({ ...ref, storageProvider: ref.provider, id: ref.versionId });
     await collectWorkspaceFiles(tables, attachments, add, (done, total, name) => onProgress?.(`Files ${done} of ${total}: ${name}`));
-  }, percent => onProgress?.(`Creating ZIP: ${Math.round(percent)}%`), { onRows: source ? index.observe : undefined, onStatus: onProgress });
+  }, percent => onProgress?.(`Creating ZIP: ${Math.round(percent)}%`), {
+    onRows: (table, rows) => {
+      if (source) index.observe(table, rows);
+      externalFiles.observe(table, rows);
+    },
+    onStatus: onProgress,
+    // What to reconnect and which files live elsewhere, per organization. Passwords and
+    // tokens are never sealed here: a device workspace has no server vault to read them from.
+    sidecars: async (files) => {
+      const tables = source ? index.tables : snapshot.tables;
+      const workspaces: WorkspaceConnections[] = [];
+      for (const society of tables.societies ?? []) {
+        try {
+          const manifest = await localDataClient.query("exports:connectionsManifest", { societyId: society._id }) as ConnectionsManifest;
+          workspaces.push(...manifest.workspaces);
+        } catch { /* An organization this device's person can't read stays out of the manifest. */ }
+      }
+      const connections: ConnectionsManifest = {
+        kind: "societyer.connectionsManifest", version: 1, generatedAtISO: new Date().toISOString(), sealedSecretsIncluded: false,
+        workspaces, deploymentCredentials: deploymentCredentialStatus(null), notes: CONNECTIONS_NOTES,
+      };
+      return [
+        { path: CONNECTIONS_MANIFEST_FILE, kind: connections.kind, value: connections },
+        { path: EXTERNAL_FILES_MANIFEST_FILE, kind: "societyer.externalFilesManifest", value: externalFiles.build(files) },
+      ];
+    },
+  });
   const filename = defaultBackupFilename().replace(/\.json$/, result.manifest.completeStoredFiles ? ".zip" : "-incomplete.zip");
   triggerBlobDownload(result.blob, filename);
   return { filename, manifest: result.manifest };

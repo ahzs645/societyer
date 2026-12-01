@@ -11,6 +11,7 @@ import {
   exportWorkspacePortable,
   validateCurrentDatabasePortable,
 } from "../shared/functions/exports";
+import { connectionsManifestPortable } from "../shared/functions/exportConnections";
 import { toPortableQueryCtx } from "./lib/portable";
 import { buildConvexCapabilities } from "./providers/capabilities";
 
@@ -53,6 +54,8 @@ export const EXPORTABLE_TABLES = [
   "webhookDeliveries",
   "integrationSyncStates",
   "documentVersions",
+  "documentSources",
+  "externalDocumentReferences",
   "paperlessConnections",
   "paperlessDocumentSyncs",
   "notifications",
@@ -379,4 +382,11 @@ export const validateCurrentDatabase = authorizedQuery("exports:validateCurrentD
   args: { societyId: v.id("societies") },
   returns: v.any(),
   handler: async (ctx, args) => validateCurrentDatabasePortable(await toPortableQueryCtx(ctx), args),
+});
+
+/** `connections.json` of the backup ZIP: connection settings and how to reconnect, never a credential. */
+export const connectionsManifest = authorizedQuery("exports:connectionsManifest", query)({
+  args: { societyId: v.id("societies"), sealedVaultItemIds: v.optional(v.array(v.string())) },
+  returns: v.any(),
+  handler: async (ctx, args) => connectionsManifestPortable(await toPortableQueryCtx(ctx), args),
 });

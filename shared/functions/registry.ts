@@ -146,6 +146,7 @@ const accountingFns = lazyHandlers(() => import("./accounting"), "accounting");
 const assetsFns = lazyHandlers(() => import("./assets"), "assets");
 const electionsFns = lazyHandlers(() => import("./elections"), "elections");
 const exportsFns = lazyHandlers(() => import("./exports"), "exports");
+const exportConnectionsFns = lazyHandlers(() => import("./exportConnections"), "exportConnections");
 const fundingSourcesFns = lazyHandlers(() => import("./fundingSources"), "fundingSources");
 const grantSourcesFns = lazyHandlers(() => import("./grantSources"), "grantSources");
 const grantsFns = lazyHandlers(() => import("./grants"), "grants");
@@ -402,6 +403,11 @@ const ORG_CHART_ASSIGNMENT_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "orgChartAssignments:upsert", handler: orgChartAssignmentsFns.upsertPortable }),
   definePortableMutation({ name: "orgChartAssignments:remove", handler: orgChartAssignmentsFns.removePortable }),
   definePortableMutation({ name: "orgChartAssignments:setInternalTitle", handler: orgChartAssignmentsFns.setInternalTitlePortable }),
+];
+
+// Backup ZIP reconnect manifest (its own list, for the same union-size reason).
+const EXPORT_MANIFEST_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "exports:connectionsManifest", handler: exportConnectionsFns.connectionsManifestPortable }),
 ];
 
 export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
@@ -901,6 +907,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   ...DASHBOARD_DISMISSAL_FUNCTIONS,
   ...GOVERNING_EVIDENCE_FUNCTIONS,
   ...PAYROLL_PROVIDER_DRAW_FUNCTIONS,
+  ...EXPORT_MANIFEST_FUNCTIONS,
   // invoices
   definePortableMutation({ name: "invoices:upsertTemplate", handler: invoicesFns.upsertTemplatePortable }),
   definePortableMutation({ name: "invoices:upsertPriceList", handler: invoicesFns.upsertPriceListPortable }),

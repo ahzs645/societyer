@@ -336,6 +336,8 @@ const OPTIONAL_SOCIETY_TABLES = new Set(["legalTemplateDataFields", "legalTempla
 const SOCIETY_INDEX_BY_TABLE: Record<string, string> = {
   budgets: "by_society_fy",
   stockMovements: "by_society_date",
+  billingInvoiceViews: "by_society_userId",
+  listViews: "by_society_table",
 };
 
 export async function listExportableTablesPortable(

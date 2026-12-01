@@ -2,11 +2,11 @@ import { preflightWorkspaceBackupFile } from "../lib/workspaceArchive";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useConvex, useQuery } from "convex/react";
-import { CheckCircle2, Database, Download, FileJson, Archive, ShieldAlert, Upload } from "lucide-react";
+import { CheckCircle2, Database, Download, FileJson, Archive, KeyRound, Link2, Plug, ShieldAlert, Upload } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { useSociety } from "../hooks/useSociety";
 import { usePermissions } from "../hooks/usePermissions";
-import { Badge, EmptyState } from "../components/ui";
+import { Badge, EmptyState, Field } from "../components/ui";
 import { Select } from "../components/Select";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { MoreActionsMenu } from "../components/MoreActionsMenu";
@@ -15,6 +15,15 @@ import { humanizeKey } from "../../shared/documentProvenance";
 import { useToast } from "../components/Toast";
 import { escapeCsvCell } from "../lib/csv";
 import { buildWorkspaceArchive, readWorkspaceArchiveFile, archiveDatabaseSnapshot, type ArchiveManifest } from "../lib/workspaceArchive";
+import { isLocalDataRuntime } from "../lib/staticRuntime";
+import {
+  BACKUP_PASSWORD_MIN_LENGTH, SEALED_SECRETS_FILE, backupPasswordProblem, checkSealedSecretsPassword, parseSealedSecretsFile,
+  type SealSecretsResult, type SealedSecretsFile,
+} from "../../shared/sealedSecrets";
+import {
+  CONNECTIONS_MANIFEST_FILE, EXTERNAL_FILES_MANIFEST_FILE, createExternalFilesCollector, summarizeConnectionsManifest, summarizeExternalFilesManifest,
+  type ConnectionsManifest,
+} from "../../shared/exportManifests";
 import { collectWorkspaceFiles, type AttachmentDownload } from "../lib/workspaceArchiveFiles";
 import { triggerBlobDownload } from "../lib/zip";
 import { localWorkspaceRestoreSupported, restoreLocalWorkspaceBackup } from "../lib/localWorkspaceExport";
@@ -54,12 +63,27 @@ type ImportPreview = {
   redactedFields: string[];
   issues: string[];
   archive?: ArchiveManifest;
+  connections?: ReturnType<typeof summarizeConnectionsManifest>;
+  externalFiles?: ReturnType<typeof summarizeExternalFilesManifest>;
+  /** The sealed secrets file, structurally checked; opened only to verify a password. */
+  sealed?: SealedSecretsFile;
+  sealedError?: string;
 };
+
+type PasswordCheck = { ok: true; count: number } | { ok: false; message: string };
+
+function newExportId() {
+  return typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 export function ExportsPage() {
   const society = useSociety();
   const { loaded, can } = usePermissions();
   const canDownload = loaded && can("exports:download");
+  // Sealing reveals every stored vault value: Owners only, and only where a server vault exists.
+  const canSealSecrets = loaded && can("settings:manage") && !isLocalDataRuntime();
   const convex = useConvex();
   const toast = useToast();
   const confirm = useConfirm();
@@ -70,7 +94,12 @@ export function ExportsPage() {
   const [tableCounts, setTableCounts] = useState<Record<string, number>>({});
   const [searchText, setSearchText] = useState("");
   const [hideEmpty, setHideEmpty] = useState(false);
-  const [includeRecoverySecrets, setIncludeRecoverySecrets] = useState(false);
+  const [includeSealedSecrets, setIncludeSealedSecrets] = useState(false);
+  const [backupPassword, setBackupPassword] = useState("");
+  const [backupPasswordConfirm, setBackupPasswordConfirm] = useState("");
+  const [checkPassword, setCheckPassword] = useState("");
+  const [passwordCheck, setPasswordCheck] = useState<PasswordCheck | null>(null);
+  const [checkBusy, setCheckBusy] = useState(false);
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
   const [importError, setImportError] = useState("");
   const [progress, setProgress] = useState("");
@@ -123,10 +152,17 @@ export function ExportsPage() {
   };
 
   const downloadWorkspace = async (archive = true) => {
+    const sealing = archive && includeSealedSecrets && canSealSecrets;
+    if (sealing) {
+      const problem = backupPasswordProblem(backupPassword, backupPasswordConfirm);
+      if (problem) { toast.error("Check the backup password", problem); return; }
+    }
     setWorkspaceBusy(true);
     setLastArchive(null);
     setProgress("Preparing records…");
     try {
+      const exportId = newExportId();
+      const externalFiles = createExternalFilesCollector();
       const tables: Record<string, Array<Record<string, unknown>>> = {};
       const summaries: TableSummary[] = [];
       let totalRows = 0;
@@ -135,6 +171,7 @@ export function ExportsPage() {
         setProgress(`Records: ${summaries.length + 1} of ${tableSummaries?.length} tables · ${table.name}`);
         setBusy(table.name);
         const rows = await fetchTableRows(table.name);
+        externalFiles.observe(table.name, rows);
         tables[table.name] = rows;
         summaries.push({ ...table, rowCount: rows.length });
         totalRows += rows.length;
@@ -148,11 +185,13 @@ export function ExportsPage() {
         manifest: {
           societyId: society._id,
           societyName: society.name,
+          exportId,
+          sealedSecretsIncluded: sealing,
           tableCount: tableSummaries?.length ?? 0,
           exportedTableCount: Object.keys(tables).length,
           totalRows,
-          redactedFields: includeRecoverySecrets ? ["storageId"] : ["secretEncrypted", "tokenHash", "storageId"],
-          recoverySecretsIncluded: includeRecoverySecrets,
+          redactedFields: ["secretEncrypted", "tokenHash", "storageId"],
+          recoverySecretsIncluded: false,
           binaryFilesIncluded: false,
           tables: summaries,
         },
@@ -162,13 +201,28 @@ export function ExportsPage() {
           tableCount: tableSummaries?.length ?? 0,
           nonEmptyTableCount: summaries.filter((table) => Number(table.rowCount) > 0).length,
           totalRows,
-          redactedFields: includeRecoverySecrets ? ["storageId"] : ["secretEncrypted", "tokenHash", "storageId"],
-          recoverySecretsIncluded: includeRecoverySecrets,
+          redactedFields: ["secretEncrypted", "tokenHash", "storageId"],
+          recoverySecretsIncluded: false,
           issues: [],
         },
         tables,
       };
       if (archive) {
+        // Sealed once the records are in hand, so a failed export doesn't reveal values for nothing.
+        let sealedResult: SealSecretsResult | null = null;
+        if (sealing) {
+          setProgress("Sealing passwords and tokens…");
+          // The server decrypts and re-seals; only the sealed blob comes back.
+          sealedResult = await convex.action(api.exportsActions.sealSecrets, { societyId: society._id, exportId, password: backupPassword }) as SealSecretsResult;
+          // The password has done its job; don't keep it in the page.
+          setBackupPassword("");
+          setBackupPasswordConfirm("");
+        }
+        setProgress("Listing connections…");
+        const connections = await convex.query(api.exports.connectionsManifest, {
+          societyId: society._id,
+          ...(sealedResult ? { sealedVaultItemIds: sealedResult.sealedVaultItemIds } : {}),
+        }) as ConnectionsManifest;
         const attachments: AttachmentDownload[] = [];
         for (const source of ["documentVersions", "documents"] as const) {
           let cursor: string | null = null;
@@ -181,11 +235,24 @@ export function ExportsPage() {
             if (cursor) seen.add(cursor);
           } while (cursor);
         }
-        const result = await buildWorkspaceArchive(bundle, add => collectWorkspaceFiles(tables, attachments, add, (done, total, name) => setProgress(`Files: ${done} of ${total} · ${name}`)), percent => setProgress(`Creating ZIP: ${Math.round(percent)}%`));
+        const result = await buildWorkspaceArchive(
+          bundle,
+          add => collectWorkspaceFiles(tables, attachments, add, (done, total, name) => setProgress(`Files: ${done} of ${total} · ${name}`)),
+          percent => setProgress(`Creating ZIP: ${Math.round(percent)}%`),
+          {
+            sidecars: async (files) => [
+              { path: CONNECTIONS_MANIFEST_FILE, kind: connections.kind, value: connections },
+              { path: EXTERNAL_FILES_MANIFEST_FILE, kind: "societyer.externalFilesManifest", value: externalFiles.build(files) },
+              ...(sealedResult ? [{ path: SEALED_SECRETS_FILE, kind: sealedResult.sealed.format, value: sealedResult.sealed }] : []),
+            ],
+          },
+        );
         setLastArchive(result.manifest);
         triggerBlobDownload(result.blob, `${slug(society.name)}-workspace-${today()}${result.manifest.completeStoredFiles ? "" : "-incomplete"}.zip`);
-        if (result.manifest.completeStoredFiles) toast.success("ZIP export downloaded", `${totalRows.toLocaleString()} records and ${result.manifest.includedFiles} saved files.`);
-        else toast.warn("Export downloaded with missing files", `${result.manifest.unavailableFiles} saved files are unavailable. Their details are in manifest.json.`);
+        const sealedNote = sealedResult ? ` ${sealedResult.sealedVaultItemIds.length} passwords and tokens sealed with your backup password.` : "";
+        if (result.manifest.completeStoredFiles) toast.success("ZIP export downloaded", `${totalRows.toLocaleString()} records and ${result.manifest.includedFiles} saved files.${sealedNote}`);
+        else toast.warn("Export downloaded with missing files", `${result.manifest.unavailableFiles} saved files are unavailable. Their details are in manifest.json.${sealedNote}`);
+        if (sealedResult?.failed.length) toast.warn("Some values couldn't be sealed", `${sealedResult.failed.map((item) => item.name).join(", ")} could not be read on this deployment; re-enter them after restoring.`);
       } else downloadBlob(
         JSON.stringify(bundle, null, 2),
         "application/json",
@@ -194,6 +261,10 @@ export function ExportsPage() {
     } catch (error) {
       toast.error("Could not export workspace", error instanceof Error ? error.message : "Please try again.");
     } finally {
+      if (sealing) {
+        setBackupPassword("");
+        setBackupPasswordConfirm("");
+      }
       setBusy(null);
       setWorkspaceBusy(false);
       setProgress("");
@@ -223,7 +294,6 @@ export function ExportsPage() {
       const result = await convex.query(api.exports.exportTablePage, {
         societyId: society._id,
         table,
-        includeRecoverySecrets,
         paginationOpts: { cursor, numItems: pageSizeFor(table) },
       });
       rows.push(...((result.page ?? []) as Array<Record<string, unknown>>));
@@ -254,16 +324,22 @@ export function ExportsPage() {
   const allTablesCounted = Boolean(tableSummaries?.length) && tableSummaries!.every((table) => tableCounts[table.name] != null);
   const totalRows = validation?.totalRows ?? (allTablesCounted ? countedRows : null);
   const nonEmptyTableCount = allTablesCounted ? Object.values(tableCounts).filter(count => count > 0).length : validation?.nonEmptyTableCount;
-  const redactedFields = includeRecoverySecrets ? ["storageId"] : ["secretEncrypted", "tokenHash", "storageId"];
+  const redactedFields = ["secretEncrypted", "tokenHash", "storageId"];
+  // Shown once the second field is being filled, not while the first is still being typed.
+  const backupPasswordError = includeSealedSecrets && backupPasswordConfirm
+    ? backupPasswordProblem(backupPassword, backupPasswordConfirm.length >= backupPassword.length ? backupPasswordConfirm : undefined)
+    : null;
 
   const inspectImportFile = async (file: File | undefined) => {
     setImportError("");
     setImportPreview(null);
     setRestoreFile(null);
+    setPasswordCheck(null);
+    setCheckPassword("");
     if (!file) return;
     setPreviewBusy(true);
     try {
-      const { database, manifest } = await readWorkspaceArchiveFile(file);
+      const { database, manifest, sidecars } = await readWorkspaceArchiveFile(file);
       archiveDatabaseSnapshot(database);
       const preview = inspectWorkspaceExport(database, file.name);
       if (manifest) {
@@ -271,6 +347,17 @@ export function ExportsPage() {
         preview.issues = preview.issues.filter(issue => !issue.includes("document binaries"));
         if (manifest.unavailableFiles) preview.issues.push(`${manifest.unavailableFiles} saved files were unavailable when exported.`);
         if (manifest.externalFiles) preview.issues.push(`${manifest.externalFiles} files are external links; their bytes are not bundled.`);
+      }
+      preview.connections = summarizeConnectionsManifest(sidecars[CONNECTIONS_MANIFEST_FILE]);
+      preview.externalFiles = summarizeExternalFilesManifest(sidecars[EXTERNAL_FILES_MANIFEST_FILE]);
+      if (sidecars[SEALED_SECRETS_FILE] !== undefined) {
+        try {
+          preview.sealed = parseSealedSecretsFile(sidecars[SEALED_SECRETS_FILE]);
+          // Passwords and tokens travel sealed, so the record redaction no longer means they are lost.
+          preview.issues = preview.issues.filter((issue) => !/redacted|cannot fully restore stored secrets/.test(issue));
+        } catch (error) {
+          preview.sealedError = error instanceof Error ? error.message : "The sealed passwords and tokens can't be read.";
+        }
       }
       setImportPreview({ ...preview, archive: manifest });
       setRestoreFile(file);
@@ -297,6 +384,22 @@ export function ExportsPage() {
     finally { setRestoreBusy(false); }
   };
 
+  const verifyBackupPassword = async () => {
+    if (!importPreview?.sealed || !checkPassword) return;
+    setCheckBusy(true);
+    setPasswordCheck(null);
+    try {
+      // Decrypted on this device to prove the password; only the count is kept.
+      const result = await checkSealedSecretsPassword(importPreview.sealed, checkPassword);
+      setPasswordCheck({ ok: true, count: result.count });
+    } catch (error) {
+      setPasswordCheck({ ok: false, message: error instanceof Error ? error.message : "The password could not be checked." });
+    } finally {
+      setCheckPassword("");
+      setCheckBusy(false);
+    }
+  };
+
   return (
     <div className="page page--wide">
       <PageHeader
@@ -306,8 +409,8 @@ export function ExportsPage() {
         subtitle="Export your records and files, or inspect a backup."
         info={<>
           <p>Export this organization's records and saved files, or inspect a backup before restoring it.</p>
-          <p>The ZIP includes every accessible record table, embedded source images, uploaded files, saved originals, a file inventory, and restore instructions.</p>
-          <p>External-only links are retained; their files are not downloaded from the external service. Any saved file that cannot be read is clearly marked unavailable. For a full backup of every organization on this device and its retained change journal, use Settings → Workspace storage.</p>
+          <p>The ZIP includes every accessible record table, embedded source images, uploaded files, saved originals, a file inventory, what to reconnect, and restore instructions.</p>
+          <p>Files kept in Paperless, SharePoint or behind external links are listed, not copied. Any saved file that cannot be read is clearly marked unavailable. For a full backup of every organization on this device and its retained change journal, use Settings → Workspace storage.</p>
         </>}
         actions={
           <>
@@ -317,7 +420,7 @@ export function ExportsPage() {
                 { id: "records-json", label: "Records JSON", icon: <FileJson size={14} />, disabled: workspaceBusy || countBusy || busy !== null || !tablesReady, onSelect: () => void downloadWorkspace(false) },
               ]}
             />
-            <button className="btn-action btn-action--primary" disabled={workspaceBusy || countBusy || busy !== null || !tablesReady} onClick={() => void downloadWorkspace()}>
+            <button className="btn-action btn-action--primary" disabled={workspaceBusy || countBusy || busy !== null || !tablesReady || (includeSealedSecrets && canSealSecrets && backupPasswordProblem(backupPassword, backupPasswordConfirm) !== null)} onClick={() => void downloadWorkspace()}>
               <Archive size={12} /> {workspaceBusy ? "Exporting…" : "Export ZIP"}
             </button>
           </>
@@ -353,29 +456,70 @@ export function ExportsPage() {
         <div className="card__head">
           <h2 className="card__title">What's included</h2>
           <InfoPopover label="About what's included">
-            <p>The ZIP includes every accessible record table, embedded source images, uploaded files, saved originals, a file inventory, and restore instructions.</p>
-            <p>Recovery secrets keep encrypted vault values, webhook encrypted secrets, and API token hashes in ZIP and JSON records. File storage IDs stay redacted in the records.</p>
-            <p>External-only links are retained; their files are not downloaded from the external service. Any saved file that cannot be read is clearly marked unavailable.</p>
+            <p>connections.json lists each connection's settings and what it takes to reconnect it. Credentials kept in the deployment's environment (such as PAPERLESS_NGX_TOKEN) are named, never included.</p>
+            <p>external-files.json lists every file whose bytes aren't in the ZIP, with the record it belongs to.</p>
+            <p>Passwords and tokens are sealed with PBKDF2-SHA256 and AES-256-GCM under your backup password. Societyer never stores that password.</p>
           </InfoPopover>
         </div>
         <div className="card__body">
-          <label className="row row--nowrap" style={{ gap: 8, alignItems: "flex-start", flexWrap: "nowrap" }}>
-            <input
-              type="checkbox"
-              checked={includeRecoverySecrets}
-              disabled={workspaceBusy || countBusy || busy !== null}
-              onChange={(event) => setIncludeRecoverySecrets(event.target.checked)}
-              style={{ marginTop: 3, flex: "none" }}
-            />
-            <span style={{ minWidth: 0 }}>
-              <strong>Include recovery secrets</strong>
-              <span className="muted" style={{ display: "block", fontSize: "var(--fs-sm)" }}>
-                Keeps encrypted secrets and API token hashes in the export.
-              </span>
-            </span>
-          </label>
+          <ul className="exports-included" style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>
+            <li><strong>Inside the ZIP:</strong> every record you can see, and the saved files: uploads, saved originals and generated documents, with checksums.</li>
+            <li><strong>Listed, not copied:</strong> files kept in Paperless, SharePoint or behind external links. The ZIP says where each one is and which record it belongs to.</li>
+            <li><strong>Never moved:</strong> logins. On another deployment, people are invited again.</li>
+            <li><strong>Passwords and tokens:</strong> only if you include them below, sealed with a backup password. Otherwise each connection is listed with what to re-enter.</li>
+          </ul>
+          {canSealSecrets && (
+            <div style={{ marginTop: 14 }}>
+              <label className="row row--nowrap" style={{ gap: 8, alignItems: "flex-start", flexWrap: "nowrap" }}>
+                <input
+                  type="checkbox"
+                  checked={includeSealedSecrets}
+                  disabled={workspaceBusy || countBusy || busy !== null}
+                  onChange={(event) => {
+                    setIncludeSealedSecrets(event.target.checked);
+                    setBackupPassword("");
+                    setBackupPasswordConfirm("");
+                  }}
+                  style={{ marginTop: 3, flex: "none" }}
+                />
+                <span style={{ minWidth: 0 }}>
+                  <strong>Include passwords and tokens</strong>
+                  <span className="muted" style={{ display: "block", fontSize: "var(--fs-sm)" }}>
+                    Seals the access vault's stored values into the ZIP, so connections can be restored on another deployment. Each one is recorded as revealed.
+                  </span>
+                </span>
+              </label>
+              {includeSealedSecrets && (
+                <div style={{ marginTop: 10, display: "grid", gap: 10, maxWidth: 420 }}>
+                  <div className="notice notice--warning" role="note">
+                    Write this password down somewhere safe. If it's lost, nobody can open the passwords and tokens in this backup. Societyer can't recover it.
+                  </div>
+                  <Field label="Backup password" hint={`At least ${BACKUP_PASSWORD_MIN_LENGTH} characters.`}>
+                    <input
+                      className="input"
+                      type="password"
+                      autoComplete="new-password"
+                      value={backupPassword}
+                      disabled={workspaceBusy}
+                      onChange={(event) => setBackupPassword(event.target.value)}
+                    />
+                  </Field>
+                  <Field label="Type it again" error={backupPasswordError ?? undefined}>
+                    <input
+                      className="input"
+                      type="password"
+                      autoComplete="new-password"
+                      value={backupPasswordConfirm}
+                      disabled={workspaceBusy}
+                      onChange={(event) => setBackupPasswordConfirm(event.target.value)}
+                    />
+                  </Field>
+                </div>
+              )}
+            </div>
+          )}
           <div className="muted" style={{ marginTop: 10, fontSize: "var(--fs-sm)" }}>
-            Left out: {redactedFields.map(redactedFieldLabel).join(", ") || "nothing"}
+            Left out of the records: {redactedFields.map(redactedFieldLabel).join(", ")}
           </div>
           {localWorkspaceRestoreSupported() && <Link className="btn-action" style={{ marginTop: 10 }} to="/app/settings?tab=runtime">Open full device backup</Link>}
         </div>
@@ -437,9 +581,77 @@ export function ExportsPage() {
                 icon={<ShieldAlert size={14} />}
                 sub={importPreview.archive ? `${importPreview.archive.includedFiles} saved files verified` : "JSON records only"}
               />
+              {importPreview.connections && (
+                <StatTile
+                  label="Connections"
+                  value={formatNumber(importPreview.connections.total)}
+                  icon={<Plug size={14} />}
+                  sub={`${formatNumber(importPreview.connections.needsReentry)} need a credential entered again`}
+                />
+              )}
+              {importPreview.externalFiles && (
+                <StatTile
+                  label="External files"
+                  value={formatNumber(importPreview.externalFiles.total)}
+                  icon={<Link2 size={14} />}
+                  sub={`${formatNumber(importPreview.externalFiles.paperless)} Paperless · ${formatNumber(importPreview.externalFiles.sharepoint)} SharePoint · ${formatNumber(importPreview.externalFiles.unavailable)} unavailable`}
+                />
+              )}
+              {(importPreview.sealed || importPreview.sealedError) && (
+                <StatTile
+                  label="Passwords and tokens"
+                  value={importPreview.sealed ? `${formatNumber(importPreview.sealed.count)} sealed` : "Unreadable"}
+                  icon={<KeyRound size={14} />}
+                  sub={importPreview.sealed ? "Open only with the backup password" : importPreview.sealedError}
+                />
+              )}
               {importPreview.issues.length > 0 && (
                 <div className="notice notice--warning" style={{ gridColumn: "1 / -1" }}>
                   {importPreview.issues.join(" ")}
+                </div>
+              )}
+            </div>
+          )}
+          {importPreview?.connections && importPreview.connections.total > 0 && (
+            <details style={{ marginTop: 12 }}>
+              <summary><strong>Connections to reconnect</strong> ({importPreview.connections.total})</summary>
+              <ul style={{ margin: "8px 0 0", paddingLeft: 18, display: "grid", gap: 4 }}>
+                {importPreview.connections.entries.map((entry, index) => (
+                  <li key={`${entry.provider}-${index}`}>
+                    <strong>{entry.label}</strong>{entry.needsReentry ? "" : " (ready)"}: <span className="muted">{entry.reconnect}</span>
+                  </li>
+                ))}
+              </ul>
+              {importPreview.connections.envNames.length > 0 && (
+                <p className="muted" style={{ fontSize: "var(--fs-sm)", marginBottom: 0 }}>
+                  Set by the deployment operator, not in this backup: {importPreview.connections.envNames.join(", ")}.
+                </p>
+              )}
+            </details>
+          )}
+          {importPreview?.sealed && (
+            <div style={{ marginTop: 12, display: "grid", gap: 8, maxWidth: 420 }}>
+              <Field label="Backup password" hint="Checked on this device. No password or token is shown.">
+                <input
+                  className="input"
+                  type="password"
+                  autoComplete="off"
+                  value={checkPassword}
+                  disabled={checkBusy}
+                  onChange={(event) => { setCheckPassword(event.target.value); setPasswordCheck(null); }}
+                  onKeyDown={(event) => { if (event.key === "Enter") void verifyBackupPassword(); }}
+                />
+              </Field>
+              <div>
+                <button className="btn" disabled={!checkPassword || checkBusy} onClick={() => void verifyBackupPassword()}>
+                  {checkBusy ? "Checking…" : "Check password"}
+                </button>
+              </div>
+              {passwordCheck && (
+                <div className={`notice ${passwordCheck.ok ? "notice--success" : "notice--danger"}`} role="status">
+                  {passwordCheck.ok
+                    ? `The password works: ${formatNumber(passwordCheck.count)} ${passwordCheck.count === 1 ? "password or token" : "passwords and tokens"} can be restored.`
+                    : passwordCheck.message}
                 </div>
               )}
             </div>

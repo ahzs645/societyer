@@ -72,6 +72,9 @@ export const TRANSFER_COPY_TABLES = [
   // Business records registers: workspace records whose revisions chain by previousId.
   "bankRelationships", "businessChannels", "clientCardAccess", "directorConsents", "equitySubscriptions", "governanceDecisions", "identifierDetails", "mailboxServices",
   "recognitionDetails", "shareNotices",
+  // Meeting records added after the transfer tool: recordings kept in workspace storage (a
+  // `_storage` id held as a string moves with its file), team and personal notes, speaker names.
+  "meetingPersonalNotes", "meetingRecordings", "speakerBindings",
 ] as const;
 
 const skip = (reason: string): TablePolicy => ({ mode: "skip", reason });
@@ -105,13 +108,13 @@ export const TRANSFER_POLICY: Readonly<Record<string, TablePolicy>> = {
   },
   secretVaultItems: {
     mode: "copy",
-    reason: "Vault metadata is a record, but ciphertext is sealed with the source deployment's SECRET_VAULT_ENCRYPTION_KEY; re-enter secrets.",
+    reason: "Vault metadata is a record, but ciphertext is sealed with the source deployment's SECRET_VAULT_ENCRYPTION_KEY, so it is stripped (Needs review). After finalize, restore-secrets re-seals values from a password-sealed backup (secrets.sealed.json) with the destination's key and sets them Active; otherwise re-enter them.",
     strip: ["secretEncrypted", "secretPreview"],
     set: { status: "NeedsReview" },
   },
   aiProviderSettings: {
     mode: "copy",
-    reason: "Provider choice is a record; its API key lived in the (redacted) vault, so it needs validating again.",
+    reason: "Provider choice is a record; its API key lived in the (stripped) vault, so it needs validating again, unless restore-secrets puts its key back from a sealed backup, which restores the status it had when sealed.",
     set: { status: "needs_validation" },
   },
   meetingSources: {
