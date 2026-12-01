@@ -50,6 +50,7 @@ import { annualDeadlineEvidenceValidators, complianceTables } from "./tables/com
 import { governingDocumentEvidenceValidators } from "./tables/governingDocumentEvidence";
 import { policyTables } from "./tables/policies";
 import { storageTables } from "./tables/storage";
+import { workspaceDeletionTables } from "./tables/workspaceDeletion";
 import { pathwayTables } from "./tables/pathways";
 
 import { offlineMeetingTables } from "./tables/offlineMeetings";
@@ -100,6 +101,7 @@ export default defineSchema({
   ...meetingTranscriptionTables,
   ...microsoftMeetingTables,
   ...workspaceTransferTables,
+  ...workspaceDeletionTables,
   ...procurementTables,
   ...procurementAnalyticsTables,
   ...taskAttachmentTables,
@@ -197,6 +199,12 @@ export default defineSchema({
     // Set while a workspace transfer is still copying this society in; nobody
     // can be bound to it and scheduled jobs skip it until finalize clears it.
     transferQuarantinedAtISO: v.optional(v.string()),
+    // Set when an Owner asks to delete the workspace (convex/workspaceDeletion.ts):
+    // from then on nobody can open it, and after purgeAfterISO everything it
+    // holds is removed. Restoring clears all three.
+    deletionRequestedAtISO: v.optional(v.string()),
+    deletionRequestedByUserId: v.optional(v.id("users")),
+    purgeAfterISO: v.optional(v.string()),
     continuanceDate: v.optional(v.string()),
     amalgamationDate: v.optional(v.string()),
     naicsCode: v.optional(v.string()),

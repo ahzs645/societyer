@@ -42,6 +42,7 @@ import { assertWorkspaceCreator, seedNewSocietyOwnerPortable } from "../shared/f
 import { ensureExternalIdentityPortable } from "../shared/functions/identity";
 import { BACKUP_IMPORT_LIMITS, BACKUP_IMPORT_TABLES } from "../shared/workspaceTransfer/appBackup";
 import { QUARANTINE_FIELD } from "../shared/workspaceTransfer/policy";
+import { DELETION_FIELDS } from "../shared/workspaceDeletionLock";
 import { idTokens, rewriteIdTokens, societyField, transformValue } from "../shared/workspaceTransfer/validators";
 import { validExportId } from "../shared/sealedSecrets";
 
@@ -101,6 +102,7 @@ const importGuard: WriteGuard = async (ctx, run, table, doc) => {
     delete doc.removedAtISO;
     delete doc.archivedAtISO;
     delete doc[QUARANTINE_FIELD];
+    for (const field of DELETION_FIELDS) delete doc[field];
     if (run.workspaceName) doc.name = run.workspaceName;
   } else if (societyField(validator) !== "none") {
     // Whatever the backup says, its rows belong to the new workspace.

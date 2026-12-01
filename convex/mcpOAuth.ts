@@ -48,6 +48,7 @@ import {
   redirectHost,
   type AuthorizationCompletion,
 } from "../shared/mcp/oauth";
+import { isDeletionPending } from "../shared/workspaceDeletionLock";
 
 const AGENT_KEY = "mcp_connector";
 const DAY_MS = 86_400_000;
@@ -485,6 +486,7 @@ export const completeDecision = internalMutation({
     } catch {
       return refused("You're no longer an active member of that workspace.");
     }
+    if (isDeletionPending(await ctx.db.get(societyId))) return refused("That workspace is scheduled for deletion.");
     if (!await connectorsEnabled(ctx, societyId)) return refused("AI connectors were turned off for this workspace.");
     const scopeError = scopeProblem(decision.scopes, String(user.role));
     if (scopeError) return refused(scopeError);

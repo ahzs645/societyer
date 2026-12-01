@@ -10,6 +10,7 @@
 
 import type { PortableQueryCtx } from "../portable/ctx";
 import { normalizeModuleSettings, type ModuleKey } from "../../src/lib/modules";
+import { isDeletionPending } from "../workspaceDeletionLock";
 
 function isSocietyModuleEnabled(society: any, key: ModuleKey) {
   return normalizeModuleSettings(society)[key];
@@ -38,7 +39,7 @@ export async function getSocietyBySlugPortable(ctx: PortableQueryCtx, { slug }: 
     .query("societies")
     .withIndex("by_public_slug", (q) => q.eq("publicSlug", slug))
     .first();
-  if (!society) return null;
+  if (!society || isDeletionPending(society)) return null;
   return {
     _id: society._id,
     name: society.name,
@@ -56,6 +57,7 @@ export async function volunteerIntakeContextPortable(ctx: PortableQueryCtx, { sl
     .first();
   if (
     !society ||
+    isDeletionPending(society) ||
     !society.publicTransparencyEnabled ||
     !society.publicVolunteerIntakeEnabled ||
     !isSocietyModuleEnabled(society, "volunteers")
@@ -93,6 +95,7 @@ export async function grantIntakeContextPortable(ctx: PortableQueryCtx, { slug }
     .first();
   if (
     !society ||
+    isDeletionPending(society) ||
     !society.publicTransparencyEnabled ||
     !society.publicGrantIntakeEnabled ||
     !isSocietyModuleEnabled(society, "grants")

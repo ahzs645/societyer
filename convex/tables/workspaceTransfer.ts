@@ -53,7 +53,9 @@ export const workspaceTransferTables = {
     secretsOutcome: v.optional(v.string()),
   })
     .index("by_label", ["label"])
-    .index("by_owner", ["ownerIssuer", "ownerSubject"]),
+    .index("by_owner", ["ownerIssuer", "ownerSubject"])
+    // Workspace deletion removes the runs that wrote a deleted workspace.
+    .index("by_dest_society", ["destSocietyId"]),
 
   workspaceTransferIdMap: defineTable({
     runId: v.id("workspaceTransferRuns"),

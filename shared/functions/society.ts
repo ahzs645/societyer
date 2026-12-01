@@ -20,6 +20,7 @@ import { isValidFiscalYearEnd } from "../entitySetup";
 import { requirePermissionPortable } from "./permissions";
 import { matchesVerifiedIdentity, ensureExternalIdentityPortable, assertExternalIdentityActive, linkedIdentityKeys, membershipsForIdentities } from "./identity";
 import { claimStorageId, requireAuthenticated, requireRolePortable, requireSocietyMembership, isActiveMembership, resolvePrincipalUser, WorkspaceMfaRequiredError, WorkspaceSignInRequiredError } from "./access";
+import { isDeletionPending, WorkspaceDeletionPendingError } from "../workspaceDeletionLock";
 import { storageHasRetainedDocumentReference } from "./receiptRetention";
 import type { InvoiceBrand } from "../invoiceBranding";
 import { cleanWorkspaceBrand } from "../workspaceBrandValidation";
@@ -161,7 +162,7 @@ async function principalMemberships(ctx: PortableQueryCtx): Promise<PortableDoc[
     // Enumerate the societies themselves rather than user rows: a legacy or
     // freshly-imported local database can hold societies with no user row yet.
     const localSocieties = await ctx.db.query<PortableDoc>("societies").collect();
-    return localSocieties.map((society) => ({ ...society, societyId: society._id }));
+    return localSocieties.filter((society) => !isDeletionPending(society)).map((society) => ({ ...society, societyId: society._id }));
   }
   if (principal.societyId) {
     return [await requireSocietyMembership(ctx, principal.societyId)];
@@ -183,6 +184,8 @@ async function principalMemberships(ctx: PortableQueryCtx): Promise<PortableDoc[
       return await requireSocietyMembership(ctx, String(membership.societyId));
     } catch (error) {
       if (error instanceof WorkspaceMfaRequiredError || error instanceof WorkspaceSignInRequiredError) return null;
+      // A workspace scheduled for deletion leaves every list (its Owners restore it from "Deleted workspaces").
+      if (error instanceof WorkspaceDeletionPendingError) return null;
       throw error;
     }
   }));

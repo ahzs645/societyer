@@ -6,6 +6,7 @@ import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { expiredForSocietyPortable } from "../shared/functions/retention";
 import { toPortableQueryCtx } from "./lib/portable";
+import { isDeletionPending } from "../shared/workspaceDeletionLock";
 
 /**
  * Weekly sweep — find documents whose `retentionYears` has elapsed since
@@ -28,7 +29,10 @@ export const flagExpired = internalMutation({
     const quarantined = new Map<string, boolean>();
     for (const d of batch.page) {
       if (d.archivedAtISO) continue;
-      if (!quarantined.has(d.societyId)) quarantined.set(d.societyId, Boolean((await ctx.db.get(d.societyId))?.transferQuarantinedAtISO));
+      if (!quarantined.has(d.societyId)) {
+        const society = await ctx.db.get(d.societyId);
+        quarantined.set(d.societyId, Boolean(society?.transferQuarantinedAtISO) || isDeletionPending(society));
+      }
       if (quarantined.get(d.societyId)) continue;
       if (d.flaggedForDeletion) continue;
       if (!d.retentionYears || d.retentionYears >= 99) continue;
@@ -76,7 +80,7 @@ export const openAttestationYear = internalMutation({
     const societies = await ctx.db.query("societies").collect();
     const year = new Date().getFullYear();
     for (const s of societies) {
-      if (s.transferQuarantinedAtISO) continue;
+      if (s.transferQuarantinedAtISO || isDeletionPending(s)) continue;
       await ctx.db.insert("notifications", {
         societyId: s._id,
         kind: "general",

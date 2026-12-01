@@ -83,7 +83,9 @@ export const mcpOAuthTables = {
   })
     .index("by_request_hash", ["requestHash"])
     .index("by_code_hash", ["codeHash"])
-    .index("by_expires", ["expiresAtMs"]),
+    .index("by_expires", ["expiresAtMs"])
+    // Workspace deletion removes a deleted workspace's requests (convex/workspaceDeletion.ts).
+    .index("by_society", ["societyId"]),
 
   /**
    * One access + refresh token pair. A refresh replaces the row (rotatedAtMs)

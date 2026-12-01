@@ -16,6 +16,7 @@ import { documentAccessContextForActor } from "./lib/access/documentAccess";
 import { canAccessMeetingMaterial } from "./lib/access/materialAccess";
 import { runMeetingCommand } from "../shared/offline/meetingDomain";
 import { validateCommand, type FileDescriptor, type Mapping, type MeetingCommand, type MeetingResult } from "../shared/offline/meetingProtocol";
+import { isDeletionPending } from "../shared/workspaceDeletionLock";
 
 type DataModel = DataModelFromSchemaDefinition<typeof schema>;
 const mutation = mutationGeneric as MutationBuilder<DataModel, "public">;
@@ -162,6 +163,7 @@ export const repairDownloads = internalMutation({ args: {}, handler: async ctx =
   if (!offlineMeetingPreparationEnabled()) return { refreshed: 0 };
   const due = await ctx.db.query("offlineMeetingScopes").withIndex("by_refresh", q => q.lte("nextRefreshAt", Date.now())).take(20);
   for (const scope of due) {
+    if (isDeletionPending(await ctx.db.get(scope.societyId))) { await blockMeetingDownloads(ctx, scope.societyId, "WORKSPACE_SCHEDULED_FOR_DELETION"); continue; }
     try { await rebuildMeetingDownloads(ctx, scope.societyId); }
     catch { await blockMeetingDownloads(ctx, scope.societyId); }
   }

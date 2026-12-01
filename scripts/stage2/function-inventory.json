@@ -31034,6 +31034,177 @@
     ]
   },
   {
+    "key": "convex:workspaceDeletion:emailContext",
+    "surface": "convex",
+    "name": "workspaceDeletion:emailContext",
+    "kind": "query",
+    "access": "service",
+    "source": "convex/workspaceDeletion.ts",
+    "idArguments": [
+      {
+        "path": "deletionId",
+        "table": "workspaceDeletions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:workspaceDeletion:externalBatch",
+    "surface": "convex",
+    "name": "workspaceDeletion:externalBatch",
+    "kind": "query",
+    "access": "service",
+    "source": "convex/workspaceDeletion.ts",
+    "idArguments": [
+      {
+        "path": "deletionId",
+        "table": "workspaceDeletions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:workspaceDeletion:pending",
+    "surface": "convex",
+    "name": "workspaceDeletion:pending",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/workspaceDeletion.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceDeletion:purgeDue",
+    "surface": "convex",
+    "name": "workspaceDeletion:purgeDue",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceDeletion.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceDeletion:purgeNow",
+    "surface": "convex",
+    "name": "workspaceDeletion:purgeNow",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/workspaceDeletion.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:workspaceDeletion:purgeStep",
+    "surface": "convex",
+    "name": "workspaceDeletion:purgeStep",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceDeletion.ts",
+    "idArguments": [
+      {
+        "path": "deletionId",
+        "table": "workspaceDeletions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:workspaceDeletion:recordExternal",
+    "surface": "convex",
+    "name": "workspaceDeletion:recordExternal",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceDeletion.ts",
+    "idArguments": [
+      {
+        "path": "deletionId",
+        "table": "workspaceDeletions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:workspaceDeletion:request",
+    "surface": "convex",
+    "name": "workspaceDeletion:request",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/workspaceDeletion.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:workspaceDeletion:restore",
+    "surface": "convex",
+    "name": "workspaceDeletion:restore",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/workspaceDeletion.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:workspaceDeletion:tombstones",
+    "surface": "convex",
+    "name": "workspaceDeletion:tombstones",
+    "kind": "query",
+    "access": "service",
+    "source": "convex/workspaceDeletion.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceDeletionActions:deleteExternal",
+    "surface": "convex",
+    "name": "workspaceDeletionActions:deleteExternal",
+    "kind": "action",
+    "access": "service",
+    "source": "convex/workspaceDeletionActions.ts",
+    "idArguments": [
+      {
+        "path": "deletionId",
+        "table": "workspaceDeletions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:workspaceDeletionActions:notify",
+    "surface": "convex",
+    "name": "workspaceDeletionActions:notify",
+    "kind": "action",
+    "access": "service",
+    "source": "convex/workspaceDeletionActions.ts",
+    "idArguments": [
+      {
+        "path": "deletionId",
+        "table": "workspaceDeletions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:workspaceDomains:audit",
     "surface": "convex",
     "name": "workspaceDomains:audit",

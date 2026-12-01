@@ -87,6 +87,8 @@ type MembershipLookup = {
   workspaceMfaAvailable?: boolean;
   secondFactorVerified?: boolean;
   sessionMethods?: { microsoft: boolean };
+  /** Memberships in workspaces scheduled for deletion; an Owner may still restore them. */
+  deletedWorkspaceCount?: number;
 };
 
 type AuthContextValue = {
@@ -461,7 +463,7 @@ function MembershipProviderReady({
         clearTimeout(timeout);
         setMembershipFailure(null);
         const resolvedStatus =
-          lookup.status === "needs-invitation" && hadMembershipRef.current
+          lookup.status === "needs-invitation" && hadMembershipRef.current && !lookup.deletedWorkspaceCount
             ? "membership-revoked"
             : lookup.status;
         setMembershipStatus(resolvedStatus);

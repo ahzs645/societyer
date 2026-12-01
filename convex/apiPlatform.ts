@@ -27,6 +27,7 @@ import {
   getOwned,
   requireSocietyMembership,
 } from "../shared/functions/access";
+import { isDeletionPending } from "../shared/workspaceDeletionLock";
 
 const idString = v.string();
 
@@ -337,6 +338,7 @@ export const verifyToken = authorizedMutation("apiPlatform:verifyToken", mutatio
     if (token.expiresAtISO && token.expiresAtISO <= nowISO()) {
       return invalidToken("token_expired");
     }
+    if (isDeletionPending(await ctx.db.get(token.societyId))) return invalidToken("workspace_scheduled_for_deletion");
     const portable = await toPortableMutationCtx(ctx);
     const client = await getOwned<Doc<"apiClients">>(
       portable,
@@ -485,6 +487,8 @@ export const listWebhookSubscriptionsForEvent = authorizedQuery("apiPlatform:lis
   returns: v.array(webhookSubscriptionPrivateReturn),
   handler: async (ctx, { societyId, eventType, serviceToken }) => {
     await assertApiPlatformServiceToken(serviceToken);
+    // A workspace scheduled for deletion sends nothing.
+    if (isDeletionPending(await ctx.db.get(societyId))) return [];
     const rows = await ctx.db
       .query("webhookSubscriptions")
       .withIndex("by_society_status", (q) =>
@@ -624,6 +628,7 @@ export const createWebhookDelivery = authorizedMutation("apiPlatform:createWebho
   returns: v.id("webhookDeliveries"),
   handler: async (ctx, args) => {
     await assertApiPlatformServiceToken(args.serviceToken);
+    if (isDeletionPending(await ctx.db.get(args.societyId))) throw new Error("This workspace is scheduled for deletion; webhooks are off.");
     await getOwned(
       await toPortableMutationCtx(ctx),
       "webhookSubscriptions",

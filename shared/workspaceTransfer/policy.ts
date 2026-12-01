@@ -16,6 +16,7 @@
  * that must be finished at the source before the final export.
  */
 import { IMPORTED_AUTH_BINDING_FIELDS } from "../workspaceIdentity";
+import { DELETION_FIELDS } from "../workspaceDeletionLock";
 
 export type TransferRow = Record<string, unknown>;
 export type TablePolicy = {
@@ -99,7 +100,7 @@ export const TRANSFER_POLICY: Readonly<Record<string, TablePolicy>> = {
   societies: {
     mode: "copy",
     reason: "The workspace itself. Created quarantined; the public slug is held back until finalize; the calendar feed token is a bearer secret.",
-    strip: ["calendarFeedToken", QUARANTINE_FIELD],
+    strip: ["calendarFeedToken", QUARANTINE_FIELD, ...DELETION_FIELDS],
   },
   users: {
     mode: "copy",
@@ -228,6 +229,8 @@ export const TRANSFER_POLICY: Readonly<Record<string, TablePolicy>> = {
   procurementMaintenanceLeases: skip("Maintenance lease of the source deployment."),
   workspaceTransferRuns: skip("Transfer bookkeeping of the source deployment."),
   workspaceTransferIdMap: skip("Transfer bookkeeping of the source deployment."),
+  workspaceDeletions: skip("Deletion tombstones of the source deployment's own workspaces."),
+  workspaceDeletionFiles: skip("Purge queue of the source deployment."),
 };
 
 export function transferPolicy(table: string): TablePolicy | null {

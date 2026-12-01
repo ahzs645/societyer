@@ -15,6 +15,7 @@ import { authorizedQuery } from "./lib/authorizedServer";
 import { convexPortableDb } from "./lib/portable";
 import { resolveConvexAuthSiteUrls } from "../shared/authConfiguration";
 import { activeWorkspaceDomain, normalizeWorkspaceOrigin, workspaceLinkOrigin, workspaceOriginHostname } from "../shared/workspaceDomains";
+import { isDeletionPending } from "../shared/workspaceDeletionLock";
 
 const statusValidator = v.union(v.literal("Active"), v.literal("Disabled"));
 
@@ -141,7 +142,7 @@ export const resolveOrigin = authorizedQuery("workspaceDomains:resolveOrigin", q
     const mapping = await activeWorkspaceDomain(convexPortableDb(ctx.db), origin);
     if (!mapping) return null;
     const society = await ctx.db.get(mapping.societyId as Id<"societies">);
-    if (!society) return null;
+    if (!society || isDeletionPending(society)) return null;
     const [logoUrl, logoDarkUrl] = await Promise.all([
       society.logoStorageId ? ctx.storage.getUrl(society.logoStorageId) : null,
       society.logoDarkStorageId ? ctx.storage.getUrl(society.logoDarkStorageId) : null,

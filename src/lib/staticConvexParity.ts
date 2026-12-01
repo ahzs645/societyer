@@ -145,6 +145,9 @@ export const STATIC_UNSUPPORTED_WRITES: ReadonlyMap<string, string> = new Map([
     "workspaceImport:start", "workspaceImport:generateUploadUrl",
     "workspaceImport:verifyPage", "workspaceImport:finalize", "workspaceImport:abort", "workspaceImportActions:restoreSecrets",
   ].map((name): [string, string] => [name, "Starting a workspace from a backup needs a connected workspace. On this device, restore the backup instead."]),
+  // Deleting a workspace is hosted only (a scheduled purge of hosted rows and files); a local workspace is removed with its file.
+  ...["workspaceDeletion:request", "workspaceDeletion:restore", "workspaceDeletion:purgeNow"]
+    .map((name): [string, string] => [name, "Deleting a workspace needs a connected workspace. A workspace on this device is removed with its file."]),
 ]);
 export function assertLocalWriteCapability(name: string): void {
   const message = STATIC_UNSUPPORTED_WRITES.get(name);

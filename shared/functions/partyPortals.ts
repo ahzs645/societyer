@@ -14,6 +14,7 @@ import { publicDocumentAccessPredicate } from "./documents";
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireSocietyMembership } from "./access";
 import { createDownloadUrl } from "../storage/signedUrl";
+import { isDeletionPending } from "../workspaceDeletionLock";
 
 const VALID_SCOPES = ["board", "publications", "documents"];
 
@@ -72,7 +73,7 @@ export async function centerPortable(ctx: PortableQueryCtx, { token }: { token: 
   if (portal.expiresAtISO && portal.expiresAtISO < new Date().toISOString()) return null;
 
   const society: any = await ctx.db.get(portal.societyId);
-  if (!society) return null;
+  if (!society || isDeletionPending(society)) return null;
 
   const scopes: string[] = portal.scopes ?? [];
   const allowDownload: boolean = Boolean(portal.allowDownload);

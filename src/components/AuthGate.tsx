@@ -12,6 +12,7 @@ import { PendingInvitations } from "./PendingInvitations";
 import { WorkspaceMfaActions } from "../auth/WorkspaceMfaActions";
 import { AuthShell } from "../auth/AuthShell";
 import { useAccessRequestAvailability } from "../auth/RequestWorkspaceAccess";
+import { DeletedWorkspacesCard } from "../features/workspaceDeletion/WorkspaceDeletion";
 
 const WorkspaceAccessScreen = lazy(() => import("../auth/WorkspaceAccessScreen"));
 
@@ -101,6 +102,7 @@ export function AuthGate({ children, allowWorkspaceCreation = false }: { childre
           title={creationAccess.allowed ? "Set up your workspace" : "Invitation required"}
           message={creationAccess.allowed ? "Create your own organization workspace, or open an invitation to join an existing organization. A new workspace does not give access to anyone else's records." : creationAccess.reason}
         >
+          <DeletedWorkspacesCard />
           {creationAccess.allowed && <Link className="btn btn--primary auth__submit" to="/app/society/new">Set up an organization</Link>}
           <button className={creationAccess.allowed ? "btn auth__submit" : "btn btn--primary auth__submit"} type="button" onClick={() => void auth.signOut()}>Sign out</button>
         </AuthMessage>

@@ -35,6 +35,9 @@ import { PORTABLE_ACCESS_ENFORCEMENT } from "../portable/define";
 import { matchesAuthBinding } from "./identity";
 import { workspaceRequiresMfa, type WorkspaceMfaPolicy } from "../workspaceMfa";
 import { evaluateWorkspaceSignIn, signInRequirementMessage, type SignInRequirement, type WorkspaceSignInPolicy } from "../workspaceSignInPolicy";
+import { isDeletionPending, WorkspaceDeletionPendingError } from "../workspaceDeletionLock";
+
+export { WorkspaceDeletionPendingError };
 
 export class WorkspaceMfaRequiredError extends Error {
   constructor() {
@@ -112,8 +115,31 @@ export function requireAuthenticated(ctx: PortableQueryCtx): PortableAuthenticat
   return ctx.principal;
 }
 
-/** Resolve a runtime-derived user/service actor against the current user row. */
+/**
+ * Resolve a runtime-derived user/service actor against the current user row.
+ * A workspace scheduled for deletion refuses everyone (shared/workspaceDeletion.ts):
+ * this is the one gate every membership, permission and role check passes.
+ */
 export async function resolvePrincipalUser(
+  ctx: PortableQueryCtx,
+  societyId: string,
+): Promise<PortableUserRow | null> {
+  const user = await resolvePrincipalMembership(ctx, societyId);
+  if (user) await assertWorkspaceNotPendingDeletion(ctx, societyId);
+  return user;
+}
+
+/** Refuse a workspace that is scheduled for deletion. */
+export async function assertWorkspaceNotPendingDeletion(ctx: PortableQueryCtx, societyId: string): Promise<void> {
+  const society = await ctx.db.get<PortableDoc>(societyId, "societies");
+  if (isDeletionPending(society)) throw new WorkspaceDeletionPendingError();
+}
+
+/**
+ * The membership alone, also in a workspace scheduled for deletion. Only the
+ * deletion functions (status, restore, purge now) may use it directly.
+ */
+export async function resolvePrincipalMembership(
   ctx: PortableQueryCtx,
   societyId: string,
 ): Promise<PortableUserRow | null> {
@@ -195,6 +221,7 @@ export async function requireSocietyMembership(
   // no such fallback.
   if (ctx.principal.kind !== "anonymous" && ctx.principal.assurance === "trusted-workspace") {
     const society = await ctx.db.get(societyId, "societies");
+    if (isDeletionPending(society)) throw new WorkspaceDeletionPendingError();
     if (society) {
       return { _id: `local-workspace-owner:${societyId}`, societyId, role: "Owner", status: "Active" };
     }
@@ -343,6 +370,7 @@ async function requireLegacyRole(
   }
   const user = await ctx.db.get<PortableUserRow>(args.actingUserId);
   if (!user) throw new Error("Unknown user.");
+  await assertWorkspaceNotPendingDeletion(ctx, args.societyId);
   return authorizeUserRole(ctx, user, args.societyId, args.required);
 }
 

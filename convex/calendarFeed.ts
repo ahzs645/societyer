@@ -7,6 +7,7 @@ import {
   setFeedTokenPortable,
 } from "../shared/functions/calendarFeed";
 import { toPortableMutationCtx, toPortableQueryCtx } from "./lib/portable";
+import { isDeletionPending } from "../shared/workspaceDeletionLock";
 
 /**
  * Outbound read-only iCalendar feed (the `export_ics` action in the integration
@@ -42,7 +43,7 @@ export const feedByToken = internalQuery({
       .query("societies")
       .withIndex("by_calendar_feed_token", (q) => q.eq("calendarFeedToken", token))
       .first();
-    if (!society) return null;
+    if (!society || isDeletionPending(society)) return null;
 
     const [deadlines, filings, meetings] = await Promise.all([
       ctx.db.query("deadlines").withIndex("by_society", (q) => q.eq("societyId", society._id)).collect(),

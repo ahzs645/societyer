@@ -6,6 +6,7 @@ import { makeCapabilities } from "../shared/portable/capabilities";
 import * as h from "../shared/functions/billingAutomation";
 import { buildConvexCapabilities } from "./providers/capabilities";
 import * as commerceReportsModule from "../shared/functions/commerceReports";
+import { isDeletionPending } from "../shared/workspaceDeletionLock";
 const society = { societyId: v.id("societies") };
 const run = { ...society, id: v.id("billingAutomationRuns") };
 export const workspace = authorizedQuery("billingAutomation:workspace", query)({ args: { ...society, collection: v.optional(v.union(v.literal("schedules"), v.literal("runs"))), scheduleCursor: v.optional(v.union(v.string(), v.null())), runCursor: v.optional(v.union(v.string(), v.null())) }, returns: v.any(), handler: async (ctx, args) => h.workspacePortable(await toPortableQueryCtx(ctx), args) });
@@ -28,7 +29,10 @@ export const dueWork = internalQuery({ args: { cursor: v.optional(v.union(v.stri
   const retry = (await Promise.all(["queued", "retry", "blocked", "working"].map((status) => ctx.db.query("billingAutomationRuns").withIndex("by_status_retry", (q) => q.eq("status", status).lte("nextAttemptAtISO", at)).take(5)))).flat();
   const accepted = await ctx.db.query("billingAutomationRuns").withIndex("by_status_finalized_retry", (q) => q.eq("status", "accepted").eq("finalizedAtISO", undefined).lte("nextAttemptAtISO", at)).take(5);
   const actors = new Map([...schedules.page, ...retry, ...accepted].map((r) => [`${r.societyId}:${r.createdByUserId}`, { societyId: r.societyId, createdByUserId: r.createdByUserId }]));
-  return { actors: [...actors.values()], isDone: schedules.isDone, continueCursor: schedules.continueCursor, scanAtISO: at };
+  // A workspace scheduled for deletion sends no invoices or reminders.
+  const locked = new Set<string>();
+  for (const actor of actors.values()) if (isDeletionPending(await ctx.db.get(actor.societyId))) locked.add(String(actor.societyId));
+  return { actors: [...actors.values()].filter((actor) => !locked.has(String(actor.societyId))), isDone: schedules.isDone, continueCursor: schedules.continueCursor, scanAtISO: at };
 } });
 export const prepareInternal = internalMutation({ args: { ...society, actorUserId: v.string() }, returns: v.any(), handler: async (ctx, args) => h.prepareDuePortable(await serviceContext(ctx, { ...args, createdByUserId: args.actorUserId }), args) });
 export const claimInternal = internalMutation({ args: run, returns: v.any(), handler: async (ctx, args) => { const row = await ctx.db.get(args.id); if (!row || row.societyId !== args.societyId) return null; return h.claimRunPortable(await serviceContext(ctx, row), args); } });

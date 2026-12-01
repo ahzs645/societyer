@@ -46,6 +46,7 @@ import {
 import { organizationKind } from "../../shared/organizationDomain";
 import { NotificationSettingsRow } from "../features/notifications/NotificationSettingsRow";
 import { WorkspaceBrandSettings } from "../components/WorkspaceBrandSettings";
+import { DeleteWorkspaceSection, useWorkspaceDeletionAvailable } from "../features/workspaceDeletion/WorkspaceDeletion";
 
 type SettingsTab = "workspace" | "modules" | "runtime";
 
@@ -59,6 +60,8 @@ export function SettingsPage() {
   const canEditBranding = permissionsLoaded && can("society:write");
   const canEditSettings = permissionsLoaded && can("settings:write");
   const canManageModules = canEditSettings;
+  // The strictest permission (Owner only); the server also requires a signed-in Owner session.
+  const canDeleteWorkspace = useWorkspaceDeletionAvailable() && permissionsLoaded && can("settings:manage");
   const [demo, setDemo] = useState(isDemoMode());
   const appRuntime = resolveAppRuntime();
   const updateModules = usePermissionedMutation(api.society.updateModules, canEditSettings);
@@ -703,6 +706,18 @@ export function SettingsPage() {
       )}
       {/* Tokens for the hosted MCP endpoint; the local runtimes have no endpoint. */}
       {!isLocalDataRuntime() && society && <AiConnectorsCard societyId={society._id} />}
+      {/* Owners only, on a hosted workspace: deletion locks it at once and purges it after 30 days. */}
+      {society && canDeleteWorkspace && (
+        <div className="card" id="workspace-delete" style={{ marginBottom: 16, borderColor: "var(--danger)" }}>
+          <div className="card__head">
+            <AlertTriangle size={16} style={{ color: "var(--danger)", flexShrink: 0 }} />
+            <h2 className="card__title">{t("settings.dangerTitle", "Danger zone")}</h2>
+          </div>
+          <div className="card__body col">
+            <DeleteWorkspaceSection societyId={society._id} workspaceName={society.name} />
+          </div>
+        </div>
+      )}
       </>
       )}
 
