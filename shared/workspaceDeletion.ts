@@ -34,7 +34,7 @@ export * from "./workspaceDeletionLock";
 export type DeletionRoot = { table: string; field: string; index: string };
 export type DeletionChild = { table: string; parent: string; field: string; index: string };
 export type DeletionPlan = {
-  /** Root tables in purge order (alphabetical; `societies` is deleted last, on its own). */
+  /** Root tables in purge order (alphabetical, memberships last; `societies` is deleted last, on its own). */
   roots: DeletionRoot[];
   /** Child relations, keyed by parent table. */
   children: Map<string, DeletionChild[]>;
@@ -176,7 +176,9 @@ export function deletionPlan(schema: SchemaLike): DeletionPlan {
   }
 
   if (problems.length) throw new Error(`Workspace deletion plan:\n${problems.join("\n")}`);
-  roots.sort((a, b) => a.table.localeCompare(b.table));
+  // Memberships go last (before the workspace itself): until then the Owners
+  // still see the workspace as "Deleting now" in their deleted-workspaces list.
+  roots.sort((a, b) => Number(a.table === "users") - Number(b.table === "users") || a.table.localeCompare(b.table));
   return { roots, children, keep, guarded };
 }
 

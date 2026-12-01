@@ -210,7 +210,7 @@ export function DeletedWorkspacesBanner() {
   return (
     <div className="col" style={{ gap: 8, marginBottom: 12 }}>
       {deleted.map((workspace) => (
-        <Banner key={workspace.societyId} tone="warn" title={`${workspace.name} is scheduled for deletion`}>
+        <Banner key={workspace.societyId} tone="warn" title={workspace.purging ? `${workspace.name} is being deleted` : `${workspace.name} is scheduled for deletion`}>
           <div className="col" style={{ gap: 8 }}>
             <span>Nobody can open it. {describe(workspace)}</span>
             <DeletedWorkspaceActions workspace={workspace} />
@@ -250,7 +250,7 @@ export function DeletedWorkspacesMenuSection() {
           <span className="workspace-menu__option" style={{ cursor: "default" }}>
             <span className="workspace-menu__option-text">
               <span className="workspace-menu__option-name">{workspace.name}</span>
-              <span className="workspace-menu__option-meta">{workspace.purging ? "Deleting now" : `Deleted on ${longDate(workspace.purgeAfterISO)}`}</span>
+              <span className="workspace-menu__option-meta">{workspace.purging ? "Deleting now" : `Deleted for good on ${longDate(workspace.purgeAfterISO)}`}</span>
             </span>
           </span>
           <DeletedWorkspaceActions workspace={workspace} compact />
