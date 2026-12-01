@@ -42,6 +42,7 @@ import {
 } from "@/platform/record-engine";
 import type { Id } from "../../convex/_generated/dataModel";
 import { directorComplianceProfile } from "../../shared/directorCompliance";
+import { isCorporation } from "../../shared/organizationDomain";
 import { MarkdownEditor } from "../components/MarkdownEditor";
 import { todayDateOnly } from "../../shared/dateOnly";
 import { StatStrip, StatTile } from "../components/StatTile";
@@ -328,6 +329,9 @@ export function DirectorsPage() {
         }
         actions={
           <>
+            {isCorporation(society) && can("documents:read") && (
+              <Link className="btn-action" to="/app/role-holders?tab=combined">People by person</Link>
+            )}
             {consentRegisterReadable && (
               <Link className="btn-action" to={DIRECTOR_CONSENT_HISTORY_HREF}>
                 <FileSignature size={12} /> Consent history

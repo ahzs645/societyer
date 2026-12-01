@@ -4,9 +4,13 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api } from "@/lib/convexApi";
 import { useSociety } from "../hooks/useSociety";
 import { usePermissions } from "../hooks/usePermissions";
+import { useUrlTab } from "../hooks/useUrlTab";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { Badge, Drawer, Field, InspectorNote } from "../components/ui";
 import { Checkbox } from "../components/Controls";
+import { Tabs } from "../components/primitives";
+import { PersonPicker, useDirectoryPeople } from "../components/PersonPicker";
+import { CombinedPeopleView, type BoardRecord } from "../features/people/CombinedPeopleView";
 import { eligibilityScopeFor, roleHolderEligibility, sharedOfficeWarnings } from "../../shared/registerValidation";
 import { CANADIAN_STATUS_OPTIONS, SIGNIFICANCE_BASIS_OPTIONS, transparencyParticularNotes } from "../../shared/significantIndividuals";
 import { legalGovernanceProfile } from "../../shared/legalGovernanceProfiles";
@@ -138,17 +142,26 @@ type RoleHolderDraft = {
   notes?: string;
 };
 
+const ROLE_HOLDER_VIEWS = ["records", "combined"] as const;
+
 export function RoleHoldersPage() {
   const society = useSociety();
   const { can, loaded: permissionsLoaded } = usePermissions();
   const canWrite = can("documents:write");
+  const [view, setView] = useUrlTab(ROLE_HOLDER_VIEWS, "records");
+  const corporationWorkspace = isCorporation(society);
+  const combined = corporationWorkspace && view === "combined";
   const [searchParams, setSearchParams] = useSearchParams();
   const rows = useQuery(api.legalOperations.listRoleHolders, society ? { societyId: society._id } : "skip");
+  const canReadDirectors = can("directors:read");
+  const canReadDirectory = can("members:read");
+  const directors = useQuery(api.directors.list, society && combined && canReadDirectors ? { societyId: society._id } : "skip") as BoardRecord[] | undefined;
   const upsert = useMutation(api.legalOperations.upsertRoleHolder);
   const remove = useMutation(api.legalOperations.removeRoleHolder);
   const confirm = useConfirm();
   const toast = useToast();
   const [draft, setDraft] = useState<RoleHolderDraft | null>(null);
+  const directory = useDirectoryPeople(combined || (corporationWorkspace && draft) ? society?._id : undefined);
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [auditFrom, setAuditFrom] = useState("");
   const [auditTo, setAuditTo] = useState("");
@@ -209,12 +222,17 @@ export function RoleHoldersPage() {
   if (society === undefined) return <PageLoading />;
   if (society === null) return <SeedPrompt />;
 
-  const corporationWorkspace = isCorporation(society);
   const preparingIncorporation = isPreparingIncorporation(society);
   const jurisdictionCopy = jurisdictionDisplayCopy(society);
   const roleSummary = summarizeCorporationRoles(rows ?? []);
   const openNew = (roleType = corporationWorkspace ? "director" : "authorized_representative") =>
     setDraft(defaultRoleHolderDraft(roleType, corporationWorkspace, preparingIncorporation));
+  const openOfficerFor = (personId: string, fullName: string) => setDraft({
+    ...defaultRoleHolderDraft("officer", corporationWorkspace, preparingIncorporation),
+    officerTitle: undefined,
+    directoryPersonId: personId as Id<"peopleDirectory">,
+    fullName,
+  });
   const persistRoleHolder = async (roleHolder: RoleHolderDraft) => {
     if (!canWrite) return;
     await upsert({
@@ -346,7 +364,19 @@ export function RoleHoldersPage() {
         }
       />
 
+      {corporationWorkspace && <Tabs value={view} onChange={setView} ariaLabel="Corporation people view" items={[
+        { id: "records", label: "By record" },
+        { id: "combined", label: "By person" },
+      ]} />}
       {!can("settings:read") && <p className="muted">Controller records require additional workspace access and are omitted from this view. The visible register is not a complete controller register.</p>}
+      {combined ? (
+        <CombinedPeopleView
+          directors={directors ?? []} roles={records} directory={directory ?? []}
+          canReadDirectory={canReadDirectory} canReadControllers={can("settings:read")}
+          canWrite={canWrite} loading={rows === undefined || (canReadDirectors && directors === undefined)}
+          onEditRole={(role) => setDraft(editRoleHolder(role))} onAddOfficer={openOfficerFor}
+        />
+      ) : <>
       {corporationWorkspace && (
         <>
           <div className="stat-grid" style={{ marginBottom: 16 }}>
@@ -476,6 +506,7 @@ export function RoleHoldersPage() {
           )}
         </div>
       </Section>
+      </>}
 
       <Drawer
         open={Boolean(historyId)}
@@ -543,6 +574,19 @@ export function RoleHoldersPage() {
               </InspectorNote>
             )}
             <Field label="Full name"><input className="input" value={draft.fullName ?? ""} onChange={(e) => setDraft({ ...draft, fullName: e.target.value })} /></Field>
+            {corporationWorkspace && canReadDirectory && (
+              <Field label="Linked person" hint="Roles linked to the same profile appear together in the By person view.">
+                <PersonPicker
+                  people={directory} value={draft.directoryPersonId ?? ""} sourceName={draft.fullName}
+                  linkedId={draft.directoryPersonId} disabled={!canWrite}
+                  onChange={(personId) => setDraft({
+                    ...draft,
+                    directoryPersonId: (personId || undefined) as Id<"peopleDirectory"> | undefined,
+                    fullName: draft.fullName || directory?.find((person) => person._id === personId)?.fullName || "",
+                  })}
+                />
+              </Field>
+            )}
             <div className="grid two">
               <OptionSelect label="Role type" setName="representativeTypes" value={draft.roleType ?? ""} onChange={(value) => setDraft({ ...draft, roleType: value })} />
               <OptionSelect label="Status" setName="roleHolderStatuses" value={draft.status ?? ""} onChange={(value) => setDraft({ ...draft, status: value })} />

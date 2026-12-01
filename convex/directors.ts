@@ -6,7 +6,7 @@ import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 import * as rosterPromotionModule from "../shared/functions/rosterPromotion";
 
 export const list = authorizedQuery("directors:list", query)({
-  args: { societyId: v.id("societies") },
+  args: { societyId: v.id("societies"), officerAsOf: v.optional(v.string()) },
   returns: v.any(),
   handler: async (ctx, args) => directorsList(await toPortableQueryCtx(ctx), args),
 });

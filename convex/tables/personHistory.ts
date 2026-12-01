@@ -18,7 +18,7 @@ export const personHistoryTables={
   transition:v.string(),details:v.optional(v.string()),reviewStatus:v.string(),
   supersedesEventId:v.optional(v.id('personHistoryEvents')),sourceOccurrenceId:v.optional(v.id('personOccurrences')),
   meetingId:v.optional(v.id('meetings')),documentId:v.optional(v.id('documents')),
-  sourceUrl:v.string(),sourceReference:v.string(),sourceExternalId:v.optional(v.string()),
+  sourceUrl:v.optional(v.string()),sourceReference:v.string(),sourceExternalId:v.optional(v.string()),
   reviewHistory:v.optional(v.array(v.any())),createdAtISO:v.string(),createdByUserId:v.string(),
  }).index('by_society',['societyId']).index('by_person',['societyId','personId']).index('by_key',['societyId','eventKey']),
  // P7: one row per merged directory profile. `moves` lists every reference that

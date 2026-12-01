@@ -14,6 +14,7 @@ import { todayDateOnly } from "../dateOnly";
 import { requirePermissionPortable } from "./permissions";
 import { directorConsentAssessments } from "./businessEvidence";
 import { consentStateSatisfied, type DirectorConsentState } from "../directorConsentRecords";
+import { roleHoldersInOffice } from "../societyRenderContext";
 
 export interface DirectorCreateArgs {
   societyId: string;
@@ -68,12 +69,33 @@ export interface DirectorPatch {
   notes?: string;
 }
 
-export async function directorsList(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
+export async function directorsList(ctx: PortableQueryCtx, { societyId, officerAsOf }: { societyId: string; officerAsOf?: string }) {
   await requireSocietyMembership(ctx, societyId);
-  return ctx.db
+  const directors = await ctx.db
     .query("directors")
     .withIndex("by_society", (q) => q.eq("societyId", societyId))
     .collect();
+  if (officerAsOf === undefined) return directors;
+
+  await requirePermissionPortable(ctx, societyId, "directors:read");
+  if (!exactDay(officerAsOf)) throw new Error("Choose a valid org chart date.");
+  const officers = await ctx.db.query("roleHolders")
+    .withIndex("by_society_role", (q) => q.eq("societyId", societyId).eq("roleType", "officer"))
+    .collect();
+  const titlesByPerson = new Map<string, Set<string>>();
+  for (const officer of roleHoldersInOffice(officers, "officer", officerAsOf)) {
+    if (!officer.directoryPersonId || !["current", "former"].includes(officer.status)) continue;
+    const personId = String(officer.directoryPersonId);
+    const titles = titlesByPerson.get(personId) ?? new Set<string>();
+    for (const title of [officer.officerTitle, ...(officer.additionalOfficerTitles ?? [])]) {
+      if (typeof title === "string" && title.trim()) titles.add(title.trim());
+    }
+    titlesByPerson.set(personId, titles);
+  }
+  return directors.map((director) => ({
+    ...director,
+    officerTitles: [...(titlesByPerson.get(String(director.directoryPersonId)) ?? [])],
+  }));
 }
 
 export async function directorCreate(ctx: PortableMutationCtx, args: DirectorCreateArgs): Promise<string> {

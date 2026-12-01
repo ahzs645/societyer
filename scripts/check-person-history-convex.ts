@@ -13,4 +13,37 @@ await t.run(async native=>{const ctx=await toPortableQueryCtx(native);ctx.princi
 await owner.mutation(api.personHistory.reviewMatch,{societyId:ids.societyId,occurrenceId,personId,status:'unresolved',rationale:'New identity uncertainty; preserved review history',source});p=await owner.query(api.personHistory.profile,{societyId:ids.societyId,personId});assert.equal(p.events[0].reviewStatus,'pending');assert.equal(p.events[0].storedReviewStatus,'verified');assert.equal(p.contactPoints[0].reviewStatus,'pending');
 await owner.mutation(api.personHistory.reviewEvent,{societyId:ids.societyId,eventId,status:'pending',rationale:'Identity needs review'});
 const staged=await owner.mutation(api.personHistory.stageRecord,{societyId:ids.societyId,recordTable:'minutes',recordId:ids.minuteId,sourceUrl:source.sourceUrl,sourceReference:source.sourceReference});assert.equal(staged.length,1);assert.deepEqual(await owner.mutation(api.personHistory.stageRecord,{societyId:ids.societyId,recordTable:'minutes',recordId:ids.minuteId,sourceUrl:source.sourceUrl,sourceReference:source.sourceReference}),staged);
+const directorId = await t.run(ctx => ctx.db.insert('directors', {
+  societyId: ids.societyId, directoryPersonId: personId, firstName: 'Alex', lastName: 'Example',
+  position: 'Vice President', termStart: '2020-06-15', status: 'Active', isBCResident: true, consentOnFile: false,
+}));
+await owner.mutation(api.directors.update, { id: directorId, patch: { position: 'Director', positionChangeEvidence: { kind: 'correction' } } });
+assert.equal((await t.run(ctx => ctx.db.get(directorId)))?.position, 'Director');
+const correction = await t.run(async ctx => (await ctx.db.query('personHistoryEvents')
+  .withIndex('by_person', q => q.eq('societyId', ids.societyId).eq('personId', personId)).collect())
+  .find(event => event.scope === `director:${directorId}`));
+assert.equal(correction?.title, 'Position corrected from Vice President to Director');
+assert.equal(correction?.reviewStatus, 'pending');
+assert.equal(correction?.sourceUrl, undefined);
+assert.equal(correction?.sourceReference, 'Director register correction');
+
+await t.run(async ctx => {
+  const office = {
+    societyId: ids.societyId, roleType: 'officer', status: 'current', fullName: 'Alex Example',
+    citizenshipCountries: [], taxResidenceCountries: [], relatedShareholderIds: [], controllingIndividualIds: [],
+    sourceDocumentIds: [], sourceExternalIds: [], createdAtISO: '2025-05-01', updatedAtISO: '2025-05-01',
+  };
+  await ctx.db.insert('roleHolders', {
+    ...office, directoryPersonId: personId, officerTitle: 'vice_president', startDate: '2025-05-01', endDate: '2026-01-01',
+  });
+  await ctx.db.insert('roleHolders', { ...office, officerTitle: 'treasurer' });
+  await ctx.db.insert('roleHolders', { ...office, directoryPersonId: personId, status: 'proposed', officerTitle: 'secretary' });
+  await ctx.db.insert('roleHolders', { ...office, directoryPersonId: personId, status: 'needs_review', officerTitle: 'treasurer' });
+  await ctx.db.insert('roleHolders', { ...office, directoryPersonId: personId, roleType: 'director', officerTitle: 'president' });
+});
+const officeOn = async (officerAsOf: string) => (await owner.query(api.directors.list, { societyId: ids.societyId, officerAsOf }))
+  .find((director: { _id: string }) => director._id === directorId)?.officerTitles;
+assert.deepEqual(await officeOn('2025-04-30'), []);
+assert.deepEqual(await officeOn('2025-05-01'), ['vice_president']);
+assert.deepEqual(await officeOn('2026-01-01'), []);
 assert.equal(await t.run(async ctx=>(await ctx.db.get(ids.minuteId))!.discussion),'Immutable fictional wording');fs.writeFileSync('work/pgair-review/validation/person-history-convex.json',JSON.stringify({passed:true,schema:true,documentAcl:true,serviceScopes:true,sourceIdentityRevocation:true,approvedMinuteOverlayImmutable:true},null,2));console.log('Hosted schema, source ACL, service scopes, review history and immutable minutes overlays passed; no live backend used.');

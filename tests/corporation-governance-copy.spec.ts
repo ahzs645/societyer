@@ -35,6 +35,45 @@ function visitor(page: Page, workspace: RegExp) {
   };
 }
 
+test("one person shows their board term and linked officer appointment", async ({ page }) => {
+  const fixture = await setupCorporation(page);
+  await page.evaluate(async (societyId) => {
+    const { localDataClient } = await import("/src/lib/localDataClient.ts" as string);
+    const fullName = "Alex Example";
+    const personId = await localDataClient.mutation("personHistory:createContact", { societyId, fullName });
+    const directorId = await localDataClient.mutation("directors:create", {
+      societyId, firstName: "Alex", lastName: "Example", position: "Director", status: "Active", isBCResident: true, termStart: "2025-02-10",
+    });
+    const source = { sourceUrl: "https://example.invalid/form2", sourceReference: "Fictional Form 2", reviewStatus: "verified" };
+    const occurrenceId = await localDataClient.mutation("personHistory:observe", {
+      societyId, observation: { occurrenceKey: "test-board-record", recordTable: "directors", recordId: directorId, personName: fullName, context: "First board", ...source },
+    });
+    await localDataClient.mutation("personHistory:reviewMatch", { societyId, occurrenceId, personId, status: "verified", rationale: "Fictional identity confirmed", source });
+    await localDataClient.mutation("legalOperations:upsertRoleHolder", {
+      societyId, roleType: "shareholder", status: "current", fullName, directoryPersonId: personId,
+    });
+  }, fixture.societyId);
+
+  const visit = visitor(page, CBCA_NAME);
+  await visit("/app/role-holders", "Corporation people");
+  await page.getByRole("button", { name: "By person", exact: true }).click();
+  const person = page.getByRole("table", { name: "People by person" }).getByRole("row", { name: /^Alex Example/ });
+  await expect(person).toHaveCount(1);
+  await expect(person.getByRole("link", { name: "Director", exact: true })).toBeVisible();
+  await expect(person.getByRole("button", { name: "Shareholder", exact: true })).toBeVisible();
+  await person.getByRole("button", { name: "Add officer appointment" }).click();
+  const drawer = page.getByRole("dialog", { name: "New role holder" });
+  await expect(drawer.getByLabel("Full name", { exact: true })).toHaveValue("Alex Example");
+  await drawer.getByRole("button", { name: "Officer title", exact: true }).click();
+  await page.getByRole("option", { name: "Vice-President", exact: true }).click();
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(person.getByRole("button", { name: "Vice-President", exact: true })).toBeVisible();
+
+  await visit("/app/org-chart", "Org chart");
+  await page.getByRole("button", { name: "Outline", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Alex Example Director · Vice-President", exact: true })).toBeVisible();
+});
+
 async function openAllSidebarGroups(page: Page) {
   for (let i = 0; i < 15; i += 1) {
     const closedGroup = page.locator('.sidebar__group-toggle[aria-expanded="false"]').first();

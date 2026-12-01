@@ -27,6 +27,7 @@ import { Select } from "../components/Select";
 import { todayDateOnly } from "../../shared/dateOnly";
 import { useIsMobile } from "../lib/useIsMobile";
 import { InfoPopover } from "../components/InfoPopover";
+import { normalizeOptionChoice, optionLabel } from "../lib/orgHubOptions";
 import {
   buildOrgTree,
   descendantKeys,
@@ -76,7 +77,7 @@ function OrgNode({ data }: NodeProps) {
                   onClick={(event) => { event.stopPropagation(); d.onSelect?.(d.selected === key ? null : key); }}
                 >
                   <span className="org-node__name">{member.name || "Unnamed"}</span>
-                  {member.role && <span className="org-node__role">{member.role}</span>}
+                  {member.role && <span className="org-node__role" title={member.role}>{member.role}</span>}
                 </button>
               </li>
             );
@@ -101,7 +102,7 @@ function OrgNode({ data }: NodeProps) {
       ) : (
         <>
           <div className="org-node__name">{d.label}</div>
-          {d.role && <div className="org-node__role">{d.role}</div>}
+          {d.role && <div className="org-node__role" title={d.role}>{d.role}</div>}
         </>
       )}
       <Handle type="source" position={Position.Bottom} className="org-node__handle" />
@@ -145,6 +146,14 @@ function isCurrentDirector(d: any): boolean {
   return directorActiveOn(d, todayDateOnly());
 }
 
+function boardRoleLabel(position = "Director", officerTitles: readonly string[] = []) {
+  const boardPosition = position || "Director";
+  const boardTitleKey = normalizeOptionChoice("officerTitles", boardPosition);
+  const officerTitleKeys = new Set(officerTitles.map((title) => normalizeOptionChoice("officerTitles", title)));
+  officerTitleKeys.delete(boardTitleKey);
+  return [boardPosition, ...Array.from(officerTitleKeys, (title) => optionLabel("officerTitles", title))].join(" · ");
+}
+
 export function OrgChartPage() {
   const society = useSociety();
   const { can } = usePermissions();
@@ -159,7 +168,8 @@ export function OrgChartPage() {
   const [modeChoice, setMode] = useState<"chart" | "list" | null>(null);
   const mode = modeChoice ?? (isMobile ? "list" : "chart");
 
-  const directors = useQuery(api.directors.list, society && can("directors:read") ? { societyId: society._id } : "skip");
+  const dateForFilter = asOf || todayDateOnly();
+  const directors = useQuery(api.directors.list, society && can("directors:read") ? { societyId: society._id, officerAsOf: dateForFilter } : "skip");
   const employees = useQuery(api.employees.list, society && can("employees:read") ? { societyId: society._id } : "skip");
   const volunteers = useQuery(api.volunteers.list, society && can("volunteers:read") ? { societyId: society._id } : "skip");
   const liveAssignments = useQuery(api.orgChartAssignments.list, society && canReadAssignments ? { societyId: society._id } : "skip");
@@ -170,8 +180,6 @@ export function OrgChartPage() {
   const upsertAssignment = useMutation(api.orgChartAssignments.upsert);
   const removeAssignment = useMutation(api.orgChartAssignments.remove);
 
-  const dateForFilter = asOf || todayDateOnly();
-
   const allPeople = useMemo<OrgPerson[]>(() => {
     const directorPeople: OrgPerson[] = ((directors ?? []) as any[])
       .filter((d) => (asOf ? directorActiveOn(d, dateForFilter) : isCurrentDirector(d)))
@@ -179,7 +187,7 @@ export function OrgChartPage() {
         type: "director",
         id: String(director._id),
         name: `${director.firstName} ${director.lastName}`.trim(),
-        role: director.position || "Director",
+        role: boardRoleLabel(director.position, director.officerTitles),
         status: director.status,
         href: "/app/directors",
       }));
