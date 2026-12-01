@@ -25,7 +25,7 @@ import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { openVaultValue, sealVaultValue } from "../convex/secrets";
 import {
-  SEALED_SECRETS_FILE, SEALED_SECRETS_MIN_ITERATIONS, checkSealedSecretsPassword, openSealedSecrets, parseSealedSecretsFile, sealSecretsPayload,
+  SEALED_SECRETS_FILE, SEALED_SECRETS_MIN_ITERATIONS, checkSealedSecretsPassword, openSealedSecrets, openSecretsFile, parseSealedSecretsFile, sealSecretsPayload, secretsFileNeedsPassword,
   type SealSecretsResult, type SealedSecretsFile, type SealedSecretsPayload,
 } from "../shared/sealedSecrets";
 import {
@@ -83,6 +83,18 @@ await assert.rejects(openSealedSecrets({ ...file, count: 2 }, PASSWORD), /header
 assert.throws(() => parseSealedSecretsFile({ ...file, kdf: { ...file.kdf, iterations: SEALED_SECRETS_MIN_ITERATIONS - 1 } }), /key derivation/);
 await assert.rejects(sealSecretsPayload(payload, "short"), /at least 12/);
 await assert.rejects(sealSecretsPayload(payload, PASSWORD, { iterations: 1000 }), /iterations/);
+
+// ---------------------------------------------------------------- without a password (the Owner's choice)
+const openFile = openSecretsFile(payload);
+assert.equal(secretsFileNeedsPassword(openFile), false);
+assert.equal(secretsFileNeedsPassword(file), true);
+const reparsed = parseSealedSecretsFile(JSON.parse(JSON.stringify(openFile)));
+assert.equal(reparsed.protection, "none");
+assert.equal((await openSealedSecrets(reparsed, "", { sourceSocietyId: "society_1", exportId: "export-1" })).items[0].value, SECRETS.registry, "opens without a password");
+assert.equal((await checkSealedSecretsPassword(reparsed, "")).count, 1);
+await assert.rejects(openSealedSecrets(reparsed, "", { exportId: "export-2" }), /different export/, "still bound to its export");
+assert.throws(() => parseSealedSecretsFile({ ...openFile, count: 2 }), /header/, "a changed count is caught");
+assert.throws(() => parseSealedSecretsFile({ ...openFile, protection: "rot13" }), /unsupported/);
 
 // ---------------------------------------------------------------- policy
 assert.equal(actionPermission("exportsActions:sealSecrets", "action"), "settings:manage");

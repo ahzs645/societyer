@@ -501,9 +501,9 @@ export const remove = authorizedMutation("secrets:remove", mutation)({
  * revealed, with an activity entry naming the export, as revealSecret does.
  */
 export const _unsealForExport = internalMutation({
-  args: { societyId: v.id("societies"), exportId: v.string() },
+  args: { societyId: v.id("societies"), exportId: v.string(), withoutPassword: v.optional(v.boolean()) },
   returns: v.any(),
-  handler: async (ctx: MutationCtx, { societyId, exportId }: { societyId: Id<"societies">; exportId: string }) => {
+  handler: async (ctx: MutationCtx, { societyId, exportId, withoutPassword }: { societyId: Id<"societies">; exportId: string; withoutPassword?: boolean }) => {
     if (!validExportId(exportId)) throw new ConvexError({ code: "INVALID_EXPORT", message: "Invalid export id." });
     const portableCtx = await toPortableMutationCtx(ctx);
     // A person in a live session: never an API token, AI connector or gateway service.
@@ -545,7 +545,9 @@ export const _unsealForExport = internalMutation({
       }
       items.push({ vaultItemId: row._id, name: row.name, service: row.service, credentialType: row.credentialType, value, usedBy: usedBy.get(row._id) ?? [] });
       await ctx.db.patch(row._id, { secretLastRevealedAtISO: now, secretLastRevealedByUserId: user._id as Id<"users">, updatedAtISO: now });
-      await logActivity(ctx, row, String(user.displayName ?? "Owner"), "exported", `Included stored access value for "${row.name}" in a password-sealed backup (export ${exportId}).`);
+      await logActivity(ctx, row, String(user.displayName ?? "Owner"), "exported", withoutPassword
+        ? `Included stored access value for "${row.name}" as readable text in a backup without a password (export ${exportId}).`
+        : `Included stored access value for "${row.name}" in a password-sealed backup (export ${exportId}).`);
     }
     return { items, failed, sealedAtISO: now };
   },

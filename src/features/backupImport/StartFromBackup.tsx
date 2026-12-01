@@ -15,7 +15,7 @@ import {
   type BackupImportPreview, type BackupImportProgress, type BackupImportResult, type BackupImportRun, type RestoreSecretsOutcome,
 } from "../../lib/backupImport";
 import { BackupWorkspaceChoiceError } from "../../../shared/workspaceTransfer/appBackup";
-import { checkSealedSecretsPassword } from "../../../shared/sealedSecrets";
+import { checkSealedSecretsPassword, secretsFileNeedsPassword } from "../../../shared/sealedSecrets";
 
 type Person = { userId: string; email: string; displayName: string; role: string; status: string; invited: boolean };
 type SecretsState = { kind: "none" } | { kind: "outcome"; outcome: RestoreSecretsOutcome } | { kind: "failed"; message: string };
@@ -120,7 +120,8 @@ export function StartFromBackup() {
     try {
       const done = await runBackupImport(convex, preview, { workspaceName, onProgress: setProgress });
       setResult(done);
-      if (preview.sealed && verifiedPassword.current) {
+      // A backup exported without a password restores its values without one.
+      if (preview.sealed && (verifiedPassword.current || !secretsFileNeedsPassword(preview.sealed))) {
         try {
           setSecrets({ kind: "outcome", outcome: await restoreBackupSecrets(convex, done.runId, preview.sealed, verifiedPassword.current) });
         } catch (error) {
@@ -162,7 +163,7 @@ export function StartFromBackup() {
     if (!report) return [];
     const lines: string[] = ["Logins: people from the backup are added without a login; invite them when the workspace is open."];
     if (preview?.connections?.needsReentry) lines.push(`${number(preview.connections.needsReentry)} connections need their credential entered again.`);
-    if (preview?.sealed && !passwordCheck?.ok) lines.push("Passwords and tokens: sealed in this backup; they come across only with the backup password.");
+    if (preview?.sealed && secretsFileNeedsPassword(preview.sealed) && !passwordCheck?.ok) lines.push("Passwords and tokens: sealed in this backup; they come across only with the backup password.");
     if (!preview?.sealed) lines.push("Passwords and tokens: not in this backup (or not usable); enter them again.");
     if (preview?.plan.missingFiles.length) lines.push(`${number(preview.plan.missingFiles.length)} files listed in the backup aren't inside it (external links, Paperless or SharePoint copies, or files that were unavailable).`);
     const dropped = report.findings.filter((finding) => finding.severity === "warning" && finding.code.endsWith("_DROPPED")).reduce((sum, finding) => sum + finding.count, 0);
@@ -241,7 +242,8 @@ export function StartFromBackup() {
               {preview.connections && <StatTile label="Connections" value={number(preview.connections.total)} icon={<Plug size={14} />} sub={`${number(preview.connections.needsReentry)} need a credential entered again`} />}
               {preview.externalFiles && <StatTile label="External files" value={number(preview.externalFiles.total)} icon={<Link2 size={14} />} sub={`${number(preview.externalFiles.paperless)} Paperless · ${number(preview.externalFiles.sharepoint)} SharePoint · ${number(preview.externalFiles.unavailable)} unavailable`} />}
               {(preview.sealed || preview.sealedError) && (
-                <StatTile label="Passwords and tokens" value={preview.sealed ? `${number(preview.sealed.count)} sealed` : "Not usable"} icon={<KeyRound size={14} />} sub={preview.sealed ? "Restored only with the backup password" : preview.sealedError} />
+                <StatTile label="Passwords and tokens" value={preview.sealed ? `${number(preview.sealed.count)} ${secretsFileNeedsPassword(preview.sealed) ? "sealed" : "included"}` : "Not usable"} icon={<KeyRound size={14} />}
+                  sub={preview.sealed ? (secretsFileNeedsPassword(preview.sealed) ? "Restored only with the backup password" : "No password: restored automatically") : preview.sealedError} />
               )}
             </div>
             {blocking.length > 0 && (
@@ -259,7 +261,10 @@ export function StartFromBackup() {
               <Field label="Workspace name" hint="You can change it later in the organization profile.">
                 <input className="input" value={workspaceName} disabled={busy} maxLength={200} onChange={(event) => setWorkspaceName(event.target.value)} />
               </Field>
-              {preview.sealed && (
+              {preview.sealed && !secretsFileNeedsPassword(preview.sealed) && (
+                <Banner tone="warn">This backup's passwords and tokens were exported without a password, so anyone with the file can read them. They're restored automatically.</Banner>
+              )}
+              {preview.sealed && secretsFileNeedsPassword(preview.sealed) && (
                 <>
                   <Field label="Backup password (optional)" hint="Checked on this device first. Without it, passwords and tokens are entered again later.">
                     <input

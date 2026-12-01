@@ -11,8 +11,8 @@
  * `--society` is required for a Convex export; an in-app backup names its workspace.
  *   bind     --url <destination> --admin-key-env <VAR> --run <label> --mapping <csv> [--reason <text>]
  *   finalize --url <destination> --admin-key-env <VAR> --run <label> [--drop-public-slug]
- *            [--sealed-secrets <secrets.sealed.json|backup.zip> --secrets-password-env <VAR>]
- *   restore-secrets --url <destination> --admin-key-env <VAR> --run <label> --sealed-secrets <file> --secrets-password-env <VAR>
+ *            [--sealed-secrets <secrets.sealed.json|backup.zip> [--secrets-password-env <VAR>]]
+ *   restore-secrets --url <destination> --admin-key-env <VAR> --run <label> --sealed-secrets <file> [--secrets-password-env <VAR>]
  *   abort    --url <destination> --admin-key-env <VAR> --run <label>
  *   status   --url <destination> --admin-key-env <VAR> --run <label>
  *
@@ -20,9 +20,11 @@
  * variables and never printed. `restore-secrets` (or `finalize --sealed-secrets`)
  * opens a password-sealed backup from the in-app export locally and re-seals each
  * value with the destination's vault key onto the vault rows this run wrote.
+ * A backup exported without a password needs no --secrets-password-env.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { secretsFileNeedsPassword } from "../shared/sealedSecrets";
 import { ConvexHttpClient } from "convex/browser";
 import type { Value } from "convex/values";
 import {
@@ -85,7 +87,7 @@ function envValue(option: "admin-key-env" | "secrets-password-env"): string {
   return value;
 }
 
-/** Restores sealed secrets when --sealed-secrets is given; both options or neither. */
+/** Restores sealed secrets when --sealed-secrets is given (with the password option unless it was exported without one). */
 async function restoreSecrets(dest: TransferDestination, required: boolean) {
   const file = values["sealed-secrets"];
   if (!file && !required) {
@@ -93,7 +95,8 @@ async function restoreSecrets(dest: TransferDestination, required: boolean) {
     return;
   }
   const sealed = await readSealedSecretsFile(need("sealed-secrets"));
-  const report = await restoreSealedSecrets(dest, need("run"), sealed, envValue("secrets-password-env"), log);
+  const password = secretsFileNeedsPassword(sealed) ? envValue("secrets-password-env") : "";
+  const report = await restoreSealedSecrets(dest, need("run"), sealed, password, log);
   log(`Secrets: ${report.restored} restored, ${report.kept} kept (already set on the destination), ${report.unmapped} not part of this run; ${report.settingsRestored} AI settings back to their status; ${report.connectionsReady.length} connections no longer need their credential re-entered.`);
 }
 
@@ -147,8 +150,7 @@ async function main() {
       const dest = destination();
       // Read and check the sealed file before opening the workspace, so a typo doesn't leave it half done.
       if (values["sealed-secrets"]) {
-        await readSealedSecretsFile(need("sealed-secrets"));
-        envValue("secrets-password-env");
+        if (secretsFileNeedsPassword(await readSealedSecretsFile(need("sealed-secrets")))) envValue("secrets-password-env");
       }
       const result = await finalizeTransfer(dest, need("run"), values["drop-public-slug"] === true);
       log(`Finalized: workspace ${String(result.societyId)} is open${result.publicSlug ? ` (public slug ${String(result.publicSlug)})` : ""}. Next: bind memberships.`);

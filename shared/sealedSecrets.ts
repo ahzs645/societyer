@@ -24,9 +24,11 @@ const SEALED_SECRETS_MAX_ITERATIONS = 10_000_000;
 export const BACKUP_PASSWORD_MIN_LENGTH = 12;
 const MAX_SEALED_BYTES = 32 * 1024 * 1024;
 
-export type SealedSecretsFile = {
+/** Locked with a backup password (the default). */
+export type ProtectedSecretsFile = {
   format: typeof SEALED_SECRETS_FORMAT;
   version: typeof SEALED_SECRETS_VERSION;
+  protection?: "password";
   createdAtISO: string;
   /** In the clear so a reader can recompute the additional data; changing it breaks decryption. */
   binding: { sourceSocietyId: string; exportId: string };
@@ -36,6 +38,28 @@ export type SealedSecretsFile = {
   cipher: { name: "AES-GCM"; keyLength: 256; tagLength: 128; iv: string; aad: "binding-v1" };
   ciphertext: string;
 };
+
+/**
+ * Exported without a backup password, at the Owner's choice: the values are
+ * readable by anyone who has the ZIP. Same file name and header, so every
+ * reader handles both kinds.
+ */
+export type OpenSecretsFile = {
+  format: typeof SEALED_SECRETS_FORMAT;
+  version: typeof SEALED_SECRETS_VERSION;
+  protection: "none";
+  createdAtISO: string;
+  binding: { sourceSocietyId: string; exportId: string };
+  count: number;
+  payload: SealedSecretsPayload;
+};
+
+export type SealedSecretsFile = ProtectedSecretsFile | OpenSecretsFile;
+
+/** Whether opening the file needs the backup password. */
+export function secretsFileNeedsPassword(file: SealedSecretsFile): boolean {
+  return file.protection !== "none";
+}
 
 /** A connection row that uses the vault item, with its status when sealed (restore puts it back). */
 export type SealedSecretUse = { table: string; id: string; status?: string };
@@ -58,7 +82,7 @@ export type SealedSecretsPayload = {
   items: SealedSecretItem[];
 };
 
-/** What `exportsActions:sealSecrets` returns to the browser: ciphertext and ids, never a value. */
+/** What `exportsActions:sealSecrets` returns to the browser: ciphertext and ids, or, when the Owner chose no password, the readable file. */
 export type SealSecretsResult = {
   sealed: SealedSecretsFile;
   /** Ids of the vault items inside the blob, for connections.json. */
@@ -128,7 +152,7 @@ async function deriveKey(crypto: Crypto, password: string, salt: Uint8Array, ite
   );
 }
 
-export async function sealSecretsPayload(payload: SealedSecretsPayload, password: string, options: SealOptions = {}): Promise<SealedSecretsFile> {
+export async function sealSecretsPayload(payload: SealedSecretsPayload, password: string, options: SealOptions = {}): Promise<ProtectedSecretsFile> {
   const problem = backupPasswordProblem(password);
   if (problem) throw new SealedSecretsError(problem);
   if (!validExportId(payload.exportId) || !validExportId(payload.sourceSocietyId)) throw new SealedSecretsError("Invalid workspace or export id.");
@@ -160,6 +184,20 @@ export async function sealSecretsPayload(payload: SealedSecretsPayload, password
   };
 }
 
+/** The passwordless kind: the payload as it is, with the same header. */
+export function openSecretsFile(payload: SealedSecretsPayload, options: { now?: () => Date } = {}): OpenSecretsFile {
+  if (!validExportId(payload.exportId) || !validExportId(payload.sourceSocietyId)) throw new SealedSecretsError("Invalid workspace or export id.");
+  return {
+    format: SEALED_SECRETS_FORMAT,
+    version: SEALED_SECRETS_VERSION,
+    protection: "none",
+    createdAtISO: (options.now?.() ?? new Date()).toISOString(),
+    binding: { sourceSocietyId: payload.sourceSocietyId, exportId: payload.exportId },
+    count: payload.items.length,
+    payload,
+  };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -172,6 +210,20 @@ export function parseSealedSecretsFile(value: unknown): SealedSecretsFile {
   if (!isRecord(binding) || typeof binding.sourceSocietyId !== "string" || typeof binding.exportId !== "string" || !validExportId(binding.sourceSocietyId) || !validExportId(binding.exportId)) {
     throw new SealedSecretsError("The sealed secrets file has no valid workspace binding.");
   }
+  if (value.protection === "none") {
+    if (typeof value.count !== "number" || !Number.isSafeInteger(value.count) || value.count < 0) throw new SealedSecretsError("The secrets file is damaged.");
+    if (JSON.stringify(value.payload ?? null).length > MAX_SEALED_BYTES) throw new SealedSecretsError("The secrets file is too large.");
+    const header = { sourceSocietyId: binding.sourceSocietyId, exportId: binding.exportId };
+    const open: OpenSecretsFile = {
+      format: SEALED_SECRETS_FORMAT, version: SEALED_SECRETS_VERSION, protection: "none",
+      createdAtISO: typeof value.createdAtISO === "string" ? value.createdAtISO : "",
+      binding: header, count: value.count,
+      payload: { kind: "societyer.sealedSecretsPayload", version: 1, sourceSocietyId: header.sourceSocietyId, exportId: header.exportId, sealedAtISO: "", items: [] },
+    };
+    open.payload = parsePayload(value.payload, open);
+    return open;
+  }
+  if (value.protection !== undefined && value.protection !== "password") throw new SealedSecretsError("The sealed secrets file uses an unsupported protection.");
   if (!isRecord(kdf) || kdf.name !== "PBKDF2" || kdf.hash !== "SHA-256" || typeof kdf.salt !== "string" || typeof kdf.iterations !== "number"
     || !Number.isSafeInteger(kdf.iterations) || kdf.iterations < SEALED_SECRETS_MIN_ITERATIONS || kdf.iterations > SEALED_SECRETS_MAX_ITERATIONS) {
     throw new SealedSecretsError("The sealed secrets file uses an unsupported key derivation.");
@@ -236,6 +288,8 @@ export async function openSealedSecrets(
   if (expect.exportId !== undefined && expect.exportId !== file.binding.exportId) {
     throw new SealedSecretsError("These sealed secrets belong to a different export.");
   }
+  // Exported without a password: nothing to open.
+  if (file.protection === "none") return file.payload;
   const crypto = webcrypto(options);
   const key = await deriveKey(crypto, password, base64ToBytes(file.kdf.salt), file.kdf.iterations, "decrypt");
   let plaintext: Uint8Array;

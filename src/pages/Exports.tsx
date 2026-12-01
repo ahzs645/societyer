@@ -17,7 +17,7 @@ import { escapeCsvCell } from "../lib/csv";
 import { buildWorkspaceArchive, readWorkspaceArchiveFile, archiveDatabaseSnapshot, type ArchiveManifest } from "../lib/workspaceArchive";
 import { isLocalDataRuntime } from "../lib/staticRuntime";
 import {
-  BACKUP_PASSWORD_MIN_LENGTH, SEALED_SECRETS_FILE, backupPasswordProblem, checkSealedSecretsPassword, parseSealedSecretsFile,
+  BACKUP_PASSWORD_MIN_LENGTH, SEALED_SECRETS_FILE, backupPasswordProblem, checkSealedSecretsPassword, parseSealedSecretsFile, secretsFileNeedsPassword,
   type SealSecretsResult, type SealedSecretsFile,
 } from "../../shared/sealedSecrets";
 import {
@@ -154,7 +154,8 @@ export function ExportsPage() {
   const downloadWorkspace = async (archive = true) => {
     const sealing = archive && includeSealedSecrets && canSealSecrets;
     if (sealing) {
-      const problem = backupPasswordProblem(backupPassword, backupPasswordConfirm);
+      // The password is optional: without one the values are written as readable text.
+      const problem = backupPassword || backupPasswordConfirm ? backupPasswordProblem(backupPassword, backupPasswordConfirm) : null;
       if (problem) { toast.error("Check the backup password", problem); return; }
     }
     setWorkspaceBusy(true);
@@ -212,8 +213,9 @@ export function ExportsPage() {
         let sealedResult: SealSecretsResult | null = null;
         if (sealing) {
           setProgress("Sealing passwords and tokens…");
-          // The server decrypts and re-seals; only the sealed blob comes back.
-          sealedResult = await convex.action(api.exportsActions.sealSecrets, { societyId: society._id, exportId, password: backupPassword }) as SealSecretsResult;
+          // The server decrypts and re-seals under the password; only the sealed blob comes back.
+          // Without a password it returns the values as they are, at the Owner's choice.
+          sealedResult = await convex.action(api.exportsActions.sealSecrets, { societyId: society._id, exportId, ...(backupPassword ? { password: backupPassword } : {}) }) as SealSecretsResult;
           // The password has done its job; don't keep it in the page.
           setBackupPassword("");
           setBackupPasswordConfirm("");
@@ -249,7 +251,9 @@ export function ExportsPage() {
         );
         setLastArchive(result.manifest);
         triggerBlobDownload(result.blob, `${slug(society.name)}-workspace-${today()}${result.manifest.completeStoredFiles ? "" : "-incomplete"}.zip`);
-        const sealedNote = sealedResult ? ` ${sealedResult.sealedVaultItemIds.length} passwords and tokens sealed with your backup password.` : "";
+        const sealedNote = !sealedResult ? "" : secretsFileNeedsPassword(sealedResult.sealed)
+          ? ` ${sealedResult.sealedVaultItemIds.length} passwords and tokens sealed with your backup password.`
+          : ` ${sealedResult.sealedVaultItemIds.length} passwords and tokens included without a password: anyone with this ZIP can read them.`;
         if (result.manifest.completeStoredFiles) toast.success("ZIP export downloaded", `${totalRows.toLocaleString()} records and ${result.manifest.includedFiles} saved files.${sealedNote}`);
         else toast.warn("Export downloaded with missing files", `${result.manifest.unavailableFiles} saved files are unavailable. Their details are in manifest.json.${sealedNote}`);
         if (sealedResult?.failed.length) toast.warn("Some values couldn't be sealed", `${sealedResult.failed.map((item) => item.name).join(", ")} could not be read on this deployment; re-enter them after restoring.`);
@@ -326,7 +330,7 @@ export function ExportsPage() {
   const nonEmptyTableCount = allTablesCounted ? Object.values(tableCounts).filter(count => count > 0).length : validation?.nonEmptyTableCount;
   const redactedFields = ["secretEncrypted", "tokenHash", "storageId"];
   // Shown once the second field is being filled, not while the first is still being typed.
-  const backupPasswordError = includeSealedSecrets && backupPasswordConfirm
+  const backupPasswordError = includeSealedSecrets && backupPassword && backupPasswordConfirm
     ? backupPasswordProblem(backupPassword, backupPasswordConfirm.length >= backupPassword.length ? backupPasswordConfirm : undefined)
     : null;
 
@@ -420,7 +424,7 @@ export function ExportsPage() {
                 { id: "records-json", label: "Records JSON", icon: <FileJson size={14} />, disabled: workspaceBusy || countBusy || busy !== null || !tablesReady, onSelect: () => void downloadWorkspace(false) },
               ]}
             />
-            <button className="btn-action btn-action--primary" disabled={workspaceBusy || countBusy || busy !== null || !tablesReady || (includeSealedSecrets && canSealSecrets && backupPasswordProblem(backupPassword, backupPasswordConfirm) !== null)} onClick={() => void downloadWorkspace()}>
+            <button className="btn-action btn-action--primary" disabled={workspaceBusy || countBusy || busy !== null || !tablesReady || (includeSealedSecrets && canSealSecrets && Boolean(backupPassword || backupPasswordConfirm) && backupPasswordProblem(backupPassword, backupPasswordConfirm) !== null)} onClick={() => void downloadWorkspace()}>
               <Archive size={12} /> {workspaceBusy ? "Exporting…" : "Export ZIP"}
             </button>
           </>
@@ -466,7 +470,7 @@ export function ExportsPage() {
             <li><strong>Inside the ZIP:</strong> every record you can see, and the saved files: uploads, saved originals and generated documents, with checksums.</li>
             <li><strong>Listed, not copied:</strong> files kept in Paperless, SharePoint or behind external links. The ZIP says where each one is and which record it belongs to.</li>
             <li><strong>Never moved:</strong> logins. On another deployment, people are invited again.</li>
-            <li><strong>Passwords and tokens:</strong> only if you include them below, sealed with a backup password. Otherwise each connection is listed with what to re-enter.</li>
+            <li><strong>Passwords and tokens:</strong> only if you include them below: locked with a backup password, or readable without one. Otherwise each connection is listed with what to re-enter.</li>
           </ul>
           {canSealSecrets && (
             <div style={{ marginTop: 14 }}>
@@ -485,16 +489,22 @@ export function ExportsPage() {
                 <span style={{ minWidth: 0 }}>
                   <strong>Include passwords and tokens</strong>
                   <span className="muted" style={{ display: "block", fontSize: "var(--fs-sm)" }}>
-                    Seals the access vault's stored values into the ZIP, so connections can be restored on another deployment. Each one is recorded as revealed.
+                    Puts the access vault's stored values into the ZIP, so connections can be restored on another deployment. Each one is recorded as revealed.
                   </span>
                 </span>
               </label>
               {includeSealedSecrets && (
                 <div style={{ marginTop: 10, display: "grid", gap: 10, maxWidth: 420 }}>
-                  <div className="notice notice--warning" role="note">
-                    Write this password down somewhere safe. If it's lost, nobody can open the passwords and tokens in this backup. Societyer can't recover it.
-                  </div>
-                  <Field label="Backup password" hint={`At least ${BACKUP_PASSWORD_MIN_LENGTH} characters.`}>
+                  {backupPassword ? (
+                    <div className="notice notice--warning" role="note">
+                      Write this password down somewhere safe. If it's lost, nobody can open the passwords and tokens in this backup. Societyer can't recover it.
+                    </div>
+                  ) : (
+                    <div className="notice notice--danger" role="note">
+                      <strong>No backup password:</strong> the passwords and tokens are saved as readable text in this ZIP. Anyone who gets the file can use them, so keep it somewhere private, or add a password to lock them.
+                    </div>
+                  )}
+                  <Field label="Backup password (optional)" hint={`At least ${BACKUP_PASSWORD_MIN_LENGTH} characters. Leave empty to include them without a password.`}>
                     <input
                       className="input"
                       type="password"
@@ -600,9 +610,9 @@ export function ExportsPage() {
               {(importPreview.sealed || importPreview.sealedError) && (
                 <StatTile
                   label="Passwords and tokens"
-                  value={importPreview.sealed ? `${formatNumber(importPreview.sealed.count)} sealed` : "Unreadable"}
+                  value={importPreview.sealed ? `${formatNumber(importPreview.sealed.count)} ${secretsFileNeedsPassword(importPreview.sealed) ? "sealed" : "included"}` : "Unreadable"}
                   icon={<KeyRound size={14} />}
-                  sub={importPreview.sealed ? "Open only with the backup password" : importPreview.sealedError}
+                  sub={importPreview.sealed ? (secretsFileNeedsPassword(importPreview.sealed) ? "Open only with the backup password" : "No password: readable in this ZIP") : importPreview.sealedError}
                 />
               )}
               {importPreview.issues.length > 0 && (
@@ -629,7 +639,12 @@ export function ExportsPage() {
               )}
             </details>
           )}
-          {importPreview?.sealed && (
+          {importPreview?.sealed && !secretsFileNeedsPassword(importPreview.sealed) && (
+            <div className="notice notice--warning" role="note" style={{ marginTop: 12 }}>
+              This backup's passwords and tokens were exported without a password, so anyone with the file can read them. They restore without a password.
+            </div>
+          )}
+          {importPreview?.sealed && secretsFileNeedsPassword(importPreview.sealed) && (
             <div style={{ marginTop: 12, display: "grid", gap: 8, maxWidth: 420 }}>
               <Field label="Backup password" hint="Checked on this device. No password or token is shown.">
                 <input
