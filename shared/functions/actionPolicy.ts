@@ -18,7 +18,7 @@ const RESOURCE_GROUPS: Record<string, readonly string[]> = {
   deadlines: ["deadlines", "complianceObligations", "postIncorporation", "significantIndividualSteps", "annualCycle", "dashboardRemediation", "continuity"],
   commitments: ["commitments", "goals"],
   agreements: ["agreements"],
-  financials: ["financials", "accounting", "financialReview", "treasury", "financialHub", "reconciliation", "transactionRules", "transactionLines", "financeTags", "payeeAliases", "payables", "invoices", "invoicePreferences", "billingDocuments", "commerceReports", "billingAutomation", "billingAutomationActions", "bills", "receipts", "expenseReports", "assets", "insurance", "inventoryHub", "fundingSources", "dividends", "yearEnd", "payroll", "corporateCards", "investments", "bankAccounts", "receiptInbox", "receiptCapture", "receiptCaptureActions", "spendBudgets", "fundAccounting", "costPlanning", "payrollCalculation", "payrollLeave", "payrollTd1", "payrollRules", "payrollRoeWorkflow", "payrollRemittance", "payStatements"],
+  financials: ["financials", "accounting", "financialReview", "treasury", "financialHub", "reconciliation", "transactionRules", "transactionLines", "financeTags", "payeeAliases", "payables", "invoices", "invoicePreferences", "billingDocuments", "commerceReports", "billingAutomation", "billingAutomationActions", "bills", "receipts", "expenseReports", "assets", "insurance", "inventoryHub", "fundingSources", "dividends", "yearEnd", "payroll", "corporateCards", "investments", "bankAccounts", "receiptInbox", "receiptCapture", "receiptCaptureActions", "spendBudgets", "fundAccounting", "costPlanning", "payrollCalculation", "payrollLeave", "payrollTd1", "payrollRules", "payrollRoeWorkflow", "payrollRemittance", "payStatements", "ledgerChanges", "yearEndClose"],
   elections: ["elections"], grants: ["grants", "grantSources"],
   documents: ["documents", "documentSources", "documentVersions", "documentComments", "files", "paperless", "library", "policies", "starterPolicyTemplates", "constating", "bylawAmendments", "bylawRules", "evidenceRegisters", "shareCertificates", "signatures", "entitySigners", "retention", "recordsLocation", "inspections", "legalOperations", "representationGaps", "procurementReview", "procurementStatus", "procurementAnalytics", "procurementTriage"],
   users: ["users", "invitations"], tasks: ["pathways", "tasks", "workflows", "workflowPackages", "workflowCatalog", "notifications", "notes", "aiChat", "aiChatActions", "aiAgents", "aiFilterActions"],
@@ -62,6 +62,7 @@ const METADATA_TABLE_DOMAINS: Readonly<Record<string, string>> = {
   payrollRemittancePlans: "payrollRemittance", payrollRemittanceSettlements: "payrollRemittance", payrollRemittanceReadiness: "payrollRemittance",
   payrollVacationPeriods: "payrollLeave", payrollVacationRequests: "payrollLeave",
   journalEntries: "accounting", financialAccounts: "accounting",
+  ledgerChanges: "ledgerChanges", adjustingEntries: "yearEndClose", yearEndCloses: "yearEndClose",
 };
 const HANDLER_POLICIES = new Set([
   "offlineMeetings:applyCommand", "offlineMeetings:prepareFileUpload", "offlineMeetings:commitFile",
@@ -181,6 +182,38 @@ const OPAQUE_IDENTIFIERS: Record<string, readonly string[]> = {
   "listViews:create": ["tableId"],
 };
 
+/**
+ * Finance actions that need more than reading or editing the books
+ * (shared/financeRoles.ts). Everything else in the financials group keeps
+ * financials:read / financials:write by kind. Handlers check again, since
+ * some (Books settings) need a different permission per field.
+ */
+export const FINANCE_ACTION_PERMISSIONS: Readonly<Record<string, Permission>> = {
+  "accounting:closeFiscalPeriod": "financials:close",
+  "accounting:reopenFiscalPeriod": "financials:close",
+  "accounting:ensureSocietyerConnection": "financials:manage",
+  "accounting:seedSocietyChartOfAccounts": "financials:manage",
+  "accounting:postOpeningBalances": "financials:manage",
+  "accounting:backfillFinancialTransactionsToJournal": "financials:manage",
+  "accounting:exportCsv": "financials:export",
+  "accounting:boardAuditorPackage": "financials:export",
+  "invoices:postExisting": "financials:manage",
+  "fundingSources:importStudentLevy": "financials:manage",
+  "expenseReports:saveApprovalRules": "financials:manage",
+  "expenseReports:saveApproverAccess": "financials:manage",
+  "expenseReports:saveClaimPolicy": "financials:manage",
+  "expenseReports:setRulesChangeControl": "financials:manage",
+  // Year-end close and the accountant's adjusting entries (shared/functions/yearEndClose.ts).
+  "yearEndClose:proposeAdjustment": "financials:adjust",
+  "yearEndClose:withdrawAdjustment": "financials:adjust",
+  "yearEndClose:decideAdjustment": "financials:approve",
+  "yearEndClose:postAdjustment": "financials:approve",
+  "yearEndClose:postClosingEntry": "financials:close",
+  "yearEndClose:reverseClosingEntry": "financials:close",
+  "yearEndClose:handoffPack": "financials:export",
+  "yearEndClose:setCraCodes": "financials:manage",
+};
+
 export function actionPermission(name: string, kind: "query" | "mutation" | "action"): Permission | null {
   if (HANDLER_POLICIES.has(name) || PUBLIC_HANDLERS.has(name) || WORKSPACE_IMPORT_FUNCTIONS.has(name) || WORKSPACE_DELETION_FUNCTIONS.has(name)) return null;
   if (name === "receipts:registrationHistory") return "society:read";
@@ -208,6 +241,7 @@ export function actionPermission(name: string, kind: "query" | "mutation" | "act
   if (domain === "listViews") return kind === "query" ? "society:read" : "settings:write";
   const resource = RESOURCES[domain];
   if (!resource) throw new Error(`Unclassified application action: ${name}.`);
+  if (Object.prototype.hasOwnProperty.call(FINANCE_ACTION_PERMISSIONS, name)) return FINANCE_ACTION_PERMISSIONS[name];
   // Raw meeting sources are working material for meeting editors, including reads.
   if (name === "meetingTranscription:configure") return "settings:write";
   // Keeping recordings at all is a workspace setting; reading it is for members.

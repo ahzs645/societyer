@@ -136,6 +136,7 @@
 @use "budgets-funds"; // Budgets page, budget vs actual, statements by fund, transfers between funds, grant money
 @use "books-registers"; // Journal entries and chart of accounts registers
 @use "books-settings"; // Books settings and the overview's written insights
+@use "year-end-close";
 @use "insights-flows"; // Financials overview: top payees / categories, operating reserve
 
 // Sankey chart and the cash-flow card on the Financials overview.

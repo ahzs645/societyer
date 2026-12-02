@@ -5,7 +5,8 @@
  * them. Pure and dependency-free.
  */
 
-export const APPROVER_ROLES = ["Owner", "Admin", "Director"] as const;
+/** Roles that may hold an approval vote; a Treasurer is a director who approves. */
+export const APPROVER_ROLES = ["Owner", "Admin", "Director", "Treasurer"] as const;
 export type ApproverRole = (typeof APPROVER_ROLES)[number];
 
 export type ApprovalRule = {
@@ -25,9 +26,10 @@ export type ApprovalRule = {
 
 /**
  * Who may record an approval vote, per workspace:
- * - "finance_writers" (default): approving needs finance edit access (the
- *   permission marking claims paid and editing rules needs); the rules still
- *   apply on top (count, approver roles/people, no self-approval).
+ * - "finance_writers" (default): approving needs finance approval access
+ *   (financials:approve: Owners, Admins and Treasurers; never a Bookkeeper);
+ *   the rules still apply on top (count, approver roles/people, no
+ *   self-approval).
  * - "rule_roles": anyone with finance read access whose role or name is listed
  *   in the matching rule may approve, including read-only directors.
  * Viewers and members never approve under either setting.
@@ -35,7 +37,7 @@ export type ApprovalRule = {
 export const APPROVER_ACCESS_MODES = ["finance_writers", "rule_roles"] as const;
 export type ApproverAccess = (typeof APPROVER_ACCESS_MODES)[number];
 export const DEFAULT_APPROVER_ACCESS: ApproverAccess = "finance_writers";
-export const FINANCE_EDIT_REQUIRED_REASON = "Approving requires finance edit access in this workspace.";
+export const FINANCE_EDIT_REQUIRED_REASON = "Approving needs finance approval access in this workspace (an Owner, Admin or Treasurer).";
 
 /** Stored values outside the known modes fall back to the (stricter) default. */
 export function normalizeApproverAccess(value: unknown): ApproverAccess {
@@ -123,7 +125,7 @@ function isApproverRole(role: string | null | undefined): role is ApproverRole {
  */
 export function approverEligibility(rule: ApprovalRule, user: ApproverCandidate, claim: ClaimForApproval, access?: ApproverAccessContext): Eligibility {
   if (user.status && user.status !== "Active") return { eligible: false, reason: "Your membership is not active." };
-  if (!isApproverRole(user.role)) return { eligible: false, reason: "Only owners, admins and directors can approve claims." };
+  if (!isApproverRole(user.role)) return { eligible: false, reason: "Only owners, admins, directors and treasurers can approve claims." };
   if (access && normalizeApproverAccess(access.approverAccess) === "finance_writers" && !access.hasFinanceWrite) {
     return { eligible: false, reason: FINANCE_EDIT_REQUIRED_REASON };
   }
@@ -157,7 +159,7 @@ export function validateApprovalRules(rules: readonly ApprovalRule[]): string[] 
     const n = index + 1;
     if (!Number.isSafeInteger(rule.minAmountCents) || rule.minAmountCents < 0) errors.push(`Rule ${n}: enter a threshold of $0 or more.`);
     if (!Number.isSafeInteger(rule.requiredApprovals) || rule.requiredApprovals < 1 || rule.requiredApprovals > 5) errors.push(`Rule ${n}: require between 1 and 5 approvals.`);
-    if (rule.approverRoles.some((role) => !isApproverRole(role))) errors.push(`Rule ${n}: approvers must be owners, admins or directors.`);
+    if (rule.approverRoles.some((role) => !isApproverRole(role))) errors.push(`Rule ${n}: approvers must be owners, admins, directors or treasurers.`);
     if (seen.has(rule.minAmountCents)) errors.push(`Rule ${n}: another rule already starts at this amount.`);
     seen.add(rule.minAmountCents);
   });

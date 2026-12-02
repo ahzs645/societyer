@@ -46,6 +46,7 @@ export function humanise(value: string | null | undefined): string {
 const SOURCE_LABEL: Record<string, string> = {
   manual: "Manual",
   adjustment: "Adjustment",
+  year_end_close: "Year-end close",
   opening_balance: "Opening balance",
   transactionCandidate: "Bank transaction",
   financialTransactionBackfill: "Bank backfill",

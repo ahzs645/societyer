@@ -34,7 +34,7 @@ const RECORDS = "Workspace record.";
 
 /** Plain `copy` tables; listed once, never also given an explicit entry below. */
 export const TRANSFER_COPY_TABLES = [
-  "accountingAccountMappings", "accountingCounterparties", "accountingFiscalPeriods", "activity", "agendaItems", "agendas", "agmRuns", "agreements",
+  "accountingAccountMappings", "accountingCounterparties", "accountingFiscalPeriods", "activity", "adjustingEntries", "agendaItems", "agendas", "agmRuns", "agreements",
   "aiAgentAuditEvents", "aiAgentRuns", "aiChatThreads", "aiLogicFunctions", "aiMessages", "aiSkills", "aiToolDrafts", "annualFilingLedger",
   "annualMaintenanceRecords", "approvalPolicyChanges", "archiveAccessions", "assetEvents", "assetMaintenance", "assetReceiptLinks", "assetVerificationItems", "assetVerificationRuns",
   "assets", "auditorAppointments", "bankAccountMerges", "bankAccountProfiles", "billingCustomerPricing", "billingInvoiceViews", "billingPriceProfiles", "billingQuoteRevisions", "billingQuotes",
@@ -51,7 +51,7 @@ export const TRANSFER_COPY_TABLES = [
   "grantSources", "grantTransactions", "grants", "importTargets", "inspections", "insuranceClauseChecks", "insurancePolicies", "intakeClusters", "intakeExtractions",
   "intakeExtracts", "intakeFieldReviews", "intakeFiles", "intakeProcessingLog", "intakeRuns", "inventoryBalances", "inventoryCandidates", "inventoryConnections",
   "inventoryCountLines", "inventoryCounts", "inventoryItems", "inventoryLocations", "inventoryLots", "investmentHoldings", "invoiceCatalogItems", "invoicePriceLists",
-  "invoiceDocumentRevisions", "invoiceSeries", "invoiceSettings", "invoiceTemplates", "invoices", "journalEntries", "journalLines", "legalPrecedentRuns", "legalPrecedents",
+  "invoiceDocumentRevisions", "invoiceSeries", "invoiceSettings", "invoiceTemplates", "invoices", "journalEntries", "journalLines", "ledgerChanges", "legalPrecedentRuns", "legalPrecedents",
   "legalSigners", "legalTemplateDataFields", "legalTemplates", "listViews", "meetingAttendanceRecords", "meetingMaterials", "meetingTemplates", "meetingTranscriptPages",
   "meetingTranscriptionJobs", "meetings", "memberAssessments", "memberCommunicationPrefs", "memberHistoryEvents", "memberProposals", "memberSubscriptions", "members",
   "membershipFeePeriods", "membershipRuleVersions", "minuteBookItems", "minutes", "motionEvidence", "motionTemplates", "motions", "nameSearchItems",
@@ -69,7 +69,7 @@ export const TRANSFER_COPY_TABLES = [
   "shareCertificates", "signatureProfiles", "signatures", "significantIndividualSteps", "signingAuthorities", "societyNameHistory", "sourceEvidence", "spendBudgets",
   "staffCostPlans", "stockMovements", "subscriptionPlans", "taskAttachments", "tasks", "transactionCandidates", "transactionRules", "transcriptionJobs",
   "transcripts", "treasurerReports", "viewFields", "views", "volunteerApplications", "volunteerScreenings", "volunteers", "workflowPackages",
-  "workflowRuns", "writtenResolutions",
+  "workflowRuns", "writtenResolutions", "yearEndCloses",
   // Business records registers: workspace records whose revisions chain by previousId.
   "bankRelationships", "businessChannels", "clientCardAccess", "directorConsents", "equitySubscriptions", "governanceDecisions", "identifierDetails", "mailboxServices",
   "recognitionDetails", "shareNotices",

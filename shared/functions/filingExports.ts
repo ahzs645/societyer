@@ -139,13 +139,52 @@ export async function craPreFillPortable(
   ).find((f: Record<string, any>) => f.fiscalYear === fiscalYear);
   const society = await ctx.db.get(societyId);
   if (!society) throw new Error("Society not found");
-  if (!financials) {
-    return { kind, fiscalYear, error: "No financial statements on file for that year." };
+  // The ledger's figures for the year (shared/functions/yearEndClose.ts), loaded
+  // only here so the filing pages don't pull in the books on every load.
+  const { ledgerTaxSummary } = await import("./yearEndClose");
+  const ledger = await ledgerTaxSummary(ctx, societyId, financials?.periodEnd ? { periodEnd: String(financials.periodEnd) } : { fiscalYear });
+  if (!financials && !ledger) {
+    return { kind, fiscalYear, error: "No financial statements on file for that year, and nothing is posted in the books for it." };
   }
+  // Figures: the statements on file when there are some (they are what the
+  // board approved), otherwise the books. Both are shown when they differ.
+  const figures = financials
+    ? {
+        source: "statements" as const,
+        periodEnd: String(financials.periodEnd),
+        revenueCents: Number(financials.revenueCents ?? 0),
+        expensesCents: Number(financials.expensesCents ?? 0),
+        netAssetsCents: typeof financials.netAssetsCents === "number" ? financials.netAssetsCents : null,
+      }
+    : {
+        source: "ledger" as const,
+        periodEnd: ledger!.range.end,
+        revenueCents: ledger!.revenueCents,
+        expensesCents: ledger!.expensesCents,
+        netAssetsCents: ledger!.totalAssetsCents - ledger!.totalLiabilitiesCents,
+      };
+  const fromLedger = ledger
+    ? {
+        fiscalYear: ledger.fiscalYear,
+        start: ledger.range.start,
+        end: ledger.range.end,
+        basis: ledger.basis,
+        totalRevenue: ledger.revenueCents / 100,
+        totalExpenses: ledger.expensesCents / 100,
+        netIncome: ledger.netIncomeCents / 100,
+        totalAssets: ledger.totalAssetsCents / 100,
+        totalLiabilities: ledger.totalLiabilitiesCents / 100,
+        matchesStatements: financials
+          ? ledger.revenueCents === Number(financials.revenueCents ?? 0) && ledger.expensesCents === Number(financials.expensesCents ?? 0)
+          : null,
+      }
+    : null;
+  const ledgerLines = (worksheet: { lines: Array<{ code: string; label: string; amountCents: number }> } | undefined) =>
+    (worksheet?.lines ?? []).map((line) => ({ line: line.code, label: line.label, amount: line.amountCents / 100 }));
 
   if (kind === "T3010") {
     const context = await loadOrganizationTaxContext(ctx, societyId);
-    const registration = charityRegistrationAtDate(context.charityRegistrations, String(financials.periodEnd ?? ""));
+    const registration = charityRegistrationAtDate(context.charityRegistrations, figures.periodEnd);
     if (registration.status !== "registered") {
       return { kind, fiscalYear, error: "T3010 preparation is for registered charities. Review the charity-registration evidence for this fiscal period. A period outside the recorded registration dates or a partial-period case needs a separate filing review." };
     }
@@ -155,19 +194,22 @@ export async function craPreFillPortable(
       charityName: registration.revision!.registeredName,
       charityRegistrationNumber: registration.revision!.charityNumber,
       charityRegistrationRevisionId: registration.revision!._id,
-      registrationAssessmentDate: financials.periodEnd,
+      registrationAssessmentDate: figures.periodEnd,
       reviewNote: "Registration evidence was checked at the recorded period end. Confirm the complete reporting period and any registration-change obligations before filing.",
-      fiscalPeriodEnd: financials.periodEnd,
-      totalRevenue: financials.revenueCents / 100,
-      totalExpenditures: financials.expensesCents / 100,
-      netAssets: financials.netAssetsCents / 100,
+      fiscalPeriodEnd: figures.periodEnd,
+      figuresFrom: figures.source,
+      totalRevenue: figures.revenueCents / 100,
+      totalExpenditures: figures.expensesCents / 100,
+      netAssets: figures.netAssetsCents === null ? null : figures.netAssetsCents / 100,
+      fromLedger,
+      scheduleSixLines: ledgerLines(ledger?.t3010),
       directorCount: (
         await ctx.db
           .query("directors")
           .withIndex("by_society", (q) => q.eq("societyId", societyId))
           .collect()
       ).filter((d: Record<string, any>) => d.status === "Active").length,
-      dueDate: filingDueDateMonthsAfter(financials.periodEnd, 6),
+      dueDate: filingDueDateMonthsAfter(figures.periodEnd, 6),
     };
   }
 
@@ -175,11 +217,14 @@ export async function craPreFillPortable(
     return {
       form: kind === "T2" ? "CRA T2 Corporation Income Tax" : "CRA T1044 NPO Information Return",
       corporationName: society.name,
-      fiscalPeriodEnd: financials.periodEnd,
-      totalRevenue: financials.revenueCents / 100,
-      totalExpenses: financials.expensesCents / 100,
-      netIncome: (financials.revenueCents - financials.expensesCents) / 100,
-      dueDate: filingDueDateMonthsAfter(financials.periodEnd, 6),
+      fiscalPeriodEnd: figures.periodEnd,
+      figuresFrom: figures.source,
+      totalRevenue: figures.revenueCents / 100,
+      totalExpenses: figures.expensesCents / 100,
+      netIncome: (figures.revenueCents - figures.expensesCents) / 100,
+      fromLedger,
+      ...(kind === "T1044" ? { t1044Lines: ledgerLines(ledger?.t1044) } : {}),
+      dueDate: filingDueDateMonthsAfter(figures.periodEnd, 6),
       note:
         kind === "T1044"
           ? "File with T2 if investment income > $10k or assets > $200k, or previously required."

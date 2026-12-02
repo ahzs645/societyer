@@ -9,6 +9,7 @@
  * already tagged with it.
  */
 
+import { requireFinancePermission } from "./financeAccess";
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireRolePortable, requireSocietyMembership } from "./access";
 import { isFinanceTagColor, newTagProblem, normalizeTagName, tagGroupLookup, tagNameProblem } from "../financeTags";
@@ -97,7 +98,7 @@ export async function upsertGroupPortable(
   args: { id?: string; societyId: string; name: string; color?: string | null; actingUserId?: string },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Director" });
+  await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   const groups = await loadGroups(ctx, args.societyId);
   const name = normalizeTagName(args.name);
   const siblings = groups.filter((group) => String(group._id) !== String(args.id ?? "") && !group.archivedAtISO).map((group) => group.name);
@@ -119,7 +120,7 @@ export async function upsertTagPortable(
   args: { id?: string; societyId: string; groupId: string; name: string; color?: string | null; actingUserId?: string },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Director" });
+  await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   const group = await getOwned<GroupRow>(ctx, "financeTagGroups", args.groupId, args.societyId);
   const siblingsInGroup = (await loadTags(ctx, args.societyId)).filter((tag) => String(tag.groupId) === String(group._id));
   const name = normalizeTagName(args.name);
@@ -149,7 +150,7 @@ export async function setGroupArchivedPortable(
   const group = await ctx.db.get<GroupRow>(id, "financeTagGroups");
   if (!group) throw new Error("Tag group not found.");
   await requireSocietyMembership(ctx, String(group.societyId));
-  await requireRolePortable(ctx, { actingUserId, societyId: String(group.societyId), required: "Director" });
+  await requireFinancePermission(ctx, String(group.societyId), "financials:write", actingUserId);
   await getOwned(ctx, "financeTagGroups", id, String(group.societyId));
   if (!archived) {
     const others = (await loadGroups(ctx, String(group.societyId))).filter((row) => String(row._id) !== id && !row.archivedAtISO).map((row) => row.name);
@@ -168,7 +169,7 @@ export async function setTagArchivedPortable(
   const tag = await ctx.db.get<TagRow>(id, "financeTags");
   if (!tag) throw new Error("Tag not found.");
   await requireSocietyMembership(ctx, String(tag.societyId));
-  await requireRolePortable(ctx, { actingUserId, societyId: String(tag.societyId), required: "Director" });
+  await requireFinancePermission(ctx, String(tag.societyId), "financials:write", actingUserId);
   await getOwned(ctx, "financeTags", id, String(tag.societyId));
   if (!archived) {
     const others = (await loadTags(ctx, String(tag.societyId)))

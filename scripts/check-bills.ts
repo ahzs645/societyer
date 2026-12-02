@@ -258,7 +258,7 @@ const agm = ws.bills.find((row) => row.status === "awaiting_approval")!;
 assert.equal(agm.requiredApprovals, 2);
 assert.ok(agm.canApprove, "the owner can give the second approval");
 // The treasurer submitted it (and, as a director, lacks finance edit access by default).
-await assert.rejects(() => bills.decidePortable(asTreasurer, { id: agm._id, decision: "approve" }), /finance edit access|your own bill/);
+await assert.rejects(() => bills.decidePortable(asTreasurer, { id: agm._id, decision: "approve" }), /finance (edit|approval) access|your own bill/);
 await assert.rejects(() => bills.decidePortable(asSecretary, { id: agm._id, decision: "approve" }), /already approved/, "one vote per person");
 {
   // The drawer's Approve and Decline follow the server: the secretary already approved, so may only decline.

@@ -38,6 +38,7 @@
  * linkBankPayment records which bank line paid one without journal entries.
  */
 
+import { recordSubjectPosting } from "./ledgerChangeLog";
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireOwnedRow, requireSocietyMembership } from "./access";
 import { assertPeriodOpen, BILL_BANK_RESTORATION_SOURCE, INVOICE_BANK_RESTORATION_SOURCE, postedJournalForTransaction, TRANSACTION_BACKFILL_SOURCE } from "./accounting";
@@ -413,6 +414,7 @@ async function postEntry(
       updatedAtISO: at,
     });
   }
+  await recordSubjectPosting(ctx, args.societyId, entryId, "posted", args.sourceExternalId);
   return entryId;
 }
 
@@ -1038,6 +1040,7 @@ async function payOne(ctx: PortableMutationCtx, bill: BillRow, actor: Actor, arg
       } else {
         const at = nowISO();
         await ctx.db.patch(entry._id, { status: "void", voidedAtISO: at, updatedAtISO: at });
+        await recordSubjectPosting(ctx, bill.societyId, entry._id, "voided", `bill:${bill._id}`);
         payment.voidedTransactionEntryId = entry._id;
       }
     }

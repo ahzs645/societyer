@@ -12,9 +12,9 @@ export function useBooksSettings(societyId: Id<"societies"> | undefined): BooksS
   return useQuery(api.accounting.booksSettings, societyId ? { societyId } : "skip") as BooksSettingsView | undefined;
 }
 
-/** Owners and admins move the close date (the server enforces the same). */
+/** Owners, admins and treasurers move the close date (financials:close; the server enforces the same). */
 export function canMoveCloseDate(role: string | null): boolean {
-  return role === "Owner" || role === "Admin";
+  return role === "Owner" || role === "Admin" || role === "Treasurer";
 }
 
 /** A thrown Convex error as one readable line (drops the "[CONVEX M(...)] Uncaught Error:" prefix). */

@@ -20,19 +20,22 @@ function accountMayVote(row: Record<string, any>, actor: Record<string, any> | n
 }
 
 // Portable, dep-free copy of the role hierarchy from `convex/users.ts`.
-const ROLES = ["Owner", "Admin", "Director", "Member", "Viewer"] as const;
+const ROLES = ["Owner", "Admin", "Director", "Member", "Viewer", "Treasurer", "Bookkeeper", "Accountant"] as const;
 type Role = (typeof ROLES)[number];
 
 const ROLE_RANK: Record<Role, number> = {
   Owner: 100,
   Admin: 80,
   Director: 60,
+  Treasurer: 60,
   Member: 40,
   Viewer: 20,
+  Bookkeeper: 20,
+  Accountant: 10,
 };
 
 function canActAs(actual: Role | undefined | null, required: Role): boolean {
-  if (!actual) return false;
+  if (!actual || !Object.prototype.hasOwnProperty.call(ROLE_RANK, actual)) return false;
   return ROLE_RANK[actual] >= ROLE_RANK[required];
 }
 

@@ -13,6 +13,9 @@ import {
   type BackfillTransaction,
   type TransactionJournalLine,
 } from "../accountingBackfill";
+import { holdsFinancePermission, requireFinancePermission } from "./financeAccess";
+import { createLedgerChangeRecorder, loadJournalForLog, recordLedgerChange } from "./ledgerChangeLog";
+import { journalSnapshot } from "../ledgerChanges";
 import { assertValid, validateCounterpartyInput, validateFiscalPeriodInput } from "../recordValidation";
 import { getPortable as getAccessibleDocument } from "./documents";
 /**
@@ -387,7 +390,8 @@ export async function exportCsvPortable(
   ctx: PortableQueryCtx,
   { societyId, kind, fiscalYear }: { societyId: string; kind: string; fiscalYear?: string },
 ) {
-  await requirePermissionPortable(ctx, societyId, "exports:download");
+  // Exporting the books is its own finance permission (Directors, Treasurers, Bookkeepers, Accountants, Admins).
+  await requirePermissionPortable(ctx, societyId, "financials:export");
   await requirePermissionPortable(ctx, societyId, "financials:read");
   if (kind === "chart_of_accounts") {
     const accounts = await ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect();
@@ -431,7 +435,8 @@ export async function boardAuditorPackagePortable(
   ctx: PortableQueryCtx,
   { societyId, fiscalYear, packageKind }: { societyId: string; fiscalYear?: string; packageKind?: string },
 ) {
-  await requirePermissionPortable(ctx, societyId, "exports:download");
+  // Exporting the books is its own finance permission (Directors, Treasurers, Bookkeepers, Accountants, Admins).
+  await requirePermissionPortable(ctx, societyId, "financials:export");
   await requirePermissionPortable(ctx, societyId, "financials:read");
   const [society, trial, ledger, entries, restrictions, reconciliations] = await Promise.all([
     ctx.db.get(societyId),
@@ -497,7 +502,7 @@ export async function ensureSocietyerConnectionPortable(
   ctx: PortableMutationCtx,
   { societyId, actingUserId }: { societyId: string; actingUserId?: string },
 ) {
-  await requireRolePortable(ctx, { actingUserId, societyId, required: "Admin" });
+  await requireFinancePermission(ctx, societyId, "financials:manage", actingUserId);
   await requireSocietyMembership(ctx, societyId);
   const existing = await ctx.db
     .query("financialConnections")
@@ -520,7 +525,7 @@ export async function seedSocietyChartOfAccountsPortable(
   ctx: PortableMutationCtx,
   { societyId, actingUserId }: { societyId: string; actingUserId?: string },
 ) {
-  await requireRolePortable(ctx, { actingUserId, societyId, required: "Admin" });
+  await requireFinancePermission(ctx, societyId, "financials:manage", actingUserId);
   await requireSocietyMembership(ctx, societyId);
   const existingConnections = await ctx.db
     .query("financialConnections")
@@ -581,7 +586,7 @@ export async function upsertFiscalPeriodPortable(
   },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Director" });
+  await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   if (args.id) await getOwned(ctx, "accountingFiscalPeriods", args.id, args.societyId);
   requireOption(args.status, FISCAL_PERIOD_STATUSES, "Fiscal period status");
   const existingPeriods = await ctx.db
@@ -591,12 +596,26 @@ export async function upsertFiscalPeriodPortable(
   assertValid(validateFiscalPeriodInput(args, existingPeriods as any, args.id));
   args = { ...args, fiscalYear: args.fiscalYear.trim(), periodLabel: args.periodLabel.trim() };
   const { id, actingUserId, ...payload } = args;
-  const now = new Date().toISOString();
-  if (id) {
-    await ctx.db.patch(id, { ...payload, updatedAtISO: now });
-    return id;
+  const before = id ? await ctx.db.get(id, "accountingFiscalPeriods") : null;
+  // Closing or reopening through the editor is still a close (financials:close).
+  if ((before && before.status !== payload.status) || (!before && payload.status !== "open")) {
+    await requireFinancePermission(ctx, args.societyId, "financials:close", actingUserId);
   }
-  return await ctx.db.insert("accountingFiscalPeriods", { ...payload, createdAtISO: now, updatedAtISO: now });
+  const now = new Date().toISOString();
+  const periodId = id
+    ? (await ctx.db.patch(id, { ...payload, updatedAtISO: now }), id)
+    : await ctx.db.insert("accountingFiscalPeriods", { ...payload, createdAtISO: now, updatedAtISO: now });
+  await recordLedgerChange(ctx, args.societyId, {
+    recordTable: "accountingFiscalPeriods",
+    recordId: periodId,
+    recordLabel: payload.periodLabel,
+    action: before ? "edited" : "created",
+    summary: `${before ? "Edited" : "Added"} fiscal period ${payload.periodLabel}`,
+    ledgerDates: [payload.startDate, payload.endDate, before?.startDate, before?.endDate],
+    before,
+    after: await ctx.db.get(periodId, "accountingFiscalPeriods"),
+  });
+  return periodId;
 }
 
 /**
@@ -610,7 +629,7 @@ export async function closeFiscalPeriodPortable(
 ) {
   const period = await requireOwnedRow(ctx, "accountingFiscalPeriods", id);
   const societyId = String(period.societyId);
-  await requireRolePortable(ctx, { actingUserId, societyId, required: "Admin" });
+  await requireFinancePermission(ctx, societyId, "financials:close", actingUserId);
   // Same rule as Books settings: the books can't be locked through a date that hasn't happened yet.
   if (lockBooks && String(period.endDate) > todayDateOnly()) {
     throw new Error(`${period.periodLabel} hasn't ended yet, so the books can't be locked through ${period.endDate}. Close it without locking the books, or lock them once it ends.`);
@@ -623,12 +642,31 @@ export async function closeFiscalPeriodPortable(
     closedByUserId: userId,
     updatedAtISO: now,
   });
+  const log = createLedgerChangeRecorder(ctx, societyId);
+  await log({
+    recordTable: "accountingFiscalPeriods",
+    recordId: id,
+    recordLabel: String(period.periodLabel),
+    action: "closed",
+    summary: `Closed ${period.periodLabel}`,
+    ledgerDates: [period.startDate, period.endDate],
+    before: period,
+    after: await ctx.db.get(id, "accountingFiscalPeriods"),
+  });
   if (lockBooks) {
     const settings = await booksSettingsRow(ctx, societyId);
     if (!settings?.closeDate || settings.closeDate < period.endDate) {
       const patch = { closeDate: period.endDate, closeDateSetAtISO: now, closeDateSetByUserId: userId ?? undefined, updatedAtISO: now };
-      if (settings) await ctx.db.patch(settings._id, patch);
-      else await ctx.db.insert("booksSettings", { societyId, ...patch, createdAtISO: now });
+      const settingsId = settings ? (await ctx.db.patch(settings._id, patch), settings._id) : await ctx.db.insert("booksSettings", { societyId, ...patch, createdAtISO: now });
+      await log({
+        recordTable: "booksSettings",
+        recordId: settingsId,
+        action: "locked",
+        summary: `Locked the books through ${period.endDate}`,
+        ledgerDates: [period.endDate],
+        before: { closeDate: settings?.closeDate ?? null },
+        after: { closeDate: period.endDate },
+      });
     }
   }
   return id;
@@ -640,7 +678,7 @@ export async function reopenFiscalPeriodPortable(
 ) {
   const period = await requireOwnedRow(ctx, "accountingFiscalPeriods", id);
   const societyId = String(period.societyId);
-  await requireRolePortable(ctx, { actingUserId, societyId, required: "Admin" });
+  await requireFinancePermission(ctx, societyId, "financials:close", actingUserId);
   const closeDate = await booksCloseDate(ctx, societyId);
   if (closeDate && period.startDate <= closeDate) {
     throw new Error(`The books are closed through ${closeDate}, which covers ${period.periodLabel}. Move the close date in Books settings before reopening it.`);
@@ -651,6 +689,17 @@ export async function reopenFiscalPeriodPortable(
     closedByUserId: undefined,
     notes: [period.notes, notes].filter(Boolean).join("\n"),
     updatedAtISO: new Date().toISOString(),
+  });
+  await recordLedgerChange(ctx, societyId, {
+    recordTable: "accountingFiscalPeriods",
+    recordId: id,
+    recordLabel: String(period.periodLabel),
+    action: "reopened",
+    summary: `Reopened ${period.periodLabel}`,
+    reason: notes,
+    ledgerDates: [period.startDate, period.endDate],
+    before: period,
+    after: await ctx.db.get(id, "accountingFiscalPeriods"),
   });
   return id;
 }
@@ -668,7 +717,7 @@ export async function setAccountParentPortable(
   const account: any = await ctx.db.get(args.id, "financialAccounts");
   if (!account) throw new Error("Account not found.");
   const societyId = String(account.societyId);
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId, required: "Director" });
+  await requireFinancePermission(ctx, societyId, "financials:write", args.actingUserId);
   await getOwned(ctx, "financialAccounts", args.id, societyId);
   if (args.parentAccountId) await getOwned(ctx, "financialAccounts", args.parentAccountId, societyId);
   const accounts = await ctx.db
@@ -678,6 +727,16 @@ export async function setAccountParentPortable(
   const error = accountParentError(accounts.map((row: any) => ({ ...row, _id: String(row._id), parentAccountId: row.parentAccountId ? String(row.parentAccountId) : null })), String(args.id), args.parentAccountId ? String(args.parentAccountId) : null);
   if (error) throw new Error(error);
   await ctx.db.patch(args.id, { parentAccountId: args.parentAccountId || undefined });
+  await recordLedgerChange(ctx, societyId, {
+    recordTable: "financialAccounts",
+    recordId: args.id,
+    recordLabel: `${account.code ? `${account.code} ` : ""}${account.name}`,
+    action: "edited",
+    summary: `Moved ${account.name} ${args.parentAccountId ? "under another account" : "to the top level"}`,
+    ledgerDates: [],
+    before: account,
+    after: await ctx.db.get(args.id, "financialAccounts"),
+  });
   return args.id;
 }
 
@@ -696,7 +755,7 @@ export async function upsertCounterpartyPortable(
     actingUserId?: string;
   },
 ) {
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Director" });
+  await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   if (args.id) await getOwned(ctx, "accountingCounterparties", args.id, args.societyId);
   requireOption(args.kind, COUNTERPARTY_KINDS, "Counterparty kind");
   assertValid(validateCounterpartyInput(args));
@@ -729,7 +788,7 @@ export async function upsertFundRestrictionPortable(
     actingUserId?: string;
   },
 ) {
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Director" });
+  await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   if (args.fundClass !== undefined && !(RESTRICTED_FUND_CLASSES as readonly string[]).includes(args.fundClass)) {
     throw new Error("Choose internally restricted, externally restricted or endowment.");
   }
@@ -769,7 +828,7 @@ export async function upsertAccountMappingPortable(
     actingUserId?: string;
   },
 ) {
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Director" });
+  await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   requireOption(args.status, ACCOUNT_MAPPING_STATUSES, "Account mapping status");
   await getOwned(ctx, "financialAccounts", args.financialAccountId, args.societyId);
   if (args.id) await getOwned(ctx, "accountingAccountMappings", args.id, args.societyId);
@@ -821,7 +880,7 @@ export async function upsertJournalEntryPortable(
     actingUserId?: string;
   },
 ) {
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Director" });
+  await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   await Promise.all([
     args.id ? getOwned(ctx, "journalEntries", args.id, args.societyId) : Promise.resolve(),
     args.connectionId ? getOwned(ctx, "financialConnections", args.connectionId, args.societyId) : Promise.resolve(),
@@ -848,7 +907,14 @@ export async function upsertJournalEntryPortable(
     throw new Error("Only manual journal entries and adjustments can be edited here. Change an imported or posted-from-source entry where it came from (the bank transaction, bill, invoice or expense claim).");
   }
   await assertBooksOpen(ctx, args.societyId, [args.date, existing?.date], existing ? "posted or edited" : "posted");
-  const allowClosed = args.allowClosedPeriodAdjustment === true;
+  // A posted entry in a closed period is never edited in place: reverse it and post the correction.
+  if (existing?.status === "posted") {
+    const closedPeriod = await closedPeriodFor(ctx, args.societyId, String(existing.date));
+    if (closedPeriod) {
+      throw new Error(`Fiscal period ${closedPeriod.periodLabel} is closed. Post a reversal and a correction in an open period.`);
+    }
+  }
+  const allowClosed = await mayPostIntoClosedPeriod(ctx, args.societyId, args.allowClosedPeriodAdjustment);
   if (existing) {
     await assertPeriodOpen(ctx, { societyId: args.societyId, date: String(existing.date), allowClosed });
   }
@@ -860,7 +926,9 @@ export async function upsertJournalEntryPortable(
   });
   const now = new Date().toISOString();
   const { id, lines, actingUserId, allowClosedPeriodAdjustment, ...entry } = args;
-  const postedAtISO = entry.status === "posted" ? now : undefined;
+  const beforeJournal = id ? await loadJournalForLog(ctx, id) : null;
+  // Posting keeps the first posting time; an edit of a posted entry doesn't re-date it.
+  const postedAtISO = entry.status === "posted" ? (existing?.status === "posted" && existing.postedAtISO ? String(existing.postedAtISO) : now) : undefined;
   const entryId = id
     ? (await ctx.db.patch(id, { ...entry, postedAtISO, updatedAtISO: now }), id)
     : await ctx.db.insert("journalEntries", {
@@ -888,7 +956,42 @@ export async function upsertJournalEntryPortable(
       updatedAtISO: now,
     });
   }
+  const afterJournal = await loadJournalForLog(ctx, entryId);
+  const label = journalLabel(afterJournal?.entry ?? { ...entry, _id: entryId });
+  const action = !beforeJournal ? (entry.status === "posted" ? "posted" : "created") : beforeJournal.entry.status !== "posted" && entry.status === "posted" ? "posted" : "edited";
+  await recordLedgerChange(ctx, args.societyId, {
+    recordTable: "journalEntries",
+    recordId: entryId,
+    recordLabel: label,
+    action,
+    summary: `${action === "edited" ? "Edited" : action === "posted" ? "Posted" : "Saved draft"} journal entry ${label}`,
+    reason: args.allowClosedPeriodAdjustment && allowClosed ? "Adjustment posted into a closed period" : undefined,
+    ledgerDates: [args.date, beforeJournal?.entry.date as string | undefined],
+    before: beforeJournal ? journalSnapshot(beforeJournal.entry, beforeJournal.lines) : undefined,
+    after: afterJournal ? journalSnapshot(afterJournal.entry, afterJournal.lines) : undefined,
+  });
   return entryId;
+}
+
+/** "#12 Accrue audit fee" or the memo alone. */
+function journalLabel(entry: Readonly<Record<string, unknown>>) {
+  const memo = String(entry.memo ?? "").trim() || "Journal entry";
+  return `${entry.entryNumber ? `#${entry.entryNumber} ` : ""}${memo}`.slice(0, 120);
+}
+
+/** The closed or archived fiscal period containing `date`, if any. */
+async function closedPeriodFor(ctx: PortableQueryCtx, societyId: string, date: string) {
+  const periods = await ctx.db.query("accountingFiscalPeriods").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect();
+  return periods.find((period) => period.startDate <= date && period.endDate >= date && period.status !== "open") ?? null;
+}
+
+/**
+ * Posting into a closed period (an approved adjustment) needs financials:close:
+ * Owners, Admins and Treasurers. A Bookkeeper asking for it gets the ordinary
+ * closed-period refusal.
+ */
+async function mayPostIntoClosedPeriod(ctx: PortableQueryCtx, societyId: string, requested: boolean | undefined) {
+  return requested === true && await holdsFinancePermission(ctx, societyId, "financials:close");
 }
 
 export async function postTransactionCandidatePortable(
@@ -909,7 +1012,7 @@ export async function postTransactionCandidatePortable(
 ) {
   const candidate = await requireOwnedRow(ctx, "transactionCandidates", args.transactionCandidateId);
   const societyId = String(candidate.societyId);
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId, required: "Director" });
+  await requireFinancePermission(ctx, societyId, "financials:write", args.actingUserId);
   await Promise.all([
     getOwned(ctx, "financialAccounts", args.cashAccountId, societyId),
     getOwned(ctx, "financialAccounts", args.offsetAccountId, societyId),
@@ -937,7 +1040,7 @@ export async function postTransactionCandidatePortable(
     societyId,
     fiscalPeriodId: args.fiscalPeriodId,
     date: candidate.transactionDate,
-    allowClosed: args.allowClosedPeriodAdjustment === true,
+    allowClosed: await mayPostIntoClosedPeriod(ctx, societyId, args.allowClosedPeriodAdjustment),
   });
   const now = new Date().toISOString();
   const entryId = await ctx.db.insert("journalEntries", {
@@ -993,6 +1096,16 @@ export async function postTransactionCandidatePortable(
     status: "Posted",
     notes: [candidate.notes, `Posted to journal entry ${entryId}`].filter(Boolean).join("\n"),
   });
+  const posted = await loadJournalForLog(ctx, entryId);
+  await recordLedgerChange(ctx, societyId, {
+    recordTable: "journalEntries",
+    recordId: entryId,
+    recordLabel: journalLabel(posted?.entry ?? {}),
+    action: "posted",
+    summary: `Posted imported line ${journalLabel(posted?.entry ?? {})}`,
+    ledgerDates: [candidate.transactionDate],
+    after: posted ? journalSnapshot(posted.entry, posted.lines) : undefined,
+  });
   return entryId;
 }
 
@@ -1020,7 +1133,7 @@ export async function postTransactionCandidateAllocationPortable(
 ) {
   const candidate = await requireOwnedRow(ctx, "transactionCandidates", args.transactionCandidateId);
   const societyId = String(candidate.societyId);
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId, required: "Director" });
+  await requireFinancePermission(ctx, societyId, "financials:write", args.actingUserId);
   await Promise.all([
     getOwned(ctx, "financialAccounts", args.cashAccountId, societyId),
     args.fiscalPeriodId ? getOwned(ctx, "accountingFiscalPeriods", args.fiscalPeriodId, societyId) : Promise.resolve(),
@@ -1055,7 +1168,7 @@ export async function postTransactionCandidateAllocationPortable(
     societyId,
     fiscalPeriodId: args.fiscalPeriodId,
     date: candidate.transactionDate,
-    allowClosed: args.allowClosedPeriodAdjustment === true,
+    allowClosed: await mayPostIntoClosedPeriod(ctx, societyId, args.allowClosedPeriodAdjustment),
   });
   const now = new Date().toISOString();
   const entryId = await ctx.db.insert("journalEntries", {
@@ -1115,6 +1228,16 @@ export async function postTransactionCandidateAllocationPortable(
   await ctx.db.patch(args.transactionCandidateId, {
     status: "Posted",
     notes: [candidate.notes, `Posted to allocated journal entry ${entryId}`].filter(Boolean).join("\n"),
+  });
+  const posted = await loadJournalForLog(ctx, entryId);
+  await recordLedgerChange(ctx, societyId, {
+    recordTable: "journalEntries",
+    recordId: entryId,
+    recordLabel: journalLabel(posted?.entry ?? {}),
+    action: "posted",
+    summary: `Posted imported line ${journalLabel(posted?.entry ?? {})}`,
+    ledgerDates: [candidate.transactionDate],
+    after: posted ? journalSnapshot(posted.entry, posted.lines) : undefined,
   });
   return entryId;
 }
@@ -1272,7 +1395,7 @@ export async function backfillFinancialTransactionsToJournalPortable(
     rememberMappings?: boolean;
   } & BackfillOptions,
 ) {
-  await requireRolePortable(ctx, { actingUserId, societyId, required: "Admin" });
+  await requireFinancePermission(ctx, societyId, "financials:manage", actingUserId);
   const createdByUserId = await principalUserId(ctx, societyId);
   const { plan, transactions, accounts } = await loadBackfillPlan(ctx, societyId, options);
   const transactionsById = new Map(transactions.map((row: any) => [String(row._id), row]));
@@ -1392,7 +1515,7 @@ export async function postOpeningBalancesPortable(
     actingUserId?: string;
   },
 ) {
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Admin" });
+  await requireFinancePermission(ctx, args.societyId, "financials:manage", args.actingUserId);
   await Promise.all([
     args.fiscalPeriodId
       ? getOwned(ctx, "accountingFiscalPeriods", args.fiscalPeriodId, args.societyId)
@@ -1460,7 +1583,7 @@ export async function createReconciliationRunPortable(
   },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Director" });
+  await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   await getOwned(ctx, "financialAccounts", args.financialAccountId, args.societyId);
   await Promise.all((args.sourceDocumentIds ?? []).map((documentId) =>
     getOwned(ctx, "documents", documentId, args.societyId)));
@@ -1525,7 +1648,7 @@ export async function setReconciliationRunStatusPortable(
   requireOption(status, RECONCILIATION_STATUSES, "Reconciliation status");
   const run = await requireOwnedRow(ctx, "reconciliationRuns", id);
   const societyId = String(run.societyId);
-  await requireRolePortable(ctx, { actingUserId, societyId, required: "Director" });
+  await requireFinancePermission(ctx, societyId, "financials:write", actingUserId);
   if (status === "ready" || status === "reconciled") {
     await getOwned(ctx, "financialAccounts", String(run.financialAccountId), societyId);
     const [entries, lines, captured] = await Promise.all([
@@ -1907,32 +2030,61 @@ export async function booksSettingsPortable(ctx: PortableQueryCtx, { societyId }
 }
 
 /**
- * Save Books settings. Directors set the start date and basis; moving the close
- * date (the hard lock) needs an admin. `null` clears a date.
+ * Save Books settings. The start date and basis need finance settings access
+ * (financials:manage); moving the close date (the hard lock) needs
+ * financials:close. `null` clears a date.
  */
 export async function updateBooksSettingsPortable(
   ctx: PortableMutationCtx,
   args: { societyId: string; booksStartDate?: string | null; accountingBasis?: string; closeDate?: string | null; actingUserId?: string },
 ) {
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Director" });
   const settings = await booksSettingsRow(ctx, args.societyId);
+  // The start date and basis are finance setup; moving the lock is a close.
+  if (args.booksStartDate !== undefined || args.accountingBasis !== undefined) {
+    await requireFinancePermission(ctx, args.societyId, "financials:manage", args.actingUserId);
+  }
   const now = new Date().toISOString();
   const patch: Record<string, string | undefined> = { updatedAtISO: now };
   if (args.booksStartDate !== undefined) patch.booksStartDate = requireDate(args.booksStartDate, "Books start date");
   if (args.accountingBasis !== undefined) patch.accountingBasis = requireBasis(args.accountingBasis, "accrual");
   if (args.closeDate !== undefined && (args.closeDate ?? undefined) !== (settings?.closeDate ?? undefined)) {
-    await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Admin" });
+    await requireFinancePermission(ctx, args.societyId, "financials:close", args.actingUserId);
     const closeDate = requireDate(args.closeDate, "Close date");
     if (closeDate && closeDate > todayDateOnly()) throw new Error("The close date can't be in the future. Lock the books once a period has ended.");
     patch.closeDate = closeDate;
     patch.closeDateSetAtISO = now;
     patch.closeDateSetByUserId = (await principalUserId(ctx, args.societyId)) ?? undefined;
   }
-  if (settings) {
-    await ctx.db.patch(settings._id, patch);
-    return settings._id;
+  const settingsId = settings
+    ? (await ctx.db.patch(settings._id, patch), settings._id)
+    : await ctx.db.insert("booksSettings", { societyId: args.societyId, ...patch, createdAtISO: now });
+  const log = createLedgerChangeRecorder(ctx, args.societyId);
+  if ("closeDate" in patch) {
+    const before = settings?.closeDate ?? null;
+    const after = patch.closeDate ?? null;
+    const unlocking = !after || (before !== null && after < before);
+    await log({
+      recordTable: "booksSettings",
+      recordId: settingsId,
+      action: unlocking ? "unlocked" : "locked",
+      summary: after ? `${unlocking ? "Moved the books lock back" : "Locked the books"} to ${after}` : "Removed the books lock",
+      ledgerDates: [before, after],
+      before: { closeDate: before },
+      after: { closeDate: after },
+    });
   }
-  return await ctx.db.insert("booksSettings", { societyId: args.societyId, ...patch, createdAtISO: now });
+  if (patch.booksStartDate !== undefined || patch.accountingBasis !== undefined) {
+    await log({
+      recordTable: "booksSettings",
+      recordId: settingsId,
+      action: "edited",
+      summary: "Changed the books start date or accounting basis",
+      ledgerDates: [patch.booksStartDate, settings?.booksStartDate],
+      before: { booksStartDate: settings?.booksStartDate ?? null, accountingBasis: settings?.accountingBasis ?? null },
+      after: { booksStartDate: patch.booksStartDate ?? settings?.booksStartDate ?? null, accountingBasis: patch.accountingBasis ?? settings?.accountingBasis ?? null },
+    });
+  }
+  return settingsId;
 }
 
 /**
@@ -2053,7 +2205,7 @@ export async function upsertChartAccountPortable(
     actingUserId?: string;
   },
 ) {
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Director" });
+  await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   const existing = args.id ? await getOwned(ctx, "financialAccounts", args.id, args.societyId) : null;
   if (args.parentAccountId) await getOwned(ctx, "financialAccounts", args.parentAccountId, args.societyId);
   requireOption(args.accountType, CHART_ACCOUNT_TYPES, "Account type");
@@ -2097,6 +2249,16 @@ export async function upsertChartAccountPortable(
   };
   if (existing) {
     await ctx.db.patch(String(existing._id), fields);
+    await recordLedgerChange(ctx, args.societyId, {
+      recordTable: "financialAccounts",
+      recordId: String(existing._id),
+      recordLabel: `${code ? `${code} ` : ""}${name}`,
+      action: "edited",
+      summary: `Edited account ${code ? `${code} ` : ""}${name}`,
+      ledgerDates: [],
+      before: existing,
+      after: await ctx.db.get(String(existing._id), "financialAccounts"),
+    });
     return String(existing._id);
   }
   const connections = await ctx.db.query("financialConnections").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect();
@@ -2111,7 +2273,7 @@ export async function upsertChartAccountPortable(
       connectedAtISO: new Date().toISOString(),
       demo: false,
     }));
-  return await ctx.db.insert("financialAccounts", {
+  const accountId = await ctx.db.insert("financialAccounts", {
     societyId: args.societyId,
     connectionId,
     externalId: `societyer:${code ?? `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now().toString(36)}`}`,
@@ -2120,6 +2282,16 @@ export async function upsertChartAccountPortable(
     isRestricted: false,
     sourceSystem: SOCIETYER_CONNECTION_PROVIDER,
   });
+  await recordLedgerChange(ctx, args.societyId, {
+    recordTable: "financialAccounts",
+    recordId: accountId,
+    recordLabel: `${code ? `${code} ` : ""}${name}`,
+    action: "created",
+    summary: `Added account ${code ? `${code} ` : ""}${name}`,
+    ledgerDates: [],
+    after: await ctx.db.get(accountId, "financialAccounts"),
+  });
+  return accountId;
 }
 
 /**
@@ -2134,13 +2306,14 @@ export async function voidJournalEntryPortable(
 ) {
   const entry = await requireOwnedRow(ctx, "journalEntries", id);
   const societyId = String(entry.societyId);
-  await requireRolePortable(ctx, { actingUserId, societyId, required: "Director" });
+  await requireFinancePermission(ctx, societyId, "financials:write", actingUserId);
   if (entry.status === "void") return id;
   if (!EDITABLE_JOURNAL_SOURCES.includes(String(entry.source))) {
     throw new Error("Only manual journal entries can be voided here. Undo an imported or posted-from-source entry where it came from.");
   }
   await assertPeriodOpen(ctx, { societyId, date: String(entry.date) });
   await assertBooksOpen(ctx, societyId, [entry.date], "voided");
+  const before = await loadJournalForLog(ctx, id);
   const now = new Date().toISOString();
   await ctx.db.patch(id, {
     status: "void",
@@ -2148,5 +2321,97 @@ export async function voidJournalEntryPortable(
     memo: reason?.trim() ? `${entry.memo} (void: ${reason.trim()})` : entry.memo,
     updatedAtISO: now,
   });
+  const after = await loadJournalForLog(ctx, id);
+  await recordLedgerChange(ctx, societyId, {
+    recordTable: "journalEntries",
+    recordId: id,
+    recordLabel: journalLabel(entry),
+    action: "voided",
+    summary: `Voided journal entry ${journalLabel(entry)}`,
+    reason,
+    ledgerDates: [entry.date],
+    before: before ? journalSnapshot(before.entry, before.lines) : undefined,
+    after: after ? journalSnapshot(after.entry, after.lines) : undefined,
+  });
   return id;
+}
+
+/**
+ * Reverse a posted entry: a new entry with the same accounts, funds and
+ * amounts on the opposite sides, dated `date` (today by default) so the
+ * correction lands in an open period while the original stays as reported.
+ * This is how a posted entry in a closed period is corrected (no silent edits).
+ */
+export async function reverseJournalEntryPortable(
+  ctx: PortableMutationCtx,
+  { id, date, reason, actingUserId }: { id: string; date?: string; reason: string; actingUserId?: string },
+) {
+  const entry = await requireOwnedRow(ctx, "journalEntries", id);
+  const societyId = String(entry.societyId);
+  await requireFinancePermission(ctx, societyId, "financials:write", actingUserId);
+  if (entry.status !== "posted") throw new Error("Only a posted entry can be reversed.");
+  if (!EDITABLE_JOURNAL_SOURCES.includes(String(entry.source))) {
+    throw new Error("Only manual journal entries and adjustments are reversed here. Undo an imported or posted-from-source entry where it came from.");
+  }
+  if (entry.reversedByEntryId) throw new Error("This entry has already been reversed.");
+  const why = String(reason ?? "").trim();
+  if (why.length < 3) throw new Error("Say why the entry is being reversed.");
+  const reversalDate = requireDate(date ?? todayDateOnly(), "Reversal date") ?? todayDateOnly();
+  if (reversalDate < String(entry.date)) throw new Error("A reversal can't be dated before the entry it reverses.");
+  await assertBooksOpen(ctx, societyId, [reversalDate], "posted");
+  const period = await assertPeriodOpen(ctx, { societyId, date: reversalDate });
+  const original = await loadJournalForLog(ctx, id);
+  const lines = [...(original?.lines ?? [])].sort((a, b) => Number(a.lineOrder ?? 0) - Number(b.lineOrder ?? 0));
+  validateJournalLines(lines.map((line) => ({ amountCents: Number(line.amountCents), side: line.side === "debit" ? "credit" : "debit" })));
+  const now = new Date().toISOString();
+  const reversalId = await ctx.db.insert("journalEntries", {
+    societyId,
+    ...(period?._id ? { fiscalPeriodId: period._id, fiscalYear: period.fiscalYear } : {}),
+    date: reversalDate,
+    memo: `Reversal of ${journalLabel(entry)}: ${why}`.slice(0, 500),
+    source: "adjustment",
+    status: "posted",
+    ...(entry.basis ? { basis: entry.basis } : {}),
+    reversesEntryId: id,
+    createdByUserId: await principalUserId(ctx, societyId),
+    postedAtISO: now,
+    createdAtISO: now,
+    updatedAtISO: now,
+  });
+  for (const [index, line] of lines.entries()) {
+    const { _id, _creationTime, journalEntryId: _entry, createdAtISO: _created, updatedAtISO: _updated, lineOrder: _order, financialTransactionId: _txn, transactionCandidateId: _candidate, ...rest } = line;
+    await ctx.db.insert("journalLines", {
+      ...rest,
+      societyId,
+      journalEntryId: reversalId,
+      lineOrder: index,
+      side: line.side === "debit" ? "credit" : "debit",
+      createdAtISO: now,
+      updatedAtISO: now,
+    });
+  }
+  await ctx.db.patch(id, { reversedByEntryId: reversalId, updatedAtISO: now });
+  const log = createLedgerChangeRecorder(ctx, societyId);
+  await log({
+    recordTable: "journalEntries",
+    recordId: id,
+    recordLabel: journalLabel(entry),
+    action: "reversed",
+    summary: `Reversed journal entry ${journalLabel(entry)} on ${reversalDate}`,
+    reason: why,
+    ledgerDates: [entry.date, reversalDate],
+    before: original ? journalSnapshot(original.entry, original.lines) : undefined,
+  });
+  const reversal = await loadJournalForLog(ctx, reversalId);
+  await log({
+    recordTable: "journalEntries",
+    recordId: reversalId,
+    recordLabel: `Reversal of ${journalLabel(entry)}`,
+    action: "posted",
+    summary: `Posted the reversal of ${journalLabel(entry)}`,
+    reason: why,
+    ledgerDates: [reversalDate],
+    after: reversal ? journalSnapshot(reversal.entry, reversal.lines) : undefined,
+  });
+  return reversalId;
 }

@@ -80,19 +80,37 @@ export async function workspaceMfaPolicy(ctx: PortableQueryCtx, societyId: strin
     .unique();
 }
 
-export const ROLES = ["Owner", "Admin", "Director", "Member", "Viewer"] as const;
+/**
+ * Workspace roles. The first five form the original ladder. The last three are
+ * finance seats (shared/financeRoles.ts explains each): a Treasurer is a
+ * director who also keeps the books, approves and closes them; a Bookkeeper
+ * enters and categorizes; an outside Accountant reads the books, proposes
+ * adjusting entries and exports, and sees no governance or member records.
+ * What each role may do comes from ROLE_MATRIX (permissions.ts), never from
+ * its rank.
+ */
+export const ROLES = ["Owner", "Admin", "Director", "Member", "Viewer", "Treasurer", "Bookkeeper", "Accountant"] as const;
 export type Role = (typeof ROLES)[number];
 
+/**
+ * Rank only answers the older `requireRole` checks ("at least a Director").
+ * A Treasurer sits with Directors. Bookkeepers sit with Viewers and the
+ * outside Accountant below them, so neither passes a governance role check;
+ * finance handlers check finance permissions instead (financeAccess.ts).
+ */
 const ROLE_RANK: Record<Role, number> = {
   Owner: 100,
   Admin: 80,
   Director: 60,
+  Treasurer: 60,
   Member: 40,
   Viewer: 20,
+  Bookkeeper: 20,
+  Accountant: 10,
 };
 
 export function canActAs(actual: Role | undefined | null, required: Role): boolean {
-  if (!actual) return false;
+  if (!actual || !Object.prototype.hasOwnProperty.call(ROLE_RANK, actual)) return false;
   return ROLE_RANK[actual] >= ROLE_RANK[required];
 }
 

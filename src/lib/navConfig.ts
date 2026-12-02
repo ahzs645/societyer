@@ -284,6 +284,7 @@ export const NAV_TREE: readonly NavTreeConfigEntry[] = [
           "/app/financials/journal-entries",
           "/app/financials/chart-of-accounts",
           "/app/financials/books-settings",
+          "/app/financials/year-end-close",
         ],
       },
       "/app/reconciliation",

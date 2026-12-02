@@ -14,6 +14,8 @@
  */
 
 import { rephaseForNewTotal, resolvePhasing } from "../budgetPhasing";
+import { createLedgerChangeRecorder, recordTransactionChange } from "./ledgerChangeLog";
+import { requireFinancePermission } from "./financeAccess";
 import { assertValid, validateBudgetLineInput } from "../recordValidation";
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireRolePortable, requireSocietyMembership } from "./access";
@@ -350,11 +352,7 @@ export async function upsertBudgetPortable(
   },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
-  await requireRolePortable(ctx, {
-    actingUserId: args.actingUserId,
-    societyId: args.societyId,
-    required: "Director",
-  });
+  await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   // Phasing decides the stored months; "monthly" makes the annual amount their sum.
   const phased = resolvePhasing(args);
   args = { ...args, plannedCents: phased.plannedCents, phasing: phased.phasing === "even" ? undefined : phased.phasing, monthlyCents: phased.monthlyCents, phasingWeights: phased.phasingWeights };
@@ -403,11 +401,7 @@ export async function saveBudgetLinesPortable(
   },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
-  await requireRolePortable(ctx, {
-    actingUserId: args.actingUserId,
-    societyId: args.societyId,
-    required: "Director",
-  });
+  await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   if (!String(args.fiscalYear ?? "").trim()) throw new Error("Choose a fiscal year.");
   if (args.upserts.length + args.removeIds.length > 500) throw new Error("Save at most 500 budget lines at a time.");
   const existing = await ctx.db
@@ -487,11 +481,7 @@ export async function upsertOperatingSubscriptionPortable(
   },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
-  await requireRolePortable(ctx, {
-    actingUserId: args.actingUserId,
-    societyId: args.societyId,
-    required: "Director",
-  });
+  await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   const { id, actingUserId, ...rest } = args;
   const now = new Date().toISOString();
   if (id) {
@@ -513,7 +503,7 @@ export async function removeOperatingSubscriptionPortable(
   const row = await ctx.db.get(id, "operatingSubscriptions");
   if (!row) return;
   await requireSocietyMembership(ctx, String(row.societyId));
-  await requireRolePortable(ctx, { actingUserId, societyId: String(row.societyId), required: "Director" });
+  await requireFinancePermission(ctx, String(row.societyId), "financials:write", actingUserId);
   await getOwned(ctx, "operatingSubscriptions", id, String(row.societyId));
   await ctx.db.delete(id);
 }
@@ -525,7 +515,7 @@ export async function removeBudgetPortable(
   const row = await ctx.db.get(id, "budgets");
   if (!row) return;
   await requireSocietyMembership(ctx, String(row.societyId));
-  await requireRolePortable(ctx, { actingUserId, societyId: String(row.societyId), required: "Director" });
+  await requireFinancePermission(ctx, String(row.societyId), "financials:write", actingUserId);
   await getOwned(ctx, "budgets", id, String(row.societyId));
   await ctx.db.delete(id);
 }
@@ -569,7 +559,7 @@ export async function updateTransactionPortable(
   const row = await ctx.db.get(id, "financialTransactions");
   if (!row) throw new Error("Transaction not found.");
   await requireSocietyMembership(ctx, String(row.societyId));
-  await requireRolePortable(ctx, { actingUserId, societyId: String(row.societyId), required: "Director" });
+  await requireFinancePermission(ctx, String(row.societyId), "financials:write", actingUserId);
   await getOwned(ctx, "financialTransactions", id, String(row.societyId));
   const { receiptDocumentId, memo, spendBudgetId, ...rest } = patch;
   await assertNativePayrollBankPatch(ctx, row, patch);
@@ -620,6 +610,7 @@ export async function updateTransactionPortable(
   if (patch.category !== undefined || patch.amountCents !== undefined || patch.date !== undefined) {
     await createTransactionJournalSync(ctx, String(row.societyId))(id);
   }
+  await recordTransactionChange(createLedgerChangeRecorder(ctx, String(row.societyId)), row, await ctx.db.get(id, "financialTransactions"));
   return id;
 }
 
@@ -667,7 +658,7 @@ export async function bulkUpdateTransactionsPortable(
   },
 ) {
   await requireSocietyMembership(ctx, societyId);
-  await requireRolePortable(ctx, { actingUserId, societyId, required: "Director" });
+  await requireFinancePermission(ctx, societyId, "financials:write", actingUserId);
   const unique = [...new Set(ids.map(String))];
   if (unique.length === 0) throw new Error("Select at least one transaction.");
   if (unique.length > BULK_TRANSACTION_LIMIT) throw new Error(`Edit at most ${BULK_TRANSACTION_LIMIT} transactions at once.`);
@@ -680,6 +671,7 @@ export async function bulkUpdateTransactionsPortable(
   const previous: Array<{ id: string; values: Record<string, unknown> }> = [];
   const sync = createTransactionJournalSync(ctx, societyId);
   const lockedByBooks = createTransactionBooksLock(ctx, societyId);
+  const log = createLedgerChangeRecorder(ctx, societyId);
   let skipped = 0;
   let splitSkipped = 0;
   let skippedLocked = 0;
@@ -733,6 +725,7 @@ export async function bulkUpdateTransactionsPortable(
     } else {
       await ctx.db.patch(row._id, next);
     }
+    await recordTransactionChange(log, row, await ctx.db.get(String(row._id), "financialTransactions"));
     previous.push({ id: String(row._id), values });
   }
   return { updated: previous.length, skipped, splitSkipped, skippedLocked, budgetSkipped, previous };
@@ -757,11 +750,12 @@ export async function restoreTransactionsPortable(
   },
 ) {
   await requireSocietyMembership(ctx, societyId);
-  await requireRolePortable(ctx, { actingUserId, societyId, required: "Director" });
+  await requireFinancePermission(ctx, societyId, "financials:write", actingUserId);
   if (rows.length > BULK_TRANSACTION_LIMIT) throw new Error(`Restore at most ${BULK_TRANSACTION_LIMIT} transactions at once.`);
   let restored = 0;
   let skipped = 0;
   let skippedLocked = 0;
+  const restoreLog = createLedgerChangeRecorder(ctx, societyId);
   const sync = createTransactionJournalSync(ctx, societyId);
   const lockedByBooks = createTransactionBooksLock(ctx, societyId);
   for (const entry of rows) {
@@ -795,6 +789,7 @@ export async function restoreTransactionsPortable(
       skippedLocked += 1;
       continue;
     }
+    await recordTransactionChange(restoreLog, row, await ctx.db.get(String(row._id), "financialTransactions"), { action: "restored" });
     restored += 1;
   }
   return { restored, skipped, skippedLocked };

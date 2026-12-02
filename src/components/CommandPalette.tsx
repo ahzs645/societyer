@@ -169,6 +169,7 @@ const ROUTE_KEYWORDS: Record<string, string[]> = {
   "/app/financials/journal-entries": ["journal", "journal entry", "adjusting entry", "ledger entries"],
   "/app/financials/chart-of-accounts": ["chart of accounts", "ledger accounts", "gl codes", "account codes"],
   "/app/financials/books-settings": ["close books", "lock date", "close date", "cash basis", "accrual basis", "books start date"],
+  "/app/financials/year-end-close": ["closing entry", "accountant", "adjustments", "GIFI", "T1044", "T3010"],
   "/app/financials/year-end": ["year end", "annual report", "actuals", "budget", "gaming grant", "restricted funds", "financial statement"],
   "/app/members": ["people", "contacts", "roster"],
   // Sidebar shows this route as "Membership classes" (society) / "Share

@@ -50,8 +50,19 @@ const PREFILL_LABELS: Record<string, string> = {
   termStart: "Term start",
   consentOnFile: "Consent on file",
   resignedAt: "Resigned",
+  figuresFrom: "Figures from",
+  fromLedger: "From the books",
+  scheduleSixLines: "Schedule 6 lines from the books",
+  t1044Lines: "T1044 lines from the books",
+  totalAssets: "Total assets",
+  totalLiabilities: "Total liabilities",
+  matchesStatements: "Matches the statements on file",
+  basis: "Basis",
+  start: "From",
+  end: "To",
 };
-const PREFILL_MONEY_KEYS = new Set(["feeCad", "totalRevenue", "totalExpenditures", "totalExpenses", "netAssets", "netIncome"]);
+const PREFILL_MONEY_KEYS = new Set(["feeCad", "totalRevenue", "totalExpenditures", "totalExpenses", "netAssets", "netIncome", "totalAssets", "totalLiabilities", "amount"]);
+const FIGURE_SOURCES: Record<string, string> = { statements: "Financial statements on file", ledger: "The books (posted entries)" };
 const PREFILL_HIDDEN_KEYS = new Set(["formName", "form", "kind"]);
 const cadFormatter = new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" });
 
@@ -69,6 +80,7 @@ function prefillValueText(key: string, value: unknown): string {
     return String(value);
   }
   if (typeof value === "string") {
+    if (key === "figuresFrom") return FIGURE_SOURCES[value] ?? value;
     if (/^\d{4}-\d{2}-\d{2}(T|$)/.test(value)) return formatDate(value.slice(0, 10));
     return value;
   }
@@ -102,6 +114,10 @@ function PrefillValue({ name, value }: { name: string; value: unknown }): ReactN
       return <li key={index}><strong>{title}</strong>{details.length > 0 && <span className="muted"> · {details.join(" · ")}</span>}</li>;
     })}</ul>;
   }
+  if (value && typeof value === "object") {
+    return <ul className="review-kv__list">{Object.entries(value as Record<string, unknown>).map(([key, item]) =>
+      <li key={key}><span className="muted">{prefillLabel(key)}:</span> {prefillValueText(key, item)}</li>)}</ul>;
+  }
   return <>{prefillValueText(name, value)}</>;
 }
 
@@ -121,6 +137,9 @@ function prefillValueHtml(key: string, value: unknown) {
       const { title, details } = prefillListItemParts(item);
       return `<li><strong>${escapeHtml(title)}</strong>${details.length ? ` · ${escapeHtml(details.join(" · "))}` : ""}</li>`;
     }).join("")}</ul>`;
+  }
+  if (value && typeof value === "object") {
+    return `<ul>${Object.entries(value as Record<string, unknown>).map(([itemKey, item]) => `<li>${escapeHtml(prefillLabel(itemKey))}: ${escapeHtml(prefillValueText(itemKey, item))}</li>`).join("")}</ul>`;
   }
   return escapeHtml(prefillValueText(key, value));
 }
@@ -209,6 +228,7 @@ export function FilingPreFillPage() {
           : !data ? <p className="muted">Loading pre-fill…</p>
           : (data as any).error ? <Badge tone="warn">{(data as any).error}</Badge>
           : <PrefillSummary data={data as Record<string, unknown>} />}
+      {provider === "cra" && can("financials:read") && <p className="muted">Line-by-line GIFI, T1044 and T3010 worksheets from the books are on <Link to="/app/financials/close">Year-end close</Link>.</p>}
       {!canExport && <p className="muted">Your role can review this summary. Download permission is required to copy or export it.</p>}
     </div></div>
   </div>;

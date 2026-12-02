@@ -9,6 +9,7 @@
  * a batch, or a single application, can be undone exactly.
  */
 
+import { createLedgerChangeRecorder, recordTransactionChange } from "./ledgerChangeLog";
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, principalUserId, requireOwnedRow, requireSocietyMembership } from "./access";
 import { assertTransactionBooksOpen, createTransactionBooksLock, createTransactionJournalSync, patchTransactionWithJournal } from "./accounting";
@@ -277,6 +278,7 @@ export async function applyToUncategorizedPortable(
   const sync = createTransactionJournalSync(ctx, societyId);
   // Lines whose journal entry is inside the books close date are left alone and counted.
   const lockedByBooks = createTransactionBooksLock(ctx, societyId);
+  const log = createLedgerChangeRecorder(ctx, societyId);
   let applied = 0;
   let skippedLocked = 0;
   for (const txn of txns as any[]) {
@@ -290,6 +292,7 @@ export async function applyToUncategorizedPortable(
       skippedLocked += 1;
       continue;
     }
+    await recordTransactionChange(log, txn, await ctx.db.get(String(txn._id), "financialTransactions"), { action: "categorized", reason: `Rule: ${result.rule.name}` });
     applied += 1;
     const entry = byRule.get(result.rule._id) ?? { ruleId: result.rule._id, name: result.rule.name, count: 0 };
     entry.count += 1;
@@ -312,6 +315,7 @@ export async function undoBatchPortable(ctx: PortableMutationCtx, { societyId, b
   const txns = await loadTransactions(ctx, societyId);
   const sync = createTransactionJournalSync(ctx, societyId);
   const lockedByBooks = createTransactionBooksLock(ctx, societyId);
+  const undoLog = createLedgerChangeRecorder(ctx, societyId);
   let restored = 0;
   let skippedLocked = 0;
   for (const txn of txns as any[]) {
@@ -324,6 +328,7 @@ export async function undoBatchPortable(ctx: PortableMutationCtx, { societyId, b
       skippedLocked += 1;
       continue;
     }
+    await recordTransactionChange(undoLog, txn, await ctx.db.get(String(txn._id), "financialTransactions"), { action: "restored", reason: "Undid a rule run" });
     restored += 1;
   }
   return { restored, skippedLocked };
@@ -336,5 +341,6 @@ export async function removeApplicationPortable(ctx: PortableMutationCtx, { txnI
   await assertTransactionBooksOpen(ctx, String(txn.societyId), txnId);
   // A single edit: a closed fiscal period refuses it (and leaves the transaction as it was).
   await patchTransactionWithJournal(ctx, createTransactionJournalSync(ctx, String(txn.societyId)), txn, restoreRuleFieldsPatch(txn.ruleApplication?.previous), { onLocked: "throw" });
+  await recordTransactionChange(createLedgerChangeRecorder(ctx, String(txn.societyId)), txn, await ctx.db.get(txnId, "financialTransactions"), { action: "restored", reason: "Removed a rule's category" });
   return txnId;
 }

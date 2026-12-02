@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Ban, Lock, Pencil } from "lucide-react";
+import { Ban, Lock, Pencil, Undo2 } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Badge, Drawer, SkeletonRows, type ToneVariant } from "../../../components/ui";
@@ -8,8 +8,11 @@ import { Money } from "../../../components/Money";
 import { usePrompt } from "../../../components/Modal";
 import { useToast } from "../../../components/Toast";
 import { formatDate, formatDateTime } from "../../../lib/format";
+import { useSociety } from "../../../hooks/useSociety";
+import { todayDateOnly } from "../../../../shared/dateOnly";
+import { LedgerHistory } from "../components/LedgerHistory";
 import { booksErrorMessage } from "../settings/booksSettings";
-import { REVIEW_FLAG_HINT, REVIEW_FLAG_LABEL, accountRefLabel, entryLockReason, humanise, sourceLabel } from "./registerModel";
+import { REVIEW_FLAG_HINT, REVIEW_FLAG_LABEL, accountRefLabel, entryLockReason, humanise, isEditableSource, sourceLabel } from "./registerModel";
 import type { JournalRecord } from "./registerRecords";
 import type { JournalLinkOptions } from "./useJournalLinkOptions";
 
@@ -42,6 +45,9 @@ export type JournalEntryDetail = {
   createdAtISO?: string;
   postedAtISO?: string;
   voidedAtISO?: string;
+  /** Set on a reversing entry, and on the entry it reversed. */
+  reversesEntryId?: string;
+  reversedByEntryId?: string;
   lines: JournalLineDetail[];
 };
 
@@ -66,9 +72,12 @@ export function JournalEntryDrawer({ record, accounts, links, canWrite, closeDat
 }) {
   const entry = useQuery(api.accounting.journalEntry, { id: record.entryId as Id<"journalEntries"> }) as JournalEntryDetail | null | undefined;
   const voidEntry = useMutation(api.accounting.voidJournalEntry);
+  const reverseEntry = useMutation(api.accounting.reverseJournalEntry);
+  const society = useSociety();
   const prompt = usePrompt();
   const toast = useToast();
   const [voiding, setVoiding] = useState(false);
+  const [reversing, setReversing] = useState(false);
 
   const lockReason = entryLockReason(record, closeDate ? formatDate(closeDate) : null);
   const blocked = !canWrite ? "You need finance edit access to change journal entries." : lockReason;
@@ -94,6 +103,42 @@ export function JournalEntryDrawer({ record, accounts, links, canWrite, closeDat
     }
   };
 
+  // A posted manual entry or adjustment can always be undone by a reversing
+  // entry dated today, even once its own period is closed: that is the
+  // correction the change log prefers over editing a closed period.
+  const today = todayDateOnly();
+  const reverseBlocked = !entry
+    ? "Loading the entry…"
+    : entry.status !== "posted"
+      ? "Only a posted entry can be reversed."
+      : !isEditableSource(entry.source)
+        ? `Posted from ${sourceLabel(entry.source).toLowerCase()}. Undo it where it came from.`
+        : entry.reversedByEntryId
+          ? "This entry has already been reversed."
+          : closeDate && today <= closeDate
+            ? `The books are locked through ${formatDate(closeDate)}, so today's reversal can't be posted.`
+            : null;
+
+  const runReverse = async () => {
+    const reason = await prompt({
+      title: "Reverse this journal entry?",
+      message: `A new entry dated ${formatDate(today)} swaps every debit and credit, so the two cancel out. The original stays as it was, and both show in the history. Then post the corrected entry.`,
+      placeholder: "Why it's being reversed",
+      confirmLabel: "Reverse entry",
+      required: true,
+    });
+    if (reason === null || !reason.trim()) return;
+    setReversing(true);
+    try {
+      await reverseEntry({ id: record.entryId as Id<"journalEntries">, reason: reason.trim() });
+      toast.success("Reversing entry posted");
+    } catch (error) {
+      toast.error("Entry not reversed", booksErrorMessage(error));
+    } finally {
+      setReversing(false);
+    }
+  };
+
   const debitTotal = entry ? entry.lines.reduce((sum, line) => sum + (line.side === "debit" ? line.amountCents : 0), 0) : 0;
   const creditTotal = entry ? entry.lines.reduce((sum, line) => sum + (line.side === "credit" ? line.amountCents : 0), 0) : 0;
 
@@ -109,6 +154,11 @@ export function JournalEntryDrawer({ record, accounts, links, canWrite, closeDat
           <button type="button" className="btn" onClick={onClose}>Close</button>
           {canWrite && (
             <>
+              {isEditableSource(record.source) && record.status === "posted" && (
+                <button type="button" className="btn" disabled={Boolean(reverseBlocked) || reversing} title={reverseBlocked ?? undefined} onClick={() => void runReverse()}>
+                  <Undo2 size={12} aria-hidden="true" /> Reverse
+                </button>
+              )}
               <button type="button" className="btn" disabled={Boolean(blocked) || voiding} title={blocked ?? undefined} onClick={() => void runVoid()}>
                 <Ban size={12} aria-hidden="true" /> Void
               </button>
@@ -137,6 +187,8 @@ export function JournalEntryDrawer({ record, accounts, links, canWrite, closeDat
         <div><dt>Basis</dt><dd>{BASIS_LABEL[record.basis] ?? humanise(record.basis)}</dd></div>
         {record.createdAtISO && <div><dt>Date created</dt><dd>{formatDateTime(record.createdAtISO)}</dd></div>}
         {entry?.voidedAtISO && <div><dt>Voided</dt><dd>{formatDateTime(entry.voidedAtISO)}</dd></div>}
+        {entry?.reversedByEntryId && <div><dt>Reversed</dt><dd>Yes, by a reversing entry</dd></div>}
+        {entry?.reversesEntryId && <div><dt>Reverses</dt><dd>An earlier entry</dd></div>}
       </dl>
       {lockReason && !canWrite && <p className="muted books-register__note">{lockReason}</p>}
 
@@ -182,6 +234,7 @@ export function JournalEntryDrawer({ record, accounts, links, canWrite, closeDat
           </table>
         </div>
       )}
+      {society?._id && <LedgerHistory societyId={society._id} recordTable="journalEntries" recordId={record.entryId} />}
     </Drawer>
   );
 }

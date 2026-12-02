@@ -32,8 +32,11 @@ import { organizationKind } from "../../shared/organizationDomain";
 import { hasErrors, validateWorkspaceUserInput, type FieldErrors } from "../../shared/recordValidation";
 import { AccessRequestsPanel } from "../features/people/AccessRequestsPanel";
 import { membershipStatusLabel } from "../../shared/membershipStatusLabel";
+import { ROLE_DESCRIPTIONS } from "../../shared/financeRoles";
 
-const ROLES = ["Owner", "Admin", "Director", "Member", "Viewer"];
+// Finance seats come last (shared/financeRoles.ts explains each).
+const ROLES = ["Owner", "Admin", "Director", "Member", "Viewer", "Treasurer", "Bookkeeper", "Accountant"];
+const roleOption = (role: string) => ({ value: role, label: role, hint: ROLE_DESCRIPTIONS[role] });
 // Share links admit whoever opens them, so they can't grant Owner or Admin.
 const LINK_ROLES = ["Director", "Member", "Viewer"];
 type InviteForm = { targetUserId?: string; kind: "email" | "link"; email: string; label: string; role: string; expiresInDays: number };
@@ -243,7 +246,7 @@ export function UsersPage() {
               <Select
                 value={draft.role}
                 onChange={(v) => setDraft({ ...draft, role: v })}
-                options={assignableRoles.map((r) => ({ value: r, label: r }))}
+                options={assignableRoles.map(roleOption)}
               />
             </Field>
             <Field label="Status">
@@ -361,7 +364,7 @@ function UserRoleSelect({
           }
         }}
         aria-label={`Role for ${user.displayName}`}
-        options={assignableRoles.map((r) => ({ value: r, label: r }))}
+        options={assignableRoles.map(roleOption)}
       />
     </span>
   );
@@ -951,7 +954,7 @@ function InvitationsPanel({
                 value={form.role}
                 disabled={!!form.targetUserId}
                 onChange={(v) => setForm({ ...form, role: v })}
-                options={assignableRoles.filter((r) => form.kind === "email" || LINK_ROLES.includes(r)).map((r) => ({ value: r, label: r }))}
+                options={assignableRoles.filter((r) => form.kind === "email" || LINK_ROLES.includes(r)).map(roleOption)}
               />
             </Field>
           </div>

@@ -43,9 +43,8 @@ function savedDraft(settings: BooksSettingsView): Draft {
  */
 export function BooksSettingsPage() {
   const society = useSociety();
-  const { canWrite } = useFinancePermissions();
-  const { role } = usePermissions();
-  const isAdmin = canMoveCloseDate(role);
+  // The start date and basis are finance setup; moving the lock is a close (shared/financeRoles.ts).
+  const { canManage: canWrite, canClose: isAdmin } = useFinancePermissions();
   const settings = useBooksSettings(society?._id);
   const update = useMutation(api.accounting.updateBooksSettings);
   const toast = useToast();
