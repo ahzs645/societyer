@@ -25,6 +25,7 @@ export type MatchItem = {
   payeeName: string;
   payeeEmail?: string;
   amountCents: number;
+  currency?: string;
   /** earnedOn, else paidOn. Items without either match on name and amount only, with no window. */
   date?: string;
   paidOn?: string;
@@ -37,6 +38,7 @@ export type MatchTransaction = {
   date: string;
   /** Signed as stored: money out is negative. */
   amountCents: number;
+  currency?: string;
   description: string;
   counterparty?: string;
   memo?: string;
@@ -227,10 +229,11 @@ type Referenced = { item: MatchItem; reference: string };
 function candidatesFor(txn: MatchTransaction, items: readonly MatchItem[], byPayee: ReadonlyMap<string, MatchItem[]>, withReference: readonly Referenced[]): Candidate[] {
   const paid = -txn.amountCents;
   const out: Candidate[] = [];
+  const sharesCurrency = (item: MatchItem) => !txn.currency || !item.currency || item.currency === txn.currency;
 
   // 1. A recorded reference on the bank line.
   const tokens = referenceTokens(txn);
-  const referenced = tokens.length ? withReference.filter(({ reference }) => referenceMatches(reference, tokens)).map(({ item }) => item) : [];
+  const referenced = tokens.length ? withReference.filter(({ item, reference }) => sharesCurrency(item) && referenceMatches(reference, tokens)).map(({ item }) => item) : [];
   if (referenced.length) {
     const total = sum(referenced);
     out.push(candidate(txn, referenced, "reference", 1, [
@@ -243,7 +246,7 @@ function candidatesFor(txn: MatchTransaction, items: readonly MatchItem[], byPay
   for (const payeeItems of byPayee.values()) {
     const nameScore = payeeNameScore(payeeItems[0], txn);
     if (nameScore === 0) continue;
-    const open = payeeItems.filter((item) => inWindow([item], txn.date));
+    const open = payeeItems.filter((item) => sharesCurrency(item) && inWindow([item], txn.date));
     if (!open.length) continue;
     const nameReason = nameScore === 1 ? "Payee named on the bank line" : "Payee's name partly on the bank line";
     const groups = new Map<string, MatchItem[]>();
@@ -276,7 +279,7 @@ function candidatesFor(txn: MatchTransaction, items: readonly MatchItem[], byPay
 
   // 4. Amount alone, only when nothing better exists for this line.
   if (!out.length) {
-    const same = items.filter((item) => item.amountCents === paid && inWindow([item], txn.date));
+    const same = items.filter((item) => sharesCurrency(item) && item.amountCents === paid && inWindow([item], txn.date));
     if (same.length === 1) out.push(candidate(txn, same, "amount_only", 0, ["Same amount", "The payee isn't named on the bank line"]));
   }
   return out;
@@ -291,7 +294,7 @@ function confidenceOf(chosen: Candidate): MatchConfidence {
 
 /**
  * Suggested pairings of open items with money-out bank lines, best first.
- * `items` and `transactions` should exclude anything already confirmed;
+ * `items` carry the remaining balance and `transactions` exclude lines already confirmed;
  * `rejected` holds matchKey()s a person turned down.
  */
 export function suggestPayableMatches(
@@ -300,7 +303,10 @@ export function suggestPayableMatches(
   rejected: ReadonlySet<string> = new Set(),
 ): MatchSuggestion[] {
   const byPayee = new Map<string, MatchItem[]>();
-  for (const item of items) byPayee.set(item.payeeKey, [...(byPayee.get(item.payeeKey) ?? []), item]);
+  for (const item of items) {
+    const key = `${item.payeeKey}|${item.currency ?? ""}`;
+    byPayee.set(key, [...(byPayee.get(key) ?? []), item]);
+  }
 
   const withReference = items
     .map((item) => ({ item, reference: normalizeReference(item.paymentReference) }))

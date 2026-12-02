@@ -86,6 +86,7 @@ export const payableTables = {
     kind: v.optional(v.string()), // reference | group | single | combined | partial | amount_only | manual
     paidCents: v.number(),
     itemsCents: v.number(),
+    allocations: v.optional(v.array(v.object({ itemId: v.id("payableItems"), amountCents: v.number() }))),
     note: v.optional(v.string()),
     decidedByUserId: v.optional(v.id("users")),
     decidedByName: v.optional(v.string()),

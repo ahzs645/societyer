@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { workspaceInitial, workspaceLogoSvg, type WorkspaceBrandSource } from "../../shared/workspaceBranding";
+import { workspaceBrandSymbol, workspaceInitial, workspaceLogoSvg, type WorkspaceBrandSource } from "../../shared/workspaceBranding";
 import { instanceWorkspaceSymbol } from "../../shared/instanceBranding";
 
 function LogoImage({ sources, initial, className }: { sources: string[]; initial: string; className: string }) {
@@ -24,7 +24,7 @@ export function WorkspaceLogo({ organization, presentation = "compact", theme = 
 }) {
   const brand = organization?.workspaceBrand;
   const sources = useMemo(() => {
-    const symbol = presentation === "compact" ? instanceWorkspaceSymbol(brand?.id ?? instanceSymbolBrandId, {
+    const symbol = presentation === "compact" ? workspaceBrandSymbol(brand?.id) ?? instanceWorkspaceSymbol(brand?.id ?? instanceSymbolBrandId, {
       VITE_WORKSPACE_SYMBOL_BRAND_ID: import.meta.env?.VITE_WORKSPACE_SYMBOL_BRAND_ID,
       VITE_WORKSPACE_SYMBOL_LIGHT: import.meta.env?.VITE_WORKSPACE_SYMBOL_LIGHT,
       VITE_WORKSPACE_SYMBOL_DARK: import.meta.env?.VITE_WORKSPACE_SYMBOL_DARK,

@@ -1,6 +1,6 @@
 import type { PayableSourceStatus, PayableItemPart } from "../../../shared/payables/contract";
 import type { MatchConfidence, MatchKind } from "../../../shared/payables/matching";
-import type { PayableIssue, PayeePeriodRow } from "../../../shared/payables/consolidation";
+import type { PayableAllocation, PayableIssue, PayeePeriodRow } from "../../../shared/payables/consolidation";
 
 /** What payables:workspace returns (shared/functions/payables.ts). */
 
@@ -47,6 +47,7 @@ export type PayableItemView = {
   payeeName: string;
   amountCents: number;
   currency: string;
+  openCents: number;
   description: string;
   group?: string;
   earnedOn?: string;
@@ -78,6 +79,7 @@ export type PayableConfirmedView = {
   kind?: string;
   paidCents: number;
   itemsCents: number;
+  allocations: readonly PayableAllocation[];
   note?: string;
   decidedByName?: string;
   decidedAtISO: string;

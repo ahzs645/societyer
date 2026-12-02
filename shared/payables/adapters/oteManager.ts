@@ -145,6 +145,7 @@ export function parseOteArticles(list: JsonRecord[]): PayableParseResult {
     const name = cleanText(`${cleanText(author.givenName)} ${cleanText(author.surname)}`);
     const email = (cleanText(author.etransferEmail) || cleanText(author.email)).toLowerCase() || undefined;
     const paid = article.paymentStatus === true || article.paymentStatus === "paid";
+    const paymentReference = cleanText(article.paymentBankReference) || undefined;
     items.push({
       externalId: `article:${id}`,
       payeeKey: cleanText(author.id) ? `author:${cleanText(author.id)}` : `email:${email ?? name.toLowerCase()}`,
@@ -154,10 +155,11 @@ export function parseOteArticles(list: JsonRecord[]): PayableParseResult {
       currency: "CAD",
       description: title,
       group: issueLabel(article),
-      earnedOn: dateOnlyFrom(article.approvedAt) ?? dateOnlyFrom(article.createdAt),
+      earnedOn: dateOnlyFrom(article.earnedOn) ?? dateOnlyFrom(article.approvedAt) ?? dateOnlyFrom(article.createdAt),
       status: paid ? "paid" : "owed",
-      paidOn: paid ? dateOnlyFrom(article.paidAt) : undefined,
-      paymentReference: cleanText(article.paymentBankReference) || undefined,
+      paidOn: paid ? dateOnlyFrom(article.paidOn) ?? dateOnlyFrom(article.paidAt) : undefined,
+      paymentReference,
+      paymentGroupId: paid && paymentReference ? `bank:${paymentReference}` : undefined,
       parts: rateParts(article, amountCents),
     });
   }
@@ -175,6 +177,12 @@ export function parseOteFile(text: string): PayableParseResult {
     return { items: [], skipped: [], warnings: ["This isn't a file from OTE manager. Export the payment batch (JSON) from Utilities › Payment manager."] };
   }
   if (isRecord(data) && data.kind === "ote-payment-batch") return parseOtePaymentBatch(data);
+  if (isRecord(data) && data.kind === "ote-payables") {
+    if (data.version !== 1 || data.currency !== "CAD" || !Array.isArray(data.articles)) {
+      return { items: [], skipped: [], warnings: ["This paid and unpaid article export has an unsupported version, currency or layout."] };
+    }
+    return parseOteArticles(records(data.articles));
+  }
   if (isRecord(data) && Array.isArray(data.articles)) return parseOteArticles(records(data.articles));
   if (Array.isArray(data) && data.some((row) => isRecord(row) && "paymentAmount" in row)) return parseOteArticles(records(data));
   return { items: [], skipped: [], warnings: ["This file isn't a payment batch or article list from OTE manager."] };
@@ -197,7 +205,7 @@ export const oteManagerAdapter: PayableSourceAdapter = {
   label: "OTE manager",
   summary: "Over the Edge's article tracker: contributor payments per article, from its payment batches.",
   delivery: ["file", "pull"],
-  fileHelp: "In OTE manager, open Utilities › Payment manager, choose the issue and export the payment batch (JSON).",
+  fileHelp: "In OTE manager, open Utilities › Payment manager. Download paid and unpaid articles for Societyer, or import a prepared payment batch (JSON).",
   accept: ".json,application/json",
   parseFile: (text) => parseOteFile(text),
   pull: pullOte,

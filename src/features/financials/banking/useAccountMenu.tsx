@@ -117,7 +117,7 @@ export function useAccountMenu({
     setSyncing(true);
     try {
       await sync({ connectionId });
-      toast.success("Sync started", "New Wave transactions appear here as they arrive.");
+      toast.success("Wave refresh started", "This refresh updates balances and invoice data.");
     } catch (error: unknown) {
       toast.error("Could not sync", errorMessage(error));
     } finally {
@@ -163,7 +163,7 @@ export function useAccountMenu({
           { id: "import", label: "Import statement", icon: <FileUp size={14} />, disabled: !canWrite || row.archived, onSelect: () => onImport(row) },
           ...(row.canSync && row.connectionId
             ? row.connectionStatus === "connected"
-              ? [{ id: "sync", label: "Sync now", icon: <RefreshCw size={14} />, disabled: !canWrite || syncing, onSelect: () => void syncNow(row.connectionId!) }]
+              ? [{ id: "sync", label: "Refresh Wave", icon: <RefreshCw size={14} />, disabled: !canWrite || syncing, onSelect: () => void syncNow(row.connectionId!) }]
               : [{ id: "reconnect", label: "Reconnect Wave", icon: <RefreshCw size={14} />, disabled: !canWrite, onSelect: () => navigate("/app/financials") }]
             : []),
           { id: "reconcile", label: "Reconcile", icon: <Scale size={14} />, onSelect: () => navigate(`/app/reconciliation?account=${encodeURIComponent(row._id)}`) },

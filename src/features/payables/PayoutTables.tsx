@@ -101,7 +101,9 @@ export function PayoutLinked({ workspace, itemsById, canWrite, busy, onUndo }: {
                       <td>{row.transaction?.description ?? <span className="muted">The bank line was removed</span>}</td>
                       <td>
                         {items[0]?.payeeName ?? "—"}
-                        <div className="muted payout-items">{items.map((item) => item.description || "Untitled item").join(" · ")}</div>
+                        <div className="muted payout-items">{row.allocations ? row.allocations.map(({ itemId, amountCents }, index) => (
+                          <span key={itemId}>{index > 0 && " · "}{itemsById.get(itemId)?.description || "Untitled item"} <Money cents={amountCents} currency={itemsById.get(itemId)?.currency} /></span>
+                        )) : items.map((item) => item.description || "Untitled item").join(" · ")}</div>
                       </td>
                       <td className="num"><Money cents={row.paidCents} /></td>
                       <td className="num"><Money cents={row.itemsCents} /></td>

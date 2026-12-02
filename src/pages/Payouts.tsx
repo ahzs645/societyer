@@ -131,7 +131,7 @@ export function PayoutsPage() {
       />
 
       <StatStrip className="stat-grid--3 stat-strip--fit" ariaLabel="Payout summary">
-        <StatTile label="Still owed" icon={<Wallet size={14} />} value={<Money variant="hero" cents={workspace ? workspace.totals.openCents : null} />} sub={workspace ? "No bank payment linked yet" : undefined} onClick={() => setTab("people")} actionLabel="Show totals by person" />
+        <StatTile label="Still owed" icon={<Wallet size={14} />} value={<Money variant="hero" cents={workspace ? workspace.totals.openCents : null} />} sub={workspace ? "Balance after linked payments" : undefined} onClick={() => setTab("people")} actionLabel="Show totals by person" />
         <StatTile label="Paid and linked" icon={<CheckCircle2 size={14} />} value={<Money variant="hero" cents={workspace ? workspace.totals.bankPaidCents : null} />} sub={workspace ? pluralize(workspace.confirmed.length, "bank payment") : undefined} onClick={() => setTab("linked")} actionLabel="Show linked payments" />
         <StatTile
           label="To look at"

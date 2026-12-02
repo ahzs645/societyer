@@ -150,7 +150,9 @@ export function bankAccountHealth(input: {
   if (feed === "live") {
     if (input.connectionStatus === "connected") {
       status = "connected";
-      note = "New transactions come in each time the connection syncs.";
+      note = input.source === "wave"
+        ? "Wave refreshes account balances and invoice data. Import a statement to add bank transactions."
+        : "New transactions come in each time the connection syncs.";
     } else if (input.connectionStatus === "error") {
       status = "needs_attention";
       note = "The connection's last sync failed.";

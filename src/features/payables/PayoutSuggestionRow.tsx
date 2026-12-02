@@ -37,7 +37,7 @@ export function PayoutSuggestionRow({ suggestion, items, canWrite, busy, onDecid
         <ul className="payout-items payout-items--list">
           {items.slice(0, 6).map((item) => (
             <li key={item._id}>
-              {item.description || "Untitled item"} <span className="muted">· <Money cents={item.amountCents} />{item.group ? ` · ${item.group}` : ""}</span>
+              {item.description || "Untitled item"} <span className="muted">· <Money cents={item.openCents ?? item.amountCents} currency={item.currency} />{item.group ? ` · ${item.group}` : ""}</span>
             </li>
           ))}
           {items.length > 6 && <li className="muted">and {items.length - 6} more</li>}

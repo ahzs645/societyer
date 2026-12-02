@@ -9,6 +9,10 @@ import { oteManagerAdapter } from "../shared/payables/adapters/oteManager";
 import { PAYABLE_SOURCE_ADAPTERS, payableSourceAdapter } from "../shared/payables/registry";
 import { exactCombination, matchKey, payeeNameScore, suggestPayableMatches, type MatchItem, type MatchTransaction } from "../shared/payables/matching";
 import { consolidatePayables } from "../shared/payables/consolidation";
+import { MemoryDb } from "../shared/portable/memoryDb";
+import { makeCapabilities } from "../shared/portable/capabilities";
+import type { PortableMutationCtx } from "../shared/portable/ctx";
+import { createSourcePortable, decideMatchPortable, importItemsPortable, removeMatchPortable, workspacePortable } from "../shared/functions/payables";
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -253,8 +257,8 @@ check("consolidation per person and month, with each kind of problem", () => {
   assert.deepEqual(kinds, ["amount_differs", "long_unpaid", "paid_in_bank_only", "paid_in_source_only"]);
   const jane = rows.find((row) => row.payeeKey === "k1");
   assert.equal(jane?.period, "2026-03");
-  assert.equal(jane?.bankPaidCents, 9000);
-  assert.equal(jane?.openCents, 0);
+  assert.equal(jane?.bankPaidCents, 8500);
+  assert.equal(jane?.openCents, 500);
   const sam = rows.find((row) => row.payeeKey === "k2" && row.period === "2026-03");
   assert.equal(sam?.owedCents, 5500);
   assert.equal(sam?.openCents, 5500);
@@ -262,5 +266,56 @@ check("consolidation per person and month, with each kind of problem", () => {
   assert.equal(totals.owedCents, 14500);
   assert.match(issues.find((issue) => issue.kind === "paid_in_source_only")?.message ?? "", /^OTE manager says/);
 });
+
+const societyId = "fixture-society";
+const db = new MemoryDb({ seed: {
+  societies: [{ _id: societyId, name: "Fixture Society" }],
+  users: [{ _id: "fixture-owner", societyId, role: "Owner", status: "Active", displayName: "Fixture Owner", authSubject: "fixture", authIssuer: "https://issuer.test" }],
+  financialAccounts: [{ _id: "fixture-bank", societyId, name: "Vancity", currency: "CAD" }],
+  financialTransactions: [
+    { _id: "first-debit", societyId, accountId: "fixture-bank", date: "2026-03-02", description: "Interac Ref FIXTURE12345", amountCents: -6000 },
+    { _id: "second-debit", societyId, accountId: "fixture-bank", date: "2026-03-05", description: "Interac Jane Example", amountCents: -4000 },
+  ],
+} });
+const unused = async (): Promise<never> => { throw new Error("Unexpected nested function"); };
+const ctx: PortableMutationCtx = {
+  db,
+  principal: { kind: "user", runtime: "test", assurance: "trusted-workspace", subject: "fixture", issuer: "https://issuer.test", userId: "fixture-owner", societyId },
+  capabilities: makeCapabilities({}), runQuery: unused, runMutation: unused,
+};
+const sourceId = await createSourcePortable(ctx, { societyId, adapterId: "ote-manager", name: "OTE manager" });
+const history = {
+  kind: "ote-payables", version: 1, currency: "CAD",
+  articles: [{ id: "art-1", title: "Fixture article", author: { id: "a1", givenName: "Jane", surname: "Example" },
+    volume: 31, issueNumber: 4, earnedOn: "2026-03-01", paymentAmount: 10000, paymentStatus: true,
+    paidAt: "2026-03-03T09:00:00Z", paidOn: "2026-03-02", paymentBankReference: "FIXTURE12345" }],
+};
+const parsed = oteManagerAdapter.parseFile(JSON.stringify(history), "ote-payables.json");
+assert.equal(parsed.items[0].paidOn, "2026-03-02");
+assert.equal(parsed.items[0].group, "Vol 31, Issue 4");
+assert.equal(parsed.items[0].paymentGroupId, "bank:FIXTURE12345");
+await importItemsPortable(ctx, { societyId, sourceId, items: parsed.items, skippedCount: 0 });
+const prepared = oteManagerAdapter.parseFile(JSON.stringify(oteBatch), "batch.json");
+await importItemsPortable(ctx, { societyId, sourceId, batchExternalId: prepared.batchExternalId, items: [prepared.items[0]], skippedCount: 0 });
+
+let workspace = await workspacePortable(ctx, { societyId });
+assert.equal(workspace.items[0].sourceStatus, "paid", "an old preparation export preserves the payment history");
+assert.equal(workspace.suggestions[0].transactionId, "first-debit");
+const decide = { societyId, itemIds: [workspace.items[0]._id], decision: "confirmed" as const };
+const first = await decideMatchPortable(ctx, { ...decide, transactionId: "first-debit" });
+assert.equal(await decideMatchPortable(ctx, { ...decide, transactionId: "first-debit" }), first, "retry reuses the same allocation");
+workspace = await workspacePortable(ctx, { societyId });
+assert.deepEqual(workspace.totals, { owedCents: 10000, bankPaidCents: 6000, openCents: 4000 });
+assert.equal(workspace.suggestions[0].transactionId, "second-debit");
+assert.equal(workspace.suggestions[0].itemsCents, 4000);
+await decideMatchPortable(ctx, { ...decide, transactionId: "second-debit" });
+workspace = await workspacePortable(ctx, { societyId });
+assert.deepEqual(workspace.totals, { owedCents: 10000, bankPaidCents: 10000, openCents: 0 });
+assert.equal(workspace.issues.some((issue) => issue.kind === "amount_differs"), false, "later installments clear the shortfall");
+await removeMatchPortable(ctx, { id: first });
+workspace = await workspacePortable(ctx, { societyId });
+assert.deepEqual(workspace.totals, { owedCents: 10000, bankPaidCents: 4000, openCents: 6000 });
+console.log("ok - paid article history, Vancity reference, installment allocation, retry and undo through the portable handlers");
+passed += 1;
 
 console.log(`\n${passed} payables checks passed`);

@@ -138,6 +138,33 @@ test("Brandkit preview applies explicitly and persists across desktop themes and
   expect(errors).toEqual([]);
 });
 
+test("the Over the Edge symbol follows the active workspace and appears in the picker", async ({ page }) => {
+  const oteName = "Over the Edge fixture";
+  const otherName = "Unbranded fixture";
+  const other = await createWorkspace(page, otherName);
+  const ote = await createWorkspace(page, oteName);
+  const profile = { ...JSON.parse(await readFile(brandFixture, "utf8")), id: "overtheedge" };
+  await page.evaluate(async ({ ote, profile }) => {
+    const { localDataClient: client } = await import("/src/lib/localDataClient.ts");
+    const { importInvoiceBrand } = await import("/shared/invoiceBranding.ts");
+    await client.mutation("society:setWorkspaceBrand", { societyId: ote, brand: importInvoiceBrand(profile), useAccent: false });
+  }, { ote, profile });
+  await page.goto("/app");
+  const favicon = page.locator('head link[rel="icon"][href^="/overtheedge/"]');
+  await expect(favicon).toHaveCount(2);
+  await expect(favicon.first()).toHaveAttribute("media", "(prefers-color-scheme: light)");
+  const switcher = page.locator(".sidebar__workspace");
+  await switcher.click();
+  const option = page.getByRole("menuitemradio", { name: oteName });
+  await expect(option.locator(".workspace-logo__light img")).toHaveAttribute("src", "/overtheedge/symbol-light.svg");
+  await expect(option.locator(".workspace-logo__dark img")).toHaveAttribute("src", "/overtheedge/symbol-dark.svg");
+  await page.getByRole("menuitemradio", { name: otherName }).click();
+  await expect(switcher).toContainText(otherName);
+  await expect(favicon).toHaveCount(0);
+  await expect(page.locator('head link[rel="icon"][href="/favicon.svg"]')).not.toHaveAttribute("media", "not all");
+  expect(await savedBrandId(page, other)).toBeNull();
+});
+
 test("workspace brands stay isolated; template adoption, unsafe import and removal preserve saved identities", async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));

@@ -15,6 +15,13 @@ export function workspaceInitial(name?: string | null): string {
   return Array.from(name?.trim() || "Workspace")[0].toLocaleUpperCase();
 }
 
+/** Compact artwork supplied by the Over the Edge Brandkit, scoped by brand id. */
+export function workspaceBrandSymbol(brandId?: string) {
+  return brandId === "overtheedge"
+    ? { light: "/overtheedge/symbol-light.svg", dark: "/overtheedge/symbol-dark.svg" }
+    : null;
+}
+
 /** Supplied portable variants are immutable artwork. Older snapshots have no
  * variants; their interface reverse treatment must include stroked geometry. */
 export function workspaceLogoSvg(brand: InvoiceBrand, variant: "primary" | "reverse"): string {

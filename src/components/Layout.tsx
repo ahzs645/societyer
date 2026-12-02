@@ -201,11 +201,13 @@ import { useOpenWorkspace } from "../auth/useOpenWorkspace";
 import { LOCK_REASON_LABEL } from "../auth/WorkspaceList";
 import { WorkspaceLogo } from "./WorkspaceLogo";
 import { useWorkspaceBrandTheme } from "../hooks/useWorkspaceBrandTheme";
+import { useWorkspaceFavicon } from "../hooks/useWorkspaceFavicon";
 
 export function Layout() {
   const auth = useAuth();
   const { society, societies } = useSocietySelection();
   useWorkspaceBrandTheme(society);
+  useWorkspaceFavicon(society?.workspaceBrand?.id);
   const { t } = useTranslation();
   const loc = useLocation();
   const navigate = useNavigate();

@@ -17,7 +17,7 @@ import { resolutionCalendarDate, resolutionTimeZone } from "../writtenResolution
 import { PAYABLE_ITEM_LIMITS, payableItemFingerprint, payableItemProblem, type PayableItem, type PayableSourceStatus } from "../payables/contract";
 import { payableSourceAdapter } from "../payables/registry";
 import { matchDateRange, matchKey, suggestPayableMatches, type MatchItem, type MatchTransaction } from "../payables/matching";
-import { consolidatePayables } from "../payables/consolidation";
+import { allocatePayablePayment, consolidatePayables, payableSettlement, type PayableAllocation } from "../payables/consolidation";
 
 type SourceRow = {
   _id: string; societyId: string; adapterId: string; name: string; status: string;
@@ -37,12 +37,13 @@ type ItemRow = {
 type MatchRow = {
   _id: string; societyId: string; transactionId: string; itemIds: string[]; decision: string; matchKey: string; kind?: string;
   paidCents: number; itemsCents: number; note?: string; decidedByName?: string; decidedAtISO: string;
+  allocations?: PayableAllocation[];
 };
 type TxnRow = {
   _id: string; societyId: string; accountId: string; date: string; description: string; amountCents: number;
   counterparty?: string; memo?: string; externalId?: string; method?: string; matchedKind?: string;
 };
-type AccountRow = { _id: string; name: string };
+type AccountRow = { _id: string; societyId: string; name: string; currency?: string };
 
 /** Most sources one organization connects. */
 export const PAYABLE_SOURCE_LIMIT = 20;
@@ -63,12 +64,17 @@ function sourceStatus(value: string): PayableSourceStatus {
   return value === "paid" || value === "void" ? value : "owed";
 }
 
-function matchItemOf(item: ItemRow): MatchItem {
+function matchItemOf(item: ItemRow, amountCents = item.amountCents): MatchItem {
   return {
     id: item._id, payeeKey: `${item.sourceId}|${item.payeeKey}`, payeeName: item.payeeName, payeeEmail: item.payeeEmail,
-    amountCents: item.amountCents, date: item.earnedOn ?? item.paidOn, paidOn: item.paidOn,
+    amountCents, currency: item.currency, date: item.earnedOn ?? item.paidOn, paidOn: item.paidOn,
     paymentReference: item.paymentReference, paymentGroupId: item.paymentGroupId,
   };
+}
+
+function settlementOf(items: readonly ItemRow[], matches: readonly MatchRow[]) {
+  return payableSettlement(items.map((item) => ({ id: item._id, amountCents: item.amountCents, earnedOn: item.earnedOn })),
+    matches.map((row) => ({ ...row, id: row._id })));
 }
 
 function transactionView(txn: TxnRow, accounts: Map<string, AccountRow>) {
@@ -93,15 +99,16 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
     loadAll<ItemRow>(ctx, "payableItems", societyId),
     loadAll<MatchRow>(ctx, "payableMatches", societyId),
   ]);
-  const itemsById = new Map(items.map((item) => [item._id, item]));
   const confirmed = decisions.filter((row) => row.decision === "confirmed");
   const rejected = new Set(decisions.filter((row) => row.decision === "rejected").map((row) => row.matchKey));
-  const matchedItemIds = new Set(confirmed.flatMap((row) => row.itemIds));
   const confirmedTxnIds = new Set(confirmed.map((row) => row.transactionId));
+  const { paidByItem, allocationsByMatch } = settlementOf(items, confirmed);
+  const openCentsOf = (item: ItemRow) => Math.max(0, item.amountCents - (paidByItem.get(item._id) ?? 0));
 
   // Bank lines: the window the open items allow, plus every line already confirmed.
-  const open = items.filter((item) => !matchedItemIds.has(item._id) && item.sourceStatus !== "void");
-  const range = matchDateRange(open.map(matchItemOf), today);
+  const open = items.filter((item) => item.sourceStatus !== "void" && openCentsOf(item) > 0)
+    .map((item) => matchItemOf(item, openCentsOf(item)));
+  const range = matchDateRange(open, today);
   const windowed = range
     ? await ctx.db
       .query<TxnRow>("financialTransactions")
@@ -117,15 +124,14 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
   const accounts = new Map<string, AccountRow>();
   for (const accountId of new Set([...txnsById.values()].map((txn) => txn.accountId))) {
     const account = await ctx.db.get<AccountRow>(accountId, "financialAccounts");
-    if (account) accounts.set(accountId, account);
+    if (account?.societyId === societyId) accounts.set(accountId, account);
   }
 
   const candidates: MatchTransaction[] = [...txnsById.values()]
     .filter((txn) => txn.amountCents < 0 && !confirmedTxnIds.has(txn._id))
-    .map((txn) => ({ id: txn._id, date: txn.date, amountCents: txn.amountCents, description: txn.description, counterparty: txn.counterparty, memo: txn.memo, externalId: txn.externalId }));
-  const suggestions = suggestPayableMatches(open.map(matchItemOf), candidates, rejected);
+    .map((txn) => ({ id: txn._id, date: txn.date, amountCents: txn.amountCents, currency: accounts.get(txn.accountId)?.currency, description: txn.description, counterparty: txn.counterparty, memo: txn.memo, externalId: txn.externalId }));
+  const suggestions = suggestPayableMatches(open, candidates, rejected);
 
-  const itemsCentsOf = (ids: readonly string[]) => ids.reduce((sum, id) => sum + (itemsById.get(id)?.amountCents ?? 0), 0);
   const sourceNames = new Map(sources.map((source) => [source._id, source.name]));
   const consolidation = consolidatePayables(
     items.map((item) => ({
@@ -134,7 +140,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
     })),
     confirmed.map((row) => ({
       id: row._id, transactionId: row.transactionId, transactionDate: txnsById.get(row.transactionId)?.date ?? "",
-      itemIds: row.itemIds, paidCents: row.paidCents, itemsCents: itemsCentsOf(row.itemIds),
+      itemIds: row.itemIds, paidCents: row.paidCents, itemsCents: row.itemsCents, allocations: allocationsByMatch.get(row._id),
     })),
     today,
     sources.length === 1 ? sources[0].name : "the other app",
@@ -171,6 +177,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
       .map((item) => ({
         _id: item._id, sourceId: item.sourceId, sourceName: sourceNames.get(item.sourceId) ?? "", payeeKey: `${item.sourceId}|${item.payeeKey}`,
         payeeName: item.payeeName, amountCents: item.amountCents, currency: item.currency, description: item.description, group: item.group,
+        openCents: openCentsOf(item),
         earnedOn: item.earnedOn, sourceStatus: sourceStatus(item.sourceStatus), paidOn: item.paidOn, paymentReference: item.paymentReference,
         parts: item.parts, matchId: matchIdOfItem.get(item._id),
       }))
@@ -184,7 +191,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
         const txn = txnsById.get(row.transactionId);
         return {
           _id: row._id, transactionId: row.transactionId, transaction: txn ? transactionView(txn, accounts) : null, itemIds: row.itemIds,
-          kind: row.kind, paidCents: row.paidCents, itemsCents: itemsCentsOf(row.itemIds), note: row.note,
+          kind: row.kind, paidCents: row.paidCents, itemsCents: row.itemsCents, allocations: allocationsByMatch.get(row._id) ?? [], note: row.note,
           decidedByName: row.decidedByName, decidedAtISO: row.decidedAtISO,
         };
       })
@@ -261,6 +268,9 @@ export async function importItemsPortable(ctx: PortableMutationCtx, args: Import
     if (!existing) {
       await ctx.db.insert("payableItems", { societyId: args.societyId, sourceId: source._id, externalId: item.externalId, ...fields, firstImportId: importId, lastImportId: importId, createdAtISO: at, updatedAtISO: at });
       added += 1;
+    } else if (source.adapterId === "ote-manager" && args.batchExternalId && item.status === "owed" && existing.sourceStatus !== "owed") {
+      // An old payment preparation file cannot overwrite newer payment history.
+      unchanged += 1;
     } else if (existing.fingerprint !== fingerprint) {
       await ctx.db.patch(existing._id, { ...fields, lastImportId: importId, updatedAtISO: at });
       updated += 1;
@@ -288,19 +298,30 @@ export async function decideMatchPortable(
   if (!(txn.amountCents < 0)) throw new Error("Only money leaving an account can pay these items.");
   const key = matchKey(txn._id, ids);
   const decisions = await loadAll<MatchRow>(ctx, "payableMatches", args.societyId);
+  const existing = decisions.find((row) => row.matchKey === key);
+  let allocations: PayableAllocation[] | undefined;
+  let itemsCents = items.reduce((sum, item) => sum + item.amountCents, 0);
   if (args.decision === "confirmed") {
+    if (existing?.decision === "confirmed") return existing._id;
     const others = decisions.filter((row) => row.decision === "confirmed" && row.matchKey !== key);
     if (others.some((row) => row.transactionId === txn._id)) throw new Error("This bank payment is already linked to other items. Undo that link first.");
-    const taken = new Set(others.flatMap((row) => row.itemIds));
-    const clash = items.find((item) => taken.has(item._id));
-    if (clash) throw new Error(`“${clash.description || clash.payeeName}” is already linked to another bank payment.`);
+    const account = await getOwned<AccountRow>(ctx, "financialAccounts", txn.accountId, args.societyId);
+    if (account.currency && items.some((item) => item.currency !== account.currency)) throw new Error("The items and bank payment must use the same currency.");
+    const selected = new Set(ids);
+    const relevant = others.filter((row) => row.allocations || row.itemIds.some((id) => selected.has(id)));
+    const legacyIds = new Set(relevant.filter((row) => !row.allocations).flatMap((row) => row.itemIds).filter((id) => !selected.has(id)));
+    const legacyItems = await Promise.all([...legacyIds].map((id) => ctx.db.get<ItemRow>(id, "payableItems")));
+    const { paidByItem } = settlementOf([...items, ...legacyItems.filter((item): item is ItemRow => item?.societyId === args.societyId)], relevant);
+    const outstanding = items.map((item) => ({ id: item._id, earnedOn: item.earnedOn, amountCents: Math.max(0, item.amountCents - (paidByItem.get(item._id) ?? 0)) }));
+    if (outstanding.some((item) => item.amountCents <= 0)) throw new Error("An item is already fully paid. Refresh the suggestions and try again.");
+    allocations = allocatePayablePayment(outstanding, -txn.amountCents);
+    itemsCents = outstanding.reduce((sum, item) => sum + item.amountCents, 0);
   }
   const fields = {
     decision: args.decision, kind: args.kind?.slice(0, 40), paidCents: -txn.amountCents,
-    itemsCents: items.reduce((sum, item) => sum + item.amountCents, 0), note: args.note?.trim().slice(0, 500) || undefined,
+    itemsCents, allocations, note: args.note?.trim().slice(0, 500) || undefined,
     decidedByUserId: actor.id, decidedByName: actor.name, decidedAtISO: nowISO(),
   };
-  const existing = decisions.find((row) => row.matchKey === key);
   if (existing) {
     await ctx.db.patch(existing._id, fields);
     return existing._id;

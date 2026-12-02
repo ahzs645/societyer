@@ -125,8 +125,8 @@ function phoneCardRelation(row: BankAccountRow): string | null {
   return null;
 }
 
-/** "Synced Apr 21, 2026" for a live connection, "Imported Apr 21, 2026" for a copy, else the last line's date. */
 export function BankAccountActivity({ row }: { row: BankAccountRow }) {
+  if (row.source === "wave" && row.lastSyncAtISO) return <span title={`Wave balances and invoices refreshed ${formatDateTime(row.lastSyncAtISO)}`}>Wave refreshed {formatDate(row.lastSyncAtISO)}</span>;
   if (row.lastSyncAtISO) return <span title={`Last synced ${formatDateTime(row.lastSyncAtISO)}`}>Synced {formatDate(row.lastSyncAtISO)}</span>;
   if (row.importedAtISO) return <span title={`Imported ${formatDateTime(row.importedAtISO)}. Nothing updates it on its own.`}>Imported {formatDate(row.importedAtISO)}</span>;
   if (row.lastActivityDate) return <>{formatDate(row.lastActivityDate)}</>;

@@ -24,7 +24,50 @@ export type ConsolidationMatch = {
   itemIds: readonly string[];
   paidCents: number;
   itemsCents: number;
+  allocations?: readonly PayableAllocation[];
 };
+
+export type PayableAllocation = { itemId: string; amountCents: number };
+
+/** Use the oldest selected balances first, as in partial match suggestions. */
+export function allocatePayablePayment(items: readonly { id: string; earnedOn?: string; amountCents: number }[], paidCents: number): PayableAllocation[] {
+  let remaining = paidCents;
+  const allocations: PayableAllocation[] = [];
+  const ordered = [...items].sort((a, b) => (a.earnedOn ?? "").localeCompare(b.earnedOn ?? "") || a.id.localeCompare(b.id));
+  for (const item of ordered) {
+    const amountCents = Math.min(item.amountCents, remaining);
+    if (amountCents <= 0) continue;
+    allocations.push({ itemId: item.id, amountCents });
+    remaining -= amountCents;
+  }
+  return allocations;
+}
+
+/** Older links stored only the bank amount and item ids. Derive their splits
+ * from that amount, while preserving the allocations recorded by newer links. */
+export function payableSettlement(items: readonly Pick<ConsolidationItem, "id" | "amountCents" | "earnedOn">[], matches: readonly Pick<ConsolidationMatch, "id" | "itemIds" | "paidCents" | "allocations">[]) {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const paidByItem = new Map<string, number>();
+  const allocationsByMatch = new Map<string, readonly PayableAllocation[]>();
+  const record = (id: string, allocations: readonly PayableAllocation[]) => {
+    allocationsByMatch.set(id, allocations);
+    for (const { itemId, amountCents } of allocations) {
+      paidByItem.set(itemId, (paidByItem.get(itemId) ?? 0) + amountCents);
+    }
+  };
+  for (const match of matches) {
+    if (match.allocations) record(match.id, match.allocations);
+  }
+  for (const match of matches) {
+    if (match.allocations) continue;
+    const outstanding = match.itemIds.flatMap((id) => {
+      const item = byId.get(id);
+      return item ? [{ ...item, amountCents: item.amountCents - (paidByItem.get(id) ?? 0) }] : [];
+    });
+    record(match.id, allocatePayablePayment(outstanding, match.paidCents));
+  }
+  return { allocationsByMatch, paidByItem };
+}
 
 export type PayeePeriodRow = {
   key: string;
@@ -75,41 +118,43 @@ export function consolidatePayables(
   sourceName = "the other app",
 ): { rows: PayeePeriodRow[]; issues: PayableIssue[]; totals: { owedCents: number; bankPaidCents: number; openCents: number } } {
   const byId = new Map(items.map((item) => [item.id, item]));
-  const matchOfItem = new Map<string, ConsolidationMatch>();
-  for (const match of matches) for (const id of match.itemIds) matchOfItem.set(id, match);
+  const { allocationsByMatch, paidByItem } = payableSettlement(items, matches);
 
   const issues: PayableIssue[] = [];
   for (const match of matches) {
     const matched = match.itemIds.map((id) => byId.get(id)).filter((item): item is ConsolidationItem => Boolean(item));
     if (!matched.length) continue;
     const first = matched[0];
-    if (match.paidCents !== match.itemsCents) {
-      const gap = match.paidCents - match.itemsCents;
+    const amounts = new Map(allocationsByMatch.get(match.id)?.map(({ itemId, amountCents }) => [itemId, amountCents]));
+    const gap = match.paidCents - match.itemsCents;
+    const outstanding = matched.reduce((sum, item) => sum + Math.max(0, item.amountCents - (paidByItem.get(item.id) ?? 0)), 0);
+    if (gap > 0 || (gap < 0 && outstanding > 0)) {
+      const difference = gap > 0 ? gap : Math.min(-gap, outstanding);
       issues.push({
         kind: "amount_differs", payeeKey: first.payeeKey, payeeName: first.payeeName, itemIds: matched.map((item) => item.id), transactionId: match.transactionId,
-        amountCents: Math.abs(gap),
-        message: gap < 0 ? `The bank payment is ${(Math.abs(gap) / 100).toFixed(2)} less than the items it covers.` : `The bank payment is ${(gap / 100).toFixed(2)} more than the items it covers.`,
+        amountCents: difference,
+        message: gap < 0 ? `${(difference / 100).toFixed(2)} remains open after the bank payments linked to these items.` : `The bank payment is ${(difference / 100).toFixed(2)} more than the items it covers.`,
       });
     }
-    const stillOwed = matched.filter((item) => item.sourceStatus === "owed");
+    const stillOwed = matched.filter((item) => item.sourceStatus === "owed" && amounts.has(item.id));
     if (stillOwed.length) {
       issues.push({
         kind: "paid_in_bank_only", payeeKey: first.payeeKey, payeeName: first.payeeName, itemIds: stillOwed.map((item) => item.id), transactionId: match.transactionId,
-        amountCents: stillOwed.reduce((sum, item) => sum + item.amountCents, 0),
+        amountCents: stillOwed.reduce((sum, item) => sum + (amounts.get(item.id) ?? 0), 0),
         message: `Paid from the bank on ${match.transactionDate}, but ${sourceName} still shows ${stillOwed.length === 1 ? "it" : `${stillOwed.length} items`} as unpaid.`,
       });
     }
-    const voided = matched.filter((item) => item.sourceStatus === "void");
+    const voided = matched.filter((item) => item.sourceStatus === "void" && amounts.has(item.id));
     if (voided.length) {
       issues.push({
         kind: "void_but_paid", payeeKey: first.payeeKey, payeeName: first.payeeName, itemIds: voided.map((item) => item.id), transactionId: match.transactionId,
-        amountCents: voided.reduce((sum, item) => sum + item.amountCents, 0),
+        amountCents: voided.reduce((sum, item) => sum + (amounts.get(item.id) ?? 0), 0),
         message: `Cancelled in ${sourceName}, but a bank payment is linked to it.`,
       });
     }
   }
   for (const item of items) {
-    if (matchOfItem.has(item.id) || item.sourceStatus === "void") continue;
+    if (paidByItem.has(item.id) || item.sourceStatus === "void") continue;
     if (item.sourceStatus === "paid") {
       // Give the bank feed a few days to catch up with a fresh payment.
       if (item.paidOn && daysBetween(item.paidOn, today) <= MATCH_PAID_ON_DAYS) continue;
@@ -130,7 +175,8 @@ export function consolidatePayables(
 
   const rows = new Map<string, PayeePeriodRow>();
   for (const item of items) {
-    if (item.sourceStatus === "void" && !matchOfItem.has(item.id)) continue;
+    const bankPaidCents = paidByItem.get(item.id) ?? 0;
+    if (item.sourceStatus === "void" && !bankPaidCents) continue;
     const key = `${item.payeeKey}|${period(item)}`;
     const row = rows.get(key) ?? {
       key, payeeKey: item.payeeKey, payeeName: item.payeeName, period: period(item),
@@ -139,11 +185,12 @@ export function consolidatePayables(
     row.itemCount += 1;
     if (item.sourceStatus !== "void") row.owedCents += item.amountCents;
     if (item.sourceStatus === "paid") row.sourcePaidCents += item.amountCents;
-    if (matchOfItem.has(item.id)) row.bankPaidCents += item.amountCents;
+    row.bankPaidCents += bankPaidCents;
+    if (item.sourceStatus !== "void") row.openCents += Math.max(0, item.amountCents - bankPaidCents);
     row.issueCount += issueCountByItem.get(item.id) ?? 0;
     rows.set(key, row);
   }
-  const list = [...rows.values()].map((row) => ({ ...row, openCents: Math.max(0, row.owedCents - row.bankPaidCents) }));
+  const list = [...rows.values()];
   list.sort((a, b) => b.period.localeCompare(a.period) || a.payeeName.localeCompare(b.payeeName));
   const totals = list.reduce((sum, row) => ({ owedCents: sum.owedCents + row.owedCents, bankPaidCents: sum.bankPaidCents + row.bankPaidCents, openCents: sum.openCents + row.openCents }), { owedCents: 0, bankPaidCents: 0, openCents: 0 });
   return { rows: list, issues, totals };

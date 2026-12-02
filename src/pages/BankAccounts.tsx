@@ -98,7 +98,7 @@ export function BankAccountsPage() {
         subtitle="Bank accounts, cards and payment balances, and where their transactions come from."
         info={
           <p>
-            Each account is a ledger account in your chart of accounts. Connected accounts get new transactions when their connection syncs.
+            Each account is a ledger account in your chart of accounts. The Wave connection refreshes balances and invoices. Import statements to add bank transactions.
             Imported accounts are a copy taken once (from Wave, a bank download or a CSV file) and stay as they are until you import again.
             Manual accounts are kept up to date by hand.
           </p>
@@ -121,7 +121,7 @@ export function BankAccountsPage() {
           <Unplug size={16} aria-hidden="true" />
           <div className="callout__body">
             <strong className="callout__title">Wave is {wave.status === "error" ? "reporting an error" : "not connected"}</strong>
-            <div className="callout__note muted">{wave.lastError ?? "Connected accounts won't receive new transactions until you reconnect."}</div>
+            <div className="callout__note muted">{wave.lastError ?? "Reconnect to refresh Wave balances and invoices."}</div>
           </div>
           <Link className="btn btn--sm" to="/app/financials">Reconnect</Link>
         </div>

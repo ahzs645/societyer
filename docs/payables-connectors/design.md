@@ -50,7 +50,7 @@ The app's data (field names read from its own JavaScript, not from its data):
 | Payment batch (Utilities › Payment manager) | `kind: "ote-payment-batch"`, `schemaVersion: 1`, `batchId`, `createdAt`, `currency`, `grouping` (`article` \| `author`), `payments[{id, authorId, recipientName, recipientEmail, emailSource, autoDepositRecorded, amountCents, articles[{id, title, issue, amountCents, items[{description, amountCents}]}], message, warnings}]`, `skipped[{articleId, title, reason}]` |
 | Bank receipt it records | `{bank: "Vancity", status: "sent", currency, reference, recipientEmail, amountCents, feeCents, message, transferDate, receiptDate, recipientName, sourceAccountLastFour}`. It checks the receipt against the batch payment (email, amount, message, article total). |
 
-The payment batch is the one real, versioned export, so the first adapter reads it. The app's live data comes through TanStack server functions (`/_serverFn/<hash>`). Their ids change on every build, so they are not something to integrate against.
+The adapter reads both the original versioned payment batch and the paid-and-unpaid history file. TanStack server function IDs change on every build, so an automated connector would need a stable, authenticated API.
 
 What Societyer already holds for this workspace (counts from the local restore, read-only):
 
@@ -295,6 +295,10 @@ No schema, function or page changes are needed.
   - `removeSource`
 - **Page:** `src/pages/Payouts.tsx`, `src/features/payables/*`, `src/styles/_payouts.scss`, at `/app/payouts`.
 - **Check script:** `scripts/check-payables-matching.ts` (`npm run test:payables-matching`).
+
+OTEManager's **Export paid and unpaid articles** downloads versioned `ote-payables` JSON for the selected publication scope. Import it into the same OTE manager source used for prepared batches. Stable article IDs update those records and retain match links. The file carries saved payment dates and bank references and leaves out contributor emails and raw receipts. The export requires a key configured on the OTEManager web server.
+
+Confirmed bank lines store allocations in cents per item. For a partial match against multiple selected items, the oldest balances receive the payment first and the remaining balances stay open for later installments. Existing links use the recorded bank amount to derive allocations. The Linked view shows each allocation and lets the operator undo that payment without moving other confirmed allocations.
 
 Not built yet:
 
