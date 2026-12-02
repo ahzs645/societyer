@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useState } from "react";
 import { Upload } from "lucide-react";
 import { api } from "@/lib/convexApi";
@@ -53,7 +54,7 @@ export function MeetingTemplateImportDialog({ societyId, existingNames, open, on
       <button className="btn-action btn-action--primary" disabled={!template || !!duplicate || saving} onClick={() => { void save(); }}>{saving ? "Importing..." : "Import template"}</button>
     </>}>
       <p>Choose a JSON template or paste its content, then review the agenda before importing.</p>
-      <Field label="Template JSON file"><input className="input" type="file" accept=".json,application/json" disabled={saving} onChange={async (e) => {
+      <Field label="Template JSON file"><DocumentFileInput className="input" type="file" accept=".json,application/json" disabled={saving} onChange={async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
         setText("");

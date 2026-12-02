@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
@@ -304,7 +305,7 @@ export function CalendarSyncPage() {
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <label className="btn calendar-sync__file-button">
                 <UploadCloud size={12} /> Choose file
-                <input
+                <DocumentFileInput
                   type="file"
                   className="calendar-sync__file-input"
                   accept=".ics,text/calendar"

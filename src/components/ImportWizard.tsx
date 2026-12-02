@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useMemo, useState } from "react";
 import { Modal } from "./Modal";
 import { Select } from "./Select";
@@ -183,7 +184,7 @@ export function ImportWizard({
               action={
                 <label className="btn btn--accent">
                   Choose file
-                  <input
+                  <DocumentFileInput
                     type="file"
                     accept=".csv,text/csv"
                     hidden

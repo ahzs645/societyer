@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { GuidedOrganizationSetup } from "../components/GuidedOrganizationSetup";
 import { StartFromBackup } from "../features/backupImport/StartFromBackup";
 import { organizationStatusForFormation, validateArticlesProvisions, validateEntitySetup } from "../../shared/entitySetup";
@@ -123,7 +124,7 @@ function RestoreBackupCard({
         </p>
         <label className={`btn btn--accent${restoring ? " is-disabled" : ""}`} style={{ justifySelf: "start" }}>
           <Upload size={14} /> {restoring ? "Restoring…" : "Choose backup file"}
-          <input
+          <DocumentFileInput
             type="file"
             accept="application/json,application/zip,.json,.zip"
             disabled={restoring}

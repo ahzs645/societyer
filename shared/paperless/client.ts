@@ -119,6 +119,7 @@ export function createPaperlessFetchTransport(options: PaperlessFetchTransportOp
           signal: init?.signal ?? AbortSignal.timeout(options.timeoutMs ?? 15_000),
         });
       } catch (error) {
+        if (init?.signal?.aborted) throw init.signal.reason ?? error;
         const name = error instanceof Error ? error.name : "";
         const timeout = name === "TimeoutError" || name === "AbortError";
         throw await options.unreachable(timeout ? `no answer within ${Math.round((options.timeoutMs ?? 15_000) / 1000)} seconds` : "no connection", error);

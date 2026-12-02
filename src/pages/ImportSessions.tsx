@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { importSectionPermission } from "../../shared/importPromotionPermissions";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -785,7 +786,7 @@ export function ImportSessionsPage() {
             Records will be staged for <strong>{society.name}</strong>. They remain pending until reviewed and applied. Use one organization per bundle.
           </InspectorNote>
           <Field label="JSON bundle file" hint="Upload a converted Drive, Office, or Paperless bundle. Original PDFs, spreadsheets and Word files need conversion first.">
-            <input className="input" type="file" accept=".json,application/json" onChange={(event) => {
+            <DocumentFileInput className="input" type="file" accept=".json,application/json" onChange={(event) => {
               const file = event.target.files?.[0];
               if (file) void loadImportFile(file);
               event.target.value = "";

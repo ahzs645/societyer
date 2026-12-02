@@ -15,7 +15,8 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { randomUUID } from "node:crypto";
-import { makeFunctionReference } from "convex/server";
+import { registerPaperlessPicker } from "../convex/paperlessPickerHttp";
+import { httpRouter, makeFunctionReference } from "convex/server";
 import { createFixture } from "../experiments/offline-convex/fixture";
 import { actionPermission } from "../shared/functions/actionPolicy";
 import { normalizePaperlessBaseUrl, createPaperlessFetchTransport, listPaperlessDocumentsWith } from "../shared/paperless/client";
@@ -71,6 +72,11 @@ const server = createServer(async (request, response) => {
   const expected = archive === "env" ? envPaperlessToken : workspacePaperlessToken;
   if (request.headers.authorization !== `Token ${expected}`) { response.statusCode = 401; response.end("{}"); return; }
   if (path === "/api/documents/") { response.end(JSON.stringify({ count: 1, next: null, results: [minutesDoc] })); return; }
+  if (path === "/api/documents/7/") { response.end(JSON.stringify(minutesDoc)); return; }
+  if (path === "/api/documents/7/preview/" || (path === "/api/documents/7/download/" && url.searchParams.get("original") === "true")) {
+    response.setHeader("content-type", "application/pdf");
+    response.end(path.endsWith("/preview/") ? "fixture preview" : "fixture original"); return;
+  }
   if (path === "/api/tasks/") { response.end(JSON.stringify([{ status: "SUCCESS", related_document: 7 }])); return; }
   response.statusCode = 404;
   response.end("{}");
@@ -122,6 +128,7 @@ try {
   pass("connecting credentials needs the same permission as the existing connection settings");
 
   const fixture = await createFixture({
+    "./http.js": async () => { const http = httpRouter(); registerPaperlessPicker(http); return { default: http }; },
     "./society.js": () => import("../convex/society"),
     "./authorization.js": () => import("../convex/authorization"),
     "./paperless.js": () => import("../convex/paperless"),
@@ -192,6 +199,26 @@ try {
   assert.equal(serverRow.baseUrl, `${base}/ws`);
   assert.ok(serverRow.credentialVaultItemId, "server mode links a vault item");
   assert.equal(JSON.stringify(serverRow).includes(workspacePaperlessToken), false, "the token is never on the connection row");
+  const picker = (actor: typeof owner, body: Record<string, unknown>) => actor.fetch("/paperless/picker", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ societyId: societyA, actingUserId: fixture.ids.users["owner-a"], connectionDate: serverRow.connectedAtISO, ...body }),
+  });
+  for (const search of ["Board minutes", "7", `${base}/ws/documents/7/details`]) {
+    const result = await picker(owner, { kind: "search", search, page: 1 });
+    assert.equal(result.status, 200, await result.clone().text());
+    const page = await result.json();
+    assert.equal(page.items[0].url, `${base}/ws/documents/7/details`);
+    assert.equal(page.items[0].content, undefined);
+  }
+  assert.equal(await (await picker(owner, { kind: "preview", id: 7 })).text(), "fixture preview");
+  assert.equal(await (await picker(owner, { kind: "original", id: 7 })).text(), "fixture original");
+  const beforeDenied = paperlessHits.length;
+  assert.equal((await picker(viewer, { actingUserId: fixture.ids.users["viewer-a"], kind: "original", id: 7 })).status, 403);
+  assert.equal((await picker(ownerB, { kind: "preview", id: 7 })).status, 403);
+  assert.equal((await picker(owner, { kind: "search", search: `${base}/env/documents/7/details`, page: 1 })).status, 400);
+  assert.equal((await picker(owner, { kind: "original", id: 7, connectionDate: "stale" })).status, 400);
+  assert.equal(paperlessHits.length, beforeDenied);
+  pass("the picker searches, previews and reads originals only through the authorized workspace archive");
   const vaultItem = await fixture.native.run((ctx) => ctx.db.get(serverRow.credentialVaultItemId));
   assert.equal(vaultItem?.service, "Paperless-ngx");
   assert.equal(vaultItem?.credentialType, "api_key");

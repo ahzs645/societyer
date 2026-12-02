@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, BookOpen, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { Menu } from "../../components/Menu";
@@ -220,7 +221,7 @@ export function LineItemsEditor({ lines, onChange, catalog, readOnly, gstHint, t
                   <label className="line-editor__field"><span className="field__label">Price entered</span><Select value={line.taxMode ?? "invoice"} disabled={readOnly} onChange={(value) => updateLine(line.key, { taxMode: value === "invoice" ? undefined : value as "inclusive" | "exclusive" })} options={[{ value: "invoice", label: "Same as invoice" }, { value: "exclusive", label: "Before tax" }, { value: "inclusive", label: "Tax included" }]} /></label>
                   {INVOICE_LINE_DETAIL_KEYS.map((key) => <label key={key} className="line-editor__field"><span className="field__label">{INVOICE_LINE_DETAIL_LABELS[key]}</span><input className="input" disabled={readOnly} value={line[key] ?? ""} onChange={(event) => updateLine(line.key, { [key]: event.target.value })} /></label>)}
                   <label className="line-editor__field line-editor__field--wide"><span className="field__label">Serial numbers (one per line)</span><textarea className="input textarea" disabled={readOnly} value={line.serialNumbers?.join("\n") ?? ""} onChange={(event) => updateLine(line.key, { serialNumbers: event.target.value.split(/\r?\n/) })} /></label>
-                  <label className="line-editor__field line-editor__field--wide"><span className="field__label">Item image</span><input className="input" type="file" accept="image/png,image/jpeg" disabled={readOnly} onChange={(event) => attachImage(line.key, event.target.files?.[0])} /></label>
+                  <label className="line-editor__field line-editor__field--wide"><span className="field__label">Item image</span><DocumentFileInput className="input" type="file" accept="image/png,image/jpeg" disabled={readOnly} onChange={(event) => attachImage(line.key, event.target.files?.[0])} /></label>
                   {line.imageUrl && <div className="line-editor__field--wide btn-row"><img src={line.imageUrl} width={64} alt="Item" /><button type="button" className="btn btn--sm" disabled={readOnly} onClick={() => updateLine(line.key, { imageUrl: undefined })}>Remove image</button></div>}
                   {showTags && tags && (
                     <div className="line-editor__field line-editor__field--tags">

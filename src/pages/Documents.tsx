@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { DocumentFilePreview } from "../components/DocumentFilePreview";
 import { hasErrors, validateDocumentInput, type FieldErrors } from "../../shared/recordValidation";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
@@ -364,7 +365,7 @@ export function DocumentsPage() {
         actions={
           <>
             {nativeStorage && (
-              <input {...quickDrop.inputProps} />
+              <DocumentFileInput {...quickDrop.inputProps} />
             )}
             <MoreActionsMenu
               items={[

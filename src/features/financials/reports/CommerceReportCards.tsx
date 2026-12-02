@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { FileBarChart, Upload } from "lucide-react";
 import { Badge } from "../../../components/ui";
 import { Checkbox } from "../../../components/Controls";
@@ -169,7 +170,7 @@ export function SavedReportsCard({
           <Checkbox label="Show archived reports" checked={showArchived} onChange={onShowArchived} />
           <label className="btn btn--sm bank-csv-import__file">
             <Upload size={12} aria-hidden="true" /> Import report definition
-            <input
+            <DocumentFileInput
               className="bank-csv-import__file-input"
               type="file"
               accept="application/json,.json"

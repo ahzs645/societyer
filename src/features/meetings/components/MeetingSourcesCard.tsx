@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 /**
  * "Recordings and transcripts": the one place to bring a meeting's recording
  * or transcript in on a connected deployment (private Microsoft storage
@@ -252,7 +253,7 @@ function ConnectedMeetingSources({ societyId, meetingId, canDraft, canReadTransc
       <h3 className="card__title"><FileAudio size={14} aria-hidden="true" /> Recordings and transcripts</h3>
       <div className="meeting-files__head-actions">
         {can("settings:write") && <button className="btn-action" type="button" onClick={() => setConfigure(true)}><Settings size={12} aria-hidden="true" /> Processor</button>}
-        <input {...drop.inputProps} />
+        <DocumentFileInput {...drop.inputProps} />
         <button className="btn-action btn-action--primary" type="button" disabled={busy} onClick={drop.open}><Plus size={12} aria-hidden="true" /> Add file</button>
       </div>
     </div>

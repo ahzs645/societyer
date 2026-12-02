@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useConvex, useQuery } from "convex/react";
 import { takeFinishedRecording, useMeetingRecorder } from "../recorder/meetingRecorder";
 import { api as hostedApi } from "@/lib/convexApi";
@@ -168,7 +169,7 @@ export function TranscriptWorkspace({
   if (pagedUnavailable) return <section className="transcript-workspace" aria-label="Transcript workspace">
     <p role="alert">This transcript uses hosted pages that are unavailable in this local workspace. Open the connected workspace to read or export them, then import a timed local copy here. No paged edits can be saved on this device.</p>
     {canWrite && <label className="field"><span>Import a local transcript copy ({TIMED_TRANSCRIPT_FORMAT_LABEL})</span>
-      <input type="file" accept={TIMED_TRANSCRIPT_ACCEPT} disabled={importing} onChange={(event) => {
+      <DocumentFileInput type="file" accept={TIMED_TRANSCRIPT_ACCEPT} disabled={importing} onChange={(event) => {
         const file = event.target.files?.[0]; event.target.value = ""; if (file) void importFile(file);
       }} />
     </label>}

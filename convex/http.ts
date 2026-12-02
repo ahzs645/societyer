@@ -38,7 +38,10 @@ import { registerProcurementPublisherRoutes } from "./procurementPublisherHttp";
 import { registerWorkspaceMfaRoutes } from "./workspaceMfaHttp";
 import { registerReceiptEmailRoutes } from "./receiptEmailHttp";
 
+import { registerPaperlessPicker } from "./paperlessPickerHttp";
+
 const http = httpRouter();
+registerPaperlessPicker(http);
 registerMeetingTranscriptionRoutes(http);
 registerSharePointRoutes(http);
 registerProcurementReviewRoutes(http);

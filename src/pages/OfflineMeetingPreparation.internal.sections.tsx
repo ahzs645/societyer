@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import type { FormEvent } from "react";
 import { Badge, Banner, EmptyState, Field } from "../components/ui";
 import type { Snapshot } from "../../shared/offline/meetingProtocol";
@@ -41,7 +42,7 @@ export function PrepareMeetingCard({ formKey, locked, canAttach, onSubmit }: {
           </Field>
           {canAttach && (
             <Field label="Attachment (up to 1 MB)">
-              <input name="attachment" type="file" />
+              <DocumentFileInput name="attachment" type="file" />
             </Field>
           )}
           <div>

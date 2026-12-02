@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAction, useQuery } from "convex/react";
@@ -449,7 +450,7 @@ export function IntakeRunsPage() {
             <div className="row intake-pickers" style={{ gap: 8, flexWrap: "wrap" }}>
               <button type="button" className="btn" onClick={() => filesInput.current?.click()} disabled={busy || !canWrite}><Files size={14} /> Choose files</button>
               <button type="button" className="btn" onClick={() => void chooseFolder()} disabled={busy || !canWrite}><FolderOpen size={14} /> Choose folder{desktop ? " (desktop)" : ""}</button>
-              <input ref={filesInput} type="file" multiple hidden aria-label="Choose files for intake" data-testid="intake-files-input" onChange={(event) => onFiles(event, "upload")} />
+              <DocumentFileInput ref={filesInput} type="file" multiple hidden aria-label="Choose files for intake" data-testid="intake-files-input" onChange={(event) => onFiles(event, "upload")} />
               <input ref={folderInput} type="file" multiple hidden aria-label="Choose a folder for intake" onChange={(event) => onFiles(event, "local_folder")} {...{ webkitdirectory: "", directory: "" }} />
             </div>
             {selection && (

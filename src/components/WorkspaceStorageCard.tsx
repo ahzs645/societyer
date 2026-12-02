@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { preflightWorkspaceBackupFile } from "../lib/workspaceArchive";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -166,7 +167,7 @@ export function WorkspaceStorageCard() {
                 <button className="btn" type="button" disabled={busy !== null} onClick={() => backupInputRef.current?.click()}>
                   <Upload size={12} /> {busy === "import" ? "Restoring…" : "Choose file"}
                 </button>
-                <input
+                <DocumentFileInput
                   ref={backupInputRef}
                   type="file"
                   accept="application/json,application/zip,.json,.zip"

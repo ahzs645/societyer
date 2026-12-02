@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -178,7 +179,7 @@ export function BillsPage() {
             <Link className="btn-action" to="/app/bills/vendors">
               <Building2 size={12} aria-hidden="true" /> Vendors
             </Link>
-            <input ref={fileInput} type="file" accept={ACCEPT} hidden onChange={(event) => void startUpload(event.target.files?.[0])} />
+            <DocumentFileInput ref={fileInput} type="file" accept={ACCEPT} hidden onChange={(event) => void startUpload(event.target.files?.[0])} />
             <button
               type="button"
               className="btn-action"

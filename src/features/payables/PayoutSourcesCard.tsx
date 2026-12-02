@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useRef, useState } from "react";
 import { FileUp, Plus, Trash2 } from "lucide-react";
 import { api } from "@/lib/convexApi";
@@ -134,7 +135,7 @@ export function PayoutSourcesCard({ societyId, workspace, canWrite }: { societyI
         )}
       </div>
       <div className="card__body col">
-        <input ref={fileInput} type="file" hidden onChange={(event) => void readFile(event.target.files?.[0])} />
+        <DocumentFileInput ref={fileInput} type="file" hidden onChange={(event) => void readFile(event.target.files?.[0])} />
         {workspace && sources.length === 0 && !adding && (
           <p className="muted">Add the app that tracks what you owe people, such as OTE manager for contributor payments, or any app that can export a spreadsheet.</p>
         )}

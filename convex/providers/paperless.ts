@@ -89,7 +89,7 @@ export function isPaperlessUnreachableMessage(message: unknown) {
   return typeof message === "string" && message.startsWith(PAPERLESS_UNREACHABLE_PREFIX);
 }
 
-function serverTransport(credential?: PaperlessServerCredential): PaperlessTransport {
+export function serverTransport(credential?: PaperlessServerCredential): PaperlessTransport {
   const resolved = credential ?? deploymentPaperlessCredential();
   const tenant = resolved.source === "workspace";
   return createPaperlessFetchTransport({

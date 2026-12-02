@@ -198,6 +198,7 @@ const PublicTransparencyPage = React.lazy(() => import("./pages/PublicTransparen
 const VolunteerApplyPage = React.lazy(() => import("./pages/VolunteerApply").then((m) => ({ default: m.VolunteerApplyPage })));
 const GrantApplyPage = React.lazy(() => import("./pages/GrantApply").then((m) => ({ default: m.GrantApplyPage })));
 const RecordTableFieldLabPage = React.lazy(() => import("./pages/RecordTableFieldLab").then((m) => ({ default: m.RecordTableFieldLabPage })));
+import { PaperlessPickerProvider } from "./features/paperless/PaperlessPickerProvider";
 import "./i18n";
 import "./theme/palette.css";
 import "./theme/tokens.css";
@@ -225,7 +226,7 @@ function AppWorkspaceLayout() {
   return (
     <>
       <WebMcpTools />
-      <Layout />
+      <PaperlessPickerProvider><Layout /></PaperlessPickerProvider>
     </>
   );
 }

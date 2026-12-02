@@ -84,11 +84,12 @@ async function enabledPaperlessSociety(ctx: ActionCtx, societyId: Id<"societies"
  * PAPERLESS_NGX_* settings apply only to a legacy server-mode row in the
  * operator-assigned workspace. A browser-mode workspace is never called from here.
  */
-export async function paperlessServerAccess(ctx: ActionCtx, societyId: Id<"societies">): Promise<PaperlessServerAccess> {
+export async function paperlessServerAccess(ctx: ActionCtx, societyId: Id<"societies">, expectedConnectionDate?: string): Promise<PaperlessServerAccess> {
   const society = await enabledPaperlessSociety(ctx, societyId);
   if (society.demoMode === true) return { demo: true };
   const connection: PaperlessConnection | null = await ctx.runQuery(api.paperless.listConnection, { societyId });
   if (!connection || !isPaperlessConnectionActive(connection)) throw new Error(PAPERLESS_NOT_CONNECTED_MESSAGE);
+  if (expectedConnectionDate !== undefined && connection.connectedAtISO !== expectedConnectionDate) throw new Error("The Paperless connection changed. Choose the document again.");
   if (paperlessConnectionMode(connection) === "browser") throw new Error(PAPERLESS_BROWSER_MODE_SERVER_MESSAGE);
   if (connection.credentialVaultItemId) {
     if (!connection.baseUrl) throw new Error("This workspace's Paperless connection has no address. Connect Paperless again.");

@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 /**
  * "Recordings" for a meeting whose workspace keeps recordings in its own file
  * storage (hosted native storage) or on this computer (desktop app). SharePoint
@@ -167,7 +168,7 @@ function KeptRecordings({ societyId, meetingId, desktop, where, serverTranscript
         <button type="button" className="btn-action" onClick={() => input.current?.click()} disabled={Boolean(upload)}>
           <Upload size={12} aria-hidden="true" /> Add recording
         </button>
-        <input
+        <DocumentFileInput
           ref={input}
           type="file"
           hidden

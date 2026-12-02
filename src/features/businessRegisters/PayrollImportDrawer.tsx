@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { FileUp } from "lucide-react";
@@ -43,7 +44,7 @@ export function PayrollImportDrawer({ open, onClose, societyId, canWrite, defaul
   };
   return <Drawer open={open} onClose={onClose} title="Import pay runs" size="wide" footer={<><span className="register-drawer__spacer" /><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--accent" onClick={submit} disabled={busy || !canWrite || !result?.runs.length || !!result.errors.length || result.requiresReview}>{result?.runs.length ? `Import ${pluralize(result.runs.length, "pay run")}` : "Import"}</button></>}>
     <p className="register-hint">Import one row per employee per provider run. Combined income tax and separate federal/provincial tax have distinct mappings. Missing amounts stay unknown until you map them or explicitly confirm zeroes. Provider/run IDs distinguish bonuses and corrections on the same pay date. <a href={sampleHref} download="payroll-sample.csv">Download a sample file</a>.</p>
-    <label className="register-file"><FileUp size={16} aria-hidden="true" /><span>{fileName || "Choose a CSV file"}</span><input type="file" accept=".csv,text/csv" onChange={(event) => void read(event.target.files?.[0])} disabled={!canWrite} /></label>
+    <label className="register-file"><FileUp size={16} aria-hidden="true" /><span>{fileName || "Choose a CSV file"}</span><DocumentFileInput type="file" accept=".csv,text/csv" onChange={(event) => void read(event.target.files?.[0])} disabled={!canWrite} /></label>
     <Field label="Payroll provider"><input className="input" value={provider} onChange={(event) => setProvider(event.target.value)} disabled={!canWrite} /></Field>
     <Checkbox checked={providerHandled} onChange={setProviderHandled} label={`${provider.trim() || "The provider"} remitted these runs' deductions and filed their year-end slips`} hint="The runs still count toward employees' year-to-date figures. No CRA remittances, draft T4s or their deadlines are created for them." disabled={!canWrite || !provider.trim()} />
     {result && <>

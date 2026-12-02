@@ -6,12 +6,12 @@ export function assertPreviewSize(size: number) {
 }
 
 /** Enforce the limit while reading, including missing/incorrect Content-Length. */
-export async function readPreviewResponse(response: Response, signal: AbortSignal): Promise<ArrayBuffer> {
+export async function readSizedResponse(response: Response, signal: AbortSignal, checkSize: (size: number) => void): Promise<ArrayBuffer> {
   signal.throwIfAborted();
   if (!response.ok) throw new Error(`Couldn't load the file (HTTP ${response.status}).`);
   const reader = response.body?.getReader();
   try {
-    assertPreviewSize(Number(response.headers.get("content-length")) || 0);
+    checkSize(Number(response.headers.get("content-length")) || 0);
     if (!reader) return new ArrayBuffer(0);
     const parts: Uint8Array[] = [];
     let size = 0;
@@ -21,7 +21,7 @@ export async function readPreviewResponse(response: Response, signal: AbortSigna
       if (part.done) break;
       signal.throwIfAborted();
       size += part.value.byteLength;
-      assertPreviewSize(size);
+      checkSize(size);
       parts.push(part.value);
     }
     const bytes = new Uint8Array(size);
@@ -32,6 +32,10 @@ export async function readPreviewResponse(response: Response, signal: AbortSigna
     await reader?.cancel().catch(() => undefined);
     reader?.releaseLock();
   }
+}
+
+export function readPreviewResponse(response: Response, signal: AbortSignal) {
+  return readSizedResponse(response, signal, assertPreviewSize);
 }
 
 export async function verifyPreviewBytes(bytes: ArrayBuffer, sha256?: string, size?: number) {

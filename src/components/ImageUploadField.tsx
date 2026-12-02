@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { ImagePlus, Loader2, Trash2 } from "lucide-react";
@@ -111,7 +112,7 @@ export function ImageUploadField({
             value={value.imageStorageId ? "" : value.imageUrl ?? ""}
             onChange={(e) => onChange({ imageStorageId: undefined, imageUrl: e.target.value || undefined })}
           />
-          <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => pickFile(e.target.files?.[0] ?? null)} />
+          <DocumentFileInput ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => pickFile(e.target.files?.[0] ?? null)} />
         </div>
       </div>
     </Field>

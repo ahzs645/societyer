@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { DocumentPreviewButton } from "./DocumentFilePreview";
 import { useState, type DragEvent } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
@@ -114,7 +115,7 @@ export function DocumentVersionsDrawer({
       footer={
         <>
           {nativeStorage && (
-            <input {...drop.inputProps} />
+            <DocumentFileInput {...drop.inputProps} />
           )}
           <button className="btn" onClick={onClose}>
             Close

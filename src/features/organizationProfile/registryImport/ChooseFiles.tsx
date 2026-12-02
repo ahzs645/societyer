@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { FileText, Mail, Trash2, Upload } from "lucide-react";
 import { isRegistryFile, MAX_REGISTRY_FILE_BYTES, MAX_REGISTRY_FILES } from "./readRegistryFiles";
 
@@ -38,7 +39,7 @@ export function ChooseFiles({ files, skipped, onAdd, onRemove }: {
       </p>
       <label className="btn registry-import__pick">
         <Upload size={14} /> Choose PDFs and emails
-        <input
+        <DocumentFileInput
           type="file"
           multiple
           accept="application/pdf,.pdf,message/rfc822,.eml"

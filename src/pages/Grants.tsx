@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useDeploymentCapabilities } from "../components/DeploymentCapabilities";
 import { authenticatedFetch } from "@/lib/authToken";
@@ -264,7 +265,7 @@ export function GrantsPage() {
         subtitle="Grant pipeline, public intake, reporting deadlines, and restricted-fund ledger tracking."
         actions={
           <>
-            <input
+            <DocumentFileInput
               ref={gcosInputRef}
               type="file"
               accept="application/json,application/zip,.json,.zip"

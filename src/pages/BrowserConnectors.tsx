@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { authenticatedFetch } from "@/lib/authToken";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -1043,7 +1044,7 @@ export function BrowserConnectorsPage() {
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <label className="btn btn--sm" style={{ cursor: busy ? "not-allowed" : "pointer" }}>
                 <Upload size={12} /> Choose JSON/ZIP
-                <input
+                <DocumentFileInput
                   type="file"
                   accept="application/json,application/zip,.json,.zip"
                   disabled={busy}

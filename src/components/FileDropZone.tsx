@@ -12,6 +12,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { PaperlessButton } from "../features/paperless/PaperlessPickerContext";
 import { FileUp, FileX } from "lucide-react";
 
 /* ------------------------------------------------------------------ types */
@@ -385,6 +386,7 @@ export function FileDropZone({
             {chooseLabel}
           </button>
         )}
+        {state !== "busy" && <PaperlessButton inputRef={drop.inputRef} disabled={disabled} maxBytes={options.maxBytes} />}
         {hint && (
           <span id={hintId} className="file-drop__hint muted">
             {touchHint ? (

@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { preflightWorkspaceBackupFile } from "../lib/workspaceArchive";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -564,7 +565,7 @@ export function ExportsPage() {
           <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <label className={`btn-action${previewBusy || restoreBusy || workspaceBusy ? " is-disabled" : ""}`} style={{ cursor: "pointer" }}>
               <Upload size={12} /> Choose backup file
-              <input
+              <DocumentFileInput
                 className="sr-only"
                 type="file"
                 accept="application/json,application/zip,.json,.zip"

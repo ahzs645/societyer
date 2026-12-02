@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSociety } from "../../hooks/useSociety";
@@ -90,8 +91,8 @@ export function InvoiceTemplatesPanel({ workspace: sourceWorkspace, societyId, c
   const hasSavedTemplates = Boolean(workspace.templates?.length);
   return <div className="card invoice-card">
     <div className="card__head"><div><h2 className="card__title">Document templates</h2><span className="card__subtitle">Design invoices, payment receipts, work orders and report PDFs. Issued invoices retain their saved design.</span></div><div className="document-designer__template-tools">
-      <label className={`btn btn--sm document-designer__import${!canWrite ? " is-disabled" : ""}`}><Upload size={14} /> Import template JSON<input aria-label="Import template JSON" type="file" accept=".json,application/json" disabled={!canWrite || busy} onChange={(e) => { void importTemplate(e.target.files?.[0]); e.target.value = ""; }} /></label>
-      <label className={`btn btn--sm document-designer__import${!canWrite || busy ? " is-disabled" : ""}`}><Upload size={14} /> Import Brandkit<input aria-label="Import workspace Brandkit" type="file" accept=".zip,.json,application/zip,application/json" disabled={!canWrite || busy} onChange={event => { void importWorkspaceBrand(event.target.files?.[0]); event.target.value = ""; }} /></label>
+      <label className={`btn btn--sm document-designer__import${!canWrite ? " is-disabled" : ""}`}><Upload size={14} /> Import template JSON<DocumentFileInput aria-label="Import template JSON" type="file" accept=".json,application/json" disabled={!canWrite || busy} onChange={(e) => { void importTemplate(e.target.files?.[0]); e.target.value = ""; }} /></label>
+      <label className={`btn btn--sm document-designer__import${!canWrite || busy ? " is-disabled" : ""}`}><Upload size={14} /> Import Brandkit<DocumentFileInput aria-label="Import workspace Brandkit" type="file" accept=".zip,.json,application/zip,application/json" disabled={!canWrite || busy} onChange={event => { void importWorkspaceBrand(event.target.files?.[0]); event.target.value = ""; }} /></label>
       <button className="btn btn--sm btn--accent" disabled={!canWrite || busy} onClick={() => open({ config: brand ? applyDocumentBrand(DEFAULT_INVOICE_TEMPLATE, brand) : { ...DEFAULT_INVOICE_TEMPLATE }, makeDefault: false })}><Plus size={14} /> New template</button></div></div>
     {brand && <p className="muted document-template-gallery__brand">Brand for new designs · {brand.name} · <Link to="/app/settings#workspace-brandkit">Workspace branding</Link></p>}
     {!draft && error && <p className="field__error" role="alert">{error}</p>}

@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { MeetingRecordingSettingsCard } from "../features/meetings/recordings/MeetingRecordingSettingsCard";
 import { Link, useSearchParams } from "react-router-dom";
@@ -423,7 +424,7 @@ export function SettingsPage() {
             </div>
             <div className="col" style={{ gap: 6, flex: "1 1 auto", minWidth: 200 }}>
               <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                <input
+                <DocumentFileInput
                   ref={lightLogoInputRef}
                   type="file"
                   accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg"
@@ -521,7 +522,7 @@ export function SettingsPage() {
                 {darkLogoMode === "upload" && (
                   <div className="col" style={{ gap: 6, flex: "1 1 auto", minWidth: 200 }}>
                     <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                      <input
+                      <DocumentFileInput
                         ref={darkLogoInputRef}
                         type="file"
                         accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg"
@@ -581,7 +582,7 @@ export function SettingsPage() {
               </div>
               <div className="col" style={{ gap: 6, flex: "1 1 auto", minWidth: 200 }}>
                 <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                  <input
+                  <DocumentFileInput
                     ref={letterheadInputRef}
                     type="file"
                     accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg"

@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useEffect, useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -160,7 +161,7 @@ export function RecordIncorporationDrawer({ open, onClose, society, detail, docu
         </Field>
       ) : (
         <Field label="Certificate file" hint="The PDF from the registry. Every director can open uploaded documents.">
-          <input className="input" type="file" accept="application/pdf,.pdf,image/*" onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)} />
+          <DocumentFileInput className="input" type="file" accept="application/pdf,.pdf,image/*" onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)} />
         </Field>
       )}
       <div className="row" style={{ gap: 12 }}>

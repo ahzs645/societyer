@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { usePermissions } from "../hooks/usePermissions";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { useQuery } from "convex/react";
@@ -516,7 +517,7 @@ export function SignaturePanel({
             )}
             {signMode === "uploaded" && (
               <Field label="Upload signature image">
-                <input
+                <DocumentFileInput
                   ref={uploadInputRef}
                   className="input"
                   type="file"

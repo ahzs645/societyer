@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { Field } from "../../components/ui";
 import { Select } from "../../components/Select";
 import {
@@ -88,7 +89,7 @@ export function PayrollTd1FormReview({
                 label={`${title} file`}
                 hint="The local parser never certifies the employee’s signature. File bytes and extracted raw text are not saved to payroll records."
               >
-                <input
+                <DocumentFileInput
                   type="file"
                   accept="application/pdf,image/png,image/jpeg"
                   disabled={busy || year !== 2026}

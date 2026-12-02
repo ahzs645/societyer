@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { decodeTaxChoice, encodeTaxChoice, INVOICE_TAX_CHOICES, taxChoiceLabel } from "../../../shared/invoiceMoney";
 import { FinalPriceButton } from "./FinalPricePanel";
 import { useState } from "react";
@@ -155,7 +156,7 @@ function CatalogItemForm({ item, societyId, canWrite, defaultCurrency, lockCurre
         <div className="form-stack">
           {INVOICE_LINE_DETAIL_KEYS.map((key) => <Field key={key} label={INVOICE_LINE_DETAIL_LABELS[key]}><input className="input" value={draft[key] ?? ""} onChange={(e) => update({ [key]: e.target.value })} /></Field>)}
           <Field label="Serial numbers"><textarea className="input textarea" value={draft.serialNumbers?.join("\n") ?? ""} onChange={(e) => update({ serialNumbers: e.target.value.split(/\r?\n/) })} /></Field>
-          <Field label="Item image"><input className="input" type="file" accept="image/png,image/jpeg" onChange={(e) => attachImage(e.target.files?.[0])} /></Field>
+          <Field label="Item image"><DocumentFileInput className="input" type="file" accept="image/png,image/jpeg" onChange={(e) => attachImage(e.target.files?.[0])} /></Field>
           {draft.imageUrl && <><img src={draft.imageUrl} width={64} alt="Catalog item" /><button type="button" className="btn btn--sm" onClick={() => update({ imageUrl: undefined })}>Remove image</button></>}
         </div>
       </details>

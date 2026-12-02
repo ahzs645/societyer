@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AudioLines, Captions, CloudDownload, FolderOpen, Loader2, Sparkles, Upload, X } from "lucide-react";
@@ -178,7 +179,7 @@ export function TranscriptWorkspaceHeader({
         <RecordingNote recording={recording} reopenHint={attached.download ? undefined : reopenHint} />
         {localTranscription && recording && <LocalTranscriptionStatus controls={localTranscription} />}
       </header>
-      <input
+      <DocumentFileInput
         ref={mediaInput}
         type="file"
         accept="audio/*,video/*"
@@ -193,7 +194,7 @@ export function TranscriptWorkspaceHeader({
           event.target.value = "";
         }}
       />
-      <input
+      <DocumentFileInput
         ref={fileInput}
         type="file"
         accept={TIMED_TRANSCRIPT_ACCEPT}

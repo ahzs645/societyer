@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { isLocalDataRuntime, isStaticDemoRuntime } from "../../lib/staticRuntime";
 import { usePermissions } from "@/hooks/usePermissions";
 import { usePermissionedMutation } from "@/hooks/usePermissionedMutation";
@@ -892,7 +893,7 @@ export function GlobalAiAssistant({ initiallyOpen = false }: { initiallyOpen?: b
                           </button>
                         </Tooltip>
                         <span id="global-ai-attach-limits" className="sr-only">{AI_ATTACHMENT_LIMITS}</span>
-                        <input
+                        <DocumentFileInput
                           ref={fileInputRef}
                           type="file"
                           multiple

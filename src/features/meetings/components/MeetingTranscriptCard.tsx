@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { usePermissions } from "@/hooks/usePermissions";
 import { Link } from "react-router-dom";
 import { DEVICE_AI_SETTINGS_HREF, useAiDraftAvailability } from "../../../lib/localAi/useDeviceAi";
@@ -81,7 +82,7 @@ export function MeetingTranscriptCard({
           </Badge>
         )}
       </div>
-      <input
+      <DocumentFileInput
         ref={vttInputRef}
         type="file"
         accept=".vtt,text/vtt"
@@ -96,7 +97,7 @@ export function MeetingTranscriptCard({
           }
         }}
       />
-      <input
+      <DocumentFileInput
         ref={audioInputRef}
         type="file"
         accept="audio/*,video/*"

@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Field } from '../../components/ui';
@@ -132,7 +133,7 @@ function DisclosureTool() {
   return <section className="card payroll-calculator__panel" aria-label="Society remuneration disclosure calculator"><div className="card__head"><h2 className="card__title">Financial-statement remuneration disclosure</h2></div><div className="card__body"><p className="muted">Use actual amounts paid during the financial-statement period. Include all remunerated directors and employees/contractors with combined remuneration of at least CAD 75,000. Identify director fees separately from remuneration in another capacity. Names are optional.</p><form onChange={tool.clear} onSubmit={submit}>
     <FieldRow><Field label="Disclosure period start"><input className="input" required type="date" value={from} onChange={event => setFrom(event.target.value)} /></Field><Field label="Disclosure period end"><input className="input" required type="date" value={to} onChange={event => setTo(event.target.value)} /></Field></FieldRow>
     <button type="button" className="btn" onClick={() => downloadCsv('remuneration-payment-template.csv', [DISCLOSURE_HEADER])}>Download payment CSV template</button>
-    <Field label="Import actual payment CSV"><input type="file" accept=".csv,text/csv" onChange={event => void loadFile(event.target.files?.[0])} /></Field>
+    <Field label="Import actual payment CSV"><DocumentFileInput type="file" accept=".csv,text/csv" onChange={event => void loadFile(event.target.files?.[0])} /></Field>
     <Field label="Actual payment CSV" hint="Required columns: recipient_key, paid_date, amount_cad, kind, position_or_service, director_capacity, remuneration. Use stable recipient keys across every payment; leave director_capacity blank for other recipients. Do not include SINs or bank details."><textarea className="input" rows={6} value={csv} onChange={event => { setCsv(event.target.value); setConfirmed(false); }} /></Field>
     <Check checked={names} onChange={setNames}>Include the optional recipient names supplied in the CSV</Check>
     <Check checked={confirmed} onChange={setConfirmed}>I confirmed actual paid dates and amounts, complete recipient payments and reimbursement exclusions</Check>

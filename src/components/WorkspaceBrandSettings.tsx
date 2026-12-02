@@ -1,3 +1,4 @@
+import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { useConvex } from "convex/react";
@@ -99,7 +100,7 @@ function WorkspaceBrandEditor({ organization, canEdit, canReadTemplates }: Props
       <div className="workspace-brand-settings__tools">
         <label className={`btn btn--accent workspace-brand-settings__upload${!canEdit || busy ? " is-disabled" : ""}`}>
           <Upload size={14} aria-hidden="true" /> {busy ? "Working…" : "Import Brandkit"}
-          <input type="file" aria-label="Import workspace Brandkit" accept=".json,.zip,application/json,application/zip" disabled={!canEdit || busy}
+          <DocumentFileInput type="file" aria-label="Import workspace Brandkit" accept=".json,.zip,application/json,application/zip" disabled={!canEdit || busy}
             onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importFile(file); }} />
         </label>
         {canReadTemplates && <button type="button" className="btn" disabled={!canEdit || busy} onClick={() => void useTemplateBrand()}>Use document template brand</button>}
