@@ -37,7 +37,7 @@ export const TRANSFER_COPY_TABLES = [
   "accountingAccountMappings", "accountingCounterparties", "accountingFiscalPeriods", "activity", "agendaItems", "agendas", "agmRuns", "agreements",
   "aiAgentAuditEvents", "aiAgentRuns", "aiChatThreads", "aiLogicFunctions", "aiMessages", "aiSkills", "aiToolDrafts", "annualFilingLedger",
   "annualMaintenanceRecords", "approvalPolicyChanges", "archiveAccessions", "assetEvents", "assetMaintenance", "assetReceiptLinks", "assetVerificationItems", "assetVerificationRuns",
-  "assets", "auditorAppointments", "bankAccountProfiles", "billingCustomerPricing", "billingInvoiceViews", "billingPriceProfiles", "billingQuoteRevisions", "billingQuotes",
+  "assets", "auditorAppointments", "bankAccountMerges", "bankAccountProfiles", "billingCustomerPricing", "billingInvoiceViews", "billingPriceProfiles", "billingQuoteRevisions", "billingQuotes",
   "bills", "boardRoleAssignments", "boardRoleChanges", "booksSettings", "budgetSnapshotLines", "budgetSnapshots", "budgets", "bylawAmendments",
   "bylawRuleSets", "bylawSections", "cardStatements", "commandMenuItems", "commitmentEvents", "commitments", "committeeMembers", "committees",
   "communicationCampaigns", "communicationDeliveries", "communicationSegments", "communicationTemplates", "complianceRemediations", "conflicts", "constatingEvents", "continuityPeriodMarks",

@@ -230,7 +230,7 @@
     "backup:runtime": "./scripts/backup-runtime-data.sh",
     "backup:runtime:k8s": "./scripts/backup-runtime-data-from-k8s.sh",
     "test:bank-csv": "tsx scripts/check-bank-csv.ts",
-    "test:transaction-rules": "tsx scripts/check-transaction-rules.ts && tsx scripts/check-finance-workflows.ts && tsx scripts/check-banking-workflows.ts",
+    "test:transaction-rules": "tsx scripts/check-transaction-rules.ts && tsx scripts/check-finance-workflows.ts && tsx scripts/check-banking-workflows.ts && tsx scripts/check-bank-account-merge.ts",
     "test:notification-settings": "tsx scripts/check-notification-settings.ts",
     "test:brandkit": "tsx scripts/check-brandkit-profiles.tsx",
     "test:workspace-branding": "node --import tsx scripts/check-workspace-branding-backend.ts && node --import tsx scripts/check-workspace-branding.tsx",

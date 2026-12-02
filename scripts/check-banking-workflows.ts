@@ -13,7 +13,7 @@ import { highConfidencePairs, merchantSimilarity, parseReceiptFilename, rankRece
 import { autoReconcileReadiness, balanceBefore, monthStatus, monthStatusesForYear, withRunningBalance } from "../shared/reconciliationMonths";
 import { evaluateClaimPolicy, mileageAmountCents, normalizeClaimPolicy, validateClaimPolicy, validateMileage, describeClaimPolicy } from "../shared/expensePolicy";
 import { budgetSpend, claimSpendEntries, cycleWindow, isAssignedToBudget, spendBudgetStatus, transactionSpendEntries, validateSpendBudget, type SpendEntry } from "../shared/spendBudgets";
-import { bankAccountBalanceCents, bankAccountHealth, bankAccountKind, bankAccountSource, nextLedgerCode } from "../shared/bankAccounts";
+import { bankAccountBalanceCents, bankAccountFeed, bankAccountHealth, bankAccountKind, bankAccountMergeError, bankAccountSource, bankAccountSourceLabel, nextLedgerCode } from "../shared/bankAccounts";
 import * as recon from "../shared/functions/reconciliation";
 import * as inbox from "../shared/functions/receiptInbox";
 import * as accounts from "../shared/functions/bankAccounts";
@@ -203,9 +203,23 @@ assert.equal(bankAccountKind({ accountType: "Credit" }), "credit");
 assert.equal(bankAccountSource({ profileOrigin: "manual", connectionProvider: "wave" }), "manual", "added by hand stays manual");
 assert.equal(bankAccountSource({ connectionProvider: "wave" }), "wave");
 assert.equal(bankAccountSource({ hasCsvLines: true }), "csv");
-assert.equal(bankAccountHealth({ source: "wave", connectionStatus: "error", connectionError: "token expired" }).status, "needs_attention");
-assert.equal(bankAccountHealth({ source: "wave", connectionStatus: "disconnected" }).status, "not_connected");
+assert.equal(bankAccountSource({ connectionProvider: "vancity", sourceSystem: "browser" }), "import", "a Vancity download is an import, not a manual account");
+assert.equal(bankAccountSourceLabel("import", "vancity"), "Vancity");
+// Only a live connection is "Connected"; a browser-backed Wave pull or a bank download is a one-time import.
+assert.equal(bankAccountFeed({ source: "wave", connectionSyncMode: "browser" }), "snapshot");
+assert.equal(bankAccountFeed({ source: "wave", connectionAccountLabel: "Wave browser profile ote" }), "snapshot");
+assert.equal(bankAccountFeed({ source: "wave", connectionSyncMode: "public_api" }), "live");
+assert.equal(bankAccountFeed({ source: "import" }), "snapshot");
+assert.equal(bankAccountHealth({ source: "wave", feed: "live", connectionStatus: "connected" }).status, "connected");
+assert.equal(bankAccountHealth({ source: "wave", feed: "snapshot", connectionStatus: "connected" }).status, "imported", "a one-time Wave copy never reads Synced");
+assert.equal(bankAccountHealth({ source: "wave", feed: "live", connectionStatus: "error", connectionError: "token expired" }).status, "needs_attention");
+assert.equal(bankAccountHealth({ source: "wave", feed: "live", connectionStatus: "disconnected" }).status, "disconnected");
+assert.equal(bankAccountHealth({ source: "manual" }).status, "manual");
 assert.equal(bankAccountHealth({ source: "csv", outOfBalanceCount: 1 }).status, "needs_attention");
+// Merging: the same kind and currency only.
+assert.equal(bankAccountMergeError({ _id: "a", name: "TD Bank CPP", accountType: "Bank" }, { _id: "b", name: "TD Visa", accountType: "Credit" })?.includes("same kind"), true);
+assert.match(bankAccountMergeError({ _id: "a", name: "A", accountType: "Bank", currency: "USD" }, { _id: "b", name: "B", accountType: "Bank", currency: "CAD" }) ?? "", /different currencies/);
+assert.equal(bankAccountMergeError({ _id: "a", name: "Cash", accountType: "Bank", subtype: "cash" }, { _id: "b", name: "Chequing", accountType: "Bank" }), null, "cash and bank are both money held");
 assert.equal(bankAccountBalanceCents({ balanceCents: 999 }, { openingBalanceCents: 25_000, openingDate: "2026-01-01" }, [{ date: "2025-12-31", amountCents: -5 }, { date: "2026-01-02", amountCents: -1_000 }]), 24_000);
 
 /* ------------------------------------------------ end to end on the demo */
@@ -318,9 +332,9 @@ assert.equal(created.code, expectedCode);
 await assert.rejects(accounts.createManualAccountPortable(mina, { societyId: S, name: "stripe balance", kind: "bank", openingBalanceCents: 0, openingDate: "2026-04-01" }), /already exists/);
 let overview = await accounts.overviewPortable(mina, { societyId: S });
 const stripe = overview.rows.find((row) => row._id === created.accountId)!;
-assert.deepEqual([stripe.source, stripe.kind, stripe.balanceCents, stripe.ledgerAccount?.label, stripe.status], ["manual", "payments", 12_500, `${expectedCode} · Stripe balance`, "not_connected"]);
+assert.deepEqual([stripe.source, stripe.kind, stripe.balanceCents, stripe.ledgerAccount?.label, stripe.status, stripe.sourceLabel], ["manual", "payments", 12_500, `${expectedCode} · Stripe balance`, "manual", "Added by hand"]);
 assert.equal(overview.counts.payments, 1);
-assert.equal(overview.counts.manual, 2, "petty cash and the new account");
+assert.equal(overview.rows.filter((row) => !row.archived && row.source === "manual").length, 2, "petty cash and the new account are manual (a column, not a tab)");
 const periodsAfter = await recon.periodsPortable(mina, { societyId: S });
 assert.equal(periodsAfter.accounts.find((row) => row._id === created.accountId)?.suggestedOpeningBalanceCents, 12_500, "the opening balance seeds the first statement");
 await accounts.linkLedgerAccountPortable(mina, { id: created.accountId, ledgerAccountId: "static_financial_cash" });

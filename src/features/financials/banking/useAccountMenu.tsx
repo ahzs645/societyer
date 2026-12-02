@@ -1,20 +1,38 @@
 import { useState } from "react";
 import { useAction, useMutation } from "convex/react";
 import { useNavigate } from "react-router-dom";
-import { Archive, ArchiveRestore, FileUp, Link2, Pencil, RefreshCw, Scale, Unplug } from "lucide-react";
+import { Archive, ArchiveRestore, FileUp, FolderTree, GitMerge, Link2, PanelRightOpen, Pencil, RefreshCw, Scale, Undo2, UserRound } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { MenuSection } from "../../../components/Menu";
 import { useConfirm, usePrompt } from "../../../components/Modal";
 import { useToast } from "../../../components/Toast";
+import { pluralize } from "../../../lib/format";
 import { errorMessage, type BankAccountRow } from "./types";
 
 /**
- * The actions menu for an account on the Accounts page: rename, last four
- * digits, ledger link, CSV import, Wave sync or reconnect, reconcile, archive.
+ * The actions menu for an account on the Accounts page: open, rename, last
+ * four digits, personal card, ledger link, group, merge, CSV import, sync,
+ * reconcile, archive. A merged-away account only opens or undoes its merge.
+ * Also returns `undoMerge`, shared with the side panel.
  */
-export function useAccountMenu({ canWrite, onLink, onImport }: { canWrite: boolean; onLink: (row: BankAccountRow) => void; onImport: (row: BankAccountRow) => void }) {
+export function useAccountMenu({
+  canWrite,
+  onOpen,
+  onLink,
+  onImport,
+  onMerge,
+  onGroup,
+}: {
+  canWrite: boolean;
+  onOpen: (row: BankAccountRow) => void;
+  onLink: (row: BankAccountRow) => void;
+  onImport: (row: BankAccountRow) => void;
+  onMerge: (row: BankAccountRow) => void;
+  onGroup: (row: BankAccountRow) => void;
+}) {
   const updateAccount = useMutation(api.bankAccounts.updateAccount);
   const setArchived = useMutation(api.bankAccounts.setArchived);
+  const undoMergeMutation = useMutation(api.bankAccounts.undoMerge);
   const sync = useAction(api.financialHub.sync);
   const prompt = usePrompt();
   const confirm = useConfirm();
@@ -44,6 +62,23 @@ export function useAccountMenu({ canWrite, onLink, onImport }: { canWrite: boole
     }
   };
 
+  const editPaidBy = async (row: BankAccountRow) => {
+    const value = await prompt({
+      title: row.paidByName ? "Personal card or account" : "Mark as a personal card",
+      message: "For a card or account that belongs to a person, not the organization, that they used to pay its expenses. What it spent is owed back to them. Leave empty if the organization owns it.",
+      defaultValue: row.paidByName ?? "",
+      placeholder: "Whose card is it?",
+      confirmLabel: "Save",
+    });
+    if (value == null) return;
+    try {
+      await updateAccount({ id: row._id, paidByName: value.trim() });
+      toast.success(value.trim() ? `Marked as ${value.trim()}'s personal card` : "No longer marked as personal");
+    } catch (error: unknown) {
+      toast.error("Could not save the details", errorMessage(error));
+    }
+  };
+
   const archive = async (row: BankAccountRow, archived: boolean) => {
     if (archived) {
       const ok = await confirm({
@@ -62,6 +97,22 @@ export function useAccountMenu({ canWrite, onLink, onImport }: { canWrite: boole
     }
   };
 
+  const undoMerge = async (mergeId: string, sourceName: string, survivorName: string) => {
+    const ok = await confirm({
+      title: `Undo merging ${sourceName} into ${survivorName}?`,
+      message: `${sourceName} comes back as its own account with its transactions, including any that later imports added to ${survivorName} for it.`,
+      confirmLabel: "Undo merge",
+      tone: "warn",
+    });
+    if (!ok) return;
+    try {
+      const result = await undoMergeMutation({ mergeId });
+      toast.success(`${sourceName} is its own account again`, `${pluralize(result.transactionCount, "transaction")} moved back.`);
+    } catch (error: unknown) {
+      toast.error("Could not undo the merge", errorMessage(error));
+    }
+  };
+
   const syncNow = async (connectionId: string) => {
     setSyncing(true);
     try {
@@ -74,36 +125,60 @@ export function useAccountMenu({ canWrite, onLink, onImport }: { canWrite: boole
     }
   };
 
-  const menuFor = (row: BankAccountRow): MenuSection[] => [
-    {
-      id: "edit",
-      items: [
-        { id: "rename", label: "Rename", icon: <Pencil size={14} />, disabled: !canWrite, onSelect: () => void rename(row) },
-        { id: "details", label: "Edit last four digits", icon: <Pencil size={14} />, disabled: !canWrite, onSelect: () => void editLastFour(row) },
-        { id: "ledger", label: "Link to ledger account", icon: <Link2 size={14} />, disabled: !canWrite, onSelect: () => onLink(row) },
-      ],
-    },
-    {
-      id: "feed",
-      items: [
-        { id: "import", label: "Import CSV", icon: <FileUp size={14} />, disabled: !canWrite || row.archived, onSelect: () => onImport(row) },
-        ...(row.source === "wave" && row.connectionId
-          ? row.connectionStatus === "connected"
-            ? [{ id: "sync", label: "Sync now", icon: <RefreshCw size={14} />, disabled: !canWrite || syncing, onSelect: () => void syncNow(row.connectionId!) }]
-            : [{ id: "reconnect", label: "Reconnect Wave", icon: <Unplug size={14} />, disabled: !canWrite, onSelect: () => navigate("/app/financials") }]
-          : []),
-        { id: "reconcile", label: "Reconcile", icon: <Scale size={14} />, onSelect: () => navigate(`/app/reconciliation?account=${encodeURIComponent(row._id)}`) },
-      ],
-    },
-    {
-      id: "archive",
-      items: [
-        row.archived
-          ? { id: "restore", label: "Restore", icon: <ArchiveRestore size={14} />, disabled: !canWrite, onSelect: () => void archive(row, false) }
-          : { id: "archive", label: "Archive", icon: <Archive size={14} />, destructive: true, disabled: !canWrite, onSelect: () => void archive(row, true) },
-      ],
-    },
-  ];
+  const menuFor = (row: BankAccountRow): MenuSection[] => {
+    const open = { id: "open", items: [{ id: "open", label: "Open", icon: <PanelRightOpen size={14} />, onSelect: () => onOpen(row) }] };
+    if (row.mergedInto) {
+      const merged = row.mergedInto;
+      return [
+        open,
+        {
+          id: "merge",
+          items: merged.mergeId
+            ? [{ id: "undo-merge", label: "Undo merge", icon: <Undo2 size={14} />, disabled: !canWrite, onSelect: () => void undoMerge(merged.mergeId!, row.name, merged.name) }]
+            : [],
+        },
+      ];
+    }
+    return [
+      open,
+      {
+        id: "edit",
+        items: [
+          { id: "rename", label: "Rename", icon: <Pencil size={14} />, disabled: !canWrite, onSelect: () => void rename(row) },
+          { id: "details", label: "Edit last four digits", icon: <Pencil size={14} />, disabled: !canWrite, onSelect: () => void editLastFour(row) },
+          { id: "personal", label: row.paidByName ? "Personal card…" : "Mark as a personal card…", icon: <UserRound size={14} />, disabled: !canWrite, onSelect: () => void editPaidBy(row) },
+          { id: "ledger", label: "Link to ledger account", icon: <Link2 size={14} />, disabled: !canWrite, onSelect: () => onLink(row) },
+        ],
+      },
+      {
+        id: "combine",
+        items: [
+          { id: "group", label: row.parentAccountId ? "Change group…" : "Group under another account…", icon: <FolderTree size={14} />, disabled: !canWrite || row.archived, onSelect: () => onGroup(row) },
+          { id: "merge", label: "Merge into another account…", icon: <GitMerge size={14} />, disabled: !canWrite || row.archived, onSelect: () => onMerge(row) },
+        ],
+      },
+      {
+        id: "feed",
+        items: [
+          { id: "import", label: "Import CSV", icon: <FileUp size={14} />, disabled: !canWrite || row.archived, onSelect: () => onImport(row) },
+          ...(row.canSync && row.connectionId
+            ? row.connectionStatus === "connected"
+              ? [{ id: "sync", label: "Sync now", icon: <RefreshCw size={14} />, disabled: !canWrite || syncing, onSelect: () => void syncNow(row.connectionId!) }]
+              : [{ id: "reconnect", label: "Reconnect Wave", icon: <RefreshCw size={14} />, disabled: !canWrite, onSelect: () => navigate("/app/financials") }]
+            : []),
+          { id: "reconcile", label: "Reconcile", icon: <Scale size={14} />, onSelect: () => navigate(`/app/reconciliation?account=${encodeURIComponent(row._id)}`) },
+        ],
+      },
+      {
+        id: "archive",
+        items: [
+          row.archived
+            ? { id: "restore", label: "Restore", icon: <ArchiveRestore size={14} />, disabled: !canWrite, onSelect: () => void archive(row, false) }
+            : { id: "archive", label: "Archive", icon: <Archive size={14} />, destructive: true, disabled: !canWrite, onSelect: () => void archive(row, true) },
+        ],
+      },
+    ];
+  };
 
-  return menuFor;
+  return { menuFor, undoMerge };
 }

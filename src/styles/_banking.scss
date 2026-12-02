@@ -22,6 +22,55 @@
 }
 
 .bank-account-drawer__intro { margin: 0 0 token(s-3); font-size: token(fs-sm); }
+
+/* The account side panel: balance, facts, merge history, bank lines. */
+.bank-account-detail__merged { margin-bottom: token(s-3); flex-wrap: wrap; }
+.bank-account-detail__hero { display: flex; align-items: flex-start; justify-content: space-between; gap: token(s-2); }
+.bank-account-detail__meta { margin-top: 2px; font-size: token(fs-xs); }
+.bank-account-detail__note { margin: token(s-2) 0 token(s-3); font-size: token(fs-sm); }
+.bank-account-detail__section-head { display: flex; align-items: center; justify-content: space-between; gap: token(s-2); }
+.bank-account-detail__totals { margin: 0 0 token(s-2); font-size: token(fs-xs); }
+.bank-account-detail__merges,
+.bank-account-detail__lines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bank-account-detail__merges li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: token(s-2);
+  padding: token(s-2) 0;
+  border-top: 1px solid token(border);
+  font-size: token(fs-sm);
+}
+.bank-account-detail__lines li {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr) auto;
+  gap: 0 token(s-2);
+  align-items: baseline;
+  padding: token(s-2) 0;
+  border-top: 1px solid token(border);
+  font-size: token(fs-sm);
+}
+.bank-account-detail__date { color: token(text-secondary); font-size: token(fs-xs); white-space: nowrap; }
+.bank-account-detail__what { min-width: 0; }
+.bank-account-detail__desc { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bank-account-detail__sub { display: block; font-size: token(fs-xs); }
+.bank-account-detail__clip { margin-left: token(s-1); vertical-align: -1px; }
+.bank-account-detail__pager { display: flex; align-items: center; justify-content: flex-end; gap: token(s-2); margin-top: token(s-2); font-size: token(fs-xs); }
+@media (max-width: 520px) {
+  .bank-account-detail__lines li { grid-template-columns: minmax(0, 1fr) auto; }
+  .bank-account-detail__date { grid-column: 1 / -1; }
+}
+
+.bank-account-merge__summary { margin: token(s-3) 0; padding-left: token(s-4); font-size: token(fs-sm); li + li { margin-top: token(s-1); } }
+.bank-account-merge__callout { margin: token(s-3) 0; }
+.bank-account-merge__confirm { margin-top: token(s-3); }
+.bank-account-merge__undo { margin: token(s-2) 0 0; font-size: token(fs-xs); }
 .bank-account-drawer__row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

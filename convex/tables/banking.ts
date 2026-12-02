@@ -32,11 +32,38 @@ export const bankingTables = {
     ledgerAccountId: v.optional(v.id("financialAccounts")),
     archivedAtISO: v.optional(v.string()),
     archivedByName: v.optional(v.string()),
+    // A personal card or account someone used to pay the organization's
+    // expenses: whose it is. What it spent is owed back to them.
+    paidByName: v.optional(v.string()),
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
   })
     .index("by_society", ["societyId"])
     .index("by_account", ["accountId"]),
+
+  // One row per merge on the Accounts page: `sourceId` (kept as an archived
+  // tombstone with financialAccounts.mergedIntoAccountId) folded into
+  // `survivorId`. `moves` lists every reference repointed (table, id, field,
+  // previous value) so the merge can be undone exactly; the source's bank
+  // lines carry financialTransactions.mergedFromAccountId.
+  bankAccountMerges: defineTable({
+    societyId: v.id("societies"),
+    survivorId: v.id("financialAccounts"),
+    sourceId: v.id("financialAccounts"),
+    survivorName: v.string(),
+    sourceName: v.string(),
+    sourceBefore: v.any(),
+    moves: v.array(v.any()),
+    transactionCount: v.number(),
+    status: v.string(), // applied | undone
+    createdAtISO: v.string(),
+    createdByName: v.string(),
+    undoneAtISO: v.optional(v.string()),
+    undoneByName: v.optional(v.string()),
+  })
+    .index("by_society", ["societyId"])
+    .index("by_survivor", ["survivorId"])
+    .index("by_source", ["sourceId"]),
 
   receiptInboxItems: defineTable({
     societyId: v.id("societies"),
