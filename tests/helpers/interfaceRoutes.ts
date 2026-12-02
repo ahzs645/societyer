@@ -478,6 +478,12 @@ export const INTERFACE_ROUTES: InterfaceRoute[] = [
     "fixture": "route"
   },
   {
+    "pattern": "/app/financials/year-end-close",
+    "path": "/demo/app/financials/year-end-close",
+    "kind": "app",
+    "fixture": "route"
+  },
+  {
     "pattern": "/app/financials/year-end",
     "path": "/demo/app/financials/year-end",
     "kind": "app",

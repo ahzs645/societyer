@@ -45,6 +45,11 @@ export const accountingTables = {
     // page (bankAccountMerges). It stays as an archived tombstone so its
     // provider id keeps resolving: later imports land on the survivor.
     mergedIntoAccountId: v.optional(v.id("financialAccounts")),
+    // CRA codes for the year-end worksheets (shared/craCodes.ts): the GIFI
+    // code (RC4088) used on the T2 schedules and the T1044, and the T3010
+    // Schedule 6 line (T4033). Unset means "suggest from the account type".
+    gifiCode: v.optional(v.string()),
+    t3010Line: v.optional(v.string()),
   })
     .index("by_society", ["societyId"])
     .index("by_connection", ["connectionId"])
@@ -156,6 +161,10 @@ export const accountingTables = {
     // absent), "accrual-only" (invoice / bill accruals) or "cash-only" (their
     // recognition on payment). See shared/booksReports.ts.
     basis: v.optional(v.string()),
+    // A reversing entry points at the entry it reverses, and that entry back
+    // at its reversal (shared/functions/accounting.ts reverseJournalEntry).
+    reversesEntryId: v.optional(v.id("journalEntries")),
+    reversedByEntryId: v.optional(v.id("journalEntries")),
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
   })

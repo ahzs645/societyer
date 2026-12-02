@@ -56,8 +56,17 @@ export function journalBasisOf(entry: { basis?: string | null; source?: string |
   return "both";
 }
 
+/**
+ * The year-end closing entry (shared/functions/yearEndClose.ts) rolls a
+ * year's income and expense into net assets. Statements leave it out, so the
+ * year it closes still shows its revenue and expenses and net assets are not
+ * counted twice; the post-closing trial balance in the hand-off pack adds it.
+ */
+export const YEAR_END_CLOSE_SOURCE = "year_end_close";
+
 /** Whether an entry belongs in a report prepared on `basis`. */
 export function entryCountsForBasis(entry: { basis?: string | null; source?: string | null }, basis: AccountingBasis) {
+  if (entry.source === YEAR_END_CLOSE_SOURCE) return false;
   const kind = journalBasisOf(entry);
   if (kind === "both") return true;
   return basis === "cash" ? kind === "cash-only" : kind === "accrual-only";

@@ -13,6 +13,8 @@
  * assigning a tag skips it and counts it in `skippedLocked`.
  */
 
+import { createLedgerChangeRecorder, recordTransactionChange } from "./ledgerChangeLog";
+import { requireFinancePermission } from "./financeAccess";
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireRolePortable, requireSocietyMembership } from "./access";
 import {
@@ -69,7 +71,7 @@ export async function savePortable(
   if (!row) throw new Error("Transaction not found.");
   const societyId = String(row.societyId);
   await requireSocietyMembership(ctx, societyId);
-  await requireRolePortable(ctx, { actingUserId, societyId, required: "Director" });
+  await requireFinancePermission(ctx, societyId, "financials:write", actingUserId);
   await getOwned(ctx, "financialTransactions", id, societyId);
   const { groupOf, newTagProblem } = await tagRulesFor(ctx, societyId);
   const cleaned: TransactionLine[] = lines.map((line) => ({
@@ -108,6 +110,7 @@ export async function savePortable(
     ...(recoded ? { categorizedBy: "manual", ruleId: undefined, ruleApplication: undefined } : {}),
   });
   const journal = await createTransactionJournalSync(ctx, societyId)(id);
+  await recordTransactionChange(createLedgerChangeRecorder(ctx, societyId), row, await ctx.db.get(id, "financialTransactions"));
   return { id, split: Boolean(stored.lines), journal, previous };
 }
 
@@ -171,7 +174,7 @@ export async function assignTagPortable(
   { societyId, ids, tagId, groupId, actingUserId }: { societyId: string; ids: string[]; tagId: string | null; groupId?: string; actingUserId?: string },
 ) {
   await requireSocietyMembership(ctx, societyId);
-  await requireRolePortable(ctx, { actingUserId, societyId, required: "Director" });
+  await requireFinancePermission(ctx, societyId, "financials:write", actingUserId);
   const unique = [...new Set(ids.map(String))];
   if (unique.length === 0) throw new Error("Select at least one transaction.");
   if (unique.length > BULK_TRANSACTION_LIMIT) throw new Error(`Tag at most ${BULK_TRANSACTION_LIMIT} transactions at once.`);
@@ -191,6 +194,7 @@ export async function assignTagPortable(
   const sameTags = (a: readonly string[] | undefined, b: readonly string[]) => JSON.stringify([...(a ?? [])].sort()) === JSON.stringify([...b].sort());
   const sync = createTransactionJournalSync(ctx, societyId);
   const lockedByBooks = createTransactionBooksLock(ctx, societyId);
+  const log = createLedgerChangeRecorder(ctx, societyId);
   const previous: Array<{ id: string; values: Record<string, unknown> }> = [];
   let skipped = 0;
   let skippedLocked = 0;
@@ -220,6 +224,7 @@ export async function assignTagPortable(
       skippedLocked += 1;
       continue;
     }
+    await recordTransactionChange(log, row, await ctx.db.get(id, "financialTransactions"));
     previous.push({ id: String(row._id), values: snapshotBulkFields(row) });
   }
   return { updated: previous.length, skipped, skippedLocked, previous };

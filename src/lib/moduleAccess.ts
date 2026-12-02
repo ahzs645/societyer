@@ -102,7 +102,7 @@ const OPTIONAL_POLICY: Record<ModuleKey, Pick<ModuleAccessDefinition, "permissio
     notes: [ACTION_POLICY_NOTE],
   },
   bills: {
-    permissions: { view: ["financials:read"], write: ["financials:write"] },
+    permissions: { view: ["financials:read"], write: ["financials:write"], approve: ["financials:approve"] },
     notes: [ACTION_POLICY_NOTE, "Approving a bill follows the expense approval rules and the workspace's approver-access setting, like expense claims."],
   },
   payroll: {
@@ -165,8 +165,9 @@ export const MODULE_ACCESS_DEFINITIONS: readonly ModuleAccessDefinition[] = [
     view: ["deadlines:read", "commitments:read"], write: ["deadlines:write", "commitments:write"],
   }, [ACTION_POLICY_NOTE]),
   core("financials", "Financial records", "Finance", {
-    view: ["financials:read"], write: ["financials:write"],
-  }, [ACTION_POLICY_NOTE]),
+    view: ["financials:read"], write: ["financials:write"], approve: ["financials:approve"],
+    submit: ["financials:adjust"], manage: ["financials:manage", "financials:close"],
+  }, [ACTION_POLICY_NOTE, "Submit means proposing an adjusting entry for the treasurer to approve. Manage means finance settings and closing periods. Nobody approves an entry they proposed."]),
   core("documents", "Documents", "Records", {
     view: ["documents:read"], write: ["documents:write"],
   }, ["Document and meeting-material visibility, individual grants, and archived or withdrawn status can restrict access further."]),

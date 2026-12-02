@@ -13,6 +13,7 @@
  *   when an invoice payment takes it over (and restored when the payment goes),
  *   so the deposit is never in the books twice.
  */
+import { recordSubjectPosting } from "./ledgerChangeLog";
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { assertPeriodOpen, postedJournalForTransaction, TRANSACTION_BACKFILL_SOURCE, BILL_BANK_RESTORATION_SOURCE, INVOICE_BANK_RESTORATION_SOURCE } from "./accounting";
 import { journalBasisOf, type JournalBasis } from "../booksReports";
@@ -383,6 +384,7 @@ export async function postLedgerEntry(ctx: PortableMutationCtx, args: PostArgs):
     updatedAtISO: at,
   });
   await insertLines(ctx, args.societyId, entryId, args.lines, args.counterpartyId, at);
+  await recordSubjectPosting(ctx, args.societyId, entryId, "posted", args.key);
   return entryId;
 }
 
@@ -423,6 +425,7 @@ export async function voidLedgerEntry(ctx: PortableMutationCtx, societyId: strin
   await assertPeriodOpen(ctx, { societyId, date: entry.date, fiscalPeriodId: entry.fiscalPeriodId });
   const at = new Date().toISOString();
   await ctx.db.patch(entry._id, { status: "void", voidedAtISO: at, updatedAtISO: at });
+  await recordSubjectPosting(ctx, societyId, entry._id, "voided");
   if (options.freeTransactions) {
     for (const line of await entryLines(ctx, entry._id)) {
       if (line.financialTransactionId) await ctx.db.patch(line._id, { financialTransactionId: undefined, updatedAtISO: at });
@@ -492,6 +495,7 @@ export async function restoreDepositEntry(ctx: PortableMutationCtx, societyId: s
   await assertBooksOpen(ctx, societyId, [entry.date], "posted");
   await assertPeriodOpen(ctx, { societyId, date: entry.date, fiscalPeriodId: entry.fiscalPeriodId });
   await ctx.db.patch(entry._id, { status: "posted", voidedAtISO: undefined, updatedAtISO: new Date().toISOString() });
+  await recordSubjectPosting(ctx, societyId, entry._id, "restored");
 }
 
 /* -------------------------------------------------------------- postings */

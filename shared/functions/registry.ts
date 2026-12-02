@@ -143,6 +143,8 @@ const aiChatFns = lazyHandlers(() => import("./aiChat"), "aiChat");
 import * as entitySignersFns from "./entitySigners";
 import * as roleHolderHistoryFns from "./roleHolderHistory";
 const accountingFns = lazyHandlers(() => import("./accounting"), "accounting");
+const ledgerChangesFns = lazyHandlers(() => import("./ledgerChanges"), "ledgerChanges");
+const yearEndCloseFns = lazyHandlers(() => import("./yearEndClose"), "yearEndClose");
 const assetsFns = lazyHandlers(() => import("./assets"), "assets");
 const electionsFns = lazyHandlers(() => import("./elections"), "elections");
 const exportsFns = lazyHandlers(() => import("./exports"), "exports");
@@ -413,6 +415,27 @@ const BANK_ACCOUNT_PANEL_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "bankAccounts:mergePreview", handler: bankAccountsFns.mergePreviewPortable }),
   definePortableMutation({ name: "bankAccounts:mergeAccounts", handler: bankAccountsFns.mergeAccountsPortable }),
   definePortableMutation({ name: "bankAccounts:undoMerge", handler: bankAccountsFns.undoMergePortable }),
+];
+
+// Books history, year-end close and the accountant hand-off (their own list, for the same union-size reason).
+const BOOKS_CLOSE_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableMutation({ name: "accounting:reverseJournalEntry", handler: accountingFns.reverseJournalEntryPortable }),
+  // ledgerChanges
+  definePortableQuery({ name: "ledgerChanges:forRecord", handler: ledgerChangesFns.forRecordPortable }),
+  definePortableQuery({ name: "ledgerChanges:afterClose", handler: ledgerChangesFns.afterClosePortable }),
+  definePortableQuery({ name: "ledgerChanges:recent", handler: ledgerChangesFns.recentPortable }),
+  // yearEndClose
+  definePortableQuery({ name: "yearEndClose:overview", handler: yearEndCloseFns.overviewPortable }),
+  definePortableQuery({ name: "yearEndClose:adjustments", handler: yearEndCloseFns.adjustmentsPortable }),
+  definePortableQuery({ name: "yearEndClose:worksheets", handler: yearEndCloseFns.worksheetsPortable }),
+  definePortableQuery({ name: "yearEndClose:handoffPack", handler: yearEndCloseFns.handoffPackPortable }),
+  definePortableMutation({ name: "yearEndClose:proposeAdjustment", handler: yearEndCloseFns.proposeAdjustmentPortable }),
+  definePortableMutation({ name: "yearEndClose:withdrawAdjustment", handler: yearEndCloseFns.withdrawAdjustmentPortable }),
+  definePortableMutation({ name: "yearEndClose:decideAdjustment", handler: yearEndCloseFns.decideAdjustmentPortable }),
+  definePortableMutation({ name: "yearEndClose:postAdjustment", handler: yearEndCloseFns.postAdjustmentPortable }),
+  definePortableMutation({ name: "yearEndClose:postClosingEntry", handler: yearEndCloseFns.postClosingEntryPortable }),
+  definePortableMutation({ name: "yearEndClose:reverseClosingEntry", handler: yearEndCloseFns.reverseClosingEntryPortable }),
+  definePortableMutation({ name: "yearEndClose:setCraCodes", handler: yearEndCloseFns.setCraCodesPortable }),
 ];
 
 // Backup ZIP reconnect manifest (its own list, for the same union-size reason).
@@ -919,6 +942,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   ...GOVERNING_EVIDENCE_FUNCTIONS,
   ...PAYROLL_PROVIDER_DRAW_FUNCTIONS,
   ...EXPORT_MANIFEST_FUNCTIONS,
+  ...BOOKS_CLOSE_FUNCTIONS,
   // invoices
   definePortableMutation({ name: "invoices:upsertTemplate", handler: invoicesFns.upsertTemplatePortable }),
   definePortableMutation({ name: "invoices:upsertPriceList", handler: invoicesFns.upsertPriceListPortable }),

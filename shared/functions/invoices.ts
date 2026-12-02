@@ -1,4 +1,5 @@
 import { defaultInvoicePayments, cleanInvoicePaymentMethods, selectInvoicePaymentMethods, invoicePaymentText, type InvoiceReceivingMethod } from "../invoicePaymentMethods";
+import { requireFinancePermission } from "./financeAccess";
 import { invoiceDraftReopenBlocker } from "../invoiceDraftCorrection";
 import { cleanInvoiceMoney, convertInvoiceCents, settlementTotals, explicitFxQuote, type InvoiceMoneyOptions } from "../invoiceMoney";
 import { cleanAdditionalTaxes } from "../invoiceMoney";
@@ -2194,7 +2195,7 @@ export async function postingPreviewPortable(ctx: PortableQueryCtx, { societyId 
  * rest carry on.
  */
 export async function postExistingPortable(ctx: PortableMutationCtx, { societyId, ids, actingUserId }: { societyId: string; ids?: string[]; actingUserId?: string }) {
-  await requireRolePortable(ctx, { actingUserId, societyId, required: "Admin" });
+  await requireFinancePermission(ctx, societyId, "financials:manage", actingUserId);
   const userId = await actingUser(ctx, societyId);
   const actor = await actorName(ctx, societyId);
   const only = ids?.length ? new Set(ids) : null;

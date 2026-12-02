@@ -281,16 +281,16 @@ assert.equal(jq.approverAccess.canChange, false);
 const jordanSupplies = jq.rows.find((r: any) => r._id === "static_expense_workshop_supplies");
 assert.equal(jordanSupplies.canApprove, false);
 assert.equal(jordanSupplies.cannotApproveReason, FINANCE_EDIT_REQUIRED_REASON);
-await assert.rejects(() => exp.decidePortable(jordan, { id: "static_expense_workshop_supplies", decision: "approve" }), /finance edit access/);
+await assert.rejects(() => exp.decidePortable(jordan, { id: "static_expense_workshop_supplies", decision: "approve" }), /finance (edit|approval) access/);
 await assert.rejects(() => exp.decidePortable(jordan, { id: "static_expense_workshop_supplies", decision: "decline", reason: "Not budgeted" }), /Declining requires finance edit access/);
-await assert.rejects(() => exp.setStatusPortable(jordan, { id: "static_expense_workshop_supplies", status: "Approved" }), /finance edit access/);
-await assert.rejects(() => exp.bulkApprovePortable(jordan, { societyId: S, ids: ["static_expense_workshop_supplies"] }), /finance edit access/);
+await assert.rejects(() => exp.setStatusPortable(jordan, { id: "static_expense_workshop_supplies", status: "Approved" }), /finance (edit|approval) access/);
+await assert.rejects(() => exp.bulkApprovePortable(jordan, { societyId: S, ids: ["static_expense_workshop_supplies"] }), /finance (edit|approval) access/);
 assert.equal((await db.get("static_expense_workshop_supplies")).approvals.length, 0, "no vote was recorded");
 // dual approval by two finance writers: Mina approves dinner (0->1 of 2), then Avery completes
 let r = await exp.decidePortable(mina, { id: "static_expense_appreciation_dinner", decision: "approve" });
 assert.deepEqual(r, { status: "Submitted", approvals: 1, required: 2 });
 await assert.rejects(() => exp.decidePortable(mina, { id: "static_expense_appreciation_dinner", decision: "approve" }), /already/);
-await assert.rejects(() => exp.decidePortable(jordan, { id: "static_expense_appreciation_dinner", decision: "approve" }), /finance edit access/);
+await assert.rejects(() => exp.decidePortable(jordan, { id: "static_expense_appreciation_dinner", decision: "approve" }), /finance (edit|approval) access/);
 r = await exp.decidePortable(avery, { id: "static_expense_appreciation_dinner", decision: "approve" });
 assert.equal(r.status, "Approved");
 // legacy setStatus Approved is a vote (and obeys the rules: Avery can't approve her own claim)
@@ -377,10 +377,10 @@ await assert.rejects(() => exp.decidePortable(jordan, { id: ownersOnly, decision
 // ---- back to the default: the director is blocked again, foreign ids still not echoed
 await exp.saveApproverAccessPortable(mina, { societyId: S, approverAccess: "finance_writers" });
 assert.equal(await auditCount(), 2);
-await assert.rejects(() => exp.decidePortable(jordan, { id: ownersOnly, decision: "approve" }), /finance edit access/);
+await assert.rejects(() => exp.decidePortable(jordan, { id: ownersOnly, decision: "approve" }), /finance (edit|approval) access/);
 await assert.rejects(
   () => exp.bulkApprovePortable(jordan, { societyId: S, ids: [ownersOnly, foreignClaim] }),
-  (error: any) => /finance edit access/.test(error.message) && !error.message.includes(String(foreignClaim)),
+  (error: any) => /finance (edit|approval) access/.test(error.message) && !error.message.includes(String(foreignClaim)),
 );
 const minaBulk = await exp.bulkApprovePortable(mina, { societyId: S, ids: [ownersOnly, foreignClaim] });
 assert.equal(minaBulk.approved, 1);

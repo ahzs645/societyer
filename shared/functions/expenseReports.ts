@@ -505,8 +505,32 @@ async function holdsFinanceWrite(ctx: PortableQueryCtx, societyId: string): Prom
   }
 }
 
+/**
+ * Approval authority under the "finance_writers" setting: approving needs
+ * financials:approve (Owners, Admins, Treasurers). A Bookkeeper edits the
+ * books but never approves (shared/financeRoles.ts).
+ */
+async function holdsFinanceApprove(ctx: PortableQueryCtx, societyId: string): Promise<boolean> {
+  try {
+    await requirePermissionPortable(ctx, societyId, "financials:approve");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Finance settings access (approval rules, who approves, claim policy). */
+async function holdsFinanceManage(ctx: PortableQueryCtx, societyId: string): Promise<boolean> {
+  try {
+    await requirePermissionPortable(ctx, societyId, "financials:manage");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function approverAccessFor(ctx: PortableQueryCtx, societyId: string, approverAccess: ApproverAccess): Promise<ApproverAccessContext> {
-  return { approverAccess, hasFinanceWrite: await holdsFinanceWrite(ctx, societyId) };
+  return { approverAccess, hasFinanceWrite: await holdsFinanceApprove(ctx, societyId) };
 }
 
 export function ruleFor(rules: readonly ApprovalRule[], amountCents: number): ApprovalRule {
@@ -526,11 +550,13 @@ const QUEUE_TABS = {
  */
 export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   const actor = await actorFor(ctx, societyId);
-  const [reports, users, policy, hasFinanceWrite, claimPolicy, pendingChange, budgets, spendSources] = await Promise.all([
+  const [reports, users, policy, hasFinanceWrite, canApproveFinance, canManageFinance, claimPolicy, pendingChange, budgets, spendSources] = await Promise.all([
     ctx.db.query("expenseReports").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("users").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     loadApprovalPolicy(ctx, societyId),
     holdsFinanceWrite(ctx, societyId),
+    holdsFinanceApprove(ctx, societyId),
+    holdsFinanceManage(ctx, societyId),
     loadClaimPolicy(ctx, societyId),
     loadPendingPolicyChange(ctx, societyId),
     ctx.db.query<SpendBudgetRow>("spendBudgets").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
@@ -538,7 +564,7 @@ export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }
   ]);
   const budgetById = new Map(budgets.map((budget) => [String(budget._id), budget]));
   const spendEntries = spendSources.sources.flatMap((source) => source());
-  const access: ApproverAccessContext = { approverAccess: policy.approverAccess, hasFinanceWrite };
+  const access: ApproverAccessContext = { approverAccess: policy.approverAccess, hasFinanceWrite: canApproveFinance };
   const me = { _id: String(actor.user._id), role: actor.role, status: actor.user.status };
   const today = todayDateOnly();
   // Duplicate hints compare open and settled claims, never declined or recalled ones.
@@ -621,7 +647,7 @@ export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }
     approverAccess: {
       value: policy.approverAccess,
       isDefault: policy.approverAccess === DEFAULT_APPROVER_ACCESS,
-      canChange: hasFinanceWrite,
+      canChange: canManageFinance,
       updatedAtISO: policy.approverAccessUpdatedAtISO,
       updatedByName: policy.approverAccessUpdatedByName,
     },
@@ -632,13 +658,13 @@ export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }
       ...claimPolicy.policy,
       isActive: claimPolicyIsActive(claimPolicy.policy),
       isSaved: Boolean(claimPolicy.row),
-      canChange: hasFinanceWrite,
+      canChange: canManageFinance,
       updatedAtISO: claimPolicy.row?.updatedAtISO as string | undefined,
       updatedByName: claimPolicy.row?.updatedByName as string | undefined,
     },
     changeControl: {
       enabled: policy.rulesChangeControl,
-      canChange: hasFinanceWrite,
+      canChange: canManageFinance,
       pending: pendingChange ? describePendingChange(pendingChange, actor, users) : null,
     },
   };
@@ -672,7 +698,7 @@ export async function saveClaimPolicyPortable(
   ctx: PortableMutationCtx,
   args: { societyId: string; receiptOverCents?: number; noteOverCents?: number; maxAgeDays?: number; enforcement: string; mileageRateCentsPerKm?: number },
 ) {
-  await requirePermissionPortable(ctx, args.societyId, "financials:write");
+  await requirePermissionPortable(ctx, args.societyId, "financials:manage");
   if (!CLAIM_POLICY_ENFORCEMENTS.includes(args.enforcement as ClaimPolicyEnforcement)) throw new Error("Choose whether the policy warns or blocks.");
   const next: ExpenseClaimPolicy = {
     receiptOverCents: args.receiptOverCents === undefined ? null : Math.round(Number(args.receiptOverCents)),
@@ -761,7 +787,7 @@ export async function remindApproversPortable(ctx: PortableMutationCtx, { id }: 
     const candidate = { _id: String(user._id), role: user.role, status: user.status ?? "Active" };
     return approverEligibility(rule, candidate, report, {
       approverAccess: policy.approverAccess,
-      hasFinanceWrite: hasPermission(String(user.role), "financials:write"),
+      hasFinanceWrite: hasPermission(String(user.role), "financials:approve"),
     }).eligible;
   });
   if (!recipients.length) throw new Error("No one else can approve this claim under the current rules. Check the approval rules.");
@@ -899,7 +925,7 @@ async function applyApprovalRules(ctx: PortableMutationCtx, societyId: string, r
  * change that needs a second approver while it is on.
  */
 export async function setRulesChangeControlPortable(ctx: PortableMutationCtx, { societyId, enabled }: { societyId: string; enabled: boolean }) {
-  await requirePermissionPortable(ctx, societyId, "financials:write");
+  await requirePermissionPortable(ctx, societyId, "financials:manage");
   const actor = await actorFor(ctx, societyId);
   const [settings, pending] = await Promise.all([loadApprovalSettings(ctx, societyId), loadPendingPolicyChange(ctx, societyId)]);
   const current = settings?.rulesChangeControl === true;
@@ -1079,7 +1105,7 @@ type ApprovalRuleInput = {
  * instead; while a change is pending the rules can't be edited.
  */
 export async function saveApprovalRulesPortable(ctx: PortableMutationCtx, { societyId, rules }: { societyId: string; rules: ApprovalRuleInput[] }) {
-  await requirePermissionPortable(ctx, societyId, "financials:write");
+  await requirePermissionPortable(ctx, societyId, "financials:manage");
   const cleaned: ApprovalRule[] = rules.map((rule) => ({
     minAmountCents: Math.round(Number(rule.minAmountCents)),
     requiredApprovals: Math.round(Number(rule.requiredApprovals)),
@@ -1129,7 +1155,7 @@ const APPROVER_ACCESS_LABEL: Record<ApproverAccess, string> = {
  * access and is recorded in the workspace activity log.
  */
 export async function saveApproverAccessPortable(ctx: PortableMutationCtx, { societyId, approverAccess }: { societyId: string; approverAccess: string }) {
-  await requirePermissionPortable(ctx, societyId, "financials:write");
+  await requirePermissionPortable(ctx, societyId, "financials:manage");
   if (!APPROVER_ACCESS_MODES.includes(approverAccess as ApproverAccess)) throw new Error("Choose who can approve claims.");
   const next = approverAccess as ApproverAccess;
   const actor = await actorFor(ctx, societyId);

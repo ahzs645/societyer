@@ -729,6 +729,28 @@
     ]
   },
   {
+    "key": "convex:accounting:reverseJournalEntry",
+    "surface": "convex",
+    "name": "accounting:reverseJournalEntry",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/accounting.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "journalEntries",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
     "key": "convex:accounting:seedSocietyChartOfAccounts",
     "surface": "convex",
     "name": "accounting:seedSocietyChartOfAccounts",
@@ -16156,6 +16178,54 @@
     "kind": "query",
     "access": "authenticated",
     "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:ledgerChanges:afterClose",
+    "surface": "convex",
+    "name": "ledgerChanges:afterClose",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/ledgerChanges.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:ledgerChanges:forRecord",
+    "surface": "convex",
+    "name": "ledgerChanges:forRecord",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/ledgerChanges.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:ledgerChanges:recent",
+    "surface": "convex",
+    "name": "ledgerChanges:recent",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/ledgerChanges.ts",
     "idArguments": [
       {
         "path": "societyId",
@@ -32412,6 +32482,254 @@
     ]
   },
   {
+    "key": "convex:yearEndClose:adjustments",
+    "surface": "convex",
+    "name": "yearEndClose:adjustments",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/yearEndClose.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:yearEndClose:decideAdjustment",
+    "surface": "convex",
+    "name": "yearEndClose:decideAdjustment",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/yearEndClose.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "adjustingEntries",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:yearEndClose:handoffPack",
+    "surface": "convex",
+    "name": "yearEndClose:handoffPack",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/yearEndClose.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:yearEndClose:overview",
+    "surface": "convex",
+    "name": "yearEndClose:overview",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/yearEndClose.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "unrestrictedEquityAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "restrictedEquityAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:yearEndClose:postAdjustment",
+    "surface": "convex",
+    "name": "yearEndClose:postAdjustment",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/yearEndClose.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "adjustingEntries",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:yearEndClose:postClosingEntry",
+    "surface": "convex",
+    "name": "yearEndClose:postClosingEntry",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/yearEndClose.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "unrestrictedEquityAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "restrictedEquityAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:yearEndClose:proposeAdjustment",
+    "surface": "convex",
+    "name": "yearEndClose:proposeAdjustment",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/yearEndClose.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "sourceDocumentIds",
+        "table": "documents",
+        "array": true,
+        "optional": true
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:yearEndClose:reverseClosingEntry",
+    "surface": "convex",
+    "name": "yearEndClose:reverseClosingEntry",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/yearEndClose.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "yearEndCloses",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:yearEndClose:setCraCodes",
+    "surface": "convex",
+    "name": "yearEndClose:setCraCodes",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/yearEndClose.ts",
+    "idArguments": [
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:yearEndClose:withdrawAdjustment",
+    "surface": "convex",
+    "name": "yearEndClose:withdrawAdjustment",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/yearEndClose.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "adjustingEntries",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:yearEndClose:worksheets",
+    "surface": "convex",
+    "name": "yearEndClose:worksheets",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/yearEndClose.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "http:GET /calendar/feed",
     "surface": "http",
     "name": "GET /calendar/feed",
@@ -33050,6 +33368,28 @@
         "table": "societies",
         "array": false,
         "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:accounting:reverseJournalEntry",
+    "surface": "portable",
+    "name": "accounting:reverseJournalEntry",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "journalEntries",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
       }
     ]
   },
@@ -46202,6 +46542,54 @@
     ]
   },
   {
+    "key": "portable:ledgerChanges:afterClose",
+    "surface": "portable",
+    "name": "ledgerChanges:afterClose",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:ledgerChanges:forRecord",
+    "surface": "portable",
+    "name": "ledgerChanges:forRecord",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:ledgerChanges:recent",
+    "surface": "portable",
+    "name": "ledgerChanges:recent",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:legalOperations:formationMaintenance",
     "surface": "portable",
     "name": "legalOperations:formationMaintenance",
@@ -57765,6 +58153,254 @@
     "key": "portable:yearEnd:restrictedFundStatement",
     "surface": "portable",
     "name": "yearEnd:restrictedFundStatement",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:yearEndClose:adjustments",
+    "surface": "portable",
+    "name": "yearEndClose:adjustments",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:yearEndClose:decideAdjustment",
+    "surface": "portable",
+    "name": "yearEndClose:decideAdjustment",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "adjustingEntries",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:yearEndClose:handoffPack",
+    "surface": "portable",
+    "name": "yearEndClose:handoffPack",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:yearEndClose:overview",
+    "surface": "portable",
+    "name": "yearEndClose:overview",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "unrestrictedEquityAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "restrictedEquityAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:yearEndClose:postAdjustment",
+    "surface": "portable",
+    "name": "yearEndClose:postAdjustment",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "adjustingEntries",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:yearEndClose:postClosingEntry",
+    "surface": "portable",
+    "name": "yearEndClose:postClosingEntry",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "unrestrictedEquityAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "restrictedEquityAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:yearEndClose:proposeAdjustment",
+    "surface": "portable",
+    "name": "yearEndClose:proposeAdjustment",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "sourceDocumentIds",
+        "table": "documents",
+        "array": true,
+        "optional": true
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:yearEndClose:reverseClosingEntry",
+    "surface": "portable",
+    "name": "yearEndClose:reverseClosingEntry",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "yearEndCloses",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:yearEndClose:setCraCodes",
+    "surface": "portable",
+    "name": "yearEndClose:setCraCodes",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:yearEndClose:withdrawAdjustment",
+    "surface": "portable",
+    "name": "yearEndClose:withdrawAdjustment",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "adjustingEntries",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:yearEndClose:worksheets",
+    "surface": "portable",
+    "name": "yearEndClose:worksheets",
     "kind": "query",
     "access": "authenticated",
     "source": "shared/functions/registry.ts",

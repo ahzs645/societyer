@@ -135,6 +135,7 @@
 @use "books-reports"; // Financial reports: period toolbar, chart strip, general ledger
 @use "books-registers"; // Journal entries and chart of accounts registers
 @use "books-settings"; // Books settings and the overview's written insights
+@use "year-end-close";
 @use "insights-flows"; // Financials overview: top payees / categories, operating reserve
 
 // Sankey chart and the cash-flow card on the Financials overview.

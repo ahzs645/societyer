@@ -9,6 +9,7 @@
  * `ctx.db` reader.
  */
 
+import { requireFinancePermission } from "./financeAccess";
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireOwnedRow, requireRolePortable, requireSocietyMembership } from "./access";
 import { recordedDonationGifts } from "../receipting/policy";
@@ -427,11 +428,7 @@ export async function applyOtenFeeStructurePortable(
 
 export async function upsertSourcePortable(ctx: PortableMutationCtx, args: Record<string, any>) {
   await requireSocietyMembership(ctx, args.societyId);
-  await requireRolePortable(ctx, {
-    actingUserId: args.actingUserId,
-    societyId: args.societyId,
-    required: "Director",
-  });
+  await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   if (args.id) await getOwned(ctx, "fundingSources", args.id, args.societyId);
   if (args.linkedMemberId) {
     await getOwned(ctx, "members", args.linkedMemberId, args.societyId);
@@ -459,7 +456,7 @@ export async function removeSourcePortable(
 ) {
   const authorizedRow = await requireOwnedRow(ctx, "fundingSources", id);
   const societyId = String(authorizedRow.societyId);
-  await requireRolePortable(ctx, { actingUserId, societyId, required: "Director" });
+  await requireFinancePermission(ctx, societyId, "financials:write", actingUserId);
   const events = await ctx.db
     .query("fundingSourceEvents")
     .withIndex("by_source", (q) => q.eq("sourceId", id))
@@ -470,11 +467,7 @@ export async function removeSourcePortable(
 
 export async function upsertEventPortable(ctx: PortableMutationCtx, args: Record<string, any>) {
   await requireSocietyMembership(ctx, args.societyId);
-  await requireRolePortable(ctx, {
-    actingUserId: args.actingUserId,
-    societyId: args.societyId,
-    required: "Director",
-  });
+  await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   await getOwned(ctx, "fundingSources", args.sourceId, args.societyId);
   if (args.id) await getOwned(ctx, "fundingSourceEvents", args.id, args.societyId);
   if (args.financialTransactionId) {
@@ -504,7 +497,7 @@ export async function removeEventPortable(
 ) {
   const authorizedRow = await requireOwnedRow(ctx, "fundingSourceEvents", id);
   const societyId = String(authorizedRow.societyId);
-  await requireRolePortable(ctx, { actingUserId, societyId, required: "Director" });
+  await requireFinancePermission(ctx, societyId, "financials:write", actingUserId);
   await ctx.db.delete(id);
 }
 
@@ -552,11 +545,7 @@ export async function importStudentLevyPortable(
   },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
-  await requireRolePortable(ctx, {
-    actingUserId: args.actingUserId,
-    societyId: args.societyId,
-    required: "Admin",
-  });
+  await requireFinancePermission(ctx, args.societyId, "financials:manage", args.actingUserId);
   if (args.sourceId) {
     await getOwned(ctx, "fundingSources", args.sourceId, args.societyId);
   }

@@ -67,6 +67,7 @@ const BooksReportsPage = React.lazy(() => import("./features/financials/pages/Bo
 const JournalEntriesPage = React.lazy(() => import("./features/financials/pages/JournalEntriesPage").then((m) => ({ default: m.JournalEntriesPage })));
 const ChartOfAccountsPage = React.lazy(() => import("./features/financials/pages/ChartOfAccountsPage").then((m) => ({ default: m.ChartOfAccountsPage })));
 const BooksSettingsPage = React.lazy(() => import("./features/financials/pages/BooksSettingsPage").then((m) => ({ default: m.BooksSettingsPage })));
+const YearEndClosePage = React.lazy(() => import("./features/financials/pages/YearEndClosePage").then((m) => ({ default: m.YearEndClosePage })));
 const YearEndReportsPage = React.lazy(() => import("./features/financials/pages/YearEndReportsPage").then((m) => ({ default: m.YearEndReportsPage })));
 const TransactionTagsPage = React.lazy(() => import("./features/financials/pages/TransactionTagsPage").then((m) => ({ default: m.TransactionTagsPage })));
 const WaveAccountDetailPage = React.lazy(() => import("./features/financials/pages/WavePages").then((m) => ({ default: m.WaveAccountDetailPage })));
@@ -513,6 +514,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="financials/journal-entries" element={<JournalEntriesPage />} />
             <Route path="financials/chart-of-accounts" element={<ChartOfAccountsPage />} />
             <Route path="financials/books-settings" element={<BooksSettingsPage />} />
+            <Route path="financials/year-end-close" element={<YearEndClosePage />} />
             <Route path="financials/accounts" element={<BankAccountsPage />} />
             <Route path="financials/receipts" element={<ReceiptInboxPage />} />
             <Route path="financials/year-end" element={<YearEndReportsPage />} />

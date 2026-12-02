@@ -6,6 +6,7 @@
  * counterparty. The matching itself lives in `shared/payeeAliases.ts`.
  */
 
+import { requireFinancePermission } from "./financeAccess";
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, principalUserId, requireOwnedRow, requireRolePortable, requireSocietyMembership } from "./access";
 import { validatePayeeAlias } from "../payeeAliases";
@@ -42,7 +43,7 @@ export async function upsertPortable(
   args: { id?: string; societyId: string; match: string; matchType: string; displayName: string; actingUserId?: string },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Director" });
+  await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   const errors = validatePayeeAlias(args);
   if (errors.length) throw new Error(errors[0]);
   const match = args.match.trim();
@@ -78,7 +79,7 @@ export async function upsertPortable(
 
 export async function removePortable(ctx: PortableMutationCtx, { id, actingUserId }: { id: string; actingUserId?: string }) {
   const row = await requireOwnedRow<AliasRow>(ctx, "payeeAliases", id);
-  await requireRolePortable(ctx, { actingUserId, societyId: String(row.societyId), required: "Director" });
+  await requireFinancePermission(ctx, String(row.societyId), "financials:write", actingUserId);
   await ctx.db.delete(id);
   return { match: row.match, matchType: row.matchType, displayName: row.displayName };
 }

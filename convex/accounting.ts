@@ -40,6 +40,7 @@ import {
   chartOfAccountsRegisterPortable,
   upsertChartAccountPortable,
   voidJournalEntryPortable,
+  reverseJournalEntryPortable,
 } from "../shared/functions/accounting";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 
@@ -490,4 +491,10 @@ export const voidJournalEntry = authorizedMutation("accounting:voidJournalEntry"
   args: { id: v.id("journalEntries"), reason: v.optional(v.string()), actingUserId: v.optional(v.id("users")) },
   returns: v.any(),
   handler: async (ctx, args) => voidJournalEntryPortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const reverseJournalEntry = authorizedMutation("accounting:reverseJournalEntry", mutation)({
+  args: { id: v.id("journalEntries"), date: v.optional(v.string()), reason: v.string(), actingUserId: v.optional(v.id("users")) },
+  returns: v.any(),
+  handler: async (ctx, args) => reverseJournalEntryPortable(await toPortableMutationCtx(ctx), args),
 });

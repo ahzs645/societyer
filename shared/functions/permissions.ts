@@ -50,6 +50,13 @@ export const PERMISSIONS = [
   "agreements:write",
   "financials:read",
   "financials:write",
+  // Scoped finance authority (shared/financeRoles.ts). Admins and Owners hold
+  // all of them; none ends in ":read", so read-only roles never pick them up.
+  "financials:approve", // approve bills, claims and proposed adjusting entries
+  "financials:close", // close and reopen periods, move the books lock, post the year-end close
+  "financials:manage", // finance settings: connections, approval rules, books setup
+  "financials:adjust", // propose adjusting entries for review
+  "financials:export", // export the books and the accountant hand-off pack
   "elections:read",
   "elections:write",
   "elections:tally",
@@ -77,16 +84,43 @@ export type Permission = (typeof PERMISSIONS)[number];
 
 const ALL_READ: Permission[] = PERMISSIONS.filter((permission) => permission.endsWith(":read"));
 
+const DIRECTOR_PERMISSIONS: readonly Permission[] = [
+  ...ALL_READ,
+  "meetings:write",
+  "minutes:write",
+  "agendas:write",
+  "documents:write",
+  "exports:download",
+  // Directors could already export the books (exports:download + financials:read).
+  "financials:export",
+];
+
 export const ROLE_MATRIX: Record<Role, readonly Permission[]> = {
   Owner: PERMISSIONS,
   Admin: PERMISSIONS.filter((permission) => permission !== "settings:manage"),
-  Director: [
-    ...ALL_READ,
-    "meetings:write",
-    "minutes:write",
-    "agendas:write",
-    "documents:write",
-    "exports:download",
+  Director: DIRECTOR_PERMISSIONS,
+  Treasurer: [
+    ...DIRECTOR_PERMISSIONS,
+    "financials:write",
+    "financials:approve",
+    "financials:close",
+    "financials:manage",
+    "financials:adjust",
+  ],
+  Bookkeeper: [
+    "society:read",
+    "tasks:read",
+    "financials:read",
+    "financials:write",
+    "financials:adjust",
+    "financials:export",
+  ],
+  // Finance only: no members, directors, meetings, documents or exports of them.
+  Accountant: [
+    "society:read",
+    "financials:read",
+    "financials:adjust",
+    "financials:export",
   ],
   Member: [
     "society:read",
