@@ -6,6 +6,7 @@ import { usePermissions } from "../../../hooks/usePermissions";
 import { todayDateOnly } from "../../../lib/format";
 import { formatMoney } from "../../../lib/money";
 import { balanceLookup, flowTotals } from "./series";
+import { useFinanceSources } from "../reports/useCompleteFinanceSummary";
 import { useFinanceInsightsData } from "./useFinanceInsightsData";
 
 /**
@@ -16,7 +17,8 @@ import { useFinanceInsightsData } from "./useFinanceInsightsData";
 export function DashboardFinanceSnapshot({ society }: { society: { _id: string } }) {
   const { loaded, can } = usePermissions();
   const allowed = loaded && can("financials:read");
-  const data = useFinanceInsightsData(society._id, allowed);
+  const sources = useFinanceSources(society._id, allowed);
+  const data = useFinanceInsightsData(sources);
   const today = todayDateOnly();
 
   const view = useMemo(() => {

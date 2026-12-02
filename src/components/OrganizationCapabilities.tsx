@@ -4,6 +4,7 @@ import type { WorkflowAssessmentOptions } from "../../shared/organization/assess
 import type { OrganizationWorkflow } from "../../shared/organization/types";
 import { todayDateOnly } from "../../shared/dateOnly";
 import { usePermissions } from "../hooks/usePermissions";
+import { Modal } from "./Modal";
 import { Badge } from "./ui";
 import "./organizationCapabilities.css";
 
@@ -20,20 +21,18 @@ const COVERAGE_LABELS = { records_only: "Records only", guided_preparation: "Gui
 const READINESS_LABELS = { ready: "Available", needs_information: "Information needed", needs_review: "Review needed", blocked: "Cannot proceed yet" };
 
 /** Explains legal coverage without claiming that a record or obligation is complete. */
-export function OrganizationCapabilities({ organization, charityRegistrations, assessmentDate }: {
+export function OrganizationCapabilities({ organization, charityRegistrations, assessmentDate, onClose }: {
   organization: CapabilityOrganization;
+  onClose: () => void;
   charityRegistrations?: WorkflowAssessmentOptions["charityRegistrations"];
   assessmentDate?: string;
 }) {
   const { loaded, can } = usePermissions();
   const coverage = organizationCapabilities(organization, { charityRegistrations, onDate: assessmentDate ?? todayDateOnly() });
   return (
-    <details className="organization-capabilities" data-testid="organization-capabilities">
-      <summary>
-        <span className="organization-capabilities__heading">Features and next steps for your Act</span>
+    <Modal open onClose={onClose} title="Features and next steps for your Act" size="lg">
+      <div className="organization-capabilities__body" data-testid="organization-capabilities">
         <Badge tone={coverage.reviewRequired ? "warn" : "info"}>{coverage.reviewRequired ? "Review needed" : "Core guidance available"}</Badge>
-      </summary>
-      <div className="organization-capabilities__body">
         <p className="organization-capabilities__identity">{coverage.entityLabel} · {coverage.jurisdictionLabel}<br />{coverage.actLabel}</p>
         {coverage.identity.status !== "recorded" && <div className="organization-capabilities__identity-review" role="status">
           <strong>{coverage.identity.status === "conflict" ? "Resolve conflicting identity records" : "Complete the recorded legal identity"}</strong>
@@ -71,29 +70,29 @@ export function OrganizationCapabilities({ organization, charityRegistrations, a
                 <div><dt>Your access</dt><dd>{!loaded ? "Checking access" : can(config.permission) ? "Permission available" : "Ask an authorized user"}</dd></div>
               </dl>
               {workflow.reasons.map(reason => <p key={reason.code}>{reason.message}</p>)}
-              {workflow.applicability !== "not_applicable" && <Link to={to}>{workflow.readiness === "ready" ? "Open workflow" : "Review next step"}</Link>}
+              {workflow.applicability !== "not_applicable" && <Link onClick={onClose} to={to}>{workflow.readiness === "ready" ? "Open workflow" : "Review next step"}</Link>}
             </li>;
           })}
         </ul>
         <h3>Records and features for this organization</h3>
         <ul className="organization-capabilities__features">
-          {coverage.features.map((feature) => <li key={feature.key}><Link to={feature.to}>{feature.title}</Link><p>{feature.detail}</p></li>)}
+          {coverage.features.map((feature) => <li key={feature.key}><Link onClick={onClose} to={feature.to}>{feature.title}</Link><p>{feature.detail}</p></li>)}
         </ul>
-        {coverage.governance.records.length > 0 && <details className="organization-capabilities__records">
-          <summary>Record checklist in this Act's core profile</summary>
+        {coverage.governance.records.length > 0 && <section className="organization-capabilities__records">
+          <h3>Record checklist in this Act's core profile</h3>
           <p>These are the profile's record categories. Conditional records depend on your circumstances; this list does not show completion.</p>
           <ul>{coverage.governance.records.map((record) => <li key={record.key}>
             <span>{record.label}</span> <Badge tone="neutral">{record.requirement === "conditional" ? "When applicable" : record.requirement === "recommended" ? "Recommended evidence" : "Statutory record"}</Badge>
             {record.caveat && <p>{record.caveat}</p>}
           </li>)}</ul>
           {coverage.governance.caveats.map((caveat) => <p key={caveat}>{caveat}</p>)}
-        </details>}
+        </section>}
         <h3>What to confirm next</h3>
         <ol className="organization-capabilities__steps">
-          {coverage.nextSteps.map((step) => <li key={step.key}><Link to={step.to}>{step.title}</Link><p>{step.detail}</p></li>)}
+          {coverage.nextSteps.map((step) => <li key={step.key}><Link onClick={onClose} to={step.to}>{step.title}</Link><p>{step.detail}</p></li>)}
         </ol>
         <p className="organization-capabilities__note">A profile review date records a review, not a law's effective date. Your setup steps track the evidence; these coverage labels do not certify compliance or registry acceptance.</p>
       </div>
-    </details>
+    </Modal>
   );
 }

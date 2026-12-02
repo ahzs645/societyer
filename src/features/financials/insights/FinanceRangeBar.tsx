@@ -1,4 +1,5 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
+import { Select } from "../../../components/Select";
 import { X } from "lucide-react";
 import { formatRange, type DateRange } from "../../../components/charts";
 import { COMPARE_CHOICES, RANGE_PRESETS, type CompareChoice, type RangePreset } from "./series";
@@ -17,6 +18,7 @@ export function FinanceRangeBar({
   selection,
   onClearSelection,
   compareNote,
+  children,
 }: {
   preset: RangePreset;
   onPreset: (preset: RangePreset) => void;
@@ -27,6 +29,7 @@ export function FinanceRangeBar({
   onClearSelection: () => void;
   /** Shown beside the comparison toggle, e.g. when there is no earlier history. */
   compareNote?: string;
+  children: ReactNode;
 }) {
   const compareLabelId = useId();
   return (
@@ -46,24 +49,10 @@ export function FinanceRangeBar({
         ))}
       </div>
       <div className="insights__compare">
-        <span className="insights__compare-label" id={compareLabelId}>Compare to</span>
-        <div className="segmented segmented--compact" role="group" aria-labelledby={compareLabelId}>
-          {COMPARE_CHOICES.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`segmented__btn${compare === item.id ? " is-active" : ""}`}
-              aria-pressed={compare === item.id}
-              title={item.title}
-              onClick={() => onCompare(item.id)}
-            >
-              <span className="finance-label-wide">{item.label}</span>
-              <span className="finance-label-narrow" aria-hidden="true">{item.shortLabel}</span>
-            </button>
-          ))}
-        </div>
+        <label className="insights__compare-label" htmlFor={compareLabelId}>Compare to</label>
+        <Select id={compareLabelId} size="sm" value={compare} onChange={onCompare}
+          options={COMPARE_CHOICES.map(item => ({ value: item.id, label: item.label, hint: item.title }))} />
       </div>
-      {compareNote && <span className="insights__range-label insights__range-label--muted">{compareNote}</span>}
       {selection ? (
         <button type="button" className="insights__chip" aria-pressed="true" onClick={onClearSelection} aria-label={`Clear selected range ${formatRange(selection.start, selection.end)}`}>
           {formatRange(selection.start, selection.end)}
@@ -72,6 +61,8 @@ export function FinanceRangeBar({
       ) : (
         <span className="insights__range-label">{formatRange(range.start, range.end)}</span>
       )}
+      {children}
+      {compareNote && <span className="insights__range-label insights__range-label--muted">{compareNote}</span>}
     </div>
   );
 }

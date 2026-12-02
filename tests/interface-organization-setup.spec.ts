@@ -23,6 +23,19 @@ async function createPreparingCbca(page: Page, name: string) {
   await page.goto("/app/organization-setup?welcome=1");
 }
 
+test("Act guidance opens from the setup header and returns to the checklist", async ({ page }) => {
+  await page.goto("/demo/app/organization-setup");
+  const open = page.getByRole("button", { name: "Act guidance" });
+  await open.click();
+  const guide = page.getByRole("dialog", { name: "Features and next steps for your Act" });
+  await expect(guide.getByRole("heading", { name: "Workflow availability" })).toBeVisible();
+  await expect(guide.locator("details")).toHaveCount(0);
+  await fits(page);
+  await page.keyboard.press("Escape");
+  await expect(guide).toHaveCount(0);
+  await expect(open).toBeFocused();
+});
+
 test("setup view renders for the demo workspace with phases, the next step and setup-aware links", async ({ page }) => {
   const errors: string[] = []; page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/demo/app/organization-setup", { waitUntil: "domcontentloaded" });

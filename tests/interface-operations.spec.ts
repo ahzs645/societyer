@@ -491,13 +491,33 @@ for (const width of [390, 1440]) {
 
 test("financial overview contains every year-end column and opens the selected fiscal year", async ({ page }) => {
   await visit(page, "financials");
+  const filters = page.locator(".insights__filters");
+  const comparison = filters.getByLabel("Compare to", { exact: true });
+  await comparison.click();
+  await page.getByRole("option", { name: /Previous period/ }).click();
+  await expect(comparison).toHaveText("Previous period");
+  const pdf = filters.getByRole("group", { name: "Branded report PDF" });
+  await expect(pdf).toBeVisible();
+  if ((page.viewportSize()?.width ?? 0) >= 1280) {
+    const range = await filters.getByRole("group", { name: "Date range" }).boundingBox();
+    const exportBox = await pdf.boundingBox();
+    expect(Math.abs(range!.y - exportBox!.y)).toBeLessThan(range!.height);
+  }
+  await page.getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Refresh financial data" }).click();
+  await expect(comparison).toHaveText("Previous period");
+  await expect(page.getByText(/Complete transaction snapshot:/)).toHaveCount(0);
+  if ((page.viewportSize()?.width ?? 0) <= 760) {
+    await page.locator(".mobile-fold__summary").filter({ hasText: "Year-over-year" }).click();
+  }
   const statements = page.getByRole("region", { name: "Year-over-year financial statements", exact: true });
   await expect(statements).toBeVisible();
   await expect.poll(() => page.locator(".page").evaluate(element => element.scrollWidth <= element.clientWidth + 2)).toBe(true);
-  await statements.scrollIntoViewIfNeeded();
+  const lastRowLabel = statements.getByRole("rowheader", { name: "Board approval", exact: true });
+  await lastRowLabel.scrollIntoViewIfNeeded();
   await statements.evaluate(element => { element.scrollLeft = element.scrollWidth; });
   // Years are columns now; the sticky line-label column keeps "Board approval" in view while scrolled.
-  await expect(statements.getByRole("rowheader", { name: "Board approval", exact: true })).toBeInViewport();
+  await expect(lastRowLabel).toBeInViewport();
   await statements.evaluate(element => { element.scrollLeft = 0; });
   await statements.getByRole("button", { name: "Open FY 2025-2026 financial detail", exact: true }).click();
   await expect(page.getByRole("heading", { name: "FY 2025-2026 financials", exact: true })).toBeVisible();

@@ -91,7 +91,7 @@ import {
 import type { Id } from "../../convex/_generated/dataModel";
 import { openGlobalAssetCreate } from "@/features/assets/GlobalAssetCreate";
 import { assetCategoryFromTransaction, isAssetPurchaseTransaction } from "../features/assets/assetUtils";
-import { useCompleteFinanceSummary } from "../features/financials/reports/useCompleteFinanceSummary";
+import { useCompleteFinanceSummary, useFinanceSources } from "../features/financials/reports/useCompleteFinanceSummary";
 import { FinancialInsightsLazy } from "../features/financials/insights/lazy";
 import type { FinanceMoreMetrics } from "../features/financials/insights/FinancialInsights";
 import { TransactionLinkFilters } from "../features/financials/insights/TransactionLinkFilters";
@@ -115,10 +115,10 @@ export function FinancialsPage() {
     society ? { societyId: society._id } : "skip",
   );
   const [overviewCurrency, setOverviewCurrency] = useState<string | undefined>();
-  const completeTransactions = useCompleteFinanceSummary(society?._id, society?.fiscalYearEnd, overviewCurrency);
-  const hub = completeTransactions.summary;
-  const accounts = completeTransactions.allAccounts;
-  const transactions = completeTransactions.allTransactions;
+  const sources = useFinanceSources(society?._id);
+  const { summary: hub, currencies, currency } = useCompleteFinanceSummary(sources, society?.fiscalYearEnd, overviewCurrency);
+  const accounts = sources.books?.accounts as any[] | undefined;
+  const transactions = sources.transactions;
 
   const trialBalance = useQuery(
     api.accounting.trialBalance,
@@ -454,7 +454,7 @@ export function FinancialsPage() {
         demo,
       });
       await sync({ connectionId });
-      completeTransactions.refresh();
+      sources.refresh();
       toast.success(demo ? "Connected to demo Wave workspace" : "Connected to Wave");
     } catch (err: any) {
       toast.error(err?.message ?? "Connect failed");
@@ -504,6 +504,10 @@ export function FinancialsPage() {
     }
   };
 
+  const refreshItems = tab === "overview" || tab === "transactions"
+    ? [{ id: "refresh", label: "Refresh financial data", icon: <RefreshCw size={14} />, onSelect: sources.refresh }]
+    : [];
+
   return (
     <div className="page page--wide">
       <PageHeader
@@ -532,6 +536,7 @@ export function FinancialsPage() {
               <FinanceCreateMenu />
               <MoreActionsMenu
                 items={[
+                  ...refreshItems,
                   { id: "accounting", label: "Accounting", icon: <PiggyBank size={14} />, onSelect: () => navigate("/app/financials/accounting") },
                   { id: "planning", label: "Semester cost planning", icon: <PiggyBank size={14} />, onSelect: () => navigate("/app/financials/planning") },
                   {
@@ -551,7 +556,7 @@ export function FinancialsPage() {
                         toast.success(
                           `Synced ${result.accounts} accounts, ${result.transactions} transactions.`,
                         );
-                        completeTransactions.refresh();
+                        sources.refresh();
                       } catch (err: any) {
                         toast.error(err?.message ?? "Sync failed");
                       } finally {
@@ -587,6 +592,7 @@ export function FinancialsPage() {
               <FinanceCreateMenu />
               <MoreActionsMenu
                 items={[
+                  ...refreshItems,
                   { id: "accounting", label: "Accounting", icon: <PiggyBank size={14} />, onSelect: () => navigate("/app/financials/accounting") },
                   { id: "planning", label: "Semester cost planning", icon: <PiggyBank size={14} />, onSelect: () => navigate("/app/financials/planning") },
                   { id: "check", label: "Check", icon: <ShieldCheck size={14} />, disabled: !canEditSettings || (busy || waveHealthBusy), onSelect: runWaveHealthCheck },
@@ -609,24 +615,18 @@ export function FinancialsPage() {
       <FinancialsNav current={tab} onSelectTab={setTab} />
 
       {statementImportOpen && (
-        <StatementImportDrawer societyId={society._id} onClose={() => setStatementImportOpen(false)} onImported={completeTransactions.refresh} />
+        <StatementImportDrawer societyId={society._id} onClose={() => setStatementImportOpen(false)} onImported={sources.refresh} />
       )}
       {tab === "transactions" && <TransactionRulesBar societyId={society._id} onlyWhenActionable />}
-      {(tab === "transactions" || tab === "overview") && (
+      {(tab === "transactions" || (tab === "overview" && (!hub || currencies.length > 1))) && (
         <div className={`financials-snapshot financials-snapshot--${tab}`} role="status">
-          <span className="financials-snapshot__text">
-            {transactions
-              ? <>Complete transaction snapshot: {transactions.length.toLocaleString()} records.<span className="finance-label-wide"> Summary currency: {completeTransactions.currency}.</span></>
-              : `Loading complete transaction history: ${completeTransactions.progress.toLocaleString()} records…`}
-          </span>
-          {/* One currency leaves nothing to pick; the sentence above names it. */}
-          {completeTransactions.currencies.length > 1 && <Select className="financials-snapshot__currency" aria-label="Summary currency" value={completeTransactions.currency} onChange={setOverviewCurrency} options={completeTransactions.currencies.map((currency) => ({ value: currency, label: currency }))} />}
-          <button className="btn btn--sm" onClick={completeTransactions.refresh}><span>Refresh<span className="finance-label-wide"> complete transactions</span></span></button>
+          {!hub && !sources.error && <span className="financials-snapshot__text">Loading financial data… {sources.progress.toLocaleString()} records</span>}
+          {currencies.length > 1 && <Select className="financials-snapshot__currency" aria-label="Summary currency" value={currency} onChange={setOverviewCurrency} options={currencies.map((currency) => ({ value: currency, label: currency }))} />}
           {tab === "transactions" && canWrite && (
             <button type="button" className="btn btn--sm" onClick={() => setStatementImportOpen(true)}><FileUp size={12} aria-hidden="true" /> Import statement</button>
           )}
           {tab === "transactions" && <MatchReceiptsButton societyId={society._id} />}
-          {completeTransactions.error && <span className="field__error">{completeTransactions.error}</span>}
+          {sources.error && <span className="field__error">{sources.error}</span>}
         </div>
       )}
 
@@ -673,7 +673,7 @@ export function FinancialsPage() {
         </div>
       )}
 
-      {tab === "overview" && <FinancialInsightsLazy society={society} moreMetrics={mobileMoreMetrics} hideBudgetChart={isMobile && hasBankData} />}
+      {tab === "overview" && <FinancialInsightsLazy sources={sources} society={society} moreMetrics={mobileMoreMetrics} hideBudgetChart={isMobile && hasBankData} />}
 
       {tab === "imported" && (
         <>
@@ -1081,7 +1081,7 @@ export function FinancialsPage() {
         current={activeConnection?.provider === "wave" && !browserBackedWaveConnection ? activeConnection : null}
         onSaved={async (connectionId) => {
           const result = await sync({ connectionId });
-          completeTransactions.refresh();
+          sources.refresh();
           toast.success("Connected to Wave", result ? `Synced ${result.accounts} accounts, ${result.transactions} transactions.` : undefined);
         }}
       />

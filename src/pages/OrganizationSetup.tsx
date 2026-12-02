@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ListChecks } from "lucide-react";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
@@ -37,6 +37,7 @@ function isWaitingForRegistry(progress: OrganizationSetupProgress | undefined) {
  */
 export function OrganizationSetupPage() {
   const society = useSociety();
+  const [actGuidanceOpen, setActGuidanceOpen] = useState(false);
   const progress = useOrganizationSetup(society?._id ? String(society._id) : null);
   const { can, loaded } = usePermissions();
   const canWrite = loaded && can("society:write");
@@ -86,6 +87,7 @@ export function OrganizationSetupPage() {
           title={`Set up ${society.name}`}
           icon={<ListChecks size={16} />}
           subtitle={stage}
+          actions={<button type="button" className="btn-action" aria-haspopup="dialog" onClick={() => setActGuidanceOpen(true)}>Act guidance</button>}
           info={<>
             <p>Each step is checked against your records, so it's done when the record exists. Steps that don't apply can be crossed out with a reason, and anything can be put off for later.</p>
             <p>Societyer never files anything for you. You file with {registry} yourself, then record it here.</p>
@@ -120,7 +122,6 @@ export function OrganizationSetupPage() {
               </div>
             )}
             <div className="setup-layout__phases">
-              <OrganizationCapabilities organization={society} />
               {progress.phases.map((phase, index) => (
                 <SetupPhaseSection
                   key={phase.key}
@@ -142,6 +143,7 @@ export function OrganizationSetupPage() {
           </div>
         )}
       </div>
+      {actGuidanceOpen && <OrganizationCapabilities organization={society} onClose={() => setActGuidanceOpen(false)} />}
       <SkipStepDialog step={handlers.skip.step} onClose={handlers.skip.close} onSave={handlers.skip.save} />
       <MarkFiledDrawer open={handlers.filed.isOpen} registry={registry} today={today} onClose={handlers.filed.close} onSave={handlers.filed.save} />
       <RecordCertificateDrawer

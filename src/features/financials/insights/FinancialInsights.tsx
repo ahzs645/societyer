@@ -40,6 +40,7 @@ import {
 } from "./series";
 import { useFinanceInsightsData } from "./useFinanceInsightsData";
 import { useFinancePermissions } from "../../../hooks/useFinancePermissions";
+import type { FinanceSources } from "../reports/useCompleteFinanceSummary";
 import { ReportPdfDownload } from "../reports/ReportPdfDownload";
 import { financialOverviewDocument } from "./financialOverviewDocument";
 
@@ -73,17 +74,19 @@ const UNCOVERED_NOTE: Record<Exclude<CompareChoice, "off">, string> = {
  */
 export function FinancialInsights({
   society,
+  sources,
   moreMetrics,
   hideBudgetChart = false,
 }: {
   society: Society;
+  sources: FinanceSources;
   /** Phones: the page's own summary tiles, shown in the "More metrics" fold. */
   moreMetrics?: FinanceMoreMetrics;
   /** Skip the budget bars (phones, where the page's budget table carries the same figures). */
   hideBudgetChart?: boolean;
 }) {
   const [currencyChoice, setCurrencyChoice] = useState<string | undefined>();
-  const data = useFinanceInsightsData(society._id, true, currencyChoice, society.fiscalYearEnd ?? undefined);
+  const data = useFinanceInsightsData(sources, currencyChoice, society.fiscalYearEnd ?? undefined);
   const { canExport } = useFinancePermissions();
   const isMobile = useIsMobile();
   const today = todayDateOnly();
@@ -135,14 +138,10 @@ export function FinancialInsights({
         selection={selection}
         onClearSelection={() => setSelection(null)}
         compareNote={compareMode !== "off" && !data.loading && !view.previousCovered ? UNCOVERED_NOTE[compareMode] : undefined}
-      />
-      <div className="insights__tools">
+      >
         {data.availableCurrencies.length > 1 && <label className="finance-report-control"><span className="finance-report-control__label">Chart currency</span><Select aria-label="Chart currency" value={data.currency} onChange={(currency) => { setCurrencyChoice(currency); setSelection(null); }} options={data.availableCurrencies.map((currency) => ({ value: currency, label: currency }))} /></label>}
-        <button className="btn btn--sm" onClick={data.refreshSource}><span>Refresh<span className="finance-label-wide"> complete chart sources</span><span className="finance-label-narrow" aria-hidden="true"> charts</span></span></button>
-        {data.loading && <span>Loading {data.sourceProgress.toLocaleString()} records…</span>}
-        {data.sourceError && <span role="alert" className="field__error">{data.sourceError}</span>}
         <ReportPdfDownload societyId={society._id} report={overviewReport} filename={`financial-overview-${focus.start}-${focus.end}`} disabled={data.loading || !canExport} label="Overview PDF" />
-      </div>
+      </FinanceRangeBar>
       {showStats && (
         <FinanceRangeStats
           currency={data.currency}
@@ -206,7 +205,7 @@ export function FinancialInsights({
       )}
       {!notEnough && (
         <MobileFold title="Where the money came from and went" summary={showStats ? `${dollars(view.totals.inflow, undefined, data.currency)} in · ${dollars(view.totals.outflow, undefined, data.currency)} out, by category` : undefined}>
-          <CashFlowSankeyCard currency={data.currency} societyId={society._id} range={focus} />
+          <CashFlowSankeyCard data={data} societyId={society._id} range={focus} />
         </MobileFold>
       )}
       {!hideBudgetChart && <BudgetVsActualCard currency={data.currency} rows={data.budgetRows} loading={data.loading} />}

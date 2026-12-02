@@ -16,7 +16,7 @@ import {
   type CategoryFlow,
   type SankeyTxn,
 } from "./cashFlowSankey";
-import { useFinanceInsightsData } from "./useFinanceInsightsData";
+import type { useFinanceInsightsData } from "./useFinanceInsightsData";
 import { useFinancePermissions } from "../../../hooks/useFinancePermissions";
 import { ReportPdfDownload } from "../reports/ReportPdfDownload";
 import { sankeyReportDocument } from "./sankeyReportDocument";
@@ -35,8 +35,7 @@ const ACCOUNT_TITLES = ["Net in", "Accounts", "Net out"];
  * to money out by category, for the range chosen in the finance range bar.
  * Clicking a category focuses the diagram on it and lists what is behind it.
  */
-export function CashFlowSankeyCard({ societyId, range, currency }: { societyId: string; range: DateRange; currency?: string }) {
-  const data = useFinanceInsightsData(societyId, true, currency);
+export function CashFlowSankeyCard({ societyId, range, data }: { societyId: string; range: DateRange; data: ReturnType<typeof useFinanceInsightsData> }) {
   const { canExport } = useFinancePermissions();
   const accounts = useQuery(api.financialHub.accounts, { societyId: societyId as any }) as AccountRow[] | undefined;
   const restrictedIds = useMemo(

@@ -29,7 +29,7 @@ Societyer already has separate layers for legal identity, governance rules, prep
 
 ## Improvement in this change
 
-`shared/organizationCapabilities.ts` projects the existing registries into one read-only overview. `src/components/OrganizationCapabilities.tsx` displays it in Organization Setup after the next-step card and before the setup phases. Its collapsed heading exposes whether a review is needed; expanded content shows:
+`shared/organizationCapabilities.ts` projects the existing registries into one read-only overview. `src/components/OrganizationCapabilities.tsx` displays it when someone opens **Act guidance** in the Organization Setup header. The dialog shows the review status and the following information.
 
 1. The recorded entity, home jurisdiction and Act.
 2. Separate core-governance and incorporation-preparation coverage.

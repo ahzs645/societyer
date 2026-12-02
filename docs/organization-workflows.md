@@ -23,7 +23,7 @@ Use an isolated test workspace and clearly synthetic documents. The automated br
 
 ### 1. Compare the organization models
 
-Open **Organization profile → Features and next steps for your Act** in a business-corporation workspace and an ordinary society workspace.
+Open **Organization Setup → Act guidance** in a business-corporation workspace and an ordinary society workspace.
 
 For a business corporation, the company share record workflow applies. For a society, the member workflow applies. New and edited company share actions are also checked by the backend, so directly calling an action cannot bypass the distinction in navigation. History-preserving corrections, such as canceling an earlier dividend or voiding an earlier transfer, remain available after identity changes. A cooperative's ownership model remains separately identified and does not automatically acquire business-company share automation.
 

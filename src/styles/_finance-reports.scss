@@ -271,6 +271,19 @@
 .financials-empty-card {
   margin-bottom: token('s-4');
 }
+// The statement grid shares the card's frame and scrolls inside it.
+.yoy-card > .card__body:has(.report-table) {
+  padding: 0;
+  overflow: hidden;
+  border-radius: 0 0 token('r-card') token('r-card');
+}
+.yoy-card .report-table { gap: 0; }
+.yoy-card .report-table__controls { padding: token('s-1') token('s-3'); }
+.yoy-card .report-table__scroll {
+  border: 0;
+  border-radius: 0;
+}
+
 .yoy-year-link {
   @include inline-flex-center;
   gap: 2px;

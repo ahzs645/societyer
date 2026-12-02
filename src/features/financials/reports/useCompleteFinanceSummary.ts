@@ -3,11 +3,44 @@ import { useCompleteBooks } from "./useCompleteBooks";
 import { useCompleteBankTransactions } from "./useCompleteBankTransactions";
 import { financeSourceSummary } from "../../../../shared/financeSourceSummary";
 import { todayDateOnly } from "../../../lib/format";
-export function useCompleteFinanceSummary(societyId: string | undefined, fiscalYearEnd?: string, selectedCurrency?: string, enabled = true) {
-  const books = useCompleteBooks(societyId ?? "", enabled), bank = useCompleteBankTransactions(societyId, enabled);
-  const currencies = useMemo(() => [...new Set(books.books?.accounts.map((account) => account.currency).filter((value): value is string => Boolean(value)) ?? [])].sort(), [books.books]);
-  const currency = selectedCurrency && currencies.includes(selectedCurrency) ? selectedCurrency : currencies.includes("CAD") ? "CAD" : currencies[0] ?? "CAD";
-  const summary = useMemo(() => books.books && bank.transactions ? financeSourceSummary({ ...books.books, accounts: books.books.accounts as Record<string, any>[], entries: books.books.entries as Record<string, any>[], lines: books.books.lines as Record<string, any>[], transactions: bank.transactions, budgets: books.books.budgets, currency, fiscalYearEnd, today: todayDateOnly() }) : undefined, [books.books, bank.transactions, currency, fiscalYearEnd]);
-  const refresh = useCallback(() => { books.refresh(); bank.refresh(); }, [books.refresh, bank.refresh]);
-  return { summary, currencies, currency, allAccounts: books.books?.accounts as any[] | undefined, allTransactions: bank.transactions, progress: books.progress + bank.progress, error: books.error || bank.error, refresh };
+
+export function useFinanceSources(societyId?: string, enabled = true) {
+  const books = useCompleteBooks(societyId ?? "", enabled);
+  const bank = useCompleteBankTransactions(societyId, enabled);
+  const refresh = useCallback(() => {
+    books.refresh();
+    bank.refresh();
+  }, [books.refresh, bank.refresh]);
+  return {
+    books: books.books,
+    transactions: bank.transactions,
+    progress: books.progress + bank.progress,
+    error: books.error || bank.error,
+    refresh,
+  };
+}
+
+export type FinanceSources = ReturnType<typeof useFinanceSources>;
+
+export function useCompleteFinanceSummary({ books, transactions }: FinanceSources, fiscalYearEnd?: string, selectedCurrency?: string) {
+  const currencies = useMemo(() => {
+    const codes = books?.accounts.map(account => account.currency).filter((code): code is string => Boolean(code));
+    return [...new Set(codes)].sort();
+  }, [books]);
+  const defaultCurrency = currencies.includes("CAD") ? "CAD" : currencies[0] ?? "CAD";
+  const currency = selectedCurrency && currencies.includes(selectedCurrency) ? selectedCurrency : defaultCurrency;
+  const summary = useMemo(() => {
+    if (!books || !transactions) return undefined;
+    return financeSourceSummary({
+      accounts: books.accounts as Record<string, any>[],
+      entries: books.entries as Record<string, any>[],
+      lines: books.lines as Record<string, any>[],
+      budgets: books.budgets,
+      transactions,
+      currency,
+      fiscalYearEnd,
+      today: todayDateOnly(),
+    });
+  }, [books, transactions, currency, fiscalYearEnd]);
+  return { summary, currencies, currency };
 }

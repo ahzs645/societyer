@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useCompleteFinanceSummary } from "../reports/useCompleteFinanceSummary";
+import { useCompleteFinanceSummary, type FinanceSources } from "../reports/useCompleteFinanceSummary";
 import { bankTransactions, type FinanceAccount, type FinanceTxn } from "./series";
 import { inferBudgetKind, type BudgetKind } from "../lib/budgetKind";
 
@@ -10,8 +10,8 @@ type BudgetRow = { _id: string; category: string; accountId?: string; fiscalYear
  * Read-only finance data for the chart placements. Reuses the existing
  * financialHub queries (summary, accounts, transactions) — no new endpoints.
  */
-export function useFinanceInsightsData(societyId: string | undefined, enabled = true, selectedCurrency?: string, fiscalYearEnd?: string) {
-  const complete = useCompleteFinanceSummary(societyId, fiscalYearEnd, selectedCurrency, enabled);
+export function useFinanceInsightsData(sources: FinanceSources, selectedCurrency?: string, fiscalYearEnd?: string) {
+  const complete = useCompleteFinanceSummary(sources, fiscalYearEnd, selectedCurrency);
   const summary = complete.summary;
   const accounts = summary?.accounts as FinanceAccount[] | undefined;
   const transactions = summary?.transactions as FinanceTxn[] | undefined;
@@ -39,7 +39,6 @@ export function useFinanceInsightsData(societyId: string | undefined, enabled = 
       earliest: txns[0]?.date ?? null,
       hasAnyFinance: bankAccountCount > 0 || txns.length > 0,
       truncated: false,
-      sourceError: complete.error, sourceProgress: complete.progress, refreshSource: complete.refresh,
     };
-  }, [accounts, summary, transactions, complete.error, complete.progress, complete.currency, complete.currencies, complete.refresh]);
+  }, [accounts, summary, transactions, complete.currency, complete.currencies]);
 }
