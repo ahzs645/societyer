@@ -76,6 +76,8 @@ export const TRANSFER_COPY_TABLES = [
   // Meeting records added after the transfer tool: recordings kept in workspace storage (a
   // `_storage` id held as a string moves with its file), team and personal notes, speaker names.
   "meetingPersonalNotes", "meetingRecordings", "speakerBindings",
+  // Budgets, grants and funds in the books (convex/tables/fundAccounting.ts).
+  "grantBudgetLines", "grantDeferralReleases", "grantDeferralSettings", "interfundTransfers",
 ] as const;
 
 const skip = (reason: string): TablePolicy => ({ mode: "skip", reason });

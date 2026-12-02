@@ -199,6 +199,7 @@ export const upsertFundRestriction = authorizedMutation("accounting:upsertFundRe
     status: v.string(),
     linkedGrantId: v.optional(v.id("grants")),
     linkedFinancialAccountId: v.optional(v.id("financialAccounts")),
+    fundClass: v.optional(v.string()),
     startDate: v.optional(v.string()),
     endDate: v.optional(v.string()),
     sourceDocumentIds: v.optional(v.array(v.id("documents"))),

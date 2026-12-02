@@ -101,6 +101,9 @@ export const accountingTables = {
     status: v.string(), // active | released | archived
     linkedGrantId: v.optional(v.id("grants")),
     linkedFinancialAccountId: v.optional(v.id("financialAccounts")),
+    // Which column the fund reports in (shared/fundStatements.ts): internally_restricted |
+    // externally_restricted | endowment. Absent reads as externally restricted.
+    fundClass: v.optional(v.string()),
     startDate: v.optional(v.string()),
     endDate: v.optional(v.string()),
     sourceDocumentIds: v.optional(v.array(v.id("documents"))),
@@ -326,6 +329,16 @@ export const accountingTables = {
     accountId: v.optional(v.id("financialAccounts")),
     currency: v.optional(v.string()),
     notes: v.optional(v.string()),
+    // Monthly phasing (shared/budgetPhasing.ts): "even" (default when absent),
+    // "pattern" (spread by phasingWeights) or "monthly" (entered month by
+    // month). monthlyCents holds 12 amounts in fiscal-month order summing to
+    // plannedCents; absent means an even spread.
+    phasing: v.optional(v.string()),
+    monthlyCents: v.optional(v.array(v.number())),
+    phasingWeights: v.optional(v.array(v.number())),
+    // Budget by fund or grant (with programCode, the budget dimensions).
+    fundRestrictionId: v.optional(v.id("fundRestrictions")),
+    grantId: v.optional(v.id("grants")),
   }).index("by_society_fy", ["societyId", "fiscalYear"]),
 
   operatingSubscriptions: defineTable({

@@ -22,6 +22,7 @@ import {
 import { buildCsjOrientationEmailBody } from "../lib/csjOrientationEmail";
 import { LinkedAgreementsCard } from "../../agreements/LinkedAgreementsCard";
 import { Tooltip } from "../../../components/Tooltip";
+import { GrantMoneyPanel } from "../components/GrantMoneyPanel";
 
 export function GrantDetailPage() {
   return <GrantWorkspacePage />;
@@ -247,6 +248,7 @@ function GrantWorkspacePage({ initialEditing = false }: { initialEditing?: boole
       ) : (
         <GrantReadPanel key="read" {...sharedReadPanelProps} grant={grant} />
       )}
+      {!editing && loaded && can("financials:read") && <GrantMoneyPanel societyId={society._id} grantId={String(grant._id)} canWrite={can("financials:write")} />}
       {!editing && <LinkedAgreementsCard table="grants" recordId={grant._id} title="Funding agreements" />}
     </div>
   );

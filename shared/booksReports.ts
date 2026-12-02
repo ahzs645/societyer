@@ -102,6 +102,8 @@ export type BooksLine = {
   programCode?: string | null;
   counterpartyId?: string | null;
   fundRestrictionId?: string | null;
+  /** The grant a line is charged to (journalLines.grantId). */
+  grantId?: string | null;
   financialTransactionId?: string | null;
   /** Tag ids, once journal lines carry them. */
   tagIds?: string[] | null;
@@ -124,6 +126,7 @@ export const DIMENSION_MATCHERS: Record<string, (line: BooksLine, values: string
   programCode: (line, values) => values.includes(String(line.programCode ?? "").trim() || UNALLOCATED_PROGRAM),
   counterparty: (line, values) => Boolean(line.counterpartyId) && values.includes(String(line.counterpartyId)),
   tag: (line, values) => (line.tagIds ?? []).some((id) => values.includes(String(id))),
+  grant: (line, values) => Boolean(line.grantId) && values.includes(String(line.grantId)),
 };
 
 export function validateLineFilter(filter: ReportLineFilter | null | undefined) {
@@ -309,7 +312,7 @@ export function isCashAccount(account: Pick<BooksAccount, "accountType" | "subty
   return account.accountType === "Asset" && /cash/i.test(String(account.subtype ?? ""));
 }
 
-type Posted = { line: BooksLine; entry: BooksEntry; account: BooksAccount; signed: number };
+export type Posted = { line: BooksLine; entry: BooksEntry; account: BooksAccount; signed: number };
 
 export type LedgerSetInput = {
   accounts: BooksAccount[];
@@ -341,7 +344,8 @@ export function reportCurrencies(accounts: BooksAccount[]) {
  * the fund / dimension filter; `all` keeps every line of those entries (the
  * cash-flow report needs the cash side of an entry whatever its tags).
  */
-function ledgerSet(input: LedgerSetInput) {
+/** Exported for the fund, budget and grant statements (shared/fundStatements.ts, shared/budgetVsActual.ts). */
+export function ledgerSet(input: LedgerSetInput) {
   validateLineFilter(input.filter);
   const warnings = new Set<string>();
   const accountById = new Map(input.accounts.map((account) => [String(account._id), account]));
@@ -432,14 +436,14 @@ export type BooksReport = {
 
 export const TOTAL_COLUMN = "total";
 
-type Vector = number[];
-const zeros = (size: number): Vector => Array.from({ length: size }, () => 0);
-const plus = (a: Vector, b: Vector) => a.map((value, index) => value + (b[index] ?? 0));
-const minus = (a: Vector, b: Vector) => a.map((value, index) => value - (b[index] ?? 0));
-const scaled = (a: Vector, factor: number) => a.map((value) => value * factor);
-const isZero = (a: Vector) => a.every((value) => value === 0);
+export type Vector = number[];
+export const zeros = (size: number): Vector => Array.from({ length: size }, () => 0);
+export const plus = (a: Vector, b: Vector) => a.map((value, index) => value + (b[index] ?? 0));
+export const minus = (a: Vector, b: Vector) => a.map((value, index) => value - (b[index] ?? 0));
+export const scaled = (a: Vector, factor: number) => a.map((value) => value * factor);
+export const isZero = (a: Vector) => a.every((value) => value === 0);
 
-function toValues(periods: ReportPeriod[], vector: Vector, total?: number): ReportValues {
+export function toValues(periods: ReportPeriod[], vector: Vector, total?: number): ReportValues {
   const values: ReportValues = {};
   // `|| 0` turns -0 into 0 so an empty cell never renders as "-$0.00".
   periods.forEach((period, index) => { values[period.id] = (vector[index] ?? 0) || 0; });
@@ -455,7 +459,7 @@ type TreeNode = { account: BooksAccount; own: Vector | null; total: Vector; acco
  * and currency, so a malformed parent can never move amounts between
  * sections. A parent shows up when any sub-account has activity.
  */
-function accountTree(own: Map<string, Vector>, accountById: Map<string, BooksAccount>, size: number, sameGroup: (child: BooksAccount, parent: BooksAccount) => boolean): TreeNode[] {
+export function accountTree(own: Map<string, Vector>, accountById: Map<string, BooksAccount>, size: number, sameGroup: (child: BooksAccount, parent: BooksAccount) => boolean): TreeNode[] {
   const nodes = new Map<string, TreeNode>();
   const parentOf = new Map<string, string | null>();
   const ensure = (account: BooksAccount) => {
@@ -508,7 +512,7 @@ function accountTree(own: Map<string, Vector>, accountById: Map<string, BooksAcc
   return roots.sort(order).map(finish);
 }
 
-function treeRows(
+export function treeRows(
   prefix: string,
   nodes: TreeNode[],
   periods: ReportPeriod[],
@@ -543,7 +547,7 @@ function treeRows(
   return nodes.map(toRow);
 }
 
-function sectionBlock(
+export function sectionBlock(
   id: string,
   label: string,
   nodes: TreeNode[],

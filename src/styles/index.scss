@@ -133,6 +133,7 @@
 @use "chart-of-accounts"; // Accounting workbench: chart of accounts tree
 @use "books"; // Books pages: shared sub-nav
 @use "books-reports"; // Financial reports: period toolbar, chart strip, general ledger
+@use "budgets-funds"; // Budgets page, budget vs actual, statements by fund, transfers between funds, grant money
 @use "books-registers"; // Journal entries and chart of accounts registers
 @use "books-settings"; // Books settings and the overview's written insights
 @use "insights-flows"; // Financials overview: top payees / categories, operating reserve

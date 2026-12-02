@@ -11729,6 +11729,18 @@
         "optional": true
       },
       {
+        "path": "fundRestrictionId",
+        "table": "fundRestrictions",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "grantId",
+        "table": "grants",
+        "array": false,
+        "optional": true
+      },
+      {
         "path": "actingUserId",
         "table": "users",
         "array": false,
@@ -11975,6 +11987,354 @@
     "access": "authenticated",
     "source": "convex/firm.ts",
     "idArguments": []
+  },
+  {
+    "key": "convex:fundAccounting:approveInterfundTransfer",
+    "surface": "convex",
+    "name": "fundAccounting:approveInterfundTransfer",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/fundAccounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "interfundTransfers",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "motionId",
+        "table": "motions",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "resolutionId",
+        "table": "writtenResolutions",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:fundAccounting:grantCsjClaim",
+    "surface": "convex",
+    "name": "fundAccounting:grantCsjClaim",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/fundAccounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "grantId",
+        "table": "grants",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:fundAccounting:grantOverview",
+    "surface": "convex",
+    "name": "fundAccounting:grantOverview",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/fundAccounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "grantId",
+        "table": "grants",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:fundAccounting:interfundDefaults",
+    "surface": "convex",
+    "name": "fundAccounting:interfundDefaults",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/fundAccounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:fundAccounting:interfundTransfers",
+    "surface": "convex",
+    "name": "fundAccounting:interfundTransfers",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/fundAccounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:fundAccounting:postGrantDeferral",
+    "surface": "convex",
+    "name": "fundAccounting:postGrantDeferral",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/fundAccounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "grantId",
+        "table": "grants",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:fundAccounting:postInterfundTransfer",
+    "surface": "convex",
+    "name": "fundAccounting:postInterfundTransfer",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/fundAccounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "interfundTransfers",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:fundAccounting:saveGrantBudgetLines",
+    "surface": "convex",
+    "name": "fundAccounting:saveGrantBudgetLines",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/fundAccounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "grantId",
+        "table": "grants",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:fundAccounting:saveGrantDeferralSettings",
+    "surface": "convex",
+    "name": "fundAccounting:saveGrantDeferralSettings",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/fundAccounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "grantId",
+        "table": "grants",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "deferredAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "revenueAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:fundAccounting:saveInterfundTransfer",
+    "surface": "convex",
+    "name": "fundAccounting:saveInterfundTransfer",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/fundAccounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "interfundTransfers",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "fromFundId",
+        "table": "fundRestrictions",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "toFundId",
+        "table": "fundRestrictions",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "fromAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "toAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:fundAccounting:undoGrantDeferral",
+    "surface": "convex",
+    "name": "fundAccounting:undoGrantDeferral",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/fundAccounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "grantDeferralReleases",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:fundAccounting:voidInterfundTransfer",
+    "surface": "convex",
+    "name": "fundAccounting:voidInterfundTransfer",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/fundAccounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "interfundTransfers",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
   },
   {
     "key": "convex:fundingSources:applyOtenFeeStructure",
@@ -41990,6 +42350,18 @@
         "optional": true
       },
       {
+        "path": "fundRestrictionId",
+        "table": "fundRestrictions",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "grantId",
+        "table": "grants",
+        "array": false,
+        "optional": true
+      },
+      {
         "path": "actingUserId",
         "table": "users",
         "array": false,
@@ -42220,6 +42592,354 @@
     "access": "authenticated",
     "source": "shared/functions/registry.ts",
     "idArguments": []
+  },
+  {
+    "key": "portable:fundAccounting:approveInterfundTransfer",
+    "surface": "portable",
+    "name": "fundAccounting:approveInterfundTransfer",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "interfundTransfers",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "motionId",
+        "table": "motions",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "resolutionId",
+        "table": "writtenResolutions",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:fundAccounting:grantCsjClaim",
+    "surface": "portable",
+    "name": "fundAccounting:grantCsjClaim",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "grantId",
+        "table": "grants",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:fundAccounting:grantOverview",
+    "surface": "portable",
+    "name": "fundAccounting:grantOverview",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "grantId",
+        "table": "grants",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:fundAccounting:interfundDefaults",
+    "surface": "portable",
+    "name": "fundAccounting:interfundDefaults",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:fundAccounting:interfundTransfers",
+    "surface": "portable",
+    "name": "fundAccounting:interfundTransfers",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:fundAccounting:postGrantDeferral",
+    "surface": "portable",
+    "name": "fundAccounting:postGrantDeferral",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "grantId",
+        "table": "grants",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:fundAccounting:postInterfundTransfer",
+    "surface": "portable",
+    "name": "fundAccounting:postInterfundTransfer",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "interfundTransfers",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:fundAccounting:saveGrantBudgetLines",
+    "surface": "portable",
+    "name": "fundAccounting:saveGrantBudgetLines",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "grantId",
+        "table": "grants",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:fundAccounting:saveGrantDeferralSettings",
+    "surface": "portable",
+    "name": "fundAccounting:saveGrantDeferralSettings",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "grantId",
+        "table": "grants",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "deferredAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "revenueAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:fundAccounting:saveInterfundTransfer",
+    "surface": "portable",
+    "name": "fundAccounting:saveInterfundTransfer",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "interfundTransfers",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "fromFundId",
+        "table": "fundRestrictions",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "toFundId",
+        "table": "fundRestrictions",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "fromAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "toAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:fundAccounting:undoGrantDeferral",
+    "surface": "portable",
+    "name": "fundAccounting:undoGrantDeferral",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "grantDeferralReleases",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:fundAccounting:voidInterfundTransfer",
+    "surface": "portable",
+    "name": "fundAccounting:voidInterfundTransfer",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "interfundTransfers",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
   },
   {
     "key": "portable:fundingSources:applyOtenFeeStructure",

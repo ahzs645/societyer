@@ -63,6 +63,7 @@ import {
 } from "../booksReports";
 import { accountSection, type HierarchyAccount } from "../accountHierarchy";
 import { todayDateOnly } from "../dateOnly";
+import { RESTRICTED_FUND_CLASSES } from "../fundStatements";
 
 const ACCOUNT_TYPES = ["Asset", "Liability", "Equity", "Income", "Expense"] as const;
 const NORMAL_BALANCES = ["debit", "credit"] as const;
@@ -719,6 +720,8 @@ export async function upsertFundRestrictionPortable(
     status: string;
     linkedGrantId?: string;
     linkedFinancialAccountId?: string;
+    /** internally_restricted | externally_restricted | endowment (shared/fundStatements.ts). */
+    fundClass?: string;
     startDate?: string;
     endDate?: string;
     sourceDocumentIds?: string[];
@@ -727,6 +730,9 @@ export async function upsertFundRestrictionPortable(
   },
 ) {
   await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Director" });
+  if (args.fundClass !== undefined && !(RESTRICTED_FUND_CLASSES as readonly string[]).includes(args.fundClass)) {
+    throw new Error("Choose internally restricted, externally restricted or endowment.");
+  }
   await Promise.all([
     args.id ? getOwned(ctx, "fundRestrictions", args.id, args.societyId) : Promise.resolve(),
     args.linkedGrantId ? getOwned(ctx, "grants", args.linkedGrantId, args.societyId) : Promise.resolve(),

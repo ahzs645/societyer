@@ -776,6 +776,7 @@ export function FinancialsPage() {
                 >
                   <PlusCircle size={12} /> Add budget line
                 </button>
+                <Link className="btn-action" to="/app/financials/budgets">Monthly, program and fund budgets</Link>
               </div>
             </div>
             <BudgetLinesTable

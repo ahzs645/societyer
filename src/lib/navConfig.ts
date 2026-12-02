@@ -278,6 +278,7 @@ export const NAV_TREE: readonly NavTreeConfigEntry[] = [
       {
         to: "/app/financials/accounting",
         also: [
+          "/app/financials/budgets",
           "/app/financials/planning",
           "/app/financials/reports",
           "/app/financials/journal-entries",

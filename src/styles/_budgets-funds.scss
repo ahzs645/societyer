@@ -1,0 +1,516 @@
+@use "tokens" as *;
+@use "mixins" as *;
+
+// ============================================================
+// Budgets, statements by fund and grant money:
+// /app/financials/budgets, the Budget vs actual and By fund reports, the
+// transfers between funds card and the grant page's budget section.
+// Wide statements reuse ReportTable (one scroll surface, sticky labels);
+// everything here is lists and cards that stack on phones.
+// ============================================================
+
+// ---------- Report bits ----------
+.budget-report__month {
+  width: auto;
+  min-width: 9.5rem;
+}
+.budget-report__pct {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.budget-report__pct--good { color: token('success-text'); }
+.budget-report__pct--bad { color: token('danger-text'); }
+.budget-report__pct--neutral { color: token('text-secondary'); }
+
+.budget-compare-toggle {
+  cursor: pointer;
+  font-size: token('fs-sm');
+  color: token('text-primary');
+  input { margin: 0; }
+}
+
+// ---------- Budgets page ----------
+.budgets-page__toolbar {
+  @include flex-center;
+  flex-wrap: wrap;
+  gap: token('s-2') token('s-3');
+  margin-bottom: token('s-3');
+  min-width: 0;
+}
+.budgets-page__year {
+  @include inline-flex-center;
+  gap: token('s-2');
+  font-size: token('fs-sm');
+  color: token('text-secondary');
+}
+.budgets-page__window {
+  color: token('text-secondary');
+  font-size: token('fs-sm');
+}
+.budgets-page__compare { margin-left: auto; }
+
+.budgets-page__totals,
+.grant-money__totals,
+.grant-money__review dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: token('s-2');
+  margin: 0 0 token('s-3');
+  > div {
+    min-width: 0;
+    padding: token('s-2') token('s-3');
+    border: 1px solid token('border');
+    border-radius: token('r-md');
+    background: token('bg-panel');
+  }
+  dt {
+    color: token('text-secondary');
+    font-size: token('fs-xs');
+  }
+  dd {
+    margin: 2px 0 0;
+    font-size: token('fs-lg');
+    font-weight: token('fw-semibold');
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+}
+
+.budget-lines {
+  @include surface-card;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.budget-lines__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 132px minmax(96px, auto) auto;
+  align-items: center;
+  gap: token('s-3');
+  padding: token('s-3') token('s-4');
+  min-width: 0;
+  & + & { border-top: 1px solid token('border'); }
+}
+.budget-lines__main {
+  @include flex-column;
+  gap: 4px;
+  min-width: 0;
+}
+.budget-lines__name {
+  overflow-wrap: anywhere;
+}
+.budget-lines__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.budget-lines__chip {
+  max-width: 100%;
+  padding: 1px 8px;
+  border-radius: token('r-pill');
+  background: token('bg-subtle');
+  color: token('text-secondary');
+  font-size: token('fs-xs');
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.budget-lines__chip--muted { font-style: italic; }
+.budget-lines__spread {
+  @include flex-column;
+  gap: 2px;
+  min-width: 0;
+}
+.budget-lines__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 24px;
+  > span {
+    flex: 1 1 0;
+    min-height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: token('accent-soft-strong');
+  }
+}
+.budget-lines__phasing {
+  color: token('text-secondary');
+  font-size: token('fs-xs');
+}
+.budget-lines__amount {
+  justify-self: end;
+  font-weight: token('fw-semibold');
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.budget-lines__actions {
+  display: flex;
+  gap: token('s-2');
+  justify-content: flex-end;
+}
+@media (max-width: 760px) {
+  .budgets-page__compare { margin-left: 0; }
+  // Phones: each line is a card — name and chips, then the spread and amount, then actions.
+  .budget-lines__item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "main main"
+      "spread amount"
+      "actions actions";
+    gap: token('s-2');
+    padding: token('s-3');
+  }
+  .budget-lines__main { grid-area: main; }
+  .budget-lines__spread { grid-area: spread; }
+  .budget-lines__amount { grid-area: amount; align-self: end; }
+  .budget-lines__actions { grid-area: actions; justify-content: flex-start; }
+}
+
+// ---------- Budget line drawer ----------
+.budget-line-drawer__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: token('s-3');
+}
+.budget-line-drawer__months {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  legend {
+    padding: 0;
+    font-size: token('fs-sm');
+    font-weight: token('fw-medium');
+  }
+}
+.budget-line-drawer__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: token('s-2');
+  margin-top: token('s-2');
+}
+.budget-line-drawer__month {
+  @include flex-column;
+  gap: 2px;
+  min-width: 0;
+  span {
+    color: token('text-secondary');
+    font-size: token('fs-xs');
+  }
+  .input { width: 100%; min-width: 0; }
+}
+.budget-line-drawer__preview {
+  padding: token('s-3');
+  border: 1px solid token('border');
+  border-radius: token('r-md');
+  background: token('bg-subtle');
+}
+.budget-line-drawer__preview-head {
+  @include flex-between;
+  flex-wrap: wrap;
+  gap: token('s-2');
+  margin-bottom: token('s-2');
+  font-size: token('fs-sm');
+}
+.budget-line-drawer__preview-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 4px token('s-3');
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: token('fs-sm');
+  li {
+    @include flex-between;
+    gap: token('s-2');
+    min-width: 0;
+    span:first-child { color: token('text-secondary'); }
+  }
+}
+@media (max-width: 420px) {
+  .budget-line-drawer__row { grid-template-columns: minmax(0, 1fr); }
+  .budget-line-drawer__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .budget-line-drawer__preview-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+// ---------- Transfers between funds ----------
+.fund-transfers__intro { margin: 0 0 token('s-3'); }
+.fund-transfers__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.fund-transfers__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "main amount"
+    "actions actions";
+  gap: token('s-2') token('s-3');
+  padding: token('s-3') 0;
+  & + & { border-top: 1px solid token('border'); }
+}
+.fund-transfers__main {
+  grid-area: main;
+  @include flex-column;
+  gap: 2px;
+  min-width: 0;
+}
+.fund-transfers__route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px token('s-2');
+  font-weight: token('fw-medium');
+  overflow-wrap: anywhere;
+}
+.fund-transfers__meta {
+  color: token('text-secondary');
+  font-size: token('fs-sm');
+  overflow-wrap: anywhere;
+}
+.fund-transfers__amount {
+  grid-area: amount;
+  font-weight: token('fw-semibold');
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fund-transfers__actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  gap: token('s-2');
+}
+.fund-transfer-drawer__accounts {
+  > summary {
+    cursor: pointer;
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+    color: token('text-secondary');
+    font-size: token('fs-sm');
+  }
+}
+
+// ---------- Grant page: budget and spending ----------
+.grant-money { margin-top: token('s-4'); }
+.grant-money__head {
+  flex-wrap: wrap;
+  gap: token('s-2');
+}
+.grant-money__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token('s-2');
+  min-width: 0;
+}
+.grant-money__through {
+  @include inline-flex-center;
+  gap: token('s-2');
+  color: token('text-secondary');
+  font-size: token('fs-sm');
+}
+.grant-money__section-head {
+  @include flex-between;
+  flex-wrap: wrap;
+  gap: token('s-2');
+  margin: token('s-4') 0 token('s-2');
+  h3 {
+    margin: 0;
+    font-size: token('fs-md');
+    font-weight: token('fw-semibold');
+  }
+}
+.grant-money__empty { margin: 0; }
+.grant-money__lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid token('border');
+  border-radius: token('r-md');
+  overflow: hidden;
+}
+.grant-money__line + .grant-money__line { border-top: 1px solid token('border'); }
+.grant-money__line-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(80px, 1fr) auto;
+  align-items: center;
+  gap: token('s-3');
+  width: 100%;
+  min-height: 44px;
+  padding: token('s-2') token('s-3');
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  &:hover { background: token('bg-hover'); }
+  &:focus-visible {
+    outline: 2px solid token('border-focus');
+    outline-offset: -2px;
+  }
+}
+.grant-money__line-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px token('s-2');
+  min-width: 0;
+  strong { overflow-wrap: anywhere; }
+}
+.grant-money__bar {
+  height: 6px;
+  border-radius: token('r-pill');
+  background: token('bg-muted');
+  overflow: hidden;
+  > span {
+    display: block;
+    height: 100%;
+    background: token('accent');
+  }
+}
+.grant-money__line--over .grant-money__bar > span { background: token('danger'); }
+.grant-money__line-figures {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px token('s-2');
+  font-size: token('fs-sm');
+  font-variant-numeric: tabular-nums;
+}
+.grant-money__over { color: token('danger-text'); }
+.grant-money__tx,
+.grant-money__tx-empty {
+  margin: 0;
+  padding: 0 token('s-3') token('s-3');
+}
+.grant-money__tx {
+  list-style: none;
+  li {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr) auto;
+    gap: token('s-2');
+    align-items: baseline;
+    padding: 4px 0;
+    font-size: token('fs-sm');
+    & + li { border-top: 1px dashed token('border'); }
+  }
+}
+.grant-money__tx-date { color: token('text-secondary'); white-space: nowrap; }
+.grant-money__tx-desc {
+  @include flex-column;
+  min-width: 0;
+  a, span { overflow-wrap: anywhere; }
+}
+.grant-money__deferral > p { margin: 0 0 token('s-2'); }
+.grant-money__accounts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: token('s-3');
+  margin-top: token('s-3');
+}
+.grant-money__save { margin-top: token('s-2'); }
+.grant-money__review {
+  margin-top: token('s-3');
+  dl { margin-bottom: token('s-2'); }
+  dd { font-size: token('fs-md'); }
+}
+.grant-money__settled {
+  margin: 0;
+  color: token('success-text');
+  font-size: token('fs-sm');
+}
+.grant-money__post {
+  @include flex-column;
+  align-items: flex-start;
+  gap: token('s-2');
+  padding: token('s-3');
+  border: 1px solid token('border');
+  border-radius: token('r-md');
+  background: token('bg-subtle');
+  p { margin: 0; }
+  .field { width: 100%; max-width: 420px; }
+}
+.grant-money__releases {
+  list-style: none;
+  margin: token('s-3') 0 0;
+  padding: 0;
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: token('s-3');
+    padding: token('s-2') 0;
+    font-size: token('fs-sm');
+    & + li { border-top: 1px solid token('border'); }
+    > span { min-width: 0; overflow-wrap: anywhere; }
+  }
+}
+@media (max-width: 760px) {
+  .grant-money__line-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .grant-money__line-figures { justify-content: flex-start; }
+  .grant-money__accounts { grid-template-columns: minmax(0, 1fr); }
+  .grant-money__tx li { grid-template-columns: minmax(0, 1fr) auto; }
+  .grant-money__tx-date { grid-column: 1 / -1; }
+}
+
+// ---------- Grant budget lines drawer ----------
+.grant-budget-drawer__rows {
+  list-style: none;
+  margin: token('s-3') 0;
+  padding: 0;
+  @include flex-column;
+  gap: token('s-3');
+}
+.grant-budget-drawer__row {
+  @include flex-column;
+  gap: token('s-2');
+  padding: token('s-3');
+  border: 1px solid token('border');
+  border-radius: token('r-md');
+}
+.grant-budget-drawer__row-head {
+  @include flex-between;
+  font-size: token('fs-xs');
+}
+.grant-budget-drawer__fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: token('s-2');
+}
+.grant-budget-drawer__check,
+.budget-compare-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: token('s-2');
+  font-size: token('fs-sm');
+  cursor: pointer;
+}
+.grant-budget-drawer__total {
+  margin: token('s-3') 0 0;
+  font-weight: token('fw-semibold');
+}
+@media (max-width: 420px) {
+  .grant-budget-drawer__fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+// ---------- Touch ----------
+@media (pointer: coarse) {
+  .budget-compare-toggle,
+  .grant-budget-drawer__check {
+    min-height: 44px;
+  }
+  .fund-transfer-drawer__accounts > summary { min-height: 44px; }
+  .grant-money__tx-desc a {
+    display: inline-block;
+    padding-block: 10px;
+  }
+  .grant-money__tx li { padding-block: 2px; }
+}

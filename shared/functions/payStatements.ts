@@ -52,7 +52,7 @@ export type PayStatementListItem = {
 /** A pay run holds at most a few hundred statements; refuse rather than truncate. */
 const LIST_LIMIT = 1000;
 
-async function requirePayrollRead(ctx: PortableQueryCtx, societyId: string) {
+export async function requirePayrollRead(ctx: PortableQueryCtx, societyId: string) {
   await requirePermissionPortable(ctx, societyId, "financials:read");
   await requirePermissionPortable(ctx, societyId, "employees:read");
   await requirePermissionPortable(ctx, societyId, PAYROLL_RECORD_PERMISSION);

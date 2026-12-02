@@ -12,6 +12,8 @@ import { BooksNav } from "../components/BooksNav";
 import { FinanceCreateMenu } from "../components/FinanceCreateMenu";
 import { GeneralLedgerReport } from "../reports/GeneralLedgerReport";
 import { MultiPeriodReport } from "../reports/MultiPeriodReport";
+import { BudgetVsActualReport } from "../reports/BudgetVsActualReport";
+import { FundStatementsReport } from "../reports/FundStatementsReport";
 import { REPORT_SLUGS, REPORT_TITLES, isReportSlug, type ReportSlug } from "../reports/reportFilters";
 import { useReportState } from "../reports/useReportState";
 import { useFinanceTags } from "../transactions/useFinanceTags";
@@ -63,7 +65,7 @@ function BooksReportsView({ societyId, societyName, slug }: { societyId: Id<"soc
     <div className="page page--wide books-reports">
       <PageHeader
         title="Financial reports"
-        subtitle="Balance sheet, statement of operations, cash flow and general ledger by period."
+        subtitle="Balance sheet, statement of operations, cash flow, budget vs actual, statements by fund and general ledger."
         actions={<FinanceCreateMenu />}
         info={
           <>
@@ -75,6 +77,10 @@ function BooksReportsView({ societyId, societyName, slug }: { societyId: Id<"soc
               With a program, fund or tag filter, the cash flow shows only the filtered activity. Bank and cash lines carry no
               program, fund or tag, so cash at the start is the whole cash balance and cash at the end is that plus the
               filtered net change.
+            </p>
+            <p>
+              Budget vs actual compares each budget line's monthly spread with what's posted. By fund shows the statements with
+              a column for each kind of fund and a total, as not-for-profit standards (ASNPO) present them.
             </p>
             <p>Click any amount to see the journal lines behind it. Downloads include the organization name, basis, range and filters.</p>
           </>
@@ -88,6 +94,10 @@ function BooksReportsView({ societyId, societyName, slug }: { societyId: Id<"soc
         <SkeletonRows rows={8} columns={5} />
       ) : slug === "general-ledger" ? (
         accounts === undefined ? <SkeletonRows rows={8} columns={7} /> : <GeneralLedgerReport context={context} accounts={accounts} state={state} actions={actions} />
+      ) : slug === "budget" ? (
+        <BudgetVsActualReport context={context} settings={settings} state={state} actions={actions} />
+      ) : slug === "funds" ? (
+        <FundStatementsReport context={context} state={state} actions={actions} />
       ) : (
         <MultiPeriodReport key={slug} slug={slug} context={context} settings={settings} state={state} actions={actions} />
       )}

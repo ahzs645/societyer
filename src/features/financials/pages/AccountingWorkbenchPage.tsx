@@ -38,6 +38,7 @@ import {
   type FieldErrors,
 } from "../../../../shared/recordValidation";
 import { todayDateOnly } from "../../../../shared/dateOnly";
+import { FUND_CLASS_LABELS, RESTRICTED_FUND_CLASSES, fundClassOf } from "../../../../shared/fundStatements";
 import { Segmented } from "../../../components/primitives";
 import { downloadXlsx } from "@/lib/xlsx";
 import { readLastExportFormat, rememberExportFormat } from "@/lib/tableExport";
@@ -214,7 +215,8 @@ export function AccountingWorkbenchPage() {
     statementBalance: "",
   });
   const [counterpartyForm, setCounterpartyForm] = useState({ name: "", kind: "vendor", email: "", taxIdentifier: "" });
-  const [fundForm, setFundForm] = useState({ name: "", purpose: "", status: "active", startDate: "", endDate: "" });
+  const BLANK_FUND = { id: "", name: "", purpose: "", status: "active", fundClass: "externally_restricted", startDate: "", endDate: "" };
+  const [fundForm, setFundForm] = useState(BLANK_FUND);
   const [closingPeriod, setClosingPeriod] = useState<ClosingPeriod | null>(null);
 
   const accounts = useQuery(api.accounting.chartAccounts, society ? { societyId: society._id } : "skip");
@@ -453,14 +455,16 @@ export function AccountingWorkbenchPage() {
         return;
       }
       await upsertFundRestriction({
+        id: (fundForm.id || undefined) as Id<"fundRestrictions"> | undefined,
         societyId: society._id,
+        fundClass: fundForm.fundClass,
         name: fundForm.name.trim(),
         purpose: fundForm.purpose.trim(),
         status: fundForm.status,
         startDate: fundForm.startDate || undefined,
         endDate: fundForm.endDate || undefined,
       } as any);
-      setFundForm({ name: "", purpose: "", status: "active", startDate: "", endDate: "" });
+      setFundForm(BLANK_FUND);
       setDrawer(null);
     }, "Fund restriction saved");
 
@@ -739,13 +743,25 @@ export function AccountingWorkbenchPage() {
       <section className="card">
         <div className="card__head">
           <h2 className="card__title">Fund restrictions register</h2>
-          <button className="btn-action" onClick={() => setDrawer("fundRestriction")} disabled={!canWrite}><PlusCircle size={12} /> Add restriction</button>
+          <button className="btn-action" onClick={() => { setFundForm(BLANK_FUND); setDrawer("fundRestriction"); }} disabled={!canWrite}><PlusCircle size={12} /> Add restriction</button>
         </div>
         <div className="accounting-list">
           {(fundRestrictions ?? []).map((row: any) => (
             <div className="accounting-row" key={row._id}>
-              <div><strong>{row.name}</strong><div className="muted">{row.purpose}</div></div>
-              <Badge tone={row.status === "active" ? "success" : "neutral"}>{row.status}</Badge>
+              <div><strong>{row.name}</strong><div className="muted">{FUND_CLASS_LABELS[fundClassOf(row)]} · {row.purpose}</div></div>
+              <div className="row">
+                <Badge tone={row.status === "active" ? "success" : "neutral"}>{row.status}</Badge>
+                <button
+                  className="btn btn--sm btn--ghost"
+                  disabled={!canWrite}
+                  onClick={() => {
+                    setFundForm({ id: String(row._id), name: row.name ?? "", purpose: row.purpose ?? "", status: row.status ?? "active", fundClass: fundClassOf(row) === "unrestricted" ? "externally_restricted" : fundClassOf(row), startDate: row.startDate ?? "", endDate: row.endDate ?? "" });
+                    setDrawer("fundRestriction");
+                  }}
+                >
+                  Edit
+                </button>
+              </div>
             </div>
           ))}
           {(fundRestrictions ?? []).length === 0 && <div className="muted accounting-empty">No restriction terms recorded. Add one to track donor/grant-restricted purposes.</div>}
@@ -768,10 +784,11 @@ export function AccountingWorkbenchPage() {
         </div>
       </section>
 
-      <Drawer open={drawer === "fundRestriction"} onClose={() => setDrawer(null)} title="Add fund restriction" footer={<><button className="btn" onClick={() => setDrawer(null)}>Cancel</button><button className="btn btn--accent" disabled={!canWrite || (busy)} onClick={saveFundRestriction}>Save</button></>}>
+      <Drawer open={drawer === "fundRestriction"} onClose={() => setDrawer(null)} title={fundForm.id ? "Edit fund" : "Add fund restriction"} footer={<><button className="btn" onClick={() => setDrawer(null)}>Cancel</button><button className="btn btn--accent" disabled={!canWrite || (busy)} onClick={saveFundRestriction}>Save</button></>}>
         <div className="col">
           <Field label="Name"><input className="input" value={fundForm.name} onChange={(e) => setFundForm({ ...fundForm, name: e.target.value })} placeholder="e.g. Capital campaign 2026" /></Field>
           <Field label="Purpose"><input className="input" value={fundForm.purpose} onChange={(e) => setFundForm({ ...fundForm, purpose: e.target.value })} placeholder="What the funds are restricted to" /></Field>
+          <Field label="Kind of fund" hint="Sets the column the fund reports in on the statements by fund."><Select value={fundForm.fundClass} onChange={(value) => setFundForm({ ...fundForm, fundClass: value })} options={RESTRICTED_FUND_CLASSES.map((value) => ({ value, label: FUND_CLASS_LABELS[value], hint: value === "internally_restricted" ? "Set aside by the board; the board can release it." : value === "externally_restricted" ? "Restricted by a donor or funder." : "Held permanently; only its earnings can be spent." }))} aria-label="Kind of fund" /></Field>
           <Field label="Status"><Select value={fundForm.status} onChange={(value) => setFundForm({ ...fundForm, status: value })} options={[{ value: "active", label: "Active" }, { value: "released", label: "Released" }, { value: "closed", label: "Closed" }]} /></Field>
           <Field label="Start date"><DatePicker value={fundForm.startDate} onChange={(value) => setFundForm({ ...fundForm, startDate: value })} /></Field>
           <Field label="End date"><DatePicker value={fundForm.endDate} onChange={(value) => setFundForm({ ...fundForm, endDate: value })} /></Field>
