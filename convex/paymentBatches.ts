@@ -19,6 +19,7 @@ import type { Id } from "./_generated/dataModel";
 import { toPortableMutationCtx, toPortableQueryCtx } from "./lib/portable";
 import { openVaultValue, writeIntegrationCredentialToVault } from "./secrets";
 import { requireRole } from "./users";
+import { requirePermissionPortable } from "../shared/functions/permissions";
 import {
   approveBatchPortable,
   cancelBatchPortable,
@@ -38,7 +39,7 @@ import {
   type FileRequest,
   type ItemInput,
 } from "../shared/functions/paymentBatches";
-import { bankingIssues, buildCpa005File, maskBanking, normalizeBanking, type Cpa005Banking } from "../shared/cpa005";
+import { bankingIssues, buildCpa005File, CPA_TRANSACTION_CODES, maskBanking, normalizeBanking, type Cpa005Banking } from "../shared/cpa005";
 import { buildPaymentCsv } from "../shared/paymentFiles";
 
 const itemInput = v.object({
@@ -86,7 +87,7 @@ export const saveSettings = authorizedMutation("paymentBatches:saveSettings", mu
     destinationDataCentre: v.optional(v.string()),
     originatorShortName: v.optional(v.string()),
     originatorLongName: v.optional(v.string()),
-    fundingAccountId: v.optional(v.string()),
+    fundingAccountId: v.optional(v.union(v.id("financialAccounts"), v.null())),
     nextFileCreationNumber: v.optional(v.number()),
     defaultFormat: v.optional(v.string()),
   },
@@ -235,16 +236,26 @@ export const generateFile = authorizedMutation("paymentBatches:generateFile", mu
     if (!batchRow) throw new Error("Batch not found.");
     const { user } = await requireRole(ctx, { societyId: batchRow.societyId, actingUserId: args.actingUserId, required: "Admin" });
     const portable = await toPortableMutationCtx(ctx);
+    await requirePermissionPortable(portable, String(batchRow.societyId), "exports:download");
     const request = await fileRequestFor(portable, { id: args.id, ...(args.format ? { format: args.format } : {}) });
     const societyId = String(batchRow.societyId);
     const payments: Array<{ item: FileRequest["items"][number]; banking: Cpa005Banking }> = [];
     for (const item of request.items) {
-      payments.push({ item, banking: await readBanking(ctx, societyId, item.payeeVaultItemId) });
+      const banking = await readBanking(ctx, societyId, item.payeeVaultItemId);
+      const masked = maskBanking(banking);
+      if (!item.approvedBankingMask || masked.institution !== item.approvedBankingMask.institution ||
+          masked.transitMasked !== item.approvedBankingMask.transitMasked || masked.accountMasked !== item.approvedBankingMask.accountMasked) {
+        throw new Error(`Re-enter ${item.payeeName}'s bank details and submit the batch for a new review.`);
+      }
+      payments.push({ item, banking });
     }
     const number = String(request.batch.number);
     let file: GeneratedFile;
     if (request.format === "cpa005") {
       const settings = request.settings;
+      if (!/^\d{10}$/.test(String(settings.originatorId)) || !["86900", "86920"].includes(String(settings.destinationDataCentre))) {
+        throw new Error("The PaymentStream AFT profile requires a 10-digit originator ID and destination data centre 86900 or 86920.");
+      }
       const returnBanking = await readBanking(ctx, societyId, String(settings.returnBankingVaultItemId));
       const currency = String(request.batch.currency);
       if (currency !== "CAD" && currency !== "USD") throw new Error("CPA-005 files carry Canadian or US dollars only.");
@@ -261,7 +272,7 @@ export const generateFile = authorizedMutation("paymentBatches:generateFile", mu
           returnBanking,
           transactionCode: request.transactionCode,
         },
-        payments.map(({ item, banking }) => ({ amountCents: item.amountCents, payeeName: item.payeeName, banking, crossReference: `${number} ${item.reference}`.slice(0, 19), sundry: number })),
+        payments.map(({ item, banking }) => ({ amountCents: item.amountCents, payeeName: item.payeeName, banking, transactionCode: item.kind === "expense_claim" ? CPA_TRANSACTION_CODES.expensePayment : item.kind === "payroll" ? CPA_TRANSACTION_CODES.payroll : CPA_TRANSACTION_CODES.accountsPayable, crossReference: `${number} ${item.reference}`.slice(0, 19), sundry: number })),
       );
       file = {
         fileName: `${number}-cpa005-${String(request.fileCreationNumber).padStart(4, "0")}.txt`,
@@ -280,8 +291,8 @@ export const generateFile = authorizedMutation("paymentBatches:generateFile", mu
       });
       file = { fileName: `${number}-payments.csv`, content: built.content, mimeType: "text/csv", format: "csv", totalCents: built.totalCents, paymentCount: payments.length };
     }
-    await recordFileMade(portable, { id: String(args.id), format: file.format, ...(file.fileCreationNumber ? { fileCreationNumber: file.fileCreationNumber } : {}), fileName: file.fileName, sha256: await sha256Hex(file.content), totalCents: file.totalCents, paymentCount: file.paymentCount });
-    await ctx.db.insert("activity", {
+    const firstDownload = await recordFileMade(portable, { id: String(args.id), format: file.format, ...(file.fileCreationNumber ? { fileCreationNumber: file.fileCreationNumber } : {}), fileName: file.fileName, creationDate: request.today, sha256: await sha256Hex(file.content), totalCents: file.totalCents, paymentCount: file.paymentCount });
+    if (firstDownload) await ctx.db.insert("activity", {
       societyId: batchRow.societyId,
       actor: String(user?.displayName ?? user?.name ?? "Admin"),
       entityType: "paymentBatch",

@@ -11,7 +11,7 @@ export const PAYMENT_FILE_FORMATS = ["cpa005", "csv"] as const;
 export type PaymentFileFormat = (typeof PAYMENT_FILE_FORMATS)[number];
 
 export const PAYMENT_FILE_FORMAT_LABELS: Record<PaymentFileFormat, string> = {
-  cpa005: "CPA-005 bank file",
+  cpa005: "CPA-005 bank file (PaymentStream AFT)",
   csv: "Spreadsheet (CSV)",
 };
 

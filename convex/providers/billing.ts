@@ -157,6 +157,7 @@ export async function createInvoiceCheckoutSession(args: {
   if (!Number.isSafeInteger(args.amountCents) || args.amountCents < 50) throw new Error("The amount is too small to pay by card.");
   const body = new URLSearchParams();
   body.set("mode", "payment");
+  body.set("payment_method_types[0]", "card");
   body.set("success_url", args.successUrl);
   body.set("cancel_url", args.cancelUrl);
   if (args.email) body.set("customer_email", args.email);

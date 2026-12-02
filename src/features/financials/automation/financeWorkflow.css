@@ -1,0 +1,75 @@
+.finance-workflow {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.finance-workflow > :is(p, dl, ul), .finance-workflow .card__title {
+  margin: 0;
+}
+
+.finance-workflow__grid, .finance-workflow__stack {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.finance-workflow__grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+
+.finance-workflow label:not(.check-row) {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.finance-workflow :is(input:not([type=checkbox]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.5rem;
+}
+
+.finance-workflow__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.finance-workflow__actions > :is(a, button) {
+  min-height: 2.5rem;
+  white-space: normal;
+  text-align: start;
+}
+
+.finance-workflow__list {
+  padding: 0;
+  list-style: none;
+}
+
+.finance-workflow__list > li + li {
+  margin-top: 0.65rem;
+}
+
+.finance-workflow details > summary {
+  cursor: pointer;
+  padding-block: 0.5rem;
+}
+
+.finance-workflow__public {
+  width: min(100% - 2rem, 38rem);
+  margin: clamp(1rem, 8vw, 5rem) auto;
+}
+
+.finance-workflow__public h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .finance-workflow :is(input:not([type=checkbox]), select, textarea, .finance-workflow__actions > a, .finance-workflow__actions > button) {
+    min-height: 44px;
+  }
+}

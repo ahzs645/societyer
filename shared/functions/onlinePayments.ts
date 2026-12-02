@@ -17,6 +17,7 @@
  * The Stripe secret key and webhook signing secret never pass through here:
  * they live in the access vault and are read by the hosted server only.
  */
+import { isDeletionPending } from "../workspaceDeletionLock";
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireOwnedRow, requireSocietyMembership } from "./access";
 import { actorFor } from "./expenseReports";
@@ -24,7 +25,7 @@ import { cashLedgerAccountId } from "./bankAccounts";
 import { claimDeposit, restoreDepositEntry } from "./invoiceLedger";
 import { recordPaymentPortable as recordInvoicePayment } from "./invoices";
 import { computeInvoiceTotals, isIssuedInvoice, paidCents } from "../invoicing";
-import { ensureNamedAccount, findJournalEntry, organizationDate, postJournalOnce, postingBlock, randomToken, voidJournalEntry, workspaceCurrency } from "./ledgerOps";
+import { ensureNamedAccount, organizationDate, postJournalOnce, postingBlock, randomToken, voidJournalEntry, workspaceCurrency } from "./ledgerOps";
 import { feePostingLines, payoutDepositCandidates, payoutPostingLines, type StripeInvoicePaymentEvent, type StripePayoutEvent } from "../stripeInvoiceEvents";
 
 const FEE_SOURCE = "stripe_fee";
@@ -40,7 +41,7 @@ async function connectionFor(ctx: PortableQueryCtx, societyId: string): Promise<
 
 /** Connected with both the secret key and the webhook signing secret, so payments get recorded. */
 function isReady(connection: PortableDoc | null): boolean {
-  return connection?.status === "connected" && Boolean(connection.secretKeyVaultItemId) && Boolean(connection.webhookSecretVaultItemId);
+  return connection?.status === "connected" && connection.mode === "live" && Boolean(connection.secretKeyVaultItemId) && Boolean(connection.webhookSecretVaultItemId);
 }
 
 function balanceOf(invoice: PortableDoc): { totalCents: number; paidCents: number; balanceCents: number } {
@@ -52,10 +53,13 @@ function balanceOf(invoice: PortableDoc): { totalCents: number; paidCents: numbe
 /** Why this invoice can't be paid online right now, or null. */
 export function payOnlineBlock(invoice: PortableDoc, currency: string, connected: boolean): string | null {
   if (!connected) return "Finish connecting Stripe in Online payments first (secret key and webhook signing secret).";
+  if (currency !== "CAD" && currency !== "USD") return "Card payment is available in CAD and USD.";
   if (invoice.status === "void") return "This invoice is void.";
   if (!isIssuedInvoice(String(invoice.status))) return "Issue the invoice before sharing a payment link.";
   if (String(invoice.currency).toUpperCase() !== currency) return `Online payment is available for invoices in ${currency}.`;
-  if (balanceOf(invoice).balanceCents <= 0) return "This invoice is paid.";
+  const { balanceCents } = balanceOf(invoice);
+  if (balanceCents <= 0) return "This invoice is paid.";
+  if (balanceCents < 50) return "The balance needs to be at least 0.50 to pay by card.";
   return null;
 }
 
@@ -184,11 +188,13 @@ export async function saveAccountsPortable(ctx: PortableMutationCtx, args: { soc
   const connection = await connectionFor(ctx, args.societyId);
   if (!connection) throw new Error("Connect a Stripe account first.");
   const currency = await workspaceCurrency(ctx, args.societyId);
-  for (const accountId of [args.clearingAccountId, args.feeAccountId]) {
-    if (!accountId) continue;
-    const account = await getOwned(ctx, "financialAccounts", accountId, args.societyId);
-    if ((account.currency ?? "CAD") !== currency) throw new Error(`Choose an account in ${currency}.`);
-  }
+  const [clearing, fee] = await Promise.all([
+    args.clearingAccountId ? getOwned(ctx, "financialAccounts", args.clearingAccountId, args.societyId) : null,
+    args.feeAccountId ? getOwned(ctx, "financialAccounts", args.feeAccountId, args.societyId) : null,
+  ]);
+  if ([clearing, fee].some((account) => account && (account.currency ?? "CAD") !== currency)) throw new Error(`Choose accounts in ${currency}.`);
+  if (clearing && clearing.accountType !== "Asset") throw new Error("Choose an asset account for Stripe clearing.");
+  if (fee && fee.accountType !== "Expense") throw new Error("Choose an expense account for Stripe fees.");
   await ctx.db.patch(connection._id, { clearingAccountId: args.clearingAccountId, feeAccountId: args.feeAccountId, updatedAtISO: nowISO() });
   return null;
 }
@@ -204,7 +210,7 @@ export async function publicPayPagePortable(ctx: PortableQueryCtx, { token }: { 
   const invoice = await ctx.db.get(String(link.invoiceId), "invoices");
   const society = await ctx.db.get(String(link.societyId), "societies");
   if (!invoice || !society || invoice.societyId !== link.societyId) return null;
-  if (society.deletionRequestedAtISO) return null;
+  if (isDeletionPending(society)) return null;
   const connection = await connectionFor(ctx, String(link.societyId));
   const currency = await workspaceCurrency(ctx, String(link.societyId));
   const { totalCents, paidCents: paid, balanceCents } = balanceOf(invoice);
@@ -255,7 +261,7 @@ export async function applyStripeEvent(
   args: { connectionId: string; event: StripeInvoicePaymentEvent | StripePayoutEvent; fee?: { feeCents: number; netCents: number } | null },
 ): Promise<EventResult> {
   const connection = await ctx.db.get(args.connectionId, "stripeConnections");
-  if (!connection) return { outcome: "ignored", note: "Unknown Stripe connection." };
+  if (!connection || connection.status !== "connected" || connection.mode !== "live") return { outcome: "ignored", note: "Live Stripe connection is unavailable." };
   const societyId = String(connection.societyId);
   const event = args.event;
   if (await alreadyProcessed(ctx, societyId, event.eventId)) return { outcome: "duplicate" };
@@ -332,16 +338,19 @@ async function recordStripePayment(
   const clearing = connection.clearingAccountId ? await ctx.db.get(String(connection.clearingAccountId), "financialAccounts") : await ensureNamedAccount(ctx, societyId, "stripeClearing", currency);
   if (!clearing) return { fields: { status: "needs_review", reviewNote: "The Stripe clearing account is missing. Choose one in Online payments." } };
   const { balanceCents } = balanceOf(invoice);
-  const applied = Math.min(balanceCents, input.amountCents);
-  let invoicePaymentKey: string | undefined;
-  if (applied > 0 && invoice.status !== "void") {
+  const idempotencyKey = `stripe:${input.paymentIntentId}`.slice(0, 100);
+  const previous = (invoice.payments ?? []).find((row: PortableDoc) => row.idempotencyKey === idempotencyKey);
+  if (previous?.reversedDate) return { fields: { status: "needs_review", reviewNote: "The invoice payment was reversed. Review the Stripe payment and any refund manually." } };
+  const applied = previous ? Number(previous.amountCents) : Math.min(balanceCents, input.amountCents);
+  let invoicePaymentKey: string | undefined = previous?.key;
+  if (!invoicePaymentKey && applied > 0 && invoice.status !== "void") {
     try {
       invoicePaymentKey = String(await recordInvoicePayment(ctx, {
         id: String(invoice._id),
         date: input.paymentDate,
         amountCents: applied,
         method: "card",
-        idempotencyKey: `stripe:${input.paymentIntentId}`.slice(0, 100),
+        idempotencyKey,
         reference: input.paymentIntentId.slice(0, 100),
         note: "Paid online by card (Stripe)",
         depositAccountId: String(clearing._id),
@@ -349,7 +358,7 @@ async function recordStripePayment(
     } catch (error) {
       notes.push(`Stripe took ${(input.amountCents / 100).toFixed(2)} but it couldn't be recorded on the invoice: ${error instanceof Error ? error.message : String(error)}`);
     }
-  } else {
+  } else if (!invoicePaymentKey) {
     notes.push(invoice.status === "void" ? "The invoice was void when Stripe took the payment. Refund it in Stripe or record it elsewhere." : "The invoice was already paid when Stripe took this payment. Refund it in Stripe or apply it elsewhere.");
   }
   if (input.amountCents > applied && applied > 0) notes.push(`Stripe took ${((input.amountCents - applied) / 100).toFixed(2)} more than the balance. Refund the difference in Stripe or apply it to another invoice.`);
@@ -373,7 +382,7 @@ async function recordStripePayment(
   } else if (!input.fee) {
     notes.push("Stripe's fee wasn't available yet; it will be part of the payout difference.");
   }
-  const blocking = !invoicePaymentKey || input.amountCents > applied;
+  const blocking = !invoicePaymentKey || input.amountCents > applied || Boolean(input.fee?.feeCents && !feeJournalEntryId);
   return {
     fields: {
       status: blocking ? "needs_review" : "recorded",
@@ -392,11 +401,8 @@ export async function retryPaymentPortable(ctx: PortableMutationCtx, { id }: { i
   const invoice = await getOwned(ctx, "invoices", String(payment.invoiceId), societyId);
   const connection = await connectionFor(ctx, societyId);
   if (!connection) throw new Error("Connect a Stripe account first.");
-  const alreadyApplied = (invoice.payments ?? []).some((row: PortableDoc) => row.idempotencyKey === `stripe:${payment.paymentIntentId}`.slice(0, 100) && !row.reversedDate);
   const fee = typeof payment.feeCents === "number" ? { feeCents: payment.feeCents, netCents: Number(payment.netCents ?? payment.amountCents - payment.feeCents) } : null;
-  const result = alreadyApplied && !(await findJournalEntry(ctx, societyId, FEE_SOURCE, `stripe:${payment.paymentIntentId}:fee`)) && !fee
-    ? { fields: { status: "recorded" as const } }
-    : await recordStripePayment(ctx, { invoice, connection, amountCents: payment.amountCents, currency: payment.currency, paymentDate: payment.paymentDate, paymentIntentId: payment.paymentIntentId, fee });
+  const result = await recordStripePayment(ctx, { invoice, connection, amountCents: payment.amountCents, currency: payment.currency, paymentDate: payment.paymentDate, paymentIntentId: payment.paymentIntentId, fee });
   await ctx.db.patch(id, { ...result.fields, reviewNote: result.fields.reviewNote, updatedAtISO: nowISO() });
   return result.fields.status;
 }
@@ -408,6 +414,7 @@ export async function matchPayoutPortable(ctx: PortableMutationCtx, { id, financ
   const societyId = String(payout.societyId);
   if (payout.financialTransactionId) throw new Error("This payout is already matched.");
   if (payout.status !== "paid") throw new Error("Only a payout Stripe sent can be matched.");
+  if (payout.currency !== await workspaceCurrency(ctx, societyId)) throw new Error("Match this payout in the books currency.");
   const txn = await getOwned(ctx, "financialTransactions", financialTransactionId, societyId);
   if (txn.amountCents !== payout.amountCents) throw new Error(`Match a deposit of exactly ${(payout.amountCents / 100).toFixed(2)}.`);
   if (txn.matchedKind) throw new Error("That deposit is already matched to something else.");

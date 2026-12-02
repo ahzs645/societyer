@@ -42,6 +42,8 @@ export const onlinePaymentTables = {
     revokedAtISO: v.optional(v.string()),
     lastCheckoutSessionId: v.optional(v.string()),
     lastCheckoutAtISO: v.optional(v.string()),
+    lastCheckoutExpiresAtISO: v.optional(v.string()),
+    checkoutGeneration: v.optional(v.string()),
   })
     .index("by_society", ["societyId"])
     .index("by_invoice", ["invoiceId"])

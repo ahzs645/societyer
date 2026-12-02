@@ -1,0 +1,59 @@
+import { useRef, useState, type ReactNode } from "react";
+import { formatMoney } from "@/lib/money";
+import "./financeWorkflow.css";
+
+export function useFinanceOperation() {
+  const running = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; error: boolean }>();
+  async function run(work: () => Promise<unknown>, success?: string) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setMessage(undefined);
+    try {
+      await work();
+      if (success) setMessage({ text: success, error: false });
+    } catch (error) {
+      setMessage({ text: error instanceof Error ? error.message : "Try again.", error: true });
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+  return { busy, run, feedback: message && <p className={message.error ? "notice notice--error" : "notice notice--info"} role={message.error ? "alert" : "status"}>{message.text}</p> };
+}
+
+export function AccountSelect({ label, value, onChange, accounts, placeholder = "Choose an account", required = false, disabled = false }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  accounts: readonly { _id: string; code?: string; name: string }[];
+  placeholder?: string;
+  required?: boolean;
+  disabled?: boolean;
+}) {
+  return <label>{label}<select required={required} disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)}>
+    <option value="">{placeholder}</option>
+    {value && !accounts.some((account) => account._id === value) && <option value={value}>Unavailable account</option>}
+    {accounts.map((account) => <option key={account._id} value={account._id}>{[account.code, account.name].filter(Boolean).join(" · ")}</option>)}
+  </select></label>;
+}
+
+export function FinancePanel({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="panel finance-workflow">
+    <h2 className="card__title">{title}</h2>
+    {children}
+  </section>;
+}
+
+export function readCents(raw: string): number {
+  const value = raw.trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(value)) throw new Error("Enter an amount with up to two decimal places.");
+  const [whole, fraction = ""] = value.split(".");
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  if (!Number.isSafeInteger(cents)) throw new Error("The amount is too large.");
+  return cents;
+}
+
+export const money = (cents: number, currency = "CAD") => formatMoney(cents, { currency });

@@ -46,8 +46,13 @@ const WEBHOOK_SECRET_PATTERN = /^whsec_[A-Za-z0-9+/=]{10,250}$/;
 
 /** The app's address for links Stripe sends the customer back to. */
 function appUrl(path: string): string {
-  const base = process.env.APP_BASE_URL ?? "http://localhost:5173";
-  return `${base.replace(/\/$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
+  const base = process.env.APP_BASE_URL;
+  if (!base) throw new Error("Online payment is temporarily unavailable. Contact the organization.");
+  const url = new URL(base);
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
+    throw new Error("Online payment is temporarily unavailable. Contact the organization.");
+  }
+  return `${url.href.replace(/\/$/, "")}${path}`;
 }
 
 /** Where Stripe should send this connection's events. */
@@ -144,6 +149,11 @@ export const connect = authorizedMutation("onlinePayments:connect", mutation)({
     const existing = (await ctx.db.query("stripeConnections").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect())[0] ?? null;
     if (!secretKey && !existing?.secretKeyVaultItemId) throw new Error("Paste the secret key from Stripe first.");
     if (!secretKey && !webhookSecret) throw new Error("Paste the secret key or the webhook signing secret.");
+    const mode = secretKey ? (secretKey.includes("_live_") ? "live" : "test") : (existing?.mode ?? "test");
+    const modeChanged = existing && mode !== existing.mode;
+    if (modeChanged && !webhookSecret && existing.webhookSecretVaultItemId) {
+      await revokeIntegrationCredential(ctx, { societyId: args.societyId, vaultItemId: existing.webhookSecretVaultItemId, actorName: String(user?.displayName ?? "Admin") });
+    }
     const secretKeyVaultItemId = secretKey
       ? await writeIntegrationCredentialToVault(ctx, {
         societyId: args.societyId,
@@ -165,18 +175,18 @@ export const connect = authorizedMutation("onlinePayments:connect", mutation)({
         value: webhookSecret,
         accessUrl: "https://dashboard.stripe.com/webhooks",
       })
-      : existing?.webhookSecretVaultItemId;
+      : modeChanged ? undefined : existing?.webhookSecretVaultItemId;
     const now = new Date().toISOString();
     const fields = {
       status: "connected" as const,
       label: args.label?.trim().slice(0, 80) || existing?.label || "Stripe",
-      mode: secretKey ? (secretKey.includes("_live_") ? ("live" as const) : ("test" as const)) : (existing?.mode ?? "test"),
+      mode,
       ...(secretKeyVaultItemId ? { secretKeyVaultItemId } : {}),
       ...(webhookSecretVaultItemId ? { webhookSecretVaultItemId } : {}),
       updatedAtISO: now,
     };
     if (existing) {
-      await ctx.db.patch(existing._id, { ...fields, ...(existing.status === "connected" ? {} : { connectedAtISO: now }) });
+      await ctx.db.patch(existing._id, { ...fields, webhookSecretVaultItemId, ...(existing.status === "connected" ? {} : { connectedAtISO: now }) });
       return existing._id;
     }
     const userId = user?._id && !String(user._id).startsWith("local-workspace-owner:") ? (user._id as Id<"users">) : undefined;
@@ -212,6 +222,8 @@ type CheckoutContext = {
   invoiceId: string;
   payLinkId: string;
   paymentCount: number;
+  sessionGeneration: string;
+  lastSessionId?: string;
 };
 
 /** Everything `startCheckout` needs, checked; null when the link can't take a payment. */
@@ -225,13 +237,13 @@ export const _checkoutContext = internalQuery({
     const [invoice, society] = await Promise.all([ctx.db.get(link.invoiceId), ctx.db.get(link.societyId)]);
     if (!invoice || !society || invoice.societyId !== link.societyId || isDeletionPending(society)) return null;
     const connection = (await ctx.db.query("stripeConnections").withIndex("by_society", (q) => q.eq("societyId", link.societyId)).collect()).find((row) => row.status === "connected");
-    if (!connection?.secretKeyVaultItemId || !connection.webhookSecretVaultItemId) return null;
+    if (!connection?.secretKeyVaultItemId || !connection.webhookSecretVaultItemId || connection.mode !== "live") return null;
     const portable = await toPortableQueryCtx(ctx);
     const currency = await workspaceCurrency(portable, String(link.societyId));
     const doc: PortableDoc = { ...invoice, _id: String(invoice._id) };
     if (payOnlineBlock(doc, currency, true)) return null;
     const vaultItem = await ctx.db.get(connection.secretKeyVaultItemId);
-    if (!vaultItem || vaultItem.societyId !== link.societyId || !vaultItem.secretEncrypted) return null;
+    if (!vaultItem || vaultItem.societyId !== link.societyId || vaultItem.status !== "Active" || !vaultItem.secretEncrypted) return null;
     const totals = computeInvoiceTotals(doc.lines ?? [], doc.discount, doc.money);
     const payments = invoice.payments ?? [];
     const balance = totals.totalCents - paidCents(payments);
@@ -246,15 +258,22 @@ export const _checkoutContext = internalQuery({
       invoiceId: String(invoice._id),
       payLinkId: String(link._id),
       paymentCount: payments.length,
+      sessionGeneration: link.lastCheckoutExpiresAtISO && Date.parse(link.lastCheckoutExpiresAtISO) <= Date.now()
+        ? link.lastCheckoutSessionId ?? "initial"
+        : link.checkoutGeneration ?? "initial",
+      ...(link.lastCheckoutSessionId ? { lastSessionId: link.lastCheckoutSessionId } : {}),
     };
   },
 });
 
 export const _noteCheckout = internalMutation({
-  args: { payLinkId: v.id("invoicePayLinks"), sessionId: v.string() },
+  args: { payLinkId: v.id("invoicePayLinks"), sessionId: v.string(), expiresAtISO: v.string(), generation: v.string(), lastSessionId: v.optional(v.string()) },
   returns: v.null(),
-  handler: async (ctx: MutationCtx, args: { payLinkId: Id<"invoicePayLinks">; sessionId: string }) => {
-    await ctx.db.patch(args.payLinkId, { lastCheckoutSessionId: args.sessionId, lastCheckoutAtISO: new Date().toISOString() });
+  handler: async (ctx: MutationCtx, args: { payLinkId: Id<"invoicePayLinks">; sessionId: string; expiresAtISO: string; generation: string; lastSessionId?: string }) => {
+    const link = await ctx.db.get(args.payLinkId);
+    if (link?.lastCheckoutSessionId === args.lastSessionId && link?.status === "active") {
+      await ctx.db.patch(args.payLinkId, { lastCheckoutSessionId: args.sessionId, lastCheckoutAtISO: new Date().toISOString(), lastCheckoutExpiresAtISO: args.expiresAtISO, checkoutGeneration: args.generation });
+    }
     return null;
   },
 });
@@ -276,9 +295,12 @@ export const startCheckout = authorizedAction("onlinePayments:startCheckout", ac
       ...(context.email ? { email: context.email } : {}),
       metadata: { kind: INVOICE_CHECKOUT_KIND, societyId: context.societyId, invoiceId: context.invoiceId, payLinkId: context.payLinkId },
       // The same balance asked for again within Stripe's 24 hours reuses the session.
-      idempotencyKey: `societyer-pay:${context.payLinkId}:${context.paymentCount}:${context.amountCents}`,
+      idempotencyKey: `societyer-pay:${context.payLinkId}:${context.paymentCount}:${context.amountCents}:${context.sessionGeneration}`,
     });
-    await ctx.runMutation(internal.onlinePayments._noteCheckout, { payLinkId: context.payLinkId, sessionId: session.id });
+    await ctx.runMutation(internal.onlinePayments._noteCheckout, {
+      payLinkId: context.payLinkId, sessionId: session.id, expiresAtISO: session.expiresAtISO, generation: context.sessionGeneration,
+      ...(context.lastSessionId ? { lastSessionId: context.lastSessionId } : {}),
+    });
     return { url: session.url };
   },
 });
@@ -316,6 +338,7 @@ export const _applyEvent = internalMutation({
     } catch {
       return { outcome: "ignored", note: "Unreadable event." };
     }
+    if (connection.mode !== "live" || (raw as { livemode?: boolean } | null)?.livemode !== true) return { outcome: "ignored", note: "Stripe test event." };
     const event = parseStripeEvent(raw);
     if (event.kind === "ignored") return { outcome: "ignored", note: event.reason };
     const actorUserId = await serviceActorFor(ctx.db, String(connection.societyId), connection.createdByUserId ? String(connection.createdByUserId) : undefined);

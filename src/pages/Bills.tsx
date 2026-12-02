@@ -156,6 +156,7 @@ export function BillsPage() {
         }
         actions={
           <>
+            <Link className="btn-action" to="/app/financials/payment-batches">Payment batches</Link>
             <Link className="btn-action" to="/app/bills/vendors">
               <Building2 size={12} aria-hidden="true" /> Vendors
             </Link>

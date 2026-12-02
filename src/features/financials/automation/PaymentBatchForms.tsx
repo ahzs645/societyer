@@ -1,0 +1,205 @@
+import { useState } from "react";
+import { useMutation } from "convex/react";
+import { api } from "@/lib/convexApi";
+import { PAYMENT_FILE_FORMATS, PAYMENT_FILE_FORMAT_LABELS } from "../../../../shared/paymentFiles";
+import type { ItemInput, workspacePortable } from "../../../../shared/functions/paymentBatches";
+import { AccountSelect, FinancePanel, money, readCents, useFinanceOperation } from "./financeWorkflow";
+
+export type BatchWorkspace = Awaited<ReturnType<typeof workspacePortable>>;
+export type Batch = BatchWorkspace["batches"][number];
+const payeeKinds = { vendor: "Vendor", person: "Person", employee: "Employee", other: "Other" };
+
+export function BatchSettings({ societyId, data }: { societyId: string; data: BatchWorkspace }) {
+  const save = useMutation(api.paymentBatches.saveSettings);
+  const settings = data.settings;
+  const [funding, setFunding] = useState(settings.fundingAccountId ?? "");
+  const { busy, run, feedback } = useFinanceOperation();
+  return <FinancePanel title="Bank file settings">
+    <p>CPA-005 exports use the Central 1 PaymentStream AFT file upload profile.</p>
+    <form className="finance-workflow__stack" onSubmit={(event) => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      void run(() => save({
+        societyId,
+        originatorId: String(fields.get("originatorId")),
+        destinationDataCentre: String(fields.get("dataCentre")),
+        originatorShortName: String(fields.get("shortName")),
+        originatorLongName: String(fields.get("longName")),
+        nextFileCreationNumber: Number(fields.get("nextNumber")),
+        defaultFormat: String(fields.get("format")),
+        fundingAccountId: funding || null,
+      }), "Bank file settings saved.");
+    }}>
+      <div className="finance-workflow__grid">
+        <label>Originator ID<input name="originatorId" maxLength={10} defaultValue={settings.originatorId} /></label>
+        <label>Destination data centre<input name="dataCentre" inputMode="numeric" maxLength={5} defaultValue={settings.destinationDataCentre} /></label>
+        <label>Originator short name<input name="shortName" maxLength={15} defaultValue={settings.originatorShortName} /></label>
+        <label>Originator full name<input name="longName" maxLength={30} defaultValue={settings.originatorLongName} /></label>
+        <label>Next file number<input name="nextNumber" type="number" min={1} max={9999} required defaultValue={settings.nextFileCreationNumber} /></label>
+        <AccountSelect label="Funding bank account" accounts={data.bankAccounts} value={funding} onChange={setFunding} />
+        <label>Default format<select name="format" defaultValue={settings.defaultFormat}>
+          {PAYMENT_FILE_FORMATS.map((format) => <option key={format} value={format}>{PAYMENT_FILE_FORMAT_LABELS[format]}</option>)}
+        </select></label>
+      </div>
+      <div className="finance-workflow__actions"><button className="btn btn--primary" disabled={busy}>Save bank file settings</button></div>
+      {feedback}
+    </form>
+    <BankingForm societyId={societyId} title="Account for returned payments" banking={settings.returnBanking} />
+  </FinancePanel>;
+}
+
+export function BankingForm({ societyId, payeeId, title, banking }: {
+  societyId: string;
+  payeeId?: string;
+  title: string;
+  banking?: { institution: string; transitMasked: string; accountMasked: string };
+}) {
+  const savePayee = useMutation(api.paymentBatches.savePayeeBanking);
+  const saveReturn = useMutation(api.paymentBatches.saveReturnBanking);
+  const { busy, run, feedback } = useFinanceOperation();
+  return <details>
+    <summary>{title}{banking ? ` · ${banking.institution} / ${banking.transitMasked} / ${banking.accountMasked}` : " · No details saved"}</summary>
+    <form className="finance-workflow__stack" autoComplete="off" onSubmit={(event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const fields = new FormData(form);
+      const details = { institution: String(fields.get("institution")), transit: String(fields.get("transit")), account: String(fields.get("account")) };
+      void run(async () => {
+        if (payeeId) await savePayee({ id: payeeId, ...details });
+        else await saveReturn({ societyId, ...details });
+        form.reset();
+      }, "Bank details saved to the encrypted vault.");
+    }}>
+      <div className="finance-workflow__grid">
+        <label>Institution number<input name="institution" inputMode="numeric" pattern="[0-9]{3}" maxLength={3} required /></label>
+        <label>Transit number<input name="transit" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} required /></label>
+        <label>Account number<input name="account" type="password" inputMode="numeric" pattern="[0-9]{1,12}" maxLength={12} autoComplete="new-password" required /></label>
+      </div>
+      <div className="finance-workflow__actions"><button className="btn" disabled={busy}>Save bank details</button></div>
+      {feedback}
+    </form>
+  </details>;
+}
+
+export function PayeeSetup({ societyId, data, canManage }: { societyId: string; data: BatchWorkspace; canManage: boolean }) {
+  const save = useMutation(api.paymentBatches.savePayee);
+  const { busy, run, feedback } = useFinanceOperation();
+  const [source, setSource] = useState("");
+  const sourceOptions = new Map<string, { name: string; kind: string }>();
+  data.candidates.bills.forEach((bill) => { if (bill.counterpartyId) sourceOptions.set(`vendor:${bill.counterpartyId}`, { name: bill.payeeName, kind: "vendor" }); });
+  data.candidates.claims.forEach((claim) => { if (claim.claimantUserId) sourceOptions.set(`person:${claim.claimantUserId}`, { name: claim.payeeName, kind: "person" }); });
+  data.candidates.payroll.forEach((payroll) => payroll.employees.forEach((employee) => sourceOptions.set(`employee:${employee.employeeId}`, { name: employee.name, kind: "employee" })));
+  return <FinancePanel title="Payees">
+    {canManage && <form className="finance-workflow__stack" onSubmit={(event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const fields = new FormData(form);
+      const [kind, id] = source.split(":");
+      const selected = sourceOptions.get(source);
+      void run(async () => {
+        await save({
+          societyId,
+          name: selected?.name ?? String(fields.get("name")),
+          kind: selected?.kind ?? String(fields.get("kind")),
+          ...(kind === "vendor" && { counterpartyId: id }),
+          ...(kind === "person" && { userId: id }),
+          ...(kind === "employee" && { employeeId: id }),
+        });
+        form.reset();
+        setSource("");
+      }, "Payee added. Enter its bank details below.");
+    }}>
+      {sourceOptions.size > 0 && <label>Link to a vendor, claimant, or employee<select value={source} onChange={(event) => setSource(event.target.value)}>
+        <option value="">Enter a payee manually</option>
+        {[...sourceOptions].map(([key, option]) => <option key={key} value={key}>{option.name} · {payeeKinds[option.kind as keyof typeof payeeKinds]}</option>)}
+      </select></label>}
+      {!source && <div className="finance-workflow__grid">
+        <label>Payee name<input name="name" required maxLength={120} /></label>
+        <label>Payee type<select name="kind" defaultValue="vendor">{Object.entries(payeeKinds).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}</select></label>
+      </div>}
+      <div className="finance-workflow__actions"><button className="btn" disabled={busy}>Add payee</button></div>
+      {feedback}
+    </form>}
+    {data.payees.length === 0 && <p className="muted">No payees saved.</p>}
+    {data.payees.map((payee) => canManage && payee.status === "active"
+      ? <BankingForm key={payee._id} societyId={societyId} payeeId={payee._id} title={payee.name} banking={payee.banking} />
+      : <p key={payee._id}>{payee.name} · {payee.status === "archived" ? "Archived" : payee.hasBanking ? "Bank details on file" : "Bank details needed"}</p>)}
+  </FinancePanel>;
+}
+
+export function BatchEditor({ societyId, data, batch, onClose }: { societyId: string; data: BatchWorkspace; batch?: Batch; onClose: () => void }) {
+  const create = useMutation(api.paymentBatches.createBatch);
+  const update = useMutation(api.paymentBatches.updateBatch);
+  const [selection, setSelection] = useState<Record<string, boolean>>({});
+  const [payroll, setPayroll] = useState("");
+  const { busy, run, feedback } = useFinanceOperation();
+  const candidates = [...data.candidates.bills, ...data.candidates.claims];
+  const payrollRun = data.candidates.payroll.find((candidate) => candidate.payrollCalculationId === payroll);
+  const payees = data.payees.filter((payee) => payee.status === "active");
+  const rows = batch ? batch.items.map((item) => ({
+    item, key: item.key, title: item.payeeName, amountCents: item.amountCents,
+  })) : payrollRun ? payrollRun.employees.map((employee) => ({
+    key: employee.employeeId, title: employee.name, amountCents: employee.amountCents,
+    item: { kind: "payroll" as const, payrollCalculationId: payroll, employeeId: employee.employeeId, payeeId: employee.payeeId },
+  })) : candidates.map((candidate) => ({
+    key: candidate.kind === "bill" ? candidate.billId : candidate.expenseReportId,
+    title: candidate.label, amountCents: candidate.amountCents, item: candidate,
+  }));
+  const chooseAll = Boolean(batch || payrollRun);
+  return <FinancePanel title={batch ? `Edit ${batch.number}` : "New payment batch"}>
+    <form className="finance-workflow__stack" onSubmit={(event) => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      void run(async () => {
+        const items: ItemInput[] = rows.filter(({ key }) => chooseAll || selection[key]).map(({ item, key }) => ({
+          kind: item.kind,
+          ...(item.kind === "bill" && { billId: item.billId, amountCents: readCents(String(fields.get(`amount-${key}`))) }),
+          ...(item.kind === "expense_claim" && { expenseReportId: item.expenseReportId, expenseAccountId: String(fields.get(`expense-${key}`)) }),
+          ...(item.kind === "payroll" && { payrollCalculationId: item.payrollCalculationId, employeeId: item.employeeId }),
+          ...(fields.get(`payee-${key}`) && { payeeId: String(fields.get(`payee-${key}`)) }),
+        }));
+        const paymentDate = String(fields.get("date"));
+        const format = String(fields.get("format"));
+        if (batch) await update({ id: batch._id, paymentDate, format, items });
+        else await create({ societyId, paymentDate, format, items });
+        onClose();
+      });
+    }}>
+      <div className="finance-workflow__grid">
+        <label>Payment date<input name="date" type="date" required defaultValue={batch?.paymentDate ?? data.today} /></label>
+        <label>Batch format<select name="format" defaultValue={batch?.format ?? data.settings.defaultFormat}>{PAYMENT_FILE_FORMATS.map((format) => <option key={format} value={format}>{PAYMENT_FILE_FORMAT_LABELS[format]}</option>)}</select></label>
+        {!batch && data.candidates.payroll.length > 0 && <label>Payment sources<select value={payroll} onChange={(event) => setPayroll(event.target.value)}>
+          <option value="">Approved bills and expense claims</option>
+          {data.candidates.payroll.map((run) => <option key={run.payrollCalculationId} value={run.payrollCalculationId}>{run.label}</option>)}
+        </select></label>}
+      </div>
+      {rows.length === 0 && <p>No approved payments are available for this batch.</p>}
+      <ul className="finance-workflow__list">
+        {rows.map(({ item, key, title, amountCents }) => {
+          const selected = chooseAll || Boolean(selection[key]);
+          return <li key={key} className="finance-workflow__stack">
+            {chooseAll ? <strong>{title} · {money(amountCents, data.currency)}</strong> : <label className="check-row">
+              <input type="checkbox" checked={selected} onChange={(event) => setSelection({ ...selection, [key]: event.target.checked })} /> {title} · {money(amountCents, data.currency)}
+            </label>}
+            {selected && <div className="finance-workflow__grid">
+              <label>Payee for {title}<select name={`payee-${key}`} defaultValue={item.payeeId ?? ""}>
+                <option value="">Choose before submitting</option>
+                {payees.map((payee) => <option key={payee._id} value={payee._id}>{payee.name}{payee.hasBanking ? "" : " · Bank details needed"}</option>)}
+              </select></label>
+              {item.kind === "bill" && <label>Payment amount<input name={`amount-${key}`} inputMode="decimal" required defaultValue={(amountCents / 100).toFixed(2)} /></label>}
+              {item.kind === "expense_claim" && <label>Expense account<select name={`expense-${key}`} defaultValue={"expenseAccountId" in item ? item.expenseAccountId : ""} required>
+                <option value="">Choose an expense account</option>
+                {data.expenseAccounts.map((account) => <option key={account._id} value={account._id}>{account.name}</option>)}
+              </select></label>}
+            </div>}
+          </li>;
+        })}
+      </ul>
+      <div className="finance-workflow__actions">
+        <button className="btn btn--primary" disabled={busy || !rows.some(({ key }) => chooseAll || selection[key])}>Save draft batch</button>
+        <button className="btn" type="button" disabled={busy} onClick={onClose}>Cancel editing</button>
+      </div>
+      {feedback}
+    </form>
+  </FinancePanel>;
+}

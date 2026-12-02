@@ -15,7 +15,7 @@ Societyer gets payments ready for you. It does not send them. It never connects 
    - payroll net pay (what each employee takes home)
 2. **Approve the batch.** The batch follows your workspace's approval rules. If a rule needs two approvers, it waits for two. The person who made the batch can't approve it.
 3. **Download a file.** Once the batch is approved, Societyer makes one of these:
-   - a **CPA-005 file**, the standard Canadian bank format for bulk direct deposits (see section 2)
+   - a **CPA-005 file for Central 1 PaymentStream AFT** (see section 2)
    - a **simple CSV**, which you can check by eye or type into online banking by hand
    - a **bulk Interac e-Transfer CSV**, *only if* a documented format exists. None does yet (see section 2.6), so Societyer doesn't offer this.
 4. **Upload it to your bank.** You upload the file in online banking. At Vancity that's PaymentStream AFT. Your bank may want its own approval before it sends anything (see section 4).
@@ -33,7 +33,7 @@ Societyer gets payments ready for you. It does not send them. It never connects 
 
 - A payee's institution number (3 digits), transit number (5 digits) and account number are stored encrypted in the workspace vault.
 - Screens show them masked, for example `••••4321`.
-- The full numbers are only unlocked while the bank file is being made.
+- The bank file uses the encrypted details captured for review. Changes after submission require a new review.
 - **The downloaded file has the full numbers in plain text.** Treat it like a cheque book. Upload it, then delete it from your computer and Downloads folder.
 
 ## 2. The CPA-005 format in brief
@@ -261,7 +261,7 @@ Things to know about Vancity:
 
 ### Recommendation
 
-- **Keep Societyer file-based.** The CPA-005 file is the one format that works at almost every Canadian bank and credit union. It needs no bank connection or API keys, and your bank's own controls stay in place.
+- **Use the PaymentStream AFT upload profile.** Societyer produces this Central 1 variant. Bank-specific formats such as RBC have different requirements. Your bank’s own upload and approval controls stay in place.
 - **If you bank at Vancity:** ask for PaymentStream AFT File Upload. Turn on approval so a second person approves each file. That gives you two checks: the batch approval in Societyer, then the file approval at Vancity.
 - **If you only pay a few people a month:** setup and per-file fees may not be worth it. Plain Interac e-Transfers or Plooto Go may cost less. You can still use the simple CSV as your checklist.
 - **For payroll:** use Wagepoint if you want it to send CRA payroll remittances. Otherwise send net pay in the CPA-005 file with code 200.

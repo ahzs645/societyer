@@ -146,6 +146,7 @@ const OPAQUE_IDENTIFIERS: Record<string, readonly string[]> = {
   "dashboardRemediation:snoozeItem": ["ruleId"],
   "dashboardRemediation:cancelSnooze": ["ruleId"],
   "legalOperations:stageCorporationDocumentPacket": ["obligationRuleId"],
+  "paymentBatches:saveSettings": ["originatorId"],
   "waveCache:sync": ["businessId"],
   "waveCache:healthCheck": ["businessId"],
   "waveCache:invoicePaymentProbe": ["businessId"],

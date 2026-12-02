@@ -83,6 +83,7 @@ export const recurringScheduleTables = {
     usefulLifeMonths: v.optional(v.number()),
     ratePercent: v.optional(v.number()),
     halfYearRule: v.boolean(),
+    fiscalYearEnd: v.optional(v.string()),
     assetAccountId: v.id("financialAccounts"),
     accumulatedAccountId: v.id("financialAccounts"),
     expenseAccountId: v.id("financialAccounts"),

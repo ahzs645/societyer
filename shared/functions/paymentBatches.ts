@@ -49,6 +49,8 @@ export type BatchItem = {
   employeeId?: string;
   payeeId?: string;
   payeeName: string;
+  approvedBankingVersion?: string;
+  approvedBankingMask?: { institution: string; transitMasked: string; accountMasked: string };
   amountCents: number;
   reference: string;
   expenseAccountId?: string;
@@ -211,7 +213,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
       const rule = ruleFor(policy.rules, batch.totalCents);
       const progress = approvalProgress({ requiredApprovals: batch.requiredApprovals ?? rule.requiredApprovals }, { amountCents: batch.totalCents, approvals: batch.approvals });
       const eligibility = batch.status === "awaiting_approval"
-        ? approverEligibility(rule, { _id: viewerId, role: viewer.role, status: viewer.status }, { amountCents: batch.totalCents, claimantUserId: batch.createdByUserId, approvals: batch.approvals }, access)
+        ? approverEligibility({ ...rule, blockSelfApproval: true }, { _id: viewerId, role: viewer.role, status: viewer.status }, { amountCents: batch.totalCents, claimantUserId: batch.makerKey ?? batch.createdByUserId, approvals: batch.approvals }, access)
         : { eligible: false as const, reason: "" };
       return {
         _id: batch._id,
@@ -223,7 +225,8 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
         totalCents: Number(batch.totalCents),
         items: ((batch.items ?? []) as BatchItem[]).filter((item) => item.status !== "removed").filter((item) => seesPayroll || item.kind !== "payroll").map((item) => {
           const payee = item.payeeId ? payees.find((row) => row._id === item.payeeId) : undefined;
-          return { ...item, banking: payee?.bankingMasked as { institution: string; transitMasked: string; accountMasked: string } | undefined, hasBanking: Boolean(payee?.bankingVaultItemId) };
+          const { approvedBankingVersion: _version, approvedBankingMask: _mask, ...visible } = item;
+          return { ...visible, banking: item.approvedBankingMask ?? payee?.bankingMasked as { institution: string; transitMasked: string; accountMasked: string } | undefined, hasBanking: Boolean(payee?.bankingVaultItemId) };
         }),
         approvals: batch.approvals ?? [],
         approvalsRequired: progress.required,
@@ -310,7 +313,7 @@ export async function setPayeeStatusPortable(ctx: PortableMutationCtx, { id, sta
 
 /* --------------------------------------------------------------- settings */
 
-export async function saveSettingsPortable(ctx: PortableMutationCtx, args: { societyId: string; originatorId?: string; destinationDataCentre?: string; originatorShortName?: string; originatorLongName?: string; fundingAccountId?: string; nextFileCreationNumber?: number; defaultFormat?: string }) {
+export async function saveSettingsPortable(ctx: PortableMutationCtx, args: { societyId: string; originatorId?: string; destinationDataCentre?: string; originatorShortName?: string; originatorLongName?: string; fundingAccountId?: string | null; nextFileCreationNumber?: number; defaultFormat?: string }) {
   const settings = await ensureSettings(ctx, args.societyId);
   const originatorId = args.originatorId?.trim().toUpperCase();
   if (originatorId && !/^[A-Z0-9]{1,10}$/.test(originatorId)) throw new Error("The originator ID is up to 10 letters or digits, from your bank.");
@@ -365,6 +368,7 @@ async function buildItems(ctx: PortableQueryCtx, societyId: string, inputs: read
     if (payee && payee.status === "archived") throw new Error(`${payee.name} is archived.`);
     if (input.kind === "bill") {
       const bill = await getOwned(ctx, "bills", String(input.billId), societyId);
+      if (payee?.counterpartyId && payee.counterpartyId !== bill.vendorId) throw new Error("Choose a payee linked to this bill’s vendor.");
       const totalCents = billTotalCents(bill.lines);
       const status = deriveBillStatus({ lifecycle: bill.status, dueDate: bill.dueDate, totalCents, payments: bill.payments ?? [] }, today);
       const balance = totalCents - billPaidCents(bill.payments);
@@ -376,6 +380,7 @@ async function buildItems(ctx: PortableQueryCtx, societyId: string, inputs: read
       items.push({ key: randomKey("item"), kind: "bill", billId: bill._id, ...(payee ? { payeeId: payee._id } : {}), payeeName: String(payee?.name ?? bill.vendorName ?? "Vendor"), amountCents, reference: String(bill.billNumber ?? bill._id).slice(0, 19), status: "pending" });
     } else if (input.kind === "expense_claim") {
       const claim = await getOwned(ctx, "expenseReports", String(input.expenseReportId), societyId);
+      if (payee?.userId && payee.userId !== claim.claimantUserId) throw new Error("Choose a payee linked to this claimant.");
       if (claim.status !== "Approved") throw new Error(`${claim.claimantName}'s claim isn't approved.`);
       if ((claim.currency ?? currency) !== currency) throw new Error(`Claims in ${claim.currency} can't go in a ${currency} batch.`);
       if (!input.expenseAccountId) throw new Error(`Choose the expense account for ${claim.claimantName}'s claim.`);
@@ -388,6 +393,7 @@ async function buildItems(ctx: PortableQueryCtx, societyId: string, inputs: read
       if (calculation.status !== "finalized") throw new Error("Only a finalized payroll can be paid.");
       if ((calculation.payments ?? []).length) throw new Error("This payroll's net pay is already recorded as paid.");
       const employee = (await payrollNetPay(ctx, calculation)).find((row) => row.employeeId === input.employeeId);
+      if (payee && payee.employeeId !== input.employeeId) throw new Error("Choose the payee linked to this payroll employee.");
       if (!employee || employee.netCents <= 0) throw new Error("Choose an employee with net pay in this payroll.");
       items.push({ key: randomKey("item"), kind: "payroll", payrollCalculationId: calculation._id, employeeId: employee.employeeId, ...(payee ? { payeeId: payee._id } : {}), payeeName: String(payee?.name ?? employee.name), amountCents: employee.netCents, reference: `PAY ${calculation.payDate}`, status: "pending" });
     } else {
@@ -428,6 +434,7 @@ export async function createBatchPortable(ctx: PortableMutationCtx, args: { soci
     approvals: [],
     files: [],
     timeline: [event("created", `Batch created with ${items.length} payment${items.length === 1 ? "" : "s"}`, actor.name)],
+    makerKey: String(actor.id ?? actor.user._id),
     ...(actor.id ? { createdByUserId: actor.id } : {}),
     createdAtISO: at,
     updatedAtISO: at,
@@ -449,25 +456,64 @@ export async function updateBatchPortable(ctx: PortableMutationCtx, args: { id: 
   return null;
 }
 
+function sourceInputs(items: readonly BatchItem[]): ItemInput[] {
+  return items.map((item) => ({
+    kind: item.kind,
+    billId: item.billId,
+    expenseReportId: item.expenseReportId,
+    payrollCalculationId: item.payrollCalculationId,
+    employeeId: item.employeeId,
+    payeeId: item.payeeId,
+    amountCents: item.kind === "bill" ? item.amountCents : undefined,
+    expenseAccountId: item.expenseAccountId,
+  }));
+}
+
+// Compare exact vault versions without reading or copying the plaintext.
+async function bankingVersion(ctx: PortableQueryCtx, societyId: string, vaultItemId?: string): Promise<string | null> {
+  if (!vaultItemId) return null;
+  const vault = await ctx.db.get(vaultItemId, "secretVaultItems");
+  if (!vault || vault.societyId !== societyId || vault.status !== "Active" || !vault.secretEncrypted) return null;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(vault.secretEncrypted)));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function fileSettingsVersion(ctx: PortableQueryCtx, societyId: string, settings: PortableDoc, format: string): Promise<string> {
+  const returnVersion = format === "cpa005" ? await bankingVersion(ctx, societyId, settings.returnBankingVaultItemId) : null;
+  return JSON.stringify([settings.fundingAccountId, settings.originatorId, settings.destinationDataCentre, settings.originatorShortName, settings.originatorLongName, returnVersion]);
+}
+
 export async function submitBatchPortable(ctx: PortableMutationCtx, { id }: { id: string }) {
   const batch = await requireOwnedRow(ctx, "paymentBatches", id);
   if (batch.status !== "draft") throw new Error("Only a draft batch can be submitted.");
   const societyId = String(batch.societyId);
   // Re-check every item against its source, as they may have changed since the draft.
-  const items = await buildItems(ctx, societyId, ((batch.items ?? []) as BatchItem[]).filter((item) => item.status !== "removed").map((item) => ({ kind: item.kind, billId: item.billId, expenseReportId: item.expenseReportId, payrollCalculationId: item.payrollCalculationId, employeeId: item.employeeId, payeeId: item.payeeId, amountCents: item.kind === "bill" ? item.amountCents : undefined, expenseAccountId: item.expenseAccountId })), batch._id);
+  const pending = ((batch.items ?? []) as BatchItem[]).filter((item) => item.status !== "removed");
+  const items = await buildItems(ctx, societyId, sourceInputs(pending), batch._id);
+  const settings = await ensureSettings(ctx, societyId);
+  if (batch.format === "cpa005" && (!settings.originatorId || !settings.destinationDataCentre || !settings.originatorShortName || !settings.originatorLongName ||
+      !await bankingVersion(ctx, societyId, settings.returnBankingVaultItemId))) {
+    throw new Error("Complete the CPA-005 bank file settings and save the return account first.");
+  }
   for (const item of items) {
     if (!item.payeeId) throw new Error(`Choose the payee for ${item.payeeName}.`);
     const payee = await getOwned(ctx, "paymentPayees", item.payeeId, societyId);
-    if (!payee.bankingVaultItemId) throw new Error(`Add ${payee.name}'s bank details first.`);
+    const version = await bankingVersion(ctx, societyId, payee.bankingVaultItemId);
+    if (!version) throw new Error(`Add ${payee.name}'s bank details first.`);
+    item.approvedBankingVersion = version;
+    item.approvedBankingMask = payee.bankingMasked;
   }
   const total = items.reduce((sum, item) => sum + item.amountCents, 0);
   const policy = await loadApprovalPolicy(ctx, societyId);
   const rule = ruleFor(policy.rules, total);
   const actor = await actorFor(ctx, societyId);
   await ctx.db.patch(id, {
-    items: items.map((item, index) => ({ ...item, key: ((batch.items ?? []) as BatchItem[]).filter((row) => row.status !== "removed")[index]?.key ?? item.key })),
+    items: items.map((item, index) => ({ ...item, key: pending[index]?.key ?? item.key })),
     totalCents: total,
     status: "awaiting_approval",
+    makerKey: batch.makerKey ?? batch.createdByUserId ?? String(actor.id ?? actor.user._id),
+    fundingAccountId: settings.fundingAccountId,
+    approvedFileSettings: await fileSettingsVersion(ctx, societyId, settings, batch.format),
     approvals: [],
     requiredApprovals: Math.max(1, rule.requiredApprovals),
     submittedAtISO: nowISO(),
@@ -484,9 +530,9 @@ export async function approveBatchPortable(ctx: PortableMutationCtx, { id }: { i
   const societyId = String(batch.societyId);
   const actor = await actorFor(ctx, societyId);
   const policy = await loadApprovalPolicy(ctx, societyId);
-  const rule = { ...ruleFor(policy.rules, batch.totalCents), requiredApprovals: Number(batch.requiredApprovals ?? 1) };
+  const rule = { ...ruleFor(policy.rules, batch.totalCents), blockSelfApproval: true, requiredApprovals: Number(batch.requiredApprovals ?? 1) };
   const user = actor.user as { _id: string; role?: string; status?: string };
-  const eligibility = approverEligibility(rule, { _id: String(actor.id ?? user._id), role: user.role, status: user.status }, { amountCents: batch.totalCents, claimantUserId: batch.createdByUserId, approvals: batch.approvals }, await approverAccessFor(ctx, societyId, policy.approverAccess));
+  const eligibility = approverEligibility(rule, { _id: String(actor.id ?? user._id), role: user.role, status: user.status }, { amountCents: batch.totalCents, claimantUserId: batch.makerKey ?? batch.createdByUserId, approvals: batch.approvals }, await approverAccessFor(ctx, societyId, policy.approverAccess));
   if (!eligibility.eligible) throw new Error(eligibility.reason.replace(/claim/g, "batch"));
   const approvals = [...(batch.approvals ?? []), { userId: String(actor.id ?? user._id), name: actor.name, ...(actor.role ? { role: actor.role } : {}), atISO: nowISO() }];
   const done = approvalProgress(rule, { amountCents: batch.totalCents, approvals }).complete;
@@ -508,6 +554,7 @@ export async function declineBatchPortable(ctx: PortableMutationCtx, { id, reaso
   await ctx.db.patch(id, {
     status: "draft",
     approvals: [],
+    files: [],
     declinedReason: text.slice(0, 500),
     timeline: [...(batch.timeline ?? []), event("declined", `Sent back to draft: ${text.slice(0, 200)}`, actor.name)],
     updatedAtISO: nowISO(),
@@ -542,16 +589,28 @@ export type FileRequest = {
  */
 export async function fileRequestFor(ctx: PortableQueryCtx, { id, format }: { id: string; format?: string }): Promise<FileRequest> {
   const batch = await requireOwnedRow(ctx, "paymentBatches", id);
-  if (batch.status !== "approved" && batch.status !== "sent") throw new Error("Approve the batch before making its bank file.");
+  if (batch.status !== "approved") throw new Error("Approve the batch before making its bank file.");
   const societyId = String(batch.societyId);
-  const chosen = (format ?? batch.format) as PaymentFileFormat;
+  if (format && format !== batch.format) throw new Error("Use the format the batch was approved for.");
+  const chosen = batch.format as PaymentFileFormat;
   if (!(PAYMENT_FILE_FORMATS as readonly string[]).includes(chosen)) throw new Error("Choose a file format.");
   const settings = await settingsRow(ctx, societyId);
   if (!settings) throw new Error("Fill in the bank file settings first.");
+  if (batch.approvedFileSettings !== await fileSettingsVersion(ctx, societyId, settings, chosen)) {
+    throw new Error("The bank file settings changed since submission. Return the batch to draft and submit it for a new review.");
+  }
+  const pending = ((batch.items ?? []) as BatchItem[]).filter((row) => row.status !== "removed");
+  const current = await buildItems(ctx, societyId, sourceInputs(pending), batch._id);
+  if (current.some((item, index) => item.amountCents !== pending[index]?.amountCents || item.payeeName !== pending[index]?.payeeName)) {
+    throw new Error("A payment changed since submission. Return the batch to draft for a new review.");
+  }
   const items: FileRequest["items"] = [];
-  for (const item of ((batch.items ?? []) as BatchItem[]).filter((row) => row.status !== "removed")) {
+  for (const item of pending) {
     const payee = item.payeeId ? await getOwned(ctx, "paymentPayees", item.payeeId, societyId) : null;
-    if (!payee?.bankingVaultItemId) throw new Error(`Add ${item.payeeName}'s bank details first.`);
+    const version = await bankingVersion(ctx, societyId, payee?.bankingVaultItemId);
+    if (!payee?.bankingVaultItemId || payee.status !== "active" || !version || item.approvedBankingVersion !== version) {
+      throw new Error(`${item.payeeName}'s bank details changed since submission. Return the batch to draft for a new review.`);
+    }
     items.push({ ...item, payeeVaultItemId: String(payee.bankingVaultItemId), ...(payee.email ? { payeeEmail: String(payee.email) } : {}) });
   }
   let fileCreationNumber: number | undefined;
@@ -567,6 +626,11 @@ export async function fileRequestFor(ctx: PortableQueryCtx, { id, format }: { id
       if (holder) throw new Error(`Batch ${holder.number} has a bank file with number ${fileCreationNumber} that isn't confirmed sent. Confirm it was sent, or send it back to draft, before making another CPA-005 file.`);
     }
   }
+  const file = (batch.files as Array<{ creationDate?: string }> | undefined)?.[0];
+  const today = await organizationDate(ctx, societyId);
+  if (chosen === "cpa005" && file?.creationDate && addDays(file.creationDate, 7) < today) {
+    throw new Error("This bank file is more than seven days old. If it has not been uploaded, return the batch to draft and submit it again.");
+  }
   const isPayroll = items.some((item) => item.kind === "payroll");
   const isClaims = items.every((item) => item.kind === "expense_claim");
   return {
@@ -576,20 +640,26 @@ export async function fileRequestFor(ctx: PortableQueryCtx, { id, format }: { id
     ...(fileCreationNumber ? { fileCreationNumber } : {}),
     transactionCode: isPayroll ? CPA_TRANSACTION_CODES.payroll : isClaims ? CPA_TRANSACTION_CODES.expensePayment : CPA_TRANSACTION_CODES.accountsPayable,
     items,
-    today: await organizationDate(ctx, societyId),
+    today: file?.creationDate ?? today,
   };
 }
 
 /** Note on the batch that its file was made (never the file itself). */
-export async function recordFileMade(ctx: PortableMutationCtx, input: { id: string; format: PaymentFileFormat; fileCreationNumber?: number; fileName: string; sha256: string; totalCents: number; paymentCount: number }) {
+export async function recordFileMade(ctx: PortableMutationCtx, input: { id: string; format: PaymentFileFormat; fileCreationNumber?: number; fileName: string; creationDate: string; sha256: string; totalCents: number; paymentCount: number }) {
   const batch = await requireOwnedRow(ctx, "paymentBatches", input.id);
+  const previous = (batch.files as Array<{ sha256: string }> | undefined)?.[0];
+  if (previous) {
+    if (previous.sha256 !== input.sha256) throw new Error("The bank file contents changed. Return the batch to draft for a new review.");
+    return false;
+  }
   const actor = await actorFor(ctx, String(batch.societyId));
-  const file = { format: input.format, ...(input.fileCreationNumber ? { fileCreationNumber: input.fileCreationNumber } : {}), fileName: input.fileName, sha256: input.sha256, totalCents: input.totalCents, paymentCount: input.paymentCount, generatedAtISO: nowISO(), generatedByName: actor.name };
+  const file = { creationDate: input.creationDate, format: input.format, ...(input.fileCreationNumber ? { fileCreationNumber: input.fileCreationNumber } : {}), fileName: input.fileName, sha256: input.sha256, totalCents: input.totalCents, paymentCount: input.paymentCount, generatedAtISO: nowISO(), generatedByName: actor.name };
   await ctx.db.patch(batch._id, {
-    files: [...(batch.files ?? []), file].slice(-20),
+    files: [file],
     timeline: [...(batch.timeline ?? []), event("file", `Bank file made: ${input.fileName}`, actor.name)],
     updatedAtISO: nowISO(),
   });
+  return true;
 }
 
 /* -------------------------------------------------------- sent & matched */
@@ -600,8 +670,9 @@ export async function recordFileMade(ctx: PortableMutationCtx, input: { id: stri
  */
 export async function confirmSentPortable(ctx: PortableMutationCtx, { id }: { id: string }) {
   const batch = await requireOwnedRow(ctx, "paymentBatches", id);
+  if (batch.status === "sent" || batch.status === "matched") return null;
   if (batch.status !== "approved") throw new Error("Only an approved batch can be marked sent.");
-  if (!(batch.files ?? []).length) throw new Error("Make the bank file first.");
+  if (!(batch.files ?? []).some((file: { format: string }) => file.format === batch.format)) throw new Error("Make the approved bank file first.");
   const societyId = String(batch.societyId);
   const actor = await actorFor(ctx, societyId);
   const today = await organizationDate(ctx, societyId);

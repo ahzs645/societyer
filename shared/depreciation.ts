@@ -110,15 +110,22 @@ function monthStart(date: string): string {
 /** Months of the fiscal year (by first-of-month) the asset is in service. */
 function activeMonths(fyStart: string, fyEnd: string, firstMonth: string, stopBeforeMonth: string | null): string[] {
   const months: string[] = [];
-  for (let month = monthStart(fyStart); month <= fyEnd; month = addMonths(month, 1, 1)) {
-    if (month < firstMonth) continue;
+  for (let month = monthStart(fyStart); monthEnd(month) <= fyEnd; month = addMonths(month, 1, 1)) {
+    if (month < firstMonth || monthEnd(month) < fyStart) continue;
     if (stopBeforeMonth && month >= stopBeforeMonth) break;
     months.push(month);
   }
   return months;
 }
 
-type FiscalYearCharge = { fyStart: string; fyEnd: string; months: string[]; amountCents: number };
+type FiscalYearCharge = { fyStart: string; fyEnd: string; months: string[]; monthsBefore: number; amountCents: number };
+
+function straightLineTarget(depreciable: number, months: number, life: number): number {
+  const wholeMonths = Math.min(life, months);
+  const doubled = BigInt(depreciable) * BigInt(2 * wholeMonths);
+  const divisor = BigInt(life);
+  return Number((doubled + divisor) / (2n * divisor));
+}
 
 /** Each fiscal year's charge, from the in-service year until fully depreciated or disposed of. */
 export function fiscalYearCharges(input: DepreciationInput): FiscalYearCharge[] {
@@ -134,7 +141,7 @@ export function fiscalYearCharges(input: DepreciationInput): FiscalYearCharge[] 
   let accumulated = 0;
   // Straight-line: months in service counted from the start, for the running total.
   let monthsSoFar = 0;
-  for (let year = 0; year < MAX_YEARS && accumulated < depreciable; year += 1) {
+  for (let year = 0; year < MAX_YEARS + 2 && accumulated < depreciable; year += 1) {
     const months = activeMonths(fyStart, fyEnd, firstMonth, stopBeforeMonth);
     if (stopBeforeMonth && monthStart(fyStart) >= stopBeforeMonth) break;
     const remaining = depreciable - accumulated;
@@ -152,8 +159,8 @@ export function fiscalYearCharges(input: DepreciationInput): FiscalYearCharge[] 
         const target = Math.min(depreciable, Math.round(annual * (yearsBefore + yearShare)));
         amount = Math.max(0, Math.min(remaining, target - accumulated));
       } else {
-        const before = Math.min(depreciable, Math.round((depreciable * monthsSoFar) / life));
-        const after = Math.min(depreciable, Math.round((depreciable * (monthsSoFar + months.length)) / life));
+        const before = straightLineTarget(depreciable, monthsSoFar, life);
+        const after = straightLineTarget(depreciable, monthsSoFar + months.length, life);
         amount = Math.max(0, Math.min(remaining, after - before));
       }
     } else {
@@ -164,11 +171,11 @@ export function fiscalYearCharges(input: DepreciationInput): FiscalYearCharge[] 
       const share = year === 0 && input.halfYearRule ? 0.5 * (fullMonths ? months.length / fullMonths : 0) : months.length / 12;
       amount = Math.min(remaining, Math.round(fullYear * share));
     }
+    if (months.length && amount > 0) charges.push({ fyStart, fyEnd, months, monthsBefore: monthsSoFar, amountCents: amount });
     monthsSoFar += months.length;
-    if (months.length && amount > 0) charges.push({ fyStart, fyEnd, months, amountCents: amount });
     accumulated += amount;
     if (stopBeforeMonth && fyEnd >= stopBeforeMonth) break;
-    if (input.method === "declining_balance" && amount === 0 && months.length) break;
+    if (input.method === "declining_balance" && amount === 0 && months.length === 12) break;
     fyStart = addDaysIso(fyEnd, 1);
     fyEnd = fiscalYearEndFor(fyStart, input.fiscalYearEnd);
   }
@@ -197,7 +204,14 @@ export function depreciationSchedule(input: DepreciationInput): DepreciationPeri
       push(`FY${charge.fyEnd.slice(0, 4)}`, charge.fyStart, charge.fyEnd, postingDate, charge.amountCents);
       continue;
     }
-    const parts = spreadCents(charge.amountCents, charge.months.length);
+    const parts = input.method === "straight_line" && !input.halfYearRule
+      ? charge.months.map((_, index) => {
+          const month = charge.monthsBefore + index;
+          const depreciable = input.costCents - input.residualCents;
+          const life = Number(input.usefulLifeMonths);
+          return straightLineTarget(depreciable, month + 1, life) - straightLineTarget(depreciable, month, life);
+        })
+      : spreadCents(charge.amountCents, charge.months.length);
     charge.months.forEach((month, index) => push(monthKey(month), month, monthEnd(month), monthEnd(month), parts[index]));
   }
   return periods;

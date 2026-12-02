@@ -20,7 +20,7 @@
  */
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireOwnedRow, requireSocietyMembership } from "./access";
-import { organizationDate, postJournalOnce, postingBlock } from "./ledgerOps";
+import { organizationDate, postJournalOnce, postingBlock, workspaceCurrency } from "./ledgerOps";
 import { upsertPortable as upsertBill, submitPortable as submitBill } from "./bills";
 import { issueFromSeriesPortable, issuePortable } from "./invoices";
 import {
@@ -104,13 +104,14 @@ async function accountProblems(ctx: PortableQueryCtx, societyId: string, ids: re
 
 export async function listPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   await requireSocietyMembership(ctx, societyId);
-  const [schedules, runs, accounts, vendors, series, today] = await Promise.all([
+  const [schedules, runs, accounts, vendors, series, today, currency] = await Promise.all([
     ctx.db.query("recurringSchedules").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("recurringScheduleRuns").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("accountingCounterparties").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("invoiceSeries").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     organizationDate(ctx, societyId),
+    workspaceCurrency(ctx, societyId),
   ]);
   const accountName = new Map(accounts.map((account) => [account._id, account.code ? `${account.code} ${account.name}` : String(account.name)]));
   const views = schedules.sort((a, b) => String(a.name).localeCompare(String(b.name))).map((row) => {
@@ -158,6 +159,7 @@ export async function listPortable(ctx: PortableQueryCtx, { societyId }: { socie
   });
   return {
     today,
+    currency,
     schedules: views,
     accounts: accounts
       .map((account) => ({ _id: account._id, name: String(account.name), code: account.code as string | undefined, accountType: String(account.accountType), currency: String(account.currency ?? "CAD") })),
@@ -215,8 +217,15 @@ async function validate(ctx: PortableQueryCtx, args: SaveScheduleArgs): Promise<
   if (!Number.isSafeInteger(spread.totalCents) || spread.totalCents <= 0) throw new Error("Enter the total above zero.");
   if (spread.totalCents < Number(timing.endAfterCount)) throw new Error("The total is too small to spread over that many periods.");
   if (!spread.fromAccountId || !spread.toAccountId || spread.fromAccountId === spread.toAccountId) throw new Error("Choose two different accounts.");
-  const accountIssues = await accountProblems(ctx, args.societyId, [spread.fromAccountId, spread.toAccountId]);
-  if (accountIssues.length) throw new Error(accountIssues[0]);
+  const [from, to, currency] = await Promise.all([
+    getOwned(ctx, "financialAccounts", spread.fromAccountId, args.societyId),
+    getOwned(ctx, "financialAccounts", spread.toAccountId, args.societyId),
+    workspaceCurrency(ctx, args.societyId),
+  ]);
+  if (from.accountType !== (kind === "prepaid" ? "Asset" : "Liability") || to.accountType !== "Expense") {
+    throw new Error(kind === "prepaid" ? "Credit a prepaid asset and debit an expense." : "Credit an accrual liability and debit an expense.");
+  }
+  if ([from, to].some((account) => (account.currency ?? "CAD") !== currency)) throw new Error(`Choose accounts in ${currency}.`);
   return { ...fields, spread: { totalCents: spread.totalCents, fromAccountId: spread.fromAccountId, toAccountId: spread.toAccountId }, lines: undefined, bill: undefined };
 }
 
@@ -229,6 +238,14 @@ export async function savePortable(ctx: PortableMutationCtx, args: SaveScheduleA
     if (row.kind !== fields.kind) throw new Error("A schedule's type can't change. Make a new schedule instead.");
     if (Number(row.madeCount ?? 0) > 0 && (row.frequency !== fields.frequency || row.startDate !== fields.startDate) && row.kind !== "invoice") {
       throw new Error("Entries were already made from this schedule, so its first date and how often it repeats can't change. End it and make a new one.");
+    }
+    if (Number(row.madeCount ?? 0) > 0 && (row.kind === "prepaid" || row.kind === "accrual")) {
+      const spread = fields.spread as Spread;
+      const original = row.spread as Spread;
+      if (row.endAfterCount !== fields.endAfterCount || original.totalCents !== spread.totalCents ||
+          original.fromAccountId !== spread.fromAccountId || original.toAccountId !== spread.toAccountId) {
+        throw new Error("The amount, accounts, and period count are fixed after the first spread entry.");
+      }
     }
     const timing = { ...timingOf(row), ...(fields as Partial<ScheduleTiming>) };
     const next = row.kind === "invoice" ? null : nextOccurrence(timing, Number(row.madeCount ?? 0));

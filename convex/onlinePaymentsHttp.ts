@@ -47,7 +47,7 @@ export function registerOnlinePaymentRoutes(http: HttpRouter, verifySignature: V
       let fee: { feeCents: number; netCents: number } | null = null;
       if (event.kind === "invoice_payment" && secrets.secretKey) {
         try {
-          fee = feeFromPaymentIntent(await retrievePaymentIntentWithFee({ secretKey: secrets.secretKey, paymentIntentId: event.paymentIntentId }));
+          fee = feeFromPaymentIntent(await retrievePaymentIntentWithFee({ secretKey: secrets.secretKey, paymentIntentId: event.paymentIntentId }), event.currency);
         } catch {
           fee = null;
         }

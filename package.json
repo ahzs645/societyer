@@ -253,6 +253,8 @@
     "test:bills": "tsx scripts/check-bills.ts && tsx scripts/check-imported-bills.ts",
     "test:seed-parity": "tsx scripts/check-seed-parity.ts",
     "test:account-hierarchy": "tsx scripts/check-account-hierarchy.ts",
+    "test:finance-automation": "tsx scripts/check-finance-automation.ts",
+    "test:finance-automation-ui": "playwright test --config playwright.finance-automation.config.ts",
     "test:finance-insights": "tsx scripts/check-finance-insights.ts",
     "test:business-registers": "tsx scripts/check-business-registers.ts",
     "test:corporation-demo": "tsx scripts/check-corporation-demo.ts",

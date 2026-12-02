@@ -7,7 +7,7 @@ import { BillingAutomationPanel } from "../features/invoicing/BillingAutomationP
 import { RepairJobsPanel } from "../features/invoicing/RepairJobsPanel";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Ban, Bell, BookCheck, Download, FileCheck2, FileSpreadsheet, FileText, Landmark, Plus, ReceiptText, Send, Settings2, Users, X } from "lucide-react";
 import type { BulkAction } from "@/platform/record-engine";
 import { api } from "@/lib/convexApi";
@@ -381,6 +381,7 @@ export function InvoicesPage() {
         actions={
           <>
             {currencyChoices.length > 1 && <Select className="page-header-filter" aria-label="Invoice list currency" value={currency} onChange={setCurrencyFilter} options={currencyChoices.map((value) => ({ value, label: value }))} />}
+            <Link className="btn-action" to="/app/financials/online-payments">Online payments</Link>
             <MoreActionsMenu
               items={[
                 ...(societyLike && workspace?.plans.length ? [{ id: "dues", label: "Generate dues invoices", hint: duesCount ? `${duesCount} this month` : undefined, icon: <Users size={14} />, disabled: !canWrite, onSelect: () => setParam({ dues: "1" }) }] : []),

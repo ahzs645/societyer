@@ -1,3 +1,4 @@
+import { InvoicePayLink } from "../financials/automation/InvoicePayLink";
 import { InvoicePdfExportDialog } from "./InvoicePdfExportDialog";
 import type { InvoiceDocumentData } from "./InvoiceDocument";
 import { InvoicePdfPreview } from "./InvoicePdfPreview";
@@ -370,6 +371,7 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
         />
       )}
 
+      {invoice.lifecycle !== "draft" && <InvoicePayLink key={invoice._id} invoiceId={invoice._id} canWrite={canWrite} />}
       <InvoiceAdjustmentsPanel invoice={invoice} workspace={workspace} canWrite={canWrite}/>
       <section className="invoice-drawer__section" aria-labelledby="inv-payments">
         <h3 id="inv-payments" className="invoice-drawer__heading">Payments</h3>

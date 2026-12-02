@@ -94,10 +94,11 @@ export function parseStripeEvent(raw: unknown): ParsedStripeEvent {
  * The fee Stripe kept, from a payment intent retrieved with
  * `expand[]=latest_charge.balance_transaction`. Null when it isn't there yet.
  */
-export function feeFromPaymentIntent(raw: unknown): { feeCents: number; netCents: number } | null {
+export function feeFromPaymentIntent(raw: unknown, chargeCurrency?: string): { feeCents: number; netCents: number } | null {
   const intent = asObject(raw);
   const charge = asObject(intent?.latest_charge);
   const balance = asObject(charge?.balance_transaction);
+  if (chargeCurrency && str(balance?.currency)?.toUpperCase() !== chargeCurrency) return null;
   const fee = balance?.fee;
   const net = balance?.net;
   if (typeof fee !== "number" || typeof net !== "number" || !Number.isSafeInteger(fee) || !Number.isSafeInteger(net) || fee < 0) return null;
