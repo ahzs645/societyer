@@ -1,0 +1,101 @@
+{
+  "samples": [
+    {
+      "theme": "light",
+      "viewport": 320,
+      "documentWidth": 320,
+      "drawerWidth": 320,
+      "drawerContentWidth": 320,
+      "summaryHeight": 44,
+      "setupLabelFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 13px / 500 / rgb(96, 100, 108)",
+      "existingLabelFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 13px / 500 / rgb(96, 100, 108)",
+      "setupInputClass": "input",
+      "existingInputClass": "input"
+    },
+    {
+      "theme": "dark",
+      "viewport": 320,
+      "documentWidth": 320,
+      "drawerWidth": 320,
+      "drawerContentWidth": 320,
+      "summaryHeight": 44,
+      "setupLabelFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 13px / 500 / rgb(176, 180, 186)",
+      "existingLabelFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 13px / 500 / rgb(176, 180, 186)",
+      "setupInputClass": "input",
+      "existingInputClass": "input"
+    },
+    {
+      "theme": "light",
+      "viewport": 390,
+      "documentWidth": 390,
+      "drawerWidth": 390,
+      "drawerContentWidth": 390,
+      "summaryHeight": 44,
+      "setupLabelFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 13px / 500 / rgb(96, 100, 108)",
+      "existingLabelFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 13px / 500 / rgb(96, 100, 108)",
+      "setupInputClass": "input",
+      "existingInputClass": "input"
+    },
+    {
+      "theme": "dark",
+      "viewport": 390,
+      "documentWidth": 390,
+      "drawerWidth": 390,
+      "drawerContentWidth": 390,
+      "summaryHeight": 44,
+      "setupLabelFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 13px / 500 / rgb(176, 180, 186)",
+      "existingLabelFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 13px / 500 / rgb(176, 180, 186)",
+      "setupInputClass": "input",
+      "existingInputClass": "input"
+    },
+    {
+      "theme": "light",
+      "viewport": 768,
+      "documentWidth": 768,
+      "drawerWidth": 758,
+      "drawerContentWidth": 758,
+      "summaryHeight": 44,
+      "setupLabelFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 13px / 500 / rgb(96, 100, 108)",
+      "existingLabelFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 13px / 500 / rgb(96, 100, 108)",
+      "setupInputClass": "input",
+      "existingInputClass": "input"
+    },
+    {
+      "theme": "dark",
+      "viewport": 768,
+      "documentWidth": 768,
+      "drawerWidth": 758,
+      "drawerContentWidth": 758,
+      "summaryHeight": 44,
+      "setupLabelFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 13px / 500 / rgb(176, 180, 186)",
+      "existingLabelFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 13px / 500 / rgb(176, 180, 186)",
+      "setupInputClass": "input",
+      "existingInputClass": "input"
+    },
+    {
+      "theme": "light",
+      "viewport": 1440,
+      "documentWidth": 1440,
+      "drawerWidth": 469,
+      "drawerContentWidth": 469,
+      "summaryHeight": 19,
+      "setupLabelFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 13px / 500 / rgb(96, 100, 108)",
+      "existingLabelFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 13px / 500 / rgb(96, 100, 108)",
+      "setupInputClass": "input",
+      "existingInputClass": "input"
+    },
+    {
+      "theme": "dark",
+      "viewport": 1440,
+      "documentWidth": 1440,
+      "drawerWidth": 469,
+      "drawerContentWidth": 469,
+      "summaryHeight": 19,
+      "setupLabelFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 13px / 500 / rgb(176, 180, 186)",
+      "existingLabelFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 13px / 500 / rgb(176, 180, 186)",
+      "setupInputClass": "input",
+      "existingInputClass": "input"
+    }
+  ],
+  "failures": []
+}

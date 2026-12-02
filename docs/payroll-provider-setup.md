@@ -12,7 +12,7 @@ Setup records describe the organization’s arrangements. Each actual deposit or
 
 ## Connect a licensed provider
 
-The shared service starts with **Deel Global Payroll**. Its first operation lists payroll cycles for the legal entity assigned to the workspace. Optional dates filter the results, and **Next page** reads the following ten cycles. This lookup leaves payroll runs, deductions, bank payments and filings untouched. The native calculation and CSV import workflows can be used independently.
+The shared service starts with **Deel Global Payroll**. Its first operation lists payroll cycles for the legal entity assigned to the workspace. Optional dates filter the results, and **Next page** reads up to ten more cycles. This lookup leaves payroll runs, deductions, bank payments and filings untouched. The native calculation and CSV import workflows can be used independently.
 
 1. Obtain the legal entity UUID and a bearer token authorized for `legal-entity:read` for the appropriate Deel environment. Begin with Deel’s demo environment if your account has access. [Deel payroll cycles](https://developer.deel.com/api/reference/endpoints/list-cycles/get-legal-entities-by-legal-entity-id-payroll-events-v-2026-01-01) · [Deel authentication](https://developer.deel.com/api/authentication)
 2. In the **Convex deployment serving the workspace**, store the token as a private environment variable, for example `SOCIETYER_PAYROLL_SECRET_EXAMPLE_DEEL`. Generate separate names for different workspace credentials. A browser environment variable would expose the token.
