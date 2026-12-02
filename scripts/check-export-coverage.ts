@@ -39,6 +39,8 @@ const NON_WORKSPACE_EXPORT_TABLES = new Set([
   "offlineMeetingAggregates", "offlineMeetingReceipts", "offlineMeetingDownloads", "offlineMeetingScopes",
   // Sign-in throttle buckets for the Convex-hosted broker; transient, not workspace records.
   "authRateLimits",
+  // Customers' payment links hold live bearer tokens.
+  "invoicePayLinks",
   // AI connector token hashes and the opt-in: authorization capabilities, not records to restore.
   "agentGrants", "agentConnectorSettings",
   // OAuth clients, pending requests, token hashes and sessions for the MCP endpoint: authorization state.

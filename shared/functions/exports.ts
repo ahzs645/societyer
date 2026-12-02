@@ -345,6 +345,19 @@ export const EXPORTABLE_TABLES = [
   "identifierDetails",
   "recognitionDetails",
   "equitySubscriptions",
+  // Card payments, payment batches, recurring entries and depreciation. Bank
+  // details and Stripe keys stay in the vault (sealed secrets only); these rows
+  // carry masked summaries and vault ids.
+  "stripeConnections",
+  "stripeInvoicePayments",
+  "stripePayouts",
+  "paymentPayees",
+  "paymentBatchSettings",
+  "paymentBatches",
+  "recurringSchedules",
+  "recurringScheduleRuns",
+  "assetDepreciationSchedules",
+  "assetDepreciationPostings",
 ] as const;
 
 const EXPORTABLE_SET = new Set<string>(EXPORTABLE_TABLES);

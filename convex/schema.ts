@@ -86,6 +86,9 @@ import { fundAccountingTables } from "./tables/fundAccounting";
 import { ledgerChangeTables } from "./tables/ledgerChanges";
 import { yearEndCloseTables } from "./tables/yearEndClose";
 import { financeImportTables } from "./tables/financeImports";
+import { onlinePaymentTables } from "./tables/onlinePayments";
+import { paymentBatchTables } from "./tables/paymentBatches";
+import { recurringScheduleTables } from "./tables/recurringSchedules";
 
 export default defineSchema({
   workspaceMfaPolicies: defineTable({
@@ -119,6 +122,9 @@ export default defineSchema({
   ...ledgerChangeTables,
   ...yearEndCloseTables,
   ...financeImportTables,
+  ...onlinePaymentTables,
+  ...paymentBatchTables,
+  ...recurringScheduleTables,
   developmentAuthEmails: defineTable({
     to: v.string(), subject: v.string(), text: v.string(),
     tag: v.union(v.literal("auth-verify-email"), v.literal("auth-reset-password")),

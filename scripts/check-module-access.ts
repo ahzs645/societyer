@@ -23,6 +23,7 @@ assert.deepEqual([...new Set(mapped)].sort(), [...PERMISSIONS].sort());
 const SHARED_GRANTS: Record<string, readonly string[]> = {
   "financials:read": ["financials", "bills", "payroll", "cards", "investments"],
   "financials:write": ["financials", "bills", "payroll", "cards", "investments"],
+  "financials:approve": ["financials", "bills"],
   "documents:read": ["documents", "procurementReview", "externalDocuments"],
   "documents:write": ["documents", "externalDocuments"],
   "settings:write": ["settings", "procurementReview", "externalDocuments"],
@@ -45,6 +46,9 @@ assert.equal(find("Admin", "users").actions.manage, true);
 assert.equal(find("Director", "documents").actions.write, true);
 assert.equal(find("Director", "minutes").actions.approve, false);
 assert.equal(find("Viewer", "financials").actions.write, false);
+assert.equal(find("Viewer", "booksExports").actions.view, false);
+assert.equal(find("Accountant", "booksExports").actions.view, true);
+assert.equal(find("Accountant", "exports").actions.view, false);
 assert.equal(find("Member", "people").actionCoverage.view, "partial");
 assert.equal(find("Member", "voting").actionCoverage.view, "partial");
 assert.equal(find("Viewer", "exports").actionCoverage.view, "partial");
@@ -57,8 +61,8 @@ for (const role of ROLES) {
   const enabled = find(role, "externalDocuments", { disabledModules: ["+externalDocuments"] });
   assert.equal(disabled.enabled, false, `${role}: external documents start disabled`);
   assert.equal(enabled.enabled, true, `${role}: the workspace opt-in enables the feature`);
-  assert.equal(enabled.actions.view, true, `${role}: document readers have the view grant`);
-  assert.equal(enabled.actions.write, ["Owner", "Admin", "Director"].includes(role), `${role}: linking requires document write permission`);
+  assert.equal(enabled.actions.view, !["Bookkeeper", "Accountant"].includes(role), `${role}: document readers have the view grant`);
+  assert.equal(enabled.actions.write, ["Owner", "Admin", "Director", "Treasurer"].includes(role), `${role}: linking requires document write permission`);
   assert.equal(enabled.actions.manage, ["Owner", "Admin"].includes(role), `${role}: source administration requires Admin/Owner`);
   assert.deepEqual(disabled.actions, enabled.actions, "disabling a feature does not rewrite assigned role grants");
   assert.ok(disabled.notes.some(note => note.includes("feature switch")));

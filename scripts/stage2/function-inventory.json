@@ -8185,6 +8185,134 @@
     ]
   },
   {
+    "key": "convex:depreciation:dispose",
+    "surface": "convex",
+    "name": "depreciation:dispose",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/depreciation.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "assetDepreciationSchedules",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "proceedsAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "gainLossAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:depreciation:postThrough",
+    "surface": "convex",
+    "name": "depreciation:postThrough",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/depreciation.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "assetDepreciationSchedules",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:depreciation:removeSchedule",
+    "surface": "convex",
+    "name": "depreciation:removeSchedule",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/depreciation.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "assetDepreciationSchedules",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:depreciation:saveSchedule",
+    "surface": "convex",
+    "name": "depreciation:saveSchedule",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/depreciation.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "assetDepreciationSchedules",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "assetId",
+        "table": "assets",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "assetAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accumulatedAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "expenseAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "gainLossAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:depreciation:workspace",
+    "surface": "convex",
+    "name": "depreciation:workspace",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/depreciation.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:developmentMail:capture",
     "surface": "convex",
     "name": "developmentMail:capture",
@@ -22049,6 +22177,280 @@
     ]
   },
   {
+    "key": "convex:onlinePayments:_applyEvent",
+    "surface": "convex",
+    "name": "onlinePayments:_applyEvent",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/onlinePayments.ts",
+    "idArguments": [
+      {
+        "path": "connectionId",
+        "table": "stripeConnections",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:onlinePayments:_checkoutContext",
+    "surface": "convex",
+    "name": "onlinePayments:_checkoutContext",
+    "kind": "query",
+    "access": "service",
+    "source": "convex/onlinePayments.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:onlinePayments:_noteCheckout",
+    "surface": "convex",
+    "name": "onlinePayments:_noteCheckout",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/onlinePayments.ts",
+    "idArguments": [
+      {
+        "path": "payLinkId",
+        "table": "invoicePayLinks",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:onlinePayments:_webhookSecrets",
+    "surface": "convex",
+    "name": "onlinePayments:_webhookSecrets",
+    "kind": "query",
+    "access": "service",
+    "source": "convex/onlinePayments.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:onlinePayments:connect",
+    "surface": "convex",
+    "name": "onlinePayments:connect",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/onlinePayments.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:onlinePayments:createPayLink",
+    "surface": "convex",
+    "name": "onlinePayments:createPayLink",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/onlinePayments.ts",
+    "idArguments": [
+      {
+        "path": "invoiceId",
+        "table": "invoices",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:onlinePayments:disconnect",
+    "surface": "convex",
+    "name": "onlinePayments:disconnect",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/onlinePayments.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:onlinePayments:forInvoice",
+    "surface": "convex",
+    "name": "onlinePayments:forInvoice",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/onlinePayments.ts",
+    "idArguments": [
+      {
+        "path": "invoiceId",
+        "table": "invoices",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:onlinePayments:matchPayout",
+    "surface": "convex",
+    "name": "onlinePayments:matchPayout",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/onlinePayments.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "stripePayouts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "financialTransactionId",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:onlinePayments:publicPayPage",
+    "surface": "convex",
+    "name": "onlinePayments:publicPayPage",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/onlinePayments.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:onlinePayments:retryPayment",
+    "surface": "convex",
+    "name": "onlinePayments:retryPayment",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/onlinePayments.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "stripeInvoicePayments",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:onlinePayments:revokePayLink",
+    "surface": "convex",
+    "name": "onlinePayments:revokePayLink",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/onlinePayments.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoicePayLinks",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:onlinePayments:saveAccounts",
+    "surface": "convex",
+    "name": "onlinePayments:saveAccounts",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/onlinePayments.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "clearingAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "feeAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:onlinePayments:startCheckout",
+    "surface": "convex",
+    "name": "onlinePayments:startCheckout",
+    "kind": "action",
+    "access": "authenticated",
+    "source": "convex/onlinePayments.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:onlinePayments:unmatchPayout",
+    "surface": "convex",
+    "name": "onlinePayments:unmatchPayout",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/onlinePayments.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "stripePayouts",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:onlinePayments:webhookAddress",
+    "surface": "convex",
+    "name": "onlinePayments:webhookAddress",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/onlinePayments.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:onlinePayments:workspace",
+    "surface": "convex",
+    "name": "onlinePayments:workspace",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/onlinePayments.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:organizationDetails:applyRegistryImport",
     "surface": "convex",
     "name": "organizationDetails:applyRegistryImport",
@@ -23542,6 +23944,269 @@
         "table": "users",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:paymentBatches:approve",
+    "surface": "convex",
+    "name": "paymentBatches:approve",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:paymentBatches:cancel",
+    "surface": "convex",
+    "name": "paymentBatches:cancel",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:paymentBatches:confirmSent",
+    "surface": "convex",
+    "name": "paymentBatches:confirmSent",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:paymentBatches:createBatch",
+    "surface": "convex",
+    "name": "paymentBatches:createBatch",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:paymentBatches:decline",
+    "surface": "convex",
+    "name": "paymentBatches:decline",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:paymentBatches:generateFile",
+    "surface": "convex",
+    "name": "paymentBatches:generateFile",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:paymentBatches:matchBankDebit",
+    "surface": "convex",
+    "name": "paymentBatches:matchBankDebit",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "financialTransactionId",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:paymentBatches:savePayee",
+    "surface": "convex",
+    "name": "paymentBatches:savePayee",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "paymentPayees",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "counterpartyId",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "userId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "employeeId",
+        "table": "employees",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:paymentBatches:savePayeeBanking",
+    "surface": "convex",
+    "name": "paymentBatches:savePayeeBanking",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentPayees",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:paymentBatches:saveReturnBanking",
+    "surface": "convex",
+    "name": "paymentBatches:saveReturnBanking",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:paymentBatches:saveSettings",
+    "surface": "convex",
+    "name": "paymentBatches:saveSettings",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "fundingAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:paymentBatches:setPayeeStatus",
+    "surface": "convex",
+    "name": "paymentBatches:setPayeeStatus",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentPayees",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:paymentBatches:submit",
+    "surface": "convex",
+    "name": "paymentBatches:submit",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:paymentBatches:unmatchBankDebit",
+    "surface": "convex",
+    "name": "paymentBatches:unmatchBankDebit",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:paymentBatches:updateBatch",
+    "surface": "convex",
+    "name": "paymentBatches:updateBatch",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:paymentBatches:workspace",
+    "surface": "convex",
+    "name": "paymentBatches:workspace",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
       }
     ]
   },
@@ -27555,6 +28220,198 @@
       {
         "path": "societyId",
         "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:recurringSchedules:_dueWork",
+    "surface": "convex",
+    "name": "recurringSchedules:_dueWork",
+    "kind": "query",
+    "access": "service",
+    "source": "convex/recurringSchedules.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:recurringSchedules:_noteScheduleFailure",
+    "surface": "convex",
+    "name": "recurringSchedules:_noteScheduleFailure",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/recurringSchedules.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "recurringSchedules",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:recurringSchedules:_runDepreciation",
+    "surface": "convex",
+    "name": "recurringSchedules:_runDepreciation",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/recurringSchedules.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "assetDepreciationSchedules",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:recurringSchedules:_runSchedule",
+    "surface": "convex",
+    "name": "recurringSchedules:_runSchedule",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/recurringSchedules.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "recurringSchedules",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:recurringSchedules:list",
+    "surface": "convex",
+    "name": "recurringSchedules:list",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/recurringSchedules.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:recurringSchedules:remove",
+    "surface": "convex",
+    "name": "recurringSchedules:remove",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/recurringSchedules.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "recurringSchedules",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:recurringSchedules:runDaily",
+    "surface": "convex",
+    "name": "recurringSchedules:runDaily",
+    "kind": "action",
+    "access": "service",
+    "source": "convex/recurringSchedules.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:recurringSchedules:runNow",
+    "surface": "convex",
+    "name": "recurringSchedules:runNow",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/recurringSchedules.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "recurringSchedules",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:recurringSchedules:save",
+    "surface": "convex",
+    "name": "recurringSchedules:save",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/recurringSchedules.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "recurringSchedules",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "bill.vendorId",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "invoiceSeriesId",
+        "table": "invoiceSeries",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "spread.fromAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "spread.toAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:recurringSchedules:setStatus",
+    "surface": "convex",
+    "name": "recurringSchedules:setStatus",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/recurringSchedules.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "recurringSchedules",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:recurringSchedules:skipNext",
+    "surface": "convex",
+    "name": "recurringSchedules:skipNext",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/recurringSchedules.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "recurringSchedules",
         "array": false,
         "optional": false
       }
@@ -40812,6 +41669,134 @@
     ]
   },
   {
+    "key": "portable:depreciation:dispose",
+    "surface": "portable",
+    "name": "depreciation:dispose",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "assetDepreciationSchedules",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "proceedsAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "gainLossAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:depreciation:postThrough",
+    "surface": "portable",
+    "name": "depreciation:postThrough",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "assetDepreciationSchedules",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:depreciation:removeSchedule",
+    "surface": "portable",
+    "name": "depreciation:removeSchedule",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "assetDepreciationSchedules",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:depreciation:saveSchedule",
+    "surface": "portable",
+    "name": "depreciation:saveSchedule",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "assetDepreciationSchedules",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "assetId",
+        "table": "assets",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "assetAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accumulatedAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "expenseAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "gainLossAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:depreciation:workspace",
+    "surface": "portable",
+    "name": "depreciation:workspace",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:directors:consentStates",
     "surface": "portable",
     "name": "directors:consentStates",
@@ -52576,6 +53561,161 @@
     ]
   },
   {
+    "key": "portable:onlinePayments:createPayLink",
+    "surface": "portable",
+    "name": "onlinePayments:createPayLink",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "invoiceId",
+        "table": "invoices",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:onlinePayments:forInvoice",
+    "surface": "portable",
+    "name": "onlinePayments:forInvoice",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "invoiceId",
+        "table": "invoices",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:onlinePayments:matchPayout",
+    "surface": "portable",
+    "name": "onlinePayments:matchPayout",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "stripePayouts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "financialTransactionId",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:onlinePayments:publicPayPage",
+    "surface": "portable",
+    "name": "onlinePayments:publicPayPage",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:onlinePayments:retryPayment",
+    "surface": "portable",
+    "name": "onlinePayments:retryPayment",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "stripeInvoicePayments",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:onlinePayments:revokePayLink",
+    "surface": "portable",
+    "name": "onlinePayments:revokePayLink",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoicePayLinks",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:onlinePayments:saveAccounts",
+    "surface": "portable",
+    "name": "onlinePayments:saveAccounts",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "clearingAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "feeAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:onlinePayments:unmatchPayout",
+    "surface": "portable",
+    "name": "onlinePayments:unmatchPayout",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "stripePayouts",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:onlinePayments:workspace",
+    "surface": "portable",
+    "name": "onlinePayments:workspace",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:organizationDetails:applyRegistryImport",
     "surface": "portable",
     "name": "organizationDetails:applyRegistryImport",
@@ -53599,6 +54739,215 @@
         "table": "users",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:paymentBatches:approve",
+    "surface": "portable",
+    "name": "paymentBatches:approve",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:paymentBatches:cancel",
+    "surface": "portable",
+    "name": "paymentBatches:cancel",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:paymentBatches:confirmSent",
+    "surface": "portable",
+    "name": "paymentBatches:confirmSent",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:paymentBatches:createBatch",
+    "surface": "portable",
+    "name": "paymentBatches:createBatch",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:paymentBatches:decline",
+    "surface": "portable",
+    "name": "paymentBatches:decline",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:paymentBatches:matchBankDebit",
+    "surface": "portable",
+    "name": "paymentBatches:matchBankDebit",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "financialTransactionId",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:paymentBatches:savePayee",
+    "surface": "portable",
+    "name": "paymentBatches:savePayee",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "paymentPayees",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "counterpartyId",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "userId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "employeeId",
+        "table": "employees",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:paymentBatches:saveSettings",
+    "surface": "portable",
+    "name": "paymentBatches:saveSettings",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "fundingAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:paymentBatches:setPayeeStatus",
+    "surface": "portable",
+    "name": "paymentBatches:setPayeeStatus",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentPayees",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:paymentBatches:submit",
+    "surface": "portable",
+    "name": "paymentBatches:submit",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:paymentBatches:unmatchBankDebit",
+    "surface": "portable",
+    "name": "paymentBatches:unmatchBankDebit",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:paymentBatches:updateBatch",
+    "surface": "portable",
+    "name": "paymentBatches:updateBatch",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:paymentBatches:workspace",
+    "surface": "portable",
+    "name": "paymentBatches:workspace",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
       }
     ]
   },
@@ -56254,6 +57603,132 @@
       {
         "path": "societyId",
         "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:recurringSchedules:list",
+    "surface": "portable",
+    "name": "recurringSchedules:list",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:recurringSchedules:remove",
+    "surface": "portable",
+    "name": "recurringSchedules:remove",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "recurringSchedules",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:recurringSchedules:runNow",
+    "surface": "portable",
+    "name": "recurringSchedules:runNow",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "recurringSchedules",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:recurringSchedules:save",
+    "surface": "portable",
+    "name": "recurringSchedules:save",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "recurringSchedules",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "bill.vendorId",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "invoiceSeriesId",
+        "table": "invoiceSeries",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "spread.fromAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "spread.toAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:recurringSchedules:setStatus",
+    "surface": "portable",
+    "name": "recurringSchedules:setStatus",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "recurringSchedules",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:recurringSchedules:skipNext",
+    "surface": "portable",
+    "name": "recurringSchedules:skipNext",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "recurringSchedules",
         "array": false,
         "optional": false
       }

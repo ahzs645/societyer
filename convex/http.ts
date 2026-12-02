@@ -27,6 +27,7 @@ import { deploymentCapabilities as resolveDeploymentCapabilities } from "../shar
 import { authComponent, createAuth, hostedAuthEmailConfigured, hostedAuthSignUpEnabled } from "./hostedAuth";
 import { registerSharePointRoutes } from "./sharePointHttp";
 import { registerProcurementReviewRoutes } from "./procurementReviewHttp";
+import { registerOnlinePaymentRoutes } from "./onlinePaymentsHttp";
 import { registerMeetingSourceRoutes } from "./meetingSourceHttp";
 import { registerMcpRoutes } from "./mcpHttp";
 import { registerMcpOAuthRoutes } from "./mcpOAuthHttp";
@@ -41,6 +42,8 @@ const http = httpRouter();
 registerMeetingTranscriptionRoutes(http);
 registerSharePointRoutes(http);
 registerProcurementReviewRoutes(http);
+// Invoice card payments: each workspace's own Stripe account signs with its own secret.
+registerOnlinePaymentRoutes(http, verifyStripeSignature);
 registerProcurementPublisherRoutes(http);
 registerMeetingSourceRoutes(http);
 registerMcpRoutes(http);
@@ -556,8 +559,7 @@ async function signStripePayload(secret: string, payload: string) {
   return toHex(signature);
 }
 
-async function verifyStripeSignature(body: string, signatureHeader: string | null) {
-  const secret = env("STRIPE_WEBHOOK_SECRET");
+async function verifyStripeSignature(body: string, signatureHeader: string | null, secret = env("STRIPE_WEBHOOK_SECRET")) {
   if (!secret || !signatureHeader) return false;
 
   const parts = signatureHeader

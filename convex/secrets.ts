@@ -225,6 +225,9 @@ export async function writeIntegrationCredentialToVault(ctx: MutationCtx, input:
   service: string;
   value: string;
   accessUrl?: string;
+  /** Shown instead of the last four characters (bank details show a masked account). */
+  preview?: string;
+  credentialType?: string;
 }): Promise<Id<"secretVaultItems">> {
   const value = input.value.trim();
   if (!value) throw new ConvexError({ code: "NO_SECRET_VALUE", message: "Enter the API token." });
@@ -233,7 +236,7 @@ export async function writeIntegrationCredentialToVault(ctx: MutationCtx, input:
   const now = new Date().toISOString();
   const secretPatch = {
     secretEncrypted: await encryptSecret(value),
-    secretPreview: previewFor(value),
+    secretPreview: input.preview ?? previewFor(value),
     secretUpdatedAtISO: now,
     secretUpdatedByUserId: user?._id,
     storageMode: "stored_encrypted",
@@ -256,7 +259,7 @@ export async function writeIntegrationCredentialToVault(ctx: MutationCtx, input:
     societyId: input.societyId,
     name: input.name,
     service: input.service,
-    credentialType: "api_key",
+    credentialType: input.credentialType ?? "api_key",
     ...secretPatch,
     ...(input.accessUrl ? { accessUrl: input.accessUrl } : {}),
     revealPolicy: "owner_admin",
@@ -529,6 +532,17 @@ export const _unsealForExport = internalMutation({
     }
     for (const row of await ctx.db.query("financialConnections").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
       use((row as Record<string, unknown>).credentialVaultItemId, { table: "financialConnections", id: row._id, status: row.status });
+    }
+    // Online card payments and payment batches (Stripe keys, payee and return bank details).
+    for (const row of await ctx.db.query("stripeConnections").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
+      use(row.secretKeyVaultItemId, { table: "stripeConnections", id: row._id, status: row.status });
+      use(row.webhookSecretVaultItemId, { table: "stripeConnections", id: row._id, status: row.status });
+    }
+    for (const row of await ctx.db.query("paymentPayees").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
+      use(row.bankingVaultItemId, { table: "paymentPayees", id: row._id, status: row.status });
+    }
+    for (const row of await ctx.db.query("paymentBatchSettings").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
+      use(row.returnBankingVaultItemId, { table: "paymentBatchSettings", id: row._id });
     }
     const rows = await ctx.db.query("secretVaultItems").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect();
     const items: SealedSecretItem[] = [];

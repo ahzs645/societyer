@@ -340,6 +340,16 @@ export const EXPORTABLE_TABLES = [
   "identifierDetails",
   "recognitionDetails",
   "equitySubscriptions",
+  "stripeConnections",
+  "stripeInvoicePayments",
+  "stripePayouts",
+  "paymentPayees",
+  "paymentBatchSettings",
+  "paymentBatches",
+  "recurringSchedules",
+  "recurringScheduleRuns",
+  "assetDepreciationSchedules",
+  "assetDepreciationPostings",
 ] as const;
 
 export const listExportableTables = authorizedQuery("exports:listExportableTables", query)({

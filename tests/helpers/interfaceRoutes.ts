@@ -13,6 +13,9 @@ export const INTERFACE_ROUTES: InterfaceRoute[] = [
   { pattern: "/app/meetings/offline", path: "/demo/app/meetings/offline", kind: "app", fixture: "route" },
   { pattern: "/app/financials/planning", path: "/demo/app/financials/planning", kind: "app", fixture: "route" },
   { pattern: "/app/financials/budgets", path: "/demo/app/financials/budgets", kind: "app", fixture: "route" },
+  { pattern: "/app/financials/online-payments", path: "/demo/app/financials/online-payments", kind: "app", fixture: "route" },
+  { pattern: "/app/financials/payment-batches", path: "/demo/app/financials/payment-batches", kind: "app", fixture: "route" },
+  { pattern: "/app/financials/recurring-schedules", path: "/demo/app/financials/recurring-schedules", kind: "app", fixture: "route" },
   { pattern: "/app/financials/reports/catalog", path: "/demo/app/financials/reports/catalog", kind: "app", fixture: "route" },
   { pattern: "/app/payroll/calculator", path: "/demo/app/payroll/calculator", kind: "app", fixture: "route" },
   {
@@ -46,6 +49,7 @@ export const INTERFACE_ROUTES: InterfaceRoute[] = [
   { pattern: "/account/link", path: "/demo/account/link", kind: "public", fixture: "route", redirectTo: "/demo/app" },
   { pattern: "/account/link/confirm", path: "/demo/account/link/confirm", kind: "public", fixture: "route", redirectTo: "/demo/app" },
   { pattern: "/handoff", path: "/demo/handoff", kind: "public", fixture: "route", redirectTo: "/demo/app" },
+  { pattern: "/pay/:token", path: "/demo/pay/interface-audit-missing", kind: "public", fixture: "invalid-token" },
   {
     "pattern": "/invite/:token",
     "path": "/demo/invite/interface-audit-missing",

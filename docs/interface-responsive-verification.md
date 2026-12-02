@@ -30,6 +30,7 @@ These workflows run at the same three viewport sizes with synthetic workspaces.
 | Receipts and bills | `npm run test:responsive-receipt-capture` | Photo input, PDF and email file reading, reviewed details and bill drafts, email-intake settings |
 | Budgets, funds and grants | `npm run test:responsive-budgets-funds` | Monthly budget entry, actuals, statements by fund, grant spending and funder downloads |
 | Year-end close | `npm run test:responsive-finance-close` | Closing preview, adjustment proposal, book history, GIFI worksheets and hand-off ZIP |
+| Payments and automation | `npm run test:finance-automation-ui` | Independent batch approval, a simulated invoice checkout, prepaid schedules and depreciation postings |
 
 ## What should propagate
 

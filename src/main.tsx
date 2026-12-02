@@ -21,6 +21,10 @@ import { appRuntimeNeedsSetup, isBrowserLocalWorkspace } from "./lib/appRuntime"
 import { useSocieties } from "./hooks/useSociety";
 import { useLocalWorkspaceReady } from "./hooks/useLocalWorkspaceReady";
 
+const PublicInvoicePayPage = React.lazy(() => import("./features/financials/automation/InvoicePayLink").then((m) => ({ default: m.PublicInvoicePayPage })));
+const OnlinePaymentsPage = React.lazy(() => import("./features/financials/automation/OnlinePaymentsPage").then((m) => ({ default: m.OnlinePaymentsPage })));
+const PaymentBatchesPage = React.lazy(() => import("./features/financials/automation/PaymentBatchesPage").then((m) => ({ default: m.PaymentBatchesPage })));
+const RecurringSchedulesPage = React.lazy(() => import("./features/financials/automation/RecurringSchedulesPage").then((m) => ({ default: m.RecurringSchedulesPage })));
 const NotFoundPage = React.lazy(() => import("./pages/NotFound").then((m) => ({ default: m.NotFoundPage })));
 const Dashboard = React.lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.Dashboard })));
 const DesktopSetupPage = React.lazy(() => import("./pages/DesktopSetup").then((m) => ({ default: m.DesktopSetupPage })));
@@ -413,6 +417,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="/public" element={<PublicTransparencyPage />} />
             <Route path="/public/:slug" element={<PublicTransparencyPage />} />
             {/* External stakeholder portal — token-gated, no app account. */}
+            <Route path="/pay/:token" element={<PublicInvoicePayPage />} />
             <Route path="/portal/:token" element={<PartyPortalPage />} />
             <Route
               path="/public/:slug/volunteer-apply"
@@ -513,6 +518,9 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="financials/reports" element={<Navigate to="/app/financials/reports/balance-sheet" replace />} />
             <Route path="financials/reports/catalog" element={<CommerceReportsPage />} />
             <Route path="financials/reports/:report" element={<BooksReportsPage />} />
+            <Route path="financials/online-payments" element={<OnlinePaymentsPage />} />
+            <Route path="financials/payment-batches" element={withModule("bills", <PaymentBatchesPage />)} />
+            <Route path="financials/recurring-schedules" element={<RecurringSchedulesPage />} />
             <Route path="financials/journal-entries" element={<JournalEntriesPage />} />
             <Route path="financials/chart-of-accounts" element={<ChartOfAccountsPage />} />
             <Route path="financials/sales-tax" element={<SalesTaxPage />} />

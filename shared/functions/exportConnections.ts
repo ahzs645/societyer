@@ -101,6 +101,18 @@ export async function connectionsManifestPortable(ctx: PortableQueryCtx, { socie
     });
   }
 
+  // The workspace's own Stripe account for invoice card payments: both secrets are vault records.
+  for (const row of await societyRows(ctx, "stripeConnections", societyId)) {
+    const vaultItemId = str(row.secretKeyVaultItemId);
+    const how = vaultItemId ? vaultCredential(vaultItemId) : noCredential("Disconnected; connect Stripe again in Online payments if card payments are wanted.");
+    connections.push({
+      table: "stripeConnections", id: String(row._id), provider: "stripe", label: str(row.label) ?? "Stripe", status: str(row.status),
+      settings: pick(row, ["mode", "lastEventAtISO"]),
+      ...how,
+      reconnect: `${how.reconnect} The webhook address names this deployment: on the destination, add its new webhook address in Stripe and save the new signing secret.`,
+    });
+  }
+
   for (const row of await societyRows(ctx, "inventoryConnections", societyId)) {
     const provider = str(row.provider) ?? "unknown";
     const local = ["manual", "csv", "receipt", "demo"].includes(provider);

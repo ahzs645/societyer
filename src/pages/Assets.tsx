@@ -1,3 +1,4 @@
+import { AssetDepreciation } from "../features/financials/automation/AssetDepreciation";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { type ComponentProps, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -592,7 +593,7 @@ export function AssetsPage() {
   );
 }
 
-const DETAIL_TABS = ["overview", "maintenance", "custody", "compliance", "label"] as const;
+const DETAIL_TABS = ["overview", "maintenance", "custody", "compliance", "depreciation", "label"] as const;
 type DetailTab = (typeof DETAIL_TABS)[number];
 
 export function AssetDetailPage() {
@@ -784,9 +785,12 @@ export function AssetDetailPage() {
               : []),
             { id: "custody", label: "Custody", icon: <Repeat2 size={14} />, count: events.length || null },
             { id: "compliance", label: "Compliance", icon: <ClipboardCheck size={14} /> },
+            { id: "depreciation", label: "Depreciation" },
             { id: "label", label: "Label", icon: <QrCode size={14} /> },
           ]}
         />
+
+        {activeTab === "depreciation" && <AssetDepreciation key={asset._id} societyId={asset.societyId} assetId={asset._id} currency={asset.currency} canWrite={canWrite} />}
 
         {activeTab === "overview" && (
           <>

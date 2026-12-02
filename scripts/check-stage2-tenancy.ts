@@ -220,6 +220,16 @@ function argsFor(
   // rather than stopping at validation of the generic string fixture.
   if (entry.name === "registerHistory:roleHoldersAsOfDate") args.roleType = "director";
   Object.assign(args, PROBE_ARG_OVERRIDES[entry.name] ?? {});
+  if (entry.name === "recurringSchedules:save" && target?.path.startsWith("bill.")) {
+    Object.assign(args, { kind: "bill", mode: "draft", frequency: "monthly", startDate: "2026-01-01", endKind: "never" });
+  }
+  if (entry.name === "recurringSchedules:save" && target?.path.startsWith("spread.")) {
+    const localAccount = tenantId(baseTenant, "financialAccounts");
+    Object.assign(args, {
+      kind: "prepaid", mode: "post", frequency: "monthly", startDate: "2026-01-01", endKind: "after_count", endAfterCount: 3,
+      spread: { totalCents: 100, fromAccountId: localAccount, toAccountId: localAccount },
+    });
+  }
   if (target && targetTenant) setPath(args, target, targetTenant);
   return args;
 }

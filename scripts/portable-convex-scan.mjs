@@ -52,6 +52,9 @@ export const EXPLICIT_SERVER_ONLY = new Set([
   "procurementCatalog:configuration", "procurementCatalog:setSource",
   "procurementAnalytics:get",
   "procurementAnalytics:request",
+  // Stripe keys and bank details are read from the hosted access vault; a local runtime has none.
+  "onlinePayments:connect", "onlinePayments:disconnect", "onlinePayments:webhookAddress",
+  "paymentBatches:savePayeeBanking", "paymentBatches:saveReturnBanking", "paymentBatches:generateFile",
 ]);
 // These are deliberate local demo implementations, not hosted delegations.
 // Require the exact registry handler and a surviving Convex counterpart so
