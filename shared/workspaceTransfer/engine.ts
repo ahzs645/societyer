@@ -234,7 +234,7 @@ export class ApplyPaused extends Error {
   }
 }
 
-export type ApplyPlanOptions = {
+export type ApplyPlanOptions<F extends PlanFile = PlanFile> = {
   /** Starts or resumes the run on the destination and returns its id. */
   begin: () => Promise<string>;
   log?: (line: string) => void;
@@ -247,9 +247,16 @@ export type ApplyPlanOptions = {
   fileGroupBytes?: number;
   /** Epoch ms after which no new batch starts and `ApplyPaused` is thrown (a server job re-schedules itself). */
   deadline?: number;
+  /**
+   * Stores files straight from the source (a server job reading the archive from
+   * storage), returning their storage ids in order, instead of reading and
+   * hashing them here and calling `dest.uploadFiles`. The destination's own
+   * checksum is then the check against the plan's.
+   */
+  storeFiles?: (files: F[]) => Promise<string[]>;
 };
 
-export async function applyPlan<F extends PlanFile>(plan: TransferPlan<F>, dest: TransferDestination, options: ApplyPlanOptions): Promise<{ runId: string; inserted: number; files: number; rewritten: number }> {
+export async function applyPlan<F extends PlanFile>(plan: TransferPlan<F>, dest: TransferDestination, options: ApplyPlanOptions<F>): Promise<{ runId: string; inserted: number; files: number; rewritten: number }> {
   if (!plan.report.ok) throw new Error("The plan has blocking findings; resolve them before apply.");
   const log = options.log ?? (() => undefined);
   const progress = options.onProgress ?? (() => undefined);
@@ -314,16 +321,25 @@ export async function applyPlan<F extends PlanFile>(plan: TransferPlan<F>, dest:
       groupBytes += pendingFiles[start].size;
       group.push(pendingFiles[start++]);
     }
-    const read = await Promise.all(group.map(async (file) => {
-      const bytes = await plan.readFile(file);
-      const sha256 = await sha256Hex(bytes);
-      if (sha256 !== file.sha256 || bytes.length !== file.size) throw new Error(`File ${file.id} in the export doesn't match its checksum.`);
-      return { file, bytes, sha256 };
-    }));
-    const storageIds = await dest.uploadFiles(runId, read.map(({ file, bytes }) => ({ bytes, ...(file.contentType ? { contentType: file.contentType } : {}) })));
-    const recorded = await dest.mutation("workspaceTransfer:recordFiles", {
-      runId, slot: 0, files: read.map(({ file, bytes, sha256 }, index) => ({ sourceId: file.id, destStorageId: storageIds[index], sha256, size: bytes.length })),
-    }) as Array<{ sourceId: string; destId: string }>;
+    let uploaded: Array<{ sourceId: string; destStorageId: string; sha256: string; size: number }>;
+    if (options.storeFiles) {
+      // Stored straight from the archive; the destination checks its own SHA-256 and size against the plan's.
+      const storageIds = await options.storeFiles(group);
+      uploaded = group.map((file, index) => {
+        if (!file.sha256) throw new Error(`File ${file.id} has no checksum in the export.`);
+        return { sourceId: file.id, destStorageId: storageIds[index], sha256: file.sha256, size: file.size };
+      });
+    } else {
+      const read = await Promise.all(group.map(async (file) => {
+        const bytes = await plan.readFile(file);
+        const sha256 = await sha256Hex(bytes);
+        if (sha256 !== file.sha256 || bytes.length !== file.size) throw new Error(`File ${file.id} in the export doesn't match its checksum.`);
+        return { file, bytes, sha256 };
+      }));
+      const storageIds = await dest.uploadFiles(runId, read.map(({ file, bytes }) => ({ bytes, ...(file.contentType ? { contentType: file.contentType } : {}) })));
+      uploaded = read.map(({ file, bytes, sha256 }, index) => ({ sourceId: file.id, destStorageId: storageIds[index], sha256, size: bytes.length }));
+    }
+    const recorded = await dest.mutation("workspaceTransfer:recordFiles", { runId, slot: 0, files: uploaded }) as Array<{ sourceId: string; destId: string }>;
     for (const result of recorded) map.set(result.sourceId, { sourceTable: "_storage", destId: String(result.destId), rewritten: true });
     wrote();
     filesDone += group.length;

@@ -26,10 +26,21 @@
  * - `abort` removes everything the run wrote, the workspace last.
  *
  * Sealed secrets are restored by workspaceImportActions:restoreSecrets.
+ *
+ * The copy itself runs on the server (convex/workspaceImportJob.ts): after
+ * `start`, the browser uploads the ZIP in pieces (`uploadChunkUrls`,
+ * `registerChunks`) and `startJob` schedules the copy, which reads the ZIP from
+ * storage, checks it as the browser did, and must arrive at the same plan the
+ * person previewed. Its progress is on `status`/`mine`; the tab may close.
+ * The pieces are deleted when the copy is done or fails for good, on `abort`,
+ * and by a daily sweep when an upload is abandoned.
  */
 import { v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
+import { closeJob, deleteChunk, jobActive, jobFor, jobSummary } from "./lib/workspaceImportChunks";
+import { normalizeSha256 } from "../shared/workspaceTransfer/validators";
 import { authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
 import { toPortableMutationCtx, toPortableQueryCtx } from "./lib/portable";
 import {
@@ -80,7 +91,7 @@ async function ownRun(ctx: Ctx, runId: Id<"workspaceTransferRuns">, who: Caller)
 }
 
 /** An import that may still be written to. */
-function requireOpen(run: Run) {
+export function requireOpen(run: Run) {
   if (run.status === "finalized") throw new Error("This workspace is already open; the import can't change it any more.");
   if (run.status === "aborting" || run.status === "aborted") throw new Error("This import was cancelled.");
   requireWritable(run);
@@ -147,6 +158,7 @@ export const importGuard: WriteGuard = async (ctx, run, table, doc, lookup) => {
 async function runSummary(ctx: Ctx, run: Run) {
   const counts = await runCounts(ctx, run);
   return {
+    job: jobSummary(await jobFor(ctx, run._id)), verifyCheckedRows: run.verifyCheckedRows ?? 0,
     runId: run._id, status: run.status, sourceName: run.sourceName ?? "", workspaceName: run.workspaceName ?? run.sourceName ?? "",
     societyId: run.destSocietyId ?? null, planDigest: run.planDigest, exportDigest: run.exportDigest,
     plannedRows: run.plannedRows, plannedFiles: run.plannedFiles, insertedRows: counts.insertedRows, rewrittenRows: counts.rewrittenRows, uploadedFiles: counts.uploadedFiles,
@@ -425,6 +437,7 @@ export const finalize = authorizedMutation("workspaceImport:finalize", mutation)
       status: "finalized", finishedAtISO: now, updatedAtISO: now, clientVerifiedAtISO: now,
       ownerUserId, ownerMembership, boundMemberships: ownerMembership === "imported" ? 1 : 0,
     });
+    await closeJob(ctx, runId, "ready");
     return { societyId, ownerMembership, ...(publicSlug ? { publicSlug } : {}), ...(publicSlugDropped ? { publicSlugDropped } : {}) };
   },
 });
@@ -436,7 +449,120 @@ export const abort = authorizedMutation("workspaceImport:abort", mutation)({
   handler: async (ctx, { runId }) => {
     const run = await ownRun(ctx, runId, await caller(ctx));
     if (run.status === "finalized") throw new Error("This workspace is already open. Remove it from its settings instead.");
+    // A server-side copy stops at its next batch (the run is no longer open) and its upload goes.
+    await closeJob(ctx, runId, "cancelled");
     return abortRunPage(ctx, runId);
+  },
+});
+
+// ---------------------------------------------------------------- server-side copy (convex/workspaceImportJob.ts)
+
+const MAX_CHUNKS = Math.ceil(BACKUP_IMPORT_LIMITS.zipBytes / BACKUP_IMPORT_LIMITS.chunkBytes);
+const hexSha = /^[a-f0-9]{64}$/;
+
+/** A run whose ZIP may be uploaded: open, and not being copied or already copied on the server. */
+async function uploadableRun(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">) {
+  const run = await ownRun(ctx, runId, await caller(ctx));
+  requireOpen(run);
+  const job = await jobFor(ctx, runId);
+  if (jobActive(job)) throw new Error("This backup is already being copied on the server.");
+  if (job?.state === "ready") throw new Error("This backup is already copied; open the workspace.");
+  return run;
+}
+
+/** Upload URLs for pieces of the backup ZIP. */
+export const uploadChunkUrls = authorizedMutation("workspaceImport:uploadChunkUrls", mutation)({
+  args: { ...runArg, count: v.number() },
+  returns: v.array(v.string()),
+  handler: async (ctx, { runId, count }) => {
+    await uploadableRun(ctx, runId);
+    if (!Number.isInteger(count) || count < 1 || count > 10) throw new Error("Ask for 1 to 10 upload URLs.");
+    const urls: string[] = [];
+    for (let index = 0; index < count; index++) urls.push(await ctx.storage.generateUploadUrl());
+    return urls;
+  },
+});
+
+/** The pieces uploaded so far (after a reload, the browser sends only the missing ones). */
+export const chunks = authorizedQuery("workspaceImport:chunks", query)({
+  args: runArg,
+  returns: v.array(v.object({ index: v.number(), size: v.number(), sha256: v.string() })),
+  handler: async (ctx, { runId }) => {
+    await ownRun(ctx, runId, await caller(ctx));
+    const rows = await ctx.db.query("workspaceImportChunks").withIndex("by_run_index", (q) => q.eq("runId", runId)).take(MAX_CHUNKS + 1);
+    return rows.map((row) => ({ index: row.index, size: row.size, sha256: row.sha256 }));
+  },
+});
+
+/**
+ * Records uploaded pieces after checking storage's own SHA-256 and size. A
+ * piece already recorded with the same bytes keeps the first copy; one with
+ * different bytes replaces it. A refused upload is deleted.
+ */
+export const registerChunks = authorizedMutation("workspaceImport:registerChunks", mutation)({
+  args: { ...runArg, chunks: v.array(v.object({ index: v.number(), storageId: v.string(), sha256: v.string() })) },
+  // Refused pieces are deleted and reported (not thrown, which would undo the delete).
+  returns: v.object({ refused: v.array(v.object({ index: v.number(), reason: v.string() })) }),
+  handler: async (ctx, args) => {
+    await uploadableRun(ctx, args.runId);
+    if (args.chunks.length > 10) throw new Error("Record at most 10 pieces at a time.");
+    const now = new Date().toISOString();
+    const refused: Array<{ index: number; reason: string }> = [];
+    for (const chunk of args.chunks) {
+      const storageId = ctx.db.system.normalizeId("_storage", chunk.storageId);
+      if (!storageId) throw new Error("Not a storage id.");
+      const meta = await ctx.db.system.get(storageId);
+      if (!meta) throw new Error("An uploaded piece of the backup was not found.");
+      const claimed = await ctx.db.query("storageOwnership").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first();
+      const used = await ctx.db.query("workspaceImportChunks").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first();
+      if (claimed || used) throw new Error("That upload is already in use.");
+      const sha256 = chunk.sha256.toLowerCase();
+      const reason = !Number.isInteger(chunk.index) || chunk.index < 0 || chunk.index >= MAX_CHUNKS ? "Invalid piece number."
+        : !hexSha.test(sha256) || normalizeSha256(meta.sha256) !== sha256 ? "A piece of the backup arrived damaged; it was deleted. Try again."
+          : meta.size < 1 || meta.size > BACKUP_IMPORT_LIMITS.chunkBytes ? "A piece of the backup has the wrong size; it was deleted." : null;
+      if (reason) {
+        await ctx.storage.delete(storageId);
+        refused.push({ index: chunk.index, reason });
+        continue;
+      }
+      const existing = await ctx.db.query("workspaceImportChunks").withIndex("by_run_index", (q) => q.eq("runId", args.runId).eq("index", chunk.index)).unique();
+      if (existing?.sha256 === sha256 && existing.size === meta.size) {
+        await ctx.storage.delete(storageId);
+        continue;
+      }
+      if (existing) await deleteChunk(ctx, existing);
+      await ctx.db.insert("workspaceImportChunks", { runId: args.runId, index: chunk.index, storageId, size: meta.size, sha256, createdAtISO: now });
+    }
+    return { refused };
+  },
+});
+
+/**
+ * Starts the server-side copy once every piece of a `zipBytes` ZIP is uploaded.
+ * Calling it again while the copy runs (or after it is done) changes nothing;
+ * after a failure it starts over from where the run stands.
+ */
+export const startJob = authorizedMutation("workspaceImport:startJob", mutation)({
+  args: { ...runArg, zipBytes: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { runId, zipBytes }) => {
+    const run = await ownRun(ctx, runId, await caller(ctx));
+    requireOpen(run);
+    const job = await jobFor(ctx, runId);
+    if (jobActive(job) || job?.state === "ready") return null;
+    const chunkBytes = BACKUP_IMPORT_LIMITS.chunkBytes;
+    if (!Number.isSafeInteger(zipBytes) || zipBytes < 22 || zipBytes > BACKUP_IMPORT_LIMITS.zipBytes) throw new Error("The backup's size is invalid.");
+    const chunkCount = Math.ceil(zipBytes / chunkBytes);
+    const rows = await ctx.db.query("workspaceImportChunks").withIndex("by_run_index", (q) => q.eq("runId", runId)).take(MAX_CHUNKS + 1);
+    const complete = rows.length === chunkCount && rows.every((row, index) =>
+      row.index === index && row.size === (index === chunkCount - 1 ? zipBytes - chunkBytes * (chunkCount - 1) : chunkBytes));
+    if (!complete) throw new Error("The backup isn't fully uploaded yet; choose the file again to continue.");
+    const now = new Date().toISOString();
+    const fields = { state: "queued" as const, phase: "queued", done: 0, total: 0, error: undefined, attempts: 0, zipBytes, chunkBytes, chunkCount, updatedAtISO: now };
+    if (job) await ctx.db.patch(job._id, fields);
+    else await ctx.db.insert("workspaceImportJobs", { runId, step: 0, createdAtISO: now, ...fields });
+    await ctx.scheduler.runAfter(0, internal.workspaceImportJob.step, { runId });
+    return null;
   },
 });
 

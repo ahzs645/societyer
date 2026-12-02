@@ -165,7 +165,7 @@ function pageBudget(maxRows = 100, maxBytes = 4_000_000, maxLookups = 2_500) {
 
 /** Any write invalidates an earlier verification. */
 const reopened = { status: "applying" as const, verifyCursor: undefined, verifyCheckedRows: undefined, verifyIssues: undefined,
-  serverVerifiedAtISO: undefined, clientVerifiedAtISO: undefined, verificationSummary: undefined };
+  serverVerifiedAtISO: undefined, clientVerifiedAtISO: undefined, verificationSummary: undefined, verifySlots: undefined };
 
 /**
  * Reopens a run that was applied or verified. A run that is still applying is
@@ -173,7 +173,7 @@ const reopened = { status: "applying" as const, verifyCursor: undefined, verifyC
  * `workspaceTransferProgress`), so they don't conflict with each other.
  */
 async function reopenIfNeeded(ctx: MutationCtx, run: Run) {
-  const stale = run.status !== "applying" || run.verifyCursor !== undefined || run.verifyCheckedRows !== undefined || run.verifyIssues !== undefined
+  const stale = run.status !== "applying" || run.verifyCursor !== undefined || run.verifyCheckedRows !== undefined || run.verifyIssues !== undefined || run.verifySlots !== undefined
     || run.serverVerifiedAtISO !== undefined || run.clientVerifiedAtISO !== undefined || run.verificationSummary !== undefined;
   if (stale) await ctx.db.patch(run._id, { ...reopened, updatedAtISO: new Date().toISOString() });
 }
@@ -503,22 +503,20 @@ export const verifyPage = internalMutation({
   handler: async (ctx, { runId, restart }) => verifyRunPage(ctx, runId, restart),
 });
 
-export async function verifyRunPage(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, restart: boolean): Promise<VerifyPageResult> {
-  let run = await loadRun(ctx, runId);
-  if (run.status !== "applied" && run.status !== "verified") throw new Error(`Run is ${run.status}; finish apply first.`);
-  if (restart) {
-    await ctx.db.patch(runId, { verifyCursor: undefined, verifyCheckedRows: 0, verifyIssues: 0, serverVerifiedAtISO: undefined, clientVerifiedAtISO: undefined });
-    run = await loadRun(ctx, runId);
-  }
-  const issues: string[] = [];
+/** The workspace row of a run that is being verified: present and still quarantined. */
+async function societyIssues(ctx: MutationCtx, run: Run): Promise<string[]> {
   const society = run.destSocietyId ? await ctx.db.get(run.destSocietyId) : null;
-  if (!society) issues.push("The transferred workspace is missing.");
-  else if (!society.transferQuarantinedAtISO) issues.push("The transferred workspace is no longer quarantined.");
+  if (!society) return ["The transferred workspace is missing."];
+  return society.transferQuarantinedAtISO ? [] : ["The transferred workspace is no longer quarantined."];
+}
+
+/** Checks id-map rows until the page budget is full: each written row and file exists, is the workspace's and references only this run's rows. */
+async function checkMappings(ctx: MutationCtx, run: Run, mappings: AsyncIterable<Mapping>, issues: string[]) {
   const db = convexPortableDb(ctx.db);
-  // Verification is one page after another, so its pages are as large as one transaction's reads allow.
+  // Verification pages are as large as one transaction's reads allow.
   const budget = pageBudget(VERIFY_PAGE_ROWS, 6_000_000, TRANSFER_BATCH.lookups);
-  const lookup = destLookup(ctx, runId);
-  for await (const mapping of mapRowsAfter(ctx, runId, run.verifyCursor)) {
+  const lookup = destLookup(ctx, run._id);
+  for await (const mapping of mappings) {
     if (budget.full()) break;
     if (mapping.sourceTable === "_storage") {
       const storageId = ctx.db.system.normalizeId("_storage", mapping.destId);
@@ -537,7 +535,19 @@ export async function verifyRunPage(ctx: MutationCtx, runId: Id<"workspaceTransf
     if (!doc) issues.push(`${mapping.sourceTable} ${mapping.sourceId} is missing.`);
     else for (const problem of await refProblems(ctx, run, mapping.sourceTable, doc, lookup)) issues.push(`${problem} (${mapping.sourceId})`);
   }
-  const isDone = !budget.full();
+  return { rows: budget.rows, last: budget.last, isDone: !budget.full() };
+}
+
+export async function verifyRunPage(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, restart: boolean): Promise<VerifyPageResult> {
+  let run = await loadRun(ctx, runId);
+  if (run.status !== "applied" && run.status !== "verified") throw new Error(`Run is ${run.status}; finish apply first.`);
+  if (restart) {
+    await ctx.db.patch(runId, { verifyCursor: undefined, verifyCheckedRows: 0, verifyIssues: 0, serverVerifiedAtISO: undefined, clientVerifiedAtISO: undefined, verifySlots: undefined });
+    run = await loadRun(ctx, runId);
+  }
+  const issues = await societyIssues(ctx, run);
+  const budget = await checkMappings(ctx, run, mapRowsAfter(ctx, runId, run.verifyCursor), issues);
+  const isDone = budget.isDone;
   const totalIssues = (run.verifyIssues ?? 0) + issues.length;
   await ctx.db.patch(runId, {
     verifyCursor: isDone ? undefined : budget.last,
@@ -546,6 +556,76 @@ export async function verifyRunPage(ctx: MutationCtx, runId: Id<"workspaceTransf
     ...(isDone && totalIssues === 0 ? { serverVerifiedAtISO: new Date().toISOString() } : {}),
   });
   return { checked: budget.rows, issues: issues.slice(0, 50), isDone, totalIssues };
+}
+
+/**
+ * A verification split into key ranges that are checked side by side (the
+ * server-side import job): `boundaries` cut the id map's source ids into
+ * `boundaries.length + 1` ranges, one per progress slot. Any boundaries cover
+ * every row (the first range starts at the beginning, the last runs to the
+ * end), so a caller can only choose how the work is split, not skip rows.
+ */
+export async function verifyRangesStart(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, boundaries: string[]) {
+  const run = await loadRun(ctx, runId);
+  if (run.status !== "applied" && run.status !== "verified") throw new Error(`Run is ${run.status}; finish apply first.`);
+  if (boundaries.length >= TRANSFER_BATCH.slots || boundaries.some((key, index) => index > 0 && key <= boundaries[index - 1])) throw new Error("Invalid verification ranges.");
+  const slots = boundaries.length + 1;
+  for (let slot = 0; slot < TRANSFER_BATCH.slots; slot++) {
+    const row = await slotRow(ctx, runId, slot);
+    const range = slot < slots ? {
+      verifyFrom: slot > 0 ? boundaries[slot - 1] : undefined, verifyTo: slot < slots - 1 ? boundaries[slot] : undefined,
+      verifyAfter: undefined, verifyChecked: 0, verifyIssues: 0, verifyDone: false,
+    } : { verifyFrom: undefined, verifyTo: undefined, verifyAfter: undefined, verifyChecked: undefined, verifyIssues: undefined, verifyDone: undefined };
+    if (row) await ctx.db.patch(row._id, range);
+    else if (slot < slots) await ctx.db.insert("workspaceTransferProgress", { runId, slot, insertedRows: 0, rewrittenRows: 0, uploadedFiles: 0, uploadedFileBytes: 0, ...range });
+  }
+  await ctx.db.patch(runId, { verifyCursor: undefined, verifyCheckedRows: 0, verifyIssues: 0, serverVerifiedAtISO: undefined, clientVerifiedAtISO: undefined, verifySlots: slots });
+  return { slots };
+}
+
+/** One page of one range (writes only that slot's row, so ranges don't contend). */
+export async function verifyRangePage(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, slot: number) {
+  const run = await loadRun(ctx, runId);
+  if (run.status !== "applied" && run.status !== "verified") throw new Error(`Run is ${run.status}; finish apply first.`);
+  if (run.verifySlots === undefined || !Number.isInteger(slot) || slot < 0 || slot >= run.verifySlots) throw new Error("No such verification range.");
+  const row = await slotRow(ctx, runId, slot);
+  if (!row || row.verifyDone === undefined) throw new Error("No such verification range.");
+  if (row.verifyDone) return { checked: 0, issues: [] as string[], isDone: true };
+  const after = row.verifyAfter ?? row.verifyFrom;
+  const to = row.verifyTo;
+  const mappings = ctx.db.query("workspaceTransferIdMap").withIndex("by_run_source", (q) => {
+    const from = after !== undefined ? q.eq("runId", runId).gt("sourceId", after) : q.eq("runId", runId);
+    return to !== undefined ? from.lte("sourceId", to) : from;
+  });
+  const issues = slot === 0 && row.verifyAfter === undefined ? await societyIssues(ctx, run) : [];
+  const budget = await checkMappings(ctx, run, mappings, issues);
+  await ctx.db.patch(row._id, {
+    verifyAfter: budget.isDone ? row.verifyAfter : budget.last, verifyDone: budget.isDone,
+    verifyChecked: (row.verifyChecked ?? 0) + budget.rows, verifyIssues: (row.verifyIssues ?? 0) + issues.length,
+  });
+  return { checked: budget.rows, issues: issues.slice(0, 50), isDone: budget.isDone };
+}
+
+/** Ends a split verification once every range is done: the run is verified when no range found an issue. */
+export async function verifyRangesFinish(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">) {
+  const run = await loadRun(ctx, runId);
+  if (run.status !== "applied" && run.status !== "verified") throw new Error(`Run is ${run.status}; finish apply first.`);
+  if (run.verifySlots === undefined) throw new Error("No verification is under way.");
+  let checked = 0;
+  let issues = 0;
+  for (let slot = 0; slot < run.verifySlots; slot++) {
+    const row = await slotRow(ctx, runId, slot);
+    if (!row?.verifyDone) return { isDone: false, checked, totalIssues: issues };
+    checked += row.verifyChecked ?? 0;
+    issues += row.verifyIssues ?? 0;
+  }
+  await ctx.db.patch(runId, {
+    verifySlots: undefined, verifyCursor: undefined, verifyCheckedRows: checked, verifyIssues: issues,
+    ...(issues === 0 ? { serverVerifiedAtISO: new Date().toISOString() } : {}),
+  });
+  // The ranges are done with; their rows go (with any counters folded into the run).
+  await foldSlots(ctx, await loadRun(ctx, runId));
+  return { isDone: true, checked, totalIssues: issues };
 }
 
 /** Rows of one table that carry the workspace's id, through a `societyId`-first index. */

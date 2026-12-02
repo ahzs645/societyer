@@ -31273,6 +31273,15 @@
     "idArguments": []
   },
   {
+    "key": "convex:workspaceImport:chunks",
+    "surface": "convex",
+    "name": "workspaceImport:chunks",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
     "key": "convex:workspaceImport:completeApply",
     "surface": "convex",
     "name": "workspaceImport:completeApply",
@@ -31372,6 +31381,15 @@
     "idArguments": []
   },
   {
+    "key": "convex:workspaceImport:registerChunks",
+    "surface": "convex",
+    "name": "workspaceImport:registerChunks",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
     "key": "convex:workspaceImport:restoreSecretBatch",
     "surface": "convex",
     "name": "workspaceImport:restoreSecretBatch",
@@ -31408,10 +31426,28 @@
     "idArguments": []
   },
   {
+    "key": "convex:workspaceImport:startJob",
+    "surface": "convex",
+    "name": "workspaceImport:startJob",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
     "key": "convex:workspaceImport:status",
     "surface": "convex",
     "name": "workspaceImport:status",
     "kind": "query",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImport:uploadChunkUrls",
+    "surface": "convex",
+    "name": "workspaceImport:uploadChunkUrls",
+    "kind": "mutation",
     "access": "authenticated",
     "source": "convex/workspaceImport.ts",
     "idArguments": []
@@ -31440,6 +31476,157 @@
         "optional": false
       }
     ]
+  },
+  {
+    "key": "convex:workspaceImportJob:step",
+    "surface": "convex",
+    "name": "workspaceImportJob:step",
+    "kind": "action",
+    "access": "service",
+    "source": "convex/workspaceImportJob.ts",
+    "idArguments": [
+      {
+        "path": "runId",
+        "table": "workspaceTransferRuns",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:workspaceImportJobs:beginStep",
+    "surface": "convex",
+    "name": "workspaceImportJobs:beginStep",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceImportJobs.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImportJobs:completeApply",
+    "surface": "convex",
+    "name": "workspaceImportJobs:completeApply",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceImportJobs.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImportJobs:discardStored",
+    "surface": "convex",
+    "name": "workspaceImportJobs:discardStored",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceImportJobs.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImportJobs:fail",
+    "surface": "convex",
+    "name": "workspaceImportJobs:fail",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceImportJobs.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImportJobs:insertBatch",
+    "surface": "convex",
+    "name": "workspaceImportJobs:insertBatch",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceImportJobs.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImportJobs:pause",
+    "surface": "convex",
+    "name": "workspaceImportJobs:pause",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceImportJobs.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImportJobs:ready",
+    "surface": "convex",
+    "name": "workspaceImportJobs:ready",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceImportJobs.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImportJobs:recordFiles",
+    "surface": "convex",
+    "name": "workspaceImportJobs:recordFiles",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceImportJobs.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImportJobs:report",
+    "surface": "convex",
+    "name": "workspaceImportJobs:report",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceImportJobs.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImportJobs:rewriteBatch",
+    "surface": "convex",
+    "name": "workspaceImportJobs:rewriteBatch",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceImportJobs.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImportJobs:sweep",
+    "surface": "convex",
+    "name": "workspaceImportJobs:sweep",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceImportJobs.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImportJobs:verifyFinish",
+    "surface": "convex",
+    "name": "workspaceImportJobs:verifyFinish",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceImportJobs.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImportJobs:verifyRange",
+    "surface": "convex",
+    "name": "workspaceImportJobs:verifyRange",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceImportJobs.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImportJobs:verifyStart",
+    "surface": "convex",
+    "name": "workspaceImportJobs:verifyStart",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceImportJobs.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImportJobs:watchdog",
+    "surface": "convex",
+    "name": "workspaceImportJobs:watchdog",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceImportJobs.ts",
+    "idArguments": []
   },
   {
     "key": "convex:workspaceMfa:getPolicy",

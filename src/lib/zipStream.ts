@@ -186,8 +186,17 @@ export type ZipReaderEntry = {
 
 export class ZipFormatError extends Error {}
 
+/**
+ * Random access to an archive's bytes: a Blob/File, or anything shaped like one
+ * (the server reads a backup from its uploaded chunks, convex/workspaceImportJob.ts).
+ */
+export type ZipSource = {
+  readonly size: number;
+  slice(start?: number, end?: number): { arrayBuffer(): Promise<ArrayBuffer> };
+};
+
 /** Reads the central directory of a ZIP archive held in a Blob/File (nothing else is read). */
-export async function openZip(file: Blob): Promise<Map<string, ZipReaderEntry>> {
+export async function openZip(file: ZipSource): Promise<Map<string, ZipReaderEntry>> {
   if (file.size < 22) throw new ZipFormatError("Not a ZIP archive.");
   const tailStart = Math.max(0, file.size - (0xffff + 22));
   const tail = new Uint8Array(await file.slice(tailStart).arrayBuffer());
@@ -226,12 +235,19 @@ export async function openZip(file: Blob): Promise<Map<string, ZipReaderEntry>> 
   return entries;
 }
 
-async function entryData(file: Blob, entry: ZipReaderEntry): Promise<Blob> {
+/** Where an entry's (compressed) bytes are in the archive, from its local header. */
+export async function zipEntryRange(file: ZipSource, entry: ZipReaderEntry): Promise<{ start: number; end: number }> {
+  if (entry.localOffset + 30 > file.size) throw new ZipFormatError("A ZIP entry header is damaged.");
   const header = new DataView(await file.slice(entry.localOffset, entry.localOffset + 30).arrayBuffer());
   if (header.byteLength < 30 || header.getUint32(0, true) !== 0x04034b50) throw new ZipFormatError("A ZIP entry header is damaged.");
   const start = entry.localOffset + 30 + header.getUint16(26, true) + header.getUint16(28, true);
   if (start + entry.compressedSize > file.size) throw new ZipFormatError("A ZIP entry is truncated.");
-  return file.slice(start, start + entry.compressedSize);
+  return { start, end: start + entry.compressedSize };
+}
+
+async function entryData(file: Blob, entry: ZipReaderEntry): Promise<Blob> {
+  const { start, end } = await zipEntryRange(file, entry);
+  return file.slice(start, end);
 }
 
 /** Streams an entry's uncompressed bytes in chunks. */
