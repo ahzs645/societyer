@@ -118,9 +118,13 @@ export async function forRecordPortable(
 /** The latest changes to the books, newest first. */
 export async function recentPortable(ctx: PortableQueryCtx, { societyId, limit }: { societyId: string; limit?: number }) {
   await requireFinancePermission(ctx, societyId, "financials:read");
-  const rows = await ctx.db.query<ChangeRow>("ledgerChanges").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect();
-  const take = Math.max(1, Math.min(MAX_ROWS, Math.floor(limit ?? 100)));
-  return rows.sort(newestFirst).slice(0, take).map((row) => view(row, false));
+  const requested = limit !== undefined && Number.isFinite(limit) ? Math.floor(limit) : 100;
+  const take = Math.max(1, Math.min(MAX_ROWS, requested));
+  const rows = await ctx.db.query<ChangeRow>("ledgerChanges")
+    .withIndex("by_society_at", (q) => q.eq("societyId", societyId))
+    .order("desc")
+    .take(take);
+  return rows.map((row) => view(row, false));
 }
 
 /**

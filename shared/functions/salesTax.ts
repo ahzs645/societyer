@@ -29,6 +29,8 @@ import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, principalUserId, requireRolePortable, requireSocietyMembership } from "./access";
 import { assertBooksOpen } from "./booksLock";
 import { assertPeriodOpen, postedJournalForTransaction } from "./accounting";
+import { loadJournalForLog, recordLedgerChange } from "./ledgerChangeLog";
+import { journalSnapshot } from "../ledgerChanges";
 import { ensureLedgerAccount, loadLedgerAccounts, type LedgerAccount } from "./invoiceLedger";
 import { validateBalancedJournalLines } from "../accountingCore";
 import { entryCountsForBasis, fiscalYearOf, fiscalYearStartMonth } from "../booksReports";
@@ -617,6 +619,16 @@ async function postEntry(ctx: PortableMutationCtx, args: { societyId: string; da
   for (const [index, line] of lines.entries()) {
     await ctx.db.insert("journalLines", { societyId: args.societyId, journalEntryId: entryId, accountId: line.accountId, lineOrder: index, amountCents: line.amountCents, side: line.side, description: line.description, createdAtISO: at, updatedAtISO: at });
   }
+  const journal = await loadJournalForLog(ctx, entryId);
+  await recordLedgerChange(ctx, args.societyId, {
+    recordTable: "journalEntries",
+    recordId: entryId,
+    recordLabel: args.memo,
+    action: "posted",
+    summary: args.memo,
+    ledgerDates: [args.date],
+    after: journal ? journalSnapshot(journal.entry, journal.lines) : undefined,
+  });
   return entryId;
 }
 
@@ -743,6 +755,17 @@ async function voidTaxEntry(ctx: PortableMutationCtx, societyId: string, entryId
   if (entry.status !== "posted") return;
   await assertBooksOpen(ctx, societyId, [entry.date], "voided");
   await assertPeriodOpen(ctx, { societyId, date: entry.date });
+  const journal = await loadJournalForLog(ctx, entryId);
   const at = nowISO();
   await ctx.db.patch(entry._id, { status: "void", voidedAtISO: at, updatedAtISO: at });
+  await recordLedgerChange(ctx, societyId, {
+    recordTable: "journalEntries",
+    recordId: entryId,
+    recordLabel: entry.memo,
+    action: "voided",
+    summary: `Voided sales tax entry: ${entry.memo ?? entry.date}`,
+    ledgerDates: [entry.date],
+    before: journal ? journalSnapshot(journal.entry, journal.lines) : undefined,
+    after: journal ? journalSnapshot({ ...journal.entry, status: "void" }, journal.lines) : undefined,
+  });
 }

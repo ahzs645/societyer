@@ -18,6 +18,19 @@ The repeatable configurations use Chromium with a desktop viewport of 1440 × 10
 
 Run the complete set with `npm run test:responsive`. Each configuration starts an isolated local IndexedDB workspace and uses one browser worker. The tests save screenshots and failure traces in the configuration's output directory. They inspect nested page and form widths as well as the document width, because clipping at an outer container can otherwise hide a mobile overflow defect.
 
+## Accounting workflows
+
+These workflows run at the same three viewport sizes with synthetic workspaces.
+
+| Area | Repeatable command | Checks |
+| --- | --- | --- |
+| Accounts and Payouts | `npm run test:responsive-accounts-payouts` | Statement upload, account detail paging, grouping, merge and undo, payout import, match and unmatch, touch table scrolling |
+| GST/HST, B.C. PST and GST66 | `npm run test:responsive-sales-tax` | Purchase tax coding, review of return amounts, filing history, reopening and source tables |
+| Bank files and books imports | `npm run test:finance-imports-ui` | Statement formats, saved CSV layouts, chart mapping, opening balances, journal history and exchange rates |
+| Receipts and bills | `npm run test:responsive-receipt-capture` | Photo input, PDF and email file reading, reviewed details and bill drafts, email-intake settings |
+| Budgets, funds and grants | `npm run test:responsive-budgets-funds` | Monthly budget entry, actuals, statements by fund, grant spending and funder downloads |
+| Year-end close | `npm run test:responsive-finance-close` | Closing preview, adjustment proposal, book history, GIFI worksheets and hand-off ZIP |
+
 ## What should propagate
 
 Changes to reviewed TD1 settings, published rule selection, work inputs and planning assumptions must update their current dependent previews and views. Saving and reloading must preserve the underlying records, references and monetary amounts. A changed payroll source must prevent approval of a stale preview until the calculation is refreshed.

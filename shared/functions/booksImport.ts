@@ -22,6 +22,7 @@ import { getOwned, principalUserId, requireRolePortable } from "./access";
 import { requirePermissionPortable } from "./permissions";
 import { assertBooksOpen, booksCloseDate } from "./booksLock";
 import { assertPeriodOpen, upsertChartAccountPortable } from "./accounting";
+import { recordLedgerChange } from "./ledgerChangeLog";
 import { quoteFor } from "./exchangeRates";
 import { validateBalancedJournalLines } from "../accountingCore";
 import { closedBooksError } from "../booksReports";
@@ -288,6 +289,7 @@ export async function postEntriesPortable(
   let converted = 0;
   let openingPosted = false;
   let openingSkipped = false;
+  const postedDates: string[] = [];
   for (const entry of args.entries) {
     const key = String(entry.key ?? "").trim().slice(0, 200);
     if (!key) throw new Error("Each entry needs a key.");
@@ -382,6 +384,7 @@ export async function postEntriesPortable(
       });
     }
     posted += 1;
+    postedDates.push(entry.date);
     if (entry.opening) openingPosted = true;
   }
   await ctx.db.patch(record._id, {
@@ -391,6 +394,16 @@ export async function postEntriesPortable(
     ...(openingPosted ? { openingBalancesPosted: true } : {}),
     updatedAtISO: nowISO,
   });
+  if (posted > 0) {
+    await recordLedgerChange(ctx, args.societyId, {
+      recordTable: "booksImports",
+      recordId: record._id,
+      recordLabel: record.fileName,
+      action: "posted",
+      summary: `Imported ${posted} journal ${posted === 1 ? "entry" : "entries"} from ${record.fileName}.`,
+      ledgerDates: postedDates,
+    });
+  }
   return { posted, skipped, converted, openingPosted, openingSkipped };
 }
 
@@ -443,6 +456,16 @@ export async function undoPortable(ctx: PortableMutationCtx, args: { societyId: 
   const batch = targets.slice(0, 300);
   const nowISO = new Date().toISOString();
   for (const entry of batch) await ctx.db.patch(entry._id, { status: "void", voidedAtISO: nowISO, updatedAtISO: nowISO });
+  if (batch.length) {
+    await recordLedgerChange(ctx, args.societyId, {
+      recordTable: "booksImports",
+      recordId: record._id,
+      recordLabel: record.fileName,
+      action: "voided",
+      summary: `Voided ${batch.length} journal ${batch.length === 1 ? "entry" : "entries"} from ${record.fileName}.`,
+      ledgerDates: batch.map((entry) => entry.date),
+    });
+  }
   const remaining = targets.length - batch.length;
   if (!remaining) {
     await ctx.db.patch(record._id, { status: "undone", undoneAtISO: nowISO, undoneByName: String(user?.displayName ?? user?.name ?? "Workspace admin"), updatedAtISO: nowISO });

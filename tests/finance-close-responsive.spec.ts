@@ -79,6 +79,12 @@ test("year-end close, adjusting entries and hand-off work on the selected viewpo
   await expect(page.getByText("Review advertising revenue allocation", { exact: true })).toBeVisible();
   await expect(page.getByText("Someone else has to approve your own adjustment.")).toBeVisible();
 
+  await press(page.getByRole("button", { name: "Book changes", exact: true }));
+  const history = page.getByRole("region", { name: "Recent book changes" });
+  await expect(history).toContainText("Publication advertising sale");
+  await expect(history).toContainText("Review advertising revenue allocation");
+  await contained(page);
+
   await press(page.getByRole("button", { name: "Tax worksheets", exact: true }));
   await expect(page.getByRole("heading", { name: "Schedule 125: income statement" })).toBeVisible();
   await contained(page);

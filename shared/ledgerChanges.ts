@@ -12,6 +12,7 @@ export const LEDGER_RECORD_TABLES = [
   "booksSettings",
   "adjustingEntries",
   "yearEndCloses",
+  "booksImports",
 ] as const;
 export type LedgerRecordTable = (typeof LEDGER_RECORD_TABLES)[number];
 

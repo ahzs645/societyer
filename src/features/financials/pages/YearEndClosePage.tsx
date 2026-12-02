@@ -86,11 +86,12 @@ type Worksheets = {
 };
 type HandoffPack = { filename: string; files: Array<{ path: string; content: string }> };
 
-type Section = "close" | "adjustments" | "worksheets" | "changes";
+type Section = "close" | "adjustments" | "worksheets" | "history" | "changes";
 const SECTIONS: Array<{ id: Section; label: string }> = [
   { id: "close", label: "Close the year" },
   { id: "adjustments", label: "Adjustments" },
   { id: "worksheets", label: "Tax worksheets" },
+  { id: "history", label: "Book changes" },
   { id: "changes", label: "Changes after close" },
 ];
 
@@ -192,6 +193,7 @@ export function YearEndClosePage() {
           {section === "close" && <CloseSection societyId={society._id} overview={overview} />}
           {section === "adjustments" && <AdjustmentsSection societyId={society._id} fiscalYear={overview.fiscalYear} range={overview.range} />}
           {section === "worksheets" && <WorksheetsSection societyId={society._id} fiscalYear={overview.fiscalYear} />}
+          {section === "history" && <RecentChangesSection societyId={society._id} />}
           {section === "changes" && <ChangesSection societyId={society._id} range={overview.range} />}
         </>
       )}
@@ -795,6 +797,28 @@ function AccountCodes({ accounts }: { accounts: CodedAccount[] }) {
           </Field>
         </Drawer>
       )}
+    </section>
+  );
+}
+
+function RecentChangesSection({ societyId }: { societyId: Id<"societies"> }) {
+  const rows = useQuery(api.ledgerChanges.recent, { societyId }) as LedgerChangeRow[] | undefined;
+  return (
+    <section className="card" aria-labelledby="recent-changes-title">
+      <div className="card__head">
+        <h2 className="card__title" id="recent-changes-title">Recent book changes</h2>
+      </div>
+      <div className="card__body">
+        {rows === undefined ? (
+          <SkeletonRows rows={3} columns={2} />
+        ) : rows.length === 0 ? (
+          <p className="muted">No changes recorded yet.</p>
+        ) : (
+          <ol className="ledger-history__list">
+            {rows.map((change) => <LedgerChangeItem key={change._id} change={change} showRecord />)}
+          </ol>
+        )}
+      </div>
     </section>
   );
 }

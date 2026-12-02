@@ -6,7 +6,7 @@ Open **Finance → Books → Year-end close** to review the fiscal year's trial 
 - **Bookkeeper** can enter transactions, bills and invoices and propose adjustments for approval.
 - **Accountant** can read and export the books and propose adjustments for approval. A separate approver posts the approved adjustments.
 
-**Changes after close** lists recorded changes affecting a closed period. New journal changes appear on the entry's **History** panel. The hand-off ZIP includes the trial balance, general ledger, adjustments, tax account mappings and a list of any linked supporting documents the exporter can access.
+**Book changes** shows the 100 most recent recorded changes. **Changes after close** lists recorded changes affecting a closed period. An entry's **History** panel shows its own changes. The hand-off ZIP includes the trial balance, general ledger, adjustments, tax account mappings and a list of any linked supporting documents the exporter can access.
 
 ## Tax worksheets
 
