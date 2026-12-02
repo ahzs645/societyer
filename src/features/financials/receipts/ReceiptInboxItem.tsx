@@ -14,6 +14,7 @@ import { parseMoneyInput } from "../../../lib/money";
 import { useOpenDocumentFile } from "../banking/useOpenDocumentFile";
 import { errorMessage } from "../banking/types";
 import type { InboxCandidate, InboxItem, InboxTransaction } from "./types";
+import { ReceiptReadingPanel } from "./ReceiptReadingPanel";
 
 const CONFIDENCE = {
   high: { tone: "success", label: "High confidence" },
@@ -34,9 +35,10 @@ function TransactionLine({ txn }: { txn: InboxTransaction }) {
 /**
  * One receipt in the inbox: its file, editable merchant, amount and date, and
  * the transactions it may belong to (confirm one to attach the receipt), or
- * the transaction it is attached to (unmatch).
+ * the transaction it is attached to (unmatch). Below, the details read from
+ * the receipt itself, to confirm or fix.
  */
-export function ReceiptInboxItem({ item, canWrite, onClaim, onCard }: { item: InboxItem; canWrite: boolean; onClaim: () => void; onCard: () => void }) {
+export function ReceiptInboxItem({ item, societyId, canWrite, aiReadingEnabled, onClaim, onCard }: { item: InboxItem; societyId: string; canWrite: boolean; aiReadingEnabled: boolean; onClaim: () => void; onCard: () => void }) {
   const update = useMutation(api.receiptInbox.update);
   const confirmMatch = useMutation(api.receiptInbox.confirmMatch);
   const unmatch = useMutation(api.receiptInbox.unmatch);
@@ -91,8 +93,8 @@ export function ReceiptInboxItem({ item, canWrite, onClaim, onCard }: { item: In
             {item.uploadedByName ? `Uploaded by ${item.uploadedByName} · ` : ""}{formatDate(item.createdAtISO)}
           </span>
         </div>
-        <DocumentPreviewByIdButton documentId={item.documentId} label="Preview receipt" />
-        <button type="button" className="btn btn--ghost btn--sm btn--icon" aria-label={`Download ${item.fileName}`} onClick={() => void openFile(item.documentId)}>
+        {!item.document?.paperlessLinkOnly && <DocumentPreviewByIdButton documentId={item.documentId} label="Preview receipt" />}
+        <button type="button" className="btn btn--ghost btn--sm btn--icon" aria-label={item.document?.paperlessLinkOnly ? "Open in Paperless" : `Download ${item.fileName}`} onClick={() => void openFile(item.documentId)}>
           <Download size={14} />
         </button>
       </div>
@@ -174,6 +176,7 @@ export function ReceiptInboxItem({ item, canWrite, onClaim, onCard }: { item: In
           </>
         )}
       </div>
+      {item.status !== "discarded" && ["Receipt", "Bill"].includes(item.document?.category ?? "") && <ReceiptReadingPanel item={item} societyId={societyId} canWrite={canWrite} aiReadingEnabled={aiReadingEnabled} />}
     </li>
   );
 }

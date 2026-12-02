@@ -310,8 +310,7 @@ function convexEntries(portable: Map<string, PortableMetadata>): FunctionInvento
   return entries;
 }
 
-function httpEntries(): FunctionInventoryEntry[] {
-  const filename = "convex/http.ts";
+function httpEntries(filename: string): FunctionInventoryEntry[] {
   const file = sourceFile(path.join(REPO_ROOT, filename));
   const entries: FunctionInventoryEntry[] = [];
   function visit(node: ts.Node): void {
@@ -325,7 +324,7 @@ function httpEntries(): FunctionInventoryEntry[] {
         let access: AccessClassification = "unclassified";
         let scopes: string[] | undefined;
         if (methodExpression.text === "OPTIONS") access = "public";
-        if (/verify(?:Stripe|Resend|Twilio)Signature/.test(text)) {
+        if (/verify(?:Stripe|Resend|Twilio|Svix|Generic)Signature/.test(text)) {
           access = "service";
           scopes = [`webhook:${pathExpression.text.split("/").filter(Boolean)[0] ?? "provider"}`];
         }
@@ -374,7 +373,7 @@ export function buildFunctionInventory(): FunctionInventoryEntry[] {
       idArguments: hosted?.idArguments ?? [],
     };
   });
-  return [...convex, ...httpEntries(), ...portableEntries].sort((left, right) =>
+  return [...convex, ...httpEntries("convex/http.ts"), ...httpEntries("convex/receiptEmailHttp.ts"), ...portableEntries].sort((left, right) =>
     left.surface.localeCompare(right.surface) || left.name.localeCompare(right.name) || left.line - right.line,
   );
 }

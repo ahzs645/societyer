@@ -23,7 +23,8 @@ function initialForm(receipt?: InboxItem) {
     currency,
     direction: "out" as "in" | "out",
     counterparty: receipt?.merchant ?? "",
-    category: "",
+    // Suggested from the transaction rules and earlier payments to this vendor.
+    category: receipt?.reading?.suggestion?.category ?? "",
     accountId: "",
     convert: false,
     targetCurrency: currency === "CAD" ? "" : "CAD",

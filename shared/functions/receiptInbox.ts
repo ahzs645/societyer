@@ -1,9 +1,11 @@
 /**
  * PORTABLE FUNCTIONS: the receipt inbox.
  *
- * Receipt files are uploaded in bulk as `documents` (category Receipt); each
- * gets a `receiptInboxItems` row with a merchant, amount and date prefilled
- * from its file name where possible (no OCR). The list suggests the bank
+ * Receipt files are uploaded in bulk as `documents` (category Receipt), added
+ * from Paperless, or forwarded by email; each gets a `receiptInboxItems` row
+ * with a merchant, amount and date prefilled from its file name, then from
+ * what was read from the receipt itself (shared/functions/receiptCapture.ts:
+ * Paperless OCR, a PDF's text, the email body). The list suggests the bank
  * transactions each receipt may belong to (shared/receiptMatching.ts).
  * Confirming a match attaches the document as the transaction's receipt
  * through the same handler the transaction panel uses
@@ -16,11 +18,13 @@
 
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireOwnedRow, requireSocietyMembership } from "./access";
+import { documentAccessPredicate } from "./documents";
 import { requirePermissionPortable } from "./permissions";
 import { updateTransactionPortable } from "./financialHub";
 import { highConfidencePairs, parseReceiptFilename, rankReceiptCandidates, scoreReceiptMatch, type ReceiptPrefill, type TransactionForMatching } from "../receiptMatching";
 import { addDaysToDateOnly, isDateOnly, todayDateOnly } from "../dateOnly";
 import { expenseCurrency } from "../expenseCurrency";
+import { loadSuggestionContext, readingsForDocuments } from "./receiptCapture";
 
 type InboxRow = PortableDoc & ReceiptPrefill & {
   societyId: string;
@@ -63,14 +67,21 @@ async function receiptAccounts(ctx: PortableQueryCtx, societyId: string) {
  */
 export async function listPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   await requireSocietyMembership(ctx, societyId);
-  const [items, accounts] = await Promise.all([
+  const [items, accounts, allowsDocument] = await Promise.all([
     ctx.db.query<InboxRow>("receiptInboxItems").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     receiptAccounts(ctx, societyId),
+    documentAccessPredicate(ctx, societyId),
   ]);
   const accountName = new Map(accounts.map((row) => [String(row._id), String(row.name)]));
   const accountCurrencies = new Map(accounts.map((row) => [String(row._id), String(row.currency)]));
-  const open = await openTransactions(ctx, societyId, accountCurrencies);
+  const [open, documents, suggestionContext] = await Promise.all([
+    openTransactions(ctx, societyId, accountCurrencies),
+    Promise.all(items.map((item) => ctx.db.get(String(item.documentId), "documents"))),
+    items.some((item) => item.status === "unmatched") ? loadSuggestionContext(ctx, societyId) : null,
+  ]);
   const txnById = new Map(open.map((row) => [String(row._id), row]));
+  const visible = items.flatMap((item, index) => allowsDocument(documents[index]) ? [{ item, document: documents[index]! }] : []);
+  const readings = await readingsForDocuments(ctx, societyId, visible.map(({ item }) => String(item.documentId)), suggestionContext);
   const describeTxn = (txn: TxnRow) => ({
     _id: String(txn._id),
     date: txn.date,
@@ -81,8 +92,7 @@ export async function listPortable(ctx: PortableQueryCtx, { societyId }: { socie
     accountName: accountName.get(String(txn.accountId)),
   });
   const rows = await Promise.all(
-    items.map(async (item) => {
-      const document = await ctx.db.get(String(item.documentId), "documents").catch(() => null);
+    visible.map(async ({ item, document }) => {
       const matched = item.matchedTransactionId ? await ctx.db.get<TxnRow>(String(item.matchedTransactionId), "financialTransactions") : undefined;
       const claim = item.matchedExpenseReportId ? await ctx.db.get(item.matchedExpenseReportId, "expenseReports") : null;
       const candidates = item.status === "unmatched"
@@ -94,9 +104,14 @@ export async function listPortable(ctx: PortableQueryCtx, { societyId }: { socie
       return {
         _id: String(item._id),
         documentId: String(item.documentId),
-        document: document && String(document.societyId) === String(societyId)
-          ? { _id: String(document._id), title: String(document.title ?? item.fileName), fileName: document.fileName as string | undefined, latestVersionId: document.latestVersionId as string | undefined }
-          : null,
+        document: {
+          _id: String(document._id),
+          title: String(document.title ?? item.fileName),
+          category: String(document.category ?? ""),
+          fileName: document.fileName as string | undefined,
+          latestVersionId: document.latestVersionId as string | undefined,
+          paperlessLinkOnly: Array.isArray(document.tags) && document.tags.includes("paperless-import") && !document.storageId && !document.latestVersionId,
+        },
         fileName: item.fileName,
         merchant: item.merchant,
         amountCents: item.amountCents,
@@ -110,6 +125,7 @@ export async function listPortable(ctx: PortableQueryCtx, { societyId }: { socie
         matchedTransaction: matched && String(matched.societyId) === societyId ? describeTxn(matched) : null,
         matchedClaim: claim && String(claim.societyId) === societyId ? { _id: String(claim._id), title: String(claim.title), status: String(claim.status) } : null,
         candidates,
+        reading: readings.get(String(item.documentId)) ?? null,
       };
     }),
   );
@@ -165,8 +181,10 @@ export async function addPortable(
   let alreadyAttached = 0;
   const transactions = await ctx.db.query<TxnRow>("financialTransactions").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect();
   const attachedDocuments = new Set(transactions.map((row) => String(row.receiptDocumentId ?? "")).filter(Boolean));
+  const allowsDocument = await documentAccessPredicate(ctx, args.societyId);
   for (const input of args.items) {
-    await getOwned(ctx, "documents", input.documentId, args.societyId);
+    const document = await getOwned(ctx, "documents", input.documentId, args.societyId);
+    if (!allowsDocument(document)) throw new Error("Receipt document not found.");
     const existing = await ctx.db.query<InboxRow>("receiptInboxItems").withIndex("by_document", (q) => q.eq("documentId", input.documentId)).collect();
     if (existing.length || attachedDocuments.has(String(input.documentId))) {
       skipped += 1;
@@ -257,6 +275,8 @@ export async function confirmMatchPortable(ctx: PortableMutationCtx, { id, trans
   const item = await requireOwnedRow<InboxRow>(ctx, "receiptInboxItems", id);
   await requirePermissionPortable(ctx, item.societyId, "financials:write");
   if (item.status !== "unmatched") throw new Error("Only unmatched receipts can be matched.");
+  const allowsDocument = await documentAccessPredicate(ctx, item.societyId);
+  if (!allowsDocument(await ctx.db.get(String(item.documentId), "documents"))) throw new Error("Receipt document not found.");
   await attach(ctx, item, transactionId, await actorName(ctx, item.societyId));
   return id;
 }
@@ -300,12 +320,15 @@ export async function matchAllHighConfidencePortable(ctx: PortableMutationCtx, {
   const items = await ctx.db.query<InboxRow>("receiptInboxItems").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "unmatched")).collect();
   const accounts = await receiptAccounts(ctx, societyId);
   const open = await openTransactions(ctx, societyId, new Map(accounts.map((row) => [String(row._id), String(row.currency)])));
-  const pairs = highConfidencePairs(items, open);
+  const allowsDocument = await documentAccessPredicate(ctx, societyId);
+  const documents = await Promise.all(items.map((item) => ctx.db.get(String(item.documentId), "documents")));
+  const visibleItems = items.filter((_, index) => allowsDocument(documents[index]));
+  const pairs = highConfidencePairs(visibleItems, open);
   const actor = await actorName(ctx, societyId);
   const byId = new Map(items.map((item) => [String(item._id), item]));
   for (const pair of pairs) {
     const item = byId.get(pair.itemId);
     if (item) await attach(ctx, item, pair.transactionId, actor);
   }
-  return { matched: pairs.length, remaining: items.length - pairs.length };
+  return { matched: pairs.length, remaining: visibleItems.length - pairs.length };
 }

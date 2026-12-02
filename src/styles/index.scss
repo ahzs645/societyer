@@ -160,6 +160,7 @@
 
 // Touch control density: 32/36px controls with 44px hit areas (coarse pointers).
 @use "control-density";
+@use "receipt-capture"; // details read from receipts, the photo button, Email and reading drawer
 
 @use "setup-integration"; // setup summary card, setup pill states, "Back to setup" strip
 // Pages organization setup steps link to (profile locks, share register, guided setup).

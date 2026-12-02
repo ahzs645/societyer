@@ -99,6 +99,7 @@ const billsFns = lazyHandlers(() => import("./bills"), "bills");
 const businessRegistersFns = lazyHandlers(() => import("./businessRegisters"), "businessRegisters");
 const bankAccountsFns = lazyHandlers(() => import("./bankAccounts"), "bankAccounts");
 const receiptInboxFns = lazyHandlers(() => import("./receiptInbox"), "receiptInbox");
+const receiptCaptureFns = lazyHandlers(() => import("./receiptCapture"), "receiptCapture");
 const spendBudgetsFns = lazyHandlers(() => import("./spendBudgets"), "spendBudgets");
 const costPlanningFns = lazyHandlers(() => import("./costPlanning"), "costPlanning");
 const payrollCalculationFns = lazyHandlers(() => import("./payrollCalculation"), "payrollCalculation");
@@ -413,6 +414,19 @@ const BANK_ACCOUNT_PANEL_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "bankAccounts:mergePreview", handler: bankAccountsFns.mergePreviewPortable }),
   definePortableMutation({ name: "bankAccounts:mergeAccounts", handler: bankAccountsFns.mergeAccountsPortable }),
   definePortableMutation({ name: "bankAccounts:undoMerge", handler: bankAccountsFns.undoMergePortable }),
+];
+
+// Receipt capture: reading receipts and email-in settings (its own list, for the same union-size reason).
+const RECEIPT_CAPTURE_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "receiptCapture:forDocument", handler: receiptCaptureFns.forDocumentPortable }),
+  definePortableMutation({ name: "receiptCapture:recordReading", handler: receiptCaptureFns.recordReadingPortable }),
+  definePortableMutation({ name: "receiptCapture:confirm", handler: receiptCaptureFns.confirmPortable }),
+  definePortableQuery({ name: "receiptCapture:paperlessTarget", handler: receiptCaptureFns.paperlessTargetPortable }),
+  definePortableMutation({ name: "receiptCapture:addFromPaperless", handler: receiptCaptureFns.addFromPaperlessPortable }),
+  definePortableQuery({ name: "receiptCapture:settings", handler: receiptCaptureFns.settingsPortable }),
+  definePortableMutation({ name: "receiptCapture:setAiReading", handler: receiptCaptureFns.setAiReadingPortable }),
+  definePortableMutation({ name: "receiptCapture:setAllowedSenders", handler: receiptCaptureFns.setAllowedSendersPortable }),
+  definePortableMutation({ name: "receiptCapture:turnOffEmailIn", handler: receiptCaptureFns.turnOffEmailInPortable }),
 ];
 
 // Backup ZIP reconnect manifest (its own list, for the same union-size reason).
@@ -905,6 +919,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "receiptInbox:unmatch", handler: receiptInboxFns.unmatchPortable }),
   definePortableMutation({ name: "receiptInbox:setDiscarded", handler: receiptInboxFns.setDiscardedPortable }),
   definePortableMutation({ name: "receiptInbox:matchAllHighConfidence", handler: receiptInboxFns.matchAllHighConfidencePortable }),
+  ...RECEIPT_CAPTURE_FUNCTIONS,
   // spendBudgets
   definePortableQuery({ name: "spendBudgets:list", handler: spendBudgetsFns.listPortable }),
   definePortableQuery({ name: "spendBudgets:optionsForClaim", handler: spendBudgetsFns.optionsForClaimPortable }),

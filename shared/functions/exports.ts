@@ -111,6 +111,9 @@ export const EXPORTABLE_TABLES = [
   "bankAccountProfiles",
   "bankAccountMerges",
   "receiptInboxItems",
+  "receiptExtractions",
+  "receiptEmailMessages",
+  "receiptCaptureSettings",
   "spendBudgets",
   "costPlanningPeriods",
   "costPlanningItems",
@@ -334,8 +337,9 @@ export const EXPORTABLE_TABLES = [
 const EXPORTABLE_SET = new Set<string>(EXPORTABLE_TABLES);
 /** Business records cite supporting documents; a row follows its document's access. */
 const BUSINESS_RECORD_TABLES = new Set<string>(businessRegisters.map((register) => register.table));
-const DEFAULT_REDACTED_FIELDS = ["secretEncrypted", "tokenHash", "storageId"] as const;
-const RECOVERY_REDACTED_FIELDS = ["storageId"] as const;
+// inboundAddress: the receipt email-in address is a bearer secret (receiptCaptureSettings).
+const DEFAULT_REDACTED_FIELDS = ["secretEncrypted", "tokenHash", "storageId", "inboundAddress"] as const;
+const RECOVERY_REDACTED_FIELDS = ["storageId", "inboundAddress"] as const;
 const GLOBAL_TABLES = new Set(["jurisdictionMetadata", "aiModelCatalogCache"]);
 const OPTIONAL_SOCIETY_TABLES = new Set(["legalTemplateDataFields", "legalTemplates", "legalPrecedents"]);
 const SOCIETY_INDEX_BY_TABLE: Record<string, string> = {
@@ -622,7 +626,7 @@ async function paginateForSociety(
   const query = ctx.db.query(table).withIndex(indexName, (q) => q.eq("societyId", societyId));
   const page = await query.paginate(paginationOpts);
   let visibleRows = page.page;
-  if (["documents", "documentVersions", "documentComments", "meetingMaterials", "paperlessDocumentSyncs", "externalDocumentReferences"].includes(table)) {
+  if (["documents", "documentVersions", "documentComments", "meetingMaterials", "paperlessDocumentSyncs", "externalDocumentReferences", "receiptExtractions", "receiptInboxItems"].includes(table)) {
     const allows = await documentAccessPredicate(ctx, societyId);
     const parents = table === "documents" ? visibleRows : await Promise.all(visibleRows.map((row) => row.documentId ? ctx.db.get(String(row.documentId), "documents") : null));
     visibleRows = visibleRows.filter((_, index) => allows(parents[index]));
@@ -633,6 +637,9 @@ async function paginateForSociety(
     const allows = await documentAccessPredicate(ctx, societyId);
     const documents = await Promise.all(visibleRows.map((row) => row.kind === "document" ? ctx.db.get(String(row.refKey), "documents") : null));
     visibleRows = visibleRows.filter((row, index) => row.kind !== "document" || allows(documents[index]));
+  }
+  if (table === "receiptCaptureSettings") {
+    visibleRows = visibleRows.map(({ tokenHash: _hash, inboundAddress: _address, addressCreatedAtISO: _created, ...row }) => ({ ...row, emailInEnabled: false }));
   }
   visibleRows = await exportRowsForReader(ctx, societyId, table, visibleRows);
   if (table === "employees") visibleRows = await employeeRowsForReader(ctx, societyId, visibleRows);

@@ -224,6 +224,31 @@ function stringField(record: Record<string, unknown> | null, key: string): strin
   return typeof value === "string" && value.trim() ? value : undefined;
 }
 
+export type PaperlessDocumentText = {
+  id: number;
+  title?: string;
+  /** Paperless's OCR (or embedded) text for the document. */
+  content: string;
+  created?: string;
+  fileName?: string;
+  documentUrl: string;
+};
+
+/** One document's details with its OCR text; the file itself is not downloaded. */
+export async function paperlessDocumentTextWith(transport: PaperlessTransport, documentId: number): Promise<PaperlessDocumentText> {
+  if (!Number.isSafeInteger(documentId) || documentId <= 0) throw new Error("Enter the Paperless document number.");
+  const detail = await readPaperlessJson(await transport.request(`/api/documents/${documentId}/`));
+  if (!isRecord(detail)) throw new Error("Paperless-ngx returned an invalid document response.");
+  return {
+    id: documentId,
+    title: stringField(detail, "title"),
+    content: typeof detail.content === "string" ? detail.content : "",
+    created: stringField(detail, "created_date") ?? stringField(detail, "created"),
+    fileName: stringField(detail, "original_file_name") ?? stringField(detail, "original_filename") ?? stringField(detail, "archived_file_name"),
+    documentUrl: paperlessDocumentDetailsUrl(transport.baseUrl, documentId),
+  };
+}
+
 export async function downloadPaperlessDocumentWith(
   transport: PaperlessTransport,
   documentId: number,

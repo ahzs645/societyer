@@ -23,6 +23,8 @@ import { BillStatusPill } from "../features/bills/BillStatusPill";
 import { ImportedBadge } from "../components/ImportedBadge";
 import { BillsBulkBar } from "../features/bills/BillsBulkBar";
 import { useCanUploadBill, useUploadBillDocument } from "../features/bills/BillDocumentDropZone";
+import { useReceiptReading } from "../features/financials/receipts/useReceiptReading";
+import { billDraftFromReading } from "../../shared/receiptDrafts";
 import { errorMessage, type BillRecord, type BillRow, type BillsWorkspace } from "../features/bills/types";
 
 const TAB_LABEL: Record<BillTab, string> = {
@@ -71,6 +73,7 @@ export function BillsPage() {
   const remove = usePermissionedMutation(api.bills.remove, canWrite);
   const canUpload = useCanUploadBill();
   const uploadDocument = useUploadBillDocument(society?._id ?? "");
+  const reader = useReceiptReading(society?._id ?? "");
   const confirm = useConfirm();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
@@ -117,8 +120,23 @@ export function BillsPage() {
     setUploading(true);
     try {
       const { documentId } = await uploadDocument(file);
-      const result = (await save({ societyId: society._id, billDate: workspace.today, lines: [], documentId: documentId as Id<"documents">, source: "upload" })) as { id: string };
-      toast.success("Draft created from the upload", "Fill in the vendor, dates and amounts from the file.");
+      // Read the PDF's text here in the browser to fill in the draft; a scan or photo starts empty.
+      const reading = await reader.readFile(documentId, file).catch(() => null);
+      const draft = reading
+        ? billDraftFromReading(reading.values, reading.suggestion, workspace.vendors, new Set(workspace.accounts.expense.map((account) => String(account._id))), workspace.today)
+        : { billDate: workspace.today, lines: [] };
+      const result = (await save({
+        societyId: society._id,
+        ...draft,
+        vendorId: "vendorId" in draft && draft.vendorId ? (draft.vendorId as Id<"accountingCounterparties">) : undefined,
+        lines: draft.lines.map((line) => ({ ...line, accountId: line.accountId as Id<"financialAccounts"> | undefined })),
+        documentId: documentId as Id<"documents">,
+        source: "upload",
+      })) as { id: string };
+      toast.success(
+        "Draft created from the upload",
+        reading ? "Details were read from the file. Check the vendor, dates, amounts and account." : "Fill in the vendor, dates and amounts from the file.",
+      );
       setParam({ tab: "drafts", edit: String(result.id), bill: null }, false);
     } catch (error) {
       toast.error("Couldn't upload the bill", errorMessage(error));

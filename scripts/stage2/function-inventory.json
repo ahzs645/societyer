@@ -25690,6 +25690,397 @@
     "idArguments": []
   },
   {
+    "key": "convex:receiptCapture:_addFromServerPaperless",
+    "surface": "convex",
+    "name": "receiptCapture:_addFromServerPaperless",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:receiptCapture:_aiReadingInput",
+    "surface": "convex",
+    "name": "receiptCapture:_aiReadingInput",
+    "kind": "query",
+    "access": "service",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCapture:_authorizePaperlessImport",
+    "surface": "convex",
+    "name": "receiptCapture:_authorizePaperlessImport",
+    "kind": "query",
+    "access": "service",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCapture:_authorizePaperlessRead",
+    "surface": "convex",
+    "name": "receiptCapture:_authorizePaperlessRead",
+    "kind": "query",
+    "access": "service",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCapture:_beginInbound",
+    "surface": "convex",
+    "name": "receiptCapture:_beginInbound",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:receiptCapture:_finishInbound",
+    "surface": "convex",
+    "name": "receiptCapture:_finishInbound",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": [
+      {
+        "path": "messageId",
+        "table": "receiptEmailMessages",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCapture:_recordAiReading",
+    "surface": "convex",
+    "name": "receiptCapture:_recordAiReading",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCapture:_recordInboundFile",
+    "surface": "convex",
+    "name": "receiptCapture:_recordInboundFile",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": [
+      {
+        "path": "messageId",
+        "table": "receiptEmailMessages",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "storageId",
+        "table": "_storage",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCapture:_setEmailAddress",
+    "surface": "convex",
+    "name": "receiptCapture:_setEmailAddress",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCapture:addFromPaperless",
+    "surface": "convex",
+    "name": "receiptCapture:addFromPaperless",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:receiptCapture:confirm",
+    "surface": "convex",
+    "name": "receiptCapture:confirm",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCapture:forDocument",
+    "surface": "convex",
+    "name": "receiptCapture:forDocument",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCapture:paperlessTarget",
+    "surface": "convex",
+    "name": "receiptCapture:paperlessTarget",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCapture:recordReading",
+    "surface": "convex",
+    "name": "receiptCapture:recordReading",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCapture:setAiReading",
+    "surface": "convex",
+    "name": "receiptCapture:setAiReading",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCapture:setAllowedSenders",
+    "surface": "convex",
+    "name": "receiptCapture:setAllowedSenders",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCapture:settings",
+    "surface": "convex",
+    "name": "receiptCapture:settings",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCapture:turnOffEmailIn",
+    "surface": "convex",
+    "name": "receiptCapture:turnOffEmailIn",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCaptureActions:addFromPaperless",
+    "surface": "convex",
+    "name": "receiptCaptureActions:addFromPaperless",
+    "kind": "action",
+    "access": "authenticated",
+    "source": "convex/receiptCaptureActions.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCaptureActions:makeEmailAddress",
+    "surface": "convex",
+    "name": "receiptCaptureActions:makeEmailAddress",
+    "kind": "action",
+    "access": "authenticated",
+    "source": "convex/receiptCaptureActions.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCaptureActions:readFromPaperless",
+    "surface": "convex",
+    "name": "receiptCaptureActions:readFromPaperless",
+    "kind": "action",
+    "access": "authenticated",
+    "source": "convex/receiptCaptureActions.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:receiptCaptureActions:readWithAi",
+    "surface": "convex",
+    "name": "receiptCaptureActions:readWithAi",
+    "kind": "action",
+    "access": "authenticated",
+    "source": "convex/receiptCaptureActions.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:receiptInbox:add",
     "surface": "convex",
     "name": "receiptInbox:add",
@@ -32479,6 +32870,30 @@
       "webhook:communications"
     ],
     "source": "convex/http.ts",
+    "idArguments": []
+  },
+  {
+    "key": "http:POST /receipts/inbound/generic",
+    "surface": "http",
+    "name": "POST /receipts/inbound/generic",
+    "kind": "http",
+    "access": "service",
+    "scopes": [
+      "webhook:receipts"
+    ],
+    "source": "convex/receiptEmailHttp.ts",
+    "idArguments": []
+  },
+  {
+    "key": "http:POST /receipts/inbound/resend",
+    "surface": "http",
+    "name": "POST /receipts/inbound/resend",
+    "kind": "http",
+    "access": "service",
+    "scopes": [
+      "webhook:receipts"
+    ],
+    "source": "convex/receiptEmailHttp.ts",
     "idArguments": []
   },
   {
@@ -53070,6 +53485,167 @@
     "access": "public",
     "source": "shared/functions/registry.ts",
     "idArguments": []
+  },
+  {
+    "key": "portable:receiptCapture:addFromPaperless",
+    "surface": "portable",
+    "name": "receiptCapture:addFromPaperless",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:receiptCapture:confirm",
+    "surface": "portable",
+    "name": "receiptCapture:confirm",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:receiptCapture:forDocument",
+    "surface": "portable",
+    "name": "receiptCapture:forDocument",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:receiptCapture:paperlessTarget",
+    "surface": "portable",
+    "name": "receiptCapture:paperlessTarget",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:receiptCapture:recordReading",
+    "surface": "portable",
+    "name": "receiptCapture:recordReading",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:receiptCapture:setAiReading",
+    "surface": "portable",
+    "name": "receiptCapture:setAiReading",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:receiptCapture:setAllowedSenders",
+    "surface": "portable",
+    "name": "receiptCapture:setAllowedSenders",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:receiptCapture:settings",
+    "surface": "portable",
+    "name": "receiptCapture:settings",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:receiptCapture:turnOffEmailIn",
+    "surface": "portable",
+    "name": "receiptCapture:turnOffEmailIn",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
   },
   {
     "key": "portable:receiptInbox:add",

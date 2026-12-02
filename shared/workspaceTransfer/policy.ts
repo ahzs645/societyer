@@ -73,6 +73,8 @@ export const TRANSFER_COPY_TABLES = [
   // Business records registers: workspace records whose revisions chain by previousId.
   "bankRelationships", "businessChannels", "clientCardAccess", "directorConsents", "equitySubscriptions", "governanceDecisions", "identifierDetails", "mailboxServices",
   "recognitionDetails", "shareNotices",
+  // Receipt capture: what was read from each receipt, and the email-in log.
+  "receiptExtractions", "receiptEmailMessages",
   // Meeting records added after the transfer tool: recordings kept in workspace storage (a
   // `_storage` id held as a string moves with its file), team and personal notes, speaker names.
   "meetingPersonalNotes", "meetingRecordings", "speakerBindings",
@@ -163,6 +165,12 @@ export const TRANSFER_POLICY: Readonly<Record<string, TablePolicy>> = {
     reason: "A copied record is not authority to resume unattended work (as in archive restore); re-authorize schedules.",
     strip: ["scheduleAuthorization", "nextRunAtISO"],
     set: { scheduleEnabled: false },
+  },
+  receiptCaptureSettings: {
+    mode: "copy-disabled",
+    reason: "The forwarding address is a bearer secret for this deployment's inbound domain; make a new address on the destination. AI reading and the sender list carry over.",
+    strip: ["tokenHash", "inboundAddress", "addressCreatedAtISO"],
+    set: { emailInEnabled: false },
   },
   billingAutomationSchedules: {
     mode: "copy-disabled",

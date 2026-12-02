@@ -12,7 +12,8 @@
  * convex-test oracle.
  */
 
-import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
+import type { PaperlessConnectionLike } from "../paperless/connection";
+import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { requireDocumentAccess, filterDocumentLinkedRows } from "./documents";
 import { getOwned, requireRolePortable, requireSocietyMembership } from "./access";
 import { requirePermissionPortable } from "./permissions";
@@ -45,7 +46,7 @@ export async function tagProfilesPortable() {
 export async function listConnectionPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   await requireSocietyMembership(ctx, societyId);
   const rows = await ctx.db
-    .query("paperlessConnections")
+    .query<PortableDoc & PaperlessConnectionLike & { connectedAtISO: string }>("paperlessConnections")
     .withIndex("by_society", (q) => q.eq("societyId", societyId))
     .collect();
   return rows.sort((a: any, b: any) => b.connectedAtISO.localeCompare(a.connectedAtISO))[0] ?? null;
