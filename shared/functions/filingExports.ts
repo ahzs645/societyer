@@ -13,6 +13,7 @@ import { requirePermissionPortable } from "./permissions";
 import { bcSocietyPreparationKind, CRA_PRE_FILL_KINDS, filingDueDateMonthsAfter } from "../filingPreparation";
 import { loadOrganizationTaxContext } from "./organizationTaxFacts";
 import { charityRegistrationAtDate } from "../receipting/registration";
+import { ledgerTaxSummary } from "./yearEndClose";
 
 /**
  * Returns JSON payloads matching the field shape of Societies Online filing
@@ -139,9 +140,6 @@ export async function craPreFillPortable(
   ).find((f: Record<string, any>) => f.fiscalYear === fiscalYear);
   const society = await ctx.db.get(societyId);
   if (!society) throw new Error("Society not found");
-  // The ledger's figures for the year (shared/functions/yearEndClose.ts), loaded
-  // only here so the filing pages don't pull in the books on every load.
-  const { ledgerTaxSummary } = await import("./yearEndClose");
   const ledger = await ledgerTaxSummary(ctx, societyId, financials?.periodEnd ? { periodEnd: String(financials.periodEnd) } : { fiscalYear });
   if (!financials && !ledger) {
     return { kind, fiscalYear, error: "No financial statements on file for that year, and nothing is posted in the books for it." };

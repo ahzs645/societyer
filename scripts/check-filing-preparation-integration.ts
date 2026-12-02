@@ -37,7 +37,7 @@ const admin = native.withIdentity({ issuer, subject: "filing-admin" });
 const viewer = native.withIdentity({ issuer, subject: "filing-viewer" });
 const member = native.withIdentity({ issuer, subject: "filing-member" });
 for (const [query, args] of [[api.accounting.exportCsv, { societyId: fixture.societyId, kind: "chart_of_accounts" }], [api.accounting.boardAuditorPackage, { societyId: fixture.societyId, fiscalYear: "2026" }]] as const) {
-  await assert.rejects(() => viewer.query(query as any, args as any), /exports:download/);
+  await assert.rejects(() => viewer.query(query as any, args as any), /financials:export/);
   await assert.rejects(() => member.query(query as any, args as any));
   await assert.rejects(() => admin.query(query as any, { ...args, societyId: fixture.foreignId } as any));
   assert.ok(await admin.query(query as any, args as any));
