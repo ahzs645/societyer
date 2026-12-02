@@ -99,6 +99,7 @@ const TransactionRulesPage = React.lazy(() => import("./pages/TransactionRules")
 const InvoicesPage = React.lazy(() => import("./pages/Invoices").then((m) => ({ default: m.InvoicesPage })));
 const BillsPage = React.lazy(() => import("./pages/Bills").then((m) => ({ default: m.BillsPage })));
 const BillVendorsPage = React.lazy(() => import("./pages/BillVendors").then((m) => ({ default: m.BillVendorsPage })));
+const PayoutsPage = React.lazy(() => import("./pages/Payouts").then((m) => ({ default: m.PayoutsPage })));
 const PayrollPage = React.lazy(() => import("./pages/Payroll").then((m) => ({ default: m.PayrollPage })));
 const PayrollCalculatorPage = React.lazy(() => import("./pages/PayrollCalculator").then((m) => ({ default: m.PayrollCalculatorPage })));
 const CorporateCardsPage = React.lazy(() => import("./pages/CorporateCards").then((m) => ({ default: m.CorporateCardsPage })));
@@ -572,6 +573,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="invoices" element={<InvoicesPage />} />
             <Route path="bills" element={withModule("bills", <BillsPage />)} />
             <Route path="bills/vendors" element={withModule("bills", <BillVendorsPage />)} />
+            <Route path="payouts" element={withModule("bills", <PayoutsPage />)} />
             <Route path="payroll" element={withModule("payroll", <PayrollPage />)} />
             <Route path="payroll/calculator" element={withModule("payroll", <PayrollCalculatorPage />)} />
             <Route path="corporate-cards" element={withModule("cards", <CorporateCardsPage />)} />

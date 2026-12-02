@@ -268,6 +268,7 @@ export const NAV_TREE: readonly NavTreeConfigEntry[] = [
       "/app/invoices",
       "/app/bills",
       "/app/bills/vendors",
+      "/app/payouts",
       // The calculator and payroll tools open from the Payroll page's header.
       { to: "/app/payroll", also: ["/app/payroll/calculator"] },
       "/app/corporate-cards",

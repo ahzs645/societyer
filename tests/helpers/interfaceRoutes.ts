@@ -733,6 +733,12 @@ export const INTERFACE_ROUTES: InterfaceRoute[] = [
     "fixture": "route"
   },
   {
+    "pattern": "/app/payouts",
+    "path": "/demo/app/payouts",
+    "kind": "app",
+    "fixture": "route"
+  },
+  {
     "pattern": "/app/payroll",
     "path": "/demo/app/payroll",
     "kind": "app",

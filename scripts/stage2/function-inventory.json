@@ -22498,6 +22498,120 @@
     ]
   },
   {
+    "key": "convex:payables:createSource",
+    "surface": "convex",
+    "name": "payables:createSource",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/payables.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payables:decideMatch",
+    "surface": "convex",
+    "name": "payables:decideMatch",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/payables.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "transactionId",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "itemIds",
+        "table": "payableItems",
+        "array": true,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payables:importItems",
+    "surface": "convex",
+    "name": "payables:importItems",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/payables.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "sourceId",
+        "table": "payableSources",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payables:removeMatch",
+    "surface": "convex",
+    "name": "payables:removeMatch",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/payables.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "payableMatches",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payables:removeSource",
+    "surface": "convex",
+    "name": "payables:removeSource",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/payables.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "payableSources",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payables:workspace",
+    "surface": "convex",
+    "name": "payables:workspace",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/payables.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:payeeAliases:list",
     "surface": "convex",
     "name": "payeeAliases:list",
@@ -50560,6 +50674,120 @@
     "key": "portable:pathways:status",
     "surface": "portable",
     "name": "pathways:status",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:payables:createSource",
+    "surface": "portable",
+    "name": "payables:createSource",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:payables:decideMatch",
+    "surface": "portable",
+    "name": "payables:decideMatch",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "transactionId",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "itemIds",
+        "table": "payableItems",
+        "array": true,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:payables:importItems",
+    "surface": "portable",
+    "name": "payables:importItems",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "sourceId",
+        "table": "payableSources",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:payables:removeMatch",
+    "surface": "portable",
+    "name": "payables:removeMatch",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "payableMatches",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:payables:removeSource",
+    "surface": "portable",
+    "name": "payables:removeSource",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "payableSources",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:payables:workspace",
+    "surface": "portable",
+    "name": "payables:workspace",
     "kind": "query",
     "access": "authenticated",
     "source": "shared/functions/registry.ts",

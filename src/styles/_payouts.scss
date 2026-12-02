@@ -1,0 +1,54 @@
+@use "tokens" as *;
+
+/* Payouts: amounts owed in other apps (OTE manager, spreadsheet exports)
+ * matched to bank payments. Sources card, suggested matches, import preview. */
+
+.payouts-page > .stat-grid { margin-bottom: token(s-4); }
+.payouts-page > .card { margin-bottom: token(s-4); }
+.payouts-page > .tabs { margin-bottom: token(s-3); }
+
+.payout-items { font-size: token(fs-xs); }
+.payout-items--list { margin: token(s-1) 0 0; padding-left: token(s-4); }
+.payout-note { margin-top: token(s-3); font-size: token(fs-xs); }
+
+.payout-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: token(s-2) token(s-3);
+  padding: token(s-2) 0;
+  border-bottom: 1px solid token(border);
+}
+.payout-source:last-of-type { border-bottom: 0; }
+.payout-source__main { min-width: 0; }
+
+.payout-preview {
+  display: flex;
+  flex-direction: column;
+  gap: token(s-2);
+  padding: token(s-3);
+  border: 1px solid token(border);
+  border-radius: token(r-md);
+  background: token(bg-panel);
+}
+.payout-preview p { margin: 0; }
+
+.payout-matches { list-style: none; margin: 0; padding: 0; }
+.payout-match {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(180px, 0.8fr);
+  gap: token(s-3);
+  padding: token(s-3) 0;
+  border-bottom: 1px solid token(border);
+}
+.payout-match:last-child { border-bottom: 0; }
+.payout-match__side { min-width: 0; overflow-wrap: anywhere; }
+.payout-match__label { font-size: token(fs-xs); color: token(text-tertiary); text-transform: uppercase; letter-spacing: 0.04em; }
+.payout-match__title { font-weight: token(fw-medium); color: token(text-primary); }
+.payout-match__verdict { display: flex; flex-direction: column; align-items: flex-start; gap: token(s-1); }
+.payout-match__actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: token(s-1); }
+
+@media (max-width: 720px) {
+  .payout-match { grid-template-columns: minmax(0, 1fr); gap: token(s-2); }
+}
