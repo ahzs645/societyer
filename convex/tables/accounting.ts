@@ -41,6 +41,10 @@ export const accountingTables = {
     // Sub-account of another account in the same statement section and
     // currency (see shared/accountHierarchy.ts); statements roll it up.
     parentAccountId: v.optional(v.id("financialAccounts")),
+    // Set when this money account was merged into another on the Accounts
+    // page (bankAccountMerges). It stays as an archived tombstone so its
+    // provider id keeps resolving: later imports land on the survivor.
+    mergedIntoAccountId: v.optional(v.id("financialAccounts")),
   })
     .index("by_society", ["societyId"])
     .index("by_connection", ["connectionId"])
@@ -214,6 +218,9 @@ export const accountingTables = {
     societyId: v.id("societies"),
     connectionId: v.id("financialConnections"),
     accountId: v.id("financialAccounts"),
+    // The account this line came from before an Accounts-page merge moved it
+    // to `accountId` (bankAccountMerges); undoing the merge moves it back.
+    mergedFromAccountId: v.optional(v.id("financialAccounts")),
     externalId: v.string(),
     date: v.string(),
     description: v.string(),

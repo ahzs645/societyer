@@ -710,9 +710,17 @@ export const importBankCsvTransactions = authorizedMutation("financialHub:import
       .query("financialTransactions")
       .withIndex("by_society", (q) => q.eq("societyId", args.societyId))
       .collect();
+    if (account.mergedIntoAccountId) throw new Error("This account was merged into another one. Import into that account instead.");
     const seen = new Set(
       existing.filter((t) => t.accountId === args.accountId).map((t) => t.externalId),
     );
+    // Lines a merge brought in were imported under their old account's id; the
+    // same file imported here again must not add them twice.
+    for (const t of existing) {
+      if (t.accountId !== args.accountId || !t.mergedFromAccountId) continue;
+      const prefix = `csv:${String(t.mergedFromAccountId)}:`;
+      if (t.externalId.startsWith(prefix)) seen.add(`csv:${String(args.accountId)}:${t.externalId.slice(prefix.length)}`);
+    }
     // Categorisation rules run on every new uncategorised line.
     const rules = (await ctx.db
       .query("transactionRules")

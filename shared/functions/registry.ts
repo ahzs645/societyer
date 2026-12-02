@@ -405,6 +405,15 @@ const ORG_CHART_ASSIGNMENT_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "orgChartAssignments:setInternalTitle", handler: orgChartAssignmentsFns.setInternalTitlePortable }),
 ];
 
+// The Accounts page side panel, grouping and merging (its own list, for the same union-size reason).
+const BANK_ACCOUNT_PANEL_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "bankAccounts:transactions", handler: bankAccountsFns.accountTransactionsPortable }),
+  definePortableMutation({ name: "bankAccounts:setParent", handler: bankAccountsFns.setParentPortable }),
+  definePortableQuery({ name: "bankAccounts:mergePreview", handler: bankAccountsFns.mergePreviewPortable }),
+  definePortableMutation({ name: "bankAccounts:mergeAccounts", handler: bankAccountsFns.mergeAccountsPortable }),
+  definePortableMutation({ name: "bankAccounts:undoMerge", handler: bankAccountsFns.undoMergePortable }),
+];
+
 // Backup ZIP reconnect manifest (its own list, for the same union-size reason).
 const EXPORT_MANIFEST_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "exports:connectionsManifest", handler: exportConnectionsFns.connectionsManifestPortable }),
@@ -886,6 +895,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "bankAccounts:updateAccount", handler: bankAccountsFns.updateAccountPortable }),
   definePortableMutation({ name: "bankAccounts:linkLedgerAccount", handler: bankAccountsFns.linkLedgerAccountPortable }),
   definePortableMutation({ name: "bankAccounts:setArchived", handler: bankAccountsFns.setArchivedPortable }),
+  ...BANK_ACCOUNT_PANEL_FUNCTIONS,
   // receiptInbox
   definePortableQuery({ name: "receiptInbox:list", handler: receiptInboxFns.listPortable }),
   definePortableMutation({ name: "receiptInbox:add", handler: receiptInboxFns.addPortable }),

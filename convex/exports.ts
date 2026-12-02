@@ -100,6 +100,7 @@ export const EXPORTABLE_TABLES = [
   "expenseClaimPolicy",
   "approvalPolicyChanges",
   "bankAccountProfiles",
+  "bankAccountMerges",
   "receiptInboxItems",
   "spendBudgets",
   "costPlanningPeriods",

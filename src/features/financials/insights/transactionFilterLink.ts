@@ -15,7 +15,7 @@ export const TXN_LINK_PARAMS = {
   to: "txnTo",
 } as const;
 
-export type TransactionLinkField = "counterparty" | "description" | "category";
+export type TransactionLinkField = "counterparty" | "description" | "category" | "account";
 
 export type TransactionLinkSpec = {
   field?: TransactionLinkField;
@@ -26,7 +26,7 @@ export type TransactionLinkSpec = {
   to?: string;
 };
 
-const FIELDS = new Set<TransactionLinkField>(["counterparty", "description", "category"]);
+const FIELDS = new Set<TransactionLinkField>(["counterparty", "description", "category", "account"]);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function transactionFilterHref(spec: TransactionLinkSpec): string {

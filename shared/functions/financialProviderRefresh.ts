@@ -122,11 +122,47 @@ async function providerRows(ctx: PortableQueryCtx, societyId: string, connection
     if (account.societyId !== societyId) throw new Error("Provider account not found.");
     const rows = await bounded(ctx.db.query("financialTransactions").withIndex("by_account", q => q.eq("accountId", account._id)), MAX_TRANSACTIONS - transactions.length, "Existing provider transactions");
     for (const row of rows) {
+      // A line another connection's account brought in through an Accounts-page merge belongs to that connection's refresh.
+      if (row.societyId === societyId && row.connectionId !== connectionId && row.mergedFromAccountId) continue;
       if (row.societyId !== societyId || row.connectionId !== connectionId) throw new Error("Provider transaction ownership is inconsistent. Reconcile its source account before refreshing.");
       transactions.push(row);
     }
   }
+  // An account merged into another on the Accounts page keeps its provider id
+  // here, but its lines now live on the survivor (possibly another
+  // connection's account). Read this connection's lines there, so a refresh
+  // updates them instead of importing them again.
+  const seen = new Set(transactions.map(row => String(row._id)));
+  const survivors = new Set<string>();
+  for (const account of accounts) {
+    const survivorId = await mergedSurvivorId(ctx, account);
+    if (survivorId !== String(account._id)) survivors.add(survivorId);
+  }
+  for (const survivorId of survivors) {
+    const rows = await bounded(ctx.db.query("financialTransactions").withIndex("by_account", q => q.eq("accountId", survivorId)), MAX_TRANSACTIONS, "Existing provider transactions");
+    for (const row of rows) {
+      if (row.societyId !== societyId || row.connectionId !== connectionId || seen.has(String(row._id))) continue;
+      seen.add(String(row._id));
+      transactions.push(row);
+    }
+  }
+  if (transactions.length > MAX_TRANSACTIONS) throw new Error(`Existing provider transactions exceeds this atomic refresh's ${MAX_TRANSACTIONS.toLocaleString("en-CA")}-record bound. Import a smaller provider batch; existing records were retained.`);
   return { accounts, transactions };
+}
+
+/**
+ * Where an account's lines belong: itself, or, once it was merged into
+ * another account on the Accounts page (financialAccounts.mergedIntoAccountId),
+ * the account it was merged into. Follows a short chain defensively.
+ */
+async function mergedSurvivorId(ctx: PortableQueryCtx, account: PortableDoc): Promise<string> {
+  let current = account;
+  for (let hop = 0; hop < 5 && current.mergedIntoAccountId; hop++) {
+    const next = await ctx.db.get(String(current.mergedIntoAccountId), "financialAccounts");
+    if (!next || next.societyId !== account.societyId) break;
+    current = next;
+  }
+  return String(current._id);
 }
 async function protectedPayment(ctx: PortableQueryCtx, row: PortableDoc) {
   return Boolean(await nativePayrollBankLink(ctx, row)) || ["invoice", "bill"].includes(row.matchedKind) || Boolean(row.billPaymentRelease || row.invoicePaymentRelease);
@@ -149,6 +185,10 @@ export async function refreshFinancialProviderDataPortable(ctx: PortableMutation
   storedByExternal(rows.accounts, "Provider accounts");
   // Folded system accounts answer to their aliases too (shared/providerSystemAccounts.ts).
   const accounts = accountsByAnyExternal(rows.accounts);
+  // Merged-away accounts route their lines to the account they were merged into.
+  const routes = new Map<string, string>();
+  for (const row of rows.accounts) if (row.mergedIntoAccountId) routes.set(String(row._id), await mergedSurvivorId(ctx, row));
+  const route = (accountId: string | undefined) => (accountId ? routes.get(String(accountId)) ?? accountId : accountId);
   if (new Set([...accounts.keys(), ...incomingAccounts.keys()]).size > MAX_ACCOUNTS || new Set([...transactions.keys(), ...incomingTransactions.keys()]).size > MAX_TRANSACTIONS) throw new Error("The retained provider history exceeds this atomic refresh bound. Split the connection/history before importing more records; no existing records were removed.");
   const protectedIds = new Set<string>(), postedIds = new Set<string>(), frozenAccounts = new Set<string>();
   for (const row of rows.transactions) {
@@ -156,7 +196,7 @@ export async function refreshFinancialProviderDataPortable(ctx: PortableMutation
     // Only changed source facts need a journal lookup. All metadata on existing
     // rows remains intact regardless of whether a journal has been posted.
     const incoming = incomingTransactions.get(row.externalId);
-    if (incoming && !protectedIds.has(row._id) && (incoming.date !== row.date || incoming.amountCents !== row.amountCents || accounts.get(incoming.accountExternalId)?._id !== row.accountId) && await postedTransaction(ctx, row)) postedIds.add(row._id);
+    if (incoming && !protectedIds.has(row._id) && (incoming.date !== row.date || incoming.amountCents !== row.amountCents || route(accounts.get(incoming.accountExternalId)?._id) !== row.accountId) && await postedTransaction(ctx, row)) postedIds.add(row._id);
   }
   for (const [id, input] of incomingAccounts) {
     if (typeof input.name !== "string" || !input.name.trim() || typeof input.currency !== "string" || !input.currency.trim() || typeof input.accountType !== "string" || !input.accountType.trim() || typeof input.isRestricted !== "boolean" || input.balanceCents !== undefined && !Number.isSafeInteger(input.balanceCents)) throw new Error(`Provider account ${id} has invalid name, currency, type or integer-cent balance.`);
@@ -167,7 +207,7 @@ export async function refreshFinancialProviderDataPortable(ctx: PortableMutation
     externalId(input.accountExternalId, "Transaction account");
     if (!parseDateOnly(input.date) || !Number.isSafeInteger(input.amountCents) || typeof input.description !== "string") throw new Error(`Provider transaction ${id} requires an actual calendar date, description and integer cents.`);
     if (!accounts.has(input.accountExternalId) && !incomingAccounts.has(input.accountExternalId)) throw new Error(`Provider transaction ${id} references an account missing from the source. Include its actual account facts; no currency or account type is assumed.`);
-    const old = transactions.get(id), nextAccountId = accounts.get(input.accountExternalId)?._id;
+    const old = transactions.get(id), nextAccountId = route(accounts.get(input.accountExternalId)?._id);
     if (old && (protectedIds.has(old._id) || postedIds.has(old._id)) && (old.date !== input.date || old.amountCents !== input.amountCents || old.accountId !== nextAccountId)) throw new Error(`Provider transaction ${id} is linked to a recorded payment or posted journal. Its amount, date and source account cannot change during refresh; use an explicit dated correction. Existing payment history was retained.`);
     if (old) await assertNativePayrollBankPatch(ctx, old, { date: input.date, amountCents: input.amountCents, accountId: nextAccountId ?? `new:${input.accountExternalId}` });
   }
@@ -176,6 +216,8 @@ export async function refreshFinancialProviderDataPortable(ctx: PortableMutation
   const aliasBalances = new Map<string, number>();
   for (const [id, input] of incomingAccounts) {
     const old = accounts.get(id);
+    // A merged-away account stays a tombstone: the survivor keeps its own name and balance.
+    if (old?.mergedIntoAccountId) continue;
     if (old && old.externalId !== id) {
       aliasBalances.set(old._id, (aliasBalances.get(old._id) ?? 0) + (input.balanceCents ?? 0));
       continue;
@@ -194,8 +236,10 @@ export async function refreshFinancialProviderDataPortable(ctx: PortableMutation
   const ids = new Map<string, string>();
   for (const row of finalAccounts) for (const id of accountExternalIds(row)) if (!ids.has(id) || id === row.externalId) ids.set(id, row._id);
   for (const [id, input] of incomingTransactions) {
-    const old = transactions.get(id), accountId = ids.get(input.accountExternalId)!;
+    const old = transactions.get(id), feedAccountId = ids.get(input.accountExternalId)!, accountId = route(feedAccountId)!;
     const patch: Record<string, unknown> = { societyId: args.societyId, connectionId: args.connectionId, externalId: id, accountId, date: input.date, amountCents: input.amountCents, description: input.description };
+    // A line routed to a merge survivor remembers its own account, so undoing the merge moves it back.
+    if (accountId !== feedAccountId) patch.mergedFromAccountId = feedAccountId;
     for (const key of ["counterparty", "counterpartyExternalId", "counterpartyResourceType"] as const) if (input[key] !== undefined) patch[key] = input[key];
     const locallyCoded = old && (old.categorizedBy || old.accountingAccountId || old.lines?.length || old.reconciledAtISO || old.matchedKind || old.billPaymentRelease || old.invoicePaymentRelease);
     if (!locallyCoded) for (const key of ["category", "categoryAccountExternalId"] as const) if (input[key] !== undefined && (!old || old[key] === undefined)) patch[key] = input[key];
