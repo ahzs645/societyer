@@ -110,6 +110,7 @@ export const businessRegisterTables = {
     reversalId: v.optional(v.id("payRuns")),
     transactionId: v.optional(v.id("financialTransactions")),
     notes: v.optional(v.string()),
+    registerNote: v.optional(v.string()), // Local annotation on a provider-owned run.
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
   })

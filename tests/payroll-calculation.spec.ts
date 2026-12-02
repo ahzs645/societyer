@@ -1,6 +1,7 @@
 import { checkPayrollResponsiveViewport, watchPayrollResponsiveErrors } from "./helpers/payrollResponsiveChecks";
 import { test, expect, type Download, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import type { PayRunRow } from "../src/features/businessRegisters/types";
 
 test.beforeEach(watchPayrollResponsiveErrors);
 test.afterEach(checkPayrollResponsiveViewport);
@@ -11,7 +12,7 @@ async function pick(scope: Locator, label: string, option: string) {
 }
 async function checked(scope: Locator, label: string | RegExp) {
   const input = scope.getByRole("checkbox", { name: label, exact: typeof label === "string" });
-  if (!await input.isChecked()) await input.check();
+  if (!await input.isChecked()) await input.locator("xpath=ancestor::label[1]").click();
   await expect(input).toBeChecked();
 }
 async function csv(download: Download) { return readFile((await download.path())!, "utf8"); }
@@ -28,6 +29,85 @@ async function inspectPdf(download: Download) {
   for (let number = 1; number <= document.numPages; number++) text += (await (await document.getPage(number)).getTextContent()).items.map((item: any) => item.str ?? "").join(" ") + " ";
   const pages = document.numPages; await document.destroy(); return { text: text.replace(/\s+/g, " "), pages };
 }
+
+test("the register imports same-date provider runs, preserves employee lines on a note edit, and saves ordinary manual runs", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-10-15T16:00:00Z"));
+  await page.goto("/app/payroll");
+  await expect(page.getByRole("heading", { name: "Payroll", exact: true })).toBeVisible();
+  const societyId = await page.evaluate(async () => {
+    const { localDataClient: client } = await import("/src/lib/localDataClient.ts");
+    const { setStoredSocietyId } = await import("/src/hooks/useSociety.ts");
+    const { setStoredUserId } = await import("/src/hooks/useCurrentUser.ts");
+    const { societyId } = await client.mutation("society:createWorkspace", {
+      name: "Synthetic payroll register", jurisdictionCode: "CA-BC", seedDocumentPackets: false,
+    });
+    setStoredSocietyId(societyId);
+    const users = await client.query("users:list", { societyId });
+    setStoredUserId(users.find((user: { role: string }) => user.role === "Owner")._id);
+    return societyId;
+  });
+  const readRuns = (): Promise<PayRunRow[]> => page.evaluate(async (id) => {
+    const { localDataClient: client } = await import("/src/lib/localDataClient.ts");
+    return (await client.query("payroll:workspace", { societyId: id })).runs;
+  }, societyId);
+  await page.reload();
+  await page.getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByText("Import pay runs from CSV", { exact: true }).click();
+  const importer = page.getByRole("dialog", { name: "Import pay runs" });
+  const csv = [
+    "Period start,Period end,Pay date,Employee,Employee ID,Provider run ID,Run type,Gross,Non cash taxable,Non taxable cash,CPP,CPP2,EI,Federal tax,Provincial tax,Other deductions,Employer CPP,Employer CPP2,Employer EI,Net",
+    "2026-01-01,2026-01-15,2026-01-15,Alex Example,EMP-A,REG-1,regular,1000,0,0,10,2,5,100,50,,10,2,7,833",
+    "2026-01-01,2026-01-15,2026-01-15,Robin Example,EMP-B,REG-1,regular,1000,0,0,10,2,5,100,50,0,10,2,7,833",
+    "2026-01-01,2026-01-15,2026-01-15,Alex Example,EMP-A,BON-1,bonus,200,0,0,0,0,0,10,5,0,0,0,0,185",
+  ].join("\n");
+  await importer.getByLabel("Payroll provider").fill("Synthetic provider");
+  await importer.locator('input[type="file"]').setInputFiles({ name: "provider.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  const submit = importer.getByRole("button", { name: "Import 2 pay runs" });
+  await expect(submit).toBeDisabled();
+  await expect(importer.getByRole("row").filter({ hasText: "REG-1" })).toContainText("$300.00");
+  await importer.getByText("I verified that all remaining missing amounts are zero", { exact: true }).click();
+  await submit.click();
+  await expect(importer).toBeHidden();
+  const runs = await readRuns();
+  expect(runs).toHaveLength(2);
+  const importedRun = runs.find((run) => run.providerRunId === "REG-1");
+  if (!importedRun) throw new Error("The regular provider run is missing");
+  expect(importedRun).toMatchObject({ incomeTaxCents: 30000, cpp2EmployeeCents: 400, cpp2EmployerCents: 400, missingValuesConfirmed: true });
+  expect(importedRun.lines).toHaveLength(2);
+
+  await page.goto(`/app/payroll?run=${encodeURIComponent(importedRun._id)}`);
+  const editor = page.getByRole("dialog", { name: "Pay run", exact: true });
+  await expect(editor.getByRole("table", { name: "Employees on this pay run" })).toContainText("Alex Example");
+  await expect(editor.getByRole("button", { name: "Remove", exact: true })).toHaveCount(0);
+  await editor.getByLabel("Register note", { exact: true }).fill("Reviewed against provider statement");
+  await editor.getByRole("button", { name: "Save register note", exact: true }).click();
+  await expect(editor).toBeHidden();
+  await page.reload();
+  const saved = (await readRuns()).find((run) => run._id === importedRun._id);
+  expect(saved?.registerNote).toBe("Reviewed against provider statement");
+  expect(saved?.notes).toBe(importedRun.notes);
+  expect(saved?.lines).toEqual(importedRun.lines);
+
+  await page.goto(`/app/payroll?run=${encodeURIComponent(importedRun._id)}`);
+  await editor.getByLabel("Register note", { exact: true }).fill("");
+  await editor.getByRole("button", { name: "Save register note", exact: true }).click();
+  await expect(editor).toBeHidden();
+  await page.reload();
+  const cleared = (await readRuns()).find((run) => run._id === importedRun._id);
+  expect(cleared?.lines).toEqual(importedRun.lines);
+  expect(cleared?.registerNote).toBeFalsy();
+  expect(cleared?.notes).toBe(importedRun.notes);
+
+  await page.getByRole("button", { name: "New pay run", exact: true }).click();
+  const manual = page.getByRole("dialog", { name: "New pay run", exact: true });
+  await manual.getByLabel("Taxable gross pay", { exact: true }).fill("100.00");
+  await manual.getByLabel("Net pay", { exact: true }).fill("100.00");
+  await manual.getByLabel("Notes", { exact: true }).fill("Manual register entry");
+  await manual.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(manual).toBeHidden();
+  await page.reload();
+  expect(await readRuns()).toContainEqual(expect.objectContaining({ notes: "Manual register entry", netCents: 10000, grossCents: 10000 }));
+});
 
 test("reviewed employer and employee setup produces a persisted, approved, frozen pay run and branded statement", async ({ page }, testInfo) => {
   page.setDefaultTimeout(30_000);

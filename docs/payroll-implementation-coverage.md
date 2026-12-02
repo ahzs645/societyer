@@ -8,9 +8,9 @@ User-facing workflow and supported rule scope: [Payroll calculation guide](payro
 | Reusable monthly costs and annual renewals | Calendar recurrence, insurance/subscription source imports, cash and allocated forecasts | Same planner suite, including leap/EOM dates and exact cents |
 | Staff planning and payroll setup | Reviewed staff assumptions, payroll readiness and setup links | Planner backend and browser scenarios |
 | Forecast graphs, actual budget outflows and exports | Separate posted-bank actuals; CSV/workbook/branded graph PDFs | Planner browser scenarios inspect actual PDF text and vector graphics |
-| Existing employee lines preserved on edits | Explicit replacement/removal; omitted lines retain detail | `check-payroll-register.ts`, `check-business-registers.ts` |
+| Manual runs and edits to imported runs | Register drawer saves ordinary runs, preserves employee lines when changing or clearing a note, and sends a correction ID only when supplied | `check-payroll-register.ts`, `check-business-registers.ts`, and the CSV import, edit, reload and manual-entry scenario in `payroll-calculation.spec.ts` |
 | CPP2 employee/employer and T4 box 16A | Additive register, import, totals, remittance, statement and XML fields | Register, deductions and reporting suites |
-| CSV tax mapping and missing values | Combined/split/additional tax, preview and explicit zero confirmation | Register focused suite |
+| CSV tax mapping and missing values | Combined/split/additional tax, preview and explicit zero confirmation | Register suite and the two same-date provider runs in `payroll-calculation.spec.ts` |
 | Provider identities and corrections | Provider run/employee identity, run types and explicit correction links | Register focused suite |
 | CRA/B.C. working-day deadlines | Reviewed holiday calendar and accelerated threshold 1/2 windows | Register focused suite |
 | Effective wage and minimum-wage history | Dated employee profiles and work-date earnings rules | Earnings suite and native calculation workflow |
@@ -34,9 +34,15 @@ User-facing workflow and supported rule scope: [Payroll calculation guide](payro
 | T4/T4A/T619 and ROE XML | Retained official schemas, separate submission edition, transient identity inputs | Payroll reporting suite validates generated files against official XSDs |
 | Manual rule editions | Structured rates/brackets/caps, evidence, immutable review/publication/revisions, actual native selection and frozen provenance | `check-payroll-rules.ts`, `payroll-rules.spec.ts` |
 | Completed TD1 imports | Local fillable/flattened PDF and scan extraction, explicit signature/date/field review, independent federal/BC settings and dated immutable declarations | `check-payroll-td1.ts`, `check-payroll-td1-settings.ts`, `payroll-td1.spec.ts` |
-| Modular payroll views | Typed module registry, scoped order/visibility/favorites/expanded preferences and retained deep links | View registry and TD1/workspace browser checks |
+| Modular payroll views | Shared page header and keyboard-accessible tabs, scoped order/visibility/favorites/expanded preferences and retained deep links | View registry, TD1/workspace browser checks, and keyboard and touch navigation through every payroll section in `responsive-shell.spec.ts` |
 | Guided ROE operations | Reviewed trigger/deadline, checklist, linked XML generation, actual issuance acknowledgment, amendments and protected follow-ups | `check-payroll-roe-workflow.ts`, `payroll-roe-workflow.spec.ts` |
 | Remittance preparation and settlement | Exact CRA obligations, approved frozen plans, export/submission distinct from payment, partial actual settlements and balanced ledger | `check-payroll-remittance.ts`, `payroll-remittance.spec.ts` |
 | Local/hosted authorization and portability | Shared handlers, authorized public wrappers, registry and export coverage | Authorization policy, portable manifest, static parity, desktop types and isolated Convex qualification |
 
 Tests exercise the reviewed supported scope. Unsupported native deduction years, provinces and special employment policies produce blockers. Native calculation source limits fail explicitly; filing sources paginate through the complete year. Unpaid finalized runs support retained dated reversals; paid runs require a reviewed repayment or cancellation workflow and cannot currently be reversed. Licensed API access, bank deposits and external filing are not activated by building or exporting payroll records. Employer-entered TD1 evidence does not purport to be an employee-certified electronic TD1 declaration.
+
+## What still requires separate verification
+
+The deduction suite checks the archived CRA formulas, rate tables and a published CRA bonus example. The repository review found no recorded comparison against CRA's Payroll Deductions Online Calculator (PDOC) or sign-off from a Canadian payroll professional.
+
+The mileage tool takes the employee's prior business kilometres as an input and exports the trip calculation. The WorkSafeBC calculation uses the documented net rate and each worker's remaining annual assessable earnings. Insurance stores assessment notice history. The review found no automatic transfer of prior trips into the payroll calculator or reconciliation of an annual WorkSafeBC notice against posted payroll.

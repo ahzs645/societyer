@@ -1,3 +1,5 @@
+@use "../../styles/tokens" as *;
+
 .payroll-remittance {
   // Keep the wrapper as the single horizontal scroll surface. The general
   // mobile table fallback creates a second scroll box and traps touch pans.
@@ -50,7 +52,7 @@
       }
       tbody td[data-label]::before {
         content: attr(data-label);
-        color: var(--text-secondary);
+        color: token(text-secondary);
       }
       tbody td:last-child { margin-top: 4px; }
       tbody td:last-child .btn {

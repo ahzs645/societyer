@@ -84,7 +84,7 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
     setAmounts(draftAmounts(run as unknown as Record<string, unknown>));
     setByEmployee(run ? run.lines.length > 0 : activeEmployees.length > 0);
     setLines(run ? run.lines.map((line) => ({ employeeId: line.employeeId, providerEmployeeId: line.providerEmployeeId, employeeName: line.employeeName, persisted: true, amounts: draftAmounts(line as unknown as Record<string, unknown>) })) : activeEmployees.map((employee) => ({ employeeId: employee._id, providerEmployeeId: employee.providerEmployeeId || employee.employeeNumber, employeeName: employee.name, amounts: draftAmounts() })));
-    setNotes(run?.notes || "");
+    setNotes(isProviderImportedRun(run) ? run.registerNote || "" : run?.notes || "");
     setIdentity({ providerName: run?.providerName || "", providerRunId: run?.providerRunId || "", runType: run?.runType || "regular", correctsRunId: run?.correctsRunId || "", correctionOfProviderRunId: run?.correctionOfProviderRunId || "" });
     setHandles({ remittances: !!run?.providerHandles?.remittances, slips: !!run?.providerHandles?.slips });
   }, [open, run, today, activeEmployees]);
@@ -103,11 +103,28 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
     if (!canWrite) return;
     setBusy(true);
     try {
+      if (isProviderImportedRun(run)) {
+        await save({ id: run._id, societyId, periodStart: run.periodStart, periodEnd: run.periodEnd, payDate: run.payDate, registerNote: notes });
+        toast.success("Register note saved");
+        onClose();
+        return;
+      }
       const drafts = byEmployee ? lines.map((line) => line.amounts) : [amounts];
       if (!frozen && drafts.some((draft) => AMOUNT_FIELDS.some(([key]) => draft[key]?.trim() && inputToCents(draft[key]) === undefined))) throw new Error("Enter valid monetary amounts before saving.");
-      await save({ ...(run ? { id: run._id } : {}), societyId, ...period,
-        // A new run left unchecked inherits from the run it corrects; an edit always states both.
-        ...(!frozen ? { ...identity, ...(run || handles.remittances || handles.slips ? { providerHandles: handles } : {}), ...(byEmployee ? { lines: lineTotals.lines } : { ...totals, ...(run?.lines.length ? { clearLines: true } : {}) }) } : {}), notes: notes || undefined });
+      const { correctsRunId, ...providerIdentity } = identity;
+      await save({
+        ...(run ? { id: run._id } : {}),
+        societyId,
+        ...period,
+        ...(!frozen && {
+          ...providerIdentity,
+          ...(correctsRunId.trim() && { correctsRunId: correctsRunId.trim() }),
+          // Unspecified responsibilities on a new correction inherit from its original run.
+          ...(run || handles.remittances || handles.slips ? { providerHandles: handles } : {}),
+          ...(byEmployee ? { lines: lineTotals.lines } : { ...totals, ...(run?.lines.length ? { clearLines: true } : {}) }),
+        }),
+        notes,
+      });
       toast.success(run ? "Pay run saved" : "Pay run added", "Employee detail, remittances and deadlines are up to date."); onClose();
     } catch (error) { toast.error("Couldn't save the pay run", errorMessage(error)); } finally { setBusy(false); }
   };
@@ -116,9 +133,9 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
     setBusy(true);
     try { await remove({ id: run._id }); toast.success("Pay run removed"); onClose(); } catch (error) { toast.error("Couldn't remove the pay run", errorMessage(error)); } finally { setBusy(false); }
   };
-  // A provider's run is its register's record: read-only, with no save or remove.
-  if (isProviderImportedRun(run)) return <Drawer open={open} onClose={onClose} title="Pay run" size="wide" footer={<><span className="register-drawer__spacer" /><button className="btn" onClick={onClose}>Close</button></>}>
+  if (isProviderImportedRun(run)) return <Drawer open={open} onClose={onClose} title="Pay run" size="wide" footer={<><span className="register-drawer__spacer" /><button className="btn" onClick={onClose}>Close</button>{canWrite && <button className="btn btn--accent" onClick={submit} disabled={busy || notes === (run.registerNote || "")}>Save register note</button>}</>}>
     <ImportedPayRunDetails societyId={societyId} run={run} today={today} clearingAccount={clearingAccount} />
+    {(canWrite || run.registerNote) && <Field label="Register note" hint="Recorded in Societyer alongside the provider’s original figures."><textarea className="textarea" rows={2} maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} readOnly={!canWrite} /></Field>}
   </Drawer>;
   return <Drawer open={open} onClose={onClose} title={run ? "Pay run" : "New pay run"} size="wide" footer={<>
     {run && editable && <button className="btn btn--ghost btn--danger-text" onClick={del} disabled={busy}>Remove</button>}<span className="register-drawer__spacer" /><button className="btn" onClick={onClose}>{canWrite ? "Cancel" : "Close"}</button>{canWrite && <button className="btn btn--accent" onClick={submit} disabled={busy}>Save</button>}

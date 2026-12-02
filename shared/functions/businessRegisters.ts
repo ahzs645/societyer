@@ -513,9 +513,17 @@ async function normalizePayRun(ctx: PortableQueryCtx, societyId: string, input: 
 }
 
 /** Omitted lines preserve detail. Replacing detail with totals requires an explicit clearLines action. */
-export async function payrollSavePayRunPortable(ctx: PortableMutationCtx, args: PayRunInput & { id?: string; societyId: string }) {
+export async function payrollSavePayRunPortable(ctx: PortableMutationCtx, args: PayRunInput & { id?: string; societyId: string; registerNote?: string }) {
   await requireSocietyMembership(ctx, args.societyId);
   const before = args.id ? await getOwned(ctx, "payRuns", args.id, args.societyId) : undefined;
+  if (args.registerNote !== undefined) {
+    if (!before || before.source !== "import" || !before.providerName) throw new Error("Choose an imported provider run for this register note.");
+    const noteFields = ["id", "societyId", "periodStart", "periodEnd", "payDate", "registerNote"];
+    if (Object.keys(args).some((key) => !noteFields.includes(key)) || args.periodStart !== before.periodStart || args.periodEnd !== before.periodEnd || args.payDate !== before.payDate) throw new Error("Save the register note separately from changes to payroll figures.");
+    assertNoCardNumber(args.registerNote, "Register note");
+    await ctx.db.patch(before._id, { registerNote: cleanText(args.registerNote, 2000), updatedAtISO: nowISO() });
+    return before._id;
+  }
   if (before?.calculationId) {
     const immutable = ["periodStart", "periodEnd", "payDate", "providerName", "providerRunId", "runType", "correctsRunId", "correctionOfProviderRunId", "federalTaxCents", "provincialTaxCents", "additionalIncomeTaxCents", ...PAY_RUN_AMOUNT_FIELDS];
     if (args.clearLines || args.lines !== undefined && JSON.stringify(args.lines) !== JSON.stringify(before.lines || []) || immutable.some((field) => (args as any)[field] !== undefined && (args as any)[field] !== before[field])) throw new Error("Calculated pay runs are immutable. Create a correction calculation instead.");

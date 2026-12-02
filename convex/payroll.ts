@@ -87,7 +87,7 @@ export const saveSettings = authorizedMutation("payroll:saveSettings", mutation)
 });
 
 export const savePayRun = authorizedMutation("payroll:savePayRun", mutation)({
-  args: { id: v.optional(v.id("payRuns")), societyId: v.id("societies"), ...payRunArgs },
+  args: { id: v.optional(v.id("payRuns")), societyId: v.id("societies"), registerNote: v.optional(v.string()), ...payRunArgs },
   returns: v.any(),
   handler: async (ctx, args) => payrollSavePayRunPortable(await toPortableMutationCtx(ctx), args),
 });

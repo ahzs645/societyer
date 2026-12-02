@@ -7,13 +7,9 @@
     min-width: 0;
     max-width: 100%;
   }
-  // A confirmation checkbox, each on its own line.
-  .register-check {
+  &__panel form > .check-row {
     display: flex;
-    gap: 8px;
-    align-items: flex-start;
-    margin-block: 8px;
-    input { flex: none; margin-top: 3px; }
+    margin-block: token(s-2);
   }
   &__heading,
   &__actions,
@@ -124,7 +120,7 @@
   &__blockers,
   &__notice {
     border: 1px solid token(border);
-    border-radius: 8px;
+    border-radius: token(r-md);
     padding: 14px 16px;
     margin-block: 12px;
     background: token(bg-subtle);
@@ -158,7 +154,7 @@
   &__fingerprint {
     overflow-wrap: anywhere;
     font-family: token(font-mono);
-    font-size: 12px;
+    font-size: token(fs-xs);
   }
   &__employee-picker {
     display: grid;
@@ -171,7 +167,7 @@
   }
   &__fieldset {
     border: 1px solid token(border);
-    border-radius: 8px;
+    border-radius: token(r-md);
     margin: 0;
     padding: 14px;
     min-width: 0;

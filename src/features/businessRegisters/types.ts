@@ -64,6 +64,7 @@ export type PayRunRow = Omit<PayRunLineRow, "employeeId" | "employeeName" | "pro
   missingValuesConfirmed?: boolean;
   transactionId?: string;
   notes?: string;
+  registerNote?: string;
 };
 
 export type RemittanceRow = {
