@@ -312,7 +312,7 @@ async function assertDrawerUsable(page: Page, dialog: Locator, testInfo: TestInf
   for (let index = 0; index < count; index++) await assertReachable(page, footerButtons.nth(index), `${stage} footer action ${index + 1}`);
   await assertContained(page, testInfo, stage);
   await assertTapTargets(dialog, testInfo, stage);
-  await assertNoClippedText(dialog, stage);
+  await expect(async () => assertNoClippedText(dialog, stage)).toPass({ timeout: 3000 });
   if (!isTouch(testInfo)) {
     // A desktop side panel stays a side panel: not stretched across the page.
     const box = await dialog.boundingBox();
@@ -446,13 +446,17 @@ test("accounts and payouts: import a bank statement and review payout matches", 
   await expect(dialog).toBeHidden();
 
   // Import 62 bank lines into it from a CSV file.
-  await accountMenu(page, testInfo, LONG_ACCOUNT, "Import CSV");
-  dialog = page.getByRole("dialog", { name: `Import CSV into ${LONG_ACCOUNT}`, exact: true });
+  await accountMenu(page, testInfo, LONG_ACCOUNT, "Import statement");
+  dialog = page.getByRole("dialog", { name: `Import statement into ${LONG_ACCOUNT}`, exact: true });
   await dialog.locator("input[type=file]").setInputFiles({ name: "riverbank-statement.csv", mimeType: "text/csv", buffer: Buffer.from(bankCsv()) });
-  await expect(dialog).toContainText("62");
+  await press(dialog.getByRole("button", { name: "Review statement", exact: true }), testInfo);
+  const importTransactions = dialog.getByRole("button", { name: "Import 62 transactions", exact: true });
+  await expect(importTransactions).toBeEnabled();
   await assertDrawerUsable(page, dialog, testInfo, stage("csv-drawer"));
   await shot(page, testInfo, stage("csv-drawer"));
-  await press(dialog.getByRole("button", { name: "Import 62 rows", exact: true }), testInfo);
+  await press(importTransactions, testInfo);
+  await expect(dialog.getByText("Imported 62 transactions", { exact: true })).toBeVisible();
+  await press(dialog.getByRole("button", { name: "Done", exact: true }), testInfo);
   await expect(dialog).toBeHidden();
   await expect(accountRecord(page, LONG_ACCOUNT)).toContainText("62 transactions");
 

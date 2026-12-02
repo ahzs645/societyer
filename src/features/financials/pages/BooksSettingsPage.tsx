@@ -15,6 +15,7 @@ import { useToast } from "../../../components/Toast";
 import { useConfirm } from "../../../components/Modal";
 import { formatDate } from "../../../lib/format";
 import { todayDateOnly } from "../../../../shared/dateOnly";
+import { ExchangeRatesSection } from "../dataImports/ExchangeRatesSection";
 import { BooksNav } from "../components/BooksNav";
 import { CloseDateSection } from "../settings/CloseDateSection";
 import { booksErrorMessage, canMoveCloseDate, useBooksSettings, type BooksSettingsView } from "../settings/booksSettings";
@@ -191,6 +192,7 @@ export function BooksSettingsPage() {
           </div>
         </section>
       )}
+      <ExchangeRatesSection key={society._id} societyId={society._id} canWrite={canWrite} />
     </div>
   );
 }

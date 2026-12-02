@@ -1,0 +1,6 @@
+*Code,*Name,*Type,*Tax Code,Description,Dashboard,Expense Claims,Enable Payments,Balance
+090,Business Bank Account,Bank,Tax Exempt (0%),,Yes,No,No,1380.00
+260,Donations,Revenue,Tax Exempt (0%),,No,No,No,-500.00
+429,Office Expenses,Overhead,GST on Expenses,,No,Yes,No,120.00
+800,Accounts Payable,Current Liability,Tax Exempt (0%),,No,No,No,0.00
+970,Owner A Funds Introduced,Equity,Tax Exempt (0%),,No,No,No,-1000.00

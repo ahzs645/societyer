@@ -1,0 +1,12 @@
+Example Society
+Journal
+"January 1 - January 31, 2026"
+
+,Date,Transaction Type,Num,Name,Memo/Description,Account,Debit,Credit
+,01/05/2026,Deposit,,Jane Donor,Donation,Chequing,500.00,
+,,,,Jane Donor,Donation,Donations,,500.00
+,,,,,,,$500.00,$500.00
+,01/31/2026,Journal Entry,JE-1,,Accrue audit fee,Professional fees,"1,000.00",
+,,,,,Accrue audit fee,Accrued liabilities,,"1,000.00"
+,,,,,,,"$1,000.00","$1,000.00"
+TOTAL,,,,,,,"$1,500.00","$1,500.00"

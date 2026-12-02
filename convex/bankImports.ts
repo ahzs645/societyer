@@ -1,0 +1,89 @@
+import { authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
+import { query, mutation } from "./lib/untypedServer";
+import { v } from "convex/values";
+import {
+  previewStatementPortable,
+  importStatementPortable,
+  recentImportsPortable,
+  csvMappingsPortable,
+  saveCsvMappingPortable,
+  removeCsvMappingPortable,
+} from "../shared/functions/bankImports";
+import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
+import { bankCsvMappingValidator } from "./tables/financeImports";
+
+// Bank and card statement files (OFX, QFX, QBO, CSV) read in the browser and
+// imported into a money account through the bank-line pipeline
+// (shared/functions/bankImports.ts).
+const statementLine = v.object({
+  date: v.string(),
+  amountCents: v.number(),
+  description: v.string(),
+  fitId: v.optional(v.string()),
+  reference: v.optional(v.string()),
+  payee: v.optional(v.string()),
+  checkNumber: v.optional(v.string()),
+  type: v.optional(v.string()),
+});
+
+export const previewStatement = authorizedQuery("bankImports:previewStatement", query)({
+  args: {
+    societyId: v.id("societies"),
+    accountId: v.id("financialAccounts"),
+    lines: v.array(statementLine),
+    currency: v.optional(v.string()),
+    fileHash: v.optional(v.string()),
+  },
+  returns: v.any(),
+  handler: async (ctx, args) => previewStatementPortable(await toPortableQueryCtx(ctx), args),
+});
+
+export const importStatement = authorizedMutation("bankImports:importStatement", mutation)({
+  args: {
+    societyId: v.id("societies"),
+    accountId: v.id("financialAccounts"),
+    format: v.union(v.literal("ofx"), v.literal("qfx"), v.literal("qbo"), v.literal("csv")),
+    fileName: v.string(),
+    fileHash: v.optional(v.string()),
+    layout: v.optional(v.string()),
+    currency: v.optional(v.string()),
+    lines: v.array(statementLine),
+    includePossibleDuplicates: v.optional(v.boolean()),
+    statementBalanceCents: v.optional(v.number()),
+    statementBalanceDate: v.optional(v.string()),
+  },
+  returns: v.any(),
+  handler: async (ctx, args) => importStatementPortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const recentImports = authorizedQuery("bankImports:recentImports", query)({
+  args: { societyId: v.id("societies"), accountId: v.optional(v.id("financialAccounts")), limit: v.optional(v.number()) },
+  returns: v.any(),
+  handler: async (ctx, args) => recentImportsPortable(await toPortableQueryCtx(ctx), args),
+});
+
+export const csvMappings = authorizedQuery("bankImports:csvMappings", query)({
+  args: { societyId: v.id("societies") },
+  returns: v.any(),
+  handler: async (ctx, args) => csvMappingsPortable(await toPortableQueryCtx(ctx), args),
+});
+
+export const saveCsvMapping = authorizedMutation("bankImports:saveCsvMapping", mutation)({
+  args: {
+    societyId: v.id("societies"),
+    name: v.string(),
+    institution: v.optional(v.string()),
+    signature: v.string(),
+    mapping: bankCsvMappingValidator,
+    accountId: v.optional(v.id("financialAccounts")),
+    columnCount: v.optional(v.number()),
+  },
+  returns: v.any(),
+  handler: async (ctx, args) => saveCsvMappingPortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const removeCsvMapping = authorizedMutation("bankImports:removeCsvMapping", mutation)({
+  args: { id: v.id("bankCsvMappings") },
+  returns: v.any(),
+  handler: async (ctx, args) => removeCsvMappingPortable(await toPortableMutationCtx(ctx), args),
+});

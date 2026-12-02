@@ -1,0 +1,12 @@
+Example Society
+Account List
+
+Account,Type,Detail type,Description,Balance
+Chequing,Bank,Chequing,,1300.00
+Accounts Receivable (A/R),Accounts receivable (A/R),Accounts Receivable (A/R),,0.00
+Accounts Payable (A/P),Accounts payable (A/P),Accounts Payable (A/P),,0.00
+Visa,Credit Card,Credit Card,,0.00
+Opening Balance Equity,Equity,Opening Balance Equity,,920.00
+Donations,Income,Non-Profit Income,,500.00
+Office supplies,Expenses,Office/General Administrative Expenses,,120.00
+Utilities,Expenses,Utilities,,80.00

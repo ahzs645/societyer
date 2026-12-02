@@ -82,6 +82,9 @@ export const TRANSFER_COPY_TABLES = [
   "grantBudgetLines", "grantDeferralReleases", "grantDeferralSettings", "interfundTransfers",
   // Sales tax settings and the GST/HST, PST and rebate returns marked as filed.
   "salesTaxReturns", "salesTaxSettings",
+  // Getting bank data and old books in: saved CSV layouts, statement and books import records,
+  // and the Bank of Canada rates conversions were made with.
+  "bankCsvMappings", "bankStatementImports", "booksImports", "exchangeRates",
 ] as const;
 
 const skip = (reason: string): TablePolicy => ({ mode: "skip", reason });

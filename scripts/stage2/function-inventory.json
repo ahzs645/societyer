@@ -4385,6 +4385,126 @@
     ]
   },
   {
+    "key": "convex:bankImports:csvMappings",
+    "surface": "convex",
+    "name": "bankImports:csvMappings",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/bankImports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:bankImports:importStatement",
+    "surface": "convex",
+    "name": "bankImports:importStatement",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/bankImports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:bankImports:previewStatement",
+    "surface": "convex",
+    "name": "bankImports:previewStatement",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/bankImports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:bankImports:recentImports",
+    "surface": "convex",
+    "name": "bankImports:recentImports",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/bankImports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:bankImports:removeCsvMapping",
+    "surface": "convex",
+    "name": "bankImports:removeCsvMapping",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/bankImports.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "bankCsvMappings",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:bankImports:saveCsvMapping",
+    "surface": "convex",
+    "name": "bankImports:saveCsvMapping",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/bankImports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
     "key": "convex:billingAutomation:claimInternal",
     "surface": "convex",
     "name": "billingAutomation:claimInternal",
@@ -5260,6 +5380,144 @@
         "table": "societies",
         "array": false,
         "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:booksImport:context",
+    "surface": "convex",
+    "name": "booksImport:context",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/booksImport.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:booksImport:existingKeys",
+    "surface": "convex",
+    "name": "booksImport:existingKeys",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/booksImport.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:booksImport:finish",
+    "surface": "convex",
+    "name": "booksImport:finish",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/booksImport.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "importId",
+        "table": "booksImports",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:booksImport:postEntries",
+    "surface": "convex",
+    "name": "booksImport:postEntries",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/booksImport.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "importId",
+        "table": "booksImports",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:booksImport:start",
+    "surface": "convex",
+    "name": "booksImport:start",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/booksImport.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:booksImport:undo",
+    "surface": "convex",
+    "name": "booksImport:undo",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/booksImport.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "importId",
+        "table": "booksImports",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
       }
     ]
   },
@@ -10033,6 +10291,88 @@
     "kind": "mutation",
     "access": "authenticated",
     "source": "convex/evidenceRegisters.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:exchangeRates:_storeForWorkspace",
+    "surface": "convex",
+    "name": "exchangeRates:_storeForWorkspace",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/exchangeRates.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:exchangeRates:_workspacesWithRates",
+    "surface": "convex",
+    "name": "exchangeRates:_workspacesWithRates",
+    "kind": "query",
+    "access": "service",
+    "source": "convex/exchangeRates.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:exchangeRates:quote",
+    "surface": "convex",
+    "name": "exchangeRates:quote",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/exchangeRates.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:exchangeRates:rates",
+    "surface": "convex",
+    "name": "exchangeRates:rates",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/exchangeRates.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:exchangeRates:saveBankOfCanadaRates",
+    "surface": "convex",
+    "name": "exchangeRates:saveBankOfCanadaRates",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/exchangeRates.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:exchangeRatesActions:refreshDaily",
+    "surface": "convex",
+    "name": "exchangeRatesActions:refreshDaily",
+    "kind": "action",
+    "access": "service",
+    "source": "convex/exchangeRatesActions.ts",
     "idArguments": []
   },
   {
@@ -36946,6 +37286,126 @@
     ]
   },
   {
+    "key": "portable:bankImports:csvMappings",
+    "surface": "portable",
+    "name": "bankImports:csvMappings",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:bankImports:importStatement",
+    "surface": "portable",
+    "name": "bankImports:importStatement",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:bankImports:previewStatement",
+    "surface": "portable",
+    "name": "bankImports:previewStatement",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:bankImports:recentImports",
+    "surface": "portable",
+    "name": "bankImports:recentImports",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:bankImports:removeCsvMapping",
+    "surface": "portable",
+    "name": "bankImports:removeCsvMapping",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "bankCsvMappings",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:bankImports:saveCsvMapping",
+    "surface": "portable",
+    "name": "bankImports:saveCsvMapping",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
     "key": "portable:billingAutomation:claimRun",
     "surface": "portable",
     "name": "billingAutomation:claimRun",
@@ -37724,6 +38184,144 @@
         "table": "societies",
         "array": false,
         "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:booksImport:context",
+    "surface": "portable",
+    "name": "booksImport:context",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:booksImport:existingKeys",
+    "surface": "portable",
+    "name": "booksImport:existingKeys",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:booksImport:finish",
+    "surface": "portable",
+    "name": "booksImport:finish",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "importId",
+        "table": "booksImports",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:booksImport:postEntries",
+    "surface": "portable",
+    "name": "booksImport:postEntries",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "importId",
+        "table": "booksImports",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:booksImport:start",
+    "surface": "portable",
+    "name": "booksImport:start",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:booksImport:undo",
+    "surface": "portable",
+    "name": "booksImport:undo",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "importId",
+        "table": "booksImports",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
       }
     ]
   },
@@ -41848,6 +42446,54 @@
     "access": "authenticated",
     "source": "shared/functions/registry.ts",
     "idArguments": []
+  },
+  {
+    "key": "portable:exchangeRates:quote",
+    "surface": "portable",
+    "name": "exchangeRates:quote",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:exchangeRates:rates",
+    "surface": "portable",
+    "name": "exchangeRates:rates",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:exchangeRates:saveBankOfCanadaRates",
+    "surface": "portable",
+    "name": "exchangeRates:saveBankOfCanadaRates",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
   },
   {
     "key": "portable:expenseReports:approvalQueue",

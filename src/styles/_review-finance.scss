@@ -237,19 +237,6 @@
     order: -1;
     margin-left: 0;
   }
-  .bank-csv-import {
-    flex-wrap: nowrap !important;
-    &:has(.bank-csv-import__file-name) {
-      flex-wrap: wrap !important;
-    }
-    .bank-csv-import__account {
-      flex: 1 1 0 !important;
-    }
-    .bank-csv-import__file-name {
-      order: 1;
-      flex: 1 1 100%;
-    }
-  }
 }
 @media (max-width: 760px) {
   .financials-tabs {
@@ -313,31 +300,6 @@
 // ---- Accounting -----------------------------------------------------------------------
 .financial-version-card {
   margin-block: token('s-4');
-}
-
-// ---- Bank CSV import ------------------------------------------------------------------
-.bank-csv-import__file {
-  position: relative;
-  cursor: pointer;
-  &:focus-within {
-    outline: token('focus-ring-width') solid token('focus-ring-color');
-    outline-offset: token('focus-ring-offset');
-  }
-}
-// Visually hidden but still focusable and clickable through its label.
-.bank-csv-import__file-input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  opacity: 0;
-}
-.bank-csv-import__file-name {
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 // ---- Wave ---------------------------------------------------------------------------

@@ -1,0 +1,31 @@
+Example Society
+General Ledger
+"January 1 - March 31, 2026"
+
+,Date,Transaction Type,Num,Name,Memo/Description,Split,Amount,Balance
+Chequing,,,,,,,,
+,Beginning Balance,,,,,,,"1,000.00"
+,01/05/2026,Deposit,,Jane Donor,Donation,Donations,500.00,"1,500.00"
+,01/20/2026,Expense,101,Office Depot,Paper,Office supplies,-120.00,"1,380.00"
+,02/01/2026,Bill Payment (Cheque),102,Hydro Co,,Accounts Payable (A/P),-80.00,"1,300.00"
+Total for Chequing,,,,,,,$300.00,
+Accounts Payable (A/P),,,,,,,,
+,Beginning Balance,,,,,,,80.00
+,01/25/2026,Bill,B-7,Hydro Co,January hydro,Utilities,80.00,160.00
+,02/01/2026,Bill Payment (Cheque),102,Hydro Co,,Chequing,-80.00,80.00
+Total for Accounts Payable (A/P),,,,,,,$0.00,
+Opening Balance Equity,,,,,,,,
+,Beginning Balance,,,,,,,920.00
+Total for Opening Balance Equity,,,,,,,$0.00,
+Donations,,,,,,,,
+,01/05/2026,Deposit,,Jane Donor,Donation,Chequing,500.00,500.00
+Total for Donations,,,,,,,$500.00,
+Office supplies,,,,,,,,
+,01/20/2026,Expense,101,Office Depot,Paper,Chequing,120.00,120.00
+Total for Office supplies,,,,,,,$120.00,
+Utilities,,,,,,,,
+,01/25/2026,Bill,B-7,Hydro Co,January hydro,Accounts Payable (A/P),80.00,80.00
+Total for Utilities,,,,,,,$80.00,
+TOTAL,,,,,,,$900.00,
+
+"Accrual Basis Tuesday, December 1, 2026 10:00 AM GMT-08:00"

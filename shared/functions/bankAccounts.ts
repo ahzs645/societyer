@@ -221,7 +221,7 @@ export async function overviewPortable(ctx: PortableQueryCtx, { societyId }: { s
       profileOrigin: profile?.origin,
       connectionProvider: connection?.provider,
       sourceSystem: account.sourceSystem,
-      hasCsvLines: lines.some((line) => String(line.externalId ?? "").startsWith("csv")),
+      hasCsvLines: lines.some((line) => /^(csv|ofx:|file:)/.test(String(line.externalId ?? ""))),
     });
     const feed = bankAccountFeed({ source, connectionSyncMode: connection?.syncMode, connectionAccountLabel: connection?.accountLabel });
     const reconAccount = reconByAccount.get(id);

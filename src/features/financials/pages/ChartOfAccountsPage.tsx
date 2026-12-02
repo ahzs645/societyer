@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { ListTree, Plus } from "lucide-react";
+import { FileUp, ListTree, Plus } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { ObjectRecordTable, RecordTableEmpty, type RecordTableCellRenderer } from "@/platform/record-engine";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
@@ -13,6 +13,7 @@ import { Money } from "../../../components/Money";
 import { useToast } from "../../../components/Toast";
 import { BooksNav } from "../components/BooksNav";
 import { booksErrorMessage } from "../settings/booksSettings";
+import { BooksImportDrawer } from "../dataImports/BooksImportDrawer";
 import { AccountDrawer } from "../registers/AccountDrawer";
 import { SectionTabs } from "../registers/SectionTabs";
 import { SECTION_TAB_IDS, sectionCounts, type SectionTab } from "../registers/registerModel";
@@ -46,19 +47,21 @@ const renderChartCell: RecordTableCellRenderer = ({ record, field }) => {
  */
 export function ChartOfAccountsPage() {
   const society = useSociety();
-  const { canWrite } = useFinancePermissions();
+  const { canWrite, canManageIntegration: canImportBooks } = useFinancePermissions();
   const toast = useToast();
   const rows = useQuery(api.accounting.chartOfAccountsRegister, society ? { societyId: society._id } : "skip") as ChartRegisterRowView[] | undefined;
   const seedChart = useMutation(api.accounting.seedSocietyChartOfAccounts);
   const [tab, setTab] = useUrlTab<SectionTab>(SECTION_TAB_IDS, "all");
   const [drawer, setDrawer] = useState<{ id: string | null } | null>(null);
   const [seeding, setSeeding] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   const records = useMemo(() => (rows ? toChartRecords(rows) : []), [rows]);
   const counts = useMemo(() => (rows ? sectionCounts(records, (row) => [row.section]) : null), [rows, records]);
   const visible = useMemo(() => (tab === "all" ? records : records.filter((row) => row.section === tab)), [records, tab]);
   const closeDrawer = useCallback(() => setDrawer(null), []);
   const openAccount = useCallback((id: string) => setDrawer({ id }), []);
+  useCreateIntent("import-books", "financials:write", () => { if (canImportBooks) setImporting(true); }, rows !== undefined);
   useCreateIntent("new-account", "financials:write", () => setDrawer({ id: null }), rows !== undefined);
 
   if (society === undefined) return <div className="page">Loading…</div>;
@@ -102,6 +105,9 @@ export function ChartOfAccountsPage() {
         actions={
           <>
             <FinanceCreateMenu hideOnPhone />
+            <button type="button" className="btn-action" onClick={() => setImporting(true)}>
+              <FileUp size={12} aria-hidden="true" /> {canImportBooks ? "Import books" : "Import history"}
+            </button>
             <button type="button" className="btn-action btn-action--primary" disabled={!canWrite || rows === undefined} onClick={() => setDrawer({ id: null })}>
               <Plus size={12} aria-hidden="true" /> New account
             </button>
@@ -139,6 +145,7 @@ export function ChartOfAccountsPage() {
         }
       />
 
+      {importing && <BooksImportDrawer societyId={society._id} canImport={canImportBooks} onClose={() => setImporting(false)} />}
       {drawer && (drawer.id === null || active) && (
         <AccountDrawer
           key={drawer.id ?? "new"}

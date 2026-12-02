@@ -122,4 +122,13 @@ crons.daily(
   {},
 );
 
+// Daily 9:30pm UTC (after the Bank of Canada publishes at 16:30 ET) — store the
+// day's exchange rates for workspaces that keep rates (convex/exchangeRatesActions.ts).
+crons.daily(
+  "bank of canada exchange rates",
+  { hourUTC: 21, minuteUTC: 30 },
+  internal.exchangeRatesActions.refreshDaily,
+  {},
+);
+
 export default crons;

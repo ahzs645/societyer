@@ -21,6 +21,7 @@ export function canMoveCloseDate(role: string | null): boolean {
 export function booksErrorMessage(error: unknown): string | undefined {
   if (!(error instanceof Error)) return undefined;
   const data = (error as Error & { data?: unknown }).data;
+  if (typeof data === "string") return data;
   if (data && typeof data === "object" && "message" in data && typeof data.message === "string") return data.message;
   return error.message.replace(/^.*Uncaught Error:\s*/s, "").split("\n")[0] || undefined;
 }

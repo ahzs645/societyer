@@ -1,0 +1,20 @@
+General Ledger Detail
+Example Society
+For the period 1 January 2026 to 31 March 2026
+
+Date,Source,Description,Reference,Debit,Credit,Running Balance,Gross,GST
+Business Bank Account (090)
+Opening Balance,,,,,,1000.00,,
+15 Jan 2026,Receive Money,Jane Donor,DEP-1,500.00,,1500.00,500.00,0.00
+20 Jan 2026,Spend Money,Office Depot,SP-1,,120.00,1380.00,-120.00,0.00
+Total Business Bank Account (090),,,,500.00,120.00,,,
+Closing Balance,,,,,,1380.00,,
+Donations (260)
+15 Jan 2026,Receive Money,Jane Donor,DEP-1,,500.00,-500.00,,
+Total Donations (260),,,,0.00,500.00,,,
+Office Expenses (429)
+20 Jan 2026,Spend Money,Office Depot,SP-1,120.00,,120.00,,
+Total Office Expenses (429),,,,120.00,0.00,,,
+Owner A Funds Introduced (970)
+Opening Balance,,,,,,-1000.00,,
+Total Owner A Funds Introduced (970),,,,0.00,0.00,,,
