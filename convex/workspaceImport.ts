@@ -33,10 +33,13 @@ import type { Id } from "./_generated/dataModel";
 import { authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
 import { toPortableMutationCtx, toPortableQueryCtx } from "./lib/portable";
 import {
-  abortRunPage, completeApplyFor, currentSchemaDigest, idMapPageFor, insertItems, loadRun, mappingByDest, recordUploadedFile, requireWritable,
-  restoreSecretItems, rewriteItems, uploadUrlFor, verifyRunPage, type Run, type TransferItem, type WriteGuard,
+  abortRunPage, completeApplyFor, currentSchemaDigest, idMapPageFor, insertItems, loadRun, mappingByDest, recordUploadedFile,
+  recordUploadedFiles, requireWritable, restoreSecretItems, rewriteItems, runCounts, uploadUrlFor, uploadUrlsFor, verifyRunPage,
+  type AcceptFile, type Run, type TransferItem, type WriteGuard,
 } from "./workspaceTransfer";
-import { restoreSecretsArgs, restoreSecretsResult, TRANSFER_VALIDATORS as VALIDATORS, transferItem } from "./lib/workspaceTransferValidators";
+import {
+  insertResult, recordedFilesResult, restoreSecretsArgs, restoreSecretsResult, slotArg, TRANSFER_VALIDATORS as VALIDATORS, transferItem, uploadedFilesArg,
+} from "./lib/workspaceTransferValidators";
 import { seedSociety } from "./seedRecordTableMetadata";
 import { assertWorkspaceCreator, seedNewSocietyOwnerPortable } from "../shared/functions/society";
 import { ensureExternalIdentityPortable } from "../shared/functions/identity";
@@ -92,7 +95,7 @@ function checkBatch(items: TransferItem[]) {
  * The untrusted-input rules every row of an import passes before the engine's
  * own reference check (convex/workspaceTransfer.ts `prepareDoc`).
  */
-const importGuard: WriteGuard = async (ctx, run, table, doc) => {
+export const importGuard: WriteGuard = async (ctx, run, table, doc, lookup) => {
   if (!BACKUP_IMPORT_TABLES.has(table)) throw new Error(`A backup import doesn't bring in ${table} records.`);
   if (JSON.stringify(doc).length > MAX_ROW_CHARS) throw new Error(`A ${table} record is too large to import.`);
   const validator = VALIDATORS.get(table);
@@ -112,7 +115,7 @@ const importGuard: WriteGuard = async (ctx, run, table, doc) => {
   if (table === "documentVersions") {
     // A version may only point at a file this run uploaded, or carry its own inline content.
     const key = typeof doc.storageKey === "string" ? doc.storageKey : "";
-    const mapped = doc.storageProvider === "convex" && key ? await mappingByDest(ctx, run._id, key) : null;
+    const mapped = doc.storageProvider === "convex" && key ? await lookup(key) : null;
     const inline = doc.storageProvider === "generated-inline" && key.startsWith("data:");
     if (mapped?.sourceTable !== "_storage" && !inline) {
       doc.storageProvider = "unavailable";
@@ -127,7 +130,7 @@ const importGuard: WriteGuard = async (ctx, run, table, doc) => {
   });
   const foreign = new Set<string>();
   for (const token of tokens) {
-    const mapping = await mappingByDest(ctx, run._id, token);
+    const mapping = await lookup(token);
     if (mapping?.sourceTable === "_storage") continue;
     const storageId = ctx.db.system.normalizeId("_storage", token);
     if (storageId && await ctx.db.system.get(storageId)) foreign.add(token);
@@ -141,17 +144,18 @@ const importGuard: WriteGuard = async (ctx, run, table, doc) => {
   }
 };
 
-function runSummary(run: Run) {
+async function runSummary(ctx: Ctx, run: Run) {
+  const counts = await runCounts(ctx, run);
   return {
     runId: run._id, status: run.status, sourceName: run.sourceName ?? "", workspaceName: run.workspaceName ?? run.sourceName ?? "",
     societyId: run.destSocietyId ?? null, planDigest: run.planDigest, exportDigest: run.exportDigest,
-    plannedRows: run.plannedRows, plannedFiles: run.plannedFiles, insertedRows: run.insertedRows, rewrittenRows: run.rewrittenRows, uploadedFiles: run.uploadedFiles,
+    plannedRows: run.plannedRows, plannedFiles: run.plannedFiles, insertedRows: counts.insertedRows, rewrittenRows: counts.rewrittenRows, uploadedFiles: counts.uploadedFiles,
     sealedSecrets: run.sealedSecrets ?? 0, verified: Boolean(run.serverVerifiedAtISO), verifyIssues: run.verifyIssues ?? 0,
     ownerMembership: run.ownerMembership ?? null, secretsOutcome: run.secretsOutcome ?? null,
     createdAtISO: run.createdAtISO, updatedAtISO: run.updatedAtISO, finishedAtISO: run.finishedAtISO ?? null,
   };
 }
-export type BackupImportRunSummary = ReturnType<typeof runSummary>;
+export type BackupImportRunSummary = Awaited<ReturnType<typeof runSummary>>;
 
 const hex64 = /^[a-f0-9]{64}$/;
 
@@ -203,7 +207,7 @@ export const start = authorizedMutation("workspaceImport:start", mutation)({
       createdAtISO: now, updatedAtISO: now,
     });
     if (typeof args.society !== "object" || args.society === null || Array.isArray(args.society)) throw new Error("This backup has no organization record.");
-    const [created] = await insertItems(ctx, runId, [{ table: "societies", sourceId: args.sourceSocietyId, doc: args.society }], importGuard);
+    const { results: [created] } = await insertItems(ctx, runId, [{ table: "societies", sourceId: args.sourceSocietyId, doc: args.society }], importGuard);
     const run = await loadRun(ctx, runId);
     if (!run.destSocietyId || run.destSocietyId !== created.destId) throw new Error("The workspace could not be created.");
     return { runId, societyId: run.destSocietyId, resumed: false };
@@ -218,15 +222,16 @@ export const mine = authorizedQuery("workspaceImport:mine", query)({
     const who = await caller(ctx).catch(() => null);
     if (!who) return [];
     const runs = await ctx.db.query("workspaceTransferRuns").withIndex("by_owner", (q) => q.eq("ownerIssuer", who.issuer).eq("ownerSubject", who.subject)).collect();
-    return runs.filter((run) => run.origin === "backup-import" && run.status !== "aborted")
-      .sort((a, b) => b.createdAtISO.localeCompare(a.createdAtISO)).slice(0, 20).map(runSummary);
+    const shown = runs.filter((run) => run.origin === "backup-import" && run.status !== "aborted")
+      .sort((a, b) => b.createdAtISO.localeCompare(a.createdAtISO)).slice(0, 20);
+    return Promise.all(shown.map((run) => runSummary(ctx, run)));
   },
 });
 
 export const status = authorizedQuery("workspaceImport:status", query)({
   args: runArg,
   returns: v.any(),
-  handler: async (ctx, { runId }) => runSummary(await ownRun(ctx, runId, await caller(ctx))),
+  handler: async (ctx, { runId }) => runSummary(ctx, await ownRun(ctx, runId, await caller(ctx))),
 });
 
 export const idMapPage = authorizedQuery("workspaceImport:idMapPage", query)({
@@ -238,52 +243,93 @@ export const idMapPage = authorizedQuery("workspaceImport:idMapPage", query)({
   },
 });
 
+/**
+ * Rows of an untrusted import, capped at the backup's planned count. Batches run
+ * a few at a time in separate write slots; each checks the run's folded count
+ * plus its own slot's, so the cap holds per slot without the slots contending
+ * (at worst `TRANSFER_BATCH.slots` times the planned rows, and `completeApply`
+ * then refuses the run).
+ */
+export async function importInsert(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, items: TransferItem[], slot: number | undefined) {
+  checkBatch(items);
+  const { results, slotView } = await insertItems(ctx, runId, items, importGuard, slot);
+  const run = await loadRun(ctx, runId);
+  if (slotView.insertedRows > run.plannedRows) throw new Error("The import sent more records than its backup holds.");
+  return results;
+}
+
+export async function importRewrite(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, items: TransferItem[], slot: number | undefined) {
+  checkBatch(items);
+  return rewriteItems(ctx, runId, items, importGuard, slot);
+}
+
+/** Size caps for a file of an untrusted import (see `importInsert` for how the counts are bounded). */
+export const acceptImportFile: AcceptFile = (run, size, before) => {
+  if (size > BACKUP_IMPORT_LIMITS.fileBytes) return `A file is larger than the ${Math.round(BACKUP_IMPORT_LIMITS.fileBytes / 1024 ** 2)} MB an import accepts; it was deleted.`;
+  if (before.uploadedFiles + 1 > run.plannedFiles) return "The import sent more files than its backup holds; the extra file was deleted.";
+  if (before.uploadedFileBytes + size > (run.plannedFileBytes ?? 0)) return "The import's files are larger than its backup said; the extra file was deleted.";
+  return null;
+};
+
 export const insertBatch = authorizedMutation("workspaceImport:insertBatch", mutation)({
-  args: { ...runArg, items: v.array(transferItem) },
-  returns: v.array(v.object({ sourceId: v.string(), destId: v.string(), inserted: v.boolean() })),
-  handler: async (ctx, { runId, items }) => {
+  args: { ...runArg, ...slotArg, items: v.array(transferItem) },
+  returns: v.array(insertResult),
+  handler: async (ctx, { runId, items, slot }) => {
     requireOpen(await ownRun(ctx, runId, await caller(ctx)));
-    checkBatch(items);
-    const results = await insertItems(ctx, runId, items, importGuard);
-    const after = await loadRun(ctx, runId);
-    if (after.insertedRows > after.plannedRows) throw new Error("The import sent more records than its backup holds.");
-    return results;
+    return importInsert(ctx, runId, items, slot);
   },
 });
+
+async function openForUpload(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">) {
+  const run = await ownRun(ctx, runId, await caller(ctx));
+  requireOpen(run);
+  if ((await runCounts(ctx, run)).uploadedFiles >= run.plannedFiles) throw new Error("Every file of this backup is already uploaded.");
+}
 
 export const generateUploadUrl = authorizedMutation("workspaceImport:generateUploadUrl", mutation)({
   args: runArg,
   returns: v.string(),
   handler: async (ctx, { runId }) => {
-    const run = await ownRun(ctx, runId, await caller(ctx));
-    requireOpen(run);
-    if (run.uploadedFiles >= run.plannedFiles) throw new Error("Every file of this backup is already uploaded.");
+    await openForUpload(ctx, runId);
     return uploadUrlFor(ctx, runId);
   },
 });
 
+export const generateUploadUrls = authorizedMutation("workspaceImport:generateUploadUrls", mutation)({
+  args: { ...runArg, count: v.number() },
+  returns: v.array(v.string()),
+  handler: async (ctx, { runId, count }) => {
+    await openForUpload(ctx, runId);
+    return uploadUrlsFor(ctx, runId, count);
+  },
+});
+
 export const recordFile = authorizedMutation("workspaceImport:recordFile", mutation)({
-  args: { ...runArg, sourceId: v.string(), destStorageId: v.string(), sha256: v.string(), size: v.number() },
+  args: { ...runArg, ...slotArg, sourceId: v.string(), destStorageId: v.string(), sha256: v.string(), size: v.number() },
   returns: v.object({ destId: v.string(), recorded: v.boolean() }),
   handler: async (ctx, args) => {
     requireOpen(await ownRun(ctx, args.runId, await caller(ctx)));
     if (args.sourceId.length > 200) throw new Error("Invalid file id.");
-    return recordUploadedFile(ctx, args, (run, size) => {
-      if (size > BACKUP_IMPORT_LIMITS.fileBytes) return `A file is larger than the ${Math.round(BACKUP_IMPORT_LIMITS.fileBytes / 1024 ** 2)} MB an import accepts; it was deleted.`;
-      if (run.uploadedFiles + 1 > run.plannedFiles) return "The import sent more files than its backup holds; the extra file was deleted.";
-      if ((run.uploadedFileBytes ?? 0) + size > (run.plannedFileBytes ?? 0)) return "The import's files are larger than its backup said; the extra file was deleted.";
-      return null;
-    });
+    return recordUploadedFile(ctx, args, acceptImportFile);
+  },
+});
+
+export const recordFiles = authorizedMutation("workspaceImport:recordFiles", mutation)({
+  args: { ...runArg, ...slotArg, files: uploadedFilesArg },
+  returns: recordedFilesResult,
+  handler: async (ctx, { runId, slot, files }) => {
+    requireOpen(await ownRun(ctx, runId, await caller(ctx)));
+    if (files.some((file) => file.sourceId.length > 200)) throw new Error("Invalid file id.");
+    return recordUploadedFiles(ctx, runId, files, slot, acceptImportFile);
   },
 });
 
 export const rewriteBatch = authorizedMutation("workspaceImport:rewriteBatch", mutation)({
-  args: { ...runArg, items: v.array(transferItem) },
+  args: { ...runArg, ...slotArg, items: v.array(transferItem) },
   returns: v.number(),
-  handler: async (ctx, { runId, items }) => {
+  handler: async (ctx, { runId, items, slot }) => {
     requireOpen(await ownRun(ctx, runId, await caller(ctx)));
-    checkBatch(items);
-    return rewriteItems(ctx, runId, items, importGuard);
+    return importRewrite(ctx, runId, items, slot);
   },
 });
 

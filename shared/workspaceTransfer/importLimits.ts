@@ -1,3 +1,5 @@
+import { TRANSFER_BATCH_ACCEPT } from "./batchLimits";
+
 /** Caps for a backup imported into a hosted deployment (also checked again by the server). */
 export const BACKUP_IMPORT_LIMITS = {
   /** The ZIP file itself. */
@@ -8,9 +10,9 @@ export const BACKUP_IMPORT_LIMITS = {
   files: 20_000,
   fileBytes: 250 * 1024 ** 2,
   totalFileBytes: 2 * 1024 ** 3,
-  /** Rows per upload batch and the size of one batch call. */
-  batchRows: 100,
-  batchChars: 2_000_000,
+  /** Rows per upload batch and the size of one batch call (shared/workspaceTransfer/batchLimits.ts). */
+  batchRows: TRANSFER_BATCH_ACCEPT.rows,
+  batchChars: TRANSFER_BATCH_ACCEPT.chars,
   /** `secrets.sealed.json` sent for restore. */
   sealedChars: 4 * 1024 ** 2,
   /** Unfinished imports one person may have at a time. */

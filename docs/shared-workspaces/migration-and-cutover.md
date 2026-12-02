@@ -302,20 +302,25 @@ npm run transfer:workspace -- apply --export "$ZIP" --society "$SRC_SOCIETY" \
 3. Creates the workspace **quarantined** (`societies.transferQuarantinedAtISO`).
    Nobody can be bound to it, the alert, digest, retention and attestation jobs
    and the workflow scheduler skip it, and its public slug is held back.
-4. Uploads each file through an upload URL; the destination checks its own
-   SHA-256 and size against the export, claims the file for the workspace and
-   records the mapping (a mismatched upload is deleted).
+4. Uploads files a few at a time through upload URLs; the destination checks its
+   own SHA-256 and size against the export, claims each file for the workspace
+   and records the mappings in one call (a mismatched upload is deleted).
 5. Pass 1 inserts rows in dependency order of their required references, with
    optional references left out. Each row's mapping is written in the same
    transaction as the row, so a repeated batch is skipped instead of inserted
-   twice.
-6. Pass 2 replaces every row with its final document: all typed references
+   twice. A row whose every reference (typed or held in text) is already written
+   goes in as its final document and is marked done.
+6. Pass 2 replaces every other row with its final document: all typed references
    (required, optional, nested, in arrays and records) and every string-held ID
    of a moved row (also inside longer strings and JSON) point at the new IDs.
 
-Writes go in batches of at most 100 rows and 512 KiB. Every destination write
-re-applies the table policy and refuses a row whose `societyId` or any
-reference points outside the rows this run wrote.
+Writes go in batches of at most 500 rows, 3 MB and an estimated 2,400 index
+lookups, four batches at a time (shared/workspaceTransfer/batchLimits.ts); a
+batch that still hits a Convex transaction limit is retried as two halves.
+Concurrent batches report progress to separate rows
+(`workspaceTransferProgress`), so they never write the same document. Every
+destination write re-applies the table policy and refuses a row whose
+`societyId` or any reference points outside the rows this run wrote.
 
 If it stops for any reason, run the same command again. It reloads the run's ID
 map and continues.

@@ -12,7 +12,7 @@ import {
   BACKUP_IMPORT_LIMITS, isAppBackupLayout, planAppBackup, readAppBackup,
   type AppBackup, type AppBackupFile, type AppBackupPlan, type BackupEntryReader,
 } from "../../shared/workspaceTransfer/appBackup";
-import { applyPlan, pass1Doc, type ApplyProgress, type TransferDestination, type TransferPlan } from "../../shared/workspaceTransfer/engine";
+import { applyPlan, pass1Doc, postUploads, type ApplyProgress, type TransferDestination, type TransferPlan } from "../../shared/workspaceTransfer/engine";
 import { tableValidators, type TableValidators } from "../../shared/workspaceTransfer/validators";
 import { summarizeConnectionsManifest, summarizeExternalFileLinks, summarizeExternalFilesManifest } from "../../shared/exportManifests";
 import { parseSealedSecretsFile, type SealedSecretsFile } from "../../shared/sealedSecrets";
@@ -119,7 +119,7 @@ export type BackupImportResult = { runId: string; societyId: string; ownerMember
 const ENGINE_FUNCTIONS: Record<string, string> = {
   "workspaceTransfer:idMapPage": "idMapPage",
   "workspaceTransfer:insertBatch": "insertBatch",
-  "workspaceTransfer:recordFile": "recordFile",
+  "workspaceTransfer:recordFiles": "recordFiles",
   "workspaceTransfer:rewriteBatch": "rewriteBatch",
   "workspaceTransfer:completeApply": "completeApply",
 };
@@ -135,14 +135,10 @@ function importDestination(convex: ImportClient): TransferDestination {
   return {
     query: (name, args) => convex.query(importFunction(name), args),
     mutation: (name, args) => convex.mutation(importFunction(name), args),
-    async uploadFile(runId, bytes, contentType) {
-      const uploadUrl: unknown = await convex.mutation(api.workspaceImport.generateUploadUrl, { runId });
-      if (typeof uploadUrl !== "string") throw new Error("The server returned no upload address.");
-      const response = await fetch(uploadUrl, { method: "POST", headers: { "Content-Type": contentType || "application/octet-stream" }, body: bytes as BlobPart });
-      const body: unknown = await response.json().catch(() => null);
-      const storageId = body && typeof body === "object" ? (body as { storageId?: unknown }).storageId : undefined;
-      if (!response.ok || typeof storageId !== "string") throw new Error(`A file upload failed (HTTP ${response.status}). Try again to continue where it stopped.`);
-      return storageId;
+    async uploadFiles(runId, files) {
+      const urls: unknown = await convex.mutation(api.workspaceImport.generateUploadUrls, { runId, count: files.length });
+      if (!Array.isArray(urls) || !urls.every((url) => typeof url === "string")) throw new Error("The server returned no upload address.");
+      return postUploads(urls, files);
     },
   };
 }

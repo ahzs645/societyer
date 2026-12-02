@@ -14,7 +14,8 @@
  * Browser-safe: WebCrypto only, no Node modules.
  */
 import { applyPolicy, TRANSFER_TOTALS, type TransferRow } from "./policy";
-import { rewriteIdTokens, sha256Hex, transformValue, type TableValidators } from "./validators";
+import { idTokens, rewriteIdTokens, sha256Hex, transformValue, visitIds, type TableValidators } from "./validators";
+import { TRANSFER_BATCH, TRANSFER_BATCH_ACCEPT } from "./batchLimits";
 
 export type Severity = "blocking" | "warning" | "info";
 export type Finding = { severity: Severity; code: string; table?: string; path?: string; count: number; samples: string[]; message: string };
@@ -87,11 +88,12 @@ export type TransferPlan<F extends PlanFile = PlanFile> = {
   readFile(file: F): Promise<Uint8Array>;
 };
 
-/** Calls the destination's transfer functions by name (`workspaceTransfer:<name>`), plus a raw file upload. */
+/** Calls the destination's transfer functions by name (`workspaceTransfer:<name>`), plus raw file uploads. */
 export type TransferDestination = {
   query(name: string, args: Record<string, unknown>): Promise<unknown>;
   mutation(name: string, args: Record<string, unknown>): Promise<unknown>;
-  uploadFile(runId: string, bytes: Uint8Array, contentType: string | undefined): Promise<string>;
+  /** Stores a few files (in parallel) and returns their storage ids, in order. Recording them is the engine's next call. */
+  uploadFiles(runId: string, files: Array<{ bytes: Uint8Array; contentType?: string }>): Promise<string[]>;
 };
 
 export type Mapping = { sourceTable: string; destId: string; rewritten: boolean };
@@ -120,6 +122,28 @@ export function pass1Doc(plan: TransferPlan<PlanFile>, row: SourceRow, map: Map<
   return result.ok ? result.value as TransferRow : null;
 }
 
+/**
+ * The final document already, when everything it references (typed or held in
+ * text) is written: then pass 1 inserts it as final and pass 2 skips it. Null
+ * when something it points at comes later. The workspace row always goes
+ * through pass 2.
+ */
+export function finalDocNow(plan: TransferPlan<PlanFile>, row: SourceRow, map: Map<string, Mapping>): TransferRow | null {
+  if (row.table === "societies") return null;
+  const later = (id: string) => !map.has(id) && (plan.rows.has(id) || plan.files.has(id));
+  let waiting = false;
+  const result = transformValue(plan.validators.get(row.table)!, applyPolicy(row.table, row.doc), (_target, ref) => {
+    const mapped = map.get(ref);
+    if (mapped) return mapped.destId;
+    if (later(ref)) waiting = true;
+    return null;
+  }, (value) => {
+    if (idTokens(value, later).length) waiting = true;
+    return rewriteIdTokens(value, (token) => map.get(token)?.destId).value;
+  });
+  return result.ok && !waiting ? result.value as TransferRow : null;
+}
+
 /** Final document: every typed reference mapped (excluded ones dropped) and string-held ids rewritten. */
 export function finalDoc(plan: TransferPlan<PlanFile>, row: SourceRow, map: Map<string, Mapping>, rewrites?: Record<string, number>): TransferRow {
   const result = transformValue(plan.validators.get(row.table)!, applyPolicy(row.table, row.doc), (target, ref, path) => {
@@ -136,24 +160,79 @@ export function finalDoc(plan: TransferPlan<PlanFile>, row: SourceRow, map: Map<
   return result.value as TransferRow;
 }
 
-export const MAX_BATCH_ROWS = 100;
-export const MAX_BATCH_BYTES = 512 * 1024;
+/** Item sizes the batcher sees: JSON length and estimated index lookups (see shared/workspaceTransfer/batchLimits.ts). */
+export type BatchMeasure<T> = (item: T) => { chars: number; lookups: number };
 
-export function batches<T>(items: T[], size: (item: T) => number): T[][] {
+/** Cuts items into batches bounded by rows, characters and estimated lookups (at least one item each). */
+export function batches<T>(items: T[], measure: BatchMeasure<T>, limits: { rows: number; chars: number; lookups: number } = TRANSFER_BATCH): T[][] {
   const out: T[][] = [];
   let current: T[] = [];
-  let bytes = 0;
+  let chars = 0;
+  let lookups = 0;
   for (const item of items) {
-    const itemBytes = size(item);
-    if (current.length && (current.length >= MAX_BATCH_ROWS || bytes + itemBytes > MAX_BATCH_BYTES)) { out.push(current); current = []; bytes = 0; }
+    const size = measure(item);
+    if (current.length && (current.length >= limits.rows || chars + size.chars > limits.chars || lookups + size.lookups > limits.lookups)) {
+      out.push(current);
+      current = [];
+      chars = 0;
+      lookups = 0;
+    }
     current.push(item);
-    bytes += itemBytes;
+    chars += size.chars;
+    lookups += size.lookups;
   }
   if (current.length) out.push(current);
   return out;
 }
 
+/**
+ * Runs `task` over `items` with at most `workers` in flight; each worker passes
+ * its own index (the write slot). On the first failure no new item starts, the
+ * ones in flight finish, and the failure is thrown.
+ */
+export async function inPool<T>(items: T[], workers: number, task: (item: T, worker: number) => Promise<void>): Promise<void> {
+  let next = 0;
+  let failure: { error: unknown } | null = null;
+  const worker = async (index: number) => {
+    while (!failure && next < items.length) {
+      const item = items[next++];
+      try {
+        await task(item, index);
+      } catch (error) {
+        failure ??= { error };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(workers, items.length) }, (_, index) => worker(index)));
+  if (failure) throw (failure as { error: unknown }).error;
+}
+
+/** A transaction limit (rows read or written, bytes, time, argument size): the same rows fit in smaller batches. */
+function isLimitError(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : String(error);
+  return /too many|too large|exceed|limit|timed? ?out/i.test(text);
+}
+
+/** Uploads through upload URLs (the browser and the CLI): one POST per file, all at once. */
+export async function postUploads(urls: string[], files: Array<{ bytes: Uint8Array; contentType?: string }>): Promise<string[]> {
+  if (urls.length !== files.length) throw new Error("The destination returned the wrong number of upload addresses.");
+  return Promise.all(files.map(async (file, index) => {
+    const response = await fetch(urls[index], { method: "POST", headers: { "Content-Type": file.contentType || "application/octet-stream" }, body: file.bytes as BlobPart });
+    const body: unknown = await response.json().catch(() => null);
+    const storageId = body && typeof body === "object" ? (body as { storageId?: unknown }).storageId : undefined;
+    if (!response.ok || typeof storageId !== "string") throw new Error(`A file upload failed (HTTP ${response.status}). Try again to continue where it stopped.`);
+    return storageId;
+  }));
+}
+
 export type ApplyProgress = { phase: "files" | "insert" | "rewrite"; done: number; total: number };
+
+/** Thrown by `applyPlan` when `deadline` passes: everything written so far is kept, and running it again continues. */
+export class ApplyPaused extends Error {
+  constructor() {
+    super("The copy paused; it continues where it stopped.");
+  }
+}
 
 export type ApplyPlanOptions = {
   /** Starts or resumes the run on the destination and returns its id. */
@@ -162,86 +241,149 @@ export type ApplyPlanOptions = {
   onProgress?: (progress: ApplyProgress) => void;
   /** Test hook: throw after this many destination write batches. */
   failAfterWrites?: number;
+  /** Batches in flight at once (default TRANSFER_BATCH.slots). */
+  concurrency?: number;
+  /** Bytes of files read and uploaded at once (default 64 MB). */
+  fileGroupBytes?: number;
+  /** Epoch ms after which no new batch starts and `ApplyPaused` is thrown (a server job re-schedules itself). */
+  deadline?: number;
 };
 
 export async function applyPlan<F extends PlanFile>(plan: TransferPlan<F>, dest: TransferDestination, options: ApplyPlanOptions): Promise<{ runId: string; inserted: number; files: number; rewritten: number }> {
   if (!plan.report.ok) throw new Error("The plan has blocking findings; resolve them before apply.");
   const log = options.log ?? (() => undefined);
   const progress = options.onProgress ?? (() => undefined);
+  const concurrency = Math.max(1, Math.min(options.concurrency ?? TRANSFER_BATCH.slots, TRANSFER_BATCH.slots));
+  const fileGroupBytes = options.fileGroupBytes ?? 64 * 1024 * 1024;
   let writes = 0;
   const wrote = () => {
     writes += 1;
     if (options.failAfterWrites !== undefined && writes >= options.failAfterWrites) throw new Error("Simulated interruption.");
+  };
+  const checkDeadline = () => {
+    if (options.deadline !== undefined && Date.now() > options.deadline) throw new ApplyPaused();
   };
   const runId = await options.begin();
   const map = await loadIdMap(dest, runId);
   const before = { rows: [...map.values()].filter((m) => m.sourceTable !== "_storage").length, files: [...map.values()].filter((m) => m.sourceTable === "_storage").length };
   log(`run ${runId}: ${before.rows}/${plan.rows.size} rows and ${before.files}/${plan.files.size} files already written`);
 
-  const insert = async (items: Array<{ table: string; sourceId: string; doc: TransferRow }>) => {
-    const results = await dest.mutation("workspaceTransfer:insertBatch", { runId, items }) as Array<{ sourceId: string; destId: string }>;
-    const tables = new Map(items.map((item) => [item.sourceId, item.table]));
-    for (const result of results) map.set(result.sourceId, { sourceTable: tables.get(result.sourceId)!, destId: result.destId, rewritten: false });
-    wrote();
+  type Item = { table: string; sourceId: string; doc: TransferRow; final?: true };
+  const measure: BatchMeasure<Item> = (item) => {
+    let refs = 0;
+    const validator = plan.validators.get(item.table);
+    if (validator) visitIds(validator, item.doc, () => { refs += 1; });
+    return { chars: JSON.stringify(item).length, lookups: 2 + refs };
+  };
+  /** One batch call; a batch that hits a transaction limit is retried as two halves (each row is written once either way). */
+  const send = async <R>(items: Item[], slot: number, call: (items: Item[], slot: number) => Promise<R>, merge: (results: R[]) => R): Promise<R> => {
+    try {
+      const result = await call(items, slot);
+      wrote();
+      return result;
+    } catch (error) {
+      if (items.length < 2 || !isLimitError(error)) throw error;
+      const half = Math.ceil(items.length / 2);
+      log(`batch of ${items.length} hit a limit; retrying as ${half} + ${items.length - half}`);
+      return merge([await send(items.slice(0, half), slot, call, merge), await send(items.slice(half), slot, call, merge)]);
+    }
   };
 
-  const society = plan.rows.get(plan.sourceSocietyId)!;
-  if (!map.has(society.id)) await insert([{ table: "societies", sourceId: society.id, doc: pass1Doc(plan, society, map)! }]);
+  const insertCall = async (items: Item[], slot: number) => {
+    const results = await dest.mutation("workspaceTransfer:insertBatch", { runId, slot, items }) as Array<{ sourceId: string; destId: string; rewritten?: boolean }>;
+    const tables = new Map(items.map((item) => [item.sourceId, item.table]));
+    for (const result of results) map.set(result.sourceId, { sourceTable: tables.get(result.sourceId)!, destId: result.destId, rewritten: result.rewritten === true });
+    return results.length;
+  };
+  const sum = (counts: number[]) => counts.reduce((total, count) => total + count, 0);
 
+  const society = plan.rows.get(plan.sourceSocietyId)!;
+  if (!map.has(society.id)) await send([{ table: "societies", sourceId: society.id, doc: pass1Doc(plan, society, map)! }], 0, insertCall, sum);
+
+  // Files: a few read, checked and uploaded at once, then recorded in one call.
   const files = [...plan.files.values()].sort((a, b) => a.id.localeCompare(b.id));
   let filesDone = files.filter((file) => map.has(file.id)).length;
   progress({ phase: "files", done: filesDone, total: files.length });
-  for (const file of files) {
-    if (map.has(file.id)) continue;
-    const bytes = await plan.readFile(file);
-    const sha256 = await sha256Hex(bytes);
-    if (sha256 !== file.sha256 || bytes.length !== file.size) throw new Error(`File ${file.id} in the export doesn't match its checksum.`);
-    const destStorageId = await dest.uploadFile(runId, bytes, file.contentType);
-    const recorded = record(await dest.mutation("workspaceTransfer:recordFile", { runId, sourceId: file.id, destStorageId, sha256, size: bytes.length }), "file record");
-    map.set(file.id, { sourceTable: "_storage", destId: String(recorded.destId), rewritten: true });
+  const pendingFiles = files.filter((file) => !map.has(file.id));
+  for (let start = 0; start < pendingFiles.length;) {
+    checkDeadline();
+    const group: F[] = [];
+    let groupBytes = 0;
+    while (start < pendingFiles.length && group.length < Math.min(concurrency, TRANSFER_BATCH_ACCEPT.files)
+      && (!group.length || groupBytes + pendingFiles[start].size <= fileGroupBytes)) {
+      groupBytes += pendingFiles[start].size;
+      group.push(pendingFiles[start++]);
+    }
+    const read = await Promise.all(group.map(async (file) => {
+      const bytes = await plan.readFile(file);
+      const sha256 = await sha256Hex(bytes);
+      if (sha256 !== file.sha256 || bytes.length !== file.size) throw new Error(`File ${file.id} in the export doesn't match its checksum.`);
+      return { file, bytes, sha256 };
+    }));
+    const storageIds = await dest.uploadFiles(runId, read.map(({ file, bytes }) => ({ bytes, ...(file.contentType ? { contentType: file.contentType } : {}) })));
+    const recorded = await dest.mutation("workspaceTransfer:recordFiles", {
+      runId, slot: 0, files: read.map(({ file, bytes, sha256 }, index) => ({ sourceId: file.id, destStorageId: storageIds[index], sha256, size: bytes.length })),
+    }) as Array<{ sourceId: string; destId: string }>;
+    for (const result of recorded) map.set(result.sourceId, { sourceTable: "_storage", destId: String(result.destId), rewritten: true });
     wrote();
-    progress({ phase: "files", done: ++filesDone, total: files.length });
+    filesDone += group.length;
+    progress({ phase: "files", done: filesDone, total: files.length });
   }
   log(`files: ${plan.files.size} uploaded and verified`);
 
-  // Pass 1 in dependency layers.
+  // Pass 1 in dependency layers: a layer's batches only need earlier layers' ids, so they run side by side.
   const rowTotal = plan.rows.size;
   let insertedCount = [...plan.rows.keys()].filter((id) => map.has(id)).length;
   progress({ phase: "insert", done: insertedCount, total: rowTotal });
   for (let layer = 1; ; layer++) {
-    const ready: Array<{ table: string; sourceId: string; doc: TransferRow }> = [];
+    const ready: Item[] = [];
     let waiting = 0;
     for (const row of plan.rows.values()) {
       if (map.has(row.id)) continue;
       const doc = pass1Doc(plan, row, map);
-      if (doc) ready.push({ table: row.table, sourceId: row.id, doc });
-      else waiting += 1;
+      if (!doc) { waiting += 1; continue; }
+      const final = finalDocNow(plan, row, map);
+      ready.push(final ? { table: row.table, sourceId: row.id, doc: final, final: true } : { table: row.table, sourceId: row.id, doc });
     }
     if (!ready.length) {
       if (waiting) throw new Error(`${waiting} rows can't be inserted; their required references never resolve.`);
       break;
     }
-    for (const batch of batches(ready, (item) => JSON.stringify(item).length)) {
-      await insert(batch);
+    await inPool(batches(ready, measure), concurrency, async (batch, slot) => {
+      checkDeadline();
+      await send(batch, slot, insertCall, sum);
       insertedCount += batch.length;
       progress({ phase: "insert", done: insertedCount, total: rowTotal });
-    }
+    });
     log(`pass 1 layer ${layer}: ${ready.length} rows`);
   }
 
-  // Pass 2: final documents.
+  // Pass 2: final documents. Every id is mapped now, so the batches are independent;
+  // the workspace row goes first and alone (its rewrite also updates the run row).
   let rewritten = 0;
   const pending = [...plan.rows.values()].filter((row) => !map.get(row.id)?.rewritten).map((row) => ({ table: row.table, sourceId: row.id, doc: finalDoc(plan, row, map) }));
   let rewriteDone = rowTotal - pending.length;
   progress({ phase: "rewrite", done: rewriteDone, total: rowTotal });
-  for (const batch of batches(pending, (item) => JSON.stringify(item).length)) {
-    rewritten += Number(await dest.mutation("workspaceTransfer:rewriteBatch", { runId, items: batch }));
-    for (const item of batch) map.get(item.sourceId)!.rewritten = true;
-    wrote();
+  const rewriteCall = async (items: Item[], slot: number) => {
+    const count = Number(await dest.mutation("workspaceTransfer:rewriteBatch", { runId, slot, items }));
+    for (const item of items) map.get(item.sourceId)!.rewritten = true;
+    return count;
+  };
+  const rewriteBatches = [
+    ...pending.filter((item) => item.table === "societies").map((item) => [item]),
+    ...batches(pending.filter((item) => item.table !== "societies"), measure),
+  ];
+  const first = rewriteBatches[0]?.[0]?.table === "societies" ? rewriteBatches.shift() : undefined;
+  const rewriteOne = async (batch: Item[], slot: number) => {
+    checkDeadline();
+    rewritten += await send(batch, slot, rewriteCall, sum);
     rewriteDone += batch.length;
     progress({ phase: "rewrite", done: rewriteDone, total: rowTotal });
-  }
+  };
+  if (first) await rewriteOne(first, 0);
+  await inPool(rewriteBatches, concurrency, rewriteOne);
   log(`pass 2: ${pending.length} rows rewritten`);
+  checkDeadline();
   await dest.mutation("workspaceTransfer:completeApply", { runId });
   return { runId, inserted: plan.rows.size - before.rows, files: plan.files.size - before.files, rewritten };
 }

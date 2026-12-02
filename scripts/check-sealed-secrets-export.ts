@@ -293,7 +293,7 @@ const destination = await dst.run(async (ctx) => {
 const dest: TransferDestination = {
   query: (name, args) => dst.query(makeFunctionReference<"query">(name), args),
   mutation: (name, args) => dst.mutation(makeFunctionReference<"mutation">(name), args),
-  uploadFile: () => Promise.reject(new Error("not used")),
+  uploadFiles: () => Promise.reject(new Error("not used")),
 };
 await assert.rejects(restoreSealedSecrets(dest, "sealed-1", fromZip, PASSWORD), /finalize/, "secrets are restored only after finalize");
 await dst.run((ctx) => ctx.db.patch(destination.runId, { status: "finalized" }));

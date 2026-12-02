@@ -229,6 +229,7 @@ export const TRANSFER_POLICY: Readonly<Record<string, TablePolicy>> = {
   procurementMaintenanceLeases: skip("Maintenance lease of the source deployment."),
   workspaceTransferRuns: skip("Transfer bookkeeping of the source deployment."),
   workspaceTransferIdMap: skip("Transfer bookkeeping of the source deployment."),
+  workspaceTransferProgress: skip("Transfer bookkeeping of the source deployment."),
   workspaceDeletions: skip("Deletion tombstones of the source deployment's own workspaces."),
   workspaceDeletionFiles: skip("Purge queue of the source deployment."),
 };

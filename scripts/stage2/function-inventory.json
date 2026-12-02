@@ -31300,6 +31300,15 @@
     "idArguments": []
   },
   {
+    "key": "convex:workspaceImport:generateUploadUrls",
+    "surface": "convex",
+    "name": "workspaceImport:generateUploadUrls",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
     "key": "convex:workspaceImport:idMapPage",
     "surface": "convex",
     "name": "workspaceImport:idMapPage",
@@ -31339,6 +31348,15 @@
     "key": "convex:workspaceImport:recordFile",
     "surface": "convex",
     "name": "workspaceImport:recordFile",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/workspaceImport.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceImport:recordFiles",
+    "surface": "convex",
+    "name": "workspaceImport:recordFiles",
     "kind": "mutation",
     "access": "authenticated",
     "source": "convex/workspaceImport.ts",
@@ -31692,6 +31710,15 @@
     "idArguments": []
   },
   {
+    "key": "convex:workspaceTransfer:generateUploadUrls",
+    "surface": "convex",
+    "name": "workspaceTransfer:generateUploadUrls",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceTransfer.ts",
+    "idArguments": []
+  },
+  {
     "key": "convex:workspaceTransfer:idMapPage",
     "surface": "convex",
     "name": "workspaceTransfer:idMapPage",
@@ -31722,6 +31749,15 @@
     "key": "convex:workspaceTransfer:recordFile",
     "surface": "convex",
     "name": "workspaceTransfer:recordFile",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/workspaceTransfer.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:workspaceTransfer:recordFiles",
+    "surface": "convex",
+    "name": "workspaceTransfer:recordFiles",
     "kind": "mutation",
     "access": "service",
     "source": "convex/workspaceTransfer.ts",

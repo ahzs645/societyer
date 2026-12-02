@@ -25,6 +25,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { secretsFileNeedsPassword } from "../shared/sealedSecrets";
+import { postUploads } from "../shared/workspaceTransfer/engine";
 import { ConvexHttpClient } from "convex/browser";
 import type { Value } from "convex/values";
 import {
@@ -67,14 +68,10 @@ function destination(): TransferDestination {
   return {
     query: call,
     mutation: call,
-    async uploadFile(runId, bytes, contentType) {
-      const uploadUrl = await call("workspaceTransfer:generateUploadUrl", { runId });
-      if (typeof uploadUrl !== "string") throw new Error("The destination returned no upload URL.");
-      const response = await fetch(uploadUrl, { method: "POST", headers: { "Content-Type": contentType ?? "application/octet-stream" }, body: bytes });
-      const body: unknown = await response.json().catch(() => null);
-      const storageId = (body as { storageId?: unknown } | null)?.storageId;
-      if (!response.ok || typeof storageId !== "string") throw new Error(`File upload failed (HTTP ${response.status}).`);
-      return storageId;
+    async uploadFiles(runId, files) {
+      const urls = await call("workspaceTransfer:generateUploadUrls", { runId, count: files.length });
+      if (!Array.isArray(urls) || !urls.every((url) => typeof url === "string")) throw new Error("The destination returned no upload URL.");
+      return postUploads(urls, files);
     },
   };
 }

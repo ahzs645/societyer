@@ -247,7 +247,7 @@ const ddcBefore = await snapshot(dst);
 const dest: TransferDestination = {
   query: (name, args) => dst.query(makeFunctionReference<"query">(name), args),
   mutation: (name, args) => dst.mutation(makeFunctionReference<"mutation">(name), args),
-  uploadFile: (_runId, bytes, contentType) => dst.run((ctx) => ctx.storage.store(new Blob([bytes as BlobPart], { type: contentType ?? "" }))),
+  uploadFiles: (_runId, files) => Promise.all(files.map(({ bytes, contentType }) => dst.run((ctx) => ctx.storage.store(new Blob([bytes as BlobPart], { type: contentType ?? "" }))))),
 };
 const fn = <T>(name: string, args: Record<string, unknown>) => dst.mutation(makeFunctionReference<"mutation">(name), args) as Promise<T>;
 

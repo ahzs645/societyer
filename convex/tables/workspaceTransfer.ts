@@ -67,4 +67,17 @@ export const workspaceTransferTables = {
   })
     .index("by_run_source", ["runId", "sourceId"])
     .index("by_run_dest", ["runId", "destId"]),
+
+  // Progress counters of a run, one row per write slot. Batches run several at
+  // a time; each writes only its own slot, so concurrent batches don't contend
+  // on the run row. `completeApply` folds them into the run's own counters.
+  workspaceTransferProgress: defineTable({
+    runId: v.id("workspaceTransferRuns"),
+    slot: v.number(),
+    insertedRows: v.number(),
+    rewrittenRows: v.number(),
+    uploadedFiles: v.number(),
+    uploadedFileBytes: v.number(),
+  })
+    .index("by_run_slot", ["runId", "slot"]),
 };
