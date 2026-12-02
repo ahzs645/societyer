@@ -241,7 +241,8 @@ type DocumentRow = { _id: string; societyId: string; title?: string; fileName?: 
 type Actor = Awaited<ReturnType<typeof actorFor>>;
 
 const MONEY_ACCOUNT_TYPES = new Set(["Bank", "Credit"]);
-const CASH_SUBTYPES = new Set(["cash", "restricted_cash"]);
+// payments_clearing: bills paid in a payment batch, until the bank debit is matched (shared/functions/paymentBatches.ts).
+const CASH_SUBTYPES = new Set(["cash", "restricted_cash", "payments_clearing"]);
 const MATCHABLE_KINDS = new Set([undefined, "", "manual", "bill"]);
 const BANK_RESTORATION_SOURCE = BILL_BANK_RESTORATION_SOURCE;
 

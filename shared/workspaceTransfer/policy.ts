@@ -175,6 +175,41 @@ export const TRANSFER_POLICY: Readonly<Record<string, TablePolicy>> = {
     strip: ["dueScanCursor", "dueScanAtISO"],
     set: { enabled: false, senderConfirmed: false },
   },
+  stripeConnections: {
+    mode: "copy-disabled",
+    reason: "The Stripe key and webhook secret live in the (stripped) vault and the webhook address names this deployment; reconnect Stripe on the destination.",
+    strip: ["lastEventAtISO"],
+    set: { status: "disconnected" },
+  },
+  recurringSchedules: {
+    mode: "copy-disabled",
+    reason: "Recurring entries post on their own; resume each schedule after cutover so nothing is made twice.",
+    strip: ["lastError"],
+    set: { status: "paused" },
+  },
+  assetDepreciationSchedules: {
+    mode: "copy-disabled",
+    reason: "Depreciation set to post itself would post on the destination's daily run; switch it back on after cutover.",
+    set: { autoPost: false },
+  },
+  paymentBatches: {
+    mode: "copy",
+    reason: "Payment batch history. A batch approved or sent but not yet matched belongs to the source's bank file numbering.",
+    blockIf: inFlight(["awaiting_approval", "approved", "sent"]),
+  },
+  paymentPayees: {
+    mode: "copy",
+    reason: "Payees keep only a masked account summary; the bank details are a vault record (sealed backup or re-entry).",
+  },
+  paymentBatchSettings: {
+    mode: "copy",
+    reason: "Bank file settings and the next CPA-005 file number; the return account is a vault record.",
+  },
+  stripeInvoicePayments: { mode: "copy", reason: "Card payments recorded from Stripe, with their invoice payment and fee entries." },
+  stripePayouts: { mode: "copy", reason: "Stripe payouts and the bank deposits they were matched to." },
+  recurringScheduleRuns: { mode: "copy", reason: "Which occurrences of each schedule were made, so none is made twice." },
+  assetDepreciationPostings: { mode: "copy", reason: "Depreciation and disposal entries posted per period." },
+  invoicePayLinks: skip("Bearer link a customer opens to pay; create a new link on the destination."),
   meetingTranscriptionConnections: {
     mode: "copy-disabled",
     reason: "Transcription workers authenticate with this key hash; issue a new worker key on the destination.",

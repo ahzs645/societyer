@@ -116,3 +116,73 @@ export function simulateWebhookFromCheckout(args: {
     amountCents: args.priceCents,
   };
 }
+
+/* ------------------------------------------------------------------
+ * Invoice payments through the workspace's own Stripe account
+ * (convex/onlinePayments.ts). The key comes from the workspace's access
+ * vault, never from the deployment environment.
+ * ---------------------------------------------------------------- */
+
+type StripeJson = { [key: string]: unknown };
+
+async function stripeRequest(secretKey: string, path: string, init: { method: "GET" | "POST"; body?: URLSearchParams; idempotencyKey?: string }): Promise<StripeJson> {
+  const response = await fetch(`https://api.stripe.com/v1/${path}`, {
+    method: init.method,
+    signal: AbortSignal.timeout(15_000),
+    headers: {
+      Authorization: `Bearer ${secretKey}`,
+      ...(init.body ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
+      ...(init.idempotencyKey ? { "Idempotency-Key": init.idempotencyKey } : {}),
+    },
+    ...(init.body ? { body: init.body } : {}),
+  });
+  if (!response.ok) throw new Error(`Stripe answered with status ${response.status}.`);
+  const data: unknown = await response.json().catch(() => null);
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Stripe returned an unreadable answer.");
+  return data as StripeJson;
+}
+
+/** A one-time Checkout Session for an invoice's balance, in the workspace's Stripe account. */
+export async function createInvoiceCheckoutSession(args: {
+  secretKey: string;
+  amountCents: number;
+  currency: string;
+  description: string;
+  successUrl: string;
+  cancelUrl: string;
+  email?: string;
+  metadata: Record<string, string>;
+  idempotencyKey: string;
+}): Promise<CheckoutSession> {
+  if (!Number.isSafeInteger(args.amountCents) || args.amountCents < 50) throw new Error("The amount is too small to pay by card.");
+  const body = new URLSearchParams();
+  body.set("mode", "payment");
+  body.set("success_url", args.successUrl);
+  body.set("cancel_url", args.cancelUrl);
+  if (args.email) body.set("customer_email", args.email);
+  body.set("line_items[0][quantity]", "1");
+  body.set("line_items[0][price_data][currency]", args.currency.toLowerCase());
+  body.set("line_items[0][price_data][unit_amount]", String(args.amountCents));
+  body.set("line_items[0][price_data][product_data][name]", args.description.slice(0, 250));
+  for (const [key, value] of Object.entries(args.metadata)) {
+    body.set(`metadata[${key}]`, value);
+    body.set(`payment_intent_data[metadata][${key}]`, value);
+  }
+  const data = await stripeRequest(args.secretKey, "checkout/sessions", { method: "POST", body, idempotencyKey: args.idempotencyKey });
+  const id = data.id;
+  const url = data.url;
+  if (typeof id !== "string" || typeof url !== "string" || !url.startsWith("https://checkout.stripe.com/")) throw new Error("Stripe checkout did not return a hosted URL.");
+  const expires = data.expires_at;
+  return {
+    provider: "stripe",
+    id,
+    url,
+    expiresAtISO: typeof expires === "number" ? new Date(expires * 1000).toISOString() : new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+  };
+}
+
+/** The payment intent with its balance transaction, for the fee Stripe kept. */
+export async function retrievePaymentIntentWithFee(args: { secretKey: string; paymentIntentId: string }): Promise<StripeJson> {
+  if (!/^pi_[A-Za-z0-9]+$/.test(args.paymentIntentId)) throw new Error("Not a payment intent id.");
+  return stripeRequest(args.secretKey, `payment_intents/${args.paymentIntentId}?expand[]=latest_charge.balance_transaction`, { method: "GET" });
+}

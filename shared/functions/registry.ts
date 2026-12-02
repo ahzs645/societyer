@@ -96,6 +96,10 @@ const invoicePreferencesFns = lazyHandlers(() => import("./invoicePreferences"),
 const billingDocumentsFns = lazyHandlers(() => import("./billingDocuments"), "billingDocuments");
 const invoicesFns = lazyHandlers(() => import("./invoices"), "invoices");
 const billsFns = lazyHandlers(() => import("./bills"), "bills");
+const onlinePaymentsFns = lazyHandlers(() => import("./onlinePayments"), "onlinePayments");
+const paymentBatchesFns = lazyHandlers(() => import("./paymentBatches"), "paymentBatches");
+const recurringSchedulesFns = lazyHandlers(() => import("./recurringSchedules"), "recurringSchedules");
+const depreciationFns = lazyHandlers(() => import("./depreciation"), "depreciation");
 const businessRegistersFns = lazyHandlers(() => import("./businessRegisters"), "businessRegisters");
 const bankAccountsFns = lazyHandlers(() => import("./bankAccounts"), "bankAccounts");
 const receiptInboxFns = lazyHandlers(() => import("./receiptInbox"), "receiptInbox");
@@ -420,7 +424,56 @@ const EXPORT_MANIFEST_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "exports:connectionsManifest", handler: exportConnectionsFns.connectionsManifestPortable }),
 ];
 
+// Card payments, payment batches, recurring entries and depreciation (own list, for the same union-size reason).
+const PAYMENTS_AND_SCHEDULES_FUNCTIONS: PortableFunctionDef[] = [
+  // online card payments (connecting Stripe, checkout and webhooks are hosted only)
+  definePortableQuery({ name: "onlinePayments:workspace", handler: onlinePaymentsFns.workspacePortable }),
+  definePortableQuery({ name: "onlinePayments:forInvoice", handler: onlinePaymentsFns.forInvoicePortable }),
+  definePortableQuery({ name: "onlinePayments:publicPayPage", handler: onlinePaymentsFns.publicPayPagePortable }),
+  definePortableMutation({ name: "onlinePayments:createPayLink", handler: onlinePaymentsFns.createPayLinkPortable }),
+  definePortableMutation({ name: "onlinePayments:revokePayLink", handler: onlinePaymentsFns.revokePayLinkPortable }),
+  definePortableMutation({ name: "onlinePayments:saveAccounts", handler: onlinePaymentsFns.saveAccountsPortable }),
+  definePortableMutation({ name: "onlinePayments:retryPayment", handler: onlinePaymentsFns.retryPaymentPortable }),
+  definePortableMutation({ name: "onlinePayments:matchPayout", handler: onlinePaymentsFns.matchPayoutPortable }),
+  definePortableMutation({ name: "onlinePayments:unmatchPayout", handler: onlinePaymentsFns.unmatchPayoutPortable }),
+];
+
+const PAYMENT_BATCH_FUNCTIONS: PortableFunctionDef[] = [
+  // payment batches (bank details and bank files are hosted only)
+  definePortableQuery({ name: "paymentBatches:workspace", handler: paymentBatchesFns.workspacePortable }),
+  definePortableMutation({ name: "paymentBatches:savePayee", handler: paymentBatchesFns.savePayeePortable }),
+  definePortableMutation({ name: "paymentBatches:setPayeeStatus", handler: paymentBatchesFns.setPayeeStatusPortable }),
+  definePortableMutation({ name: "paymentBatches:saveSettings", handler: paymentBatchesFns.saveSettingsPortable }),
+  definePortableMutation({ name: "paymentBatches:createBatch", handler: paymentBatchesFns.createBatchPortable }),
+  definePortableMutation({ name: "paymentBatches:updateBatch", handler: paymentBatchesFns.updateBatchPortable }),
+  definePortableMutation({ name: "paymentBatches:submit", handler: paymentBatchesFns.submitBatchPortable }),
+  definePortableMutation({ name: "paymentBatches:approve", handler: paymentBatchesFns.approveBatchPortable }),
+  definePortableMutation({ name: "paymentBatches:decline", handler: paymentBatchesFns.declineBatchPortable }),
+  definePortableMutation({ name: "paymentBatches:cancel", handler: paymentBatchesFns.cancelBatchPortable }),
+  definePortableMutation({ name: "paymentBatches:confirmSent", handler: paymentBatchesFns.confirmSentPortable }),
+  definePortableMutation({ name: "paymentBatches:matchBankDebit", handler: paymentBatchesFns.matchBankDebitPortable }),
+  definePortableMutation({ name: "paymentBatches:unmatchBankDebit", handler: paymentBatchesFns.unmatchBankDebitPortable }),
+];
+
+const SCHEDULE_FUNCTIONS: PortableFunctionDef[] = [
+  // recurring entries and depreciation (the daily run is hosted only)
+  definePortableQuery({ name: "recurringSchedules:list", handler: recurringSchedulesFns.listPortable }),
+  definePortableMutation({ name: "recurringSchedules:save", handler: recurringSchedulesFns.savePortable }),
+  definePortableMutation({ name: "recurringSchedules:setStatus", handler: recurringSchedulesFns.setStatusPortable }),
+  definePortableMutation({ name: "recurringSchedules:remove", handler: recurringSchedulesFns.removePortable }),
+  definePortableMutation({ name: "recurringSchedules:skipNext", handler: recurringSchedulesFns.skipNextPortable }),
+  definePortableMutation({ name: "recurringSchedules:runNow", handler: recurringSchedulesFns.runNowPortable }),
+  definePortableQuery({ name: "depreciation:workspace", handler: depreciationFns.workspacePortable }),
+  definePortableMutation({ name: "depreciation:saveSchedule", handler: depreciationFns.saveSchedulePortable }),
+  definePortableMutation({ name: "depreciation:removeSchedule", handler: depreciationFns.removeSchedulePortable }),
+  definePortableMutation({ name: "depreciation:postThrough", handler: depreciationFns.postThroughPortable }),
+  definePortableMutation({ name: "depreciation:dispose", handler: depreciationFns.disposePortable }),
+];
+
 export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
+  ...PAYMENTS_AND_SCHEDULES_FUNCTIONS,
+  ...PAYMENT_BATCH_FUNCTIONS,
+  ...SCHEDULE_FUNCTIONS,
   definePortableQuery({ name: "personHistory:overview", handler: personHistoryFns.overview }),
   definePortableQuery({ name: "personHistory:profile", handler: personHistoryFns.profile }),
   definePortableQuery({ name: "personHistory:forRecord", handler: personHistoryFns.forRecord }),

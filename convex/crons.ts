@@ -122,4 +122,14 @@ crons.daily(
   {},
 );
 
+// Daily 9:05am UTC (early morning Pacific) — recurring journal entries, bills,
+// invoices and spreads that are due, and depreciation set to post itself
+// (convex/recurringSchedules.ts). Each schedule is made in its own mutation.
+crons.daily(
+  "recurring entries and depreciation",
+  { hourUTC: 9, minuteUTC: 5 },
+  internal.recurringSchedules.runDaily,
+  {},
+);
+
 export default crons;

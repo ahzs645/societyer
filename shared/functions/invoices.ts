@@ -328,7 +328,8 @@ function decorate(row: Row, today: string, seriesById: Map<string, Row>, txnById
 
 const MATCHABLE_KINDS = new Set([undefined, "", "manual", "invoice"]);
 const MONEY_ACCOUNT_TYPES = new Set(["Bank", "Credit"]);
-const CASH_SUBTYPES = new Set(["cash", "restricted_cash", "undeposited_funds"]);
+// stripe_clearing: card payments taken online land there until Stripe pays out (shared/functions/onlinePayments.ts).
+const CASH_SUBTYPES = new Set(["cash", "restricted_cash", "undeposited_funds", "stripe_clearing"]);
 
 function accountLabel(account: Pick<LedgerAccount, "code" | "name"> | undefined) {
   return account ? `${account.code ? `${account.code} ` : ""}${account.name}` : undefined;

@@ -18,7 +18,7 @@ const RESOURCE_GROUPS: Record<string, readonly string[]> = {
   deadlines: ["deadlines", "complianceObligations", "postIncorporation", "significantIndividualSteps", "annualCycle", "dashboardRemediation", "continuity"],
   commitments: ["commitments", "goals"],
   agreements: ["agreements"],
-  financials: ["financials", "accounting", "financialReview", "treasury", "financialHub", "reconciliation", "transactionRules", "transactionLines", "financeTags", "payeeAliases", "payables", "invoices", "invoicePreferences", "billingDocuments", "commerceReports", "billingAutomation", "billingAutomationActions", "bills", "receipts", "expenseReports", "assets", "insurance", "inventoryHub", "fundingSources", "dividends", "yearEnd", "payroll", "corporateCards", "investments", "bankAccounts", "receiptInbox", "spendBudgets", "costPlanning", "payrollCalculation", "payrollLeave", "payrollTd1", "payrollRules", "payrollRoeWorkflow", "payrollRemittance", "payStatements"],
+  financials: ["financials", "accounting", "financialReview", "treasury", "financialHub", "reconciliation", "transactionRules", "transactionLines", "financeTags", "payeeAliases", "payables", "invoices", "invoicePreferences", "billingDocuments", "commerceReports", "billingAutomation", "billingAutomationActions", "bills", "receipts", "expenseReports", "assets", "insurance", "inventoryHub", "fundingSources", "dividends", "yearEnd", "payroll", "corporateCards", "investments", "bankAccounts", "receiptInbox", "spendBudgets", "costPlanning", "payrollCalculation", "payrollLeave", "payrollTd1", "payrollRules", "payrollRoeWorkflow", "payrollRemittance", "payStatements", "onlinePayments", "paymentBatches", "recurringSchedules", "depreciation"],
   elections: ["elections"], grants: ["grants", "grantSources"],
   documents: ["documents", "documentSources", "documentVersions", "documentComments", "files", "paperless", "library", "policies", "starterPolicyTemplates", "constating", "bylawAmendments", "bylawRules", "evidenceRegisters", "shareCertificates", "signatures", "entitySigners", "retention", "recordsLocation", "inspections", "legalOperations", "representationGaps", "procurementReview", "procurementStatus", "procurementAnalytics", "procurementTriage"],
   users: ["users", "invitations"], tasks: ["pathways", "tasks", "workflows", "workflowPackages", "workflowCatalog", "notifications", "notes", "aiChat", "aiChatActions", "aiAgents", "aiFilterActions"],
@@ -112,7 +112,7 @@ export const WORKSPACE_IMPORT_FUNCTIONS: ReadonlySet<string> = new Set([
   "workspaceImport:completeApply", "workspaceImport:verifyPage", "workspaceImport:finalize", "workspaceImport:abort", "workspaceImport:people",
   "workspaceImportActions:restoreSecrets",
 ]);
-const PUBLIC_HANDLERS = new Set(["http:authCapabilities", "workspaceDomains:resolveOrigin", "http:deploymentCapabilities", "publicPortal:getSocietyBySlug", "publicPortal:volunteerIntakeContext", "publicPortal:grantIntakeContext", "transparency:publicCenter", "partyPortals:center", "volunteers:submitApplication","grants:submitApplication", "publicPortal:getByToken", "publicPortal:submit", "partyPortals:getByToken", "partyPortals:respond"]);
+const PUBLIC_HANDLERS = new Set(["http:authCapabilities", "workspaceDomains:resolveOrigin", "http:deploymentCapabilities", "publicPortal:getSocietyBySlug", "publicPortal:volunteerIntakeContext", "publicPortal:grantIntakeContext", "transparency:publicCenter", "partyPortals:center", "volunteers:submitApplication","grants:submitApplication", "publicPortal:getByToken", "publicPortal:submit", "partyPortals:getByToken", "partyPortals:respond", "onlinePayments:publicPayPage", "onlinePayments:startCheckout"]);
 
 // These identifiers are citation keys or provider identifiers, never local row
 // references. Keep the exceptions endpoint-specific: targetId and other row
@@ -257,6 +257,8 @@ export function actionPermission(name: string, kind: "query" | "mutation" | "act
   if (name === "expenseReports:decide" || name === "expenseReports:bulkApprove") return "financials:read";
   // Bills follow the same approval rules and approver-access setting.
   if (name === "bills:decide" || name === "bills:bulkApprove") return "financials:read";
+  // Payment batches use the approval policy to decide who may approve.
+  if (name === "paymentBatches:approve") return "financials:read";
   // A second owner/admin/director decides approval-rule changes (the handler
   // checks the role and that it isn't the proposer); requesters may remind
   // approvers about their own claims (the handler allows the requester or a
