@@ -214,6 +214,8 @@ export const invoiceTables = {
   })
     .index("by_society", ["societyId"])
     .index("by_society_status", ["societyId", "status"])
+    .index("by_society_issueDate", ["societyId", "issueDate"])
+    .index("by_society_voidedAtISO", ["societyId", "voidedAtISO"])
     .index("by_issuer_logo", ["issuerSnapshot.logoStorageId"])
     .index("by_repair_job", ["repairJobId"])
     .index("by_series", ["seriesId"])

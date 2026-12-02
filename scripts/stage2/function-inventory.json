@@ -27625,6 +27625,154 @@
     ]
   },
   {
+    "key": "convex:salesTax:markFiled",
+    "surface": "convex",
+    "name": "salesTax:markFiled",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/salesTax.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:salesTax:overview",
+    "surface": "convex",
+    "name": "salesTax:overview",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/salesTax.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:salesTax:recordPayment",
+    "surface": "convex",
+    "name": "salesTax:recordPayment",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/salesTax.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "salesTaxReturns",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:salesTax:removePayment",
+    "surface": "convex",
+    "name": "salesTax:removePayment",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/salesTax.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "salesTaxReturns",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:salesTax:reopen",
+    "surface": "convex",
+    "name": "salesTax:reopen",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/salesTax.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "salesTaxReturns",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:salesTax:saveSettings",
+    "surface": "convex",
+    "name": "salesTax:saveSettings",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/salesTax.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:salesTax:worksheet",
+    "surface": "convex",
+    "name": "salesTax:worksheet",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/salesTax.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:secrets:_revealForServer",
     "surface": "convex",
     "name": "secrets:_revealForServer",
@@ -55846,6 +55994,154 @@
       {
         "path": "roleHolderId",
         "table": "roleHolders",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:salesTax:markFiled",
+    "surface": "portable",
+    "name": "salesTax:markFiled",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:salesTax:overview",
+    "surface": "portable",
+    "name": "salesTax:overview",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:salesTax:recordPayment",
+    "surface": "portable",
+    "name": "salesTax:recordPayment",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "salesTaxReturns",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:salesTax:removePayment",
+    "surface": "portable",
+    "name": "salesTax:removePayment",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "salesTaxReturns",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:salesTax:reopen",
+    "surface": "portable",
+    "name": "salesTax:reopen",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "salesTaxReturns",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:salesTax:saveSettings",
+    "surface": "portable",
+    "name": "salesTax:saveSettings",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:salesTax:worksheet",
+    "surface": "portable",
+    "name": "salesTax:worksheet",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
         "array": false,
         "optional": false
       }

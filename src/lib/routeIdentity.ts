@@ -385,6 +385,7 @@ export const ROUTE_IDENTITY: Record<string, RouteIdentity> = {
   "/app/financials/reports": { icon: FileChartColumn, group: "finance", label: "Financial reports" },
   "/app/financials/journal-entries": { icon: NotebookPen, group: "finance", label: "Journal entries" },
   "/app/financials/chart-of-accounts": { icon: ListTree, group: "finance", label: "Chart of accounts" },
+  "/app/financials/sales-tax": { icon: BookLock, group: "finance", label: "Sales tax" },
   "/app/financials/books-settings": { icon: BookLock, group: "finance", label: "Books settings" },
   "/app/financials/budgets": { icon: PiggyBank, group: "finance", label: "Budgets" },
   "/app/financials/year-end-close": { icon: BookLock, group: "finance", label: "Year-end close" },

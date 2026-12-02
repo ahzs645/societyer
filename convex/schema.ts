@@ -65,6 +65,7 @@ import { invoicePreferenceTables } from "./tables/invoicePreferences";
 import { billingDocumentTables } from "./tables/billingDocuments";
 import { billingAutomationTables } from "./tables/billingAutomation";
 import { billTables } from "./tables/bills";
+import { salesTaxTables } from "./tables/salesTax";
 import { businessRegisterTables } from "./tables/businessRegisters";
 import { expensePolicyTables } from "./tables/expensePolicies";
 import { bankingTables } from "./tables/banking";
@@ -135,6 +136,7 @@ export default defineSchema({
   ...billingDocumentTables,
   ...billingAutomationTables,
   ...billTables,
+  ...salesTaxTables,
   ...businessRegisterTables,
   ...expensePolicyTables,
   ...bankingTables,

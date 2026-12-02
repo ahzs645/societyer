@@ -111,11 +111,17 @@ export const governanceTables = {
     })),
     // The committee spend budget the claim counts against (convex/tables/banking.ts).
     spendBudgetId: v.optional(v.id("spendBudgets")),
+    // Sales tax on the receipt (shared/salesTax/taxCodes.ts); the amount includes it.
+    taxCode: v.optional(v.string()),
+    noItc: v.optional(v.boolean()),
+    // The input tax credit account the payment claimed the GST/HST to (unset: none claimed).
+    taxItcAccountId: v.optional(v.id("financialAccounts")),
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
   })
     .index("by_society", ["societyId"])
     .index("by_society_status", ["societyId", "status"])
+    .index("by_society_status_paidAtISO", ["societyId", "status", "paidAtISO"])
     .index("by_receipt_document", ["receiptDocumentId"]),
 
   activity: defineTable({

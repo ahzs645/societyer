@@ -93,6 +93,8 @@ export const EXPORTABLE_TABLES = [
   "ledgerChanges",
   "adjustingEntries",
   "yearEndCloses",
+  "salesTaxSettings",
+  "salesTaxReturns",
   "reconciliationPeriods",
   "transactionRules",
   "payeeAliases",

@@ -199,7 +199,7 @@ export function ClaimDetailDrawer({
         </>
       )}
       {row.status === "Approved" && (
-        <button className="btn btn--accent" type="button" disabled={!canWrite || busy} onClick={() => void markPaid()}>
+        <button className="btn btn--accent" type="button" disabled={!canWrite || busy || Boolean(row.taxCode && (!payment.expenseAccountId || !payment.bankAccountId))} onClick={() => void markPaid()}>
           <CircleDollarSign size={12} aria-hidden="true" /> Mark paid
         </button>
       )}
@@ -336,14 +336,15 @@ export function ClaimDetailDrawer({
           <Field label="Payment reference" hint="Cheque number, e-transfer or EFT reference.">
             <input className="input" value={payment.reference} onChange={(event) => setPayment({ ...payment, reference: event.target.value })} />
           </Field>
+          {row.taxCode && accounts?.length === 0 && <p className="muted">Add expense and bank accounts before recording this reimbursement.</p>}
           {(accounts ?? []).length > 0 && (
             <div className="claim-drawer__accounts">
-              <Field label="Expense account" hint="Optional. Choose both accounts to post the reimbursement to the ledger.">
-                <Select value={payment.expenseAccountId} onChange={(expenseAccountId) => setPayment({ ...payment, expenseAccountId })} clearable clearLabel="Don't post" placeholder="Don't post"
+              <Field label="Expense account" hint={row.taxCode ? "Choose both accounts to record the reimbursement and its tax." : "Optional. Choose both accounts to post the reimbursement to the ledger."}>
+                <Select value={payment.expenseAccountId} onChange={(expenseAccountId) => setPayment({ ...payment, expenseAccountId })} clearable={!row.taxCode} clearLabel="Don't post" placeholder={row.taxCode ? "Choose account" : "Don't post"}
                   options={expenseAccounts.map((account) => ({ value: account._id, label: account.code ? `${account.code} · ${account.name}` : account.name }))} />
               </Field>
               <Field label="Paid from">
-                <Select value={payment.bankAccountId} onChange={(bankAccountId) => setPayment({ ...payment, bankAccountId })} clearable clearLabel="Don't post" placeholder="Don't post"
+                <Select value={payment.bankAccountId} onChange={(bankAccountId) => setPayment({ ...payment, bankAccountId })} clearable={!row.taxCode} clearLabel="Don't post" placeholder={row.taxCode ? "Choose account" : "Don't post"}
                   options={bankAccounts.map((account) => ({ value: account._id, label: account.code ? `${account.code} · ${account.name}` : account.name }))} />
               </Field>
             </div>

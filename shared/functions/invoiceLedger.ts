@@ -141,7 +141,7 @@ export type InvoiceSettingsRow = {
 
 /* -------------------------------------------------------------- accounts */
 
-export type LedgerAccountKind = "receivable" | "taxPayable" | "undeposited" | "withholding" | "shippingRevenue" | "badDebt" | "fxGain" | "fxLoss" | "fxUnrealizedGain" | "fxUnrealizedLoss";
+export type LedgerAccountKind = "receivable" | "taxPayable" | "undeposited" | "withholding" | "shippingRevenue" | "badDebt" | "fxGain" | "fxLoss" | "fxUnrealizedGain" | "fxUnrealizedLoss" | "taxItc" | "taxRebate" | "pstPayable" | "pstCommission" | "taxAdjustments";
 
 const TEMPLATES: Record<LedgerAccountKind, { codes: string[]; name: string; accountType: string; subtype: string; normalBalance: string }> = {
   withholding: { codes: ["1180", "1181"], name: "Withholding tax receivable", accountType: "Asset", subtype: "withholding_tax_receivable", normalBalance: "debit" },
@@ -154,6 +154,16 @@ const TEMPLATES: Record<LedgerAccountKind, { codes: string[]; name: string; acco
   receivable: { codes: ["1100", "1110", "1150"], name: "Accounts receivable", accountType: "Asset", subtype: "receivable", normalBalance: "debit" },
   taxPayable: { codes: ["2300", "2310", "2350"], name: "GST/HST payable", accountType: "Liability", subtype: "sales_tax_payable", normalBalance: "credit" },
   undeposited: { codes: ["1050", "1060", "1090"], name: "Undeposited funds", accountType: "Asset", subtype: "undeposited_funds", normalBalance: "debit" },
+  // Sales tax on purchases and returns (shared/salesTax): GST/HST paid that is
+  // claimed back as input tax credits (RC4022), the public service bodies'
+  // rebate claimed on GST66 (RC4034), and B.C. PST owed and the seller's
+  // commission (B.C. Bulletin PST 001).
+  taxItc: { codes: ["1160", "1161", "1162"], name: "GST/HST paid on purchases (ITCs)", accountType: "Asset", subtype: "sales_tax_itc_receivable", normalBalance: "debit" },
+  taxRebate: { codes: ["1165", "1166", "1167"], name: "GST/HST rebate receivable", accountType: "Asset", subtype: "sales_tax_rebate_receivable", normalBalance: "debit" },
+  pstPayable: { codes: ["2320", "2321", "2322"], name: "PST payable", accountType: "Liability", subtype: "pst_payable", normalBalance: "credit" },
+  pstCommission: { codes: ["4910", "4911"], name: "PST commission", accountType: "Income", subtype: "pst_commission", normalBalance: "credit" },
+  // Where a filed return differs from what the books recorded (hand-entered lines, the charities' 60% method).
+  taxAdjustments: { codes: ["6910", "6911"], name: "GST/HST and PST adjustments", accountType: "Expense", subtype: "sales_tax_adjustment", normalBalance: "debit" },
 };
 
 /** The chart's existing account of this kind, if any (by subtype, then by name). */
@@ -167,7 +177,7 @@ export function findLedgerAccount(kind: LedgerAccountKind, accounts: readonly Le
   }
   if (kind === "taxPayable") {
     return ofType.find((account) => account.subtype === "sales_tax_payable")
-      ?? ofType.find((account) => /\b(gst|hst|pst|qst|sales tax)\b/i.test(account.name));
+      ?? ofType.find((account) => account.subtype !== TEMPLATES.pstPayable.subtype && /\b(gst|hst|pst|qst|sales tax)\b/i.test(account.name));
   }
   if (kind !== "undeposited") return ofType.find((account) => account.subtype === template.subtype);
   return ofType.find((account) => account.subtype === "undeposited_funds") ?? ofType.find((account) => /undeposited/i.test(account.name));

@@ -80,6 +80,8 @@ export const TRANSFER_COPY_TABLES = [
   "meetingPersonalNotes", "meetingRecordings", "speakerBindings",
   // Budgets, grants and funds in the books (convex/tables/fundAccounting.ts).
   "grantBudgetLines", "grantDeferralReleases", "grantDeferralSettings", "interfundTransfers",
+  // Sales tax settings and the GST/HST, PST and rebate returns marked as filed.
+  "salesTaxReturns", "salesTaxSettings",
 ] as const;
 
 const skip = (reason: string): TablePolicy => ({ mode: "skip", reason });

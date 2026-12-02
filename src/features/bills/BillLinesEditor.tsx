@@ -4,18 +4,36 @@ import { Money } from "../../components/Money";
 import { parseMoneyInput } from "../../lib/money";
 import { TagPicker } from "../financials/transactions/TagPicker";
 import type { FinanceTagsApi } from "../financials/transactions/useFinanceTags";
+import { TaxCodeControls } from "../financials/salesTax/TaxCodeControls";
+import { lineGrossCents } from "../../../shared/salesTax/taxCodes";
 
 /** One editable bill line. New per-line attributes join here and in the row below. */
-export type LineDraft = { key: string; accountId: string; memo: string; fundRestrictionId: string; amount: string; tagIds: string[] };
+export type LineDraft = {
+  key: string;
+  accountId: string;
+  memo: string;
+  fundRestrictionId: string;
+  amount: string;
+  tagIds: string[];
+  /** A sales tax code ("" for none) and whether the amount already includes it. */
+  taxCode: string;
+  taxIncluded: boolean;
+  noItc: boolean;
+};
 
 let lineCounter = 0;
 export function newLine(accountId = ""): LineDraft {
   lineCounter += 1;
-  return { key: `line_${Date.now().toString(36)}_${lineCounter}`, accountId, memo: "", fundRestrictionId: "", amount: "", tagIds: [] };
+  return { key: `line_${Date.now().toString(36)}_${lineCounter}`, accountId, memo: "", fundRestrictionId: "", amount: "", tagIds: [], taxCode: "", taxIncluded: true, noItc: false };
 }
 
 export function lineCents(line: LineDraft): number {
   return parseMoneyInput(line.amount) ?? 0;
+}
+
+/** What the line costs with tax: tax added on top when the amount excludes it. */
+export function lineTotalCents(line: LineDraft): number {
+  return lineGrossCents({ amountCents: lineCents(line), taxCode: line.taxCode || undefined, taxIncluded: line.taxIncluded });
 }
 
 export function hasBadAmount(lines: readonly LineDraft[]): boolean {
@@ -27,6 +45,8 @@ export function hasBadAmount(lines: readonly LineDraft[]): boolean {
  * fund (when the workspace has any) and the amount, with the running total.
  * When the workspace has tags, each line has a tag picker under it (the
  * transactions panel's picker: one tag per group); the tags post with the line.
+ * Each line also takes a tax code (GST, GST + PST, HST...) so the GST/HST can
+ * be claimed back as an input tax credit; PST stays part of the cost.
  */
 export function BillLinesEditor({
   lines,
@@ -52,7 +72,7 @@ export function BillLinesEditor({
   const funds = fundOptions.length > 0;
   const rowClass = `bill-lines__row${funds ? " bill-lines__row--funds" : ""}`;
   const setLine = (key: string, patch: Partial<LineDraft>) => onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
-  const total = lines.reduce((sum, line) => sum + lineCents(line), 0);
+  const total = lines.reduce((sum, line) => sum + lineTotalCents(line), 0);
   const tagsAvailable = tags.activeGroups.some((group) => group.tags.length > 0);
 
   return (
@@ -119,6 +139,18 @@ export function BillLinesEditor({
               >
                 <X size={14} />
               </button>
+            </span>
+            <span role="cell" className="bill-lines__tax">
+              <TaxCodeControls
+                side="purchase"
+                taxCode={line.taxCode}
+                taxIncluded={line.taxIncluded}
+                noItc={line.noItc}
+                amountCents={lineCents(line)}
+                onChange={(patch) => setLine(line.key, patch)}
+                disabled={disabled}
+                label={`Tax for line ${index + 1}`}
+              />
             </span>
             {(tagsAvailable || line.tagIds.length > 0) && (
               <span role="cell" className="bill-lines__tags" aria-label={`Tags for line ${index + 1}`}>

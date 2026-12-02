@@ -40,6 +40,9 @@ import {
   previewTransactionJournal,
 } from "./accounting";
 import { BULK_TRANSACTION_LIMIT, snapshotBulkFields } from "./financialHub";
+import { cleanTaxCode, gstHstCents, splitLineTax } from "../salesTax/taxCodes";
+import { assertTaxPeriodsOpen, claimsItc, loadSalesTaxSettings } from "./salesTaxLock";
+import { ensureLedgerAccount } from "./invoiceLedger";
 
 function lineTransactionOf(row: PortableDoc) {
   return {
@@ -54,7 +57,7 @@ function lineTransactionOf(row: PortableDoc) {
 
 /** Category or account coding of each line, to tell a recode from a tag or memo edit. */
 function codingKey(lines: readonly TransactionLine[]): string {
-  return JSON.stringify(lines.map((line) => [line.amountCents, String(line.category ?? "").trim(), line.accountingAccountId ?? ""]));
+  return JSON.stringify(lines.map((line) => [line.amountCents, String(line.category ?? "").trim(), line.accountingAccountId ?? "", line.taxCode ?? "", Boolean(line.noItc)]));
 }
 
 /**
@@ -82,6 +85,8 @@ export async function savePortable(
     fundRestrictionId: line.fundRestrictionId || undefined,
     memo: line.memo,
     tagIds: line.tagIds,
+    ...(line.taxCode && line.noItc && line.amountCents < 0 ? { noItc: true } : {}),
+    ...(line.taxCode ? { taxCode: cleanTaxCode(line.taxCode, Number(line.amountCents) < 0 ? "purchase" : "sale") } : {}),
   }));
   const errors = validateTransactionLines(Number(row.amountCents) || 0, cleaned, { groupOf });
   if (errors.length) throw new Error(errors[0]);
@@ -97,6 +102,11 @@ export async function savePortable(
   const stored = storedLineFields(cleaned);
   await assertNativePayrollBankPatch(ctx, row, { lines: stored.lines, category: stored.category, accountingAccountId: stored.accountingAccountId, fundRestrictionId: stored.fundRestrictionId, tagIds: stored.tagIds });
   const recoded = codingKey(before) !== codingKey(transactionLines({ amountCents: Number(row.amountCents) || 0, ...stored }));
+  // Tax on a bank line counts on a sales tax return; a filed return's period can't change.
+  const taxKey = (lines: readonly TransactionLine[]) => JSON.stringify(lines.map((line) => [line.amountCents, line.taxCode ?? "", Boolean(line.noItc)]).filter(([, code]) => code));
+  if (taxKey(before) !== taxKey(transactionLines({ amountCents: Number(row.amountCents) || 0, ...stored }))) {
+    await assertTaxPeriodsOpen(ctx, societyId, [String(row.date ?? "")], "change the tax on this bank line");
+  }
   // A payment holds this line as one amount in Accounts payable or receivable; tags and memos may still change.
   const refusal = stored.lines ? paymentLinkRefusal(row.matchedKind, "split it") : recoded ? paymentLinkRefusal(row.matchedKind, "change its category") : null;
   if (refusal) throw new Error(refusal);
@@ -109,9 +119,23 @@ export async function savePortable(
     tagIds: stored.tagIds,
     ...(recoded ? { categorizedBy: "manual", ruleId: undefined, ruleApplication: undefined } : {}),
   });
+  await ensureTaxAccounts(ctx, societyId, cleaned);
   const journal = await createTransactionJournalSync(ctx, societyId)(id);
   await recordTransactionChange(createLedgerChangeRecorder(ctx, societyId), row, await ctx.db.get(id, "financialTransactions"));
   return { id, split: Boolean(stored.lines), journal, previous };
+}
+
+/**
+ * Coded lines post their tax to the input tax credit account (money out, when
+ * the workspace claims ITCs) or the GST/HST and PST payable accounts (money
+ * in); create those on first use so the posting can split the tax.
+ */
+async function ensureTaxAccounts(ctx: PortableMutationCtx, societyId: string, lines: readonly TransactionLine[]) {
+  const coded = lines.filter((line) => line.taxCode).map((line) => ({ line, split: splitLineTax(line.amountCents, line.taxCode, true) }));
+  if (!coded.length) return;
+  if (coded.some(({ line, split }) => line.amountCents < 0 && !line.noItc && gstHstCents(split) !== 0) && claimsItc(await loadSalesTaxSettings(ctx, societyId))) await ensureLedgerAccount(ctx, societyId, "taxItc");
+  if (coded.some(({ line, split }) => line.amountCents > 0 && gstHstCents(split) !== 0)) await ensureLedgerAccount(ctx, societyId, "taxPayable");
+  if (coded.some(({ line, split }) => line.amountCents > 0 && split.pstCents !== 0)) await ensureLedgerAccount(ctx, societyId, "pstPayable");
 }
 
 /**

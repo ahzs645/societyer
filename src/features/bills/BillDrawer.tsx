@@ -62,7 +62,7 @@ function initialForm(bill: BillRow | null, today: string): FormState {
     documentId: bill.documentId ?? "",
     documentTitle: bill.document?.title ?? "",
     lines: bill.lines.length
-      ? bill.lines.map((line) => ({ key: line.key, accountId: line.accountId ?? "", memo: line.memo ?? "", fundRestrictionId: line.fundRestrictionId ?? "", amount: centsToInput(line.amountCents), tagIds: line.tagIds ?? [] }))
+      ? bill.lines.map((line) => ({ key: line.key, accountId: line.accountId ?? "", memo: line.memo ?? "", fundRestrictionId: line.fundRestrictionId ?? "", amount: centsToInput(line.amountCents), tagIds: line.tagIds ?? [], taxCode: line.taxCode ?? "", taxIncluded: line.taxIncluded !== false, noItc: line.noItc === true }))
       : [newLine()],
   };
 }
@@ -133,6 +133,9 @@ export function BillDrawer({
       memo: line.memo.trim() || undefined,
       fundRestrictionId: (line.fundRestrictionId || undefined) as Id<"fundRestrictions"> | undefined,
       tagIds: line.tagIds.length ? (line.tagIds as Id<"financeTags">[]) : undefined,
+      taxCode: line.taxCode || undefined,
+      taxIncluded: line.taxCode && !line.taxIncluded ? false : undefined,
+      noItc: line.taxCode && line.noItc ? true : undefined,
     }));
   const submitProblem = billSubmitProblem({ vendorId: form.vendorId || null, billDate: form.billDate, dueDate, lines: payloadLines });
   const editable = !bill || bill.lifecycle === "draft" || bill.lifecycle === "awaiting_approval";

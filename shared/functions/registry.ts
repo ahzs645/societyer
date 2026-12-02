@@ -89,6 +89,7 @@ import * as motionTemplatesFns from "./motionTemplates";
 const reconciliationFns = lazyHandlers(() => import("./reconciliation"), "reconciliation");
 const transactionRulesFns = lazyHandlers(() => import("./transactionRules"), "transactionRules");
 const transactionLinesFns = lazyHandlers(() => import("./transactionLines"), "transactionLines");
+const salesTaxFns = lazyHandlers(() => import("./salesTax"), "salesTax");
 const financeTagsFns = lazyHandlers(() => import("./financeTags"), "financeTags");
 const billingAutomationFns = lazyHandlers(() => import("./billingAutomation"), "billingAutomation");
 const commerceReportsFns = lazyHandlers(() => import("./commerceReports"), "commerceReports");
@@ -467,6 +468,17 @@ const BOOKS_CLOSE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "yearEndClose:postClosingEntry", handler: yearEndCloseFns.postClosingEntryPortable }),
   definePortableMutation({ name: "yearEndClose:reverseClosingEntry", handler: yearEndCloseFns.reverseClosingEntryPortable }),
   definePortableMutation({ name: "yearEndClose:setCraCodes", handler: yearEndCloseFns.setCraCodesPortable }),
+];
+
+// GST/HST and PST returns and the rebate (its own list, for the same union-size reason).
+const SALES_TAX_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "salesTax:overview", handler: salesTaxFns.overviewPortable }),
+  definePortableQuery({ name: "salesTax:worksheet", handler: salesTaxFns.worksheetPortable }),
+  definePortableMutation({ name: "salesTax:saveSettings", handler: salesTaxFns.saveSettingsPortable }),
+  definePortableMutation({ name: "salesTax:markFiled", handler: salesTaxFns.markFiledPortable }),
+  definePortableMutation({ name: "salesTax:reopen", handler: salesTaxFns.reopenPortable }),
+  definePortableMutation({ name: "salesTax:recordPayment", handler: salesTaxFns.recordPaymentPortable }),
+  definePortableMutation({ name: "salesTax:removePayment", handler: salesTaxFns.removePaymentPortable }),
 ];
 
 // Backup ZIP reconnect manifest (its own list, for the same union-size reason).
@@ -968,6 +980,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "spendBudgets:remove", handler: spendBudgetsFns.removePortable }),
   ...FUND_ACCOUNTING_FUNCTIONS,
   ...BILLING_COMMERCE_FUNCTIONS,
+  ...SALES_TAX_FUNCTIONS,
   ...TASK_ATTACHMENT_FUNCTIONS,
   ...MEETING_NOTES_FUNCTIONS,
   ...ORGANIZATION_REGISTRY_FUNCTIONS,

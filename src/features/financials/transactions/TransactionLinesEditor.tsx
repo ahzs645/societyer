@@ -17,6 +17,8 @@ import {
 import { TagChips, TagPicker } from "./TagPicker";
 import type { FinanceTagsApi } from "./useFinanceTags";
 import { booksLockedNote } from "./booksLockNote";
+import { TaxCodeControls } from "../salesTax/TaxCodeControls";
+import { taxCodeLabel } from "../../../../shared/salesTax/taxCodes";
 
 export type LineEditorTransaction = {
   _id: string;
@@ -40,6 +42,9 @@ type DraftLine = {
   fundRestrictionId: string;
   memo: string;
   tagIds: string[];
+  /** Sales tax code ("" for none); bank amounts always include the tax. */
+  taxCode: string;
+  noItc: boolean;
 };
 
 type SaveResult = { split: boolean; journal: string; previous: Array<{ id: string; values: Record<string, unknown> }> };
@@ -63,6 +68,8 @@ function toDraft(line: TransactionLine, direction: number): DraftLine {
     fundRestrictionId: line.fundRestrictionId ?? "",
     memo: line.memo ?? "",
     tagIds: [...(line.tagIds ?? [])],
+    taxCode: line.taxCode ?? "",
+    noItc: line.noItc ?? false,
   };
 }
 
@@ -75,6 +82,7 @@ function fromDraft(line: DraftLine, direction: number): TransactionLine {
     ...(line.fundRestrictionId ? { fundRestrictionId: line.fundRestrictionId } : {}),
     ...(line.memo.trim() ? { memo: line.memo.trim() } : {}),
     ...(line.tagIds.length ? { tagIds: line.tagIds } : {}),
+    ...(line.taxCode ? { taxCode: line.taxCode, ...(line.noItc ? { noItc: true } : {}) } : {}),
   };
 }
 
@@ -114,6 +122,7 @@ export function TransactionLinesEditor({
   const restore = useMutation(api.financialHub.restoreTransactions);
   const listId = useId();
   const direction = record.amountCents < 0 ? -1 : 1;
+  const taxSide = direction < 0 ? "purchase" : "sale";
   const lines = useMemo(() => transactionLines(record), [record]);
   const [draft, setDraft] = useState<DraftLine[] | null>(null);
   // The lines "Edit lines" started from; a new split has none (unsaved from the start).
@@ -191,6 +200,7 @@ export function TransactionLinesEditor({
         <LinesDraft
           amountCents={record.amountCents}
           direction={direction}
+          taxSide={taxSide}
           draft={draft}
           onChange={setDraft}
           busy={busy}
@@ -246,6 +256,22 @@ export function TransactionLinesEditor({
             <Scissors size={12} aria-hidden="true" /> Split transaction
           </button>
         )}
+      </div>
+      <div className="txn-lines__tax">
+        <TaxCodeControls
+          side={taxSide}
+          taxCode={only.taxCode ?? ""}
+          noItc={only.noItc ?? false}
+          taxIncluded
+          showIncluded={false}
+          amountCents={record.amountCents}
+          disabled={!canWrite || busy}
+          label="Tax"
+          onChange={(patch) => void persist(
+            [{ ...only, ...patch, taxCode: patch.taxCode === undefined ? only.taxCode : patch.taxCode || undefined }],
+            patch.taxCode === undefined ? "Input tax credit updated" : patch.taxCode ? `Tax set to ${taxCodeLabel(patch.taxCode)}` : "Removed the tax code",
+          )}
+        />
       </div>
       <TagPicker tagIds={only.tagIds} tags={tags} disabled={!canWrite || busy} onChange={(tagIds) => void persist([{ ...only, tagIds }], "Tags updated")} />
     </div>
@@ -317,9 +343,10 @@ function SplitSummary({
               </span>
               <Money cents={line.amountCents} tone={line.amountCents > 0 ? "in" : "auto"} />
             </div>
-            {(line.memo || line.fundRestrictionId || line.tagIds?.length) && (
+            {(line.memo || line.fundRestrictionId || line.tagIds?.length || line.taxCode) && (
               <div className="txn-lines__read-meta">
                 {line.memo && <span>{line.memo}</span>}
+                {line.taxCode && <span>{taxCodeLabel(line.taxCode)}</span>}
                 {line.fundRestrictionId && <span>{fundLabel(line.fundRestrictionId)}</span>}
                 <TagChips tagIds={line.tagIds} tags={tags} />
               </div>
@@ -349,6 +376,7 @@ function SplitSummary({
 function LinesDraft({
   amountCents,
   direction,
+  taxSide,
   draft,
   onChange,
   busy,
@@ -361,6 +389,7 @@ function LinesDraft({
 }: {
   amountCents: number;
   direction: number;
+  taxSide: "purchase" | "sale";
   draft: DraftLine[];
   onChange: (next: DraftLine[]) => void;
   busy: boolean;
@@ -424,6 +453,18 @@ function LinesDraft({
             <div className="txn-lines__grid">
               <Select size="sm" aria-label={`Line ${index + 1} ledger account`} value={line.accountingAccountId} onChange={(value) => update(index, { accountingAccountId: value })} options={accountOptions} searchable />
               <Select size="sm" aria-label={`Line ${index + 1} fund`} value={line.fundRestrictionId} onChange={(value) => update(index, { fundRestrictionId: value })} options={fundOptions} />
+            </div>
+            <div className="txn-lines__tax">
+              <TaxCodeControls
+                side={taxSide}
+                taxCode={line.taxCode}
+                noItc={line.noItc}
+                taxIncluded
+                showIncluded={false}
+                amountCents={(centsFromText(line.amount) ?? 0) * direction}
+                label={`Line ${index + 1} tax`}
+                onChange={(patch) => update(index, patch)}
+              />
             </div>
             <input
               className="input txn-lines__memo"

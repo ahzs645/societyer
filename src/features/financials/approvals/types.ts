@@ -18,6 +18,7 @@ export type QueueRow = {
   submittedAtISO?: string;
   approvedAtISO?: string;
   paidAtISO?: string;
+  taxCode?: string;
   paymentReference?: string;
   notes?: string;
   declinedReason?: string;

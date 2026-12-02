@@ -19,6 +19,7 @@
  */
 import { addDays, daysBetween, dueDateForTerms, INVOICE_TERMS_LABEL, isCalendarDate } from "./invoicing";
 import { lineTagProblems } from "./transactionLines";
+import { cleanTaxCode, gstHstCents, lineGrossCents, purchaseCostAndItc, splitLineTax } from "./salesTax/taxCodes";
 
 export { addDays, daysBetween, dueDateForTerms, isCalendarDate };
 
@@ -73,6 +74,12 @@ export type BillLine = {
   fundRestrictionId?: string;
   /** Reporting tags, at most one per tag group (the transaction-line rule). */
   tagIds?: string[];
+  /** Sales tax code (shared/salesTax/taxCodes.ts). Absent: no tax tracked, the amount is all cost. */
+  taxCode?: string;
+  /** False when `amountCents` is before tax and the tax is added on top. Default: the amount includes tax. */
+  taxIncluded?: boolean;
+  /** GST/HST on this line can't be claimed back (the purchase is for exempt activities). */
+  noItc?: boolean;
 };
 
 /** The paid share of one bill line recognised by a payment's cash-only entry. */
@@ -104,8 +111,53 @@ export type BillPayment = {
   cashBasisShares?: BillCashShare[];
 };
 
-export function billTotalCents(lines: ReadonlyArray<Pick<BillLine, "amountCents">> | undefined): number {
-  return (lines ?? []).reduce((sum, line) => sum + Math.round(Number(line.amountCents) || 0), 0);
+/** What the vendor is owed: every line with its tax (a tax-excluded line adds its tax on top). */
+export function billTotalCents(lines: ReadonlyArray<Pick<BillLine, "amountCents"> & Partial<Pick<BillLine, "taxCode" | "taxIncluded">>> | undefined): number {
+  return (lines ?? []).reduce((sum, line) => sum + lineGrossCents(line), 0);
+}
+
+/** Total GST/HST, PST and self-assessed PST on the bill's lines. */
+export function billTaxSummary(lines: ReadonlyArray<BillLine> | undefined) {
+  let gstHst = 0, pst = 0, selfAssessPst = 0, net = 0;
+  for (const line of lines ?? []) {
+    const split = splitLineTax(Math.round(Number(line.amountCents) || 0), line.taxCode, line.taxIncluded !== false);
+    gstHst += gstHstCents(split); pst += split.pstCents; selfAssessPst += split.selfAssessPstCents; net += split.netCents;
+  }
+  return { netCents: net, gstHstCents: gstHst, pstCents: pst, selfAssessPstCents: selfAssessPst };
+}
+
+/**
+ * The lines the books see: a taxed line whose GST/HST is claimed back is
+ * split in two, its cost (net plus PST, which is never recoverable) on the
+ * line's account and the GST/HST on the input tax credit account (key
+ * `<line key>:itc`). Untaxed lines and lines whose tax isn't claimed are
+ * unchanged apart from carrying their tax in the amount. `itcAccountId` is
+ * the account the bill's approval claimed to (bills.taxItcAccountId); null
+ * when nothing is claimed. Sources: RC4022 "Input tax credits"; B.C. PST is a
+ * cost to the buyer (B.C. Bulletin PST 001).
+ */
+export function billLedgerLines(lines: ReadonlyArray<BillLine>, itcAccountId: string | null | undefined): BillLine[] {
+  const out: BillLine[] = [];
+  for (const line of lines) {
+    if (!line.taxCode) { out.push(line); continue; }
+    const split = splitLineTax(line.amountCents, line.taxCode, line.taxIncluded !== false);
+    const { costCents, itcCents } = purchaseCostAndItc(split, Boolean(itcAccountId) && !line.noItc);
+    const cost: BillLine = { key: line.key, amountCents: costCents };
+    if (line.accountId) cost.accountId = line.accountId;
+    if (line.memo) cost.memo = line.memo;
+    if (line.fundRestrictionId) cost.fundRestrictionId = line.fundRestrictionId;
+    if (line.tagIds?.length) cost.tagIds = line.tagIds;
+    out.push(cost);
+    if (itcCents > 0 && itcAccountId) {
+      out.push({ key: `${line.key}:itc`, accountId: itcAccountId, amountCents: itcCents, memo: `GST/HST paid${line.memo ? `: ${line.memo}` : ""}`, ...(line.fundRestrictionId ? { fundRestrictionId: line.fundRestrictionId } : {}) });
+    }
+  }
+  return out;
+}
+
+/** Whether any line has GST/HST that a registrant could claim back. */
+export function billHasClaimableTax(lines: ReadonlyArray<BillLine>): boolean {
+  return lines.some((line) => !line.noItc && gstHstCents(splitLineTax(line.amountCents, line.taxCode, line.taxIncluded !== false)) !== 0);
 }
 
 export function billPaidCents(payments: ReadonlyArray<Pick<BillPayment, "amountCents"> & { reversedDate?: string }> | undefined): number {
@@ -179,6 +231,7 @@ export function validateBillLines(
     const n = index + 1;
     if (!Number.isSafeInteger(line.amountCents)) return `Line ${n}: enter an amount.`;
     if (line.amountCents < 0) return `Line ${n}: amounts can't be negative. Record a vendor credit as an adjustment on an approved bill.`;
+    try { cleanTaxCode(line.taxCode, "purchase"); } catch (error) { return `Line ${n}: ${error instanceof Error ? error.message : "choose a tax code."}`; }
     if (complete && !line.accountId) return `Line ${n}: choose the account this cost goes to.`;
     const tagProblem = groupOf ? lineTagProblems(`Line ${n}`, line.tagIds, groupOf)[0] : undefined;
     if (tagProblem) return tagProblem;

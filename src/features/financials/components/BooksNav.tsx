@@ -1,7 +1,7 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { Tabs } from "../../../components/primitives";
 
-type BooksArea = "accounting" | "reports" | "journal-entries" | "chart-of-accounts" | "books-settings" | "report-catalog" | "planning" | "budgets" | "year-end-close";
+type BooksArea = "accounting" | "reports" | "journal-entries" | "chart-of-accounts" | "books-settings" | "report-catalog" | "planning" | "budgets" | "year-end-close" | "sales-tax";
 
 const AREAS: Array<{ id: BooksArea; label: string; to: string }> = [
   { id: "accounting", label: "Workbench", to: "/app/financials/accounting" },
@@ -11,6 +11,7 @@ const AREAS: Array<{ id: BooksArea; label: string; to: string }> = [
   { id: "reports", label: "Reports", to: "/app/financials/reports/balance-sheet" },
   { id: "journal-entries", label: "Journal entries", to: "/app/financials/journal-entries" },
   { id: "chart-of-accounts", label: "Chart of accounts", to: "/app/financials/chart-of-accounts" },
+  { id: "sales-tax", label: "Sales tax", to: "/app/financials/sales-tax" },
   { id: "books-settings", label: "Books settings", to: "/app/financials/books-settings" },
   { id: "year-end-close", label: "Year-end close", to: "/app/financials/year-end-close" },
 ];
