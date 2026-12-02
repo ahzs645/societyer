@@ -109,6 +109,17 @@ export function ReceiptBulkUpload({ societyId, canWrite }: { societyId: string; 
         disabled={!canUpload}
         busy={Boolean(busy)}
         error={error}
+        onPaperlessLinks={async selections => {
+          if (selections.length > MAX_FILES) throw new Error(`Choose up to ${MAX_FILES} receipts at a time.`);
+          const items: Array<{ documentId: string; fileName: string } & ReceiptPrefill> = [];
+          for (const item of selections) {
+            const documentId = await item.link({ category: "Receipt", tags: ["receipt", "inbox", "paperless-import", `paperless:${item.id}`], retentionYears: 7 });
+            items.push({ documentId, fileName: item.fileName, ...parseReceiptFilename(item.fileName) });
+          }
+          const result = await addToInbox({ societyId, items });
+          for (const { documentId } of items) await reader.readLinked(documentId).catch(() => null);
+          toast.success(`${pluralize(result.added, "receipt")} added to the inbox`);
+        }}
         onFiles={(files) => upload(files)}
         onReject={onReject}
       />

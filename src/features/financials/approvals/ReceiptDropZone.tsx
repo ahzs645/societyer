@@ -78,6 +78,12 @@ export function ReceiptDropZone({
       disabled={disabled || !canUpload}
       busy={busy}
       error={error}
+      onPaperlessLinks={async ([item]) => {
+        const title = claimTitle?.trim() ? `Receipt: ${claimTitle.trim()}` : item.title;
+        const id = await item.link({ title, category: "Receipt", tags: ["receipt", "expense-claim", `paperless:${item.id}`], retentionYears: 7 });
+        await onUploaded(id, title);
+        setError(null);
+      }}
       onFiles={(files) => upload(files[0])}
       onReject={onReject}
     />

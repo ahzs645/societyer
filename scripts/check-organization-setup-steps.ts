@@ -331,7 +331,7 @@ for (const [label, organization, answers] of ORGS) {
   assert.equal(progress.variant, "existing");
   assert.deepEqual(progress.phases.map((phase) => phase.title), ["Confirm the basics", "Add your people", "Add your records", "Keep it in good standing"]);
   assert.equal(progress.currentPhase, "prepare");
-  assert.equal(stepOf(progress, "certificate").title, "Upload your certificate of incorporation");
+  assert.equal(stepOf(progress, "certificate").title, "Add your certificate of incorporation");
   assert.equal(stepOf(progress, "number").state, "done");
   assert.equal(progress.next?.key, "certificate");
   assert.equal(stepOf(progress, "governing-docs").title, "Upload your articles");

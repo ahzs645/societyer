@@ -352,6 +352,10 @@ export async function paperlessTargetPortable(ctx: PortableQueryCtx, { societyId
   if (Array.isArray(society?.disabledModules) && society.disabledModules.includes("paperless")) return null;
   const connection = await listConnectionPortable(ctx, { societyId });
   if (!connection || !isPaperlessConnectionActive(connection)) return null;
+  if (document.paperlessDocumentId) {
+    if (!connection.baseUrl || document.url !== paperlessDocumentDetailsUrl(connection.baseUrl, document.paperlessDocumentId)) return null;
+    return { paperlessDocumentId: document.paperlessDocumentId, mode: paperlessConnectionMode(connection), baseUrl: connection.baseUrl };
+  }
   let paperlessDocumentId = paperlessIdFromContent(document.content, document.tags);
   if (!paperlessDocumentId) {
     const syncs = await ctx.db.query<PortableDoc & { status: string; paperlessDocumentId?: number; societyId: string }>("paperlessDocumentSyncs").withIndex("by_document", (q) => q.eq("documentId", documentId)).take(20);

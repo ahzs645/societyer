@@ -28,7 +28,7 @@ export function FormationFields({ form, set, documents = [], registryFields }: E
     </Field>
     {registryFields}
     {form._id && <div className="society-field-grid society-field-grid--three">
-      <Field label="Certificate evidence" hint="Upload the official registry certificate in Documents, then select it. Drafts and URL-only records are insufficient."><Select value={form.certificateEvidenceDocumentId ?? ""} onChange={(value) => set("certificateEvidenceDocumentId", value || undefined)} options={[{ value: "", label: "Select an uploaded certificate" }, ...documents.map((document) => ({ value: document._id, label: document.title ?? "Untitled document" }))]} /></Field>
+      <Field label="Certificate evidence" hint="Choose the official certificate from Documents. You can upload it or link it through the Paperless picker."><Select value={form.certificateEvidenceDocumentId ?? ""} onChange={(value) => set("certificateEvidenceDocumentId", value || undefined)} options={[{ value: "", label: "Select an uploaded certificate" }, ...documents.map((document) => ({ value: document._id, label: document.title ?? "Untitled document" }))]} /></Field>
       <Field label="Certificate reference"><input className="input" value={form.certificateReference ?? ""} onChange={(event) => set("certificateReference", event.target.value)} /></Field>
       <Field label="Certificate date" hint="When incorporation is verified, this replaces a planned incorporation date for legal deadlines."><DatePicker value={form.certificateDate ?? ""} onChange={(value) => set("certificateDate", value)} /></Field>
     </div>}

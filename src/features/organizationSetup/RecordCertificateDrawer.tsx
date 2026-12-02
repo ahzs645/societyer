@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
+import { PaperlessLinkButton, type ChoosePaperlessLinks } from "../paperless/PaperlessPickerContext";
 import { DatePicker } from "../../components/DatePicker";
 import { FileDropZone, type FileRejection } from "../../components/FileDropZone";
 import { Select } from "../../components/Select";
@@ -57,10 +58,13 @@ export function RecordCertificateDrawer({
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [uploaded, setUploaded] = useState<{ id: string; title: string } | null>(null);
+  const [uploaded, setUploaded] = useState<{ id: string; title: string; url?: string } | null>(null);
 
+  const initializedFor = useRef<string>();
   useEffect(() => {
-    if (!open) return;
+    if (!open) { initializedFor.current = undefined; return; }
+    if (initializedFor.current === society._id) return;
+    initializedFor.current = society._id;
     setDocumentId(society?.certificateEvidenceDocumentId ?? "");
     setNumber(society?.incorporationNumber ?? "");
     setDate(society?.certificateDate ?? "");
@@ -104,6 +108,13 @@ export function RecordCertificateDrawer({
     }
   };
 
+  const linkCertificate: ChoosePaperlessLinks = async ([item]) => {
+    const id = await item.link({ category: "CertificateOfIncorporation", tags: ["certificate", "incorporation"] });
+    setUploaded({ id, title: item.title, url: item.url });
+    setDocumentId(id);
+    setErrors({});
+  };
+
   const onReject = ([first]: FileRejection[]) => {
     if (!first) return;
     setErrors({
@@ -112,6 +123,9 @@ export function RecordCertificateDrawer({
         : "That file type isn't supported. Upload a PDF or a photo of the certificate.",
     });
   };
+
+  const selectedDocument = documents?.find(row => row._id === documentId);
+  const paperlessUrl = selectedDocument?.paperlessDocumentId ? selectedDocument.url : uploaded?.id === documentId ? uploaded.url : undefined;
 
   const numberLabel = corporation ? "Corporation number" : "Society number";
   const save = async () => {
@@ -155,12 +169,13 @@ export function RecordCertificateDrawer({
             value={documentId}
             onChange={(value) => { setDocumentId(value); setErrors((prev) => ({ ...prev, document: "" })); }}
             options={options}
-            placeholder={documents === undefined && canReadDocuments ? "Loading documents…" : "Choose an uploaded document"}
+            placeholder={documents === undefined && canReadDocuments ? "Loading documents…" : "Choose a certificate document"}
             searchable={options.length > 8}
             disabled={!canReadDocuments}
           />
         </Field>
-        {canUpload && (
+        {paperlessUrl && /^https?:\/\//i.test(paperlessUrl) && <a href={paperlessUrl} target="_blank" rel="noopener noreferrer">Open linked certificate in Paperless</a>}
+        {canUpload ? (
           <FileDropZone
             className="setup-upload"
             ariaLabel="Certificate upload"
@@ -169,16 +184,19 @@ export function RecordCertificateDrawer({
             chooseLabel="Choose file"
             busy={uploading}
             busyLabel="Uploading…"
-            hint="PDF or photo, up to 25 MB. You can also paste a scan. It's saved to Documents."
+            hint="Drop or paste a PDF or photo up to 25 MB, or link the original in Paperless."
             accept="application/pdf,image/*"
             maxBytes={MAX_BYTES}
             // Upload problems, rejected drops included, live in errors.upload; ""
             // keeps the zone's own rejection line from doubling them up.
             error={errors.upload ?? ""}
             pasteTargetRef={formRef}
+            onPaperlessLinks={linkCertificate}
             onFiles={(files) => upload(files[0])}
             onReject={onReject}
           />
+        ) : loaded && can("documents:write") && (
+          <PaperlessLinkButton accept="application/pdf,image/*" onPaperlessLinks={linkCertificate} />
         )}
         <Field label={numberLabel} required error={errors.number}>
           <input className="input" value={number} maxLength={40} autoComplete="off" onChange={(event) => { setNumber(event.target.value); setErrors((prev) => ({ ...prev, number: "" })); }} />

@@ -32,7 +32,7 @@ import {
   getSyncPortable,
   recordVerifiedConnectionTestPortable,
 } from "../shared/functions/paperless";
-import { requireDocumentAccess } from "../shared/functions/documents";
+import { createPortable, requireDocumentAccess } from "../shared/functions/documents";
 import { assertReceiptEvidenceContentUnchanged } from "../shared/functions/receiptRetention";
 import { requirePermissionPortable } from "../shared/functions/permissions";
 import { requireOperatorPaperlessWorkspace, providerDeploymentEnv } from "../shared/providerWorkspaceBindings";
@@ -1080,5 +1080,29 @@ export const recordBrowserSyncRefresh = authorizedMutation("paperless:recordBrow
       lastError: args.lastError?.slice(0, 500),
     }, connection);
     return null;
+  },
+});
+
+/** Only the server picker can attest to metadata fetched with the workspace token. */
+export const recordPickerLink = internalMutation({
+  args: {
+    societyId: v.id("societies"), actingUserId: v.id("users"), connectionDate: v.string(),
+    id: v.number(), title: v.string(), fileName: v.string(), mimeType: v.optional(v.string()), url: v.string(),
+    fields: v.object({
+      category: v.string(), title: v.optional(v.string()), tags: v.array(v.string()),
+      retentionYears: v.optional(v.number()), committeeId: v.optional(v.id("committees")),
+    }),
+  },
+  handler: async (ctx: MutationCtx, args: {
+    societyId: Id<"societies">; actingUserId: Id<"users">; connectionDate: string;
+    id: number; title: string; fileName: string; mimeType?: string; url: string;
+    fields: { category: string; title?: string; tags: string[]; retentionYears?: number; committeeId?: Id<"committees"> };
+  }) => {
+    const portable = await toPortableMutationCtx(ctx);
+    await authorizeMeetingImportPortable(portable, args);
+    return createPortable(portable, {
+      ...args.fields, societyId: args.societyId, title: args.fields.title || args.title, url: args.url,
+      fileName: args.fileName, mimeType: args.mimeType, paperlessSelection: { id: args.id, connectionDate: args.connectionDate },
+    }, true);
   },
 });

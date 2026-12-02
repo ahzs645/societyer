@@ -72,6 +72,7 @@ export const create = authorizedMutation("documents:create", mutation)({
     mimeType: v.optional(v.string()),
     content: v.optional(v.string()),
     url: v.optional(v.string()),
+    paperlessSelection: v.optional(v.object({ id: v.number(), connectionDate: v.string() })),
     retentionYears: v.optional(v.number()),
     reviewStatus: v.optional(v.string()),
     librarySection: v.optional(v.string()),

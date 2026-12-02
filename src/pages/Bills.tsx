@@ -1,3 +1,4 @@
+import type { PaperlessSelection } from "../features/paperless/pickerClient";
 import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
@@ -115,14 +116,16 @@ export function BillsPage() {
   const openRow = openId ? workspace?.bills.find((row) => row._id === openId) ?? null : null;
   const editRow = editId && editId !== "new" ? workspace?.bills.find((row) => row._id === editId) ?? null : null;
 
-  const startUpload = async (file: File | undefined) => {
-    if (!file || !workspace) return;
-    if (file.size > MAX_BYTES) return toast.error("That file is too large", "Upload a scan or PDF under 25 MB.");
+  const startUpload = async (file: File | undefined, item?: PaperlessSelection) => {
+    if ((!file && !item) || !workspace) return;
+    if (file && file.size > MAX_BYTES) return toast.error("That file is too large", "Upload a scan or PDF under 25 MB.");
     setUploading(true);
     try {
-      const { documentId } = await uploadDocument(file);
+      const documentId = item
+        ? await item.link({ category: "Bill", tags: ["bill", "accounts-payable", `paperless:${item.id}`], retentionYears: 7 })
+        : (await uploadDocument(file!)).documentId;
       // Read the PDF's text here in the browser to fill in the draft; a scan or photo starts empty.
-      const reading = await reader.readFile(documentId, file).catch(() => null);
+      const reading = await (file ? reader.readFile(documentId, file) : reader.readLinked(documentId)).catch(() => null);
       const draft = reading
         ? billDraftFromReading(reading.values, reading.suggestion, workspace.vendors, new Set(workspace.accounts.expense.map((account) => String(account._id))), workspace.today)
         : { billDate: workspace.today, lines: [] };
@@ -132,10 +135,10 @@ export function BillsPage() {
         vendorId: "vendorId" in draft && draft.vendorId ? (draft.vendorId as Id<"accountingCounterparties">) : undefined,
         lines: draft.lines.map((line) => ({ ...line, accountId: line.accountId as Id<"financialAccounts"> | undefined })),
         documentId: documentId as Id<"documents">,
-        source: "upload",
+        source: item ? "manual" : "upload",
       })) as { id: string };
       toast.success(
-        "Draft created from the upload",
+        item ? "Draft created with the Paperless bill" : "Draft created from the upload",
         reading ? "Details were read from the file. Check the vendor, dates, amounts and account." : "Fill in the vendor, dates and amounts from the file.",
       );
       setParam({ tab: "drafts", edit: String(result.id), bill: null }, false);
@@ -179,7 +182,7 @@ export function BillsPage() {
             <Link className="btn-action" to="/app/bills/vendors">
               <Building2 size={12} aria-hidden="true" /> Vendors
             </Link>
-            <DocumentFileInput ref={fileInput} type="file" accept={ACCEPT} hidden onChange={(event) => void startUpload(event.target.files?.[0])} />
+            <DocumentFileInput onPaperlessLinks={async ([item]) => { await startUpload(undefined, item); }} ref={fileInput} type="file" accept={ACCEPT} hidden onChange={(event) => void startUpload(event.target.files?.[0])} />
             <button
               type="button"
               className="btn-action"

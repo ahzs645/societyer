@@ -105,7 +105,7 @@ assert.equal(profile.formationStatus, "preparing");
 const dutyProfile = await client.query("society:getById", { id: bc.societyId });
 assert.equal(complianceFactsForOrganization(dutyProfile, { asOfDate: "2026-10-03" }).flatMap(computeComplianceObligations).length, 0);
 const baseVerification = { id: society.societyId, name: profile.name, isCharity: false, isMemberFunded: false, formationStatus: "incorporated", certificateReference: "OFFICIAL-CERT-1", certificateDate: "2026-02-01" };
-await assert.rejects(client.mutation("society:upsert", baseVerification), /uploaded certificate/);
+await assert.rejects(client.mutation("society:upsert", baseVerification), /certificate document/);
 await assert.rejects(client.mutation("society:upsert", { ...baseVerification, certificateEvidenceDocumentId: generation.draftDocumentId }), /generated draft/);
 const urlOnly = await client.mutation("documents:create", { societyId: society.societyId, title: "Certificate reference only", category: "governance", url: "https://example.org/certificate.pdf", tags: [] });
 await assert.rejects(client.mutation("society:upsert", { ...baseVerification, certificateEvidenceDocumentId: urlOnly }), /uploaded file/);

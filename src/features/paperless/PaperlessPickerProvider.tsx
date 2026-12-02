@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMutation } from "convex/react";
 import { useLocation } from "react-router-dom";
 import { useCurrentUserId, hasRole } from "../../hooks/useCurrentUser";
 import { useSociety } from "../../hooks/useSociety";
@@ -16,6 +17,7 @@ import { PaperlessPickerContext, type PickerTarget } from "./PaperlessPickerCont
 const Picker = lazy(() => import("./PaperlessPicker"));
 
 export function PaperlessPickerProvider({ children }: { children: ReactNode }) {
+  const createDocument = useMutation(api.documents.create);
   const societyId = useSociety()?._id;
   const userId = useCurrentUserId();
   const permissions = usePermissions();
@@ -29,8 +31,8 @@ export function PaperlessPickerProvider({ children }: { children: ReactNode }) {
   const revision = connection?.connectedAtISO;
   const client = useMemo(() => {
     if (!allowed || !societyId || !userId || !revision) return null;
-    return pickerClient({ societyId, actingUserId: userId, connectionDate: revision }, mode === "browser" && baseUrl ? { societyId, baseUrl, token } : null);
-  }, [allowed, societyId, userId, revision, mode, baseUrl, token]);
+    return pickerClient({ societyId, actingUserId: userId, connectionDate: revision }, mode === "browser" && baseUrl ? { societyId, baseUrl, token } : null, createDocument);
+  }, [allowed, societyId, userId, revision, mode, baseUrl, token, createDocument]);
   const location = useLocation();
   const [request, setRequest] = useState<{ target: PickerTarget; client: typeof client; locationKey: string } | null>(null);
   useEffect(() => { setRequest(null); }, [client, location.key]);

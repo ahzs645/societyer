@@ -76,6 +76,17 @@ export default function PaperlessPicker({ client, target, onClose }: { client: P
     setAttaching(true);
     setError("");
     try {
+      if (!input.isConnected || input.matches(":disabled")) throw new Error("This field is no longer available.");
+      if (target.onPaperlessLinks) {
+        for (const item of chosen) {
+          if (input.accept && !fileMatchesAccept({ name: item.fileName, type: item.mimeType || "" }, input.accept)) {
+            throw new Error(`${item.fileName} isn't supported here. Choose a file matching ${input.accept}.`);
+          }
+        }
+        await target.onPaperlessLinks(chosen.map(item => client.selection(item)));
+        if (!controller.signal.aborted) onClose();
+        return;
+      }
       const files = new DataTransfer();
       for (const item of chosen) {
         const checkSize = maxBytes === undefined ? undefined : (size: number) => {
@@ -97,12 +108,14 @@ export default function PaperlessPicker({ client, target, onClose }: { client: P
       if (!controller.signal.aborted) setAttaching(false);
     }
   }
+  let attachLabel = attaching ? "Getting file…" : chosen.length > 1 ? "Use selected file copies" : "Use a file copy";
+  if (target.onPaperlessLinks) attachLabel = attaching ? "Linking…" : chosen.length > 1 ? "Link selected documents" : "Link this document";
   return <Modal open onClose={onClose} title={chooseDevice ? "Choose a file" : "Choose from Paperless"} size="lg"
     footer={<>
       {chooseDevice && <button type="button" className="btn" disabled={attaching} onClick={() => { onClose(); if (input.isConnected && !input.matches(":disabled")) chooseDevice(); }}>Choose from device</button>}
       <button type="button" className="btn" onClick={onClose}>Cancel</button>
       <button type="button" className="btn btn--accent" disabled={!chosen.length || attaching} onClick={() => void attach()}>
-        {attaching ? "Getting file…" : selection.length ? `Attach ${selection.length} selected ${selection.length === 1 ? "document" : "documents"}` : "Use this document"}
+        {attachLabel}
       </button>
     </>}>
     <div className="paperless-picker">

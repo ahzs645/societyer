@@ -118,6 +118,12 @@ export function NameRequestFiles({
       )}
       {canUpload && (
         <FileDropZone
+          onPaperlessLinks={async items => {
+            const ids = await Promise.all(items.map(item => item.link({ category: /receipt/i.test(item.fileName) ? "Receipt" : "Filing", tags: ["name-request", "incorporation"] })));
+            setUploadedTitles(prev => ({ ...prev, ...Object.fromEntries(items.map((item, index) => [ids[index], item.title])) }));
+            onChange([...new Set([...documentIds, ...ids])]);
+            setError("");
+          }}
           ariaLabel="Name request files"
           title="Drop the confirmation or receipt here"
           touchTitle="Upload a file"

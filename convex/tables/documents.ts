@@ -17,6 +17,7 @@ export const documentTables = {
     mimeType: v.optional(v.string()),
     content: v.optional(v.string()),
     url: v.optional(v.string()),
+    paperlessDocumentId: v.optional(v.number()),
     externalReference: v.optional(externalDocumentMarkerValidator),
     storageId: v.optional(v.id("_storage")),
     fileSizeBytes: v.optional(v.number()),
@@ -42,6 +43,7 @@ export const documentTables = {
     tags: v.array(v.string()),
   })
     .index("by_society", ["societyId"])
+    .index("by_society_paperless_document", ["societyId", "paperlessDocumentId"])
     .index("by_storage", ["storageId"])
     .index("by_society_category", ["societyId", "category"])
     .index("by_import_session", ["importSessionId"])

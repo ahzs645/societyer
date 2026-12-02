@@ -264,7 +264,7 @@ export function setupStageLabel(organization: SetupOrganization, ctx: SetupCopyC
     case "preparing": return "Getting ready to incorporate";
     case "submitted": return `Filed — waiting for ${ctx.registry}`;
     case "incorporated": return organization.certificateDate ? `Incorporated on ${formatLongDate(organization.certificateDate)}` : "Incorporated";
-    case "unverified_existing": return "Already incorporated — certificate not uploaded yet";
+    case "unverified_existing": return "Already incorporated — certificate not on file yet";
     default: return "Already incorporated";
   }
 }
@@ -365,7 +365,7 @@ function certificateStep(ctx: SetupCopyContext, variant: SetupVariant): SetupSte
   if (variant === "existing") {
     return step({
       key: "certificate", phase: "prepare",
-      title: "Upload your certificate of incorporation",
+      title: "Add your certificate of incorporation",
       description: "So Societyer can use the real incorporation date for deadlines.",
       actionLabel: "Record the certificate", action: "record_certificate", lifecycle: true,
     });
@@ -373,7 +373,7 @@ function certificateStep(ctx: SetupCopyContext, variant: SetupVariant): SetupSte
   return step({
     key: "certificate", phase: "organize",
     title: "Record your certificate of incorporation",
-    description: `Upload the certificate, then enter the ${ctx.numberLabel} and date shown on it.`,
+    description: `Choose the certificate, then enter the ${ctx.numberLabel} and date shown on it.`,
     actionLabel: "Record the certificate", action: "record_certificate", lifecycle: true,
   });
 }

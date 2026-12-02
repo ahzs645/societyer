@@ -16,6 +16,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { randomUUID } from "node:crypto";
 import { registerPaperlessPicker } from "../convex/paperlessPickerHttp";
+import { validateFormationEvidence } from "../shared/entitySetup";
 import { paperlessGateway, serverTransport } from "../convex/providers/paperless";
 import { httpRouter, makeFunctionReference } from "convex/server";
 import { createFixture } from "../experiments/offline-convex/fixture";
@@ -132,6 +133,7 @@ try {
     "./http.js": async () => { const http = httpRouter(); registerPaperlessPicker(http); return { default: http }; },
     "./society.js": () => import("../convex/society"),
     "./authorization.js": () => import("../convex/authorization"),
+    "./documents.js": () => import("../convex/documents"),
     "./paperless.js": () => import("../convex/paperless"),
     "./secrets.js": () => import("../convex/secrets"),
     "./importSessions.js": () => import("../convex/importSessions"),
@@ -244,6 +246,29 @@ try {
   }
   assert.equal(await (await picker(owner, { kind: "preview", id: 7 })).text(), "fixture preview");
   assert.equal(await (await picker(owner, { kind: "original", id: 7 })).text(), "fixture original");
+  const link = { kind: "link", id: 7, fields: { category: "CertificateOfIncorporation", tags: ["certificate", "incorporation"] } };
+  const createDocument = makeFunctionReference<"mutation">("documents:create");
+  const browserLink = { societyId: societyA, title: "Board minutes", category: "Other", tags: [], url: archive + "/documents/7/details",
+    paperlessSelection: { id: 7, connectionDate: serverRow.connectedAtISO } };
+  await assert.rejects(owner.mutation(createDocument, browserLink), /connection changed/);
+  const beforeLink = paperlessHits.length;
+  const response = await picker(owner, link);
+  assert.equal(response.status, 200, await response.clone().text());
+  const linked = await response.json();
+  assert.deepEqual(await (await picker(owner, link)).json(), linked, "retry reuses the reference");
+  assert.ok(paperlessHits.slice(beforeLink).every(hit => hit.path === "/api/documents/7/"));
+  const evidence = await fixture.native.run(ctx => ctx.db.get(linked.documentId));
+  assert.equal(evidence?.url, archive + "/documents/7/details");
+  assert.equal(evidence?.paperlessDocumentId, 7);
+  assert.equal(evidence?.storageId, undefined);
+  assert.deepEqual(await fixture.native.run(ctx => ctx.db.query("documentVersions").withIndex("by_document", q => q.eq("documentId", linked.documentId)).collect()), []);
+  const formation = { formationStatus: "incorporated", certificateEvidenceDocumentId: linked.documentId, certificateReference: "test", certificateDate: "2026-01-01" };
+  validateFormationEvidence(formation, societyA, evidence);
+  assert.throws(() => validateFormationEvidence(formation, societyA, { ...evidence, paperlessDocumentId: undefined }), /uploaded file/);
+  assert.throws(() => validateFormationEvidence(formation, societyA, { ...evidence, flaggedForDeletion: true }), /unavailable/);
+  assert.equal((await picker(ownerB, link)).status, 403);
+  assert.equal((await picker(owner, { ...link, connectionDate: "stale" })).status, 400);
+  pass("linking a Paperless certificate reuses its source record, validates evidence and never creates a file version");
   const beforeDenied = paperlessHits.length;
   assert.equal((await picker(viewer, { actingUserId: fixture.ids.users["viewer-a"], kind: "original", id: 7 })).status, 403);
   assert.equal((await picker(ownerB, { kind: "preview", id: 7 })).status, 403);
@@ -283,6 +308,11 @@ try {
   const revoked = await fixture.native.run((ctx) => ctx.db.get(serverRow.credentialVaultItemId));
   assert.equal(revoked?.status, "Revoked");
   assert.equal(revoked?.secretEncrypted, undefined, "switching to browser mode drops the stored server token");
+  const office = await owner.query(ref.listConnection, { societyId: societyA });
+  const deviceLink = { ...browserLink, url: office.baseUrl + "/documents/7/details", paperlessSelection: { id: 7, connectionDate: office.connectedAtISO } };
+  const browserDocument = await owner.mutation(createDocument, deviceLink);
+  assert.equal((await fixture.native.run(ctx => ctx.db.get(browserDocument)))?.url, deviceLink.url);
+  await assert.rejects(owner.mutation(createDocument, { ...deviceLink, url: archive + "/documents/7/details" }), /workspace’s Paperless archive/);
   const browserHitsBefore = paperlessHits.length;
   for (const [reference, args] of [
     [ref.testConnection, { societyId: societyA }],

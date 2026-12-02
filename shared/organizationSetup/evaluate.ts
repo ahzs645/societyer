@@ -299,7 +299,7 @@ function stepStatus(definition: SetupStepDefinition, variant: SetupVariant, fact
     }
     case "certificate":
       if (incorporated) return done(org.certificateDate ? `Incorporated on ${formatLongDate(org.certificateDate)}` : undefined);
-      return org.certificateEvidenceDocumentId ? progress("Certificate uploaded") : todo();
+      return org.certificateEvidenceDocumentId ? progress("Certificate selected") : todo();
     case "organize": {
       const keys = ctx.bcCompany ? ["bc-organize-records"] : ["hold-organizational-meeting", "make-bylaws"];
       if (evidenceAtLeast(facts, keys, "executed")) return done();

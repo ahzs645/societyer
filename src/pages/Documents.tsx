@@ -1,4 +1,4 @@
-import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
+import { DocumentFileInput, PaperlessLinkButton, type ChoosePaperlessLinks } from "@/features/paperless/PaperlessPickerContext";
 import { DocumentFilePreview } from "../components/DocumentFilePreview";
 import { hasErrors, validateDocumentInput, type FieldErrors } from "../../shared/recordValidation";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
@@ -241,6 +241,10 @@ export function DocumentsPage() {
     return documentId;
   };
 
+  const choosePaperless: ChoosePaperlessLinks = ([item]) => {
+    setForm({ ...form, _paperless: item, _file: undefined, fileName: item.fileName, title: form.title || item.title });
+  };
+
   const save = async () => {
     if (!canEdit || busy) return;
     const payload = documentPayload(form);
@@ -251,7 +255,8 @@ export function DocumentsPage() {
     if (hasErrors(validation)) return;
     setBusy(true);
     try {
-      await createDocument({ societyId: society._id, ...payload }, form._file);
+      if (form._paperless) await form._paperless.link(payload);
+      else await createDocument({ societyId: society._id, ...payload }, form._file);
       setOpen(false);
       toast.success("Document saved");
     } catch (error: any) {
@@ -365,7 +370,10 @@ export function DocumentsPage() {
         actions={
           <>
             {nativeStorage && (
-              <DocumentFileInput {...quickDrop.inputProps} />
+              <DocumentFileInput {...quickDrop.inputProps} onPaperlessLinks={async ([item]) => {
+                await item.link({ category: "Other", tags: [], retentionYears: 10 });
+                toast.success("Paperless document linked", item.title);
+              }} />
             )}
             <MoreActionsMenu
               items={[
@@ -546,18 +554,20 @@ export function DocumentsPage() {
               />
             </Field>
             {nativeStorage ? (
-              <Field label="Attach file" hint="Stored as document version history.">
+              <Field label="Attach file" hint="Upload a file or keep the original in Paperless.">
                 <FileDropZone
                   ariaLabel="Attach file"
                   title="Drop a file here"
                   touchTitle="Attach a file"
-                  onFiles={([file]) => { if (file) setForm({ ...form, _file: file, fileName: file.name }); }}
+                  onPaperlessLinks={choosePaperless}
+                  onFiles={([file]) => { if (file) setForm({ ...form, _file: file, _paperless: undefined, fileName: file.name }); }}
                 />
                 {form.fileName && <div className="mono muted document-file-name" style={{ fontSize: 11 }}>{form.fileName}</div>}
               </Field>
             ) : (
               <Field label="Attach file" hint="Native file storage is disabled — create the record here and link it to a document connector (e.g. Paperless) as the source.">
-                <div className="muted" style={{ fontSize: 12 }}>File upload is disabled on this deployment.</div>
+                <PaperlessLinkButton onPaperlessLinks={choosePaperless} />
+                {form._paperless && <span>{form._paperless.fileName}</span>}
               </Field>
             )}
             <Field label="Committee (optional)">
@@ -735,6 +745,7 @@ function DocumentQueueList({ documents, empty, panelLabel }: { documents: QueueD
 function documentPayload(form: any) {
   const {
     _file,
+    _paperless,
     fileName,
     mimeType,
     fileSizeBytes,

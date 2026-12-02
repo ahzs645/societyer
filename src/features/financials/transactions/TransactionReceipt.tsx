@@ -116,6 +116,11 @@ export function TransactionReceipt({
                 ? `Payments over ${formatMoney(RECEIPT_ATTENTION_THRESHOLD_CENTS, { trimWholeCents: true })} need a receipt.`
                 : "Saved to Documents as a receipt."
           }
+          onPaperlessLinks={async ([item]) => {
+            const id = await item.link({ category: "Receipt", tags: ["receipt", `paperless:${item.id}`], retentionYears: RECEIPT_RETENTION_YEARS });
+            await onAttach(id);
+            toast.success("Receipt linked", item.title);
+          }}
           onFiles={(files) => upload(files[0])}
         />
       ) : (

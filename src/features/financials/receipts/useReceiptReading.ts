@@ -73,5 +73,9 @@ export function useReceiptReading(societyId: string) {
 
   const readWithAi = async (documentId: string) => (await readWithAiAction({ societyId, documentId })) as ReceiptReading;
 
-  return { readFile, readStored, readFromPaperless, addFromPaperless, readWithAi };
+  const readLinked = async (documentId: string) => {
+    const target = await convex.query(api.receiptCapture.paperlessTarget, { societyId, documentId });
+    return target ? readFromPaperless(documentId, target) : null;
+  };
+  return { readFile, readStored, readFromPaperless, readLinked, addFromPaperless, readWithAi };
 }

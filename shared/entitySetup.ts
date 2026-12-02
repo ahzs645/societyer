@@ -104,12 +104,14 @@ export function isUnofficialDocument(document: { importRecordKind?: unknown; sou
 export function validateFormationEvidence(source: Record<string, any>, societyId?: string, document?: Record<string, any> | null, versions: Record<string, any>[] = []) {
   if (source.certificateEvidenceDocumentId && (!societyId || !document || String(document._id) !== String(source.certificateEvidenceDocumentId) || String(document.societyId) !== String(societyId))) throw new Error("Certificate documents not found in this organization.");
   if (source.formationStatus !== "incorporated") return;
-  if (!source.certificateEvidenceDocumentId || !source.certificateReference?.trim() || !source.certificateDate) throw new Error("Verified incorporation requires an uploaded certificate document, official certificate reference and actual certificate date.");
+  if (!source.certificateEvidenceDocumentId || !source.certificateReference?.trim() || !source.certificateDate) throw new Error("Verified incorporation requires a certificate document, official certificate reference and actual certificate date.");
   if (!societyId || !document || String(document._id) !== String(source.certificateEvidenceDocumentId) || String(document.societyId) !== String(societyId)) throw new Error("Certificate documents not found in this organization.");
   if (document.flaggedForDeletion || document.archivedAtISO || isGeneratedLegalDocument(document)) throw new Error("A generated draft or unavailable document cannot establish verified incorporation. Upload the official certificate.");
   if (hasDraftTemplateProvenance(document)) throw new Error("A generated draft cannot establish verified incorporation. Upload the official certificate.");
   const uploadedVersion = versions.some((version) => String(version.documentId) === String(document._id) && String(version.societyId) === String(societyId) && version.storageKey && version.fileName && !["generated-inline", "demo"].includes(version.storageProvider) && version.storageProvider && !String(version.storageKey).startsWith("demo://"));
-  if (!document.storageId && !uploadedVersion) throw new Error("Certificate verification requires an uploaded file. A note, planned date or URL-only document is insufficient.");
+  const linkedCertificate = Number.isSafeInteger(document.paperlessDocumentId) && document.paperlessDocumentId > 0 &&
+    typeof document.url === "string" && document.url.endsWith(`/documents/${document.paperlessDocumentId}/details`);
+  if (!document.storageId && !uploadedVersion && !linkedCertificate) throw new Error("Certificate verification requires an uploaded file or a certificate linked through the Paperless picker.");
 }
 
 

@@ -84,7 +84,7 @@ export function RecordIncorporationDrawer({ open, onClose, society, detail, docu
     setError(null);
     if (!number.trim()) return setError("Enter the corporation number shown on the certificate.");
     if (!date) return setError("Enter the date of incorporation shown on the certificate.");
-    if (source === "existing" && !certificateId) return setError("Choose the uploaded certificate, or upload it here.");
+    if (source === "existing" && !certificateId) return setError("Choose a certificate document.");
     if (source === "upload" && !file) return setError("Choose the certificate file to upload.");
     setSaving(true);
     try {
@@ -150,18 +150,24 @@ export function RecordIncorporationDrawer({ open, onClose, society, detail, docu
           value={source}
           onChange={setSource}
           options={[
-            { value: "existing", label: "Choose an uploaded certificate" },
-            { value: "upload", label: "Upload it now" },
+            { value: "existing", label: "Choose a certificate document" },
+            { value: "upload", label: "Choose a file or Paperless document" },
           ]}
         />
       </div>
       {source === "existing" ? (
-        <Field label="Certificate document" hint="Documents filed as a certificate of incorporation. Drafts and links can't verify it.">
+        <Field label="Certificate document" hint="Documents filed as a certificate of incorporation. Choose an uploaded certificate or one linked through Paperless.">
           <DocumentSelect value={certificateId} onChange={setCertificateId} documents={certificates} placeholder="Choose the certificate" />
         </Field>
       ) : (
-        <Field label="Certificate file" hint="The PDF from the registry. Every director can open uploaded documents.">
-          <DocumentFileInput className="input" type="file" accept="application/pdf,.pdf,image/*" onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)} />
+        <Field label="Certificate file" hint="Choose a registry PDF or photo from your device or Paperless.">
+          <DocumentFileInput onPaperlessLinks={async ([item]) => {
+            const id = await item.link({ category: "CertificateOfIncorporation", tags: ["certificate", "incorporation"] });
+            setCertificateId(id);
+            setSource("existing");
+            setFile(null);
+            setError(null);
+          }} className="input" type="file" accept="application/pdf,.pdf,image/*" onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)} />
         </Field>
       )}
       <div className="row" style={{ gap: 12 }}>

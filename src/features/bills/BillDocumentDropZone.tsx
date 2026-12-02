@@ -106,6 +106,12 @@ export function BillDocumentDropZone({
       disabled={disabled || !canUpload}
       busy={busy}
       error={error}
+      onPaperlessLinks={async ([item]) => {
+        const title = label?.trim() ? `Bill: ${label.trim()}` : item.title;
+        const id = await item.link({ title, category: "Bill", tags: ["bill", "accounts-payable"], retentionYears: 7 });
+        await onUploaded(id, title);
+        setError(null);
+      }}
       onFiles={(files) => onFile(files[0])}
       onReject={(rejections) => setError(rejectionMessage(rejections))}
     />

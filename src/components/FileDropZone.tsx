@@ -12,7 +12,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { PaperlessButton } from "../features/paperless/PaperlessPickerContext";
+import { PaperlessButton, type ChoosePaperlessLinks } from "../features/paperless/PaperlessPickerContext";
 import { FileUp, FileX } from "lucide-react";
 
 /* ------------------------------------------------------------------ types */
@@ -85,7 +85,7 @@ function mimeMatches(rules: AcceptRule[], mime: string): boolean {
   });
 }
 
-export function fileMatchesAccept(file: File, accept: string | undefined): boolean {
+export function fileMatchesAccept(file: Pick<File, "name" | "type">, accept: string | undefined): boolean {
   const rules = parseAccept(accept);
   if (rules.length === 0) return true;
   const name = file.name.toLowerCase();
@@ -301,6 +301,7 @@ export function useFileDrop(options: UseFileDropOptions) {
 /* ------------------------------------------------------------- component */
 
 export type FileDropZoneProps = UseFileDropOptions & {
+  onPaperlessLinks?: ChoosePaperlessLinks;
   /** Main line, e.g. "Drop a receipt here". */
   title: ReactNode;
   /** Shown instead of `title` on touch screens, where nothing can be dragged. */
@@ -344,6 +345,7 @@ export function FileDropZone({
   capture,
   className,
   ariaLabel,
+  onPaperlessLinks,
   ...options
 }: FileDropZoneProps) {
   const disabled = !!options.disabled;
@@ -386,7 +388,7 @@ export function FileDropZone({
             {chooseLabel}
           </button>
         )}
-        {state !== "busy" && <PaperlessButton inputRef={drop.inputRef} disabled={disabled} maxBytes={options.maxBytes} />}
+        {state !== "busy" && <PaperlessButton onPaperlessLinks={onPaperlessLinks} inputRef={drop.inputRef} disabled={disabled} maxBytes={options.maxBytes} />}
         {hint && (
           <span id={hintId} className="file-drop__hint muted">
             {touchHint ? (

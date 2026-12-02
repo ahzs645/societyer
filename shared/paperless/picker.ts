@@ -1,6 +1,6 @@
 import { isRecord, paperlessDocumentDetailsUrl, readPaperlessJson, type PaperlessTransport } from "./client";
 
-export type PaperlessItem = { id: number; title: string; fileName: string; date: string; url: string };
+export type PaperlessItem = { id: number; title: string; fileName: string; mimeType?: string; date: string; url: string };
 export type PaperlessPage = { items: PaperlessItem[]; more: boolean };
 
 export function documentNumber(value: string, baseUrl: string): number | null {
@@ -22,12 +22,18 @@ export function documentNumber(value: string, baseUrl: string): number | null {
   return id;
 }
 
+const FILE_MIME_TYPES: Record<string, string> = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", heic: "image/heic",
+    heif: "image/heif", tif: "image/tiff", tiff: "image/tiff", webp: "image/webp", gif: "image/gif", eml: "message/rfc822" };
+
 function item(row: unknown, baseUrl: string): PaperlessItem {
   if (!isRecord(row) || typeof row.id !== "number" || !Number.isSafeInteger(row.id) || row.id < 1) throw new Error("Paperless returned an invalid document.");
   const field = (key: string) => typeof row[key] === "string" ? row[key] as string : "";
+  const fileName = field("original_file_name") || field("original_filename") || `paperless-${row.id}`;
+  const extension = fileName.split(".").pop()?.toLowerCase() || "";
   return {
     id: row.id, title: field("title") || `Document ${row.id}`,
-    fileName: field("original_file_name") || field("original_filename") || `paperless-${row.id}`,
+    fileName,
+    mimeType: field("mime_type") || FILE_MIME_TYPES[extension],
     date: field("created_date") || field("created").slice(0, 10),
     url: paperlessDocumentDetailsUrl(baseUrl, row.id),
   };

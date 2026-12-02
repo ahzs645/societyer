@@ -15,12 +15,15 @@ import { buildPrivacyPolicyDraft, privacyPolicyDraftTitle, privacyPolicyDraftTag
  * Convex-coupled access modules. Logic preserved exactly.
  */
 
+import { isPaperlessConnectionActive, paperlessConnectionMode, type PaperlessConnectionLike } from "../paperless/connection";
+import { paperlessDocumentDetailsUrl } from "../paperless/client";
+import { requirePermissionPortable } from "./permissions";
 import { assertValid, validateDocumentInput } from "../recordValidation";
 import { documentCategoryLabel, governanceSlotForCategory, isInternalDocumentRecord, normalizeDocumentCategory } from "../documentCategories";
 import { readWorkspaceDocuments } from "./workspaceDocuments";
 import { governingDocumentAudience, governingDocumentSlot, type GoverningDocumentField } from "../governingDocuments";
 import { normalizeDocumentReviewStatus, storedDocumentReviewStatus } from "../documentReviewStatus";
-import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
+import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import {
   getOwned,
   principalUserId,
@@ -478,7 +481,9 @@ export async function createPortable(
     reviewStatus?: string;
     librarySection?: string;
     tags: string[];
+    paperlessSelection?: { id: number; connectionDate: string };
   },
+  serverVerified = false,
 ) {
   await requireSocietyMembership(ctx, args.societyId);
   if (args.committeeId) await getOwned(ctx, "committees", args.committeeId, args.societyId);
@@ -486,8 +491,33 @@ export async function createPortable(
   if (args.agendaItemId) await getOwned(ctx, "agendaItems", args.agendaItemId, args.societyId);
   assertValid(validateDocumentInput(args));
   const category = normalizeDocumentCategory(args.category);
+  const { paperlessSelection, ...metadata } = args;
+  if (paperlessSelection) {
+    const { id, connectionDate } = paperlessSelection;
+    await requirePermissionPortable(ctx, args.societyId, "documents:write");
+    const connection = await ctx.db.query<PortableDoc & NonNullable<PaperlessConnectionLike>>("paperlessConnections")
+      .withIndex("by_society", q => q.eq("societyId", args.societyId)).first();
+    const society = await ctx.db.get(args.societyId, "societies");
+    if (!isPaperlessConnectionActive(connection) || !connection?.baseUrl || connection.demo ||
+        society?.disabledModules?.includes("paperless") || connection.connectedAtISO !== connectionDate ||
+        (paperlessConnectionMode(connection) === "server") !== serverVerified) {
+      throw new Error("The Paperless connection changed. Choose the document again.");
+    }
+    if (!Number.isSafeInteger(id) || id < 1 || args.url !== paperlessDocumentDetailsUrl(connection.baseUrl, id)) {
+      throw new Error("Choose a document from this workspace’s Paperless archive.");
+    }
+    const matches = await ctx.db.query("documents").withIndex("by_society_paperless_document", q => q.eq("societyId", args.societyId).eq("paperlessDocumentId", id)).collect();
+    const existing = matches.find(row => row.url === args.url && row.category === category && !row.archivedAtISO && !row.flaggedForDeletion &&
+      row.committeeId === args.committeeId && row.meetingId === args.meetingId && row.agendaItemId === args.agendaItemId &&
+      row.title === args.title.trim() && row.retentionYears === args.retentionYears && JSON.stringify(row.tags) === JSON.stringify(uniqueStrings(args.tags)));
+    if (existing) {
+      await requireDocumentAccess(ctx, existing._id);
+      return existing._id;
+    }
+  }
   const documentId = await ctx.db.insert("documents", {
-    ...args,
+    ...metadata,
+    ...(paperlessSelection ? { paperlessDocumentId: paperlessSelection.id } : {}),
     category,
     ...(args.reviewStatus !== undefined ? { reviewStatus: storedDocumentReviewStatus(args.reviewStatus) } : {}),
     title: args.title.trim(),
