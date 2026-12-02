@@ -16,6 +16,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { randomUUID } from "node:crypto";
 import { registerPaperlessPicker } from "../convex/paperlessPickerHttp";
+import { paperlessGateway, serverTransport } from "../convex/providers/paperless";
 import { httpRouter, makeFunctionReference } from "convex/server";
 import { createFixture } from "../experiments/offline-convex/fixture";
 import { actionPermission } from "../shared/functions/actionPolicy";
@@ -24,7 +25,7 @@ import { assertBrowserPaperlessUrl } from "../shared/paperless/connection";
 import { buildPaperlessImportSession } from "../shared/paperless/importBundles";
 
 const envNames = [
-  "PAPERLESS_NGX_URL", "PAPERLESS_NGX_TOKEN", "PAPERLESS_SOCIETY_ID",
+  "PAPERLESS_NGX_URL", "PAPERLESS_NGX_TOKEN", "PAPERLESS_SOCIETY_ID", "PAPERLESS_ACCESS_GATEWAYS",
   "WAVE_ACCESS_TOKEN", "WAVE_BUSINESS_ID", "WAVE_GRAPHQL_ENDPOINT", "SOCIETYER_WAVE_WORKSPACE_BINDINGS_JSON",
   "SOCIETYER_OUTBOUND_ALLOW_LOCAL_DEVELOPMENT", "NODE_ENV",
 ];
@@ -193,7 +194,38 @@ try {
   await assert.rejects(owner.mutation(ref.connect, { societyId: societyA, mode: "server", baseUrl: wsUrl, token: workspacePaperlessToken, autoCreateTags: false }), /public HTTPS/);
   process.env.SOCIETYER_OUTBOUND_ALLOW_LOCAL_DEVELOPMENT = "true";
   assert.equal((await fixture.native.run((ctx) => ctx.db.query("paperlessConnections").collect())).length, 0);
-  await owner.mutation(ref.connect, { societyId: societyA, mode: "server", baseUrl: wsUrl, token: workspacePaperlessToken, autoCreateTags: false });
+  const gateway = "https://gateway.example.com";
+  const archive = wsUrl.replace(/\/$/, "");
+  process.env.PAPERLESS_ACCESS_GATEWAYS = JSON.stringify({
+    [societyA]: { baseUrl: archive, gateway, clientId: "fixture", clientSecret: "fixture-secret", setupToken: workspacePaperlessToken },
+  });
+  assert.equal(paperlessGateway(societyB, archive), null);
+  assert.equal(paperlessGateway(societyA, gateway), null);
+  await assert.rejects(ownerB.mutation(ref.connect, { societyId: societyB, mode: "server", baseUrl: archive, autoCreateTags: false }), /API token/);
+  await owner.mutation(ref.connect, { societyId: societyA, mode: "server", baseUrl: wsUrl, autoCreateTags: false });
+  const fixtureFetch = globalThis.fetch;
+  let calls = 0;
+  try {
+    globalThis.fetch = async (input, init) => {
+      calls++;
+      assert.equal(input, gateway + "/ws/api/documents/7/");
+      assert.equal(init?.redirect, "manual");
+      const headers = new Headers(init?.headers);
+      assert.equal(headers.get("cf-access-client-id"), "fixture");
+      assert.equal(headers.get("cf-access-client-secret"), "fixture-secret");
+      assert.equal(headers.get("authorization"), "Token " + workspacePaperlessToken);
+      return Response.json(minutesDoc);
+    };
+    const transport = serverTransport({ societyId: societyA, source: "workspace", baseUrl: archive, token: workspacePaperlessToken });
+    assert.equal(transport.baseUrl, archive);
+    await transport.request("/api/documents/7/");
+    await assert.rejects(transport.request("/api/../login/"));
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = fixtureFetch;
+    delete process.env.PAPERLESS_ACCESS_GATEWAYS;
+  }
+  pass("a protected gateway pins the workspace, archive and destination and keeps original document links");
   const serverRow = await owner.query(ref.listConnection, { societyId: societyA });
   assert.equal(serverRow.mode, "server");
   assert.equal(serverRow.baseUrl, `${base}/ws`);

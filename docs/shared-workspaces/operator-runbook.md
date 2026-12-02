@@ -885,3 +885,27 @@ delete real policy or link rows just to satisfy an older schema.
 | Invoice template | Owner picks another default |
 | A link | The person unlinks. Operator: `accountLinks:operatorUnlink`. |
 | A retired membership | No undo function. In the dashboard, restore the recorded binding and status and clear `mergedIntoUserId` / `mergedAtISO`, only after unlinking the logins (otherwise the workspace becomes ambiguous). |
+
+## Protected Paperless archives
+
+Over the Edge uses **Through the Societyer server** with its original Paperless address.
+The shared Convex deployment routes its document API calls to `ote-paperless.ddcnorth.com`.
+Cloudflare Access admits the Societyer service credential. The `societyer-ote-tunnel`
+deployment in the cluster's `paperless` namespace verifies the application's Access
+assertion before forwarding to the archive over TLS. The Paperless service account
+`societyer-ote` has document view permission. The tunnel serves document lists,
+details, previews and downloads.
+
+The server-only Convex setting `PAPERLESS_ACCESS_GATEWAYS` is a JSON object keyed by
+society ID. Each entry has the exact saved `baseUrl`, the public HTTPS `gateway`
+origin and the Cloudflare service token's `clientId` and `clientSecret`. Preserve
+the other entries when updating it. Renew the Access service token before its
+expiry. If rotating it, verify search and preview with the new credential before
+revoking the old one.
+
+To provision the separate Paperless token without passing it through a browser,
+temporarily add `setupToken` to that society's entry. A signed-in workspace admin
+can save a new server connection for the exact archive with the token field empty.
+Societyer encrypts the token in the workspace vault. Remove `setupToken` from the
+deployment setting after verifying that the vault item is present. For subsequent
+Paperless token changes, use **Change connection** in the workspace.

@@ -11,6 +11,7 @@ import {
   getPaperlessTask,
   listPaperlessDocuments,
   paperlessDocumentUrl,
+  paperlessGateway,
   isPaperlessUnreachableMessage,
   paperlessRuntimeStatus,
   testPaperlessConnection,
@@ -98,7 +99,7 @@ export async function paperlessServerAccess(ctx: ActionCtx, societyId: Id<"socie
       societyId,
     });
     if (!secret?.value) throw new Error("This workspace's Paperless API token is missing from the access vault. Connect Paperless again.");
-    return { demo: false, credential: { baseUrl: connection.baseUrl, token: secret.value, source: "workspace" } };
+    return { demo: false, credential: { societyId, baseUrl: connection.baseUrl, token: secret.value, source: "workspace" } };
   }
   requireOperatorPaperlessWorkspace(societyId, providerDeploymentEnv("PAPERLESS_SOCIETY_ID"));
   return { demo: false, credential: deploymentPaperlessCredential() };
@@ -518,14 +519,16 @@ export const connect = authorizedMutation("paperless:connect", mutation)({
       if (keepsToken) {
         credentialVaultItemId = existing.credentialVaultItemId;
       } else {
-        if (!token) throw new Error("Enter the Paperless API token.");
+        // An operator may stage the initial token for an admin to claim into this workspace's vault.
+        const vaultToken = token || paperlessGateway(args.societyId, baseUrl)?.setupToken;
+        if (!vaultToken) throw new Error("Enter the Paperless API token.");
         credentialVaultItemId = await writeIntegrationCredentialToVault(ctx, {
           societyId: args.societyId,
           actingUserId: args.actingUserId,
           existingVaultItemId: existing?.credentialVaultItemId,
           name: "Paperless-ngx API token",
           service: "Paperless-ngx",
-          value: token,
+          value: vaultToken,
           accessUrl: baseUrl,
         });
       }

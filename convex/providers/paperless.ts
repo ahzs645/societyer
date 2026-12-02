@@ -54,8 +54,7 @@ export type PaperlessConnectionTest = {
 export type PaperlessServerCredential = {
   baseUrl: string;
   token: string;
-  source: "workspace" | "deployment";
-};
+} & ({ source: "workspace"; societyId: string } | { source: "deployment" });
 
 type PaperlessCallOptions = { demo?: boolean; credential?: PaperlessServerCredential };
 
@@ -89,13 +88,42 @@ export function isPaperlessUnreachableMessage(message: unknown) {
   return typeof message === "string" && message.startsWith(PAPERLESS_UNREACHABLE_PREFIX);
 }
 
+/** Hosting-operator configuration. Match both the authenticated workspace and its saved archive. */
+export function paperlessGateway(societyId: string, baseUrl: string) {
+  const raw = env("PAPERLESS_ACCESS_GATEWAYS");
+  if (!raw) return null;
+  const routes: Record<string, { baseUrl: string; gateway: string; clientId: string; clientSecret: string; setupToken?: string }> = JSON.parse(raw);
+  const route = Object.hasOwn(routes, societyId) ? routes[societyId] : undefined;
+  if (!route || route.baseUrl !== baseUrl) return null;
+  const origin = new URL(route.gateway).origin;
+  if (origin !== route.gateway || !origin.startsWith("https://") ||
+      typeof route.clientId !== "string" || !route.clientId ||
+      typeof route.clientSecret !== "string" || !route.clientSecret) {
+    throw new Error("The protected Paperless connection is misconfigured.");
+  }
+  assertConvexOutboundUrl(origin, { source: "operator", operation: "paperless-gateway" });
+  return { origin, clientId: route.clientId, clientSecret: route.clientSecret, setupToken: route.setupToken };
+}
+
 export function serverTransport(credential?: PaperlessServerCredential): PaperlessTransport {
   const resolved = credential ?? deploymentPaperlessCredential();
   const tenant = resolved.source === "workspace";
+  const gateway = tenant ? paperlessGateway(resolved.societyId, resolved.baseUrl) : null;
   return createPaperlessFetchTransport({
     baseUrl: resolved.baseUrl,
     token: resolved.token,
     timeoutMs: 15_000,
+    // Keep user-facing links on the archive. Send credentials only to the pinned gateway.
+    fetch: gateway ? (input, init) => {
+      const url = new URL(input);
+      if (!url.href.startsWith(resolved.baseUrl + "/api/")) {
+        throw new Error("Invalid protected Paperless request.");
+      }
+      const headers = new Headers(init?.headers);
+      headers.set("CF-Access-Client-Id", gateway.clientId);
+      headers.set("CF-Access-Client-Secret", gateway.clientSecret);
+      return fetch(gateway.origin + url.pathname + url.search, { ...init, headers, redirect: "manual", cache: "no-store" });
+    } : undefined,
     // A workspace-supplied address must be public HTTPS and may not redirect elsewhere.
     assertUrl: tenant ? (url) => { assertConvexOutboundUrl(url, { source: "tenant", operation: "paperless" }); } : undefined,
     redirect: tenant ? "manual" : undefined,
