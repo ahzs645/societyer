@@ -263,10 +263,15 @@ export type BudgetLineLike = {
   category?: string;
   programCode?: string;
   plannedCents?: number;
+  fundRestrictionId?: string;
+  grantId?: string;
 };
 
 export function budgetLineKey(row: BudgetLineLike): string {
-  return [text(row.fiscalYear), text(row.category).toLowerCase(), text(row.programCode).toLowerCase()].join("|");
+  const key = [text(row.fiscalYear), text(row.category).toLowerCase(), text(row.programCode).toLowerCase()];
+  // Fund and grant budgets are separate lines; plain lines keep their old key.
+  if (row.fundRestrictionId || row.grantId) key.push(text(row.fundRestrictionId), text(row.grantId));
+  return key.join("|");
 }
 
 export function validateBudgetLineInput(

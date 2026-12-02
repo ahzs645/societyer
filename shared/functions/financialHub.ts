@@ -13,6 +13,7 @@
  * `monthlyEquivalentCents` are pure helpers shared by the ported handlers.
  */
 
+import { rephaseForNewTotal, resolvePhasing } from "../budgetPhasing";
 import { assertValid, validateBudgetLineInput } from "../recordValidation";
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireRolePortable, requireSocietyMembership } from "./access";
@@ -340,6 +341,11 @@ export async function upsertBudgetPortable(
     accountId?: string;
     currency?: string;
     notes?: string;
+    phasing?: string;
+    monthlyCents?: number[];
+    phasingWeights?: number[];
+    fundRestrictionId?: string;
+    grantId?: string;
     actingUserId?: string;
   },
 ) {
@@ -349,7 +355,13 @@ export async function upsertBudgetPortable(
     societyId: args.societyId,
     required: "Director",
   });
+  // Phasing decides the stored months; "monthly" makes the annual amount their sum.
+  const phased = resolvePhasing(args);
+  args = { ...args, plannedCents: phased.plannedCents, phasing: phased.phasing === "even" ? undefined : phased.phasing, monthlyCents: phased.monthlyCents, phasingWeights: phased.phasingWeights };
   if (!Number.isSafeInteger(args.plannedCents)) throw new Error("Budget amount must be integer cents.");
+  if (args.fundRestrictionId) await getOwned(ctx, "fundRestrictions", args.fundRestrictionId, args.societyId);
+  if (args.grantId) await getOwned(ctx, "grants", args.grantId, args.societyId);
+  if ((args.fundRestrictionId || args.grantId) && !args.accountId) throw new Error("A fund or grant budget needs a ledger account.");
   const existingBudgets = await ctx.db
     .query("budgets")
     .withIndex("by_society_fy", (q) => q.eq("societyId", args.societyId).eq("fiscalYear", args.fiscalYear))
@@ -366,7 +378,8 @@ export async function upsertBudgetPortable(
   const { id, actingUserId, ...rest } = args;
   if (id) {
     await getOwned(ctx, "budgets", id, args.societyId);
-    await ctx.db.patch(id, rest);
+    // Patch every optional field so clearing a program, fund or phasing sticks.
+    await ctx.db.patch(id, { programCode: undefined, accountId: undefined, fundRestrictionId: undefined, grantId: undefined, phasing: undefined, monthlyCents: undefined, phasingWeights: undefined, ...rest });
     return id;
   }
   return await ctx.db.insert("budgets", rest);
@@ -443,7 +456,10 @@ export async function saveBudgetLinesPortable(
       notes: line.notes?.trim() || undefined,
     };
     if (line.id) {
-      await ctx.db.patch(String(line.id), patch);
+      // A phased line keeps its shape when the grid changes its annual amount.
+      const current = editable.get(String(line.id));
+      const rephased = current && current.plannedCents !== line.plannedCents ? rephaseForNewTotal(current, line.plannedCents) : {};
+      await ctx.db.patch(String(line.id), { ...patch, ...rephased });
       updated += 1;
     } else {
       await ctx.db.insert("budgets", { societyId: args.societyId, fiscalYear: args.fiscalYear, ...patch });

@@ -1,10 +1,11 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { Tabs } from "../../../components/primitives";
 
-type BooksArea = "accounting" | "reports" | "journal-entries" | "chart-of-accounts" | "books-settings" | "report-catalog" | "planning";
+type BooksArea = "accounting" | "reports" | "journal-entries" | "chart-of-accounts" | "books-settings" | "report-catalog" | "planning" | "budgets";
 
 const AREAS: Array<{ id: BooksArea; label: string; to: string }> = [
   { id: "accounting", label: "Workbench", to: "/app/financials/accounting" },
+  { id: "budgets", label: "Budgets", to: "/app/financials/budgets" },
   { id: "planning", label: "Cost planning", to: "/app/financials/planning" },
   { id: "report-catalog", label: "Report builder", to: "/app/financials/reports/catalog" },
   { id: "reports", label: "Reports", to: "/app/financials/reports/balance-sheet" },

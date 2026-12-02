@@ -100,6 +100,7 @@ const businessRegistersFns = lazyHandlers(() => import("./businessRegisters"), "
 const bankAccountsFns = lazyHandlers(() => import("./bankAccounts"), "bankAccounts");
 const receiptInboxFns = lazyHandlers(() => import("./receiptInbox"), "receiptInbox");
 const spendBudgetsFns = lazyHandlers(() => import("./spendBudgets"), "spendBudgets");
+const fundAccountingFns = lazyHandlers(() => import("./fundAccounting"), "fundAccounting");
 const costPlanningFns = lazyHandlers(() => import("./costPlanning"), "costPlanning");
 const payrollCalculationFns = lazyHandlers(() => import("./payrollCalculation"), "payrollCalculation");
 const payrollTd1Fns = lazyHandlers(() => import("./payrollTd1"), "payrollTd1");
@@ -413,6 +414,22 @@ const BANK_ACCOUNT_PANEL_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "bankAccounts:mergePreview", handler: bankAccountsFns.mergePreviewPortable }),
   definePortableMutation({ name: "bankAccounts:mergeAccounts", handler: bankAccountsFns.mergeAccountsPortable }),
   definePortableMutation({ name: "bankAccounts:undoMerge", handler: bankAccountsFns.undoMergePortable }),
+];
+
+// Grant budgets, deferred contributions and transfers between funds (own list for the union-size limit).
+const FUND_ACCOUNTING_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "fundAccounting:grantOverview", handler: fundAccountingFns.grantOverviewPortable }),
+  definePortableQuery({ name: "fundAccounting:grantCsjClaim", handler: fundAccountingFns.grantCsjClaimPortable }),
+  definePortableMutation({ name: "fundAccounting:saveGrantBudgetLines", handler: fundAccountingFns.saveGrantBudgetLinesPortable }),
+  definePortableMutation({ name: "fundAccounting:saveGrantDeferralSettings", handler: fundAccountingFns.saveGrantDeferralSettingsPortable }),
+  definePortableMutation({ name: "fundAccounting:postGrantDeferral", handler: fundAccountingFns.postGrantDeferralPortable }),
+  definePortableMutation({ name: "fundAccounting:undoGrantDeferral", handler: fundAccountingFns.undoGrantDeferralPortable }),
+  definePortableQuery({ name: "fundAccounting:interfundTransfers", handler: fundAccountingFns.interfundTransfersPortable }),
+  definePortableQuery({ name: "fundAccounting:interfundDefaults", handler: fundAccountingFns.interfundDefaultsPortable }),
+  definePortableMutation({ name: "fundAccounting:saveInterfundTransfer", handler: fundAccountingFns.saveInterfundTransferPortable }),
+  definePortableMutation({ name: "fundAccounting:approveInterfundTransfer", handler: fundAccountingFns.approveInterfundTransferPortable }),
+  definePortableMutation({ name: "fundAccounting:postInterfundTransfer", handler: fundAccountingFns.postInterfundTransferPortable }),
+  definePortableMutation({ name: "fundAccounting:voidInterfundTransfer", handler: fundAccountingFns.voidInterfundTransferPortable }),
 ];
 
 // Backup ZIP reconnect manifest (its own list, for the same union-size reason).
@@ -911,6 +928,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "spendBudgets:upsert", handler: spendBudgetsFns.upsertPortable }),
   definePortableMutation({ name: "spendBudgets:setArchived", handler: spendBudgetsFns.setArchivedPortable }),
   definePortableMutation({ name: "spendBudgets:remove", handler: spendBudgetsFns.removePortable }),
+  ...FUND_ACCOUNTING_FUNCTIONS,
   ...BILLING_COMMERCE_FUNCTIONS,
   ...TASK_ATTACHMENT_FUNCTIONS,
   ...MEETING_NOTES_FUNCTIONS,

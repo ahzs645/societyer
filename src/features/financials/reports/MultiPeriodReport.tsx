@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { BookOpen } from "lucide-react";
 import { ReportTable, type ReportColumn, type ReportRow } from "../../../components/ReportTable";
 import { EmptyState } from "../../../components/ui";
 import { formatDate, formatDateTime } from "../../../lib/format";
 import { buildBooksReport, buildReportPeriods, type BooksReport, type BooksReportRow, type ReportPeriod } from "../../../../shared/booksReports";
 import { useCompleteBooks } from "./useCompleteBooks";
+import { buildBudgetVsActual, type BudgetLineRow } from "../../../../shared/budgetVsActual";
+import { budgetTableColumns, budgetTableRows } from "./budgetReportTable";
 import { ReportChartStrip } from "./ReportChartStrip";
 import { ReportPdfDownload } from "./ReportPdfDownload";
 import { statementPdfData } from "./brandedReportData";
@@ -98,6 +100,27 @@ export function MultiPeriodReport({
   );
 
   const complete = useCompleteBooks(context.societyId);
+  // Statement of operations only: Actual, Budget and Difference ($ and %) over the whole range.
+  const [params, setParams] = useSearchParams();
+  const compareBudget = slug === "operations" && params.get("budget") === "1";
+  const setCompareBudget = (on: boolean) => setParams((current) => {
+    const next = new URLSearchParams(current);
+    if (on) next.set("budget", "1");
+    else next.delete("budget");
+    return next;
+  }, { replace: true });
+  const budgetRange = useMemo(() => ({ id: "range", label: formatPeriodRange(state.range.from, state.range.to), start: state.range.from, end: state.range.to }), [state.range.from, state.range.to]);
+  const budgetReport = useMemo(() => compareBudget && complete.books && !problem ? buildBudgetVsActual({
+    accounts: complete.books.accounts,
+    entries: complete.books.entries,
+    lines: complete.books.lines,
+    budgets: complete.books.budgets as BudgetLineRow[],
+    fiscalYearEnd: settings.fiscalYearEnd ?? null,
+    ranges: [budgetRange],
+    basis: state.basis,
+    currency: state.currency,
+    filter,
+  }) : undefined, [compareBudget, complete.books, problem, settings.fiscalYearEnd, budgetRange, state.basis, state.currency, filter]);
   const report = useMemo(() => complete.books && !problem ? buildBooksReport(kind, {
     ...complete.books, periods: buildReportPeriods({ from: state.range.from, to: state.range.to, frequency: state.frequency, today: state.today, fiscalStartMonth: settings.fiscalStartMonth }), basis: state.basis, currency: state.currency, filter,
   }) : undefined, [complete.books, problem, kind, state.range.from, state.range.to, state.frequency, state.today, settings.fiscalStartMonth, state.basis, state.currency, filter]);
@@ -108,8 +131,8 @@ export function MultiPeriodReport({
     if (report) setOptions({ programs: report.dimensionValues.programCode, currencies: report.currencies });
   }, [report]);
 
-  const columns = useMemo(() => (report ? toColumns(report) : LOADING_COLUMNS), [report]);
-  const rows = useMemo(() => (report ? toTableRows(report.rows) : []), [report]);
+  const columns = useMemo(() => (compareBudget ? (budgetReport ? budgetTableColumns(budgetReport, [budgetRange]) : LOADING_COLUMNS) : report ? toColumns(report) : LOADING_COLUMNS), [compareBudget, budgetReport, budgetRange, report]);
+  const rows = useMemo(() => (compareBudget ? (budgetReport ? budgetTableRows(budgetReport.rows, budgetReport.columns) : []) : report ? toTableRows(report.rows) : []), [compareBudget, budgetReport, report]);
   const currency = report?.currency ?? state.currency ?? "CAD";
   const rangeText = report?.periods.length ? formatPeriodRange(report.periods[0].start, report.periods[report.periods.length - 1].end) : formatPeriodRange(state.range.from, state.range.to);
   const download = useMemo(
@@ -127,6 +150,11 @@ export function MultiPeriodReport({
   const openDrill = (row: ReportRow<Meta>, column: ReportColumn) => {
     const target = row.meta?.drill;
     if (!report || !target) return;
+    if (compareBudget) {
+      if (column.id !== "range:actual") return;
+      setDrill({ accountIds: target.accountIds, scope: "period", from: budgetRange.start, to: budgetRange.end, title: `${row.code ? `${row.code} · ` : ""}${row.title ?? String(row.label)}`, columnLabel: "Actual", totalCents: row.values?.[column.id] ?? null });
+      return;
+    }
     const period = report.periods.find((candidate) => candidate.id === column.id);
     const start = period?.start ?? report.periods[0]?.start;
     const end = period?.end ?? report.periods[report.periods.length - 1]?.end;
@@ -157,7 +185,13 @@ export function MultiPeriodReport({
     <section className="books-report" aria-label={title}>
       <ReportToolbar label="Report period">
         <PeriodControl presets={STATEMENT_PRESETS} preset={state.preset} range={state.range} onPreset={actions.setPreset} onRange={actions.setRange} />
-        <FrequencyControl value={state.frequency} onChange={actions.setFrequency} />
+        {!compareBudget && <FrequencyControl value={state.frequency} onChange={actions.setFrequency} />}
+        {slug === "operations" && (
+          <label className="books-report-toolbar__group budget-compare-toggle">
+            <input type="checkbox" checked={compareBudget} onChange={(event) => setCompareBudget(event.target.checked)} />
+            <span>Compare with budget</span>
+          </label>
+        )}
       </ReportToolbar>
       <ReportFilterControls
         basis={state.basis}
@@ -207,14 +241,20 @@ export function MultiPeriodReport({
               Filtered to {filterText ?? "a subset of lines"}. A single fund's, program's or tag's lines need not balance on their own.
             </p>
           )}
-          <ReportChartStrip kind={kind} report={report} />
+          {compareBudget ? (
+            <p className="books-report__note">
+              Actual, budget and the difference for {formatPeriodRange(state.range.from, state.range.to)}. Difference is positive when it's good news.{" "}
+              <Link to="/app/financials/budgets">Edit budgets</Link>
+            </p>
+          ) : <ReportChartStrip kind={kind} report={report} />}
+          {budgetReport?.warnings.map((warning) => <p key={warning} className="books-report__note books-report__note--warn" role="alert">{warning}</p>)}
           <ReportTable<Meta>
-            key={`${slug}:${state.frequency}`}
+            key={`${slug}:${state.frequency}:${compareBudget ? "budget" : "periods"}`}
             ariaLabel={title}
             columns={columns}
             rows={rows}
             currency={currency}
-            loading={report === undefined}
+            loading={compareBudget ? budgetReport === undefined : report === undefined}
             onDrilldown={openDrill}
             drillColumn={columns.find((column) => column.emphasis)?.id}
             maxHeight="none"

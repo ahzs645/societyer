@@ -12,10 +12,10 @@ const FIELDS: Record<CommerceSourceTable, string[]> = {
   repairTimeEntries: ["repairJobId", "technicianUserId", "startAtISO", "endAtISO", "durationMinutes", "costRateCents", "billingRateCents", "billable"],
   financialTransactions: ["date", "amountCents", "currency", "accountId", "connectionId", "externalId", "description", "category", "counterparty", "counterpartyExternalId", "counterpartyResourceType", "reconciledAtISO", "reconciledByName", "matchedKind", "matchedId", "reconciliationNote", "categorizedBy", "ruleId", "ruleApplication", "accountingAccountId", "fundRestrictionId", "reviewedAtISO", "status", "method", "memo", "receiptStatus", "receiptDocumentId", "lines", "tagIds", "spendBudgetId", "createdAtISO", "updatedAtISO"],
   journalEntries: ["date", "status", "source", "basis", "memo", "entryNumber", "voidedAtISO", "reviewFlags"],
-  journalLines: ["journalEntryId", "accountId", "lineOrder", "amountCents", "side", "description", "programCode", "counterpartyId", "fundRestrictionId", "tagIds", "financialTransactionId"],
-  budgets: ["fiscalYear", "category", "plannedCents", "programCode", "accountId", "currency", "notes"],
+  journalLines: ["journalEntryId", "accountId", "lineOrder", "amountCents", "side", "description", "programCode", "counterpartyId", "fundRestrictionId", "grantId", "tagIds", "financialTransactionId"],
+  budgets: ["fiscalYear", "category", "plannedCents", "programCode", "accountId", "currency", "notes", "phasing", "monthlyCents", "phasingWeights", "fundRestrictionId", "grantId"],
   financialAccounts: ["balanceCents", "isRestricted", "restrictedPurpose", "connectionId", "externalId", "sourceSystem", "code", "name", "accountType", "subtype", "currency", "normalBalance", "parentAccountId", "cashFlowClass"],
-  fundRestrictions: ["name", "status"], financeTags: ["name", "groupId", "archived"], accountingCounterparties: ["name", "kind"], users: ["name", "displayName"],
+  fundRestrictions: ["name", "status", "fundClass", "linkedGrantId"], financeTags: ["name", "groupId", "archived"], accountingCounterparties: ["name", "kind"], users: ["name", "displayName"],
 };
 const pick = (row: Record<string, any>, fields: readonly string[]) => Object.fromEntries(fields.filter((field) => row[field] !== undefined).map((field) => [field, row[field]]));
 const INVOICE_LINE_FIELDS = ["key", "item", "sku", "quantity", "unitPriceCents", "taxRatePercent", "taxLabel", "additionalTaxes", "taxMode", "programCode", "fundRestrictionId", "tagIds"];

@@ -8,14 +8,16 @@
 import type { AccountingBasis, BooksReportKind, ReportDimensionFilter, ReportFrequency, ReportLineFilter } from "../../../../shared/booksReports";
 import type { FundFilter } from "../lib/ledgerReports";
 
-export const REPORT_SLUGS = ["balance-sheet", "operations", "cash-flow", "general-ledger"] as const;
+export const REPORT_SLUGS = ["balance-sheet", "operations", "cash-flow", "budget", "funds", "general-ledger"] as const;
 export type ReportSlug = (typeof REPORT_SLUGS)[number];
-export type StatementSlug = Exclude<ReportSlug, "general-ledger">;
+export type StatementSlug = "balance-sheet" | "operations" | "cash-flow";
 
 export const REPORT_TITLES: Record<ReportSlug, string> = {
   "balance-sheet": "Balance sheet",
   operations: "Statement of operations",
   "cash-flow": "Cash flow",
+  budget: "Budget vs actual",
+  funds: "By fund",
   "general-ledger": "General ledger",
 };
 

@@ -117,6 +117,12 @@ export const upsertBudget = authorizedMutation("financialHub:upsertBudget", muta
     accountId: v.optional(v.id("financialAccounts")),
     currency: v.optional(v.string()),
     notes: v.optional(v.string()),
+    // Monthly phasing and budget dimensions (shared/budgetPhasing.ts).
+    phasing: v.optional(v.string()),
+    monthlyCents: v.optional(v.array(v.number())),
+    phasingWeights: v.optional(v.array(v.number())),
+    fundRestrictionId: v.optional(v.id("fundRestrictions")),
+    grantId: v.optional(v.id("grants")),
     actingUserId: v.optional(v.id("users")),
   },
   returns: v.any(),
