@@ -26,14 +26,6 @@ export function useSalesTaxWorksheet(
   ) as SalesTaxWorksheet | undefined;
 }
 
-/** Directors file returns and record payments; owners and admins reopen (the server checks the same). */
-export function canFileReturns(role: string | null): boolean {
-  return role === "Owner" || role === "Admin" || role === "Director";
-}
-export function canReopenReturns(role: string | null): boolean {
-  return role === "Owner" || role === "Admin";
-}
-
 export const RETURN_TITLE: Record<ReturnKind, string> = {
   gst_hst: "GST/HST return",
   bc_pst: "B.C. PST return",

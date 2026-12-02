@@ -204,6 +204,11 @@ export const FINANCE_ACTION_PERMISSIONS: Readonly<Record<string, Permission>> = 
   "expenseReports:saveApproverAccess": "financials:manage",
   "expenseReports:saveClaimPolicy": "financials:manage",
   "expenseReports:setRulesChangeControl": "financials:manage",
+  "salesTax:saveSettings": "financials:manage",
+  "salesTax:markFiled": "financials:close",
+  "salesTax:reopen": "financials:close",
+  "salesTax:recordPayment": "financials:close",
+  "salesTax:removePayment": "financials:close",
   // Year-end close and the accountant's adjusting entries (shared/functions/yearEndClose.ts).
   "yearEndClose:proposeAdjustment": "financials:adjust",
   "yearEndClose:withdrawAdjustment": "financials:adjust",

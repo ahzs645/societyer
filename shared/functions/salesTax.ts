@@ -26,10 +26,11 @@
  * Rules and sources: shared/salesTax/*.ts.
  */
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
-import { getOwned, principalUserId, requireRolePortable, requireSocietyMembership } from "./access";
+import { getOwned, principalUserId, requireSocietyMembership } from "./access";
 import { assertBooksOpen } from "./booksLock";
 import { assertPeriodOpen, postedJournalForTransaction } from "./accounting";
 import { loadJournalForLog, recordLedgerChange } from "./ledgerChangeLog";
+import { requireFinancePermission } from "./financeAccess";
 import { journalSnapshot } from "../ledgerChanges";
 import { ensureLedgerAccount, loadLedgerAccounts, type LedgerAccount } from "./invoiceLedger";
 import { validateBalancedJournalLines } from "../accountingCore";
@@ -489,7 +490,7 @@ export async function saveSettingsPortable(ctx: PortableMutationCtx, args: {
   societyId: string; gstRegistered?: boolean; gstFrequency?: string; gstMethod?: string; pstRegistered?: boolean; pstFrequency?: string; publicServiceBody?: string;
   fundingYears?: FundingRow[]; actingUserId?: string;
 }) {
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Director" });
+  await requireFinancePermission(ctx, args.societyId, "financials:manage", args.actingUserId);
   if (args.gstFrequency !== undefined && !isGstFrequency(args.gstFrequency)) throw new Error("Choose monthly, quarterly or yearly GST/HST returns.");
   if (args.pstFrequency !== undefined && !isPstFrequency(args.pstFrequency)) throw new Error("Choose how often PST returns are due.");
   if (args.gstMethod !== undefined && !(GST_METHODS as readonly string[]).includes(args.gstMethod)) throw new Error("Choose the regular method or the charities' net tax calculation.");
@@ -518,7 +519,7 @@ export async function saveSettingsPortable(ctx: PortableMutationCtx, args: {
 }
 
 export async function markFiledPortable(ctx: PortableMutationCtx, args: WorksheetArgs & { filedDate: string; reference?: string; notes?: string; recordClaim?: boolean; actingUserId?: string }) {
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Director" });
+  await requireFinancePermission(ctx, args.societyId, "financials:close", args.actingUserId);
   if (!isCalendarDate(args.filedDate)) throw new Error("Choose the date you filed.");
   const org = await organizationContext(ctx, args.societyId);
   if (args.filedDate > org.today) throw new Error("The filing date can't be in the future.");
@@ -571,7 +572,7 @@ export async function markFiledPortable(ctx: PortableMutationCtx, args: Workshee
 export async function reopenPortable(ctx: PortableMutationCtx, args: { id: string; reason: string; actingUserId?: string }) {
   const row = await ctx.db.get<StoredReturn>(args.id, "salesTaxReturns");
   if (!row) throw new Error("Return not found.");
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: row.societyId, required: "Admin" });
+  await requireFinancePermission(ctx, row.societyId, "financials:close", args.actingUserId);
   await getOwned(ctx, "salesTaxReturns", args.id, row.societyId);
   if (row.status !== "filed") throw new Error("Only a filed return can be reopened.");
   const reason = String(args.reason ?? "").trim().slice(0, 500);
@@ -708,7 +709,7 @@ async function paymentLines(ctx: PortableMutationCtx, row: StoredReturn, bankAcc
 export async function recordPaymentPortable(ctx: PortableMutationCtx, args: { id: string; date: string; accountId: string; reference?: string; actingUserId?: string }) {
   const row = await ctx.db.get<StoredReturn>(args.id, "salesTaxReturns");
   if (!row) throw new Error("Return not found.");
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: row.societyId, required: "Director" });
+  await requireFinancePermission(ctx, row.societyId, "financials:close", args.actingUserId);
   await getOwned(ctx, "salesTaxReturns", args.id, row.societyId);
   if (row.kind === "psb_rebate") throw new Error("A rebate claim is paid by CRA; record the deposit on the bank line, against GST/HST rebate receivable.");
   if (row.status !== "filed") throw new Error("Mark the return as filed before recording its payment.");
@@ -741,7 +742,7 @@ export async function recordPaymentPortable(ctx: PortableMutationCtx, args: { id
 export async function removePaymentPortable(ctx: PortableMutationCtx, args: { id: string; actingUserId?: string }) {
   const row = await ctx.db.get<StoredReturn>(args.id, "salesTaxReturns");
   if (!row) throw new Error("Return not found.");
-  await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: row.societyId, required: "Director" });
+  await requireFinancePermission(ctx, row.societyId, "financials:close", args.actingUserId);
   await getOwned(ctx, "salesTaxReturns", args.id, row.societyId);
   if (!row.payment) return row._id;
   if (row.payment.journalEntryId) await voidTaxEntry(ctx, row.societyId, row.payment.journalEntryId);

@@ -3,9 +3,9 @@ import { chromiumLaunchOptions } from "./playwright.chromium";
 
 // Accounts (/app/financials/accounts) and Payouts (/app/payouts) on a desktop,
 // a touch phone and a narrow touch phone, against an isolated local IndexedDB
-// workspace. ACCOUNTS_PAYOUTS_PORT picks another port when 4683 is taken;
+// workspace. ACCOUNTS_PAYOUTS_PORT can override the default port.
 // ACCOUNTS_PAYOUTS_URL reuses a server that is already running.
-const port = Number(process.env.ACCOUNTS_PAYOUTS_PORT ?? 4683);
+const port = Number(process.env.ACCOUNTS_PAYOUTS_PORT ?? 4292);
 const outputDir =
   process.env.ACCOUNTS_PAYOUTS_OUTPUT ??
   "test-results/accounts-payouts-responsive";
