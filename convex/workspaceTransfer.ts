@@ -19,7 +19,10 @@ import { applyPolicy, QUARANTINE_FIELD, transferPolicy, type TransferRow } from 
 import { normalizeSha256, schemaDigest, societyField, societyIndexes, visitIds } from "../shared/workspaceTransfer/validators";
 import { sealVaultValue } from "./secrets";
 import { ensureNewWorkspaceStoragePolicy } from "../shared/workspaceStoragePolicy";
-import { restoreSecretsArgs, restoreSecretsResult, TRANSFER_VALIDATORS, transferItem } from "./lib/workspaceTransferValidators";
+import {
+  insertResult, recordedFilesResult, restoreSecretsArgs, restoreSecretsResult, slotArg, TRANSFER_VALIDATORS, transferItem, uploadedFilesArg,
+} from "./lib/workspaceTransferValidators";
+import { TRANSFER_BATCH, TRANSFER_BATCH_ACCEPT } from "../shared/workspaceTransfer/batchLimits";
 
 const VALIDATORS = TRANSFER_VALIDATORS;
 const SOCIETY_INDEXES = societyIndexes(schema);
@@ -51,21 +54,109 @@ export async function mappingByDest(ctx: Ctx, runId: Id<"workspaceTransferRuns">
   return ctx.db.query("workspaceTransferIdMap").withIndex("by_run_dest", (q) => q.eq("runId", runId).eq("destId", destId)).unique();
 }
 
+export type Mapping = Doc<"workspaceTransferIdMap">;
+/**
+ * Id-map lookups by destination id, remembered for one transaction: a batch's
+ * rows often point at the same few rows (their meeting, their person), and each
+ * lookup counts toward the transaction's index-range limit.
+ */
+export type DestLookup = (destId: string) => Promise<Mapping | null>;
+export function destLookup(ctx: Ctx, runId: Id<"workspaceTransferRuns">): DestLookup {
+  const seen = new Map<string, Promise<Mapping | null>>();
+  return (destId) => {
+    let found = seen.get(destId);
+    if (!found) {
+      found = mappingByDest(ctx, runId, destId);
+      seen.set(destId, found);
+    }
+    return found;
+  };
+}
+
+// ---------------------------------------------------------------- progress slots
+
+export type RunCounts = { insertedRows: number; rewrittenRows: number; uploadedFiles: number; uploadedFileBytes: number };
+type Progress = Doc<"workspaceTransferProgress">;
+
+/** The write slot a batch reports to (see `workspaceTransferProgress`). */
+export function checkSlot(slot: number | undefined): number {
+  const value = slot ?? 0;
+  if (!Number.isInteger(value) || value < 0 || value >= TRANSFER_BATCH.slots) throw new Error(`Write slot must be 0 to ${TRANSFER_BATCH.slots - 1}.`);
+  return value;
+}
+
+function slotRow(ctx: Ctx, runId: Id<"workspaceTransferRuns">, slot: number): Promise<Progress | null> {
+  return ctx.db.query("workspaceTransferProgress").withIndex("by_run_slot", (q) => q.eq("runId", runId).eq("slot", slot)).unique();
+}
+
+/** Adds to one slot's counters and returns the slot's new totals (reads and writes only that slot's row). */
+export async function bumpSlot(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, slot: number, delta: Partial<RunCounts>): Promise<RunCounts> {
+  const row = await slotRow(ctx, runId, slot);
+  const next: RunCounts = {
+    insertedRows: (row?.insertedRows ?? 0) + (delta.insertedRows ?? 0),
+    rewrittenRows: (row?.rewrittenRows ?? 0) + (delta.rewrittenRows ?? 0),
+    uploadedFiles: (row?.uploadedFiles ?? 0) + (delta.uploadedFiles ?? 0),
+    uploadedFileBytes: (row?.uploadedFileBytes ?? 0) + (delta.uploadedFileBytes ?? 0),
+  };
+  if (row) await ctx.db.patch(row._id, next);
+  else await ctx.db.insert("workspaceTransferProgress", { runId, slot, ...next });
+  return next;
+}
+
+/** The run's counters: what is folded into the run row plus every slot's. */
+export async function runCounts(ctx: Ctx, run: Run): Promise<RunCounts> {
+  const counts: RunCounts = { insertedRows: run.insertedRows, rewrittenRows: run.rewrittenRows, uploadedFiles: run.uploadedFiles, uploadedFileBytes: run.uploadedFileBytes ?? 0 };
+  for (const row of await ctx.db.query("workspaceTransferProgress").withIndex("by_run_slot", (q) => q.eq("runId", run._id)).take(TRANSFER_BATCH.slots + 1)) {
+    counts.insertedRows += row.insertedRows;
+    counts.rewrittenRows += row.rewrittenRows;
+    counts.uploadedFiles += row.uploadedFiles;
+    counts.uploadedFileBytes += row.uploadedFileBytes;
+  }
+  return counts;
+}
+
+/** The counters before a write in `slot`: the run row's plus that slot's (a bound that holds without reading other slots). */
+export async function slotView(ctx: Ctx, run: Run, slot: number): Promise<RunCounts> {
+  const own = await slotRow(ctx, run._id, slot);
+  return {
+    insertedRows: run.insertedRows + (own?.insertedRows ?? 0), rewrittenRows: run.rewrittenRows + (own?.rewrittenRows ?? 0),
+    uploadedFiles: run.uploadedFiles + (own?.uploadedFiles ?? 0), uploadedFileBytes: (run.uploadedFileBytes ?? 0) + (own?.uploadedFileBytes ?? 0),
+  };
+}
+
+/** Moves the slots' counters onto the run row (when no batch is in flight: complete, abort). */
+async function foldSlots(ctx: MutationCtx, run: Run): Promise<Run> {
+  const rows = await ctx.db.query("workspaceTransferProgress").withIndex("by_run_slot", (q) => q.eq("runId", run._id)).take(TRANSFER_BATCH.slots + 1);
+  if (!rows.length) return run;
+  const counts = await runCounts(ctx, run);
+  await ctx.db.patch(run._id, {
+    insertedRows: counts.insertedRows, rewrittenRows: counts.rewrittenRows, uploadedFiles: counts.uploadedFiles,
+    ...(run.uploadedFileBytes !== undefined || run.plannedFileBytes !== undefined || counts.uploadedFileBytes ? { uploadedFileBytes: counts.uploadedFileBytes } : {}),
+  });
+  for (const row of rows) await ctx.db.delete(row._id);
+  return loadRun(ctx, run._id);
+}
+
 /** The run's id map in source-id order, after `after` (a page cursor that survives deletes). */
 function mapRowsAfter(ctx: Ctx, runId: Id<"workspaceTransferRuns">, after: string | undefined | null) {
   return ctx.db.query("workspaceTransferIdMap")
     .withIndex("by_run_source", (q) => after ? q.eq("runId", runId).gt("sourceId", after) : q.eq("runId", runId));
 }
 
-/** Bounds a page by rows and by bytes of documents read, so large rows stay inside one transaction's read limit. */
-function pageBudget(maxRows = 100, maxBytes = 4_000_000) {
+/**
+ * Bounds a page by rows, by bytes of documents read and by index lookups, so
+ * one transaction stays inside its read limits.
+ */
+function pageBudget(maxRows = 100, maxBytes = 4_000_000, maxLookups = 2_500) {
   let bytes = 0;
   const budget = {
     rows: 0,
+    lookups: 0,
     last: undefined as string | undefined,
-    full: () => budget.rows >= maxRows || bytes >= maxBytes,
-    take(sourceId: string, doc: unknown) {
+    full: () => budget.rows >= maxRows || bytes >= maxBytes || budget.lookups >= maxLookups,
+    take(sourceId: string, doc: unknown, lookups = 1) {
       budget.rows += 1;
+      budget.lookups += lookups;
       budget.last = sourceId;
       bytes += doc ? JSON.stringify(doc).length : 64;
     },
@@ -75,13 +166,24 @@ function pageBudget(maxRows = 100, maxBytes = 4_000_000) {
 
 /** Any write invalidates an earlier verification. */
 const reopened = { status: "applying" as const, verifyCursor: undefined, verifyCheckedRows: undefined, verifyIssues: undefined,
-  serverVerifiedAtISO: undefined, clientVerifiedAtISO: undefined, verificationSummary: undefined };
+  serverVerifiedAtISO: undefined, clientVerifiedAtISO: undefined, verificationSummary: undefined, verifySlots: undefined };
+
+/**
+ * Reopens a run that was applied or verified. A run that is still applying is
+ * left alone: concurrent batches then never write the run row (see
+ * `workspaceTransferProgress`), so they don't conflict with each other.
+ */
+async function reopenIfNeeded(ctx: MutationCtx, run: Run) {
+  const stale = run.status !== "applying" || run.verifyCursor !== undefined || run.verifyCheckedRows !== undefined || run.verifyIssues !== undefined || run.verifySlots !== undefined
+    || run.serverVerifiedAtISO !== undefined || run.clientVerifiedAtISO !== undefined || run.verificationSummary !== undefined;
+  if (stale) await ctx.db.patch(run._id, { ...reopened, updatedAtISO: new Date().toISOString() });
+}
 
 /**
  * A transferred row may only reference rows this run wrote (or the run's own
  * society). Anything else would point into another workspace on this deployment.
  */
-async function refProblems(ctx: Ctx, run: Run, table: string, doc: TransferRow): Promise<string[]> {
+async function refProblems(ctx: Ctx, run: Run, table: string, doc: TransferRow, lookup: DestLookup = destLookup(ctx, run._id)): Promise<string[]> {
   const validator = VALIDATORS.get(table);
   if (!validator) return [`${table} is not in this deployment's schema`];
   const refs: Array<{ target: string; id: string; path: string }> = [];
@@ -92,7 +194,7 @@ async function refProblems(ctx: Ctx, run: Run, table: string, doc: TransferRow):
       if (ref.id !== run.destSocietyId) problems.push(`${table}.${ref.path} references another workspace`);
       continue;
     }
-    const mapping = await mappingByDest(ctx, run._id, ref.id);
+    const mapping = await lookup(ref.id);
     if (!mapping || mapping.sourceTable !== ref.target) problems.push(`${table}.${ref.path} references a ${ref.target} row this transfer did not write`);
   }
   const ownership = societyField(validator);
@@ -105,14 +207,14 @@ async function refProblems(ctx: Ctx, run: Run, table: string, doc: TransferRow):
  * convex/workspaceImport.ts). Runs after the table policy and before the
  * reference check; it may adjust the document or refuse it.
  */
-export type WriteGuard = (ctx: MutationCtx, run: Run, table: string, doc: TransferRow) => Promise<void>;
+export type WriteGuard = (ctx: MutationCtx, run: Run, table: string, doc: TransferRow, lookup: DestLookup) => Promise<void>;
 
 /** Policy, quarantine and ownership rules every destination write goes through. */
-async function prepareDoc(ctx: MutationCtx, run: Run, table: string, incoming: TransferRow, existing: TransferRow | null, guard?: WriteGuard) {
+async function prepareDoc(ctx: MutationCtx, run: Run, table: string, incoming: TransferRow, existing: TransferRow | null, lookup: DestLookup, guard?: WriteGuard) {
   const policy = transferPolicy(table);
   if (!policy || policy.mode === "skip") throw new Error(`Table ${table} is not copied by a workspace transfer.`);
   const doc = applyPolicy(table, incoming);
-  if (guard) await guard(ctx, run, table, doc);
+  if (guard) await guard(ctx, run, table, doc, lookup);
   let publicSlug: string | undefined;
   if (table === "societies") {
     if (typeof doc.publicSlug === "string") publicSlug = doc.publicSlug;
@@ -120,15 +222,19 @@ async function prepareDoc(ctx: MutationCtx, run: Run, table: string, incoming: T
     doc[QUARANTINE_FIELD] = typeof existing?.[QUARANTINE_FIELD] === "string" ? existing[QUARANTINE_FIELD] : new Date().toISOString();
   }
   if (table === "users") for (const field of IMPORTED_AUTH_BINDING_FIELDS) delete doc[field];
-  const problems = await refProblems(ctx, run, table, doc);
+  const problems = await refProblems(ctx, run, table, doc, lookup);
   if (problems.length) throw new Error(`Refused ${table}: ${problems.slice(0, 3).join("; ")}.`);
   return { doc, publicSlug };
 }
 
+/** The run with its counters as they stand (folded plus every write slot's). */
 export const status = internalQuery({
   args: { label: v.string() },
   returns: v.any(),
-  handler: async (ctx, { label }) => ctx.db.query("workspaceTransferRuns").withIndex("by_label", (q) => q.eq("label", label)).unique(),
+  handler: async (ctx, { label }) => {
+    const run = await ctx.db.query("workspaceTransferRuns").withIndex("by_label", (q) => q.eq("label", label)).unique();
+    return run ? { ...run, ...await runCounts(ctx, run) } : null;
+  },
 });
 
 export const begin = internalMutation({
@@ -183,48 +289,57 @@ export const idMapPage = internalQuery({
   handler: async (ctx, { runId, cursor }) => idMapPageFor(ctx, runId, cursor),
 });
 
-export type TransferItem = { table: string; sourceId: string; doc: unknown };
-export type InsertResult = { sourceId: string; destId: string; inserted: boolean };
+export type TransferItem = { table: string; sourceId: string; doc: unknown; final?: boolean };
+export type InsertResult = { sourceId: string; destId: string; inserted: boolean; rewritten?: boolean };
 
-/** Pass 1 rows, recorded in the id map in the same transaction (see `insertBatch`). */
-export async function insertItems(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, items: TransferItem[], guard?: WriteGuard): Promise<InsertResult[]> {
-  if (items.length > 200) throw new Error("Batch too large.");
+/** Pass 1 rows, recorded in the id map in the same transaction (see `insertBatch`). Returns the slot's counters too. */
+export async function insertItems(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, items: TransferItem[], guard?: WriteGuard, slot?: number): Promise<{ results: InsertResult[]; slotView: RunCounts }> {
+  if (items.length > TRANSFER_BATCH_ACCEPT.rows) throw new Error("Batch too large.");
+  const slotIndex = checkSlot(slot);
   let run = await loadRun(ctx, runId);
   requireWritable(run);
   const db = convexPortableDb(ctx.db);
+  const lookup = destLookup(ctx, runId);
   const results: InsertResult[] = [];
   let inserted = 0;
-  for (const { table, sourceId, doc } of items) {
+  let final = 0;
+  const now = new Date().toISOString();
+  for (const { table, sourceId, doc, final: isFinal } of items) {
     const existing = await mappingBySource(ctx, runId, sourceId);
     if (existing) {
       if (existing.sourceTable !== table) throw new Error(`Source id ${sourceId} was mapped as ${existing.sourceTable}.`);
-      results.push({ sourceId, destId: existing.destId, inserted: false });
+      results.push({ sourceId, destId: existing.destId, inserted: false, rewritten: Boolean(existing.rewrittenAtISO) });
       continue;
     }
     if (table === "societies") {
       if (run.destSocietyId) throw new Error("This run already created its workspace.");
       if (sourceId !== run.sourceSocietyId) throw new Error("Only the planned source workspace can be created.");
     } else if (!run.destSocietyId) throw new Error("Create the workspace before its rows.");
-    const prepared = await prepareDoc(ctx, run, table, doc as TransferRow, null, guard);
+    const prepared = await prepareDoc(ctx, run, table, doc as TransferRow, null, lookup, guard);
     const destId = await db.insert(table, prepared.doc);
-    await ctx.db.insert("workspaceTransferIdMap", { runId, sourceTable: table, sourceId, destId });
+    // The workspace row is always rewritten (its public slug is settled there).
+    const settled = isFinal === true && table !== "societies";
+    await ctx.db.insert("workspaceTransferIdMap", { runId, sourceTable: table, sourceId, destId, ...(settled ? { rewrittenAtISO: now } : {}) });
     if (table === "societies") {
       await ctx.db.patch(runId, { destSocietyId: destId as Id<"societies">, ...(prepared.publicSlug ? { deferredPublicSlug: prepared.publicSlug } : {}) });
       await ensureNewWorkspaceStoragePolicy(db, destId, process.env);
       run = await loadRun(ctx, runId);
     }
     inserted += 1;
-    results.push({ sourceId, destId, inserted: true });
+    if (settled) final += 1;
+    results.push({ sourceId, destId, inserted: true, rewritten: settled });
   }
-  if (inserted) await ctx.db.patch(runId, { ...reopened, insertedRows: run.insertedRows + inserted, updatedAtISO: new Date().toISOString() });
-  return results;
+  if (inserted) await reopenIfNeeded(ctx, run);
+  const own = await bumpSlot(ctx, runId, slotIndex, { insertedRows: inserted, rewrittenRows: final });
+  return { results, slotView: { ...own, insertedRows: run.insertedRows + own.insertedRows } };
 }
+
 
 /** Pass 1. Rows arrive with required references already mapped and optional ones omitted. */
 export const insertBatch = internalMutation({
-  args: { ...runArg, items: v.array(transferItem) },
-  returns: v.array(v.object({ sourceId: v.string(), destId: v.string(), inserted: v.boolean() })),
-  handler: async (ctx, { runId, items }) => insertItems(ctx, runId, items),
+  args: { ...runArg, ...slotArg, items: v.array(transferItem) },
+  returns: v.array(insertResult),
+  handler: async (ctx, { runId, items, slot }) => (await insertItems(ctx, runId, items, undefined, slot)).results,
 });
 
 export async function uploadUrlFor(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">) {
@@ -239,14 +354,34 @@ export const generateUploadUrl = internalMutation({
   handler: async (ctx, { runId }) => uploadUrlFor(ctx, runId),
 });
 
-export type RecordFileArgs = { runId: Id<"workspaceTransferRuns">; sourceId: string; destStorageId: string; sha256: string; size: number };
+/** Several upload URLs in one call (the engine uploads a few files at a time). */
+export async function uploadUrlsFor(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, count: number): Promise<string[]> {
+  if (!Number.isInteger(count) || count < 1 || count > TRANSFER_BATCH_ACCEPT.files) throw new Error(`Ask for 1 to ${TRANSFER_BATCH_ACCEPT.files} upload URLs.`);
+  const run = await loadRun(ctx, runId);
+  if (!requireWritable(run)) throw new Error("Create the workspace before uploading files.");
+  const urls: string[] = [];
+  for (let index = 0; index < count; index++) urls.push(await ctx.storage.generateUploadUrl());
+  return urls;
+}
+
+export const generateUploadUrls = internalMutation({
+  args: { ...runArg, count: v.number() },
+  returns: v.array(v.string()),
+  handler: async (ctx, { runId, count }) => uploadUrlsFor(ctx, runId, count),
+});
+
+export type RecordFileArgs = { runId: Id<"workspaceTransferRuns">; sourceId: string; destStorageId: string; sha256: string; size: number; slot?: number };
+export type UploadedFile = { sourceId: string; destStorageId: string; sha256: string; size: number };
+/** May refuse a checked file, given the run, the file's size and the counters before it (`slotView`). */
+export type AcceptFile = (run: Run, size: number, before: RunCounts) => string | null;
 
 /**
  * Maps an uploaded blob after checking the destination's own checksum, and
  * claims it for the workspace. `accept` may refuse a checked file (size caps);
  * a refused or mismatched upload is deleted.
  */
-export async function recordUploadedFile(ctx: MutationCtx, args: RecordFileArgs, accept?: (run: Run, size: number) => string | null) {
+export async function recordUploadedFile(ctx: MutationCtx, args: RecordFileArgs, accept?: AcceptFile) {
+  const slot = checkSlot(args.slot);
   const run = await loadRun(ctx, args.runId);
   const societyId = requireWritable(run);
   if (!societyId) throw new Error("Create the workspace before uploading files.");
@@ -267,7 +402,7 @@ export async function recordUploadedFile(ctx: MutationCtx, args: RecordFileArgs,
     await ctx.storage.delete(storageId);
     throw new Error(`File ${args.sourceId} arrived with a different checksum or size; it was deleted.`);
   }
-  const refused = accept?.(run, meta.size);
+  const refused = accept?.(run, meta.size, await slotView(ctx, run, slot));
   if (refused) {
     await ctx.storage.delete(storageId);
     throw new Error(refused);
@@ -275,26 +410,42 @@ export async function recordUploadedFile(ctx: MutationCtx, args: RecordFileArgs,
   const now = new Date().toISOString();
   await ctx.db.insert("storageOwnership", { storageId, societyId, createdAtISO: now });
   await ctx.db.insert("workspaceTransferIdMap", { runId: args.runId, sourceTable: "_storage", sourceId: args.sourceId, destId: storageId });
-  await ctx.db.patch(args.runId, {
-    ...reopened, uploadedFiles: run.uploadedFiles + 1, updatedAtISO: now,
-    ...(run.uploadedFileBytes !== undefined || run.plannedFileBytes !== undefined ? { uploadedFileBytes: (run.uploadedFileBytes ?? 0) + meta.size } : {}),
-  });
+  await reopenIfNeeded(ctx, run);
+  await bumpSlot(ctx, args.runId, slot, { uploadedFiles: 1, uploadedFileBytes: meta.size });
   return { destId: storageId, recorded: true };
 }
 
+/** Records several uploaded files in one transaction (see `recordUploadedFile`). */
+export async function recordUploadedFiles(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, files: UploadedFile[], slot?: number, accept?: AcceptFile) {
+  if (files.length > TRANSFER_BATCH_ACCEPT.files) throw new Error("Batch too large.");
+  const results: Array<{ sourceId: string; destId: string; recorded: boolean }> = [];
+  for (const file of files) results.push({ sourceId: file.sourceId, ...await recordUploadedFile(ctx, { runId, slot, ...file }, accept) });
+  return results;
+}
+
+
 /** Maps an uploaded blob after checking the destination's own checksum, and claims it for the workspace. */
 export const recordFile = internalMutation({
-  args: { ...runArg, sourceId: v.string(), destStorageId: v.string(), sha256: v.string(), size: v.number() },
+  args: { ...runArg, ...slotArg, sourceId: v.string(), destStorageId: v.string(), sha256: v.string(), size: v.number() },
   returns: v.object({ destId: v.string(), recorded: v.boolean() }),
   handler: async (ctx, args) => recordUploadedFile(ctx, args),
 });
 
+/** `recordFile` for several uploads in one call. */
+export const recordFiles = internalMutation({
+  args: { ...runArg, ...slotArg, files: uploadedFilesArg },
+  returns: recordedFilesResult,
+  handler: async (ctx, { runId, slot, files }) => recordUploadedFiles(ctx, runId, files, slot),
+});
+
 /** Pass 2 rows (see `rewriteBatch`). */
-export async function rewriteItems(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, items: TransferItem[], guard?: WriteGuard): Promise<number> {
-  if (items.length > 200) throw new Error("Batch too large.");
+export async function rewriteItems(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, items: TransferItem[], guard?: WriteGuard, slot?: number): Promise<number> {
+  if (items.length > TRANSFER_BATCH_ACCEPT.rows) throw new Error("Batch too large.");
+  const slotIndex = checkSlot(slot);
   const run = await loadRun(ctx, runId);
   if (!requireWritable(run)) throw new Error("Create the workspace first.");
   const db = convexPortableDb(ctx.db);
+  const lookup = destLookup(ctx, runId);
   let rewritten = 0;
   const now = new Date().toISOString();
   for (const { table, sourceId, doc } of items) {
@@ -302,7 +453,7 @@ export async function rewriteItems(ctx: MutationCtx, runId: Id<"workspaceTransfe
     if (!mapping || mapping.sourceTable !== table) throw new Error(`No ${table} mapping for ${sourceId}.`);
     const current = await db.get(mapping.destId, table);
     if (!current) throw new Error(`The ${table} row for ${sourceId} is missing.`);
-    const prepared = await prepareDoc(ctx, run, table, doc as TransferRow, current, guard);
+    const prepared = await prepareDoc(ctx, run, table, doc as TransferRow, current, lookup, guard);
     await db.replace(mapping.destId, prepared.doc);
     if (table === "societies" && prepared.publicSlug !== run.deferredPublicSlug) await ctx.db.patch(runId, { deferredPublicSlug: prepared.publicSlug });
     if (!mapping.rewrittenAtISO) {
@@ -310,19 +461,20 @@ export async function rewriteItems(ctx: MutationCtx, runId: Id<"workspaceTransfe
       rewritten += 1;
     }
   }
-  await ctx.db.patch(runId, { ...reopened, rewrittenRows: run.rewrittenRows + rewritten, updatedAtISO: now });
+  await reopenIfNeeded(ctx, run);
+  if (rewritten) await bumpSlot(ctx, runId, slotIndex, { rewrittenRows: rewritten });
   return rewritten;
 }
 
 /** Pass 2. Replaces each row with its final document: every typed and string-held reference rewritten. */
 export const rewriteBatch = internalMutation({
-  args: { ...runArg, items: v.array(transferItem) },
+  args: { ...runArg, ...slotArg, items: v.array(transferItem) },
   returns: v.number(),
-  handler: async (ctx, { runId, items }) => rewriteItems(ctx, runId, items),
+  handler: async (ctx, { runId, items, slot }) => rewriteItems(ctx, runId, items, undefined, slot),
 });
 
 export async function completeApplyFor(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">) {
-  const run = await loadRun(ctx, runId);
+  const run = await foldSlots(ctx, await loadRun(ctx, runId));
   requireWritable(run);
   if (run.insertedRows !== run.plannedRows || run.rewrittenRows !== run.plannedRows || run.uploadedFiles !== run.plannedFiles) {
     throw new Error(`Run is incomplete: ${run.insertedRows}/${run.plannedRows} rows inserted, ${run.rewrittenRows} rewritten, ${run.uploadedFiles}/${run.plannedFiles} files.`);
@@ -337,6 +489,9 @@ export const completeApply = internalMutation({
   handler: async (ctx, { runId }) => completeApplyFor(ctx, runId),
 });
 
+/** Rows one verification page checks (also bounded by bytes read and index lookups). */
+const VERIFY_PAGE_ROWS = 500;
+
 export type VerifyPageResult = { checked: number; issues: string[]; isDone: boolean; totalIssues: number };
 
 /**
@@ -350,36 +505,51 @@ export const verifyPage = internalMutation({
   handler: async (ctx, { runId, restart }) => verifyRunPage(ctx, runId, restart),
 });
 
-export async function verifyRunPage(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, restart: boolean): Promise<VerifyPageResult> {
-  let run = await loadRun(ctx, runId);
-  if (run.status !== "applied" && run.status !== "verified") throw new Error(`Run is ${run.status}; finish apply first.`);
-  if (restart) {
-    await ctx.db.patch(runId, { verifyCursor: undefined, verifyCheckedRows: 0, verifyIssues: 0, serverVerifiedAtISO: undefined, clientVerifiedAtISO: undefined });
-    run = await loadRun(ctx, runId);
-  }
-  const issues: string[] = [];
+/** The workspace row of a run that is being verified: present and still quarantined. */
+async function societyIssues(ctx: MutationCtx, run: Run): Promise<string[]> {
   const society = run.destSocietyId ? await ctx.db.get(run.destSocietyId) : null;
-  if (!society) issues.push("The transferred workspace is missing.");
-  else if (!society.transferQuarantinedAtISO) issues.push("The transferred workspace is no longer quarantined.");
+  if (!society) return ["The transferred workspace is missing."];
+  return society.transferQuarantinedAtISO ? [] : ["The transferred workspace is no longer quarantined."];
+}
+
+/** Checks id-map rows until the page budget is full: each written row and file exists, is the workspace's and references only this run's rows. */
+async function checkMappings(ctx: MutationCtx, run: Run, mappings: AsyncIterable<Mapping>, issues: string[]) {
   const db = convexPortableDb(ctx.db);
-  const budget = pageBudget();
-  for await (const mapping of mapRowsAfter(ctx, runId, run.verifyCursor)) {
+  // Verification pages are as large as one transaction's reads allow.
+  const budget = pageBudget(VERIFY_PAGE_ROWS, 6_000_000, TRANSFER_BATCH.lookups);
+  const lookup = destLookup(ctx, run._id);
+  for await (const mapping of mappings) {
     if (budget.full()) break;
     if (mapping.sourceTable === "_storage") {
       const storageId = ctx.db.system.normalizeId("_storage", mapping.destId);
       const meta = storageId ? await ctx.db.system.get(storageId) : null;
       const claims = storageId ? await ctx.db.query("storageOwnership").withIndex("by_storage", (q) => q.eq("storageId", storageId)).collect() : [];
-      budget.take(mapping.sourceId, meta);
+      budget.take(mapping.sourceId, meta, 3);
       if (!meta) issues.push(`File ${mapping.sourceId} is missing.`);
       else if (claims.length !== 1 || claims[0].societyId !== run.destSocietyId) issues.push(`File ${mapping.sourceId} is not claimed by the workspace alone.`);
       continue;
     }
     const doc = await db.get(mapping.destId, mapping.sourceTable);
-    budget.take(mapping.sourceId, doc);
+    const validator = VALIDATORS.get(mapping.sourceTable);
+    let refs = 0;
+    if (doc && validator) visitIds(validator, doc, () => { refs += 1; });
+    budget.take(mapping.sourceId, doc, 2 + refs);
     if (!doc) issues.push(`${mapping.sourceTable} ${mapping.sourceId} is missing.`);
-    else for (const problem of await refProblems(ctx, run, mapping.sourceTable, doc)) issues.push(`${problem} (${mapping.sourceId})`);
+    else for (const problem of await refProblems(ctx, run, mapping.sourceTable, doc, lookup)) issues.push(`${problem} (${mapping.sourceId})`);
   }
-  const isDone = !budget.full();
+  return { rows: budget.rows, last: budget.last, isDone: !budget.full() };
+}
+
+export async function verifyRunPage(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, restart: boolean): Promise<VerifyPageResult> {
+  let run = await loadRun(ctx, runId);
+  if (run.status !== "applied" && run.status !== "verified") throw new Error(`Run is ${run.status}; finish apply first.`);
+  if (restart) {
+    await ctx.db.patch(runId, { verifyCursor: undefined, verifyCheckedRows: 0, verifyIssues: 0, serverVerifiedAtISO: undefined, clientVerifiedAtISO: undefined, verifySlots: undefined });
+    run = await loadRun(ctx, runId);
+  }
+  const issues = await societyIssues(ctx, run);
+  const budget = await checkMappings(ctx, run, mapRowsAfter(ctx, runId, run.verifyCursor), issues);
+  const isDone = budget.isDone;
   const totalIssues = (run.verifyIssues ?? 0) + issues.length;
   await ctx.db.patch(runId, {
     verifyCursor: isDone ? undefined : budget.last,
@@ -388,6 +558,76 @@ export async function verifyRunPage(ctx: MutationCtx, runId: Id<"workspaceTransf
     ...(isDone && totalIssues === 0 ? { serverVerifiedAtISO: new Date().toISOString() } : {}),
   });
   return { checked: budget.rows, issues: issues.slice(0, 50), isDone, totalIssues };
+}
+
+/**
+ * A verification split into key ranges that are checked side by side (the
+ * server-side import job): `boundaries` cut the id map's source ids into
+ * `boundaries.length + 1` ranges, one per progress slot. Any boundaries cover
+ * every row (the first range starts at the beginning, the last runs to the
+ * end), so a caller can only choose how the work is split, not skip rows.
+ */
+export async function verifyRangesStart(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, boundaries: string[]) {
+  const run = await loadRun(ctx, runId);
+  if (run.status !== "applied" && run.status !== "verified") throw new Error(`Run is ${run.status}; finish apply first.`);
+  if (boundaries.length >= TRANSFER_BATCH.slots || boundaries.some((key, index) => index > 0 && key <= boundaries[index - 1])) throw new Error("Invalid verification ranges.");
+  const slots = boundaries.length + 1;
+  for (let slot = 0; slot < TRANSFER_BATCH.slots; slot++) {
+    const row = await slotRow(ctx, runId, slot);
+    const range = slot < slots ? {
+      verifyFrom: slot > 0 ? boundaries[slot - 1] : undefined, verifyTo: slot < slots - 1 ? boundaries[slot] : undefined,
+      verifyAfter: undefined, verifyChecked: 0, verifyIssues: 0, verifyDone: false,
+    } : { verifyFrom: undefined, verifyTo: undefined, verifyAfter: undefined, verifyChecked: undefined, verifyIssues: undefined, verifyDone: undefined };
+    if (row) await ctx.db.patch(row._id, range);
+    else if (slot < slots) await ctx.db.insert("workspaceTransferProgress", { runId, slot, insertedRows: 0, rewrittenRows: 0, uploadedFiles: 0, uploadedFileBytes: 0, ...range });
+  }
+  await ctx.db.patch(runId, { verifyCursor: undefined, verifyCheckedRows: 0, verifyIssues: 0, serverVerifiedAtISO: undefined, clientVerifiedAtISO: undefined, verifySlots: slots });
+  return { slots };
+}
+
+/** One page of one range (writes only that slot's row, so ranges don't contend). */
+export async function verifyRangePage(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">, slot: number) {
+  const run = await loadRun(ctx, runId);
+  if (run.status !== "applied" && run.status !== "verified") throw new Error(`Run is ${run.status}; finish apply first.`);
+  if (run.verifySlots === undefined || !Number.isInteger(slot) || slot < 0 || slot >= run.verifySlots) throw new Error("No such verification range.");
+  const row = await slotRow(ctx, runId, slot);
+  if (!row || row.verifyDone === undefined) throw new Error("No such verification range.");
+  if (row.verifyDone) return { checked: 0, issues: [] as string[], isDone: true };
+  const after = row.verifyAfter ?? row.verifyFrom;
+  const to = row.verifyTo;
+  const mappings = ctx.db.query("workspaceTransferIdMap").withIndex("by_run_source", (q) => {
+    const from = after !== undefined ? q.eq("runId", runId).gt("sourceId", after) : q.eq("runId", runId);
+    return to !== undefined ? from.lte("sourceId", to) : from;
+  });
+  const issues = slot === 0 && row.verifyAfter === undefined ? await societyIssues(ctx, run) : [];
+  const budget = await checkMappings(ctx, run, mappings, issues);
+  await ctx.db.patch(row._id, {
+    verifyAfter: budget.isDone ? row.verifyAfter : budget.last, verifyDone: budget.isDone,
+    verifyChecked: (row.verifyChecked ?? 0) + budget.rows, verifyIssues: (row.verifyIssues ?? 0) + issues.length,
+  });
+  return { checked: budget.rows, issues: issues.slice(0, 50), isDone: budget.isDone };
+}
+
+/** Ends a split verification once every range is done: the run is verified when no range found an issue. */
+export async function verifyRangesFinish(ctx: MutationCtx, runId: Id<"workspaceTransferRuns">) {
+  const run = await loadRun(ctx, runId);
+  if (run.status !== "applied" && run.status !== "verified") throw new Error(`Run is ${run.status}; finish apply first.`);
+  if (run.verifySlots === undefined) throw new Error("No verification is under way.");
+  let checked = 0;
+  let issues = 0;
+  for (let slot = 0; slot < run.verifySlots; slot++) {
+    const row = await slotRow(ctx, runId, slot);
+    if (!row?.verifyDone) return { isDone: false, checked, totalIssues: issues };
+    checked += row.verifyChecked ?? 0;
+    issues += row.verifyIssues ?? 0;
+  }
+  await ctx.db.patch(runId, {
+    verifySlots: undefined, verifyCursor: undefined, verifyCheckedRows: checked, verifyIssues: issues,
+    ...(issues === 0 ? { serverVerifiedAtISO: new Date().toISOString() } : {}),
+  });
+  // The ranges are done with; their rows go (with any counters folded into the run).
+  await foldSlots(ctx, await loadRun(ctx, runId));
+  return { isDone: true, checked, totalIssues: issues };
 }
 
 /** Rows of one table that carry the workspace's id, through a `societyId`-first index. */
@@ -666,6 +906,7 @@ export async function abortRunPage(ctx: MutationCtx, runId: Id<"workspaceTransfe
       await ctx.db.delete(mapping._id);
       deleted += 1;
     }
+    for (const row of await ctx.db.query("workspaceTransferProgress").withIndex("by_run_slot", (q) => q.eq("runId", runId)).collect()) await ctx.db.delete(row._id);
     const now = new Date().toISOString();
     await ctx.db.patch(runId, { status: "aborted", finishedAtISO: now, updatedAtISO: now });
     return { deleted, done: true };

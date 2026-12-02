@@ -29,6 +29,8 @@ export const workspaceTransferTables = {
     deferredPublicSlug: v.optional(v.string()),
     verifyCursor: v.optional(v.string()),
     verifyCheckedRows: v.optional(v.number()),
+    // A verification split over key ranges, checked side by side (one per progress slot).
+    verifySlots: v.optional(v.number()),
     verifyIssues: v.optional(v.number()),
     serverVerifiedAtISO: v.optional(v.string()),
     clientVerifiedAtISO: v.optional(v.string()),
@@ -67,4 +69,59 @@ export const workspaceTransferTables = {
   })
     .index("by_run_source", ["runId", "sourceId"])
     .index("by_run_dest", ["runId", "destId"]),
+
+  // Progress counters of a run, one row per write slot. Batches run several at
+  // a time; each writes only its own slot, so concurrent batches don't contend
+  // on the run row. `completeApply` folds them into the run's own counters.
+  workspaceTransferProgress: defineTable({
+    runId: v.id("workspaceTransferRuns"),
+    slot: v.number(),
+    insertedRows: v.number(),
+    rewrittenRows: v.number(),
+    uploadedFiles: v.number(),
+    uploadedFileBytes: v.number(),
+    // This slot's key range of a split verification: after `verifyFrom`, up to and including `verifyTo`.
+    verifyFrom: v.optional(v.string()),
+    verifyTo: v.optional(v.string()),
+    verifyAfter: v.optional(v.string()),
+    verifyChecked: v.optional(v.number()),
+    verifyIssues: v.optional(v.number()),
+    verifyDone: v.optional(v.boolean()),
+  })
+    .index("by_run_slot", ["runId", "slot"]),
+
+  // "Start from a backup" copied on the server (convex/workspaceImportJob.ts):
+  // the backup ZIP as uploaded, in fixed-size pieces, until the copy is done.
+  workspaceImportChunks: defineTable({
+    runId: v.id("workspaceTransferRuns"),
+    index: v.number(),
+    storageId: v.id("_storage"),
+    size: v.number(),
+    sha256: v.string(),
+    createdAtISO: v.string(),
+  })
+    .index("by_run_index", ["runId", "index"])
+    .index("by_storage", ["storageId"]),
+
+  // The server-side copy of one backup import: its state and progress. Kept off
+  // the run row, which the copy's batches read (a write here never makes them retry).
+  workspaceImportJobs: defineTable({
+    runId: v.id("workspaceTransferRuns"),
+    state: v.union(v.literal("queued"), v.literal("running"), v.literal("ready"), v.literal("failed"), v.literal("cancelled")),
+    phase: v.optional(v.string()),
+    done: v.optional(v.number()),
+    total: v.optional(v.number()),
+    error: v.optional(v.string()),
+    // Each step (one action run) takes the next number; a watchdog re-runs a step that died.
+    step: v.number(),
+    attempts: v.number(),
+    zipBytes: v.number(),
+    chunkBytes: v.number(),
+    chunkCount: v.number(),
+    heartbeatAtISO: v.optional(v.string()),
+    createdAtISO: v.string(),
+    updatedAtISO: v.string(),
+  })
+    .index("by_run", ["runId"])
+    .index("by_state", ["state", "updatedAtISO"]),
 };

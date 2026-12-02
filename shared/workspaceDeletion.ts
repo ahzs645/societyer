@@ -84,6 +84,9 @@ export const DELETION_CHILDREN: readonly DeletionChild[] = [
   { table: "notificationPrefs", parent: "users", field: "userId", index: "by_user" },
   { table: "procurementSyncBatches", parent: "procurementSyncRuns", field: "runId", index: "by_run_batch" },
   { table: "workspaceTransferIdMap", parent: "workspaceTransferRuns", field: "runId", index: "by_run_source" },
+  { table: "workspaceTransferProgress", parent: "workspaceTransferRuns", field: "runId", index: "by_run_slot" },
+  { table: "workspaceImportChunks", parent: "workspaceTransferRuns", field: "runId", index: "by_run_index" },
+  { table: "workspaceImportJobs", parent: "workspaceTransferRuns", field: "runId", index: "by_run" },
   { table: "mcpOAuthFamilies", parent: "agentGrants", field: "grantId", index: "by_grant" },
   { table: "mcpOAuthTokens", parent: "agentGrants", field: "grantId", index: "by_grant" },
   // Library profiles may be stored without a workspace under a workspace's own source.

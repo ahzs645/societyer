@@ -11,7 +11,7 @@ import { useToast } from "../../components/Toast";
 import { useAuth } from "../../auth/AuthProvider";
 import { setStoredSocietyId } from "../../hooks/useSociety";
 import {
-  abortBackupImport, connectionChecklist, readBackupForImport, restoreBackupSecrets, runBackupImport,
+  abortBackupImport, connectionChecklist, openCopiedImport, readBackupForImport, restoreBackupSecrets, runServerBackupImport, serverCopyFits, serverProgress,
   type BackupImportPreview, type BackupImportProgress, type BackupImportResult, type BackupImportRun, type RestoreSecretsOutcome,
 } from "../../lib/backupImport";
 import { BackupWorkspaceChoiceError } from "../../../shared/workspaceTransfer/appBackup";
@@ -28,7 +28,10 @@ function progressLabel(progress: BackupImportProgress | null) {
   if (!progress) return "";
   switch (progress.phase) {
     case "start": return "Creating the workspace…";
-    case "files": return `Uploading files: ${number(progress.done)} of ${number(progress.total)}`;
+    case "upload": return `Uploading the backup: ${number(progress.done)} of ${number(progress.total)} parts`;
+    case "queued": return "Waiting for the server to start the copy…";
+    case "read": return "The server is reading the backup…";
+    case "files": return `Copying files: ${number(progress.done)} of ${number(progress.total)}`;
     case "insert": return `Copying records: ${number(progress.done)} of ${number(progress.total)}`;
     case "rewrite": return `Linking records: ${number(progress.done)} of ${number(progress.total)}`;
     case "verify": return "Checking the copy…";
@@ -38,7 +41,9 @@ function progressLabel(progress: BackupImportProgress | null) {
 
 function progressPercent(progress: BackupImportProgress | null) {
   if (!progress) return 0;
-  const weights = { start: [0, 2], files: [2, 30], insert: [32, 30], rewrite: [62, 30], verify: [92, 6], finalize: [98, 2] } as const;
+  const weights = {
+    start: [0, 2], upload: [2, 10], queued: [12, 1], read: [13, 2], files: [15, 15], insert: [30, 32], rewrite: [62, 26], verify: [88, 10], finalize: [98, 2],
+  } as const;
   const [base, span] = weights[progress.phase];
   return Math.min(100, base + (progress.total ? (progress.done / progress.total) * span : 0));
 }
@@ -70,6 +75,7 @@ export function StartFromBackup() {
   const [result, setResult] = useState<BackupImportResult | null>(null);
   const [secrets, setSecrets] = useState<SecretsState>({ kind: "none" });
   const [cancelling, setCancelling] = useState<string | null>(null);
+  const [opening, setOpening] = useState<string | null>(null);
 
   const unfinished = (runs ?? []).filter((run) => run.status !== "finalized");
   const matchingRun = preview ? unfinished.find((run) => run.planDigest === preview.plan.report.planDigest) : undefined;
@@ -114,11 +120,12 @@ export function StartFromBackup() {
   };
 
   const create = async () => {
-    if (!preview) return;
+    if (!preview || !file) return;
     setRunning(true);
     setRunError("");
     try {
-      const done = await runBackupImport(convex, preview, { workspaceName, onProgress: setProgress });
+      // The ZIP goes up and the server copies it (a backup too large for that is copied from here).
+      const done = await runServerBackupImport(convex, preview, { workspaceName, onProgress: setProgress, file });
       setResult(done);
       // A backup exported without a password restores its values without one.
       if (preview.sealed && (verifiedPassword.current || !secretsFileNeedsPassword(preview.sealed))) {
@@ -157,7 +164,23 @@ export function StartFromBackup() {
     }
   };
 
-  const busy = reading || running || cancelling !== null;
+  /** Opens a workspace the server finished copying while this page was closed. */
+  const openCopied = async (run: BackupImportRun) => {
+    setOpening(run.runId);
+    try {
+      const done = await openCopiedImport(convex, run.runId);
+      setStoredSocietyId(done.societyId as Id<"societies">);
+      auth.refreshMembership(done.societyId as Id<"societies">);
+      navigate("/app");
+    } catch (error) {
+      toast.error("Could not open the workspace", message(error, "Please try again."));
+    } finally {
+      setOpening(null);
+    }
+  };
+
+  const busy = reading || running || cancelling !== null || opening !== null;
+  const serverCopy = preview ? serverCopyFits(preview) : false;
   const report = preview?.plan.report;
   // Two groups: what needs someone after the import, and what is fine as it is.
   const notImported = useMemo(() => {
@@ -207,13 +230,9 @@ export function StartFromBackup() {
           Choose the ZIP from <strong>Data export → Export ZIP</strong>. Societyer creates a new workspace from it and makes you its Owner.
           Nothing is written into a workspace you already have.
         </p>
-        {unfinished.map((run) => (
-          <Banner key={run.runId} tone="warn" title={`Unfinished import: ${run.workspaceName || run.sourceName}`}>
-            <div>{number(run.insertedRows)} of {number(run.plannedRows)} records and {number(run.uploadedFiles)} of {number(run.plannedFiles)} files copied. Choose the same backup file to continue, or cancel it.</div>
-            <button type="button" className="btn btn--sm" style={{ marginTop: 6 }} disabled={busy} onClick={() => void cancel(run)}>
-              {cancelling === run.runId ? "Cancelling…" : "Cancel import"}
-            </button>
-          </Banner>
+        {unfinished.filter((run) => !(running && run.runId === matchingRun?.runId)).map((run) => (
+          <UnfinishedImport key={run.runId} run={run} busy={busy} cancelling={cancelling === run.runId} opening={opening === run.runId}
+            onCancel={() => void cancel(run)} onOpen={() => void openCopied(run)} />
         ))}
         <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <label className={`btn btn--accent${busy ? " is-disabled" : ""}`} style={{ cursor: "pointer" }}>
@@ -307,6 +326,9 @@ export function StartFromBackup() {
               <div role="status" aria-live="polite" style={{ display: "grid", gap: 6 }}>
                 <span>{progressLabel(progress)}</span>
                 <div className="progress" aria-hidden="true"><div className="progress__fill" style={{ width: `${progressPercent(progress)}%` }} /></div>
+                {running && serverCopy && progress && progress.phase !== "start" && progress.phase !== "upload" && progress.phase !== "finalize" && (
+                  <span className="muted" style={{ fontSize: "var(--fs-sm)" }}>The backup is uploaded and the server is copying it. You can close this page; come back here to open the workspace when it's done.</span>
+                )}
               </div>
             )}
             {runError && (
@@ -327,6 +349,48 @@ export function StartFromBackup() {
         )}
       </div>
     </section>
+  );
+}
+
+/** An import that hasn't been opened yet, with where its server-side copy is. */
+function UnfinishedImport({ run, busy, cancelling, opening, onCancel, onOpen }: {
+  run: BackupImportRun; busy: boolean; cancelling: boolean; opening: boolean; onCancel: () => void; onOpen: () => void;
+}) {
+  const job = run.job;
+  const name = run.workspaceName || run.sourceName;
+  const cancelButton = (
+    <button type="button" className="btn btn--sm" disabled={busy} onClick={onCancel}>{cancelling ? "Cancelling…" : "Cancel import"}</button>
+  );
+  if (job?.state === "ready") {
+    return (
+      <Banner tone="success" title={`Ready to open: ${name}`}>
+        <div>The server finished copying this backup. Open it now, or first choose the same backup file to see its checklist{run.sealedSecrets ? " and restore its passwords and tokens" : ""}.</div>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+          <button type="button" className="btn btn--sm btn--accent" disabled={busy} onClick={onOpen}>{opening ? "Opening…" : "Open the workspace"}</button>
+          {cancelButton}
+        </div>
+      </Banner>
+    );
+  }
+  if (job?.state === "queued" || job?.state === "running") {
+    const progress = serverProgress(run);
+    return (
+      <Banner tone="info" title={`Copying on the server: ${name}`}>
+        <div style={{ display: "grid", gap: 6 }}>
+          <span>{progressLabel(progress)}</span>
+          <div className="progress" aria-hidden="true"><div className="progress__fill" style={{ width: `${progressPercent(progress)}%` }} /></div>
+          <span className="muted" style={{ fontSize: "var(--fs-sm)" }}>This continues with the page closed. Come back here to open the workspace when it's done.</span>
+        </div>
+        <div style={{ marginTop: 8 }}>{cancelButton}</div>
+      </Banner>
+    );
+  }
+  return (
+    <Banner tone={job?.state === "failed" ? "danger" : "warn"} title={`${job?.state === "failed" ? "Import stopped" : "Unfinished import"}: ${name}`}>
+      {job?.state === "failed" && job.error && <div style={{ marginBottom: 4 }}>{job.error}</div>}
+      <div>{number(run.insertedRows)} of {number(run.plannedRows)} records and {number(run.uploadedFiles)} of {number(run.plannedFiles)} files copied. Choose the same backup file to continue, or cancel it.</div>
+      <div style={{ marginTop: 8 }}>{cancelButton}</div>
+    </Banner>
   );
 }
 

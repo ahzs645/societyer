@@ -302,20 +302,25 @@ npm run transfer:workspace -- apply --export "$ZIP" --society "$SRC_SOCIETY" \
 3. Creates the workspace **quarantined** (`societies.transferQuarantinedAtISO`).
    Nobody can be bound to it, the alert, digest, retention and attestation jobs
    and the workflow scheduler skip it, and its public slug is held back.
-4. Uploads each file through an upload URL; the destination checks its own
-   SHA-256 and size against the export, claims the file for the workspace and
-   records the mapping (a mismatched upload is deleted).
+4. Uploads files a few at a time through upload URLs; the destination checks its
+   own SHA-256 and size against the export, claims each file for the workspace
+   and records the mappings in one call (a mismatched upload is deleted).
 5. Pass 1 inserts rows in dependency order of their required references, with
    optional references left out. Each row's mapping is written in the same
    transaction as the row, so a repeated batch is skipped instead of inserted
-   twice.
-6. Pass 2 replaces every row with its final document: all typed references
+   twice. A row whose every reference (typed or held in text) is already written
+   goes in as its final document and is marked done.
+6. Pass 2 replaces every other row with its final document: all typed references
    (required, optional, nested, in arrays and records) and every string-held ID
    of a moved row (also inside longer strings and JSON) point at the new IDs.
 
-Writes go in batches of at most 100 rows and 512 KiB. Every destination write
-re-applies the table policy and refuses a row whose `societyId` or any
-reference points outside the rows this run wrote.
+Writes go in batches of at most 500 rows, 3 MB and an estimated 2,400 index
+lookups, four batches at a time (shared/workspaceTransfer/batchLimits.ts); a
+batch that still hits a Convex transaction limit is retried as two halves.
+Concurrent batches report progress to separate rows
+(`workspaceTransferProgress`), so they never write the same document. Every
+destination write re-applies the table policy and refuses a row whose
+`societyId` or any reference points outside the rows this run wrote.
 
 If it stops for any reason, run the same command again. It reloads the run's ID
 map and continues.
@@ -479,16 +484,36 @@ existing one.
    the caller's login (`ownerIssuer`/`ownerSubject`) and to that workspace.
    Nobody has a membership in it, so it appears in nobody's workspace list and
    the crons skip it.
-3. The browser drives the shared engine
+3. The browser uploads the ZIP to storage in 8 MiB pieces, four at a time
+   (`uploadChunkUrls`, then `registerChunks`, which checks each piece's
+   SHA-256 and size against storage and deletes refused pieces), and
+   `workspaceImport:startJob` starts the server-side copy
+   ([`convex/workspaceImportJob.ts`](../../convex/workspaceImportJob.ts), Node).
+   The copy reads the ZIP from its pieces with the browser's checks (paths,
+   entry count, unpacked size, manifest checksums) plus CRC-32 and deflate
+   bounded by each entry's recorded size. It refuses to go on unless its plan
+   has the digest the person previewed. It then runs the shared engine
    ([`shared/workspaceTransfer/engine.ts`](../../shared/workspaceTransfer/engine.ts))
-   through the authorized `workspaceImport:*` wrappers. Each loads the run and
-   refuses it unless the caller started it; a finalized run accepts nothing.
+   against internal versions of the `workspaceImport:*` writes, with the same
+   rules. Each step runs for at most 5 minutes, then schedules the next. A
+   watchdog retries a step that dies, up to three attempts. Progress is in
+   `workspaceImportJobs`, and the page reads it through `workspaceImport:mine`.
+   The tab can be closed once the upload finishes. When the person comes back,
+   **Open the workspace** finalizes the import without the file. Choosing the
+   file again also shows the checklist and restores sealed secrets. The pieces
+   are deleted when the copy is ready, fails for good, is cancelled or opened,
+   and by a daily sweep after 24 hours. A backup whose records exceed 160 MB
+   is copied from the browser instead, through the authorized
+   `workspaceImport:*` wrappers. Each wrapper loads the run and refuses it
+   unless the caller started it; a finalized run accepts nothing.
    On top of the engine's own checks (table policy, references only to rows the
    run wrote, file checksums), every row is forced into the new workspace
    (`societyId`), document versions may only point at files the run uploaded,
    and a file ID held in text that names another workspace's file is removed.
-   Reloading the page and choosing the same ZIP resumes the run; an unfinished
-   import can be cancelled, which removes everything it wrote.
+   Each row's id-map entry is written in the row's own transaction, so a
+   resumed copy never inserts twice. After a reload, choosing the same ZIP
+   uploads only the pieces the server doesn't hold. An unfinished import can be
+   cancelled, which removes everything it wrote.
 4. After the server-side verification, `workspaceImport:finalize` opens the
    workspace (public slug restored when free), seeds record-table metadata and
    makes the caller its **Owner**: the imported membership with their verified
@@ -507,10 +532,11 @@ existing one.
 
 Limits (`BACKUP_IMPORT_LIMITS`, checked in the browser and again on the
 server): a 2 GB ZIP (4 GB expanded), 200,000 records, 20,000 files of at most
-250 MB and 2 GB in total, 100 records and 2 MB per call, a 4 MB sealed file,
+250 MB and 2 GB in total, 500 records and 4 MB per call, a 4 MB sealed file,
 and three unfinished imports per person. `npm run test:workspace-import` covers
 the round trip, another person's calls, tampered rows, caps, abort, Owner
-binding and sealed secrets.
+binding and sealed secrets. It also covers the server reader: exact reads
+across pieces, incomplete uploads, a ZIP bomb and tampered CRCs.
 
 Not checked by the server: IDs of ordinary rows held inside text. They are
 rewritten when they name an imported row and otherwise left as text, as with

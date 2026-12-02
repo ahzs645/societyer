@@ -107,7 +107,8 @@ export const WORKSPACE_DELETION_FUNCTIONS: ReadonlySet<string> = new Set([
  */
 export const WORKSPACE_IMPORT_FUNCTIONS: ReadonlySet<string> = new Set([
   "workspaceImport:start", "workspaceImport:mine", "workspaceImport:status", "workspaceImport:idMapPage",
-  "workspaceImport:insertBatch", "workspaceImport:generateUploadUrl", "workspaceImport:recordFile", "workspaceImport:rewriteBatch",
+  "workspaceImport:insertBatch", "workspaceImport:generateUploadUrl", "workspaceImport:generateUploadUrls", "workspaceImport:recordFile", "workspaceImport:recordFiles", "workspaceImport:rewriteBatch",
+  "workspaceImport:uploadChunkUrls", "workspaceImport:chunks", "workspaceImport:registerChunks", "workspaceImport:startJob",
   "workspaceImport:completeApply", "workspaceImport:verifyPage", "workspaceImport:finalize", "workspaceImport:abort", "workspaceImport:people",
   "workspaceImportActions:restoreSecrets",
 ]);

@@ -294,7 +294,7 @@ assert.equal((await dst.run((ctx) => ctx.db.get(versionRow._id)))?.storageProvid
 await assert.rejects(ada.mutation(api.workspaceImport.insertBatch, { runId, items: [{ table: "apiTokens", sourceId: "x", doc: {} }] }), /doesn't bring in apiTokens|not copied/);
 await assert.rejects(ada.mutation(api.workspaceImport.insertBatch, { runId, items: [{ table: "users", sourceId: "extra-user",
   doc: { societyId: ddc.society, email: "x@y.test", displayName: "X", role: "Owner", status: "Active", createdAtISO: now } }] }), /more records than its backup holds/, "rows beyond the plan are refused");
-await assert.rejects(ada.mutation(api.workspaceImport.insertBatch, { runId, items: Array.from({ length: 101 }, (_, index) => ({ table: "activity", sourceId: `a${index}`, doc: {} })) }), /at most 100/);
+await assert.rejects(ada.mutation(api.workspaceImport.insertBatch, { runId, items: Array.from({ length: 501 }, (_, index) => ({ table: "activity", sourceId: `a${index}`, doc: {} })) }), /at most 500/);
 await assert.rejects(ada.mutation(api.workspaceImport.recordFile, { runId, sourceId: "ddc-file", destStorageId: ddc.file, sha256: "0".repeat(64), size: 17 }), /already claimed|already uploaded|every file/i,
   "DDC's file can't be claimed by the import");
 await assert.rejects(ada.mutation(api.workspaceImport.finalize, { runId }), /Upload and check/, "an unfinished import can't be opened");

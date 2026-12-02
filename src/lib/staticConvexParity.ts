@@ -142,7 +142,8 @@ export const STATIC_UNSUPPORTED_WRITES: ReadonlyMap<string, string> = new Map([
   // "Start from a backup" creates a hosted workspace; a local workspace restores a backup on the device instead (Settings › Workspace storage).
   ...[
     // The engine's batch writes (insertBatch, recordFile, rewriteBatch, completeApply) are only reached after `start`.
-    "workspaceImport:start", "workspaceImport:generateUploadUrl",
+    "workspaceImport:start", "workspaceImport:generateUploadUrl", "workspaceImport:generateUploadUrls",
+    "workspaceImport:uploadChunkUrls", "workspaceImport:registerChunks", "workspaceImport:startJob",
     "workspaceImport:verifyPage", "workspaceImport:finalize", "workspaceImport:abort", "workspaceImportActions:restoreSecrets",
   ].map((name): [string, string] => [name, "Starting a workspace from a backup needs a connected workspace. On this device, restore the backup instead."]),
   // Deleting a workspace is hosted only (a scheduled purge of hosted rows and files); a local workspace is removed with its file.

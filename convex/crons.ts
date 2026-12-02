@@ -6,6 +6,14 @@ const crons = cronJobs();
 crons.hourly("purge expired Clerk second-factor proofs", { minuteUTC: 25 }, internal.workspaceMfa.purgeExpiredClerkSessions, {});
 
 // Clear sign-in throttle buckets that have long since refilled.
+// Backup ZIPs uploaded for a server-side import that nobody is copying any more.
+crons.daily(
+  "remove abandoned backup import uploads",
+  { hourUTC: 9, minuteUTC: 45 },
+  internal.workspaceImportJobs.sweep,
+  {},
+);
+
 crons.daily(
   "purge idle sign-in throttles",
   { hourUTC: 9, minuteUTC: 30 },

@@ -189,6 +189,20 @@
 .society-create__card .card__title {
   font-size: token('fs-xl');
 }
+// "Start from a backup": the preview's tile labels ("Kept outside the ZIP",
+// "Passwords and tokens") wrap on phones instead of being cut short.
+.backup-import .stat-tile__label-text {
+  white-space: normal;
+  overflow-wrap: normal;
+}
+// Long credential names, emails and file names wrap inside the card instead
+// of widening it (grid items default to their longest word).
+.backup-import .card__body > * {
+  min-width: 0;
+}
+.backup-import li {
+  overflow-wrap: anywhere;
+}
 .society-create__form,
 .society-create__fields {
   display: grid;
