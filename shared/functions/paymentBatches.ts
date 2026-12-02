@@ -717,6 +717,12 @@ export async function matchBankDebitPortable(ctx: PortableMutationCtx, { id, fin
   const txn = await getOwned(ctx, "financialTransactions", financialTransactionId, societyId);
   if (-Number(txn.amountCents) !== Number(batch.totalCents)) throw new Error(`Match a bank withdrawal of exactly ${money(batch.totalCents)}.`);
   if (txn.matchedKind) throw new Error("That bank line is already matched to something else.");
+  const bankAccountId = await cashLedgerAccountId(ctx, societyId, String(txn.accountId));
+  const bankAccount = await getOwned(ctx, "financialAccounts", bankAccountId, societyId);
+  if (bankAccount.currency !== batch.currency) throw new Error("Match a debit in the batch currency.");
+  if (batch.fundingAccountId && batch.fundingAccountId !== txn.accountId && batch.fundingAccountId !== bankAccountId) {
+    throw new Error("Match a debit from the funding bank account selected for the batch.");
+  }
   const actor = await actorFor(ctx, societyId);
   const items = (batch.items ?? []) as BatchItem[];
   const payroll = items.filter((item) => item.kind === "payroll" && item.status === "pending");
@@ -747,7 +753,6 @@ export async function matchBankDebitPortable(ctx: PortableMutationCtx, { id, fin
   }
   const currency = await workspaceCurrency(ctx, societyId);
   const clearing = await ensureNamedAccount(ctx, societyId, "paymentsClearing", currency);
-  const bankAccountId = await cashLedgerAccountId(ctx, societyId, String(txn.accountId));
   const block = await postingBlock(ctx, societyId, String(txn.date));
   if (block) throw new Error(block);
   const voidedTransactionEntryId = await claimDeposit(ctx, societyId, txn._id);

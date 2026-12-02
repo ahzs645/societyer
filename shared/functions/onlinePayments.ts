@@ -240,11 +240,9 @@ export async function publicPayPagePortable(ctx: PortableQueryCtx, { token }: { 
 type EventResult = { outcome: "recorded" | "duplicate" | "needs_review" | "payout" | "ignored"; note?: string };
 
 async function alreadyProcessed(ctx: PortableQueryCtx, societyId: string, eventId: string): Promise<boolean> {
-  const rows = await ctx.db
-    .query("integrationSyncStates")
-    .withIndex("by_society_provider_resource", (q) => q.eq("societyId", societyId).eq("provider", "stripe").eq("resourceType", EVENT_RESOURCE))
-    .collect();
-  return rows.some((row) => row.resourceId === eventId);
+  return Boolean(await ctx.db.query("integrationSyncStates")
+    .withIndex("by_society_provider_resourceType_resourceId", (q) => q.eq("societyId", societyId).eq("provider", "stripe").eq("resourceType", EVENT_RESOURCE).eq("resourceId", eventId))
+    .first());
 }
 
 async function markProcessed(ctx: PortableMutationCtx, societyId: string, eventId: string, externalResourceId: string, status: string) {
@@ -422,6 +420,8 @@ export async function matchPayoutPortable(ctx: PortableMutationCtx, { id, financ
   const currency = await workspaceCurrency(ctx, societyId);
   const clearing = connection?.clearingAccountId ? await getOwned(ctx, "financialAccounts", String(connection.clearingAccountId), societyId) : await ensureNamedAccount(ctx, societyId, "stripeClearing", currency);
   const bankAccountId = await cashLedgerAccountId(ctx, societyId, String(txn.accountId));
+  const bankAccount = await getOwned(ctx, "financialAccounts", bankAccountId, societyId);
+  if (bankAccount.currency !== currency) throw new Error("Match a bank deposit in the payout currency.");
   const actor = await actorFor(ctx, societyId);
   const block = await postingBlock(ctx, societyId, txn.date);
   if (block) throw new Error(block);

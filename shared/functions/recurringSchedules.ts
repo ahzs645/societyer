@@ -168,6 +168,19 @@ export async function listPortable(ctx: PortableQueryCtx, { societyId }: { socie
   };
 }
 
+async function assertInvoiceSeriesAvailable(ctx: PortableQueryCtx, societyId: string, seriesId: string, scheduleId?: string) {
+  const [delivery, schedules] = await Promise.all([
+    ctx.db.query("billingAutomationSchedules")
+      .withIndex("by_society_kind_source", (q) => q.eq("societyId", societyId).eq("kind", "recurring_invoice").eq("sourceId", seriesId))
+      .first(),
+    ctx.db.query("recurringSchedules")
+      .withIndex("by_invoiceSeriesId_status", (q) => q.eq("invoiceSeriesId", seriesId).eq("status", "active"))
+      .take(2),
+  ]);
+  if (delivery?.active) throw new Error("Automatic delivery already runs this series. Manage it from Recurring invoices.");
+  if (schedules.some((schedule) => schedule._id !== scheduleId)) throw new Error("This invoice series already has an active recurring schedule.");
+}
+
 async function validate(ctx: PortableQueryCtx, args: SaveScheduleArgs): Promise<Record<string, unknown>> {
   const name = args.name.trim();
   if (!name || name.length > 120) throw new Error("Name the schedule (up to 120 characters).");
@@ -178,6 +191,7 @@ async function validate(ctx: PortableQueryCtx, args: SaveScheduleArgs): Promise<
   if (kind === "invoice") {
     if (!args.invoiceSeriesId) throw new Error("Choose the recurring invoice series.");
     const series = await getOwned(ctx, "invoiceSeries", args.invoiceSeriesId, args.societyId);
+    await assertInvoiceSeriesAvailable(ctx, args.societyId, series._id, args.id);
     const timing = seriesTiming(series);
     return { name, kind, mode: args.mode, memo, invoiceSeriesId: series._id, ...timing, nextDate: series.nextIssueDate, lines: undefined, bill: undefined, spread: undefined };
   }
@@ -273,6 +287,7 @@ export async function setStatusPortable(ctx: PortableMutationCtx, { id, status }
     const next = row.kind === "invoice" ? true : nextOccurrence(timingOf(row), Number(row.madeCount ?? 0));
     if (!next) throw new Error("This schedule has no more dates. Change its end to continue it.");
   }
+  if (row.kind === "invoice" && status === "active") await assertInvoiceSeriesAvailable(ctx, String(row.societyId), String(row.invoiceSeriesId), id);
   await ctx.db.patch(id, { status, updatedAtISO: nowISO(), ...(status === "active" ? { lastError: undefined } : {}) });
   return null;
 }
@@ -363,6 +378,7 @@ async function makeOccurrence(ctx: PortableMutationCtx, row: PortableDoc, occurr
 
 async function runInvoiceSeries(ctx: PortableMutationCtx, row: PortableDoc, today: string, limit: number): Promise<number> {
   const societyId = String(row.societyId);
+  await assertInvoiceSeriesAvailable(ctx, societyId, String(row.invoiceSeriesId), row._id);
   let made = 0;
   while (made < limit) {
     const series = await getOwned(ctx, "invoiceSeries", String(row.invoiceSeriesId), societyId);

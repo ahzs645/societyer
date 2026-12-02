@@ -153,6 +153,7 @@ export const platformTables = {
     .index("by_society", ["societyId"])
     .index("by_society_provider", ["societyId", "provider"])
     .index("by_society_provider_resource", ["societyId", "provider", "resourceType"])
+    .index("by_society_provider_resourceType_resourceId", ["societyId", "provider", "resourceType", "resourceId"])
     .index("by_webhook_channel", ["webhookChannelId"])
     .index("by_webhook_subscription", ["webhookSubscriptionId"]),
 

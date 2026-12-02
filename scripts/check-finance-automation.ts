@@ -74,7 +74,24 @@ assert.equal((await maker.mutation(api.depreciation.postThrough, { id: depId, th
 await maker.mutation(api.depreciation.dispose, { id: depId, disposalDate: "2026-03-01", proceedsCents: 0 });
 assert.equal((await t.run(({ db }) => db.get(assetId)))?.bookValueCents, 0);
 assert.equal((await t.run(({ db }) => db.get(assetId)))?.status, "Disposed");
-console.log("PASS Convex recurring posting, edited-spread rejection, depreciation retry and disposal");
+const seriesId = await maker.mutation(api.invoices.upsertSeries, {
+  societyId, name: "Fixture invoice series", partyKind: "custom", billToName: "Fixture tenant", terms: "net_30", currency: "CAD",
+  frequency: "monthly", startDate: "2026-01-31", endKind: "after_count", endAfterCount: 1,
+  lines: [{ item: "Synthetic rent", quantity: 1, unitPriceCents: 1_000 }],
+});
+const seriesSchedule = { societyId, name: "Invoice generation", kind: "invoice", mode: "draft", invoiceSeriesId: seriesId };
+const linkedSchedule = await maker.mutation(api.recurringSchedules.save, seriesSchedule);
+await assert.rejects(maker.mutation(api.recurringSchedules.save, seriesSchedule), /already has an active recurring schedule/);
+const deliveryId = await t.run(({ db }) => db.insert("billingAutomationSchedules", {
+  societyId, name: "Fixture invoice delivery", kind: "recurring_invoice", sourceId: seriesId, active: true,
+  recipients: ["recipient@example.test"], recipientsConfirmed: true, timezone: "America/Vancouver", localTime: "09:00",
+  cadence: "monthly", anchorDay: 31, nextLocalDate: "2026-01-31", nextRunAtISO: at, createdByUserId: "fixture", createdAtISO: at, updatedAtISO: at,
+}));
+await assert.rejects(maker.mutation(api.recurringSchedules.runNow, { id: linkedSchedule }), /Automatic delivery already runs this series/);
+await t.run(({ db }) => db.patch(deliveryId, { active: false }));
+assert.equal((await maker.mutation(api.recurringSchedules.runNow, { id: linkedSchedule })).made, 1);
+assert.equal((await maker.mutation(api.recurringSchedules.runNow, { id: linkedSchedule })).made, 0);
+console.log("PASS Convex posting retries, locked prepaid terms, invoice automation conflicts and disposal");
 
 const bank = { institution: "999", transit: "01234", account: "001234567890" };
 const file = buildCpa005File({
@@ -166,6 +183,9 @@ try {
   await t.action(api.onlinePayments.startCheckout, checkout);
   assert.equal(requests.length, 2);
   assert.ok(requests[0] && requests[0] === requests[1]);
+  await t.run(({ db }) => db.patch(link._id, { lastCheckoutExpiresAtISO: "2026-01-01T00:00:00.000Z" }));
+  await t.action(api.onlinePayments.startCheckout, checkout);
+  assert.ok(requests[2] && requests[2] !== requests[0], "An expired Checkout Session gets a new idempotency key");
 } finally { globalThis.fetch = originalFetch; }
 const event = (id: string, livemode: boolean, amount = 4_900) => JSON.stringify({
   id, livemode, type: "checkout.session.completed", created: Date.parse("2026-01-06T16:00:00Z") / 1000,

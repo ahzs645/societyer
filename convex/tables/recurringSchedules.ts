@@ -55,7 +55,8 @@ export const recurringScheduleTables = {
     updatedAtISO: v.string(),
   })
     .index("by_society", ["societyId"])
-    .index("by_status_next", ["status", "nextDate"]),
+    .index("by_status_next", ["status", "nextDate"])
+    .index("by_invoiceSeriesId_status", ["invoiceSeriesId", "status"]),
 
   recurringScheduleRuns: defineTable({
     societyId: v.id("societies"),
