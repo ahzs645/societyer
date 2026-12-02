@@ -76,6 +76,9 @@ export const TRANSFER_COPY_TABLES = [
   // Meeting records added after the transfer tool: recordings kept in workspace storage (a
   // `_storage` id held as a string moves with its file), team and personal notes, speaker names.
   "meetingPersonalNotes", "meetingRecordings", "speakerBindings",
+  // Getting bank data and old books in: saved CSV layouts, statement and books import records,
+  // and the Bank of Canada rates conversions were made with.
+  "bankCsvMappings", "bankStatementImports", "booksImports", "exchangeRates",
 ] as const;
 
 const skip = (reason: string): TablePolicy => ({ mode: "skip", reason });

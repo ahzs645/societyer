@@ -1,0 +1,16 @@
+{
+  "terms": { "url": "https://www.bankofcanada.ca/terms/" },
+  "groupDetail": { "label": "Daily exchange rates", "description": "Synthetic fixture in the Valet response shape. Values are made up for tests." },
+  "seriesDetail": {
+    "FXUSDCAD": { "label": "USD/CAD", "description": "US dollar in Canadian dollars." },
+    "FXEURCAD": { "label": "EUR/CAD", "description": "Euro in Canadian dollars." },
+    "FXJPYCAD": { "label": "JPY/CAD", "description": "Japanese yen in Canadian dollars." }
+  },
+  "observations": [
+    { "d": "2026-01-08", "FXUSDCAD": { "v": "1.3900" }, "FXEURCAD": { "v": "1.5000" }, "FXJPYCAD": { "v": "0.009100" } },
+    { "d": "2026-01-09", "FXUSDCAD": { "v": "1.3950" }, "FXEURCAD": { "v": "1.5100" }, "FXJPYCAD": { "v": "0.009150" } },
+    { "d": "2026-01-12", "FXUSDCAD": { "v": "1.4000" }, "FXEURCAD": { "v": "1.5200" }, "FXJPYCAD": { "v": "" } },
+    { "d": "not-a-date", "FXUSDCAD": { "v": "9.9999" } },
+    { "d": "2026-01-13", "FXUSDCAD": { "v": "abc" }, "FXEURCAD": { "v": "1.5250" } }
+  ]
+}

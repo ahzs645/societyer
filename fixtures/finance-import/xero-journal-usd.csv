@@ -1,0 +1,9 @@
+Journal Report
+Example Society
+For the period 1 January 2026 to 31 January 2026
+
+Date,Journal Number,Account,Account Code,Description,Debit,Credit,Currency
+12 Jan 2026,301,Business Bank Account,090,US sponsor payment,250.00,,USD
+12 Jan 2026,301,Sponsorships,265,US sponsor payment,,250.00,USD
+13 Jan 2026,302,Business Bank Account,090,Bank fee,,1.50,CAD
+13 Jan 2026,302,Bank Fees,404,Bank fee,1.50,,CAD

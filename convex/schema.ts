@@ -80,6 +80,7 @@ import { taskAttachmentTables } from "./tables/taskAttachments";
 import { listViewTables } from "./tables/listViews";
 import { payStatementTables } from "./tables/payStatements";
 import { payableTables } from "./tables/payables";
+import { financeImportTables } from "./tables/financeImports";
 
 export default defineSchema({
   workspaceMfaPolicies: defineTable({
@@ -109,6 +110,7 @@ export default defineSchema({
   ...listViewTables,
   ...payStatementTables,
   ...payableTables,
+  ...financeImportTables,
   developmentAuthEmails: defineTable({
     to: v.string(), subject: v.string(), text: v.string(),
     tag: v.union(v.literal("auth-verify-email"), v.literal("auth-reset-password")),

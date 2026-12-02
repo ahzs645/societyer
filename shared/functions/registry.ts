@@ -98,6 +98,9 @@ const invoicesFns = lazyHandlers(() => import("./invoices"), "invoices");
 const billsFns = lazyHandlers(() => import("./bills"), "bills");
 const businessRegistersFns = lazyHandlers(() => import("./businessRegisters"), "businessRegisters");
 const bankAccountsFns = lazyHandlers(() => import("./bankAccounts"), "bankAccounts");
+const bankImportsFns = lazyHandlers(() => import("./bankImports"), "bankImports");
+const booksImportFns = lazyHandlers(() => import("./booksImport"), "booksImport");
+const exchangeRatesFns = lazyHandlers(() => import("./exchangeRates"), "exchangeRates");
 const receiptInboxFns = lazyHandlers(() => import("./receiptInbox"), "receiptInbox");
 const spendBudgetsFns = lazyHandlers(() => import("./spendBudgets"), "spendBudgets");
 const costPlanningFns = lazyHandlers(() => import("./costPlanning"), "costPlanning");
@@ -413,6 +416,27 @@ const BANK_ACCOUNT_PANEL_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "bankAccounts:mergePreview", handler: bankAccountsFns.mergePreviewPortable }),
   definePortableMutation({ name: "bankAccounts:mergeAccounts", handler: bankAccountsFns.mergeAccountsPortable }),
   definePortableMutation({ name: "bankAccounts:undoMerge", handler: bankAccountsFns.undoMergePortable }),
+];
+
+// Getting bank data and old books in: statement files, saved CSV layouts, the
+// QuickBooks / Xero / Wave books import and Bank of Canada rates (its own list,
+// for the same union-size reason).
+const FINANCE_IMPORT_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "bankImports:previewStatement", handler: bankImportsFns.previewStatementPortable }),
+  definePortableMutation({ name: "bankImports:importStatement", handler: bankImportsFns.importStatementPortable }),
+  definePortableQuery({ name: "bankImports:recentImports", handler: bankImportsFns.recentImportsPortable }),
+  definePortableQuery({ name: "bankImports:csvMappings", handler: bankImportsFns.csvMappingsPortable }),
+  definePortableMutation({ name: "bankImports:saveCsvMapping", handler: bankImportsFns.saveCsvMappingPortable }),
+  definePortableMutation({ name: "bankImports:removeCsvMapping", handler: bankImportsFns.removeCsvMappingPortable }),
+  definePortableQuery({ name: "booksImport:context", handler: booksImportFns.contextPortable }),
+  definePortableQuery({ name: "booksImport:existingKeys", handler: booksImportFns.existingKeysPortable }),
+  definePortableMutation({ name: "booksImport:start", handler: booksImportFns.startPortable }),
+  definePortableMutation({ name: "booksImport:postEntries", handler: booksImportFns.postEntriesPortable }),
+  definePortableMutation({ name: "booksImport:finish", handler: booksImportFns.finishPortable }),
+  definePortableMutation({ name: "booksImport:undo", handler: booksImportFns.undoPortable }),
+  definePortableQuery({ name: "exchangeRates:rates", handler: exchangeRatesFns.ratesPortable }),
+  definePortableQuery({ name: "exchangeRates:quote", handler: exchangeRatesFns.quotePortable }),
+  definePortableMutation({ name: "exchangeRates:saveBankOfCanadaRates", handler: exchangeRatesFns.saveBankOfCanadaRatesPortable }),
 ];
 
 // Backup ZIP reconnect manifest (its own list, for the same union-size reason).
@@ -897,6 +921,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "bankAccounts:linkLedgerAccount", handler: bankAccountsFns.linkLedgerAccountPortable }),
   definePortableMutation({ name: "bankAccounts:setArchived", handler: bankAccountsFns.setArchivedPortable }),
   ...BANK_ACCOUNT_PANEL_FUNCTIONS,
+  ...FINANCE_IMPORT_FUNCTIONS,
   // receiptInbox
   definePortableQuery({ name: "receiptInbox:list", handler: receiptInboxFns.listPortable }),
   definePortableMutation({ name: "receiptInbox:add", handler: receiptInboxFns.addPortable }),

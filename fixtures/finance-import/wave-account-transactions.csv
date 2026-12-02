@@ -1,0 +1,7 @@
+Transaction ID,Transaction Date,Account Name,Transaction Description,Transaction Line Description,Amount (One column),,Debit Amount (Two Column Approach),Credit Amount (Two Column Approach),Other Accounts for this Transaction,Customer,Vendor,Invoice Number,Bill Number,Notes / Memo,Amount Before Sales Tax,Sales Tax Amount,Sales Tax Name,Transaction Date Added,Transaction Date Last Modified,Account Group,Account Type,Account ID
+W-1001,2026-01-05,Chequing,Donation from Jane,,500.00,,500.00,,Donations,Jane Donor,,,,,,,,2026-01-05,2026-01-05,Assets,Cash and Bank,111
+W-1001,2026-01-05,Donations,Donation from Jane,,-500.00,,,500.00,Chequing,Jane Donor,,,,,,,,2026-01-05,2026-01-05,Income,Income,222
+W-1002,2026-01-20,Office Supplies,Paper,Printer paper,120.00,,120.00,,Chequing,,Office Depot,,,,,,,2026-01-20,2026-01-20,Expense,Operating Expense,333
+W-1002,2026-01-20,Chequing,Paper,,-120.00,,,120.00,Office Supplies,,Office Depot,,,,,,,2026-01-20,2026-01-20,Assets,Cash and Bank,111
+W-1003,2026-02-02,Visa,Software subscription,,-45.00,,,45.00,Software,,,,,,,,,2026-02-02,2026-02-02,Liabilities & Credit Cards,Credit Card,444
+W-1003,2026-02-02,Software,Software subscription,,45.00,,45.00,,Visa,,,,,,,,,2026-02-02,2026-02-02,Expense,Operating Expense,555
