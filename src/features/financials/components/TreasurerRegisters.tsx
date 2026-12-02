@@ -20,6 +20,7 @@ export type ExpenseClaim = {
   status: string;
   category?: string;
   claimType?: string;
+  taxCode?: string;
   mileage?: { distanceKm: number } | null;
   incurredAtISO?: string;
   amountCents?: number;

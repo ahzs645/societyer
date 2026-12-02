@@ -166,6 +166,7 @@ export async function upsertPortable(
   if (taxCode && pricing) throw new Error("Mileage claims don't carry sales tax.");
   if (taxCode && args.currency !== "CAD") throw new Error("Sales tax codes apply to claims paid in Canadian dollars.");
   const noItc = Boolean(taxCode && (args.noItc ?? existing?.noItc));
+  if (existing?.status === "Paid" && existing.taxCode && args.status !== "Paid") throw new Error("A paid claim with sales tax stays closed.");
   if (existing?.status === "Paid" && ((taxCode ?? "") !== String(existing.taxCode ?? "") || noItc !== Boolean(existing.noItc))) throw new Error("A paid claim's tax can't be changed.");
   // Checked when the budget (or who it's charged for) changes, not on every save: an old
   // claim stays editable after its budget is archived or the claimant leaves the committee.
@@ -605,6 +606,7 @@ export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }
         approvedAtISO: report.approvedAtISO,
         paidAtISO: report.paidAtISO,
         paymentReference: report.paymentReference,
+        taxCode: report.taxCode,
         notes: report.notes,
         declinedReason: report.declinedReason,
         declinedAtISO: report.declinedAtISO,

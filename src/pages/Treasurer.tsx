@@ -576,7 +576,7 @@ export function TreasurerPage() {
             onSubmit={(report) => setExpenseStatus({ id: report._id, status: "Submitted" })}
             onApprove={(report) => setExpenseStatus({ id: report._id, status: "Approved" }).catch((error: unknown) => toast.error("Could not approve", errorMessage(error)))}
             onMarkPaid={(report) =>
-              (financialAccounts ?? []).length > 0
+              (report.taxCode || (financialAccounts ?? []).length > 0)
                 ? setPayingReport({ report, expenseAccountId: "", bankAccountId: "" })
                 : setExpenseStatus({ id: report._id, status: "Paid" })
             }
@@ -1109,28 +1109,34 @@ export function TreasurerPage() {
         footer={
           payingReport && (
             <div className="row" style={{ gap: 8, justifyContent: "flex-end" }}>
-              <button
-                className="btn btn--ghost"
-                onClick={async () => {
-                  await setExpenseStatus({ id: payingReport.report._id, status: "Paid" });
-                  setPayingReport(null);
-                  toast.success("Marked paid");
-                }}
-              >
-                Mark paid without posting
-              </button>
+              {!payingReport.report.taxCode && (
+                <button
+                  className="btn btn--ghost"
+                  onClick={async () => {
+                    await setExpenseStatus({ id: payingReport.report._id, status: "Paid" });
+                    setPayingReport(null);
+                    toast.success("Marked paid");
+                  }}
+                >
+                  Mark paid without posting
+                </button>
+              )}
               <button
                 className="btn btn--accent"
                 disabled={!payingReport.expenseAccountId || !payingReport.bankAccountId}
                 onClick={async () => {
-                  await setExpenseStatus({
-                    id: payingReport.report._id,
-                    status: "Paid",
-                    expenseAccountId: payingReport.expenseAccountId as any,
-                    bankAccountId: payingReport.bankAccountId as any,
-                  });
-                  setPayingReport(null);
-                  toast.success("Paid and posted to the ledger");
+                  try {
+                    await setExpenseStatus({
+                      id: payingReport.report._id,
+                      status: "Paid",
+                      expenseAccountId: payingReport.expenseAccountId as any,
+                      bankAccountId: payingReport.bankAccountId as any,
+                    });
+                    setPayingReport(null);
+                    toast.success("Paid and posted to the ledger");
+                  } catch (error) {
+                    toast.error("Could not record payment", errorMessage(error));
+                  }
                 }}
               >
                 Post to ledger &amp; mark paid
@@ -1142,8 +1148,9 @@ export function TreasurerPage() {
         {payingReport && (
           <div className="col" style={{ gap: 12 }}>
             <p className="muted">
-              Optionally post this reimbursement to the double-entry ledger: debit the expense
-              account, credit the bank/cash account it was paid from.
+              {payingReport.report.taxCode
+                ? "Choose expense and bank accounts to record this reimbursement and its tax."
+                : "Choose both accounts to post the reimbursement to the ledger."}
             </p>
             <Field label="Expense account (debit)">
               <Select

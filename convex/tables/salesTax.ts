@@ -58,6 +58,11 @@ export const salesTaxTables = {
     excludedRebateKeys: v.optional(v.array(v.string())),
     // The worksheet rows the filed figures came from, as "source:id" keys, so a later change shows up.
     sourceKeys: v.optional(v.array(v.string())),
+    settlementBasis: v.optional(v.array(v.object({
+      kind: v.union(v.literal("gst"), v.literal("itc"), v.literal("pst"), v.literal("self_pst")),
+      accountId: v.optional(v.id("financialAccounts")),
+      cents: v.number(),
+    }))),
     filedDate: v.string(),
     reference: v.optional(v.string()),
     notes: v.optional(v.string()),

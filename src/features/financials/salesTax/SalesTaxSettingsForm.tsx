@@ -190,7 +190,7 @@ export function SalesTaxSettingsForm({ overview, societyId, canEdit }: { overvie
             <h3 className="sales-tax-funding__title">Government funding</h3>
             <p className="settings-section__hint">
               A non-profit qualifies when government funding is at least {QUALIFYING_FUNDING_PERCENT}% of its total revenue for the year, or for the two
-              years before it combined. Count grants and contributions from federal, provincial and municipal governments, First Nations bands and
+              years before it combined. For the second fiscal year, use the first year as the comparison. Count grants and contributions from federal, provincial and municipal governments, First Nations bands and
               government-run funding bodies. Payments for goods or services you sell aren't funding.
             </p>
             {draft.funding.length === 0 && <p className="muted">No years entered yet.</p>}

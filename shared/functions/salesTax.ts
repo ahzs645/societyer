@@ -23,13 +23,13 @@
  * - Recording a rebate claim posts Dr GST/HST rebate receivable / Cr the cost
  *   accounts the non-creditable GST was charged to (RC4034).
  *
- * Rules and sources: shared/salesTax/*.ts and docs/finance/gst-purchases-and-returns.md.
+ * Rules and sources: shared/salesTax/*.ts.
  */
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, principalUserId, requireRolePortable, requireSocietyMembership } from "./access";
 import { assertBooksOpen } from "./booksLock";
 import { assertPeriodOpen, postedJournalForTransaction } from "./accounting";
-import { ensureLedgerAccount, findLedgerAccount, loadLedgerAccounts, type LedgerAccount } from "./invoiceLedger";
+import { ensureLedgerAccount, loadLedgerAccounts, type LedgerAccount } from "./invoiceLedger";
 import { validateBalancedJournalLines } from "../accountingCore";
 import { entryCountsForBasis, fiscalYearOf, fiscalYearStartMonth } from "../booksReports";
 import { convertInvoiceCents, computeInvoiceTotals, isIssuedInvoice, type InvoiceDiscount, type InvoiceLine } from "../invoicing";
@@ -87,6 +87,7 @@ type StoredReturn = SalesTaxReturnRow & {
   claimCommission?: boolean;
   dueDate?: string;
   excludedRebateKeys?: string[];
+  settlementBasis?: SettlementBasisLine[];
   notes?: string;
   filedByName?: string;
   filedAtISO: string;
@@ -106,8 +107,9 @@ async function organizationContext(ctx: PortableQueryCtx, societyId: string) {
   const organization = await ctx.db.get(societyId, "societies");
   const timeZone = resolutionTimeZone(organization as Parameters<typeof resolutionTimeZone>[0]);
   const localDate = (iso: string | undefined) => (iso ? resolutionCalendarDate(iso, timeZone) ?? iso.slice(0, 10) : undefined);
+  const registrationDate = isCalendarDate(organization?.registrationDate) ? organization.registrationDate : null;
   const fiscalYearEnd = typeof organization?.fiscalYearEnd === "string" ? organization.fiscalYearEnd : null;
-  return { today: localDate(nowISO())!, localDate, fiscalYearEnd, fiscalStartMonth: fiscalYearStartMonth(fiscalYearEnd), name: String(organization?.name ?? "") };
+  return { today: localDate(nowISO())!, localDate, fiscalYearEnd, registrationDate, fiscalStartMonth: fiscalYearStartMonth(fiscalYearEnd), name: String(organization?.name ?? "") };
 }
 
 async function entryDate(ctx: PortableQueryCtx, entryId: string | undefined): Promise<string | undefined> {
@@ -125,13 +127,23 @@ function accountLabel(account: LedgerAccount | undefined): string | undefined {
 const upper = (label: string) => label.trim().toUpperCase();
 
 /** An invoice's sales tax facts in the books currency: GST and HST to line 103, PST to the PST return. */
-function invoiceFact(invoice: InvoiceRow, date: string, sign: 1 | -1, key: string): TaxFact {
+async function invoiceFact(ctx: PortableQueryCtx, invoice: InvoiceRow, date: string, sign: 1 | -1, key: string): Promise<TaxFact> {
   const totals = computeInvoiceTotals(invoice.lines ?? [], invoice.discount, invoice.money);
   const rate = invoice.money?.fx?.rateMicros;
   const base = (cents: number) => (rate ? convertInvoiceCents(cents, rate) : cents);
   const tax = (labels: string[]) => totals.taxes.filter((row) => labels.includes(upper(row.label))).reduce((total, row) => total + row.cents, 0);
   const gst = tax(["GST"]), hst = tax(["HST"]), pst = tax(["PST"]);
   const net = totals.grossTotalCents - totals.taxCents;
+  const journal = invoice.journalEntryId && (gst || hst || pst)
+    ? await ctx.db.query<JournalLineRow>("journalLines").withIndex("by_entry", (q) => q.eq("journalEntryId", invoice.journalEntryId!)).take(501)
+    : [];
+  const postedTaxAccount = (labels: string[]) => {
+    const matchingTax = totals.taxes.filter((row) => row.cents && labels.includes(upper(row.label)));
+    const ids = new Set(matchingTax.map((row) => journal.find((line) => line.description?.split(", ").includes(`${row.label} ${row.ratePercent}% collected`))?.accountId));
+    return ids.size === 1 ? ids.values().next().value : undefined;
+  };
+  const gstPostingAccountId = postedTaxAccount(["GST", "HST"]);
+  const pstPostingAccountId = postedTaxAccount(["PST"]);
   return {
     key,
     source: "invoice",
@@ -145,6 +157,8 @@ function invoiceFact(invoice: InvoiceRow, date: string, sign: 1 | -1, key: strin
     gstCents: sign * base(gst + hst),
     hstProvincialCents: 0,
     pstCents: sign * base(pst),
+    ...(gstPostingAccountId ? { gstPostingAccountId } : {}),
+    ...(pstPostingAccountId ? { pstPostingAccountId } : {}),
     selfAssessPstCents: 0,
     itcCents: 0,
   };
@@ -152,7 +166,7 @@ function invoiceFact(invoice: InvoiceRow, date: string, sign: 1 | -1, key: strin
 
 function lineFact(args: {
   key: string; source: TaxFact["source"]; sourceId: string; side: "sale" | "purchase"; date: string; reference: string; counterparty?: string; description?: string;
-  accountId?: string; accounts: Map<string, LedgerAccount>; amountCents: number; taxCode: string; taxIncluded: boolean; claimItc: boolean; sign: 1 | -1;
+  accountId?: string; itcAccountId?: string; accounts: Map<string, LedgerAccount>; amountCents: number; taxCode: string; taxIncluded: boolean; claimItc: boolean; sign: 1 | -1;
 }): TaxFact {
   const split = splitLineTax(args.amountCents, args.taxCode, args.taxIncluded);
   const { itcCents } = args.side === "purchase" ? purchaseCostAndItc(split, args.claimItc) : { itcCents: 0 };
@@ -176,6 +190,7 @@ function lineFact(args: {
     pstCents: s * split.pstCents,
     selfAssessPstCents: s * split.selfAssessPstCents,
     itcCents: s * itcCents,
+    ...(itcCents && args.itcAccountId ? { itcAccountId: args.itcAccountId } : {}),
   };
 }
 
@@ -208,10 +223,10 @@ export async function collectTaxFacts(ctx: PortableQueryCtx, societyId: string, 
   for (const invoice of invoices) {
     const issued = isIssuedInvoice(invoice.status) || (invoice.status === "void" && Boolean(invoice.issuedAtISO || invoice.journalEntryId));
     if (!issued || !isCalendarDate(invoice.issueDate)) continue;
-    if (inPeriod(invoice.issueDate, period)) facts.push(invoiceFact(invoice, invoice.issueDate, 1, `invoice:${invoice._id}`));
+    if (inPeriod(invoice.issueDate, period)) facts.push(await invoiceFact(ctx, invoice, invoice.issueDate, 1, `invoice:${invoice._id}`));
     if (invoice.status === "void") {
       const voidDate = (await entryDate(ctx, invoice.reversalJournalEntryId)) ?? org.localDate(invoice.voidedAtISO);
-      if (voidDate && inPeriod(voidDate, period)) facts.push(invoiceFact(invoice, voidDate, -1, `invoice:${invoice._id}:void`));
+      if (voidDate && inPeriod(voidDate, period)) facts.push(await invoiceFact(ctx, invoice, voidDate, -1, `invoice:${invoice._id}:void`));
     }
   }
 
@@ -226,7 +241,7 @@ export async function collectTaxFacts(ctx: PortableQueryCtx, societyId: string, 
         facts.push(lineFact({
           key: `bill:${bill._id}:${line.key}${suffix}`, source: "bill", sourceId: bill._id, side: "purchase", date, reference, counterparty: bill.vendorName,
           description: sign < 0 ? `Canceled${line.memo ? `: ${line.memo}` : ""}` : line.memo, accountId: line.accountId, accounts: accountsById,
-          amountCents: line.amountCents, taxCode: line.taxCode, taxIncluded: line.taxIncluded !== false, claimItc: Boolean(bill.taxItcAccountId) && !line.noItc, sign,
+          amountCents: line.amountCents, taxCode: line.taxCode, taxIncluded: line.taxIncluded !== false, claimItc: Boolean(bill.taxItcAccountId) && !line.noItc, itcAccountId: bill.taxItcAccountId, sign,
         }));
       }
     };
@@ -246,7 +261,7 @@ export async function collectTaxFacts(ctx: PortableQueryCtx, societyId: string, 
     facts.push(lineFact({
       key: `expense_claim:${claim._id}`, source: "expense_claim", sourceId: claim._id, side: "purchase", date, reference: `Expense claim: ${claim.title}`, counterparty: claim.claimantName,
       accountId: costLine?.accountId, accounts: accountsById, amountCents: Math.abs(claim.amountCents), taxCode: claim.taxCode, taxIncluded: true,
-      claimItc: !claim.noItc && (claim.journalEntryId ? Boolean(claim.taxItcAccountId) : claimsItc(settings)), sign: 1,
+      claimItc: !claim.noItc && (claim.journalEntryId ? Boolean(claim.taxItcAccountId) : claimsItc(settings)), itcAccountId: claim.taxItcAccountId, sign: 1,
     }));
   }
 
@@ -257,12 +272,12 @@ export async function collectTaxFacts(ctx: PortableQueryCtx, societyId: string, 
     const posting = txn.lines.some((line) => line.taxCode) && txn.amountCents < 0
       ? await postedJournalForTransaction(ctx, txn._id)
       : null;
-    const postedItcLines = new Set<string>();
+    const postedItcLines = new Map<string, string>();
     for (const line of posting?.lines ?? []) {
       if (accountsById.get(String(line.accountId))?.subtype !== "sales_tax_itc_receivable" || typeof line.rawJson !== "string") continue;
       try {
         const data = JSON.parse(line.rawJson);
-        if (data.backfillRole === "tax" && typeof data.lineId === "string") postedItcLines.add(data.lineId);
+        if (data.backfillRole === "tax" && typeof data.lineId === "string") postedItcLines.set(data.lineId, String(line.accountId));
       } catch {
         // Older posting metadata may be absent or unparsable.
       }
@@ -274,7 +289,7 @@ export async function collectTaxFacts(ctx: PortableQueryCtx, societyId: string, 
       facts.push(lineFact({
         key: `bank:${txn._id}:${line.id}`, source: "bank", sourceId: txn._id, side: amount < 0 ? "purchase" : "sale", date: txn.date, reference: txn.description || "Bank transaction",
         counterparty: txn.counterparty, description: line.memo ?? (split ? line.category : txn.category), accountId, accounts: accountsById,
-        amountCents: Math.abs(amount), taxCode: line.taxCode, taxIncluded: true, claimItc: !line.noItc && (posting?.entries.length ? postedItcLines.has(line.id) : claimsItc(settings)), sign: 1,
+        amountCents: Math.abs(amount), taxCode: line.taxCode, taxIncluded: true, claimItc: !line.noItc && (posting?.entries.length ? postedItcLines.has(line.id) : claimsItc(settings)), itcAccountId: postedItcLines.get(line.id), sign: 1,
       }));
     }
   }
@@ -404,12 +419,14 @@ async function buildWorksheet(ctx: PortableQueryCtx, args: WorksheetArgs) {
   const org = await organizationContext(ctx, args.societyId);
   const yearEnd = fiscalYearOf(period.end, org.fiscalStartMonth).end;
   const current = funding.find((year) => year.fiscalYearEnd === yearEnd) ?? null;
-  const previousYears = [-1, -2].map((offset) => {
+  const previousEnds = [-1, -2].map((offset) => {
     const year = Number(yearEnd.slice(0, 4)) + offset;
-    const previousEnd = fiscalYearOf(`${year}${yearEnd.slice(4, 7)}-01`, org.fiscalStartMonth).end;
-    return funding.find((entry) => entry.fiscalYearEnd === previousEnd);
-  }).filter((year): year is FundingYear & FundingRow => Boolean(year));
-  const fundingInput = { current, previousYears: previousYears.length === 2 ? previousYears : [] };
+    return fiscalYearOf(`${year}${yearEnd.slice(4, 7)}-01`, org.fiscalStartMonth).end;
+  });
+  const firstYearEnd = org.registrationDate ? fiscalYearOf(org.registrationDate, org.fiscalStartMonth).end : null;
+  const requiredYears = firstYearEnd === yearEnd ? [] : firstYearEnd === previousEnds[0] ? previousEnds.slice(0, 1) : previousEnds;
+  const available = requiredYears.map((end) => funding.find((entry) => entry.fiscalYearEnd === end)).filter((year): year is FundingYear & FundingRow => Boolean(year));
+  const fundingInput = { current, previousYears: available.length === requiredYears.length ? available : [] };
 
   const eligibility = rebateEligibility({ body: settings.publicServiceBody, registeredCharity: charity, funding: fundingInput });
   const used = facts.filter((fact) => fact.side === "purchase" && fact.itcCents === 0 && fact.gstCents !== 0);
@@ -532,6 +549,7 @@ export async function markFiledPortable(ctx: PortableMutationCtx, args: Workshee
     ...(sheet.kind === "bc_pst" ? { claimCommission: args.claimCommission === true, dueDate: expected.dueDate } : {}),
     ...(sheet.kind === "psb_rebate" ? { excludedRebateKeys: sheet.excludedRebateKeys } : {}),
     sourceKeys: sheet.facts.map((fact) => fact.key).sort(),
+    ...(sheet.kind !== "psb_rebate" ? { settlementBasis: settlementBasis(sheet.kind, sheet.facts) } : {}),
     filedDate: args.filedDate,
     ...(reference ? { reference } : {}),
     ...(notes ? { notes } : {}),
@@ -615,49 +633,64 @@ async function postRebateClaim(ctx: PortableMutationCtx, societyId: string, retu
   return postEntry(ctx, { societyId, date, memo: "Public service bodies' rebate (GST66) claimed", sourceExternalId: `salesTaxReturn:${returnId}:claim`, lines, createdByUserId: userId });
 }
 
-/**
- * The entry that pays (or receives) a filed return, as described at the top
- * of this file. Returns the lines so the page can preview them.
- */
-async function paymentLines(ctx: PortableMutationCtx, row: StoredReturn, bankAccountId: string): Promise<{ lines: PostingLine[]; amountCents: number }> {
-  const settings = salesTaxSettingsOf(await salesTaxSettingsRow(ctx, row.societyId));
-  const facts = await collectTaxFacts(ctx, row.societyId, { start: row.periodStart, end: row.periodEnd }, settings);
-  const filedKeys = new Set(row.sourceKeys ?? []);
-  const counted = facts.filter((fact) => filedKeys.has(fact.key));
-  const filed = row.lines as ReturnLine[];
-  const lines: PostingLine[] = [];
-  const balance = async () => {
-    const debit = lines.reduce((sum, line) => sum + (line.side === "debit" ? line.amountCents : -line.amountCents), 0);
-    if (debit !== 0) lines.push({ accountId: (await ensureLedgerAccount(ctx, row.societyId, "taxAdjustments"))._id, side: debit > 0 ? "credit" : "debit", amountCents: Math.abs(debit), description: "Difference between the books and the return" });
+type SettlementBasisLine = { kind: "gst" | "itc" | "pst" | "self_pst"; accountId?: string; cents: number };
+
+function settlementBasis(kind: string, facts: readonly TaxFact[]): SettlementBasisLine[] {
+  const amounts = new Map<string, SettlementBasisLine>();
+  const add = (type: SettlementBasisLine["kind"], cents: number, accountId?: string) => {
+    if (!cents) return;
+    const key = `${type}:${accountId ?? ""}`;
+    const row = amounts.get(key) ?? { kind: type, cents: 0, ...(accountId ? { accountId } : {}) };
+    row.cents += cents;
+    amounts.set(key, row);
   };
-  if (row.kind === "gst_hst") {
-    const amount = lineCents(filed, "113C");
-    const collected = counted.filter((fact) => fact.side === "sale").reduce((sum, fact) => sum + gstHstCents(fact), 0);
-    const itc = counted.filter((fact) => fact.side === "purchase").reduce((sum, fact) => sum + fact.itcCents, 0);
-    const rebate = lineCents(filed, "111");
-    if (collected) lines.push({ accountId: (await ensureLedgerAccount(ctx, row.societyId, "taxPayable"))._id, side: collected > 0 ? "debit" : "credit", amountCents: Math.abs(collected), description: "GST/HST collected for the period" });
-    if (itc) lines.push({ accountId: (await ensureLedgerAccount(ctx, row.societyId, "taxItc"))._id, side: itc > 0 ? "credit" : "debit", amountCents: Math.abs(itc), description: "Input tax credits claimed for the period" });
-    if (rebate > 0) lines.push({ accountId: (await ensureLedgerAccount(ctx, row.societyId, "taxRebate"))._id, side: "credit", amountCents: rebate, description: "Rebate claimed on the return" });
-    if (amount) lines.push({ accountId: bankAccountId, side: amount > 0 ? "credit" : "debit", amountCents: Math.abs(amount), description: amount > 0 ? "GST/HST paid to CRA" : "GST/HST refund from CRA" });
-    await balance();
-    return { lines, amountCents: amount };
+  for (const fact of facts) {
+    if (kind === "gst_hst") {
+      if (fact.side === "sale") add("gst", gstHstCents(fact), fact.gstPostingAccountId);
+      if (fact.side === "purchase") add("itc", fact.itcCents, fact.itcAccountId);
+    } else {
+      if (fact.side === "sale") add("pst", fact.pstCents, fact.pstPostingAccountId);
+      if (fact.side === "purchase") add("self_pst", fact.selfAssessPstCents, fact.accountId);
+    }
   }
-  const amount = lineCents(filed, "K");
-  const collected = counted.filter((fact) => fact.side === "sale").reduce((sum, fact) => sum + fact.pstCents, 0);
-  const commission = lineCents(filed, "C");
-  if (collected) {
-    const accounts = await loadLedgerAccounts(ctx, row.societyId);
-    const pstAccount = findLedgerAccount("pstPayable", accounts) ?? findLedgerAccount("taxPayable", accounts) ?? await ensureLedgerAccount(ctx, row.societyId, "pstPayable");
-    lines.push({ accountId: pstAccount._id, side: collected > 0 ? "debit" : "credit", amountCents: Math.abs(collected), description: "PST collected for the period" });
+  return [...amounts.values()].filter((row) => row.cents !== 0);
+}
+
+async function paymentLines(ctx: PortableMutationCtx, row: StoredReturn, bankAccountId: string): Promise<{ lines: PostingLine[]; amountCents: number }> {
+  const gst = row.kind === "gst_hst";
+  const amountCents = lineCents(row.lines, gst ? "113C" : "K");
+  let basis = row.settlementBasis;
+  if (!basis) {
+    const settings = salesTaxSettingsOf(await salesTaxSettingsRow(ctx, row.societyId));
+    const facts = await collectTaxFacts(ctx, row.societyId, { start: row.periodStart, end: row.periodEnd }, settings);
+    const filedKeys = new Set(row.sourceKeys ?? []);
+    basis = settlementBasis(row.kind, facts.filter((fact) => filedKeys.has(fact.key)));
   }
-  const fallback = counted.some((fact) => fact.selfAssessPstCents && !fact.accountId) ? await ensureLedgerAccount(ctx, row.societyId, "taxAdjustments") : undefined;
-  for (const fact of counted.filter((entry) => entry.selfAssessPstCents !== 0)) {
-    lines.push({ accountId: fact.accountId ?? fallback!._id, side: fact.selfAssessPstCents > 0 ? "debit" : "credit", amountCents: Math.abs(fact.selfAssessPstCents), description: `PST self-assessed: ${fact.reference}` });
+  const lines: PostingLine[] = [];
+  const pushSigned = (accountId: string, cents: number, description: string) => {
+    if (cents) lines.push({ accountId, side: cents > 0 ? "debit" : "credit", amountCents: Math.abs(cents), description });
+  };
+  const defaults = {
+    gst: { account: "taxPayable", label: "GST/HST collected for the period" },
+    itc: { account: "taxItc", label: "Input tax credits claimed for the period" },
+    pst: { account: "pstPayable", label: "PST collected for the period" },
+    self_pst: { account: "taxAdjustments", label: "PST self-assessed on purchases" },
+  } as const;
+  for (const line of basis) {
+    const fallback = defaults[line.kind];
+    const account = line.accountId
+      ? await getOwned<LedgerAccount>(ctx, "financialAccounts", line.accountId, row.societyId)
+      : await ensureLedgerAccount(ctx, row.societyId, fallback.account);
+    pushSigned(account._id, line.kind === "itc" ? -line.cents : line.cents, fallback.label);
   }
-  if (commission > 0) lines.push({ accountId: (await ensureLedgerAccount(ctx, row.societyId, "pstCommission"))._id, side: "credit", amountCents: commission, description: "PST commission kept" });
-  if (amount) lines.push({ accountId: bankAccountId, side: amount > 0 ? "credit" : "debit", amountCents: Math.abs(amount), description: amount > 0 ? "PST paid to the province" : "PST refund" });
-  await balance();
-  return { lines, amountCents: amount };
+  const rebate = gst ? lineCents(row.lines, "111") : 0;
+  const commission = gst ? 0 : lineCents(row.lines, "C");
+  if (rebate > 0) pushSigned((await ensureLedgerAccount(ctx, row.societyId, "taxRebate"))._id, -rebate, "Rebate claimed on the return");
+  if (commission > 0) pushSigned((await ensureLedgerAccount(ctx, row.societyId, "pstCommission"))._id, -commission, "PST commission kept");
+  pushSigned(bankAccountId, -amountCents, amountCents > 0 ? "Tax return payment" : "Tax return refund");
+  const debit = lines.reduce((sum, line) => sum + (line.side === "debit" ? line.amountCents : -line.amountCents), 0);
+  if (debit !== 0) pushSigned((await ensureLedgerAccount(ctx, row.societyId, "taxAdjustments"))._id, -debit, "Difference between the books and the return");
+  return { lines, amountCents };
 }
 
 export async function recordPaymentPortable(ctx: PortableMutationCtx, args: { id: string; date: string; accountId: string; reference?: string; actingUserId?: string }) {

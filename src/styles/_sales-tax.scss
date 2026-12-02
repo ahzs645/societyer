@@ -1,10 +1,12 @@
 .sales-tax-page {
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: var(--space-4, 1rem);
 }
 
-.sales-tax-tabs, .sales-tax-period, .sales-tax-worksheet, .sales-tax-history {
+.sales-tax-page .books-nav, .sales-tax-tabs, .sales-tax-period, .sales-tax-worksheet, .sales-tax-history {
   min-width: 0;
 }
 
@@ -48,6 +50,8 @@
 .sales-tax-funding__row { grid-template-columns: repeat(3, minmax(0, 1fr)) auto auto; }
 .sales-tax-funding__list, .sales-tax-history ul { list-style: none; padding: 0; }
 .sales-tax-funding__percent { align-self: center; }
+.sales-tax-exclusions { padding: 0; list-style: none; }
+.sales-tax-exclusions li { margin-block: 0.5rem; }
 .sales-tax-history li { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
 .sales-tax-adjustments .field, .sales-tax-funding .field { margin: 0; }
 .sales-tax-guidance summary { cursor: pointer; font-weight: 600; padding-block: 0.5rem; }
@@ -63,8 +67,24 @@
 .sales-tax-facts__table { min-width: 48rem; }
 
 @media (max-width: 600px) {
+  .sales-tax-page .sales-tax-tabs .tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-block: 0;
+  }
+  .sales-tax-tabs .tab { justify-content: center; }
+
   .sales-tax-adjustments__row, .sales-tax-funding__row { grid-template-columns: minmax(0, 1fr); }
   .sales-tax-funding__row { padding-block: 0.5rem; }
-  .sales-tax-lines th, .sales-tax-lines td { padding-inline: 0.3rem; white-space: normal; }
+  .sales-tax-page table.sales-tax-lines { display: table; table-layout: fixed; }
+  .sales-tax-page .sales-tax-lines th, .sales-tax-page .sales-tax-lines td {
+    min-width: 0;
+    padding-inline: 0.35rem;
+    white-space: normal;
+  }
+  .sales-tax-lines thead th:first-child { width: 3rem; }
+  .sales-tax-lines thead th:last-child { width: 6rem; }
+  .sales-tax-lines td.num .money { white-space: normal; }
+  .sales-tax-page .btn, .sales-tax-page .tab, .sales-tax-action-form .btn { min-height: 44px; }
   .sales-tax-lines .num { white-space: nowrap; }
 }

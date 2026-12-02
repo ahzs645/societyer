@@ -281,11 +281,31 @@ if (overview.registeredCharity) {
 }
 // The rebate tab: a qualifying non-profit (45% government funding) claims 50% of its GST.
 await salesTax.saveSettingsPortable(ctx, { societyId: S, gstMethod: "regular", publicServiceBody: "npo", fundingYears: [{ fiscalYearEnd: "2027-03-31", governmentFundingCents: 4500000, totalRevenueCents: 10000000 }] });
-const rebate = await salesTax.worksheetPortable(ctx, { societyId: S, kind: "psb_rebate", periodStart: quarter.start, periodEnd: quarter.end });
+const rebatePeriod = { societyId: S, kind: "psb_rebate", periodStart: quarter.start, periodEnd: quarter.end };
+const rebate = await salesTax.worksheetPortable(ctx, rebatePeriod);
 assert.equal(rebate.eligibility?.eligible, true, "45% government funding qualifies");
 assert.equal(rebate.needsGst523, true, "a qualifying NPO files GST523-1 each year");
 assert.ok(rebate.claimDeadline && rebate.claimDeadline > quarter.end);
 assert.equal(lineCents(rebate.lines, "409"), 0, "ITCs claimed on the bill leave nothing to rebate");
+const rebateBill = await bills.upsertPortable(ctx, {
+  societyId: S, vendorId, billDate, billNumber: "REBATE-1",
+  lines: [{ accountId: "static_financial_program_expense", amountCents: 11300, taxCode: "HST_ON", noItc: true }],
+});
+await bills.submitPortable(ctx, { id: String(rebateBill.id) });
+await bills.decidePortable(asSecretary, { id: String(rebateBill.id), decision: "approve" });
+const withPurchase = await salesTax.worksheetPortable(ctx, rebatePeriod);
+assert.equal(lineCents(withPurchase.lines, "409"), 250, "a B.C. resident recovers only the federal part of eligible HST");
+const rebateFact = withPurchase.facts.find((item) => item.sourceId === rebateBill.id)!;
+const excluded = await salesTax.worksheetPortable(ctx, { ...rebatePeriod, excludedRebateKeys: [rebateFact.key] });
+assert.equal(lineCents(excluded.lines, "409"), 0, "an excluded purchase can still be reviewed but contributes no rebate");
+assert.ok(excluded.facts.some((item) => item.key === rebateFact.key));
+const rebateId = await salesTax.markFiledPortable(ctx, { ...rebatePeriod, filedDate: overview.today, recordClaim: true });
+const claimEntry = (await db.get(rebateId))!.claimJournalEntryId;
+assert.ok(claimEntry, "filing created a receivable");
+assert.equal((await salesTax.worksheetPortable(ctx, rebatePeriod)).changedSinceFiling, false);
+await salesTax.reopenPortable(ctx, { id: String(rebateId), reason: "Review evidence" });
+assert.equal((await db.get(claimEntry))?.status, "void", "reopening removes the original claim from posted balances");
+
 await assert.rejects(() => salesTax.saveSettingsPortable(ctx, { societyId: S, fundingYears: [{ fiscalYearEnd: "2027-03-31", governmentFundingCents: 2, totalRevenueCents: 1 }] }), /can't be more/);
 
 // Tenancy: a signed-in (hosted) member can't read or touch another workspace's

@@ -64,6 +64,10 @@ export type TaxFact = {
   selfAssessPstCents: number;
   /** GST/HST claimed back as an input tax credit. */
   itcCents: number;
+  /** The original posting accounts when available. */
+  gstPostingAccountId?: string;
+  pstPostingAccountId?: string;
+  itcAccountId?: string;
   /** A cancellation, void or reversal of an earlier row. */
   reversal?: boolean;
 };

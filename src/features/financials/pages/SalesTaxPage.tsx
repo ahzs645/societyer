@@ -7,7 +7,7 @@ import { Tabs } from "../../../components/primitives";
 import { BooksNav } from "../components/BooksNav";
 import { SalesTaxSettingsForm } from "../salesTax/SalesTaxSettingsForm";
 import { ReturnPeriods } from "../salesTax/ReturnPeriods";
-import { canFileReturns, canReopenReturns, RETURN_TITLE, useSalesTaxOverview, type ReturnKind } from "../salesTax/useSalesTax";
+import { canFileReturns, canReopenReturns, RETURN_TITLE, useSalesTaxOverview } from "../salesTax/useSalesTax";
 
 const TABS = [
   { id: "gst_hst", label: RETURN_TITLE.gst_hst },
@@ -47,7 +47,7 @@ export function SalesTaxPage() {
           key={`${society._id}:${selected}`}
           societyId={society._id}
           overview={overview}
-          kind={selected as ReturnKind}
+          kind={selected}
           canFile={canFile}
           canReopen={canWrite && canReopenReturns(role)}
           openSettings={() => setParams({ tab: "settings" })}
