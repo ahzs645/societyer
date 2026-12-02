@@ -1,5 +1,5 @@
-import { authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
-import { query, mutation } from "./lib/untypedServer";
+import { authorizedAction, authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
+import { action, query, mutation } from "./lib/untypedServer";
 import { v } from "convex/values";
 import {
   payrollWorkspacePortable,
@@ -17,7 +17,8 @@ import {
 } from "../shared/functions/businessRegisters";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 import { linkProviderDrawsPortable } from "../shared/functions/payrollProviderDraws";
-import { payRunLineValidator, providerHandlesValidator } from "./tables/businessRegisters";
+import { payRunLineValidator, payrollLiveUseValidator, providerHandlesValidator } from "./tables/businessRegisters";
+import { payrollProviderCatalog, readPayrollProvider } from "./providers/payroll/service";
 
 // Payroll register: record-keeping for pay runs, CRA remittances, year-end
 // slips and records of employment. Nothing here runs payroll or pays the CRA.
@@ -63,6 +64,18 @@ export const workspace = authorizedQuery("payroll:workspace", query)({
   handler: async (ctx, args) => payrollWorkspacePortable(await toPortableQueryCtx(ctx), args),
 });
 
+export const providerCatalog = authorizedQuery("payroll:providerCatalog", query)({
+  args: { societyId: v.id("societies") },
+  returns: v.any(),
+  handler: (_ctx, { societyId }) => payrollProviderCatalog(societyId),
+});
+
+export const readProvider = authorizedAction("payroll:readProvider", action, ({ societyId }) => ({ societyId }))({
+  args: { societyId: v.id("societies"), provider: v.string(), operation: v.string(), inputs: v.record(v.string(), v.string()), cursor: v.optional(v.string()) },
+  returns: v.object({ rows: v.array(v.object({ label: v.string(), detail: v.string() })), nextCursor: v.optional(v.string()) }),
+  handler: (_ctx, args) => readPayrollProvider(args),
+});
+
 export const saveSettings = authorizedMutation("payroll:saveSettings", mutation)({
   args: {
     societyId: v.id("societies"),
@@ -74,6 +87,7 @@ export const saveSettings = authorizedMutation("payroll:saveSettings", mutation)
     remittanceEffectiveFrom: v.optional(v.string()),
     remittanceNoticeReference: v.optional(v.string()),
     payrollAccountNumber: v.optional(v.string()),
+    liveUseSetup: v.optional(payrollLiveUseValidator),
     providerName: v.optional(v.string()),
     // null clears it; left out keeps the saved account.
     clearingAccountId: v.optional(v.union(v.id("financialAccounts"), v.null())),

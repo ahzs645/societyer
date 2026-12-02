@@ -1,0 +1,17 @@
+{
+  "runtime": "Isolated native Convex with the checkout schema and payroll mutations, synthetic identity and inputs",
+  "blankOptionalIdAbsentFromBrowserPayload": true,
+  "manualRunSaved": true,
+  "importedFormNoteSaved": "Only the note changed",
+  "employeeLinesRetained": 2,
+  "insurableHoursRetained": [
+    20,
+    21
+  ],
+  "combinedIncomeTaxCents": 30000,
+  "employeeCpp2Cents": 400,
+  "employerCpp2Cents": 400,
+  "correctionLinkedByInternalId": true,
+  "correctionLinkedByProviderId": true,
+  "explicitEmptyNoteCleared": true
+}

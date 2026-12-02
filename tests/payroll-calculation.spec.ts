@@ -1,4 +1,4 @@
-import { checkPayrollResponsiveViewport, watchPayrollResponsiveErrors } from "./helpers/payrollResponsiveChecks";
+import { assertPayrollFits, checkPayrollResponsiveViewport, watchPayrollResponsiveErrors } from "./helpers/payrollResponsiveChecks";
 import { test, expect, type Download, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import type { PayRunRow } from "../src/features/businessRegisters/types";
@@ -30,11 +30,11 @@ async function inspectPdf(download: Download) {
   const pages = document.numPages; await document.destroy(); return { text: text.replace(/\s+/g, " "), pages };
 }
 
-test("the register imports same-date provider runs, preserves employee lines on a note edit, and saves ordinary manual runs", async ({ page }) => {
+async function createRegisterWorkspace(page: Page) {
   await page.clock.setFixedTime(new Date("2026-10-15T16:00:00Z"));
   await page.goto("/app/payroll");
   await expect(page.getByRole("heading", { name: "Payroll", exact: true })).toBeVisible();
-  const societyId = await page.evaluate(async () => {
+  return page.evaluate(async () => {
     const { localDataClient: client } = await import("/src/lib/localDataClient.ts");
     const { setStoredSocietyId } = await import("/src/hooks/useSociety.ts");
     const { setStoredUserId } = await import("/src/hooks/useCurrentUser.ts");
@@ -46,6 +46,10 @@ test("the register imports same-date provider runs, preserves employee lines on 
     setStoredUserId(users.find((user: { role: string }) => user.role === "Owner")._id);
     return societyId;
   });
+}
+
+test("the register imports same-date provider runs, preserves employee lines on a note edit, and saves ordinary manual runs", async ({ page }) => {
+  const societyId = await createRegisterWorkspace(page);
   const readRuns = (): Promise<PayRunRow[]> => page.evaluate(async (id) => {
     const { localDataClient: client } = await import("/src/lib/localDataClient.ts");
     return (await client.query("payroll:workspace", { societyId: id })).runs;
@@ -282,4 +286,108 @@ test("supporting payroll tools preserve current-year mileage, exact allocated ce
   await disclosure.getByRole("button", { name: "Download permitted worker aggregate CSV", exact: true }).click();
   const aggregate = await csv(await downloading); expect(aggregate).toContain('"76000.00"'); expect(aggregate).not.toContain("Private");
   expect(errors).toEqual([]);
+});
+
+test("live payroll setup records external arrangements and review evidence across reloads", async ({ page }, info) => {
+  await createRegisterWorkspace(page);
+  const phone = (page.viewportSize()?.width ?? 1440) < 600;
+  if (phone) await page.evaluate(async () => {
+    const { storeThemePreference, applyThemePreference } = await import("/src/lib/theme.ts");
+    storeThemePreference("dark"); applyThemePreference("dark");
+  });
+  await page.goto("/app/payroll?setup=1");
+  const drawer = page.getByRole("dialog", { name: "Payroll settings", exact: true });
+  const arrangements = drawer.locator("summary").filter({ hasText: "External payments and submissions" });
+  const comparison = drawer.locator("summary").filter({ hasText: "CRA calculator comparison" });
+  const signoff = drawer.locator("summary").filter({ hasText: "Canadian payroll professional sign-off" });
+  await expect(arrangements).toContainText("0/4");
+  await expect(comparison).toContainText("Pending");
+  await expect(signoff).toContainText("Pending");
+  await expect(drawer.getByText(/Provider lookups require a connected Societyer workspace/)).toBeVisible();
+  await expect(drawer.getByRole("link", { name: "Payroll setup and provider guide" })).toHaveAttribute("href", /docs\/payroll-provider-setup\.md$/);
+  if (phone) expect((await arrangements.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await arrangements.focus(); await page.keyboard.press("Enter");
+  for (const [label, value] of [["Employee deposits", "Treasury procedure A"], ["CRA remittance payments", "Bank procedure B"], ["CRA slip submissions", "CRA filings procedure C"], ["Service Canada ROE submissions", "ROE Web procedure D"]]) {
+    await drawer.getByLabel(label, { exact: true }).fill(value);
+  }
+  await expect(arrangements).toContainText("4/4");
+  await arrangements.click();
+  await comparison.click();
+  await expect(drawer.getByRole("link", { name: /Open CRA/ })).toHaveAttribute("href", /canada\.ca\/.*payroll-deductions-online-calculator/);
+  const date = async (label: string, value: string) => {
+    await drawer.getByLabel(label, { exact: true }).click();
+    const input = page.getByRole("textbox", { name: "Type a date", exact: true });
+    await input.fill(value); await input.press("Enter");
+  };
+  await date("Comparison date", "2025-05-14");
+  await pick(drawer, "Comparison result", "Differences still open");
+  await drawer.getByLabel("Comparison evidence reference").fill("Synthetic PDOC fixture A");
+  await expect(comparison).toContainText("Differences open");
+  await assertPayrollFits(page);
+  await info.attach("payroll-setup-drawer", { body: await page.screenshot(), contentType: "image/png" });
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer).toBeHidden();
+
+  await page.goto("/app/payroll?setup=1");
+  await expect(arrangements).toContainText("4/4");
+  await expect(comparison).toContainText("Differences open");
+  await comparison.click();
+  await expect(drawer.getByLabel("Comparison evidence reference")).toHaveValue("Synthetic PDOC fixture A");
+  await pick(drawer, "Comparison result", "Differences explained and reconciled");
+  await comparison.click();
+  await signoff.click();
+  await drawer.getByLabel("Reviewing payroll professional").fill("Synthetic reviewer");
+  await date("Sign-off date", "2025-05-15");
+  await expect(signoff).toContainText("Pending");
+  await drawer.getByLabel("Signed review reference").fill("Synthetic sign-off B");
+  await expect(signoff).toContainText("Recorded");
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  await page.goto("/app/payroll?setup=1");
+  await expect(comparison).toContainText("Recorded");
+  await expect(signoff).toContainText("Recorded");
+  await signoff.click();
+  await drawer.getByLabel("Signed review reference").fill("");
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  await page.goto("/app/payroll?setup=1");
+  await expect(signoff).toContainText("Pending");
+  await expect(comparison).toContainText("Recorded");
+});
+
+test("provider lookup controls render registered operations and recover from a failed lookup", async ({ page }) => {
+  await page.goto("/app/payroll?setup=1");
+  const drawer = page.getByRole("dialog", { name: "Payroll settings", exact: true });
+  const section = drawer.locator("section").filter({ has: page.getByRole("heading", { name: "Licensed provider connection" }) });
+  await expect(section).toBeVisible();
+  const calls: Array<{ provider: string; operation: string; cursor?: string }> = [];
+  await page.route("**/__payroll-provider-fixture", async (route) => {
+    const args = route.request().postDataJSON();
+    calls.push(args);
+    if (calls.length === 1 || calls.length === 3) return route.fulfill({ status: 403 });
+    return route.fulfill({ json: args.cursor ? { rows: [] } : { rows: [{ label: "2025-05-01 – 2025-05-15", detail: "Regular" }], nextCursor: "page-two" } });
+  });
+  const { payrollProviderCatalog } = await import("../convex/providers/payroll/service");
+  const catalog = payrollProviderCatalog("unused", () => undefined);
+  const connected = { ...catalog[0], status: "configured" as const, environment: "sandbox" as const };
+  await section.evaluate(async (target, providers) => {
+    const { mountProviderFixture } = await import("/tests/helpers/payrollProviderHarness.tsx");
+    mountProviderFixture(target, providers, true);
+  }, [connected, { ...catalog[0], key: "unassigned", name: "Synthetic unassigned provider" }]);
+  await expect(section.getByText(/Credentials configured \(sandbox\)/)).toBeVisible();
+  const lookup = section.getByRole("button", { name: "List payroll cycles" });
+  await lookup.click();
+  await expect(section.getByRole("alert")).toContainText("denied access");
+  await lookup.click();
+  await expect(section.getByText(/2025-05-01 – 2025-05-15/)).toBeVisible();
+  await section.getByRole("button", { name: "Next page" }).click();
+  await expect(section.getByRole("alert")).toContainText("denied access");
+  await expect(section.getByText(/2025-05-01 – 2025-05-15/)).toBeVisible();
+  await section.getByRole("button", { name: "Next page" }).click();
+  await expect(section.getByText(/Connection verified/)).toBeVisible();
+  expect(calls.map(({ provider, operation, cursor }) => [provider, operation, cursor])).toEqual([["deel", "cycles", undefined], ["deel", "cycles", undefined], ["deel", "cycles", "page-two"], ["deel", "cycles", "page-two"]]);
+  await pick(section, "Provider connection", "Synthetic unassigned provider");
+  await expect(section.getByText(/No connection assigned to this workspace/)).toBeVisible();
+  await expect(lookup).toHaveCount(0);
+  await assertPayrollFits(page);
 });

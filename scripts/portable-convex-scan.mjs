@@ -14,6 +14,7 @@ export const EXPLICIT_SERVER_ONLY = new Set([
   "seedRecordTableMetadata:runForSociety",
   "seedRecordTableMetadata:wipe",
   // Operator credentials and deployment identity policy stay on the host.
+  "payroll:providerCatalog",
   "apiPlatform:bootstrapUserIdentity",
   "apiPlatform:migrateUserToClerk",
   "workspaceMfa:getPolicy",

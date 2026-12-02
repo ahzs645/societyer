@@ -1,0 +1,1409 @@
+{
+  "samples": [
+    {
+      "key": "register",
+      "width": 1440,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 1440,
+      "documentWidth": 1440,
+      "pageWidth": 1174,
+      "pageScrollWidth": 1174,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 24px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        280,
+        391.96875
+      ],
+      "tabHeight": 36,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll calculator",
+          "height": 32,
+          "left": 747,
+          "right": 885
+        },
+        {
+          "label": "Payroll tools",
+          "height": 32,
+          "left": 891,
+          "right": 996
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 32,
+          "left": 1002,
+          "right": 1194
+        },
+        {
+          "label": "More actions",
+          "height": 32,
+          "left": 1200,
+          "right": 1273
+        },
+        {
+          "label": "New pay run",
+          "height": 32,
+          "left": 1279,
+          "right": 1406
+        }
+      ]
+    },
+    {
+      "key": "calculator",
+      "width": 1440,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 1440,
+      "documentWidth": 1440,
+      "pageWidth": 1174,
+      "pageScrollWidth": 1174,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 24px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        280,
+        1090
+      ],
+      "tabHeight": 35,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll register",
+          "height": 32,
+          "left": 1104,
+          "right": 1228
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 32,
+          "left": 1234,
+          "right": 1406
+        }
+      ],
+      "keyboardFocus": {
+        "visible": true,
+        "style": "solid",
+        "width": "2px",
+        "color": "rgb(141, 164, 239)"
+      },
+      "settingsLink": {
+        "height": 19,
+        "decoration": "underline"
+      }
+    },
+    {
+      "key": "tools",
+      "width": 1440,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 1440,
+      "documentWidth": 1440,
+      "pageWidth": 1174,
+      "pageScrollWidth": 1174,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 24px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        280,
+        1090
+      ],
+      "tabHeight": 35,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll register",
+          "height": 32,
+          "left": 1104,
+          "right": 1228
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 32,
+          "left": 1234,
+          "right": 1406
+        }
+      ],
+      "settingsLink": {
+        "height": 19,
+        "decoration": "underline"
+      },
+      "checkbox": {
+        "className": "check-row",
+        "height": 19
+      }
+    },
+    {
+      "key": "employees",
+      "width": 1440,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 1440,
+      "documentWidth": 1440,
+      "pageWidth": 1174,
+      "pageScrollWidth": 1174,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 24px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        280,
+        439.53125
+      ],
+      "actions": [
+        {
+          "label": "Plan semester staff costs",
+          "height": 32,
+          "left": 1067,
+          "right": 1259
+        },
+        {
+          "label": "New employee",
+          "height": 32,
+          "left": 1265,
+          "right": 1406
+        }
+      ]
+    },
+    {
+      "key": "planner",
+      "width": 1440,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 1440,
+      "documentWidth": 1440,
+      "pageWidth": 1174,
+      "pageScrollWidth": 1174,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 24px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        280,
+        1284
+      ],
+      "actions": [
+        {
+          "label": "New period",
+          "height": 32,
+          "left": 1298,
+          "right": 1406
+        }
+      ]
+    },
+    {
+      "key": "register",
+      "width": 1440,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 1440,
+      "documentWidth": 1440,
+      "pageWidth": 1174,
+      "pageScrollWidth": 1174,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 24px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        280,
+        391.96875
+      ],
+      "tabHeight": 36,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll calculator",
+          "height": 32,
+          "left": 747,
+          "right": 885
+        },
+        {
+          "label": "Payroll tools",
+          "height": 32,
+          "left": 891,
+          "right": 996
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 32,
+          "left": 1002,
+          "right": 1194
+        },
+        {
+          "label": "More actions",
+          "height": 32,
+          "left": 1200,
+          "right": 1273
+        },
+        {
+          "label": "New pay run",
+          "height": 32,
+          "left": 1279,
+          "right": 1406
+        }
+      ]
+    },
+    {
+      "key": "calculator",
+      "width": 1440,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 1440,
+      "documentWidth": 1440,
+      "pageWidth": 1174,
+      "pageScrollWidth": 1174,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 24px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        280,
+        1090
+      ],
+      "tabHeight": 35,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll register",
+          "height": 32,
+          "left": 1104,
+          "right": 1228
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 32,
+          "left": 1234,
+          "right": 1406
+        }
+      ],
+      "keyboardFocus": {
+        "visible": true,
+        "style": "solid",
+        "width": "2px",
+        "color": "rgb(62, 99, 221)"
+      },
+      "settingsLink": {
+        "height": 19,
+        "decoration": "underline"
+      }
+    },
+    {
+      "key": "tools",
+      "width": 1440,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 1440,
+      "documentWidth": 1440,
+      "pageWidth": 1174,
+      "pageScrollWidth": 1174,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 24px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        280,
+        1090
+      ],
+      "tabHeight": 35,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll register",
+          "height": 32,
+          "left": 1104,
+          "right": 1228
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 32,
+          "left": 1234,
+          "right": 1406
+        }
+      ],
+      "settingsLink": {
+        "height": 19,
+        "decoration": "underline"
+      },
+      "checkbox": {
+        "className": "check-row",
+        "height": 19
+      }
+    },
+    {
+      "key": "employees",
+      "width": 1440,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 1440,
+      "documentWidth": 1440,
+      "pageWidth": 1174,
+      "pageScrollWidth": 1174,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 24px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        280,
+        439.53125
+      ],
+      "actions": [
+        {
+          "label": "Plan semester staff costs",
+          "height": 32,
+          "left": 1067,
+          "right": 1259
+        },
+        {
+          "label": "New employee",
+          "height": 32,
+          "left": 1265,
+          "right": 1406
+        }
+      ]
+    },
+    {
+      "key": "planner",
+      "width": 1440,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 1440,
+      "documentWidth": 1440,
+      "pageWidth": 1174,
+      "pageScrollWidth": 1174,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 24px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        280,
+        1284
+      ],
+      "actions": [
+        {
+          "label": "New period",
+          "height": 32,
+          "left": 1298,
+          "right": 1406
+        }
+      ]
+    },
+    {
+      "key": "register",
+      "width": 768,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 768,
+      "documentWidth": 768,
+      "pageWidth": 768,
+      "pageScrollWidth": 768,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 20px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        20,
+        119.8125
+      ],
+      "tabHeight": 36,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll calculator",
+          "height": 36,
+          "left": 20,
+          "right": 158
+        },
+        {
+          "label": "Payroll tools",
+          "height": 36,
+          "left": 164,
+          "right": 269
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 36,
+          "left": 275,
+          "right": 467
+        },
+        {
+          "label": "More actions",
+          "height": 36,
+          "left": 473,
+          "right": 546
+        },
+        {
+          "label": "New pay run",
+          "height": 36,
+          "left": 552,
+          "right": 679
+        }
+      ]
+    },
+    {
+      "key": "calculator",
+      "width": 768,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 768,
+      "documentWidth": 768,
+      "pageWidth": 768,
+      "pageScrollWidth": 768,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 20px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        20,
+        432
+      ],
+      "tabHeight": 44,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll register",
+          "height": 44,
+          "left": 446,
+          "right": 570
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 44,
+          "left": 576,
+          "right": 748
+        }
+      ],
+      "settingsLink": {
+        "height": 44,
+        "decoration": "underline"
+      }
+    },
+    {
+      "key": "tools",
+      "width": 768,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 768,
+      "documentWidth": 768,
+      "pageWidth": 768,
+      "pageScrollWidth": 768,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 20px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        20,
+        432
+      ],
+      "tabHeight": 44,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll register",
+          "height": 44,
+          "left": 446,
+          "right": 570
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 44,
+          "left": 576,
+          "right": 748
+        }
+      ],
+      "settingsLink": {
+        "height": 44,
+        "decoration": "underline"
+      },
+      "checkbox": {
+        "className": "check-row",
+        "height": 40
+      }
+    },
+    {
+      "key": "employees",
+      "width": 768,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 768,
+      "documentWidth": 768,
+      "pageWidth": 768,
+      "pageScrollWidth": 768,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 20px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        20,
+        158.609375
+      ],
+      "actions": [
+        {
+          "label": "Plan semester staff costs",
+          "height": 36,
+          "left": 409,
+          "right": 601
+        },
+        {
+          "label": "New employee",
+          "height": 36,
+          "left": 607,
+          "right": 748
+        }
+      ]
+    },
+    {
+      "key": "planner",
+      "width": 768,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 768,
+      "documentWidth": 768,
+      "pageWidth": 768,
+      "pageScrollWidth": 768,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 20px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        20,
+        626
+      ],
+      "actions": [
+        {
+          "label": "New period",
+          "height": 36,
+          "left": 640,
+          "right": 748
+        }
+      ]
+    },
+    {
+      "key": "register",
+      "width": 768,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 768,
+      "documentWidth": 768,
+      "pageWidth": 768,
+      "pageScrollWidth": 768,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 20px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        20,
+        119.8125
+      ],
+      "tabHeight": 36,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll calculator",
+          "height": 36,
+          "left": 20,
+          "right": 158
+        },
+        {
+          "label": "Payroll tools",
+          "height": 36,
+          "left": 164,
+          "right": 269
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 36,
+          "left": 275,
+          "right": 467
+        },
+        {
+          "label": "More actions",
+          "height": 36,
+          "left": 473,
+          "right": 546
+        },
+        {
+          "label": "New pay run",
+          "height": 36,
+          "left": 552,
+          "right": 679
+        }
+      ]
+    },
+    {
+      "key": "calculator",
+      "width": 768,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 768,
+      "documentWidth": 768,
+      "pageWidth": 768,
+      "pageScrollWidth": 768,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 20px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        20,
+        432
+      ],
+      "tabHeight": 44,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll register",
+          "height": 44,
+          "left": 446,
+          "right": 570
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 44,
+          "left": 576,
+          "right": 748
+        }
+      ],
+      "settingsLink": {
+        "height": 44,
+        "decoration": "underline"
+      }
+    },
+    {
+      "key": "tools",
+      "width": 768,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 768,
+      "documentWidth": 768,
+      "pageWidth": 768,
+      "pageScrollWidth": 768,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 20px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        20,
+        432
+      ],
+      "tabHeight": 44,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll register",
+          "height": 44,
+          "left": 446,
+          "right": 570
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 44,
+          "left": 576,
+          "right": 748
+        }
+      ],
+      "settingsLink": {
+        "height": 44,
+        "decoration": "underline"
+      },
+      "checkbox": {
+        "className": "check-row",
+        "height": 40
+      }
+    },
+    {
+      "key": "employees",
+      "width": 768,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 768,
+      "documentWidth": 768,
+      "pageWidth": 768,
+      "pageScrollWidth": 768,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 20px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        20,
+        158.609375
+      ],
+      "actions": [
+        {
+          "label": "Plan semester staff costs",
+          "height": 36,
+          "left": 409,
+          "right": 601
+        },
+        {
+          "label": "New employee",
+          "height": 36,
+          "left": 607,
+          "right": 748
+        }
+      ]
+    },
+    {
+      "key": "planner",
+      "width": 768,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 768,
+      "documentWidth": 768,
+      "pageWidth": 768,
+      "pageScrollWidth": 768,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 20px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        20,
+        626
+      ],
+      "actions": [
+        {
+          "label": "New period",
+          "height": 36,
+          "left": 640,
+          "right": 748
+        }
+      ]
+    },
+    {
+      "key": "register",
+      "width": 390,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 390,
+      "documentWidth": 390,
+      "pageWidth": 390,
+      "pageScrollWidth": 390,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        16,
+        111.234375
+      ],
+      "tabHeight": 36,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll calculator",
+          "height": 36,
+          "left": 204,
+          "right": 294
+        },
+        {
+          "label": "More actions",
+          "height": 32,
+          "left": 302,
+          "right": 334
+        },
+        {
+          "label": "New pay run",
+          "height": 32,
+          "left": 342,
+          "right": 374
+        }
+      ]
+    },
+    {
+      "key": "calculator",
+      "width": 390,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 390,
+      "documentWidth": 390,
+      "pageWidth": 390,
+      "pageScrollWidth": 390,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        16,
+        374
+      ],
+      "tabHeight": 44,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll register",
+          "height": 36,
+          "left": 16,
+          "right": 140
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 36,
+          "left": 148,
+          "right": 320
+        }
+      ],
+      "settingsLink": {
+        "height": 44,
+        "decoration": "underline"
+      }
+    },
+    {
+      "key": "tools",
+      "width": 390,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 390,
+      "documentWidth": 390,
+      "pageWidth": 390,
+      "pageScrollWidth": 390,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        16,
+        374
+      ],
+      "tabHeight": 44,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll register",
+          "height": 36,
+          "left": 16,
+          "right": 140
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 36,
+          "left": 148,
+          "right": 320
+        }
+      ],
+      "settingsLink": {
+        "height": 44,
+        "decoration": "underline"
+      },
+      "checkbox": {
+        "className": "check-row",
+        "height": 40
+      }
+    },
+    {
+      "key": "employees",
+      "width": 390,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 390,
+      "documentWidth": 390,
+      "pageWidth": 390,
+      "pageScrollWidth": 390,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        16,
+        146.140625
+      ],
+      "actions": [
+        {
+          "label": "Plan semester staff costs",
+          "height": 36,
+          "left": 16,
+          "right": 208
+        },
+        {
+          "label": "New employee",
+          "height": 32,
+          "left": 216,
+          "right": 248
+        }
+      ]
+    },
+    {
+      "key": "planner",
+      "width": 390,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 390,
+      "documentWidth": 390,
+      "pageWidth": 390,
+      "pageScrollWidth": 390,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        16,
+        258
+      ],
+      "actions": [
+        {
+          "label": "New period",
+          "height": 36,
+          "left": 266,
+          "right": 374
+        }
+      ]
+    },
+    {
+      "key": "register",
+      "width": 390,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 390,
+      "documentWidth": 390,
+      "pageWidth": 390,
+      "pageScrollWidth": 390,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        16,
+        111.234375
+      ],
+      "tabHeight": 36,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll calculator",
+          "height": 36,
+          "left": 204,
+          "right": 294
+        },
+        {
+          "label": "More actions",
+          "height": 32,
+          "left": 302,
+          "right": 334
+        },
+        {
+          "label": "New pay run",
+          "height": 32,
+          "left": 342,
+          "right": 374
+        }
+      ]
+    },
+    {
+      "key": "calculator",
+      "width": 390,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 390,
+      "documentWidth": 390,
+      "pageWidth": 390,
+      "pageScrollWidth": 390,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        16,
+        374
+      ],
+      "tabHeight": 44,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll register",
+          "height": 36,
+          "left": 16,
+          "right": 140
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 36,
+          "left": 148,
+          "right": 320
+        }
+      ],
+      "settingsLink": {
+        "height": 44,
+        "decoration": "underline"
+      }
+    },
+    {
+      "key": "tools",
+      "width": 390,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 390,
+      "documentWidth": 390,
+      "pageWidth": 390,
+      "pageScrollWidth": 390,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        16,
+        374
+      ],
+      "tabHeight": 44,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll register",
+          "height": 36,
+          "left": 16,
+          "right": 140
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 36,
+          "left": 148,
+          "right": 320
+        }
+      ],
+      "settingsLink": {
+        "height": 44,
+        "decoration": "underline"
+      },
+      "checkbox": {
+        "className": "check-row",
+        "height": 40
+      }
+    },
+    {
+      "key": "employees",
+      "width": 390,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 390,
+      "documentWidth": 390,
+      "pageWidth": 390,
+      "pageScrollWidth": 390,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        16,
+        146.140625
+      ],
+      "actions": [
+        {
+          "label": "Plan semester staff costs",
+          "height": 36,
+          "left": 16,
+          "right": 208
+        },
+        {
+          "label": "New employee",
+          "height": 32,
+          "left": 216,
+          "right": 248
+        }
+      ]
+    },
+    {
+      "key": "planner",
+      "width": 390,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 390,
+      "documentWidth": 390,
+      "pageWidth": 390,
+      "pageScrollWidth": 390,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        16,
+        258
+      ],
+      "actions": [
+        {
+          "label": "New period",
+          "height": 36,
+          "left": 266,
+          "right": 374
+        }
+      ]
+    },
+    {
+      "key": "register",
+      "width": 320,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 320,
+      "documentWidth": 320,
+      "pageWidth": 320,
+      "pageScrollWidth": 320,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        16,
+        111.234375
+      ],
+      "tabHeight": 36,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll calculator",
+          "height": 36,
+          "left": 16,
+          "right": 106
+        },
+        {
+          "label": "More actions",
+          "height": 32,
+          "left": 114,
+          "right": 146
+        },
+        {
+          "label": "New pay run",
+          "height": 32,
+          "left": 154,
+          "right": 186
+        }
+      ]
+    },
+    {
+      "key": "calculator",
+      "width": 320,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 320,
+      "documentWidth": 320,
+      "pageWidth": 320,
+      "pageScrollWidth": 320,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        16,
+        304
+      ],
+      "tabHeight": 44,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll register",
+          "height": 36,
+          "left": 16,
+          "right": 140
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 36,
+          "left": 16,
+          "right": 188
+        }
+      ],
+      "settingsLink": {
+        "height": 51,
+        "decoration": "underline"
+      }
+    },
+    {
+      "key": "tools",
+      "width": 320,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 320,
+      "documentWidth": 320,
+      "pageWidth": 320,
+      "pageScrollWidth": 320,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        16,
+        304
+      ],
+      "tabHeight": 44,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll register",
+          "height": 36,
+          "left": 16,
+          "right": 140
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 36,
+          "left": 16,
+          "right": 188
+        }
+      ],
+      "settingsLink": {
+        "height": 44,
+        "decoration": "underline"
+      },
+      "checkbox": {
+        "className": "check-row",
+        "height": 40
+      }
+    },
+    {
+      "key": "employees",
+      "width": 320,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 320,
+      "documentWidth": 320,
+      "pageWidth": 320,
+      "pageScrollWidth": 320,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        16,
+        146.140625
+      ],
+      "actions": [
+        {
+          "label": "Plan semester staff costs",
+          "height": 36,
+          "left": 16,
+          "right": 208
+        },
+        {
+          "label": "New employee",
+          "height": 32,
+          "left": 216,
+          "right": 248
+        }
+      ]
+    },
+    {
+      "key": "planner",
+      "width": 320,
+      "theme": "light",
+      "actualTheme": "light",
+      "viewport": 320,
+      "documentWidth": 320,
+      "pageWidth": 320,
+      "pageScrollWidth": 320,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(28, 32, 36)",
+      "headingBounds": [
+        16,
+        188
+      ],
+      "actions": [
+        {
+          "label": "New period",
+          "height": 36,
+          "left": 196,
+          "right": 304
+        }
+      ]
+    },
+    {
+      "key": "register",
+      "width": 320,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 320,
+      "documentWidth": 320,
+      "pageWidth": 320,
+      "pageScrollWidth": 320,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        16,
+        111.234375
+      ],
+      "tabHeight": 36,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll calculator",
+          "height": 36,
+          "left": 16,
+          "right": 106
+        },
+        {
+          "label": "More actions",
+          "height": 32,
+          "left": 114,
+          "right": 146
+        },
+        {
+          "label": "New pay run",
+          "height": 32,
+          "left": 154,
+          "right": 186
+        }
+      ]
+    },
+    {
+      "key": "calculator",
+      "width": 320,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 320,
+      "documentWidth": 320,
+      "pageWidth": 320,
+      "pageScrollWidth": 320,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        16,
+        304
+      ],
+      "tabHeight": 44,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll register",
+          "height": 36,
+          "left": 16,
+          "right": 140
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 36,
+          "left": 16,
+          "right": 188
+        }
+      ],
+      "settingsLink": {
+        "height": 51,
+        "decoration": "underline"
+      }
+    },
+    {
+      "key": "tools",
+      "width": 320,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 320,
+      "documentWidth": 320,
+      "pageWidth": 320,
+      "pageScrollWidth": 320,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        16,
+        304
+      ],
+      "tabHeight": 44,
+      "tabClass": "tab is-active",
+      "actions": [
+        {
+          "label": "Payroll register",
+          "height": 36,
+          "left": 16,
+          "right": 140
+        },
+        {
+          "label": "Semester cost planner",
+          "height": 36,
+          "left": 16,
+          "right": 188
+        }
+      ],
+      "settingsLink": {
+        "height": 44,
+        "decoration": "underline"
+      },
+      "checkbox": {
+        "className": "check-row",
+        "height": 40
+      }
+    },
+    {
+      "key": "employees",
+      "width": 320,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 320,
+      "documentWidth": 320,
+      "pageWidth": 320,
+      "pageScrollWidth": 320,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        16,
+        146.140625
+      ],
+      "actions": [
+        {
+          "label": "Plan semester staff costs",
+          "height": 36,
+          "left": 16,
+          "right": 208
+        },
+        {
+          "label": "New employee",
+          "height": 32,
+          "left": 216,
+          "right": 248
+        }
+      ]
+    },
+    {
+      "key": "planner",
+      "width": 320,
+      "theme": "dark",
+      "actualTheme": "dark",
+      "viewport": 320,
+      "documentWidth": 320,
+      "pageWidth": 320,
+      "pageScrollWidth": 320,
+      "sharedHeader": true,
+      "headingFont": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif / 18px / 600 / rgb(237, 238, 240)",
+      "headingBounds": [
+        16,
+        188
+      ],
+      "actions": [
+        {
+          "label": "New period",
+          "height": 36,
+          "left": 196,
+          "right": 304
+        }
+      ]
+    }
+  ],
+  "failures": []
+}

@@ -6,6 +6,7 @@ import { isCalendarDate } from "../invoicing";
 import { resolutionCalendarDate, resolutionTimeZone } from "../writtenResolutionEvidence";
 import { organizationRuleScope } from "../entityRuleScope";
 import { scheduleIsComplete } from "../businessRegisters";
+import { payrollLiveUseStatus } from "../payrollLiveUse";
 import { isInternalTransfer } from "../transferCategories";
 
 type Ctx = PortableQueryCtx;
@@ -66,6 +67,7 @@ async function payrollReadiness(ctx: Ctx, societyId: string) {
   const latestRun = (await ctx.db.query<Row>("payRuns").withIndex("by_society_pay_date", (q) => q.eq("societyId", societyId)).order("desc").take(25))
     .find((run) => run.source === "import" && label(run.providerName));
   return { settingsSaved: Boolean(settings), providerName: label(settings?.providerName) || undefined, hasPayrollAccount: Boolean(settings?.payrollAccountNumber), remitterType: settings?.remitterType,
+    liveUseStatus: payrollLiveUseStatus(settings?.liveUseSetup),
     clearingAccountName: clearing && clearing.societyId === societyId ? label(clearing.name) || undefined : undefined,
     importedProviderName: latestRun ? label(latestRun.providerName) || undefined : undefined,
     providerRemits: latestRun?.providerHandles?.remittances === true, providerFilesSlips: latestRun?.providerHandles?.slips === true,

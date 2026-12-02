@@ -54,6 +54,13 @@ export const payRunLineValidator = v.object({
   netCents: v.number(),
 });
 
+export const payrollLiveUseValidator = v.object({
+  deposits: v.optional(v.string()), remittances: v.optional(v.string()),
+  craFilings: v.optional(v.string()), roeFilings: v.optional(v.string()),
+  pdocDate: v.optional(v.string()), pdocOutcome: v.optional(v.string()), pdocReference: v.optional(v.string()),
+  reviewer: v.optional(v.string()), signoffDate: v.optional(v.string()), signoffReference: v.optional(v.string()),
+});
+
 export const businessRegisterTables = {
   payrollSettings: defineTable({
     societyId: v.id("societies"),
@@ -66,6 +73,7 @@ export const businessRegisterTables = {
     remittanceScheduleHistory: v.optional(v.array(v.object({ ...remittanceRuleFields, effectiveFrom: v.string(), noticeReference: v.string() }))),
     payrollAccountNumber: v.optional(v.string()), // CRA payroll program account (RP)
     providerName: v.optional(v.string()),
+    liveUseSetup: v.optional(payrollLiveUseValidator),
     // Where the provider books its payroll draws before the run clears them
     // (Wave: "Wave Payroll Clearing"); shared/functions/payrollProviderDraws.ts.
     clearingAccountId: v.optional(v.id("financialAccounts")),

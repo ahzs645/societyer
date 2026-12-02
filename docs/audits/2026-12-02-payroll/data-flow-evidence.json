@@ -1,0 +1,1786 @@
+{
+  "viewport": {
+    "viewport": 1500,
+    "document": 1500,
+    "touch": 0
+  },
+  "edition": {
+    "id": "payrollRuleEditions_01M8VZK4VN9P60ZE00",
+    "contentHash": "c521e80b2d09e7bb6e1d81f2b8a0ed503aff8f71ce181ba685e06b26ed2ca566",
+    "eiRate": "0.02",
+    "sourceUrl": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/set-up-new-employee/filing-form-td1.html"
+  },
+  "declarations": [
+    {
+      "_creationTime": 1796235453804,
+      "form": "BC",
+      "year": 2026,
+      "sourceFormYear": 2026,
+      "totalClaimCents": 1321600,
+      "multipleEmployers": false,
+      "totalIncomeLessThanClaims": false,
+      "source": {
+        "method": "manual",
+        "mediaType": "text/plain",
+        "pageCount": 2
+      },
+      "signedFormReviewed": true,
+      "fieldsReviewed": true,
+      "residencyConfirmed": "resident",
+      "reviewReference": "Restricted synthetic signed and dated BC TD1 reviewed for 2026-05-01",
+      "societyId": "societies_01M8VZJE3Q1WVQG600",
+      "employeeId": "employees_01M8VZJSNDFBQMDV00",
+      "effectiveFrom": "2026-05-01",
+      "receivedOn": "2026-05-01",
+      "contentHash": "1517487f66aaf27f7165e42acd566def2ed3ae84834f99621b67a11222535038",
+      "recordedByUserId": "users_01M8VZJE3Q7HBT3C04",
+      "recordedAtISO": "2026-12-02T18:17:33.804Z",
+      "sourceKind": "employer_reviewed_import",
+      "originalStored": false,
+      "employeeElectronicSignatureCertified": false,
+      "_id": "payrollTd1Declarations_01M8VZKSBC33MH7S00",
+      "entityId": "payrollTd1Declarations_01M8VZKSBCN9FC9V01"
+    },
+    {
+      "_creationTime": 1796235453803,
+      "form": "federal",
+      "year": 2026,
+      "sourceFormYear": 2026,
+      "totalClaimCents": 1645200,
+      "multipleEmployers": false,
+      "totalIncomeLessThanClaims": false,
+      "source": {
+        "method": "manual",
+        "mediaType": "text/plain",
+        "pageCount": 2
+      },
+      "signedFormReviewed": true,
+      "fieldsReviewed": true,
+      "residencyConfirmed": "resident",
+      "reviewReference": "Restricted synthetic signed and dated Federal TD1 reviewed for 2026-05-01",
+      "additionalTaxCents": 2550,
+      "annualZoneDeductionCents": 0,
+      "societyId": "societies_01M8VZJE3Q1WVQG600",
+      "employeeId": "employees_01M8VZJSNDFBQMDV00",
+      "effectiveFrom": "2026-05-01",
+      "receivedOn": "2026-05-01",
+      "contentHash": "7d77bc26ef48ff1f10edd125f1f4d8eea022e60c16183276954473e95f2cb8ea",
+      "recordedByUserId": "users_01M8VZJE3Q7HBT3C04",
+      "recordedAtISO": "2026-12-02T18:17:33.803Z",
+      "sourceKind": "employer_reviewed_import",
+      "originalStored": false,
+      "employeeElectronicSignatureCertified": false,
+      "_id": "payrollTd1Declarations_01M8VZKSBBWNTGK200",
+      "entityId": "payrollTd1Declarations_01M8VZKSBBWNAS2F01"
+    }
+  ],
+  "currentDeclarations": [
+    {
+      "_creationTime": 1796235525049,
+      "form": "federal",
+      "year": 2026,
+      "sourceFormYear": 2026,
+      "totalClaimCents": 1645200,
+      "multipleEmployers": false,
+      "totalIncomeLessThanClaims": false,
+      "source": {
+        "method": "manual",
+        "mediaType": "text/plain",
+        "pageCount": 2
+      },
+      "signedFormReviewed": true,
+      "fieldsReviewed": true,
+      "residencyConfirmed": "resident",
+      "reviewReference": "Restricted synthetic signed and dated Federal TD1 reviewed for 2026-05-14",
+      "additionalTaxCents": 7500,
+      "annualZoneDeductionCents": 0,
+      "societyId": "societies_01M8VZJE3Q1WVQG600",
+      "employeeId": "employees_01M8VZJSNDFBQMDV00",
+      "effectiveFrom": "2026-05-14",
+      "receivedOn": "2026-05-14",
+      "contentHash": "c8c2eacf254ab22e2da19128685a72ede17998c09b7aab62eec17ced292fe2ed",
+      "recordedByUserId": "users_01M8VZJE3Q7HBT3C04",
+      "recordedAtISO": "2026-12-02T18:18:45.049Z",
+      "sourceKind": "employer_reviewed_import",
+      "originalStored": false,
+      "employeeElectronicSignatureCertified": false,
+      "_id": "payrollTd1Declarations_01M8VZNYXSZ60XGX00",
+      "entityId": "payrollTd1Declarations_01M8VZNYXS9VPZ5701"
+    },
+    {
+      "_creationTime": 1796235486882,
+      "form": "federal",
+      "year": 2026,
+      "sourceFormYear": 2026,
+      "totalClaimCents": 1645200,
+      "multipleEmployers": false,
+      "totalIncomeLessThanClaims": false,
+      "source": {
+        "method": "manual",
+        "mediaType": "text/plain",
+        "pageCount": 2
+      },
+      "signedFormReviewed": true,
+      "fieldsReviewed": true,
+      "residencyConfirmed": "resident",
+      "reviewReference": "Restricted synthetic signed and dated Federal TD1 reviewed for 2026-05-10",
+      "additionalTaxCents": 5000,
+      "annualZoneDeductionCents": 0,
+      "societyId": "societies_01M8VZJE3Q1WVQG600",
+      "employeeId": "employees_01M8VZJSNDFBQMDV00",
+      "effectiveFrom": "2026-05-10",
+      "receivedOn": "2026-05-10",
+      "contentHash": "6009e7b84568509a1d7a8a3c800df2a1af265d65f0fb7b9f43f3719dfd1a7686",
+      "recordedByUserId": "users_01M8VZJE3Q7HBT3C04",
+      "recordedAtISO": "2026-12-02T18:18:06.882Z",
+      "sourceKind": "employer_reviewed_import",
+      "originalStored": false,
+      "employeeElectronicSignatureCertified": false,
+      "_id": "payrollTd1Declarations_01M8VZMSN2TCQADQ00",
+      "entityId": "payrollTd1Declarations_01M8VZMSN2E8G9DJ01"
+    },
+    {
+      "_creationTime": 1796235453804,
+      "form": "BC",
+      "year": 2026,
+      "sourceFormYear": 2026,
+      "totalClaimCents": 1321600,
+      "multipleEmployers": false,
+      "totalIncomeLessThanClaims": false,
+      "source": {
+        "method": "manual",
+        "mediaType": "text/plain",
+        "pageCount": 2
+      },
+      "signedFormReviewed": true,
+      "fieldsReviewed": true,
+      "residencyConfirmed": "resident",
+      "reviewReference": "Restricted synthetic signed and dated BC TD1 reviewed for 2026-05-01",
+      "societyId": "societies_01M8VZJE3Q1WVQG600",
+      "employeeId": "employees_01M8VZJSNDFBQMDV00",
+      "effectiveFrom": "2026-05-01",
+      "receivedOn": "2026-05-01",
+      "contentHash": "1517487f66aaf27f7165e42acd566def2ed3ae84834f99621b67a11222535038",
+      "recordedByUserId": "users_01M8VZJE3Q7HBT3C04",
+      "recordedAtISO": "2026-12-02T18:17:33.804Z",
+      "sourceKind": "employer_reviewed_import",
+      "originalStored": false,
+      "employeeElectronicSignatureCertified": false,
+      "_id": "payrollTd1Declarations_01M8VZKSBC33MH7S00",
+      "entityId": "payrollTd1Declarations_01M8VZKSBCN9FC9V01"
+    },
+    {
+      "_creationTime": 1796235453803,
+      "form": "federal",
+      "year": 2026,
+      "sourceFormYear": 2026,
+      "totalClaimCents": 1645200,
+      "multipleEmployers": false,
+      "totalIncomeLessThanClaims": false,
+      "source": {
+        "method": "manual",
+        "mediaType": "text/plain",
+        "pageCount": 2
+      },
+      "signedFormReviewed": true,
+      "fieldsReviewed": true,
+      "residencyConfirmed": "resident",
+      "reviewReference": "Restricted synthetic signed and dated Federal TD1 reviewed for 2026-05-01",
+      "additionalTaxCents": 2550,
+      "annualZoneDeductionCents": 0,
+      "societyId": "societies_01M8VZJE3Q1WVQG600",
+      "employeeId": "employees_01M8VZJSNDFBQMDV00",
+      "effectiveFrom": "2026-05-01",
+      "receivedOn": "2026-05-01",
+      "contentHash": "7d77bc26ef48ff1f10edd125f1f4d8eea022e60c16183276954473e95f2cb8ea",
+      "recordedByUserId": "users_01M8VZJE3Q7HBT3C04",
+      "recordedAtISO": "2026-12-02T18:17:33.803Z",
+      "sourceKind": "employer_reviewed_import",
+      "originalStored": false,
+      "employeeElectronicSignatureCertified": false,
+      "_id": "payrollTd1Declarations_01M8VZKSBBWNTGK200",
+      "entityId": "payrollTd1Declarations_01M8VZKSBBWNAS2F01"
+    }
+  ],
+  "draft": {
+    "id": "payrollCalculations_01M8VZM9M04VERYN00",
+    "netCents": 16728,
+    "sourceFingerprint": "25f753bc7be0bc84d51c7afa1420629519bc9152537f9b06ca930014ef9643fc"
+  },
+  "staleApproval": {
+    "status": "draft",
+    "netCents": 16728
+  },
+  "fresh": {
+    "version": 2,
+    "netCents": 14278,
+    "sourceFingerprint": "9bdddef422092301459189daaa44102451aa06866ce87d59be23dc5eb3df3a64"
+  },
+  "frozen": {
+    "societyId": "societies_01M8VZJE3Q1WVQG600",
+    "year": 2026,
+    "periodStart": "2026-05-01",
+    "periodEnd": "2026-05-15",
+    "payDate": "2026-05-15",
+    "runType": "regular",
+    "employeeIds": [
+      "employees_01M8VZJSNDFBQMDV00"
+    ],
+    "status": "finalized",
+    "sourceFingerprint": "9bdddef422092301459189daaa44102451aa06866ce87d59be23dc5eb3df3a64",
+    "resultFingerprint": "5f58989b70adaf86008508d95df0255a0764fa40987a93bc68834a7941fa8aad",
+    "version": 2,
+    "createdAtISO": "2026-12-02T18:17:50.462Z",
+    "createdByUserId": "users_01M8VZJE3Q7HBT3C04",
+    "updatedAtISO": "2026-12-02T18:18:23.415Z",
+    "updatedByUserId": "users_01M8VZJE3Q7HBT3C04",
+    "_creationTime": 1796235470464,
+    "entityId": "payrollCalculations_01M8VZM9M0474QD901",
+    "_id": "payrollCalculations_01M8VZM9M04VERYN00",
+    "approvedAtISO": "2026-12-02T18:18:21.891Z",
+    "approvedByUserId": "users_01M8VZJE3Q7HBT3C04",
+    "finalizeKey": "payroll-finalize:payrollCalculations_01M8VZM9M04VERYN00:v2",
+    "payRunId": "payRuns_01M8VZN9SQN30GZ800",
+    "journalEntryIds": [
+      "journalEntries_01M8VZN9TS12NTJV00"
+    ],
+    "ledgerSnapshot": {
+      "wagesExpenseAccountId": "financialAccounts_01M8VZJTPQQSKVVQ02",
+      "employerExpenseAccountId": "financialAccounts_01M8VZJTRN6J7MRK00",
+      "netPayLiabilityAccountId": "financialAccounts_01M8VZJTRV2YZ3MY00",
+      "deductionsLiabilityAccountId": "financialAccounts_01M8VZJTSH0ERQV200",
+      "benefitsLiabilityAccountId": "financialAccounts_01M8VZJTTGT132GW00"
+    },
+    "finalizedAtISO": "2026-12-02T18:18:23.415Z",
+    "finalizedByUserId": "users_01M8VZJE3Q7HBT3C04",
+    "input": {
+      "periodStart": "2026-05-01",
+      "periodEnd": "2026-05-15",
+      "payDate": "2026-05-15",
+      "ruleEditionId": "payrollRuleEditions_01M8VZK4VN9P60ZE00",
+      "employeeIds": [
+        "employees_01M8VZJSNDFBQMDV00"
+      ],
+      "runType": "regular",
+      "method": "option1",
+      "adjustments": []
+    },
+    "result": {
+      "input": {
+        "periodStart": "2026-05-01",
+        "periodEnd": "2026-05-15",
+        "payDate": "2026-05-15",
+        "ruleEditionId": "payrollRuleEditions_01M8VZK4VN9P60ZE00",
+        "employeeIds": [
+          "employees_01M8VZJSNDFBQMDV00"
+        ],
+        "runType": "regular",
+        "method": "option1",
+        "adjustments": []
+      },
+      "employees": [
+        {
+          "employeeId": "employees_01M8VZJSNDFBQMDV00",
+          "employeeName": "Taylor Propagation QA",
+          "provinceOfEmployment": "BC",
+          "profileId": "payrollEmployeeProfiles_01M8VZJTVXSH1XK300",
+          "earnings": {
+            "lines": [
+              {
+                "date": "2026-05-05",
+                "code": "REGULAR",
+                "label": "Regular earnings",
+                "amountCents": 20000,
+                "kind": "regular",
+                "minutes": 480,
+                "rateCents": 2500,
+                "cash": true,
+                "taxable": true,
+                "pensionable": true,
+                "insurable": true,
+                "vacationable": true,
+                "eht": true,
+                "workSafe": true
+              }
+            ],
+            "bases": {
+              "cashCents": 20000,
+              "taxableCents": 20000,
+              "pensionableCents": 20000,
+              "insurableCents": 20000,
+              "vacationableCents": 20000,
+              "ehtCents": 20000,
+              "workSafeCents": 20000
+            },
+            "regularBases": {
+              "cashCents": 20000,
+              "taxableCents": 20000,
+              "pensionableCents": 20000,
+              "insurableCents": 20000,
+              "vacationableCents": 20000,
+              "ehtCents": 20000,
+              "workSafeCents": 20000
+            },
+            "bonusBases": {
+              "cashCents": 0,
+              "taxableCents": 0,
+              "pensionableCents": 0,
+              "insurableCents": 0,
+              "vacationableCents": 0,
+              "ehtCents": 0,
+              "workSafeCents": 0
+            },
+            "vacationAccruedCents": 800,
+            "priorVacationLiabilityReleasedCents": 0,
+            "salaryVacationPaidCents": 0,
+            "salaryVacationLiabilityReleasedCents": 0,
+            "ordinaryVacationLiabilityReleasedCents": 0,
+            "paidVacationMinutes": 0,
+            "currentVacationPaidCents": 0,
+            "minutes": {
+              "regular": 480,
+              "overtime15": 0,
+              "overtime2": 0
+            },
+            "sickBank": {
+              "year": 2026,
+              "paidDaysUsed": 0,
+              "unpaidDaysUsed": 0
+            },
+            "warnings": [],
+            "blockers": [],
+            "rulesVersion": "bc-ordinary-2026.5",
+            "sources": [
+              {
+                "id": "bc-esa",
+                "url": "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/00_96113_01",
+                "sections": "17–18, 36, 40, 44–46, 49.1, 57–58",
+                "reviewed": "2026-10-23"
+              },
+              {
+                "id": "bc-minimum-wage",
+                "url": "https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards/wages/minimum-wage",
+                "sections": "Ordinary minimum wage, effective June 1, 2026",
+                "reviewed": "2026-10-23"
+              },
+              {
+                "id": "bc-holidays",
+                "url": "https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards/statutory-holidays",
+                "sections": "Published 2024, 2025 and 2026 statutory holiday calendars",
+                "reviewed": "2026-10-23"
+              },
+              {
+                "id": "bc-vacation",
+                "url": "https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards/forms-resources/igm/esa-part-7-section-58",
+                "sections": "Fifth-year adjustment and vacation-pay wages",
+                "reviewed": "2026-10-23"
+              },
+              {
+                "id": "bc-sick",
+                "url": "https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards/forms-resources/igm/esa-part-6-section-49-1",
+                "sections": "Calendar-year bank, partial days and average wages",
+                "reviewed": "2026-10-23"
+              },
+              {
+                "id": "cra-continuous-vacation",
+                "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/payroll-deductions-contributions/special-payments/vacation-pay-public-holidays.html",
+                "sections": "Vacation paid continuously or without vacation leave: bonus/irregular method",
+                "reviewed": "2026-10-23"
+              }
+            ]
+          },
+          "earningsInput": {
+            "mode": "regular",
+            "periodStart": "2026-05-01",
+            "periodEnd": "2026-05-15",
+            "payDate": "2026-05-15",
+            "employmentStartDate": "2025-01-01",
+            "policy": "ordinary_bc",
+            "restPeriodsConfirmed": true,
+            "context": {
+              "from": "2026-04-26",
+              "to": "2026-05-16",
+              "complete": true
+            },
+            "workDays": [
+              {
+                "date": "2026-05-05",
+                "minutes": 480,
+                "hourlyRateCents": 2500
+              }
+            ],
+            "history": [],
+            "historyCompleteFrom": "2026-04-01",
+            "vacation": {
+              "mode": "accrue"
+            },
+            "sickBank": {
+              "year": 2026,
+              "paidDaysUsed": 0,
+              "unpaidDaysUsed": 0
+            },
+            "additionalEarnings": []
+          },
+          "wageHistoryProvenance": [],
+          "openingId": "payrollOpeningBalances_01M8VZJV2Y4SD2V600",
+          "ytdBefore": {
+            "regularTaxableCents": 0,
+            "regularPensionableCents": 0,
+            "regularInsurableCents": 0,
+            "bonusTaxableCents": 0,
+            "bonusPensionableCents": 0,
+            "bonusInsurableCents": 0,
+            "cppCents": 0,
+            "cpp2Cents": 0,
+            "eiCents": 0,
+            "employerEiCents": 0,
+            "bonusCppCents": 0,
+            "bonusEiCents": 0,
+            "cppAdditionalRegularCents": 0,
+            "cppAdditionalBonusCents": 0,
+            "registeredPlanCents": 0,
+            "unionDuesCents": 0,
+            "maintenanceCents": 0,
+            "bonusRegisteredPlanCents": 0,
+            "regularTaxCents": 0,
+            "bonusTaxCents": 0,
+            "additionalTaxCents": 0,
+            "regularFederalTaxCents": 0,
+            "regularProvincialTaxCents": 0,
+            "bonusFederalTaxCents": 0,
+            "bonusProvincialTaxCents": 0
+          },
+          "workDayIds": [
+            "payrollWorkDays_01M8VZJV4B5SWGBS00"
+          ],
+          "vacationBalanceBeforeCents": 0,
+          "vacationBalanceComplete": true,
+          "priorVacationLiabilityReleasedCents": 0,
+          "currentVacationPaidCents": 0,
+          "warnings": [
+            "EHT is the change in cumulative annual liability at supplied remuneration; reconcile the final annual employer/location return. It is not an employee deduction."
+          ],
+          "blockers": [],
+          "td1Declarations": [
+            {
+              "_creationTime": 1796235486882,
+              "form": "federal",
+              "year": 2026,
+              "sourceFormYear": 2026,
+              "totalClaimCents": 1645200,
+              "multipleEmployers": false,
+              "totalIncomeLessThanClaims": false,
+              "source": {
+                "method": "manual",
+                "mediaType": "text/plain",
+                "pageCount": 2
+              },
+              "signedFormReviewed": true,
+              "fieldsReviewed": true,
+              "residencyConfirmed": "resident",
+              "reviewReference": "Restricted synthetic signed and dated Federal TD1 reviewed for 2026-05-10",
+              "additionalTaxCents": 5000,
+              "annualZoneDeductionCents": 0,
+              "societyId": "societies_01M8VZJE3Q1WVQG600",
+              "employeeId": "employees_01M8VZJSNDFBQMDV00",
+              "effectiveFrom": "2026-05-10",
+              "receivedOn": "2026-05-10",
+              "contentHash": "6009e7b84568509a1d7a8a3c800df2a1af265d65f0fb7b9f43f3719dfd1a7686",
+              "recordedByUserId": "users_01M8VZJE3Q7HBT3C04",
+              "recordedAtISO": "2026-12-02T18:18:06.882Z",
+              "sourceKind": "employer_reviewed_import",
+              "originalStored": false,
+              "employeeElectronicSignatureCertified": false,
+              "_id": "payrollTd1Declarations_01M8VZMSN2TCQADQ00",
+              "entityId": "payrollTd1Declarations_01M8VZMSN2E8G9DJ01"
+            },
+            {
+              "_creationTime": 1796235453804,
+              "form": "BC",
+              "year": 2026,
+              "sourceFormYear": 2026,
+              "totalClaimCents": 1321600,
+              "multipleEmployers": false,
+              "totalIncomeLessThanClaims": false,
+              "source": {
+                "method": "manual",
+                "mediaType": "text/plain",
+                "pageCount": 2
+              },
+              "signedFormReviewed": true,
+              "fieldsReviewed": true,
+              "residencyConfirmed": "resident",
+              "reviewReference": "Restricted synthetic signed and dated BC TD1 reviewed for 2026-05-01",
+              "societyId": "societies_01M8VZJE3Q1WVQG600",
+              "employeeId": "employees_01M8VZJSNDFBQMDV00",
+              "effectiveFrom": "2026-05-01",
+              "receivedOn": "2026-05-01",
+              "contentHash": "1517487f66aaf27f7165e42acd566def2ed3ae84834f99621b67a11222535038",
+              "recordedByUserId": "users_01M8VZJE3Q7HBT3C04",
+              "recordedAtISO": "2026-12-02T18:17:33.804Z",
+              "sourceKind": "employer_reviewed_import",
+              "originalStored": false,
+              "employeeElectronicSignatureCertified": false,
+              "_id": "payrollTd1Declarations_01M8VZKSBC33MH7S00",
+              "entityId": "payrollTd1Declarations_01M8VZKSBCN9FC9V01"
+            }
+          ],
+          "deductions": {
+            "cashGrossCents": 20000,
+            "taxableGrossCents": 20000,
+            "pensionableCents": 20000,
+            "insurableCents": 20000,
+            "cppEmployeeCents": 322,
+            "cppEmployerCents": 322,
+            "cpp2EmployeeCents": 0,
+            "cpp2EmployerCents": 0,
+            "eiEmployeeCents": 400,
+            "eiEmployerCents": 560,
+            "incomeTaxCents": 5000,
+            "regularIncomeTaxCents": 0,
+            "bonusIncomeTaxCents": 0,
+            "additionalIncomeTaxCents": 5000,
+            "federalTaxCents": 0,
+            "provincialTaxCents": 0,
+            "regularFederalTaxCents": 0,
+            "regularProvincialTaxCents": 0,
+            "bonusFederalTaxCents": 0,
+            "bonusProvincialTaxCents": 0,
+            "totalDeductionsCents": 5722,
+            "netCashCents": 14278,
+            "cppAdditionalRegularCents": 54,
+            "cppAdditionalBonusCents": 0,
+            "closingYtd": {
+              "regularTaxableCents": 20000,
+              "regularPensionableCents": 20000,
+              "regularInsurableCents": 20000,
+              "bonusTaxableCents": 0,
+              "bonusPensionableCents": 0,
+              "bonusInsurableCents": 0,
+              "cppCents": 322,
+              "cpp2Cents": 0,
+              "eiCents": 400,
+              "employerEiCents": 560,
+              "bonusCppCents": 0,
+              "bonusEiCents": 0,
+              "cppAdditionalRegularCents": 54,
+              "cppAdditionalBonusCents": 0,
+              "registeredPlanCents": 0,
+              "unionDuesCents": 0,
+              "maintenanceCents": 0,
+              "bonusRegisteredPlanCents": 0,
+              "regularTaxCents": 0,
+              "bonusTaxCents": 0,
+              "additionalTaxCents": 5000,
+              "regularFederalTaxCents": 0,
+              "regularProvincialTaxCents": 0,
+              "bonusFederalTaxCents": 0,
+              "bonusProvincialTaxCents": 0
+            },
+            "explanations": [
+              {
+                "factor": "CPP exemption",
+                "label": "Truncated basic exemption for this regular period",
+                "amountCents": 14583,
+                "formula": "floor(350000 cents / 24); no second exemption for a separate bonus",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "C",
+                "label": "Employee CPP, including first enhancement",
+                "amountCents": 322,
+                "formula": "min(423045 − 0, 0.0595 × (20000 − 14583)); CPP eligibility applied",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "C2",
+                "label": "Employee CPP2",
+                "amountCents": 0,
+                "formula": "min(41600 − 0, 0.04 × max(0, 0 + 20000 − max(0, 7460000)))",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "EI",
+                "label": "Employee EI",
+                "amountCents": 400,
+                "formula": "min(137800 − 0, 0.02 × 20000)",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "Employer EI",
+                "label": "Employer EI premium",
+                "amountCents": 560,
+                "formula": "400 × approved multiplier 1.4, capped at the employer's remaining annual maximum",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "F5A",
+                "label": "Additional CPP deduction allocated to regular income",
+                "amountCents": 54,
+                "formula": "round((C × (0.01 / 0.0595) + C2) × regular pensionable / total pensionable)",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "F5B",
+                "label": "Additional CPP deduction allocated to bonus income",
+                "amountCents": 0,
+                "formula": "round((C × (0.01 / 0.0595) + C2) × bonus pensionable / total pensionable)",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "A",
+                "label": "Annualized regular taxable income",
+                "amountCents": 478704,
+                "formula": "option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "TC",
+                "label": "Federal TD1 claim used",
+                "amountCents": 1645200,
+                "formula": "option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "TCP",
+                "label": "BC TD1 claim used",
+                "amountCents": 1321600,
+                "formula": "option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "K1",
+                "label": "Federal personal credit",
+                "amountCents": 230328,
+                "formula": "option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "K2",
+                "label": "Federal CPP/EI credit",
+                "amountCents": 2244,
+                "formula": "option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "K4",
+                "label": "Canada employment credit",
+                "amountCents": 21014,
+                "formula": "option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "K1P",
+                "label": "BC personal credit",
+                "amountCents": 66873,
+                "formula": "option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "K2P",
+                "label": "BC CPP/EI credit",
+                "amountCents": 811,
+                "formula": "option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "S",
+                "label": "BC tax reduction",
+                "amountCents": 0,
+                "formula": "option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "T1",
+                "label": "Annual federal withholding",
+                "amountCents": 0,
+                "formula": "option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "T2",
+                "label": "Annual BC withholding",
+                "amountCents": 0,
+                "formula": "option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "A with bonus",
+                "label": "Annual taxable income including current bonus",
+                "amountCents": 478704,
+                "formula": "Annual regular taxable + previous net bonuses + current net bonus",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "A without bonus",
+                "label": "Annual taxable income without current bonus",
+                "amountCents": 478704,
+                "formula": "Annual regular taxable + previous net bonuses",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "TB",
+                "label": "Combined tax on current bonus",
+                "amountCents": 0,
+                "formula": "Annual tax with current bonus minus annual tax without it; 15% rule only where applicable",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "L",
+                "label": "Additional withholding requested on TD1",
+                "amountCents": 5000,
+                "formula": "Additional withholding is separate from regular/bonus tax and cumulative tax balances",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              },
+              {
+                "factor": "T",
+                "label": "Total income tax withheld",
+                "amountCents": 5000,
+                "formula": "Regular federal + regular provincial + bonus tax + additional TD1 withholding",
+                "source": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+              }
+            ],
+            "ruleSet": {
+              "year": 2026,
+              "province": "BC",
+              "engineVersion": "societyer-cra-t4127-2026.1",
+              "federal": {
+                "basicPersonalMaximumCents": 1645200,
+                "basicPersonalMinimumCents": 1482900,
+                "basicPersonalPhaseOutFromCents": 18144000,
+                "basicPersonalPhaseOutToCents": 25848200,
+                "employmentAmountCents": 150100,
+                "brackets": [
+                  {
+                    "thresholdCents": 0,
+                    "rate": "0.14",
+                    "constantCents": 0
+                  },
+                  {
+                    "thresholdCents": 5852300,
+                    "rate": "0.205",
+                    "constantCents": 380400
+                  },
+                  {
+                    "thresholdCents": 11704500,
+                    "rate": "0.26",
+                    "constantCents": 1024100
+                  },
+                  {
+                    "thresholdCents": 18144000,
+                    "rate": "0.29",
+                    "constantCents": 1568500
+                  },
+                  {
+                    "thresholdCents": 25848200,
+                    "rate": "0.33",
+                    "constantCents": 2602400
+                  }
+                ]
+              },
+              "provincial": {
+                "basicPersonalCents": 1321600,
+                "reductionCents": 57500,
+                "reductionStartsAtCents": 2557000,
+                "reductionEndsAtCents": 4172200,
+                "brackets": [
+                  {
+                    "thresholdCents": 0,
+                    "rate": "0.0506",
+                    "constantCents": 0
+                  },
+                  {
+                    "thresholdCents": 5036300,
+                    "rate": "0.077",
+                    "constantCents": 133000
+                  },
+                  {
+                    "thresholdCents": 10072800,
+                    "rate": "0.105",
+                    "constantCents": 415000
+                  },
+                  {
+                    "thresholdCents": 11564800,
+                    "rate": "0.1229",
+                    "constantCents": 622000
+                  },
+                  {
+                    "thresholdCents": 14043000,
+                    "rate": "0.147",
+                    "constantCents": 960400
+                  },
+                  {
+                    "thresholdCents": 19040500,
+                    "rate": "0.168",
+                    "constantCents": 1360300
+                  },
+                  {
+                    "thresholdCents": 26554500,
+                    "rate": "0.205",
+                    "constantCents": 2342800
+                  }
+                ],
+                "reductionRate": "0.0356"
+              },
+              "cpp": {
+                "annualExemptionCents": 350000,
+                "ympeCents": 7460000,
+                "yampeCents": 8500000,
+                "maximumCents": 423045,
+                "baseMaximumCents": 351945,
+                "additionalMaximumCents": 71100,
+                "secondMaximumCents": 41600,
+                "rate": "0.0595",
+                "baseRate": "0.0495",
+                "additionalRate": "0.01",
+                "secondRate": "0.04"
+              },
+              "ei": {
+                "rate": "0.02",
+                "insurableMaximumCents": 6890000,
+                "maximumCents": 137800,
+                "employerMultiplier": "1.4",
+                "employerMaximumCents": 192920
+              },
+              "sources": [
+                {
+                  "file": "2026-01/cpp.csv",
+                  "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-ttl-01-26e.csv",
+                  "sha256": "a8254ad90584f10a92f11fe5d34c9c6c42c856b686a8bc26c632886387e9ece4",
+                  "bytes": 503
+                },
+                {
+                  "file": "2026-01/cpp-base.csv",
+                  "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-br-01-26e.csv",
+                  "sha256": "7d4f0f487f408590e2cbbb95ea65a5b5dd7052ae536da071a424ea147b3a5b87",
+                  "bytes": 328
+                },
+                {
+                  "file": "2026-01/cpp-additional.csv",
+                  "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-addntl-01-26e.csv",
+                  "sha256": "1362c4ca838bc9cab262eb6829904379adcd41fdd9ef5354496995d05aac9485",
+                  "bytes": 347
+                },
+                {
+                  "file": "2026-01/cpp2.csv",
+                  "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-scnd-addntl-01-26e.csv",
+                  "sha256": "aeeb9f2c042c11bb80ff744aa59edab56de43e523ef11109dd7985124a84448b",
+                  "bytes": 520
+                },
+                {
+                  "file": "2026-01/ei.csv",
+                  "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/ei-01-26e.csv",
+                  "sha256": "524162a6e1e62a7b2bdfe304a29f337273d03277519521a3cd380ec8e2fb0d1f",
+                  "bytes": 336
+                },
+                {
+                  "file": "2026-07/rates.csv",
+                  "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jul/rates-income-thresholds-constants-26e.csv",
+                  "sha256": "e3a690ccf861c14654279d89cdeca8ec018506edbfc950027518bf16bf728090",
+                  "bytes": 1832
+                },
+                {
+                  "file": "2026-07/amounts.csv",
+                  "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jul/other-rates-amounts-26e.csv",
+                  "sha256": "d395b439d0e48846a05e5c578555d9a35e36aef58adbbf88b2eae2fcc2068bf8",
+                  "bytes": 668
+                },
+                {
+                  "file": "2026-01/rates.csv",
+                  "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/rtsncmtrshldcnstnt-01-26e.csv",
+                  "sha256": "3e708bcc916d37c6c4a0ccf37b651df615d5d7ca1651ad655e962013c369eb39",
+                  "bytes": 1815
+                },
+                {
+                  "file": "2026-01/amounts.csv",
+                  "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/thrrtsmnts-01-26e.csv",
+                  "sha256": "9f4d29d8a3ccf01c5c96b720e848ad779311e9fefdd50a10f6f514c4315f9b59",
+                  "bytes": 652
+                },
+                {
+                  "file": "2026-01/federal-claims.csv",
+                  "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cc-fd-01-26e.csv",
+                  "sha256": "ed623d2b41f1879b08ef55ae0076c52d40ec51858026ad6f82ea978105ce373a",
+                  "bytes": 690
+                },
+                {
+                  "file": "2026-01/bc-claims.csv",
+                  "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cc-bc-01-26e.csv",
+                  "sha256": "4f0f66a0fe16e63eec4b0cc374fb05e0e10f1edc83c1f47482302eb7afab4c96",
+                  "bytes": 669
+                },
+                {
+                  "file": "2026-07/bc-claims.csv",
+                  "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jul/cc-bc-07-26e.csv",
+                  "sha256": "754c27fc1f99616bbb842533a5287ff95b89a6bde7020afe8bc0e7cd93b6544e",
+                  "bytes": 684
+                }
+              ],
+              "formulaSources": [
+                {
+                  "file": "2026-01/t4127.html",
+                  "url": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html",
+                  "sha256": "61dc0402e72a92b74b093cd6f0805917b99d894d7ca7b7666d23ba37a9ee1e21",
+                  "bytes": 324079
+                },
+                {
+                  "file": "2026-07/t4127.html",
+                  "url": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jul/t4127-jul-payroll-deductions-formulas.html",
+                  "sha256": "b61b53a67a06c0ebe5b354ad36c2109430819711c9595a099012e7c717aca627",
+                  "bytes": 92685
+                },
+                {
+                  "file": "cpp-eligibility.html",
+                  "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/payroll-deductions-contributions/canada-pension-plan-cpp/starting-stopping-cpp-deductions.html",
+                  "sha256": "a2ac02ddd10505b40e220dd2290609e605262d71949e65fdb6dd63adb27a3de9",
+                  "bytes": 32469
+                }
+              ],
+              "rounding": "CRA T4127 Chapter 1: cents half-up; CPP period exemption truncates; ratios retain precision; prescribed parentheses resolve before final rounding.",
+              "id": "manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1",
+              "method": "option1",
+              "effectiveFrom": "2026-01-01",
+              "effectiveTo": "2026-06-30"
+            },
+            "ruleEdition": {
+              "id": "payrollRuleEditions_01M8VZK4VN9P60ZE00",
+              "version": 1,
+              "sourceReferences": [
+                "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/set-up-new-employee/filing-form-td1.html"
+              ]
+            },
+            "input": {
+              "payDate": "2026-05-15",
+              "provinceOfEmployment": "BC",
+              "method": "option1",
+              "payPeriodsPerYear": 24,
+              "periodNumber": 9,
+              "regular": {
+                "cashCents": 20000,
+                "taxableCents": 20000,
+                "pensionableCents": 20000,
+                "insurableCents": 20000
+              },
+              "bonus": {
+                "cashCents": 0,
+                "taxableCents": 0,
+                "pensionableCents": 0,
+                "insurableCents": 0
+              },
+              "ytd": {
+                "regularTaxableCents": 0,
+                "regularPensionableCents": 0,
+                "regularInsurableCents": 0,
+                "bonusTaxableCents": 0,
+                "bonusPensionableCents": 0,
+                "bonusInsurableCents": 0,
+                "cppCents": 0,
+                "cpp2Cents": 0,
+                "eiCents": 0,
+                "employerEiCents": 0,
+                "bonusCppCents": 0,
+                "bonusEiCents": 0,
+                "cppAdditionalRegularCents": 0,
+                "cppAdditionalBonusCents": 0,
+                "registeredPlanCents": 0,
+                "unionDuesCents": 0,
+                "maintenanceCents": 0,
+                "bonusRegisteredPlanCents": 0,
+                "regularTaxCents": 0,
+                "bonusTaxCents": 0,
+                "additionalTaxCents": 0,
+                "regularFederalTaxCents": 0,
+                "regularProvincialTaxCents": 0,
+                "bonusFederalTaxCents": 0,
+                "bonusProvincialTaxCents": 0
+              },
+              "ytdConfirmed": true,
+              "td1": {
+                "confirmed": true,
+                "federalClaimCents": 1645200,
+                "provincialClaimCents": 1321600,
+                "additionalTaxCents": 5000,
+                "federalMultipleEmployers": false,
+                "provincialMultipleEmployers": false,
+                "federalTaxExempt": false,
+                "provincialTaxExempt": false
+              },
+              "cpp": {
+                "eligible": true,
+                "contributionMonths": 12
+              },
+              "ei": {
+                "exempt": false,
+                "employerMultiplier": 1.4
+              },
+              "deductions": {
+                "annualZoneDeductionCents": 0
+              },
+              "ytdEmployerMatches": true,
+              "employmentKind": "ordinary"
+            },
+            "warnings": []
+          },
+          "ytdAfter": {
+            "regularTaxableCents": 20000,
+            "regularPensionableCents": 20000,
+            "regularInsurableCents": 20000,
+            "bonusTaxableCents": 0,
+            "bonusPensionableCents": 0,
+            "bonusInsurableCents": 0,
+            "cppCents": 322,
+            "cpp2Cents": 0,
+            "eiCents": 400,
+            "employerEiCents": 560,
+            "bonusCppCents": 0,
+            "bonusEiCents": 0,
+            "cppAdditionalRegularCents": 54,
+            "cppAdditionalBonusCents": 0,
+            "registeredPlanCents": 0,
+            "unionDuesCents": 0,
+            "maintenanceCents": 0,
+            "bonusRegisteredPlanCents": 0,
+            "regularTaxCents": 0,
+            "bonusTaxCents": 0,
+            "additionalTaxCents": 5000,
+            "regularFederalTaxCents": 0,
+            "regularProvincialTaxCents": 0,
+            "bonusFederalTaxCents": 0,
+            "bonusProvincialTaxCents": 0
+          },
+          "employerCostInput": {
+            "earnings": {
+              "cashCents": 20000,
+              "taxableCents": 20000,
+              "pensionableCents": 20000,
+              "insurableCents": 20000,
+              "vacationableCents": 20000,
+              "ehtCents": 20000,
+              "workSafeCents": 20000
+            },
+            "priorVacationLiabilityReleasedCents": 0,
+            "vacationAccruedCents": 800,
+            "employerCppCents": 322,
+            "employerCpp2Cents": 0,
+            "employerEiCents": 560,
+            "benefitsCents": 0,
+            "pensionCents": 0,
+            "workSafe": {
+              "netRatePercent": 0,
+              "annualAssessableLimitCents": 12750000,
+              "ytdAssessableCents": 0,
+              "rateEvidence": "Reviewed synthetic zero net rate"
+            },
+            "eht": {
+              "kind": "ordinary",
+              "year": 2026,
+              "permanentEstablishmentDays": 365,
+              "associated": false,
+              "annualBcRemunerationBeforeCents": 0
+            }
+          },
+          "employerCosts": {
+            "cashRemunerationCents": 20000,
+            "taxableGrossCents": 20000,
+            "vacationAccrualCents": 800,
+            "employerCppCents": 322,
+            "employerCpp2Cents": 0,
+            "employerEiCents": 560,
+            "workSafeCents": 0,
+            "ehtCents": 0,
+            "benefitsCents": 0,
+            "pensionCents": 0,
+            "vacationLiabilityReleasedCents": 0,
+            "totalEmployerCostCents": 21682,
+            "warnings": [
+              "EHT is the change in cumulative annual liability at supplied remuneration; reconcile the final annual employer/location return. It is not an employee deduction."
+            ],
+            "blockers": [],
+            "sources": [
+              {
+                "id": "bc-eht",
+                "url": "https://www2.gov.bc.ca/gov/content/taxes/employer-health-tax/employer-health-tax-overview",
+                "reviewed": "2026-10-23"
+              },
+              {
+                "id": "bc-eht-nonprofit",
+                "url": "https://www2.gov.bc.ca/gov/content/taxes/employer-health-tax/employer-health-tax-overview/eht-charitable-nonprofit",
+                "reviewed": "2026-10-23"
+              },
+              {
+                "id": "bc-eht-associated",
+                "url": "https://www2.gov.bc.ca/gov/content/taxes/employer-health-tax/employer-health-tax-overview/eht-associated-employers",
+                "reviewed": "2026-10-23"
+              },
+              {
+                "id": "worksafe-2026",
+                "url": "https://www.worksafebc.com/en/insurance/know-coverage-costs/industry-premium-rates/2026-rates",
+                "reviewed": "2026-10-23"
+              },
+              {
+                "id": "worksafe-cap",
+                "url": "https://www.worksafebc.com/en/law-policy/claims-rehabilitation/compensation-related-maximum-wage-rates",
+                "reviewed": "2026-10-23"
+              }
+            ]
+          },
+          "allocations": [
+            {
+              "label": "Student support",
+              "shareBps": 10000,
+              "programCode": "STUDENT",
+              "amounts": {
+                "cashRemunerationCents": 20000,
+                "vacationAccrualCents": 800,
+                "employerCppCents": 322,
+                "employerCpp2Cents": 0,
+                "employerEiCents": 560,
+                "workSafeCents": 0,
+                "ehtCents": 0,
+                "benefitsCents": 0,
+                "pensionCents": 0,
+                "vacationLiabilityReleasedCents": 0
+              },
+              "totalCents": 21682
+            }
+          ],
+          "insurableHours": 8,
+          "insurableHoursComplete": true,
+          "statement": {
+            "schemaVersion": 1,
+            "calculationId": "payrollCalculations_01M8VZM9M04VERYN00",
+            "calculationVersion": 2,
+            "statementNumber": "PAY-M04VERYN00-QMDV00",
+            "status": "finalized",
+            "employer": {
+              "name": "Synthetic cross-module payroll QA"
+            },
+            "employee": {
+              "employeeId": "employees_01M8VZJSNDFBQMDV00",
+              "name": "Taylor Propagation QA",
+              "provinceOfEmployment": "BC"
+            },
+            "currency": "CAD",
+            "periodStart": "2026-05-01",
+            "periodEnd": "2026-05-15",
+            "payDate": "2026-05-15",
+            "runType": "regular",
+            "earnings": [
+              {
+                "key": "earning-0",
+                "label": "Regular earnings",
+                "code": "REGULAR",
+                "date": "2026-05-05",
+                "hours": 8,
+                "rateCents": 2500,
+                "amountCents": 20000,
+                "cashCents": 20000,
+                "taxableCents": 20000,
+                "pensionableCents": 20000,
+                "insurableCents": 20000,
+                "vacationableCents": 20000,
+                "ehtCents": 20000,
+                "workSafeCents": 20000
+              }
+            ],
+            "totals": {
+              "grossCents": 20000,
+              "taxableCents": 20000,
+              "cashCents": 20000,
+              "nonCashTaxableCents": 0,
+              "nonTaxableCashCents": 0,
+              "cppEmployeeCents": 322,
+              "cpp2EmployeeCents": 0,
+              "eiEmployeeCents": 400,
+              "incomeTaxCents": 5000,
+              "otherDeductionsCents": 0,
+              "netCents": 14278,
+              "cppEmployerCents": 322,
+              "cpp2EmployerCents": 0,
+              "eiEmployerCents": 560,
+              "employerCostCents": 21682,
+              "federalTaxCents": 0,
+              "provincialTaxCents": 0,
+              "additionalIncomeTaxCents": 5000
+            },
+            "otherDeductions": [],
+            "employerCosts": [
+              {
+                "label": "Vacation accrual",
+                "amountCents": 800
+              },
+              {
+                "label": "WorkSafeBC",
+                "amountCents": 0
+              },
+              {
+                "label": "Employer health tax",
+                "amountCents": 0
+              },
+              {
+                "label": "Employer benefits",
+                "amountCents": 0
+              },
+              {
+                "label": "Employer pension",
+                "amountCents": 0
+              }
+            ],
+            "yearToDate": {
+              "year": 2026,
+              "grossCents": 20000,
+              "cashCents": 20000,
+              "taxableCents": 20000,
+              "cppEmployeeCents": 322,
+              "cpp2EmployeeCents": 0,
+              "eiEmployeeCents": 400,
+              "incomeTaxCents": 5000,
+              "netCents": 14278,
+              "pensionableCents": 20000,
+              "insurableCents": 20000,
+              "insurableHours": 8
+            },
+            "rules": {
+              "edition": "manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1",
+              "method": "option1",
+              "sources": [
+                "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/00_96113_01",
+                "https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards/wages/minimum-wage",
+                "https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards/statutory-holidays",
+                "https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards/forms-resources/igm/esa-part-7-section-58",
+                "https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards/forms-resources/igm/esa-part-6-section-49-1",
+                "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/payroll-deductions-contributions/special-payments/vacation-pay-public-holidays.html",
+                "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-ttl-01-26e.csv",
+                "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-br-01-26e.csv",
+                "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-addntl-01-26e.csv",
+                "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-scnd-addntl-01-26e.csv",
+                "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/ei-01-26e.csv",
+                "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jul/rates-income-thresholds-constants-26e.csv",
+                "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jul/other-rates-amounts-26e.csv",
+                "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/rtsncmtrshldcnstnt-01-26e.csv",
+                "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/thrrtsmnts-01-26e.csv",
+                "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cc-fd-01-26e.csv",
+                "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cc-bc-01-26e.csv",
+                "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jul/cc-bc-07-26e.csv",
+                "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/set-up-new-employee/filing-form-td1.html"
+              ],
+              "explanations": [
+                "CPP exemption: Truncated basic exemption for this regular period (floor(350000 cents / 24); no second exemption for a separate bonus)",
+                "C: Employee CPP, including first enhancement (min(423045 − 0, 0.0595 × (20000 − 14583)); CPP eligibility applied)",
+                "C2: Employee CPP2 (min(41600 − 0, 0.04 × max(0, 0 + 20000 − max(0, 7460000))))",
+                "EI: Employee EI (min(137800 − 0, 0.02 × 20000))",
+                "Employer EI: Employer EI premium (400 × approved multiplier 1.4, capped at the employer's remaining annual maximum)",
+                "F5A: Additional CPP deduction allocated to regular income (round((C × (0.01 / 0.0595) + C2) × regular pensionable / total pensionable))",
+                "F5B: Additional CPP deduction allocated to bonus income (round((C × (0.01 / 0.0595) + C2) × bonus pensionable / total pensionable))",
+                "A: Annualized regular taxable income (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding)",
+                "TC: Federal TD1 claim used (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding)",
+                "TCP: BC TD1 claim used (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding)",
+                "K1: Federal personal credit (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding)",
+                "K2: Federal CPP/EI credit (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding)",
+                "K4: Canada employment credit (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding)",
+                "K1P: BC personal credit (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding)",
+                "K2P: BC CPP/EI credit (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding)",
+                "S: BC tax reduction (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding)",
+                "T1: Annual federal withholding (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding)",
+                "T2: Annual BC withholding (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding)",
+                "A with bonus: Annual taxable income including current bonus (Annual regular taxable + previous net bonuses + current net bonus)",
+                "A without bonus: Annual taxable income without current bonus (Annual regular taxable + previous net bonuses)",
+                "TB: Combined tax on current bonus (Annual tax with current bonus minus annual tax without it; 15% rule only where applicable)",
+                "L: Additional withholding requested on TD1 (Additional withholding is separate from regular/bonus tax and cumulative tax balances)",
+                "T: Total income tax withheld (Regular federal + regular provincial + bonus tax + additional TD1 withholding)"
+              ]
+            },
+            "warnings": [
+              "EHT is the change in cumulative annual liability at supplied remuneration; reconcile the final annual employer/location return. It is not an employee deduction."
+            ],
+            "finalizedAtISO": "2026-12-02T18:18:23.415Z"
+          }
+        }
+      ],
+      "warnings": [],
+      "blockers": [],
+      "sourceFingerprint": "9bdddef422092301459189daaa44102451aa06866ce87d59be23dc5eb3df3a64",
+      "totals": {
+        "taxableCents": 20000,
+        "cashCents": 20000,
+        "cppEmployeeCents": 322,
+        "cpp2EmployeeCents": 0,
+        "eiEmployeeCents": 400,
+        "incomeTaxCents": 5000,
+        "otherDeductionsCents": 0,
+        "netCents": 14278,
+        "cppEmployerCents": 322,
+        "cpp2EmployerCents": 0,
+        "eiEmployerCents": 560,
+        "employerCostCents": 21682
+      },
+      "rules": {
+        "editions": [
+          "manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1"
+        ],
+        "sources": [
+          "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/00_96113_01",
+          "https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards/wages/minimum-wage",
+          "https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards/statutory-holidays",
+          "https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards/forms-resources/igm/esa-part-7-section-58",
+          "https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards/forms-resources/igm/esa-part-6-section-49-1",
+          "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/payroll-deductions-contributions/special-payments/vacation-pay-public-holidays.html",
+          "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-ttl-01-26e.csv",
+          "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-br-01-26e.csv",
+          "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-addntl-01-26e.csv",
+          "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-scnd-addntl-01-26e.csv",
+          "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/ei-01-26e.csv",
+          "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jul/rates-income-thresholds-constants-26e.csv",
+          "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jul/other-rates-amounts-26e.csv",
+          "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/rtsncmtrshldcnstnt-01-26e.csv",
+          "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/thrrtsmnts-01-26e.csv",
+          "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cc-fd-01-26e.csv",
+          "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cc-bc-01-26e.csv",
+          "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jul/cc-bc-07-26e.csv",
+          "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/set-up-new-employee/filing-form-td1.html"
+        ]
+      },
+      "ruleEdition": {
+        "contentHash": "c521e80b2d09e7bb6e1d81f2b8a0ed503aff8f71ce181ba685e06b26ed2ca566",
+        "id": "payrollRuleEditions_01M8VZK4VN9P60ZE00",
+        "libraryId": "payrollRuleEditions_01M8VZK4VN9P60ZE00",
+        "name": "Synthetic propagation EI edition",
+        "publishedAtISO": "2026-12-02T18:17:14.090Z",
+        "rateSet": {
+          "cpp": {
+            "additionalMaximumCents": 71100,
+            "additionalRate": "0.01",
+            "annualExemptionCents": 350000,
+            "baseMaximumCents": 351945,
+            "baseRate": "0.0495",
+            "maximumCents": 423045,
+            "rate": "0.0595",
+            "secondMaximumCents": 41600,
+            "secondRate": "0.04",
+            "yampeCents": 8500000,
+            "ympeCents": 7460000
+          },
+          "effectiveFrom": "2026-01-01",
+          "effectiveTo": "2026-06-30",
+          "ei": {
+            "employerMaximumCents": 192920,
+            "employerMultiplier": "1.4",
+            "insurableMaximumCents": 6890000,
+            "maximumCents": 137800,
+            "rate": "0.02"
+          },
+          "engineVersion": "societyer-cra-t4127-2026.1",
+          "federal": {
+            "basicPersonalMaximumCents": 1645200,
+            "basicPersonalMinimumCents": 1482900,
+            "basicPersonalPhaseOutFromCents": 18144000,
+            "basicPersonalPhaseOutToCents": 25848200,
+            "brackets": [
+              {
+                "constantCents": 0,
+                "rate": "0.14",
+                "thresholdCents": 0
+              },
+              {
+                "constantCents": 380400,
+                "rate": "0.205",
+                "thresholdCents": 5852300
+              },
+              {
+                "constantCents": 1024100,
+                "rate": "0.26",
+                "thresholdCents": 11704500
+              },
+              {
+                "constantCents": 1568500,
+                "rate": "0.29",
+                "thresholdCents": 18144000
+              },
+              {
+                "constantCents": 2602400,
+                "rate": "0.33",
+                "thresholdCents": 25848200
+              }
+            ],
+            "employmentAmountCents": 150100
+          },
+          "formulaSources": [
+            {
+              "bytes": 324079,
+              "file": "2026-01/t4127.html",
+              "sha256": "61dc0402e72a92b74b093cd6f0805917b99d894d7ca7b7666d23ba37a9ee1e21",
+              "url": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+            },
+            {
+              "bytes": 92685,
+              "file": "2026-07/t4127.html",
+              "sha256": "b61b53a67a06c0ebe5b354ad36c2109430819711c9595a099012e7c717aca627",
+              "url": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jul/t4127-jul-payroll-deductions-formulas.html"
+            },
+            {
+              "bytes": 32469,
+              "file": "cpp-eligibility.html",
+              "sha256": "a2ac02ddd10505b40e220dd2290609e605262d71949e65fdb6dd63adb27a3de9",
+              "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/payroll-deductions-contributions/canada-pension-plan-cpp/starting-stopping-cpp-deductions.html"
+            }
+          ],
+          "id": "manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1",
+          "method": "option1",
+          "province": "BC",
+          "provincial": {
+            "basicPersonalCents": 1321600,
+            "brackets": [
+              {
+                "constantCents": 0,
+                "rate": "0.0506",
+                "thresholdCents": 0
+              },
+              {
+                "constantCents": 133000,
+                "rate": "0.077",
+                "thresholdCents": 5036300
+              },
+              {
+                "constantCents": 415000,
+                "rate": "0.105",
+                "thresholdCents": 10072800
+              },
+              {
+                "constantCents": 622000,
+                "rate": "0.1229",
+                "thresholdCents": 11564800
+              },
+              {
+                "constantCents": 960400,
+                "rate": "0.147",
+                "thresholdCents": 14043000
+              },
+              {
+                "constantCents": 1360300,
+                "rate": "0.168",
+                "thresholdCents": 19040500
+              },
+              {
+                "constantCents": 2342800,
+                "rate": "0.205",
+                "thresholdCents": 26554500
+              }
+            ],
+            "reductionCents": 57500,
+            "reductionEndsAtCents": 4172200,
+            "reductionRate": "0.0356",
+            "reductionStartsAtCents": 2557000
+          },
+          "rounding": "CRA T4127 Chapter 1: cents half-up; CPP period exemption truncates; ratios retain precision; prescribed parentheses resolve before final rounding.",
+          "sources": [
+            {
+              "bytes": 503,
+              "file": "2026-01/cpp.csv",
+              "sha256": "a8254ad90584f10a92f11fe5d34c9c6c42c856b686a8bc26c632886387e9ece4",
+              "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-ttl-01-26e.csv"
+            },
+            {
+              "bytes": 328,
+              "file": "2026-01/cpp-base.csv",
+              "sha256": "7d4f0f487f408590e2cbbb95ea65a5b5dd7052ae536da071a424ea147b3a5b87",
+              "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-br-01-26e.csv"
+            },
+            {
+              "bytes": 347,
+              "file": "2026-01/cpp-additional.csv",
+              "sha256": "1362c4ca838bc9cab262eb6829904379adcd41fdd9ef5354496995d05aac9485",
+              "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-addntl-01-26e.csv"
+            },
+            {
+              "bytes": 520,
+              "file": "2026-01/cpp2.csv",
+              "sha256": "aeeb9f2c042c11bb80ff744aa59edab56de43e523ef11109dd7985124a84448b",
+              "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-scnd-addntl-01-26e.csv"
+            },
+            {
+              "bytes": 336,
+              "file": "2026-01/ei.csv",
+              "sha256": "524162a6e1e62a7b2bdfe304a29f337273d03277519521a3cd380ec8e2fb0d1f",
+              "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/ei-01-26e.csv"
+            },
+            {
+              "bytes": 1832,
+              "file": "2026-07/rates.csv",
+              "sha256": "e3a690ccf861c14654279d89cdeca8ec018506edbfc950027518bf16bf728090",
+              "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jul/rates-income-thresholds-constants-26e.csv"
+            },
+            {
+              "bytes": 668,
+              "file": "2026-07/amounts.csv",
+              "sha256": "d395b439d0e48846a05e5c578555d9a35e36aef58adbbf88b2eae2fcc2068bf8",
+              "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jul/other-rates-amounts-26e.csv"
+            },
+            {
+              "bytes": 1815,
+              "file": "2026-01/rates.csv",
+              "sha256": "3e708bcc916d37c6c4a0ccf37b651df615d5d7ca1651ad655e962013c369eb39",
+              "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/rtsncmtrshldcnstnt-01-26e.csv"
+            },
+            {
+              "bytes": 652,
+              "file": "2026-01/amounts.csv",
+              "sha256": "9f4d29d8a3ccf01c5c96b720e848ad779311e9fefdd50a10f6f514c4315f9b59",
+              "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/thrrtsmnts-01-26e.csv"
+            },
+            {
+              "bytes": 690,
+              "file": "2026-01/federal-claims.csv",
+              "sha256": "ed623d2b41f1879b08ef55ae0076c52d40ec51858026ad6f82ea978105ce373a",
+              "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cc-fd-01-26e.csv"
+            },
+            {
+              "bytes": 669,
+              "file": "2026-01/bc-claims.csv",
+              "sha256": "4f0f66a0fe16e63eec4b0cc374fb05e0e10f1edc83c1f47482302eb7afab4c96",
+              "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cc-bc-01-26e.csv"
+            },
+            {
+              "bytes": 684,
+              "file": "2026-07/bc-claims.csv",
+              "sha256": "754c27fc1f99616bbb842533a5287ff95b89a6bde7020afe8bc0e7cd93b6544e",
+              "url": "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jul/cc-bc-07-26e.csv"
+            }
+          ],
+          "year": 2026
+        },
+        "reviewedAtISO": "2026-12-02T18:17:13.788Z",
+        "reviewedByUserId": "users_01M8VZJE3Q7HBT3C04",
+        "revision": 1,
+        "sourceEvidence": [
+          {
+            "authority": "Canada Revenue Agency",
+            "notes": "Synthetic QA only: altered2percent EI, internally consistent caps, ordinary BC2026 Option1; this is not an official CRA rate publication.",
+            "reviewedOn": "2026-12-02",
+            "title": "Cloned reviewed T4127 edition",
+            "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/set-up-new-employee/filing-form-td1.html"
+          }
+        ],
+        "status": "published",
+        "version": 1
+      }
+    }
+  },
+  "register": [
+    {
+      "_creationTime": 1796235503415,
+      "societyId": "societies_01M8VZJE3Q1WVQG600",
+      "periodStart": "2026-05-01",
+      "periodEnd": "2026-05-15",
+      "payDate": "2026-05-15",
+      "grossCents": 20000,
+      "nonCashTaxableCents": 0,
+      "nonTaxableCashCents": 0,
+      "cppEmployeeCents": 322,
+      "cpp2EmployeeCents": 0,
+      "eiEmployeeCents": 400,
+      "incomeTaxCents": 5000,
+      "federalTaxCents": 0,
+      "provincialTaxCents": 0,
+      "additionalIncomeTaxCents": 5000,
+      "otherDeductionsCents": 0,
+      "cppEmployerCents": 322,
+      "cpp2EmployerCents": 0,
+      "eiEmployerCents": 560,
+      "netCents": 14278,
+      "lines": [
+        {
+          "employeeId": "employees_01M8VZJSNDFBQMDV00",
+          "employeeName": "Taylor Propagation QA",
+          "provinceOfEmployment": "BC",
+          "grossCents": 20000,
+          "nonCashTaxableCents": 0,
+          "nonTaxableCashCents": 0,
+          "cppEmployeeCents": 322,
+          "cpp2EmployeeCents": 0,
+          "eiEmployeeCents": 400,
+          "incomeTaxCents": 5000,
+          "federalTaxCents": 0,
+          "provincialTaxCents": 0,
+          "additionalIncomeTaxCents": 5000,
+          "otherDeductionsCents": 0,
+          "cppEmployerCents": 322,
+          "cpp2EmployerCents": 0,
+          "eiEmployerCents": 560,
+          "netCents": 14278,
+          "deductionYtdDelta": {
+            "regularTaxableCents": 20000,
+            "regularPensionableCents": 20000,
+            "regularInsurableCents": 20000,
+            "bonusTaxableCents": 0,
+            "bonusPensionableCents": 0,
+            "bonusInsurableCents": 0,
+            "cppCents": 322,
+            "cpp2Cents": 0,
+            "eiCents": 400,
+            "employerEiCents": 560,
+            "bonusCppCents": 0,
+            "bonusEiCents": 0,
+            "cppAdditionalRegularCents": 54,
+            "cppAdditionalBonusCents": 0,
+            "registeredPlanCents": 0,
+            "unionDuesCents": 0,
+            "maintenanceCents": 0,
+            "bonusRegisteredPlanCents": 0,
+            "regularTaxCents": 0,
+            "bonusTaxCents": 0,
+            "additionalTaxCents": 5000,
+            "regularFederalTaxCents": 0,
+            "regularProvincialTaxCents": 0,
+            "bonusFederalTaxCents": 0,
+            "bonusProvincialTaxCents": 0
+          },
+          "classifiedBases": {
+            "cashCents": 20000,
+            "taxableCents": 20000,
+            "pensionableCents": 20000,
+            "insurableCents": 20000,
+            "vacationableCents": 20000,
+            "ehtCents": 20000,
+            "workSafeCents": 20000
+          },
+          "regularClassifiedBases": {
+            "cashCents": 20000,
+            "taxableCents": 20000,
+            "pensionableCents": 20000,
+            "insurableCents": 20000,
+            "vacationableCents": 20000,
+            "ehtCents": 20000,
+            "workSafeCents": 20000
+          },
+          "bonusClassifiedBases": {
+            "cashCents": 0,
+            "taxableCents": 0,
+            "pensionableCents": 0,
+            "insurableCents": 0,
+            "vacationableCents": 0,
+            "ehtCents": 0,
+            "workSafeCents": 0
+          },
+          "insurableHours": 8,
+          "vacationAccruedCents": 800,
+          "vacationPaidCents": 0,
+          "sickPaidDaysUsed": 0,
+          "sickUnpaidDaysUsed": 0
+        }
+      ],
+      "source": "native",
+      "providerName": "Societyer reviewed native BC",
+      "providerRunId": "native:payrollCalculations_01M8VZM9M04VERYN00",
+      "runType": "regular",
+      "calculationId": "payrollCalculations_01M8VZM9M04VERYN00",
+      "createdAtISO": "2026-12-02T18:18:23.415Z",
+      "updatedAtISO": "2026-12-02T18:18:23.415Z",
+      "_id": "payRuns_01M8VZN9SQN30GZ800",
+      "entityId": "payRuns_01M8VZN9SQFD93DW01",
+      "headcount": 1,
+      "remittableCents": 6604,
+      "differenceCents": 0
+    }
+  ],
+  "journal": {
+    "_creationTime": 1796235503450,
+    "societyId": "societies_01M8VZJE3Q1WVQG600",
+    "date": "2026-05-15",
+    "memo": "Payroll accrued 2026-05-01–2026-05-15",
+    "source": "payroll_accrual",
+    "sourceExternalId": "payroll:payrollCalculations_01M8VZM9M04VERYN00:accrual",
+    "status": "posted",
+    "basis": "accrual-only",
+    "createdByUserId": "users_01M8VZJE3Q7HBT3C04",
+    "postedAtISO": "2026-12-02T18:18:23.449Z",
+    "createdAtISO": "2026-12-02T18:18:23.449Z",
+    "updatedAtISO": "2026-12-02T18:18:23.449Z",
+    "_id": "journalEntries_01M8VZN9TS12NTJV00",
+    "entityId": "journalEntries_01M8VZN9TS0A3DST01",
+    "lines": [
+      {
+        "_creationTime": 1796235503450,
+        "accountId": "financialAccounts_01M8VZJTPQQSKVVQ02",
+        "amountCents": 20000,
+        "side": "debit",
+        "description": "Wages: Taylor Propagation QA",
+        "programCode": "STUDENT",
+        "societyId": "societies_01M8VZJE3Q1WVQG600",
+        "journalEntryId": "journalEntries_01M8VZN9TS12NTJV00",
+        "lineOrder": 0,
+        "createdAtISO": "2026-12-02T18:18:23.449Z",
+        "updatedAtISO": "2026-12-02T18:18:23.449Z",
+        "_id": "journalLines_01M8VZN9TTT6QBCM00",
+        "entityId": "journalLines_01M8VZN9TT9G8MDZ01"
+      },
+      {
+        "_creationTime": 1796235503450,
+        "accountId": "financialAccounts_01M8VZJTRN6J7MRK00",
+        "amountCents": 1682,
+        "side": "debit",
+        "description": "Employer costs: Taylor Propagation QA",
+        "programCode": "STUDENT",
+        "societyId": "societies_01M8VZJE3Q1WVQG600",
+        "journalEntryId": "journalEntries_01M8VZN9TS12NTJV00",
+        "lineOrder": 1,
+        "createdAtISO": "2026-12-02T18:18:23.449Z",
+        "updatedAtISO": "2026-12-02T18:18:23.449Z",
+        "_id": "journalLines_01M8VZN9TTXD2CSQ02",
+        "entityId": "journalLines_01M8VZN9TT45QR9Z03"
+      },
+      {
+        "_creationTime": 1796235503450,
+        "accountId": "financialAccounts_01M8VZJTRV2YZ3MY00",
+        "amountCents": 14278,
+        "side": "credit",
+        "description": "Net wages payable: Taylor Propagation QA",
+        "societyId": "societies_01M8VZJE3Q1WVQG600",
+        "journalEntryId": "journalEntries_01M8VZN9TS12NTJV00",
+        "lineOrder": 2,
+        "createdAtISO": "2026-12-02T18:18:23.449Z",
+        "updatedAtISO": "2026-12-02T18:18:23.449Z",
+        "_id": "journalLines_01M8VZN9TT6D0DVZ04",
+        "entityId": "journalLines_01M8VZN9TT8PAYZ105"
+      },
+      {
+        "_creationTime": 1796235503450,
+        "accountId": "financialAccounts_01M8VZJTSH0ERQV200",
+        "amountCents": 6604,
+        "side": "credit",
+        "description": "Employee deductions and employer CPP/EI payable",
+        "societyId": "societies_01M8VZJE3Q1WVQG600",
+        "journalEntryId": "journalEntries_01M8VZN9TS12NTJV00",
+        "lineOrder": 3,
+        "createdAtISO": "2026-12-02T18:18:23.449Z",
+        "updatedAtISO": "2026-12-02T18:18:23.449Z",
+        "_id": "journalLines_01M8VZN9TTX04JV706",
+        "entityId": "journalLines_01M8VZN9TTDAAQN307"
+      },
+      {
+        "_creationTime": 1796235503450,
+        "accountId": "financialAccounts_01M8VZJTTGT132GW00",
+        "amountCents": 800,
+        "side": "credit",
+        "description": "Vacation, WorkSafe, EHT, benefits and pension payable",
+        "societyId": "societies_01M8VZJE3Q1WVQG600",
+        "journalEntryId": "journalEntries_01M8VZN9TS12NTJV00",
+        "lineOrder": 4,
+        "createdAtISO": "2026-12-02T18:18:23.449Z",
+        "updatedAtISO": "2026-12-02T18:18:23.449Z",
+        "_id": "journalLines_01M8VZN9TTH5VFC208",
+        "entityId": "journalLines_01M8VZN9TTBX99K009"
+      }
+    ]
+  },
+  "pdf": {
+    "pages": 6,
+    "text": "Synthetic cross-module payroll QA Pay statement Taylor Propagation QA · PAY-M04VERYN00-QMDV00 Employer: Synthetic cross-module payroll QA Employee: Taylor Propagation QA Work period: 2026-05-01 to 2026-05-15 Payment date: 2026-05-15 · CAD Province of employment: BC Status: finalized · regular EHT is the change in cumulative annual liability at supplied remuneration; reconcile the final annual employer/location return. It is not an employee deduction. Detailed earnings Cash remuneration and taxable noncash benefits retain their separate classifications. Work date Earning / code Hours Rate Amount Cash 2026-05-05 Regular earnings (REGULAR) 8 $25.00 $200.00 $200.00 Earning classification bases · columns 1–6 Earning Cash Taxable Pensionable Insurable Vacationable EHT Regular earnings $200.00 $200.00 $200.00 $200.00 $200.00 $200.00 Earning classification bases · columns 7–7 Earning WorkSafe Regular earnings $200.00 Pay and employee deductions Description Amount (CAD) Taxable employment gross $200.00 Synthetic propagation branded statement Page 1 of 6 Pay and employee deductions Description Amount (CAD) Cash remuneration $200.00 Taxable noncash benefits $0.00 Nontaxable cash reimbursements $0.00 Employee CPP $3.22 Employee CPP2 $0.00 Employee EI $4.00 Income tax withheld $50.00 Federal income tax $0.00 Provincial income tax $0.00 Additional requested income tax $50.00 Net cash pay $142.78 Employer costs Employee withholding is deducted from cash remuneration and is not an extra employer expense. Description Amount (CAD) Employer CPP $3.22 Employer CPP2 $0.00 Employer EI $5.60 Vacation accrual $8.00 WorkSafeBC $0.00 Employer health tax $0.00 Employer benefits $0.00 Employer pension $0.00 Synthetic propagation branded statement Page 2 of 6 Employer costs Employee withholding is deducted from cash remuneration and is not an extra employer expense. Description Amount (CAD) Total employer cost $216.82 2026 same-employer year-to-date Description Amount (CAD) Taxable gross $200.00 Cash remuneration $200.00 Employee CPP $3.22 Employee CPP2 $0.00 Employee EI $4.00 Income tax withheld $50.00 Net cash pay $142.78 Pensionable earnings $200.00 Insurable earnings $200.00 Insurable hours 8 Calculation record Calculation detail Rules edition / method: manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1 / option1 Immutable calculation version: payrollCalculations_01M8VZM9M04VERYN00 · version 2 Finalized: 2026-12-02T18:18:23.415Z Calculation explanation: CPP exemption: Truncated basic exemption for this regular period (floor(350000 cents / 24); no second exemption for a separate bonus) Synthetic propagation branded statement Page 3 of 6 Calculation record Calculation detail Calculation explanation: C: Employee CPP, including first enhancement (min(423045 − 0, 0.0595 × (20000 − 14583)); CPP eligibility applied) Calculation explanation: C2: Employee CPP2 (min(41600 − 0, 0.04 × max(0, 0 + 20000 − max(0, 7460000)))) Calculation explanation: EI: Employee EI (min(137800 − 0, 0.02 × 20000)) Calculation explanation: Employer EI: Employer EI premium (400 × approved multiplier 1.4, capped at the employer's remaining annual maximum) Calculation explanation: F5A: Additional CPP deduction allocated to regular income (round((C × (0.01 / 0.0595) + C2) × regular pensionable / total pensionable)) Calculation explanation: F5B: Additional CPP deduction allocated to bonus income (round((C × (0.01 / 0.0595) + C2) × bonus pensionable / total pensionable)) Calculation explanation: A: Annualized regular taxable income (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding) Calculation explanation: TC: Federal TD1 claim used (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding) Calculation explanation: TCP: BC TD1 claim used (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding) Calculation explanation: K1: Federal personal credit (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding) Calculation explanation: K2: Federal CPP/EI credit (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding) Calculation explanation: K4: Canada employment credit (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding) Calculation explanation: K1P: BC personal credit (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding) Calculation explanation: K2P: BC CPP/EI credit (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding) Calculation explanation: S: BC tax reduction (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding) Calculation explanation: T1: Annual federal withholding (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding) Synthetic propagation branded statement Page 4 of 6 Calculation record Calculation detail Calculation explanation: T2: Annual BC withholding (option1, manual:payrollRuleEditions_01M8VZK4VN9P60ZE00:r1; prescribed credits, pension/EI limits and rounding) Calculation explanation: A with bonus: Annual taxable income including current bonus (Annual regular taxable + previous net bonuses + current net bonus) Calculation explanation: A without bonus: Annual taxable income without current bonus (Annual regular taxable + previous net bonuses) Calculation explanation: TB: Combined tax on current bonus (Annual tax with current bonus minus annual tax without it; 15% rule only where applicable) Calculation explanation: L: Additional withholding requested on TD1 (Additional withholding is separate from regular/bonus tax and cumulative tax balances) Calculation explanation: T: Total income tax withheld (Regular federal + regular provincial + bonus tax + additional TD1 withholding) Official source: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/00_96113_01 Official source: https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment- standards/wages/minimum-wage Official source: https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment- standards/statutory-holidays Official source: https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment- standards/forms-resources/igm/esa-part-7-section-58 Official source: https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment- standards/forms-resources/igm/esa-part-6-section-49-1 Official source: https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/payroll-deductions- contributions/special-payments/vacation-pay-public-holidays.html Official source: https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-ttl-01-26e.csv Official source: https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-br-01-26e.csv Official source: https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-addntl-01-26e.csv Official source: https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cpp-qpp-scnd-addntl-01-26e.csv Official source: https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/ei-01-26e.csv Synthetic propagation branded statement Page 5 of 6 Calculation record Calculation detail Official source: https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jul/rates-income-thresholds- constants-26e.csv Official source: https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jul/other-rates-amounts-26e.csv Official source: https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/rtsncmtrshldcnstnt-01-26e.csv Official source: https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/thrrtsmnts-01-26e.csv Official source: https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cc-fd-01-26e.csv Official source: https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/cc-bc-01-26e.csv Official source: https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jul/cc-bc-07-26e.csv Official source: https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/set-up-new-employee/ filing-form-td1.html Synthetic propagation branded statement Page 6 of 6 "
+  },
+  "errors": [],
+  "outside": [],
+  "externalAssets": [
+    "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap",
+    "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2",
+    "https://fonts.gstatic.com/s/ibmplexmono/v23/-F63fjptAgt5VM-kVkqdyU8n1i8q1w.woff2"
+  ]
+}

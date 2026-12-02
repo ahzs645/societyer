@@ -41,6 +41,10 @@ User-facing workflow and supported rule scope: [Payroll calculation guide](payro
 
 Tests exercise the reviewed supported scope. Unsupported native deduction years, provinces and special employment policies produce blockers. Native calculation source limits fail explicitly; filing sources paginate through the complete year. Unpaid finalized runs support retained dated reversals; paid runs require a reviewed repayment or cancellation workflow and cannot currently be reversed. Licensed API access, bank deposits and external filing are not activated by building or exporting payroll records. Employer-entered TD1 evidence does not purport to be an employee-certified electronic TD1 declaration.
 
+## Live payroll setup
+
+Payroll settings records four external arrangements, the outcome and evidence for a PDOC comparison, and a professional’s signed review reference. The hosted provider service reads payroll cycles for a bound Deel legal entity. Provider credentials are inactive until a deployment administrator assigns them to the workspace. [Operator and adapter guide](payroll-provider-setup.md) · [Full review and test evidence](audits/2026-12-02-payroll/README.md)
+
 ## What still requires separate verification
 
 The deduction suite checks the archived CRA formulas, rate tables and a published CRA bonus example. The repository review found no recorded comparison against CRA's Payroll Deductions Online Calculator (PDOC) or sign-off from a Canadian payroll professional.

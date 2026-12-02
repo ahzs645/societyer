@@ -2,6 +2,10 @@
 
 Open **Payroll → Calculator**. The workspace now registers its views through `src/features/payrollCalculation/payrollViewRegistry.ts`. **Customize payroll views** controls their order, visibility, favorites and expanded sections in this browser for the current user and society. Calculation remains available, and a hidden view still opens from its direct link. Preferences contain view identifiers only, not employee or tax data. Adding a trusted module means registering its renderer, permissions and data dependencies; stored preferences cannot run code or introduce a tax formula.
 
+## Record the arrangements for live payroll
+
+In **Payroll → Payroll settings**, record who handles deposits, remittances and agency submissions. Record the date, result and evidence for a CRA PDOC comparison and the signed review from a Canadian payroll professional. **Licensed provider connection** shows the providers assigned to the workspace and offers their supported lookups. [Setup and provider configuration guide](payroll-provider-setup.md) · [Full review and test evidence](audits/2026-12-02-payroll/README.md)
+
 ## Maintain a reviewed rule edition
 
 Open **Rules library**, clone the applicable official edition and edit a draft. The structured editor exposes percentages, contribution limits, credits, brackets, effective dates and source evidence. It also supports a validated JSON import/export and comparison. Percentages must use the units shown in the editor. Add the official source URL, review date and evidence before reviewing and publishing. Reviewed and published content is immutable; clone a revision for a correction. An administrator publishes or retires an edition.

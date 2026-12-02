@@ -1,5 +1,6 @@
 /** Shapes the business-register workspace queries return (shared/functions/businessRegisters.ts). */
 import type { PayrollDeductionYtd } from "../../../shared/payrollDeductions";
+import type { PayrollLiveUseSetup } from "../../../shared/payrollLiveUse";
 import type { RemittanceScheduleRule, RemittanceScheduleChange, PayRunClassifiedBases } from "../../../shared/businessRegisters";
 
 export type PayRunLineRow = {
@@ -127,6 +128,7 @@ export type RoeRow = {
 export type PayrollEmployee = { _id: string; name: string; providerEmployeeId?: string; employeeNumber?: string; role?: string; active: boolean; annualSalaryCents?: number; province?: string };
 
 export type PayrollSettings = {
+  liveUseSetup?: PayrollLiveUseSetup;
   remitterType: string;
   province?: string;
   cadence?: string;

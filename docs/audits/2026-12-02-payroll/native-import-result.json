@@ -1,0 +1,14 @@
+{
+  "runtime": "isolated native Convex",
+  "firstImport": {
+    "created": 2,
+    "skipped": 0
+  },
+  "repeatImport": {
+    "created": 0,
+    "skipped": 2
+  },
+  "regularRunIncomeTaxCents": 30000,
+  "regularRunEmployeeCpp2Cents": 400,
+  "regularRunEmployerCpp2Cents": 400
+}

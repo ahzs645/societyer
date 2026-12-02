@@ -1,0 +1,143 @@
+{
+  "passed": 61,
+  "suites": [
+    {
+      "suite": "Payroll register, calculation, rules and TD1",
+      "passed": 24,
+      "duration": "31.8m",
+      "cases": [
+        "tests/payroll-calculation.spec.ts:29:1 \u203a the register imports same-date provider runs, preserves employee lines on a note edit, and saves ordinary manual runs (2.1m)",
+        "tests/payroll-calculation.spec.ts:105:1 \u203a reviewed employer and employee setup produces a persisted, approved, frozen pay run and branded statement (1.8m)",
+        "tests/payroll-calculation.spec.ts:210:1 \u203a supporting payroll tools preserve current-year mileage, exact allocated cents and actual-period disclosure (34.2s)",
+        "tests/payroll-responsive-core.spec.ts:11:1 \u203a touch navigation and expanded TD1 evidence and rule comparisons fit the viewport (1.4m)",
+        "tests/payroll-rules.spec.ts:8:1 \u203a manual payroll edition is edited, reviewed, published, selected and frozen through real UI (2.2m)",
+        "tests/payroll-td1.spec.ts:125:1 \u203a actual official PDFs require independent review and retain sanitized payment-date declarations (2.1m)",
+        "tests/payroll-td1.spec.ts:301:1 \u203a wrong jurisdiction blocks upload and explicit prior-year manual review imports one form without fabricating a hash (2.2m)",
+        "tests/payroll-td1.spec.ts:408:1 \u203a registered views keep old deep links and persist user-scoped visibility, favorites, ordering and expanded sections (1.9m)",
+        "tests/payroll-calculation.spec.ts:29:1 \u203a the register imports same-date provider runs, preserves employee lines on a note edit, and saves ordinary manual runs (1.7m)",
+        "tests/payroll-calculation.spec.ts:105:1 \u203a reviewed employer and employee setup produces a persisted, approved, frozen pay run and branded statement (1.3m)",
+        "tests/payroll-calculation.spec.ts:210:1 \u203a supporting payroll tools preserve current-year mileage, exact allocated cents and actual-period disclosure (26.4s)",
+        "tests/payroll-responsive-core.spec.ts:11:1 \u203a touch navigation and expanded TD1 evidence and rule comparisons fit the viewport (53.9s)",
+        "tests/payroll-rules.spec.ts:8:1 \u203a manual payroll edition is edited, reviewed, published, selected and frozen through real UI (1.7m)",
+        "tests/payroll-td1.spec.ts:125:1 \u203a actual official PDFs require independent review and retain sanitized payment-date declarations (1.6m)",
+        "tests/payroll-td1.spec.ts:301:1 \u203a wrong jurisdiction blocks upload and explicit prior-year manual review imports one form without fabricating a hash (1.4m)",
+        "tests/payroll-td1.spec.ts:408:1 \u203a registered views keep old deep links and persist user-scoped visibility, favorites, ordering and expanded sections (1.7m)",
+        "tests/payroll-calculation.spec.ts:29:1 \u203a the register imports same-date provider runs, preserves employee lines on a note edit, and saves ordinary manual runs (1.4m)",
+        "tests/payroll-calculation.spec.ts:105:1 \u203a reviewed employer and employee setup produces a persisted, approved, frozen pay run and branded statement (1.2m)",
+        "tests/payroll-calculation.spec.ts:210:1 \u203a supporting payroll tools preserve current-year mileage, exact allocated cents and actual-period disclosure (20.8s)",
+        "tests/payroll-responsive-core.spec.ts:11:1 \u203a touch navigation and expanded TD1 evidence and rule comparisons fit the viewport (43.0s)",
+        "tests/payroll-rules.spec.ts:8:1 \u203a manual payroll edition is edited, reviewed, published, selected and frozen through real UI (56.9s)",
+        "tests/payroll-td1.spec.ts:125:1 \u203a actual official PDFs require independent review and retain sanitized payment-date declarations (32.4s)",
+        "tests/payroll-td1.spec.ts:301:1 \u203a wrong jurisdiction blocks upload and explicit prior-year manual review imports one form without fabricating a hash (38.2s)",
+        "tests/payroll-td1.spec.ts:408:1 \u203a registered views keep old deep links and persist user-scoped visibility, favorites, ordering and expanded sections (47.3s)"
+      ]
+    },
+    {
+      "suite": "CRA remittances",
+      "passed": 9,
+      "duration": "16.7m",
+      "cases": [
+        "tests/payroll-remittance.spec.ts:236:1 \u203a CRA plans require review, export no payment, and actual partial bank settlements retain exact provenance (2.1m)",
+        "tests/payroll-remittance.spec.ts:510:1 \u203a a stale partially paid plan releases only its unpaid remainder for a corrected replacement (1.4m)",
+        "tests/payroll-remittance.spec.ts:678:1 \u203a remittance plan paging and read-only financial permissions remain accessible without payment execution (1.7m)",
+        "tests/payroll-remittance.spec.ts:236:1 \u203a CRA plans require review, export no payment, and actual partial bank settlements retain exact provenance (3.0m)",
+        "tests/payroll-remittance.spec.ts:510:1 \u203a a stale partially paid plan releases only its unpaid remainder for a corrected replacement (2.2m)",
+        "tests/payroll-remittance.spec.ts:678:1 \u203a remittance plan paging and read-only financial permissions remain accessible without payment execution (2.0m)",
+        "tests/payroll-remittance.spec.ts:236:1 \u203a CRA plans require review, export no payment, and actual partial bank settlements retain exact provenance (1.7m)",
+        "tests/payroll-remittance.spec.ts:510:1 \u203a a stale partially paid plan releases only its unpaid remainder for a corrected replacement (1.1m)",
+        "tests/payroll-remittance.spec.ts:678:1 \u203a remittance plan paging and read-only financial permissions remain accessible without payment execution (1.1m)"
+      ]
+    },
+    {
+      "suite": "ROE workflow",
+      "passed": 9,
+      "duration": "16.6m",
+      "cases": [
+        "tests/payroll-roe-workflow.spec.ts:232:1 \u203a guided ROE generates actual schema-valid XML without issuing, tracks acknowledgment, nonresponse, employee access and a full amendment (2.1m)",
+        "tests/payroll-roe-workflow.spec.ts:548:1 \u203a read-only director can review a persisted ROE case and cannot write its checklist or issuance (1.3m)",
+        "tests/payroll-roe-workflow.spec.ts:605:1 \u203a ROE-derived deadlines stay read-only in the grid, details and kanban while ordinary reminders remain editable (1.3m)",
+        "tests/payroll-roe-workflow.spec.ts:232:1 \u203a guided ROE generates actual schema-valid XML without issuing, tracks acknowledgment, nonresponse, employee access and a full amendment (2.9m)",
+        "tests/payroll-roe-workflow.spec.ts:548:1 \u203a read-only director can review a persisted ROE case and cannot write its checklist or issuance (1.9m)",
+        "tests/payroll-roe-workflow.spec.ts:605:1 \u203a ROE-derived deadlines stay read-only in the grid, details and kanban while ordinary reminders remain editable (2.0m)",
+        "tests/payroll-roe-workflow.spec.ts:232:1 \u203a guided ROE generates actual schema-valid XML without issuing, tracks acknowledgment, nonresponse, employee access and a full amendment (2.4m)",
+        "tests/payroll-roe-workflow.spec.ts:548:1 \u203a read-only director can review a persisted ROE case and cannot write its checklist or issuance (1.2m)",
+        "tests/payroll-roe-workflow.spec.ts:605:1 \u203a ROE-derived deadlines stay read-only in the grid, details and kanban while ordinary reminders remain editable (1.3m)"
+      ]
+    },
+    {
+      "suite": "Settings through statement and ledger",
+      "passed": 2,
+      "duration": "6.1m",
+      "cases": [
+        "tests/payroll-propagation.spec.ts:107:1 \u203a reviewed settings propagate through native money, freshness guard, frozen register, ledger and branded PDF (2.7m)",
+        "tests/payroll-propagation.spec.ts:107:1 \u203a reviewed settings propagate through native money, freshness guard, frozen register, ledger and branded PDF (3.2m)"
+      ]
+    },
+    {
+      "suite": "Filing exports",
+      "passed": 3,
+      "duration": "3.5m",
+      "cases": [
+        "actual T4A/T619 form generates official-schema XML without persisting transient identifiers (1.1m)",
+        "actual ROE form supports historical periods and all separation blocks in valid Service Canada XML (1.0m)",
+        "complete recorded sources paginate into one T4 and apply earnings-year caps only after aggregation (1.3m)"
+      ]
+    },
+    {
+      "suite": "Vacation leave",
+      "passed": 2,
+      "duration": "3.8m",
+      "cases": [
+        "vacation anniversary time persists separately from money through requested, approved, taken and cancelled history with complete CSV (2.6m)",
+        "read-only finance membership can review vacation time and export CSV but cannot change persisted entitlement (1.2m)"
+      ]
+    },
+    {
+      "suite": "Employer health tax",
+      "passed": 1,
+      "duration": "1.1m",
+      "cases": [
+        "qualified physical EHT locations persist, reconcile exact annual cents and receive native employee attribution (1.1m)"
+      ]
+    },
+    {
+      "suite": "TD1 PDF parsing",
+      "passed": 2,
+      "duration": "34.8s",
+      "cases": [
+        "tests/payroll-td1-parser.spec.ts:23:1 \u203a TD1 browser worker reads official fields, redacts identity and requires review (12.2s)",
+        "tests/payroll-td1-parser.spec.ts:55:1 \u203a scanned TD1 image and PDF use bundled local OCR without uploading forms (14.6s)"
+      ]
+    },
+    {
+      "suite": "Semester planning",
+      "passed": 3,
+      "duration": "2.6m",
+      "cases": [
+        "semester funding, recurring costs and confirmed staff assumptions persist and export native branded graphs (1.1m)",
+        "complete source pages recalculate planned exclusions and next-term duplication without duplicating reusable costs (1.1m)",
+        "finance readers can inspect forecasts while saves, source imports and exports remain permission controlled (20.3s)"
+      ]
+    },
+    {
+      "suite": "Semester planning at desktop and phone widths",
+      "passed": 3,
+      "duration": "4.1m",
+      "cases": [
+        "tests/finance-responsive.spec.ts:187:1 \u203a semester recurrence and staff edits propagate through live totals, exports and reload at each viewport (1.4m)",
+        "tests/finance-responsive.spec.ts:187:1 \u203a semester recurrence and staff edits propagate through live totals, exports and reload at each viewport (1.3m)",
+        "tests/finance-responsive.spec.ts:187:1 \u203a semester recurrence and staff edits propagate through live totals, exports and reload at each viewport (1.3m)"
+      ]
+    },
+    {
+      "suite": "All payroll sections and connected finance pages",
+      "passed": 3,
+      "duration": "4.2m",
+      "cases": [
+        "tests/responsive-shell.spec.ts:16:1 \u203a all payroll sections and connected finance pages fit the viewport and remain reachable (1.3m)",
+        "tests/responsive-shell.spec.ts:16:1 \u203a all payroll sections and connected finance pages fit the viewport and remain reachable (1.4m)",
+        "tests/responsive-shell.spec.ts:16:1 \u203a all payroll sections and connected finance pages fit the viewport and remain reachable (1.3m)"
+      ]
+    }
+  ]
+}

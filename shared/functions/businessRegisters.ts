@@ -19,6 +19,7 @@
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, principalUserId, requireOwnedRow, requireSocietyMembership } from "./access";
 import { cleanRemittanceRp } from "../payrollRemittance";
+import { applyPayrollLiveUseChanges, type PayrollLiveUseSetup } from "../payrollLiveUse";
 import { payRunDrawCents } from "../payrollDraws";
 import { requirePermissionPortable, type Permission } from "./permissions";
 import { resolutionCalendarDate, resolutionTimeZone } from "../writtenResolutionEvidence";
@@ -381,13 +382,14 @@ export async function payrollWorkspacePortable(ctx: PortableQueryCtx, { societyI
 
 export async function payrollSaveSettingsPortable(
   ctx: PortableMutationCtx,
-  args: { societyId: string; remitterType: string; province?: string; cadence?: string; dueRule?: string; dueValue?: number; remittanceEffectiveFrom?: string; remittanceNoticeReference?: string; payrollAccountNumber?: string; providerName?: string; clearingAccountId?: string | null; workersCompProvider?: string; workersCompAccount?: string; workersCompCadence?: string; workersCompFirstDueDate?: string },
+  args: { societyId: string; remitterType: string; province?: string; cadence?: string; dueRule?: string; dueValue?: number; remittanceEffectiveFrom?: string; remittanceNoticeReference?: string; payrollAccountNumber?: string; providerName?: string; clearingAccountId?: string | null; workersCompProvider?: string; workersCompAccount?: string; workersCompCadence?: string; workersCompFirstDueDate?: string; liveUseSetup?: PayrollLiveUseSetup },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
   const existing = await loadSettings(ctx, args.societyId), remitterType = oneOf(args.remitterType, REMITTER_TYPES, "Remitter type");
   const legacyQuarterly = existing?.remitterType === "quarterly" && remitterType === "quarterly" && existing.dueRule && args.cadence === undefined && args.dueRule === undefined && args.dueValue === undefined;
   const custom = remitterType === "accelerated" || legacyQuarterly;
   const fields = {
+    ...(args.liveUseSetup === undefined ? {} : { liveUseSetup: applyPayrollLiveUseChanges(existing?.liveUseSetup, args.liveUseSetup, await organizationToday(ctx, args.societyId)) }),
     remitterType, province: oneOf(args.province || existing?.province || "BC", ["BC"], "Reviewed remittance holiday calendar (B.C. and CRA federal holidays)"),
     cadence: !custom ? undefined : oneOf(args.cadence ?? (legacyQuarterly ? existing.cadence : undefined), REMITTANCE_CADENCES, "Remittance cadence"),
     dueRule: !custom ? undefined : oneOf(args.dueRule ?? (legacyQuarterly ? existing.dueRule : undefined), REMITTANCE_DUE_RULES, "Due date rule"),

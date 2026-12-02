@@ -6,6 +6,7 @@ import { api } from "@/lib/convexApi";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { REMITTER_TYPE_LABEL, type RemitterType } from "../../../../shared/businessRegisters";
 import { formatDate, pluralize } from "../../../lib/format";
+import { payrollLiveUseStatus } from "../../../../shared/payrollLiveUse";
 
 export type PayrollPlanningReadiness = {
   settingsSaved: boolean; providerName?: string; hasPayrollAccount: boolean;
@@ -16,6 +17,7 @@ export type PayrollPlanningReadiness = {
   clearingAccountName?: string;
   /** The provider of the latest imported pay run, and what it handles. */
   importedProviderName?: string; providerRemits?: boolean; providerFilesSlips?: boolean;
+  liveUseStatus?: ReturnType<typeof payrollLiveUseStatus>;
 };
 type PlanningReadinessWorkspace = { payrollReadiness: PayrollPlanningReadiness | null };
 type EmployeeReadinessPage = { page: Array<{ _id: string; name: string; status?: string }>; isDone: boolean };
@@ -64,6 +66,7 @@ export function PayrollSetupPanel({ societyId, onOpenSettings, context = "planni
   if (!permissions.loaded) return null;
   if (!canReadFinance) return null;
   const readiness = workspace?.payrollReadiness;
+  const live = readiness?.liveUseStatus ?? payrollLiveUseStatus();
   const providerReady = Boolean(readiness?.providerName);
   // A provider that remits (Wave Payroll) needs only the RP account on record here.
   const providerRemits = readiness?.providerRemits === true;
@@ -78,6 +81,9 @@ export function PayrollSetupPanel({ societyId, onOpenSettings, context = "planni
     !providerReady && "provider",
     !remittanceReady && "cra",
     !workersCompReady && "wcb",
+    live.externalRecorded < live.externalTotal && "external-arrangements",
+    !live.comparisonRecorded && "pdoc",
+    !live.signoffRecorded && "professional-review",
   ].filter((item): item is string => Boolean(item)) : [];
   if (workspace && dismissed && open.every((item) => dismissed.includes(item))) return null;
   const dismiss = () => {
@@ -89,7 +95,7 @@ export function PayrollSetupPanel({ societyId, onOpenSettings, context = "planni
     ? <button type="button" className="btn btn--sm" onClick={onOpenSettings}><Settings2 size={14} aria-hidden="true" />Payroll settings</button>
     : <Link className="btn btn--sm" to="/app/payroll?setup=1"><Settings2 size={14} aria-hidden="true" />Payroll settings</Link>;
   const needs = open.length;
-  const summary = readiness ? needs ? `${pluralize(needs, "item")} to review` : "Everything payroll needs is recorded" : "Employees, provider, CRA and workers' compensation";
+  const summary = readiness ? needs ? `${pluralize(needs, "item")} to review` : "Payroll setup records complete" : "Employees, provider, CRA and workers' compensation";
   return frame(<section className="card payroll-setup-panel" aria-labelledby={`${context}-payroll-setup`}>
     <div className="card__head">
       <div>
@@ -110,6 +116,7 @@ export function PayrollSetupPanel({ societyId, onOpenSettings, context = "planni
         <div>{mark(remittanceReady)}<h3>CRA</h3><p>{providerRemits ? `Remitted by ${remitter}` : remittanceReady ? `${REMITTER_TYPE_LABEL[readiness.remitterType as RemitterType] ?? readiness.remitterType ?? "Remittance"} schedule` : "Account and schedule needed"}</p><p className="muted">{readiness.hasPayrollAccount ? "Payroll account (RP) recorded" : providerRemits ? "Add the RP account for reference" : "Add the RP account and the schedule from the CRA notice"}</p></div>
         <div>{mark(workersCompReady)}<h3>Workers’ comp</h3><p>{workersCompReady ? `${readiness.workersCompProvider} recorded` : readiness.workersCompProvider ? `${readiness.workersCompProvider}: finish details` : "Not recorded"}</p><p className="muted">{workersCompReady ? `Next report ${formatDate(readiness.workersCompFirstDueDate!)}` : "Board, account and reporting dates, when coverage applies"}</p></div>
       </div>}
+      {readiness && <p className="muted">External arrangements {live.externalRecorded}/{live.externalTotal} · {live.comparisonRecorded ? "PDOC comparison recorded" : live.differencesOpen ? "PDOC differences open" : "PDOC comparison pending"} · {live.signoffRecorded ? "Professional sign-off recorded" : "Professional sign-off pending"}</p>}
       {context === "planning" && <>
         <p className="muted">Staff cost assumptions do not update employee compensation or create pay runs, remittances or payments. Review actual payroll results against the forecast separately.</p>
         <div className="btn-row"><Link className="btn btn--sm" to="/app/payroll">Payroll records</Link></div>

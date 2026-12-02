@@ -8,6 +8,9 @@ import { DatePicker } from "../../components/DatePicker";
 import { useToast } from "../../components/Toast";
 import { REMITTANCE_CADENCES, REMITTANCE_CADENCE_LABEL, REMITTANCE_DUE_RULES, REMITTANCE_DUE_RULE_LABEL, REMITTER_TYPES, REMITTER_TYPE_LABEL, WORKERS_COMP_CADENCES, WORKERS_COMP_CADENCE_LABEL, WORKERS_COMP_PROVIDERS } from "../../../shared/businessRegisters";
 import { FieldRow } from "./formHelpers";
+import type { PayrollLiveUseSetup } from "../../../shared/payrollLiveUse";
+import { PayrollProviderPanel } from "./PayrollProviderPanel";
+import { PayrollLiveUseFields } from "./PayrollLiveUseFields";
 import type { PayrollSettings } from "./types";
 import type { Id } from "../../../convex/_generated/dataModel";
 /** Account types a payroll clearing account may have (as the server checks). */
@@ -20,6 +23,8 @@ export function PayrollSettingsDrawer({ open, onClose, societyId, settings, canW
   const toast = useToast();
   const save = usePermissionedMutation(api.payroll.saveSettings, canWrite);
   const [form, setForm] = useState<Record<string, string>>({});
+  const [liveUseChanges, setLiveUseChanges] = useState<PayrollLiveUseSetup>({});
+  useEffect(() => setLiveUseChanges({}), [open, societyId]);
   const [busy, setBusy] = useState(false);
   const accounts = useQuery(api.financialHub.accounts, open ? { societyId } : "skip") as AccountChoice[] | undefined;
   const clearingOptions = useMemo(() => (accounts ?? [])
@@ -52,6 +57,7 @@ export function PayrollSettingsDrawer({ open, onClose, societyId, settings, canW
     try {
       await save({
         societyId,
+        ...(Object.keys(liveUseChanges).length ? { liveUseSetup: liveUseChanges } : {}),
         remitterType: form.remitterType,
         province: form.province || "BC",
         cadence: regular ? undefined : form.cadence,
@@ -88,6 +94,9 @@ export function PayrollSettingsDrawer({ open, onClose, societyId, settings, canW
         </>
       }
     >
+      <PayrollLiveUseFields setup={{ ...settings.liveUseSetup, ...liveUseChanges }} canWrite={canWrite}
+        onChange={(key, value) => setLiveUseChanges((previous) => ({ ...previous, [key]: value }))} />
+      {open && <PayrollProviderPanel key={societyId} societyId={societyId} canWrite={canWrite} />}
       <section className="register-section">
         <h3 className="register-section__title">CRA remittances</h3>
         <Field label="Remitter type">
