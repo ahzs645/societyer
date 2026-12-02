@@ -3,7 +3,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: var(--space-4, 1rem);
+  gap: var(--s-4);
 }
 
 .sales-tax-page .books-nav, .sales-tax-tabs, .sales-tax-period, .sales-tax-worksheet, .sales-tax-history {
@@ -11,7 +11,7 @@
 }
 
 .sales-tax-period, .sales-tax-worksheet, .sales-tax-history {
-  padding: var(--space-4, 1rem);
+  padding: var(--s-4);
 }
 
 .sales-tax-period, .sales-tax-worksheet__header, .sales-tax-worksheet__balance {

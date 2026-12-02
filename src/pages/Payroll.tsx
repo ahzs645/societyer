@@ -391,7 +391,7 @@ export function PayrollPage() {
       <RemittanceDrawer open={openDrawer?.kind === "remittance"} onClose={close} remittance={activeRemittance} canWrite={canWrite} today={workspace?.today ?? ""} />
       <SlipDrawer open={openDrawer?.kind === "slip"} onClose={close} societyId={society._id} slip={activeSlip} employees={employees} canWrite={canWrite} defaultYear={slipYear} />
       <RoeDrawer open={openDrawer?.kind === "roe"} onClose={close} societyId={society._id} roe={activeRoe} employees={employees} canWrite={canWrite} />
-      {workspace && <PayrollSettingsDrawer open={openDrawer?.kind === "settings"} onClose={close} societyId={society._id} settings={workspace.settings} canWrite={canWrite} />}
+      {workspace && <PayrollSettingsDrawer open={openDrawer?.kind === "settings"} onClose={close} societyId={society._id} settings={workspace.settings} today={workspace.today} canWrite={canWrite} />}
       <PayrollImportDrawer open={openDrawer?.kind === "import"} onClose={close} societyId={society._id} canWrite={canWrite} defaultProvider={workspace?.settings.providerName} />
     </div>
   );

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "convex/react";
+import { ConvexError } from "convex/values";
 import { api } from "@/lib/convexApi";
 import { usePermissionedMutation } from "../../hooks/usePermissionedMutation";
 import { Drawer, Field, InspectorNote } from "../../components/ui";
@@ -17,9 +18,12 @@ import type { Id } from "../../../convex/_generated/dataModel";
 const CLEARING_ACCOUNT_TYPES = new Set(["Asset", "Liability"]);
 type AccountChoice = { _id: string; name?: string; code?: string; accountType?: string };
 
-function errorMessage(error: unknown) { return error instanceof Error ? error.message.replace(/^.*Uncaught Error:\s*/, "").split("\n")[0] : "Something went wrong."; }
+function errorMessage(error: unknown) {
+  if (error instanceof ConvexError && typeof error.data === "string") return error.data;
+  return error instanceof Error ? error.message.replace(/^.*Uncaught Error:\s*/, "").split("\n")[0] : "Something went wrong.";
+}
 
-export function PayrollSettingsDrawer({ open, onClose, societyId, settings, canWrite }: { open: boolean; onClose: () => void; societyId: string; settings: PayrollSettings; canWrite: boolean }) {
+export function PayrollSettingsDrawer({ open, onClose, societyId, settings, today, canWrite }: { open: boolean; onClose: () => void; societyId: string; settings: PayrollSettings; today: string; canWrite: boolean }) {
   const toast = useToast();
   const save = usePermissionedMutation(api.payroll.saveSettings, canWrite);
   const [form, setForm] = useState<Record<string, string>>({});
@@ -94,7 +98,7 @@ export function PayrollSettingsDrawer({ open, onClose, societyId, settings, canW
         </>
       }
     >
-      <PayrollLiveUseFields setup={{ ...settings.liveUseSetup, ...liveUseChanges }} canWrite={canWrite}
+      <PayrollLiveUseFields today={today} setup={{ ...settings.liveUseSetup, ...liveUseChanges }} canWrite={canWrite}
         onChange={(key, value) => setLiveUseChanges((previous) => ({ ...previous, [key]: value }))} />
       {open && <PayrollProviderPanel key={societyId} societyId={societyId} canWrite={canWrite} />}
       <section className="register-section">

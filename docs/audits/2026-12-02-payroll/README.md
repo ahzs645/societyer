@@ -8,6 +8,15 @@ The newer register protects the provider’s original amounts and notes. An impo
 
 Payroll settings now records external deposit and filing arrangements, a CRA PDOC comparison and a Canadian payroll professional’s sign-off reference. The new service can list Deel payroll cycles for a workspace with an explicitly assigned licensed account. No licensed credential, external payment or agency submission was used in this review. The audited records contain no completed external PDOC comparison or professional sign-off. [Live setup and provider guide](../../payroll-provider-setup.md)
 
+| Follow-up verification | Evidence |
+| --- | --- |
+| Recording setup | A finance editor saved four external procedures, recorded an open PDOC difference, reconciled it, recorded a synthetic sign-off and cleared its reference. Reloading retained the values and returned the sign-off to pending. The planner received counts and completion flags. [Desktop settings](design/setup-1440-light.png) · [Phone settings](design/setup-390-dark.png) |
+| Provider connections | The hosted action and catalog were exercised against the Convex test runtime with a synthetic Deel transport. Tests covered sandbox and production request construction, pagination, empty results, rejected credentials, throttling, malformed or foreign-account results and permission denials. A second test definition supplied different authentication, a POST lookup and a different response mapping. [Executable contract tests](../../../scripts/check-payroll-setup.ts) |
+| Native storage and access | A separate isolated Convex backend exercised the public schema and functions. Legacy and partial settings saves retained existing evidence. Configuring and removing a synthetic deployment credential changed the visible connection state. A finance reader could see that status, and the action denied them a provider lookup. A manual run saved, and editing or clearing a register annotation preserved the original imported employee lines and provider memo. |
+| Calculations and shared interfaces | The payroll, payroll operations and cost-planning test suites passed. The portable manifest, local write parity, route checks, CSS tokens and record-table checks passed. The shared CSS check identified two undefined spacing-token references in the sales-tax layout, which now use the standard 16-pixel token. |
+
+The browser provider-control test uses a synthetic transport to exercise a denied request, a successful retry, pagination and an unassigned provider in the same drawer components used by hosted workspaces. [Browser scenarios](../../../tests/payroll-calculation.spec.ts)
+
 ## Implementation and worked cases
 
 | Area | What the review verified |

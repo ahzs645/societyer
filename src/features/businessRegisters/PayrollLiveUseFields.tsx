@@ -6,8 +6,9 @@ import { FieldRow } from "./formHelpers";
 
 const PDOC_URL = "https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-businesses/payroll-deductions-online-calculator.html";
 
-export function PayrollLiveUseFields({ setup, canWrite, onChange }: {
+export function PayrollLiveUseFields({ setup, today, canWrite, onChange }: {
   setup: PayrollLiveUseSetup;
+  today: string;
   canWrite: boolean;
   onChange: (key: PayrollLiveUseField, value: string) => void;
 }) {
@@ -18,7 +19,7 @@ export function PayrollLiveUseFields({ setup, canWrite, onChange }: {
     </Field>
   );
   const date = (key: "pdocDate" | "signoffDate", label: string) => (
-    <Field label={label}><DatePicker value={setup[key] ?? ""} disabled={!canWrite} onChange={(value) => onChange(key, value)} /></Field>
+    <Field label={label}><DatePicker max={today} value={setup[key] ?? ""} disabled={!canWrite} onChange={(value) => onChange(key, value)} /></Field>
   );
   return (
     <section className="register-section">

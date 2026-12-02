@@ -43,7 +43,7 @@ Add a TypeScript definition under `convex/providers/payroll/` and register it in
 | --- | --- |
 | Identity and documentation | A stable key, display name and official contract URL. |
 | Environment and account | Fixed HTTPS origins for sandbox and production, plus validation of the operator-assigned account identifiers. |
-| Authentication | The required credential names and a function that builds the vendor’s headers. The deployment resolves only secret references with the `SOCIETYER_PAYROLL_SECRET_` prefix. |
+| Authentication | The required credential names and a function that builds the vendor’s headers. This function receives the account and environment and can asynchronously obtain a short-lived token from the vendor’s documented authentication endpoint. The deployment resolves secret references with the `SOCIETYER_PAYROLL_SECRET_` prefix. |
 | Operations | A key, button label, declared text or date inputs and a request builder. It receives the approved account, validated inputs and optional opaque cursor, and returns a path, method and optional JSON body for a documented lookup. |
 | Response mapping | Validate the provider response and account attribution. Return display rows and an optional next-page cursor. Omit raw payloads, employee details and credentials. |
 

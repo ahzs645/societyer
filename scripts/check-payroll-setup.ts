@@ -118,7 +118,11 @@ try {
   // A second definition exercises a different credential, request and mapping through the same service.
   const custom: PayrollProviderDefinition = {
     key: "fixture", name: "Fixture", documentation: "https://example.test/docs", origins: { sandbox: "https://example.test", production: "https://example.test" },
-    credentials: ["apiKey"], validAccount: (a) => a.organization === "test", authHeaders: ({ apiKey }) => ({ "X-Fixture": apiKey }),
+    credentials: ["apiKey"], validAccount: (a) => a.organization === "test",
+    async authHeaders({ apiKey }, binding) {
+      assert.equal(binding.environment, "sandbox"); assert.equal(binding.account.organization, "test");
+      return { "X-Fixture": apiKey };
+    },
     operations: [{ key: "lookup", label: "Look up", inputs: [{ key: "code", label: "Code", type: "text", required: true }],
       request: (account, fields) => ({ path: "/lookup", method: "POST", json: { account: account.organization, code: fields.code } }),
       mapResponse: () => ({ rows: [{ label: "Mapped", detail: "OK" }] }) }],

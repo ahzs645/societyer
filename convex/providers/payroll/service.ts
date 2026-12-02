@@ -77,7 +77,13 @@ export async function readPayrollProvider(
   const origin = provider.origins[binding.environment];
   const url = new URL(request.path, origin);
   if (url.protocol !== "https:" || url.origin !== origin || url.username || url.password) throw configurationError();
-  const headers = { Accept: "application/json", ...provider.authHeaders(binding.secrets) };
+  let authorization: ProviderValues;
+  try {
+    authorization = await provider.authHeaders(binding.secrets, { account: binding.account, environment: binding.environment });
+  } catch {
+    throw new Error("The provider could not authorize the workspace credential.");
+  }
+  const headers = { Accept: "application/json", ...authorization };
   const init: RequestInit = { method: request.method ?? "GET", headers };
   if (request.json !== undefined) {
     init.headers = { ...headers, "Content-Type": "application/json" };
@@ -94,5 +100,6 @@ export async function readPayrollProvider(
   if (!response.ok) throw new Error(`The payroll provider could not complete the lookup (HTTP ${response.status}).`);
   let payload: unknown;
   try { payload = JSON.parse(response.text); } catch { throw new Error("The payroll provider returned an unreadable response."); }
-  return operation.mapResponse(payload, binding.account);
+  try { return operation.mapResponse(payload, binding.account); }
+  catch { throw new Error(`${provider.name} returned an unreadable response for this lookup.`); }
 }

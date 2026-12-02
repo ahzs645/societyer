@@ -319,7 +319,11 @@ test("live payroll setup records external arrangements and review evidence acros
     const input = page.getByRole("textbox", { name: "Type a date", exact: true });
     await input.fill(value); await input.press("Enter");
   };
-  await date("Comparison date", "2025-05-14");
+  await date("Comparison date", "2099-05-14");
+  await expect(page.getByText(/The date must be on or before/)).toBeVisible();
+  const comparisonDate = page.getByRole("textbox", { name: "Type a date", exact: true });
+  await comparisonDate.fill("2025-05-14");
+  await comparisonDate.press("Enter");
   await pick(drawer, "Comparison result", "Differences still open");
   await drawer.getByLabel("Comparison evidence reference").fill("Synthetic PDOC fixture A");
   await expect(comparison).toContainText("Differences open");

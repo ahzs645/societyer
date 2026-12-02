@@ -12,7 +12,7 @@ export type PayrollProviderDefinition = {
   origins: Record<PayrollProviderEnvironment, string>;
   credentials: readonly string[];
   validAccount(account: ProviderValues): boolean;
-  authHeaders(secrets: ProviderValues): Record<string, string>;
+  authHeaders(secrets: ProviderValues, binding: { environment: PayrollProviderEnvironment; account: ProviderValues }): ProviderValues | Promise<ProviderValues>;
   operations: readonly ProviderOperation[];
 };
 
