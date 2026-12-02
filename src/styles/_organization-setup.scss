@@ -7,10 +7,12 @@
  * Tablets: one column (progress, next step, phase chips, phases).
  * Phones (<= 760px, useIsMobile): no phase chips; the collapsed phase headers
  * list the same phases.
- * Desktop (>= 1024px): a sticky phase rail beside the phases. */
+ * Wide content area (>= 800px): a sticky phase rail beside the phases. */
 
-$setup-desktop: 1024px;
+$setup-desktop: 800px;
 $setup-phone: 640px;
+
+.setup-page { container: organization-setup / inline-size; }
 
 .setup-welcome {
   margin-bottom: token('s-4');
@@ -45,7 +47,7 @@ $setup-phone: 640px;
   align-content: start;
 }
 
-@media (min-width: $setup-desktop) {
+@container organization-setup (min-width: #{$setup-desktop}) {
   .setup-layout {
     grid-template-columns: 248px minmax(0, 780px);
     // The rail starts right under the progress ring, beside the next-step
@@ -94,7 +96,7 @@ $setup-phone: 640px;
 @media (min-width: 761px) {
   .setup-progress__stage { display: none; }
 }
-@media (min-width: $setup-desktop) {
+@container organization-setup (min-width: #{$setup-desktop}) {
   .setup-progress {
     align-self: stretch;
     align-items: flex-start;
@@ -243,7 +245,7 @@ $setup-phone: 640px;
   font-variant-numeric: tabular-nums;
 }
 
-@media (min-width: $setup-desktop) {
+@container organization-setup (min-width: #{$setup-desktop}) {
   .setup-rail__list {
     flex-direction: column;
     gap: 2px;
@@ -647,8 +649,17 @@ $setup-phone: 640px;
   margin-top: calc(-1 * #{token('s-2')});
 }
 
+.setup-certificate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token('s-3');
+  margin-top: token('s-2');
+}
+.setup-certificate-action { justify-self: start; }
+
 // ------------------------------------------------------------------- phone
-@media (max-width: $setup-phone) {
+@container organization-setup (max-width: #{$setup-phone}) {
   .setup-next {
     padding: token('s-4');
   }

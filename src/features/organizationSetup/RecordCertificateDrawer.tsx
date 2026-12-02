@@ -5,7 +5,7 @@ import { PaperlessLinkButton, type ChoosePaperlessLinks } from "../paperless/Pap
 import { DatePicker } from "../../components/DatePicker";
 import { FileDropZone, type FileRejection } from "../../components/FileDropZone";
 import { Select } from "../../components/Select";
-import { Drawer, Field } from "../../components/ui";
+import { Banner, Drawer, Field } from "../../components/ui";
 import { usePermissions } from "../../hooks/usePermissions";
 import { uploadDocumentVersion } from "../../lib/documentVersionUpload";
 import { useWorkspaceStoragePolicy } from "../../hooks/useWorkspaceStoragePolicy";
@@ -58,7 +58,8 @@ export function RecordCertificateDrawer({
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [uploaded, setUploaded] = useState<{ id: string; title: string; url?: string } | null>(null);
+  const [addedDocument, setAddedDocument] = useState<{ id: string; title: string; url?: string; fileName?: string } | null>(null);
+  const [changingCertificate, setChangingCertificate] = useState(false);
 
   const initializedFor = useRef<string>();
   useEffect(() => {
@@ -71,7 +72,8 @@ export function RecordCertificateDrawer({
     setReference(society?.certificateReference ?? "");
     setErrors({});
     setSaving(false);
-    setUploaded(null);
+    setAddedDocument(null);
+    setChangingCertificate(false);
   }, [open, society]);
 
   const options = useMemo(() => {
@@ -79,9 +81,9 @@ export function RecordCertificateDrawer({
     // Likely certificates first, then the most recent.
     rows.sort((a, b) => Number(/certificate/i.test(b.title ?? "")) - Number(/certificate/i.test(a.title ?? "")));
     const list = rows.map((row) => ({ value: String(row._id), label: row.title || "Untitled document" }));
-    if (uploaded && !list.some((row) => row.value === uploaded.id)) list.unshift({ value: uploaded.id, label: uploaded.title });
+    if (addedDocument && !list.some((row) => row.value === addedDocument.id)) list.unshift({ value: addedDocument.id, label: addedDocument.title });
     return list;
-  }, [documents, uploaded]);
+  }, [documents, addedDocument]);
 
   const upload = async (file: File | undefined) => {
     if (!file || !canUpload) return;
@@ -99,7 +101,8 @@ export function RecordCertificateDrawer({
         tags: ["certificate", "incorporation"],
       });
       await uploadDocumentVersion({ societyId: society._id, documentId: id, file, createDemoVersion, beginUpload, recordUploadedVersion, completeUpload });
-      setUploaded({ id: String(id), title });
+      setAddedDocument({ id: String(id), title, fileName: file.name });
+      setChangingCertificate(false);
       setDocumentId(String(id));
     } catch (err: any) {
       setErrors({ upload: err?.message ?? "The certificate couldn't be uploaded." });
@@ -110,7 +113,8 @@ export function RecordCertificateDrawer({
 
   const linkCertificate: ChoosePaperlessLinks = async ([item]) => {
     const id = await item.link({ category: "CertificateOfIncorporation", tags: ["certificate", "incorporation"] });
-    setUploaded({ id, title: item.title, url: item.url });
+    setAddedDocument({ id, title: item.title, url: item.url });
+    setChangingCertificate(false);
     setDocumentId(id);
     setErrors({});
   };
@@ -125,10 +129,15 @@ export function RecordCertificateDrawer({
   };
 
   const selectedDocument = documents?.find(row => row._id === documentId);
-  const paperlessUrl = selectedDocument?.paperlessDocumentId ? selectedDocument.url : uploaded?.id === documentId ? uploaded.url : undefined;
+  const added = addedDocument?.id === documentId ? addedDocument : null;
+  const paperlessUrl = added?.url ?? (selectedDocument?.paperlessDocumentId ? selectedDocument.url : undefined);
+  const attachmentLabel = paperlessUrl ? "Certificate linked from Paperless" : added?.fileName ? "Certificate uploaded" : "Certificate selected from Documents";
+  const attachmentName = added?.fileName ?? added?.title ?? selectedDocument?.title;
+  const showChoices = !documentId || changingCertificate;
 
   const numberLabel = corporation ? "Corporation number" : "Society number";
   const save = async () => {
+    if (saving || uploading || changingCertificate) return;
     const next: Record<string, string> = {};
     if (!documentId) next.document = "Choose or upload the certificate.";
     if (!number.trim()) next.number = `Enter the ${numberLabel.toLowerCase()} shown on the certificate.`;
@@ -154,7 +163,7 @@ export function RecordCertificateDrawer({
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn btn--accent" disabled={saving || uploading} onClick={save}>
+          <button type="button" className="btn btn--accent" disabled={saving || uploading || changingCertificate} onClick={save}>
             {saving ? "Saving…" : "Record certificate"}
           </button>
         </>
@@ -164,39 +173,53 @@ export function RecordCertificateDrawer({
         <p className="setup-form__lead">
           Your {corporation ? "corporation" : "society"} exists from the date on the certificate. Recording it marks the {corporation ? "corporation" : "society"} as incorporated and active, and starts its deadlines from that date.
         </p>
-        <Field label="Certificate" required error={errors.document} hint={canReadDocuments ? undefined : "You need access to Documents to choose the certificate."}>
-          <Select
-            value={documentId}
-            onChange={(value) => { setDocumentId(value); setErrors((prev) => ({ ...prev, document: "" })); }}
-            options={options}
-            placeholder={documents === undefined && canReadDocuments ? "Loading documents…" : "Choose a certificate document"}
-            searchable={options.length > 8}
-            disabled={!canReadDocuments}
-          />
-        </Field>
-        {paperlessUrl && /^https?:\/\//i.test(paperlessUrl) && <a href={paperlessUrl} target="_blank" rel="noopener noreferrer">Open linked certificate in Paperless</a>}
-        {canUpload ? (
-          <FileDropZone
-            className="setup-upload"
-            ariaLabel="Certificate upload"
-            title="Drop the certificate here"
-            touchTitle="Upload the certificate"
-            chooseLabel="Choose file"
-            busy={uploading}
-            busyLabel="Uploading…"
-            hint="Drop or paste a PDF or photo up to 25 MB, or link the original in Paperless."
-            accept="application/pdf,image/*"
-            maxBytes={MAX_BYTES}
-            // Upload problems, rejected drops included, live in errors.upload; ""
-            // keeps the zone's own rejection line from doubling them up.
-            error={errors.upload ?? ""}
-            pasteTargetRef={formRef}
-            onPaperlessLinks={linkCertificate}
-            onFiles={(files) => upload(files[0])}
-            onReject={onReject}
-          />
-        ) : loaded && can("documents:write") && (
-          <PaperlessLinkButton accept="application/pdf,image/*" onPaperlessLinks={linkCertificate} />
+        {showChoices ? (
+          <>
+            <Field label="Certificate" required error={errors.document} hint={canReadDocuments ? undefined : "You need access to Documents to choose the certificate."}>
+              <Select
+                value={documentId}
+                onChange={(value) => { setDocumentId(value); setChangingCertificate(false); setErrors((prev) => ({ ...prev, document: "", upload: "" })); }}
+                options={options}
+                placeholder={documents === undefined && canReadDocuments ? "Loading documents…" : "Choose a certificate document"}
+                searchable={options.length > 8}
+                disabled={!canReadDocuments || uploading}
+              />
+            </Field>
+            {canUpload ? (
+              <FileDropZone
+                className="setup-upload"
+                ariaLabel="Certificate upload"
+                title="Drop the certificate here"
+                touchTitle="Upload the certificate"
+                chooseLabel="Choose file"
+                busy={uploading}
+                busyLabel="Uploading…"
+                hint="Drop or paste a PDF or photo up to 25 MB, or link the original in Paperless."
+                accept="application/pdf,image/*"
+                maxBytes={MAX_BYTES}
+                // Upload problems, rejected drops included, live in errors.upload; ""
+                // keeps the zone's own rejection line from doubling them up.
+                error={errors.upload ?? ""}
+                pasteTargetRef={formRef}
+                onPaperlessLinks={linkCertificate}
+                onFiles={(files) => upload(files[0])}
+                onReject={onReject}
+              />
+            ) : loaded && can("documents:write") && (
+              <PaperlessLinkButton accept="application/pdf,image/*" onPaperlessLinks={linkCertificate} />
+            )}
+            {changingCertificate && (
+              <button type="button" className="btn btn--sm setup-certificate-action" disabled={uploading} onClick={() => setChangingCertificate(false)}>Keep current certificate</button>
+            )}
+          </>
+        ) : (
+          <Banner tone="success" title={attachmentLabel}>
+            {attachmentName && <div>{attachmentName}</div>}
+            <div className="setup-certificate-actions">
+              {paperlessUrl && /^https?:\/\//i.test(paperlessUrl) && <a href={paperlessUrl} target="_blank" rel="noopener noreferrer">Open in Paperless</a>}
+              <button type="button" className="btn btn--sm" disabled={saving} onClick={() => { setErrors((prev) => ({ ...prev, upload: "" })); setChangingCertificate(true); }}>Change certificate</button>
+            </div>
+          </Banner>
         )}
         <Field label={numberLabel} required error={errors.number}>
           <input className="input" value={number} maxLength={40} autoComplete="off" onChange={(event) => { setNumber(event.target.value); setErrors((prev) => ({ ...prev, number: "" })); }} />

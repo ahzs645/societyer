@@ -26,7 +26,7 @@ async function connectArchiveFixture(page: Page) {
   }, archive);
 }
 
-test("preview a Paperless certificate by search or link before uploading the original", async ({ page }) => {
+test("preview a Paperless certificate by search or link and confirm the certificate attachment", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/setup");
   await page.getByRole("button", { name: /Start a new organization/i }).click();
@@ -39,6 +39,9 @@ test("preview a Paperless certificate by search or link before uploading the ori
   const certificate = page.getByRole("dialog", { name: "Record your certificate" });
   await expect(certificate.getByRole("button", { name: "Choose file", exact: true })).toBeVisible();
   await expect(certificate.getByRole("button", { name: "Choose from Paperless" })).toHaveCount(0);
+  const phaseTitle = page.locator(".setup-phase__title").first();
+  // The open inspector reduces the setup column even at desktop viewport widths.
+  await expect.poll(() => phaseTitle.evaluate(el => el.getBoundingClientRect().width)).toBeGreaterThan(95);
   await connectArchiveFixture(page);
 
   const doc = { id: 1644, title: "Official certificate", created_date: "2025-01-20", original_file_name: "certificate.png" };
@@ -70,11 +73,30 @@ test("preview a Paperless certificate by search or link before uploading the ori
   await search.fill(archive + "/documents/1644/details");
   await expect(picker.locator('canvas[aria-label="PDF page 1"]')).toBeVisible();
   expect(originals).toBe(0);
-  await picker.getByRole("button", { name: "Use this document" }).click();
+  await picker.getByRole("button", { name: "Link this document" }).click();
   await expect(picker).toHaveCount(0);
-  await expect(certificate.getByLabel("Certificate", { exact: true })).toContainText("Certificate of incorporation");
-  expect(originals).toBe(1);
-  await expect(certificate).toBeVisible();
+  const confirmation = certificate.getByRole("status");
+  await expect(confirmation).toContainText("Certificate linked from Paperless");
+  await expect(confirmation).toContainText(doc.title);
+  await expect(confirmation.getByRole("link", { name: "Open in Paperless" })).toHaveAttribute("href", archive + "/documents/1644/details");
+  const drop = certificate.getByRole("group", { name: "Certificate upload" });
+  await expect(drop).toHaveCount(0);
+  expect(originals).toBe(0);
+
+  await certificate.getByRole("button", { name: "Change certificate" }).click();
+  await expect(drop).toBeVisible();
+  await certificate.getByRole("button", { name: "Keep current certificate" }).click();
+  await expect(confirmation).toContainText(doc.title);
+  await expect(drop).toHaveCount(0);
+  await certificate.getByRole("button", { name: "Change certificate" }).click();
+  await drop.locator('input[type="file"]').setInputFiles({ name: "wrong.txt", mimeType: "text/plain", buffer: Buffer.from("wrong type") });
+  await expect(drop).toContainText("That file type isn't supported");
+  await expect(certificate.getByText("Certificate uploaded", { exact: true })).toHaveCount(0);
+  await drop.locator('input[type="file"]').setInputFiles({ name: "replacement.pdf", mimeType: "application/pdf", buffer: previewPdf });
+  await expect(confirmation).toContainText("Certificate uploaded");
+  await expect(confirmation).toContainText("replacement.pdf");
+  await expect(drop).toHaveCount(0);
+  await expect(confirmation.getByRole("link")).toHaveCount(0);
 
   // The compact bill uploader uses the same picker and keeps the device chooser accessible.
   await page.goto("/app/bills");
@@ -84,11 +106,10 @@ test("preview a Paperless certificate by search or link before uploading the ori
   await compact.getByRole("button", { name: "Choose from device" }).click();
   expect((await fileChooser).isMultiple()).toBe(false);
   await expect(compact).toHaveCount(0);
-  expect(originals).toBe(1);
+  expect(originals).toBe(0);
   await page.getByRole("button", { name: "Upload bill", exact: true }).click();
   await compact.getByRole("searchbox").fill("1644");
   await expect(compact.locator('canvas[aria-label="PDF page 1"]')).toBeVisible();
-  await compact.getByRole("button", { name: "Use this document" }).click();
+  await compact.getByRole("button", { name: "Link this document" }).click();
   await expect(page).toHaveURL(/[?&]edit=[^&]+/);
-  expect(originals).toBe(2);
 });
