@@ -68,6 +68,7 @@ import { billTables } from "./tables/bills";
 import { businessRegisterTables } from "./tables/businessRegisters";
 import { expensePolicyTables } from "./tables/expensePolicies";
 import { bankingTables } from "./tables/banking";
+import { receiptCaptureTables } from "./tables/receiptCapture";
 import { costPlanningTables } from "./tables/costPlanning";
 import { payrollCalculationTables } from "./tables/payrollCalculation";
 import { payrollLeaveTables } from "./tables/payrollLeave";
@@ -133,6 +134,7 @@ export default defineSchema({
   ...businessRegisterTables,
   ...expensePolicyTables,
   ...bankingTables,
+  ...receiptCaptureTables,
   ...costPlanningTables,
   ...payrollCalculationTables,
   ...payrollLeaveTables,

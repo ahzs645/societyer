@@ -146,6 +146,12 @@ export const STATIC_UNSUPPORTED_WRITES: ReadonlyMap<string, string> = new Map([
     "workspaceImport:uploadChunkUrls", "workspaceImport:registerChunks", "workspaceImport:startJob",
     "workspaceImport:verifyPage", "workspaceImport:finalize", "workspaceImport:abort", "workspaceImportActions:restoreSecrets",
   ].map((name): [string, string] => [name, "Starting a workspace from a backup needs a connected workspace. On this device, restore the backup instead."]),
+  // Receipt capture's server work: the email-in address (a hosted inbound domain), Paperless read
+  // through the server, and the AI reading. Receipts are still read on the device (PDF text, emails).
+  ["receiptCaptureActions:makeEmailAddress", "Forwarding receipts by email needs a connected workspace on a server with email-in set up."],
+  ["receiptCaptureActions:readFromPaperless", "Reading from Paperless through the server needs a connected workspace. It isn't available in local or demo mode."],
+  ["receiptCaptureActions:addFromPaperless", "Adding from Paperless through the server needs a connected workspace. It isn't available in local or demo mode."],
+  ["receiptCaptureActions:readWithAi", "Reading receipts with AI needs a connected workspace. It isn't available in local or demo mode."],
   // Deleting a workspace is hosted only (a scheduled purge of hosted rows and files); a local workspace is removed with its file.
   ...["workspaceDeletion:request", "workspaceDeletion:restore", "workspaceDeletion:purgeNow"]
     .map((name): [string, string] => [name, "Deleting a workspace needs a connected workspace. A workspace on this device is removed with its file."]),

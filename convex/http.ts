@@ -35,6 +35,7 @@ import { developmentMailConfigured } from "../shared/developmentMailConfiguratio
 import { registerMeetingTranscriptionRoutes } from "./meetingTranscriptionHttp";
 import { registerProcurementPublisherRoutes } from "./procurementPublisherHttp";
 import { registerWorkspaceMfaRoutes } from "./workspaceMfaHttp";
+import { registerReceiptEmailRoutes } from "./receiptEmailHttp";
 
 const http = httpRouter();
 registerMeetingTranscriptionRoutes(http);
@@ -45,6 +46,7 @@ registerMeetingSourceRoutes(http);
 registerMcpRoutes(http);
 registerMcpOAuthRoutes(http);
 registerWorkspaceMfaRoutes(http);
+registerReceiptEmailRoutes(http);
 // Convex-hosted login (AUTH_MODE=convex) serves Better Auth from this
 // deployment's /api/auth/*. Other brokers keep these routes absent; like
 // auth.config.ts, changing AUTH_MODE takes effect on the next deploy.

@@ -5,10 +5,12 @@ import {
   downloadPaperlessDocumentWith,
   listPaperlessDocumentsWith,
   paperlessDocumentDetailsUrl,
+  paperlessDocumentTextWith,
   paperlessTaskWith,
   probePaperless,
   uploadToPaperlessWith,
   type PaperlessDocumentSummary,
+  type PaperlessDocumentText,
   type PaperlessTransport,
 } from "../../shared/paperless/client";
 
@@ -213,6 +215,20 @@ export async function downloadPaperlessDocument(
   }
   const downloaded = await downloadPaperlessDocumentWith(serverTransport(options?.credential), documentId, original);
   return { ...downloaded, demo: false };
+}
+
+/** A document's OCR text and title from the workspace's Paperless (server mode). */
+export async function paperlessDocumentText(documentId: number, options?: PaperlessCallOptions): Promise<PaperlessDocumentText> {
+  if (options?.demo === true) {
+    return {
+      id: documentId,
+      title: `Demo receipt ${documentId}`,
+      content: "Hillcrest Hardware\nDate: 2026-10-12\nSubtotal 44.98\nGST 5% 2.25\nPST 7% 3.15\nTotal 50.38",
+      fileName: `paperless-${documentId}.pdf`,
+      documentUrl: `demo://paperless/${documentId}`,
+    };
+  }
+  return paperlessDocumentTextWith(serverTransport(options?.credential), documentId);
 }
 
 export async function uploadDocumentToPaperless(args: PaperlessCallOptions & {

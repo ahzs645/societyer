@@ -84,7 +84,7 @@ async function enabledPaperlessSociety(ctx: ActionCtx, societyId: Id<"societies"
  * PAPERLESS_NGX_* settings apply only to a legacy server-mode row in the
  * operator-assigned workspace. A browser-mode workspace is never called from here.
  */
-async function paperlessServerAccess(ctx: ActionCtx, societyId: Id<"societies">): Promise<PaperlessServerAccess> {
+export async function paperlessServerAccess(ctx: ActionCtx, societyId: Id<"societies">): Promise<PaperlessServerAccess> {
   const society = await enabledPaperlessSociety(ctx, societyId);
   if (society.demoMode === true) return { demo: true };
   const connection: PaperlessConnection | null = await ctx.runQuery(api.paperless.listConnection, { societyId });

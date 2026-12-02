@@ -18,7 +18,7 @@ const RESOURCE_GROUPS: Record<string, readonly string[]> = {
   deadlines: ["deadlines", "complianceObligations", "postIncorporation", "significantIndividualSteps", "annualCycle", "dashboardRemediation", "continuity"],
   commitments: ["commitments", "goals"],
   agreements: ["agreements"],
-  financials: ["financials", "accounting", "financialReview", "treasury", "financialHub", "reconciliation", "transactionRules", "transactionLines", "financeTags", "payeeAliases", "payables", "invoices", "invoicePreferences", "billingDocuments", "commerceReports", "billingAutomation", "billingAutomationActions", "bills", "receipts", "expenseReports", "assets", "insurance", "inventoryHub", "fundingSources", "dividends", "yearEnd", "payroll", "corporateCards", "investments", "bankAccounts", "receiptInbox", "spendBudgets", "fundAccounting", "costPlanning", "payrollCalculation", "payrollLeave", "payrollTd1", "payrollRules", "payrollRoeWorkflow", "payrollRemittance", "payStatements"],
+  financials: ["financials", "accounting", "financialReview", "treasury", "financialHub", "reconciliation", "transactionRules", "transactionLines", "financeTags", "payeeAliases", "payables", "invoices", "invoicePreferences", "billingDocuments", "commerceReports", "billingAutomation", "billingAutomationActions", "bills", "receipts", "expenseReports", "assets", "insurance", "inventoryHub", "fundingSources", "dividends", "yearEnd", "payroll", "corporateCards", "investments", "bankAccounts", "receiptInbox", "receiptCapture", "receiptCaptureActions", "spendBudgets", "fundAccounting", "costPlanning", "payrollCalculation", "payrollLeave", "payrollTd1", "payrollRules", "payrollRoeWorkflow", "payrollRemittance", "payStatements"],
   elections: ["elections"], grants: ["grants", "grantSources"],
   documents: ["documents", "documentSources", "documentVersions", "documentComments", "files", "paperless", "library", "policies", "starterPolicyTemplates", "constating", "bylawAmendments", "bylawRules", "evidenceRegisters", "shareCertificates", "signatures", "entitySigners", "retention", "recordsLocation", "inspections", "legalOperations", "representationGaps", "procurementReview", "procurementStatus", "procurementAnalytics", "procurementTriage"],
   users: ["users", "invitations"], tasks: ["pathways", "tasks", "workflows", "workflowPackages", "workflowCatalog", "notifications", "notes", "aiChat", "aiChatActions", "aiAgents", "aiFilterActions"],
@@ -226,6 +226,7 @@ export function actionPermission(name: string, kind: "query" | "mutation" | "act
   // Connecting a workspace's own Paperless or Wave stores its API token in the access
   // vault. Same permission as the existing connection settings (paperless:upsertConnection,
   // financialHub:markConnectionConnected); the handlers also require Admin.
+  if (["receiptCapture:setAiReading", "receiptCapture:setAllowedSenders", "receiptCapture:turnOffEmailIn", "receiptCaptureActions:makeEmailAddress"].includes(name)) return "settings:write";
   if (name === "paperless:connect") return "documents:write";
   if (name === "financialHub:saveWaveCredential") return "financials:write";
   // Browser mode: a staff browser records what it did at Paperless. Document rules apply in the handlers.

@@ -22,17 +22,19 @@ export function PaperlessDocumentAction({
   documentId,
   societyId,
   disabled,
+  syncLabel = "Sync",
 }: {
   documentId: Id<"documents">;
   societyId?: Id<"societies">;
   disabled?: boolean;
+  syncLabel?: string;
 }) {
   const society = useSociety();
   const resolvedSocietyId = societyId ?? society?._id;
   const permissions = usePermissions();
   const paperless = usePaperless(resolvedSocietyId, { enabled: permissions.can("documents:read") });
   const sync = useQuery(api.paperless.syncForDocument, paperless.active ? { documentId } : "skip") as
-    | { status?: string; lastError?: string; paperlessDocumentUrl?: string }
+    | { _id: string; status?: string; lastError?: string; paperlessDocumentUrl?: string; paperlessTaskId?: string }
     | null
     | undefined;
   const toast = useToast();
@@ -45,16 +47,21 @@ export function PaperlessDocumentAction({
   if (!paperless.active) return null;
   const needsDeviceToken = paperless.browserMode && !paperless.hasDeviceToken;
   const offNetwork = paperless.browserMode && reachability.state === "unreachable";
+  const pending = sync?.paperlessTaskId && (sync.status === "queued" || sync.status === "processing") ? sync : null;
 
   const run = async () => {
     if (!resolvedSocietyId || !canEdit || busy || needsDeviceToken) return;
     setBusy(true);
     try {
+      if (pending) {
+        await paperless.refreshSync(pending);
+        return;
+      }
       const result = await paperless.syncDocument({ documentId });
       toast.success(result.status === "complete" ? "Synced to Paperless-ngx" : "Sent to Paperless-ngx for consumption");
     } catch (error) {
       if (error instanceof SourceUnavailableError) toast.error(PAPERLESS_UNREACHABLE_TITLE, error.message);
-      else toast.error(error instanceof Error && error.message ? error.message : "Paperless-ngx sync failed");
+      else toast.error(error instanceof Error && error.message ? error.message : pending ? "Couldn't check the Paperless status" : "Paperless-ngx sync failed");
     } finally {
       setBusy(false);
     }
@@ -97,10 +104,10 @@ export function PaperlessDocumentAction({
           className="btn-action"
           disabled={busy || disabled || !resolvedSocietyId || !canEdit || needsDeviceToken}
           onClick={run}
-          title={title}
+          title={pending ? "Check whether Paperless has finished processing this file" : title}
         >
-          {busy ? <RefreshCw size={12} /> : <UploadCloud size={12} />}
-          {busy ? "Syncing" : "Sync"}
+          {busy || pending ? <RefreshCw size={12} /> : <UploadCloud size={12} />}
+          {pending ? (busy ? "Checking…" : "Check Paperless status") : (busy ? "Syncing" : syncLabel)}
         </button>
       )}
     </>

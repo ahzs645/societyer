@@ -268,6 +268,8 @@
 
 /* ------------------------------------------------------------ receipt inbox */
 
+.receipt-inbox { container: receipts / inline-size; }
+
 .receipt-inbox__drop { margin-bottom: token(s-3); }
 .receipt-inbox__list { display: flex; flex-direction: column; gap: token(s-2); margin: token(s-3) 0 0; padding: 0; list-style: none; }
 .receipt-inbox__item {
@@ -325,11 +327,11 @@
 .receipt-inbox__why { display: flex; flex-wrap: wrap; align-items: center; gap: 4px token(s-2); font-size: token(fs-xs); }
 .receipt-inbox__none { font-size: token(fs-sm); }
 .receipt-inbox__discard { align-self: flex-start; }
-@media (max-width: 1100px) {
+@container receipts (max-width: 900px) {
   .receipt-inbox__item { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
   .receipt-inbox__match { grid-column: 1 / -1; }
 }
-@media (max-width: 640px) {
+@container receipts (max-width: 560px) {
   .receipt-inbox__item { grid-template-columns: minmax(0, 1fr); }
   .receipt-inbox__fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .receipt-inbox__field:first-child { grid-column: 1 / -1; }

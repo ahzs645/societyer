@@ -1,4 +1,8 @@
 import type { MatchConfidence } from "../../../../shared/receiptMatching";
+import type { ReceiptReadingView } from "../../../../shared/functions/receiptCapture";
+
+/** What was read from a receipt (Paperless OCR, PDF text, email body, AI), with a suggested category. */
+export type ReceiptReading = ReceiptReadingView;
 
 export type InboxTransaction = {
   _id: string;
@@ -23,7 +27,7 @@ export type InboxCandidate = {
 export type InboxItem = {
   _id: string;
   documentId: string;
-  document: { _id: string; title: string; fileName?: string } | null;
+  document: { _id: string; title: string; fileName?: string; category?: string; paperlessLinkOnly?: boolean } | null;
   fileName: string;
   merchant?: string;
   amountCents?: number;
@@ -37,10 +41,35 @@ export type InboxItem = {
   matchedTransaction: InboxTransaction | null;
   matchedClaim: { _id: string; title: string; status: string } | null;
   candidates: InboxCandidate[];
+  reading: ReceiptReading | null;
 };
 
 export type ReceiptInboxData = {
   rows: InboxItem[];
   counts: { unmatched: number; matched: number; discarded: number };
   highConfidenceCount: number;
+};
+
+export type ReceiptEmailMessage = {
+  _id: string;
+  fromAddress?: string;
+  subject?: string;
+  receivedAtISO: string;
+  status: string;
+  reason?: string;
+  acceptedCount: number;
+  attachmentCount: number;
+};
+
+export type ReceiptCaptureSettings = {
+  aiReadingEnabled: boolean;
+  emailInEnabled: boolean;
+  address: string | null;
+  allowedSenders: string[];
+  addressCreatedAtISO?: string;
+  canManage: boolean;
+  recentMessages: ReceiptEmailMessage[];
+  /** False on the local runtimes and on servers without an inbound email provider. */
+  deploymentEmailIn?: boolean;
+  emailStorageAvailable?: boolean;
 };

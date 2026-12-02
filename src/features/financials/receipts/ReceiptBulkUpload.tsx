@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
-import { Inbox } from "lucide-react";
+import { Camera, Inbox } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { FileDropZone, type FileRejection } from "../../../components/FileDropZone";
 import { useToast } from "../../../components/Toast";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { useCreateReceiptDocument } from "./useCreateReceiptDocument";
+import { useReceiptReading } from "./useReceiptReading";
 import { useWorkspaceStoragePolicy } from "../../../hooks/useWorkspaceStoragePolicy";
 import { pluralize } from "../../../lib/format";
 import { parseReceiptFilename, type ReceiptPrefill } from "../../../../shared/receiptMatching";
@@ -16,14 +17,18 @@ const MAX_BYTES = 25 * 1024 * 1024;
 const MAX_FILES = 50;
 
 /**
- * Drop several receipt files at once. Each becomes a Receipt document (the
- * same upload path as Documents) and an inbox item, with the merchant, amount
- * and date prefilled from its file name where it carries them.
+ * Drop several receipt files at once (or, on a phone, take a photo). Each
+ * becomes a Receipt document (the same upload path as Documents) and an inbox
+ * item, with the merchant, amount and date prefilled from its file name, then
+ * from the file itself: a PDF's text or an email's body is read here in the
+ * browser and the details filled in (nothing is sent anywhere else).
  */
 export function ReceiptBulkUpload({ societyId, canWrite }: { societyId: string; canWrite: boolean }) {
   const permissions = usePermissions();
   const createReceipt = useCreateReceiptDocument(societyId);
   const addToInbox = useMutation(api.receiptInbox.add);
+  const reader = useReceiptReading(societyId);
+  const cameraInput = useRef<HTMLInputElement>(null);
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +40,7 @@ export function ReceiptBulkUpload({ societyId, canWrite }: { societyId: string; 
     const batch = files.slice(0, MAX_FILES);
     setError(null);
     const items: Array<{ documentId: string; fileName: string } & ReceiptPrefill> = [];
+    const uploaded: Array<{ documentId: string; file: File }> = [];
     const failed: string[] = [];
     for (const [index, original] of batch.entries()) {
       setBusy(`Uploading ${index + 1} of ${batch.length}…`);
@@ -43,6 +49,7 @@ export function ReceiptBulkUpload({ societyId, canWrite }: { societyId: string; 
         const title = prefill.merchant ? `Receipt: ${prefill.merchant}${prefill.date ? ` (${prefill.date})` : ""}` : `Receipt: ${original.name}`;
         const documentId = await createReceipt(original, title, ["receipt", "inbox"], 7);
         items.push({ documentId, fileName: original.name, ...prefill });
+        uploaded.push({ documentId, file: original });
       } catch (err: unknown) {
         failed.push(`${original.name}: ${errorMessage(err) ?? "upload failed"}`);
       }
@@ -50,7 +57,21 @@ export function ReceiptBulkUpload({ societyId, canWrite }: { societyId: string; 
     try {
       if (items.length) {
         const result = await addToInbox({ societyId, items });
-        toast.success(`${pluralize(result.added, "receipt")} added to the inbox`, files.length > MAX_FILES ? `Only the first ${MAX_FILES} files were uploaded.` : undefined);
+        // Read each file's text (PDF text layer, email body) to fill in its details. A file
+        // without text (a photo, a scan) keeps what its name said; Paperless can read those.
+        let read = 0;
+        for (const [index, entry] of uploaded.entries()) {
+          setBusy(`Reading ${index + 1} of ${uploaded.length}…`);
+          try {
+            if (await reader.readFile(entry.documentId, entry.file)) read += 1;
+          } catch {
+            // Reading is a convenience; the receipt is already in the inbox.
+          }
+        }
+        toast.success(
+          `${pluralize(result.added, "receipt")} added to the inbox`,
+          [read ? `Details read from ${pluralize(read, "file")}. Check them before matching.` : "", files.length > MAX_FILES ? `Only the first ${MAX_FILES} files were uploaded.` : ""].filter(Boolean).join(" ") || undefined,
+        );
       }
       if (failed.length) setError(failed.join(" "));
     } catch (err: unknown) {
@@ -68,27 +89,43 @@ export function ReceiptBulkUpload({ societyId, canWrite }: { societyId: string; 
     ? "File upload is turned off on this deployment."
     : !canUpload
       ? "Uploading receipts needs finance and document edit access."
-      : "PDFs, photos or .eml email receipts, up to 25 MB each and 50 at a time. Preview email receipts and enter their expense details.";
+      : "PDFs, photos or .eml email receipts, up to 25 MB each and 50 at a time. Details are read from PDFs and emails; check them before matching.";
 
   return (
-    <FileDropZone
-      className="receipt-inbox__drop"
-      ariaLabel="Upload receipts"
-      icon={<Inbox size={16} />}
-      title="Drop receipts here"
-      touchTitle="Add receipts"
-      chooseLabel="Choose files"
-      busyLabel={busy ?? "Uploading…"}
-      hint={hint}
-      touchHint={canUpload ? "Photos, PDFs or .eml emails, 25 MB each, up to 50 at a time." : undefined}
-      accept={ACCEPT}
-      maxBytes={MAX_BYTES}
-      multiple
-      disabled={!canUpload}
-      busy={Boolean(busy)}
-      error={error}
-      onFiles={(files) => upload(files)}
-      onReject={onReject}
-    />
+    <div className="receipt-upload">
+      <FileDropZone
+        className="receipt-inbox__drop"
+        ariaLabel="Upload receipts"
+        icon={<Inbox size={16} />}
+        title="Drop receipts here"
+        touchTitle="Add receipts"
+        chooseLabel="Choose files"
+        busyLabel={busy ?? "Uploading…"}
+        hint={hint}
+        touchHint={canUpload ? "Photos, PDFs or .eml emails, 25 MB each, up to 50 at a time." : undefined}
+        accept={ACCEPT}
+        maxBytes={MAX_BYTES}
+        multiple
+        disabled={!canUpload}
+        busy={Boolean(busy)}
+        error={error}
+        onFiles={(files) => upload(files)}
+        onReject={onReject}
+      />
+      {/* Phones: open the camera straight away. */}
+      <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={(event) => {
+        const files = Array.from(event.target.files ?? []);
+        event.target.value = "";
+        const oversized = files.filter((file) => file.size > MAX_BYTES);
+        if (oversized.length) {
+          onReject(oversized.map((file) => ({ file, reason: "size", message: "over 25 MB" })));
+        } else if (files.length) {
+          void upload(files);
+        }
+      }} />
+      <button type="button" className="btn btn--sm receipt-upload__camera" disabled={!canUpload || Boolean(busy)} onClick={() => cameraInput.current?.click()}>
+        <Camera size={14} aria-hidden="true" /> Take a photo
+      </button>
+    </div>
   );
 }

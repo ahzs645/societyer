@@ -94,7 +94,7 @@ type SavedProvider = { provider?: unknown; baseUrl?: unknown; modelId?: unknown;
  * The workspace's saved provider, if it is active and has a key. Personal
  * settings are not used: minutes are workspace records.
  */
-async function workspaceEndpoint(ctx: Pick<ActionCtx, "runQuery">, societyId: string): Promise<MinutesModelEndpoint | null> {
+export async function resolveWorkspaceAiEndpoint(ctx: Pick<ActionCtx, "runQuery">, societyId: string): Promise<MinutesModelEndpoint | null> {
   let effective: SavedProvider | null = null;
   try {
     const settings: { effective?: SavedProvider | null } | null = await ctx.runQuery(api.aiSettings.getEffective, { societyId });
@@ -134,7 +134,7 @@ async function workspaceEndpoint(ctx: Pick<ActionCtx, "runQuery">, societyId: st
 
 /** Saved workspace provider first, then the deployment environment. */
 export async function resolveMinutesEndpoint(ctx: Pick<ActionCtx, "runQuery">, societyId: string): Promise<MinutesModelEndpoint | null> {
-  return (await workspaceEndpoint(ctx, societyId)) ?? environmentEndpoint();
+  return (await resolveWorkspaceAiEndpoint(ctx, societyId)) ?? environmentEndpoint();
 }
 
 class ProviderStatusError extends Error {
