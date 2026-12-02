@@ -358,6 +358,12 @@ $tap-block: (
     height: auto;
     transform: translateX(-50%);
   }
+  // Right under the page header, that room overlapped the header actions'
+  // own hit areas (6px below their 32px boxes) and cut them to 38px: start
+  // the strip 6px lower so each keeps its own.
+  .page__header + .tabs {
+    margin-top: -2px;
+  }
 }
 
 // ============================================================
@@ -729,8 +735,9 @@ $tap-block: (
 // The narrowest phones (320px): the icon buttons sit 4px apart so the view
 // name keeps some room, and their hit areas shrink sideways to match (44px
 // tall, 36px wide) so none reaches into its neighbour. The count chip goes;
-// the view's records are right below.
-@media (max-width: 360px) {
+// the view's records are right below. A 360px phone has room for the usual
+// 8px gap and 40px-plus hit areas, so it keeps them.
+@media (max-width: 359px) {
   .record-table__toolbar {
     column-gap: token('s-1');
   }

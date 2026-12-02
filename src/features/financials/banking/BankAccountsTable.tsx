@@ -39,7 +39,7 @@ function bankAccountsTable(sourceLabels: string[]) {
         name: "status",
         label: "Status",
         fieldType: FIELD_TYPES.SELECT,
-        size: 190,
+        size: 150,
         config: {
           options: [
             { value: "connected", label: "Connected", color: "green" },
@@ -50,10 +50,10 @@ function bankAccountsTable(sourceLabels: string[]) {
           ],
         },
       },
-      { name: "lastActivity", label: "Last activity", fieldType: FIELD_TYPES.DATE, size: 200 },
+      { name: "lastActivity", label: "Last activity", fieldType: FIELD_TYPES.DATE, size: 170 },
       { name: "transactionCount", label: "Transactions", fieldType: FIELD_TYPES.NUMBER, size: 120, isVisible: false },
       { name: "reconciledThrough", label: "Reconciled to", fieldType: FIELD_TYPES.DATE, size: 130, isVisible: false },
-      { name: "ledgerAccount", label: "Ledger account", fieldType: FIELD_TYPES.TEXT, size: 200 },
+      { name: "ledgerAccount", label: "Ledger account", fieldType: FIELD_TYPES.TEXT, size: 180 },
       { name: "isRestricted", label: "Restricted", fieldType: FIELD_TYPES.BOOLEAN, size: 110, isVisible: false },
       { name: "currency", label: "Currency", fieldType: FIELD_TYPES.TEXT, size: 100, isVisible: false },
       { name: "balanceCents", label: "Balance", fieldType: FIELD_TYPES.CURRENCY, size: 140, config: { isCents: true } },
@@ -117,6 +117,14 @@ export function bankAccountMeta(row: BankAccountRow): string {
   ].filter(Boolean).join(" · ");
 }
 
+/** How an account relates to others, for its phone card: merged, grouped or personal. */
+function phoneCardRelation(row: BankAccountRow): string | null {
+  if (row.mergedInto) return `Merged into ${row.mergedInto.name}`;
+  if (row.parentName) return `Under ${row.parentName}`;
+  if (row.paidByName) return `Personal, owed to ${row.paidByName}`;
+  return null;
+}
+
 /** "Synced Apr 21, 2026" for a live connection, "Imported Apr 21, 2026" for a copy, else the last line's date. */
 export function BankAccountActivity({ row }: { row: BankAccountRow }) {
   if (row.lastSyncAtISO) return <span title={`Last synced ${formatDateTime(row.lastSyncAtISO)}`}>Synced {formatDate(row.lastSyncAtISO)}</span>;
@@ -171,18 +179,20 @@ export function BankAccountsTable({
       onOpen={(record) => onOpen(record.account)}
       renderCell={({ record, field }) => {
         const row = record.account;
-        if (field.name === "name")
+        if (field.name === "name") {
+          const meta = bankAccountMeta(row);
           return (
             <span className={row.parentAccountId ? "bank-accounts-table__sub" : undefined}>
-              <span className="bank-accounts-table__name">{row.parentAccountId ? <span aria-hidden="true">↳ </span> : null}{row.name}</span>
-              <span className="muted bank-accounts-table__meta">{bankAccountMeta(row)}</span>
+              <span className="bank-accounts-table__name" title={row.name}>{row.parentAccountId ? <span aria-hidden="true">↳ </span> : null}{row.name}</span>
+              <span className="muted bank-accounts-table__meta" title={meta}>{meta}</span>
             </span>
           );
+        }
         if (field.name === "status")
           return (
             <>
               <span title={[row.statusNote, ...row.statusReasons].join(" ") || undefined}><Badge tone={BANK_ACCOUNT_STATUS_TONE[row.status]}>{row.statusLabel}</Badge></span>
-              {row.statusReasons.length > 0 && <span className="bank-accounts-table__reason">{row.statusReasons[0]}</span>}
+              {row.statusReasons.length > 0 && <span className="bank-accounts-table__reason" title={row.statusReasons[0]}>{row.statusReasons[0]}</span>}
             </>
           );
         if (field.name === "lastActivity")
@@ -205,11 +215,19 @@ export function BankAccountsTable({
       }}
       rowMenuSections={(record) => menuFor(record.account)}
       renderPhoneCard={(record, { open, selecting }) => (
+        // Account names run long ("… Operating Chequing Account"): two lines
+        // before the ellipsis. The balance leads the first line; grouping,
+        // a personal card or a merge lead the second, as under the name on
+        // wider screens.
         <RecordTablePhoneCard
           title={record.name}
+          wrapTitle
           badge={<Badge tone={BANK_ACCOUNT_STATUS_TONE[record.status]}>{record.account.statusLabel}</Badge>}
           meta={[<Money key="balance" cents={record.balanceCents} currency={record.currency} />, record.sourceLabel]}
-          detail={[record.ledgerAccount || "No ledger account", pluralize(record.transactionCount, "transaction")]}
+          detail={[
+            phoneCardRelation(record.account) ?? (record.ledgerAccount || "No ledger account"),
+            pluralize(record.transactionCount, "transaction"),
+          ]}
           recordName={record.name}
           onOpen={open}
           selecting={selecting}

@@ -121,6 +121,7 @@ const OPAQUE_IDENTIFIERS: Record<string, readonly string[]> = {
   // A coverage line is embedded in its owned policy term. confirmClause verifies both together.
   "insurance:confirmClause": ["lineId"],
   "payrollRules:saveDraft": ["baseOfficialId"],
+  "payables:createSource": ["adapterId"],
   // Provider run/worker identities are retained text, not local table IDs.
   "payroll:savePayRun": ["providerRunId", "correctionOfProviderRunId", "providerEmployeeId"],
   "employees:create": ["providerEmployeeId"],

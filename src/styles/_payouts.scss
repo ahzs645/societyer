@@ -21,7 +21,7 @@
   border-bottom: 1px solid token(border);
 }
 .payout-source:last-of-type { border-bottom: 0; }
-.payout-source__main { min-width: 0; }
+.payout-source__main { min-width: 0; overflow-wrap: anywhere; }
 
 .payout-preview {
   display: flex;
@@ -33,6 +33,7 @@
   background: token(bg-panel);
 }
 .payout-preview p { margin: 0; }
+.payout-preview > .payout-match__title { overflow-wrap: anywhere; }
 
 .payout-matches { list-style: none; margin: 0; padding: 0; }
 .payout-match {
@@ -51,4 +52,8 @@
 
 @media (max-width: 720px) {
   .payout-match { grid-template-columns: minmax(0, 1fr); gap: token(s-2); }
+}
+
+@media (pointer: coarse) {
+  .payout-preview summary { min-block-size: 44px; align-content: center; }
 }

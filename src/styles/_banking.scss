@@ -7,11 +7,15 @@
 
 .bank-accounts-page__callout { margin-bottom: token(s-3); }
 .bank-accounts-card { margin-top: token(s-3); }
-.bank-accounts-table__name { display: block; font-weight: token(fw-semibold); }
-.bank-accounts-table__meta { display: block; margin-top: 2px; font-size: token(fs-xs); }
+/* The cell's own ellipsis only reaches inline text, so each line of the
+ * account cell ends in its own "…" (the full text is in its title). */
+.bank-accounts-table__name,
+.bank-accounts-table__meta { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bank-accounts-table__name { font-weight: token(fw-semibold); }
+.bank-accounts-table__meta { margin-top: 2px; font-size: token(fs-xs); }
 /* A sub-account sits indented under its parent account. */
-.bank-accounts-table__sub { display: block; padding-left: token(s-4); }
-.bank-accounts-table__reason { display: block; max-width: 22ch; margin-top: 2px; color: token(text-secondary); font-size: token(fs-xs); }
+.bank-accounts-table__sub { display: block; min-width: 0; padding-left: token(s-4); }
+.bank-accounts-table__reason { display: block; max-width: 22ch; margin-top: 2px; overflow: hidden; color: token(text-secondary); font-size: token(fs-xs); text-overflow: ellipsis; }
 .bank-accounts-card__total {
   display: flex;
   justify-content: space-between;
