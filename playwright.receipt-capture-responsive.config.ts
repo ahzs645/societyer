@@ -37,7 +37,7 @@ export default defineConfig({
   webServer: existing
     ? undefined
     : {
-        command: `SOCIETYER_FROZEN_QUALIFICATION=1 VITE_RUNTIME_MODE=local-indexeddb VITE_LOCAL_WORKSPACE_ID=receipt-capture-playwright ./node_modules/.bin/vite --host 127.0.0.1 --port ${port} --strictPort${viteConfig ? ` --config ${viteConfig}` : ""}`,
+        command: `SOCIETYER_FROZEN_QUALIFICATION=1 VITE_RUNTIME_MODE=local-indexeddb VITE_DISABLE_NATIVE_FILE_STORAGE=0 VITE_LOCAL_WORKSPACE_ID=receipt-capture-playwright ./node_modules/.bin/vite --host 127.0.0.1 --port ${port} --strictPort${viteConfig ? ` --config ${viteConfig}` : ""}`,
         port,
         reuseExistingServer: false,
         timeout: 120_000,
