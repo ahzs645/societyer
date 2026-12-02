@@ -179,6 +179,7 @@ const communicationsFns = lazyHandlers(() => import("./communications"), "commun
 import * as documentVersionsFns from "./documentVersions";
 const financialHubFns = lazyHandlers(() => import("./financialHub"), "financialHub");
 const payeeAliasesFns = lazyHandlers(() => import("./payeeAliases"), "payeeAliases");
+const payablesFns = lazyHandlers(() => import("./payables"), "payables");
 const importSessionsFns = lazyHandlers(() => import("./importSessions"), "importSessions");
 const importReviewQueueFns = lazyHandlers(() => import("./importReviewQueue"), "importReviewQueue");
 import * as membersFns from "./members";
@@ -1740,6 +1741,13 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "payeeAliases:list", handler: payeeAliasesFns.listPortable }),
   definePortableMutation({ name: "payeeAliases:upsert", handler: payeeAliasesFns.upsertPortable }),
   definePortableMutation({ name: "payeeAliases:remove", handler: payeeAliasesFns.removePortable }),
+  // payables (connectors for amounts owed in other apps)
+  definePortableQuery({ name: "payables:workspace", handler: payablesFns.workspacePortable }),
+  definePortableMutation({ name: "payables:createSource", handler: payablesFns.createSourcePortable }),
+  definePortableMutation({ name: "payables:importItems", handler: payablesFns.importItemsPortable }),
+  definePortableMutation({ name: "payables:decideMatch", handler: payablesFns.decideMatchPortable }),
+  definePortableMutation({ name: "payables:removeMatch", handler: payablesFns.removeMatchPortable }),
+  definePortableMutation({ name: "payables:removeSource", handler: payablesFns.removeSourcePortable }),
   definePortableQuery({ name: "financialHub:getConnection", handler: financialHubFns.getConnectionPortable }),
   definePortableQuery({ name: "financialHub:summary", handler: financialHubFns.summaryPortable }),
 
