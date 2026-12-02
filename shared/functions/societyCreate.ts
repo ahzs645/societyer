@@ -26,6 +26,7 @@ import {
 } from "../jurisdictionWorkspace";
 import { assertWorkspaceCreator, seedNewSocietyOwnerPortable } from "./society";
 import { getOwned } from "./access";
+import { ensureNewWorkspaceStoragePolicy, runtimeEnvironment } from "../workspaceStoragePolicy";
 import { seedDocumentPacketsForEntityPortable } from "./legalDocuments";
 
 export type CreateWorkspaceArgs = {
@@ -126,6 +127,7 @@ export async function createWorkspacePortable(
     isMemberFunded: args.isMemberFunded ?? false,
     updatedAt: Date.now(),
   });
+  await ensureNewWorkspaceStoragePolicy(ctx.db, societyId, runtimeEnvironment());
   if (args.corporationKeyVaultItemId) {
     await getOwned(ctx, "secretVaultItems", args.corporationKeyVaultItemId, societyId);
   }

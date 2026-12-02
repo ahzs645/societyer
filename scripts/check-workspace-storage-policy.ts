@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { convexTest } from "convex-test";
 import schema from "../convex/schema";
 import { api, internal } from "../convex/_generated/api";
-import { effectiveWorkspaceStorage } from "../shared/workspaceStoragePolicy";
+import { effectiveWorkspaceStorage, newWorkspaceStoragePolicy } from "../shared/workspaceStoragePolicy";
 import { encodeSharePointLocator } from "../shared/storage/sharePointDeployment";
 
 const issuer = "https://storage-policy.clerk.test";
@@ -26,6 +26,12 @@ assert.deepEqual(effectiveWorkspaceStorage({ nativeUploads: "allowed", documentV
 assert.deepEqual(effectiveWorkspaceStorage({ nativeUploads: "allowed", documentVersionProvider: "sharepoint" }, {}), { nativeUploads: false, documentVersionProvider: "sharepoint" }, "a SharePoint workspace never writes native storage");
 assert.deepEqual(effectiveWorkspaceStorage({ nativeUploads: "disabled", documentVersionProvider: "deployment-default" }, { SOCIETYER_STORAGE_PROVIDER: "rustfs" }), { nativeUploads: false, documentVersionProvider: "native" });
 assert.deepEqual(effectiveWorkspaceStorage({ nativeUploads: "allowed", documentVersionProvider: "native" }, { SOCIETYER_STORAGE_PROVIDER: "sharepoint" }), { nativeUploads: true, documentVersionProvider: "native" });
+
+// A new workspace never inherits the deployment's SharePoint tenant.
+assert.deepEqual(newWorkspaceStoragePolicy({ SOCIETYER_STORAGE_PROVIDER: "sharepoint" }), { nativeUploads: "allowed", documentVersionProvider: "native" });
+assert.deepEqual(newWorkspaceStoragePolicy({ SOCIETYER_STORAGE_PROVIDER: "sharepoint", SOCIETYER_DISABLE_NATIVE_FILE_STORAGE: "1" }), { nativeUploads: "disabled", documentVersionProvider: "native" });
+assert.equal(newWorkspaceStoragePolicy({ SOCIETYER_STORAGE_PROVIDER: "rustfs" }), null, "no row needed when the default isn't one tenant's SharePoint");
+assert.equal(newWorkspaceStoragePolicy({}), null);
 
 const envKeys = ["AUTH_MODE", "VITE_AUTH_MODE", "CLERK_JWT_ISSUER_DOMAIN", "BETTER_AUTH_BASE_URL", "SITE_URL", "CONVEX_SITE_URL", "SOCIETYER_STORAGE_PROVIDER", "SOCIETYER_DISABLE_NATIVE_FILE_STORAGE", "RUSTFS_ENDPOINT", "RUSTFS_ACCESS_KEY", "RUSTFS_SECRET_KEY", "OFFLINE_MEETING_PREPARATION_ENABLED", ...Object.keys(sharePointEnv)];
 const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));

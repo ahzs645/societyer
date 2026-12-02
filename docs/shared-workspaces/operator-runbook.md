@@ -615,7 +615,7 @@ them.
 | Flag | Where | On a shared deployment |
 | --- | --- | --- |
 | `SOCIETYER_DISABLE_NATIVE_FILE_STORAGE` | Convex | **Remove.** While set, no workspace can upload natively, so First Form can't. Remove it only after every DDC workspace has its `disabled` / `sharepoint` row. |
-| `SOCIETYER_STORAGE_PROVIDER=sharepoint` | Convex | May stay. It is the default for workspaces whose row says `deployment-default` or that have no row. Give every workspace an explicit row so the default doesn't matter. |
+| `SOCIETYER_STORAGE_PROVIDER=sharepoint` | Convex | May stay. It is the default for workspaces whose row says `deployment-default` or that have no row. New workspaces get an explicit `native` row when created; give older workspaces an explicit row so the default doesn't matter. |
 | `SHAREPOINT_*` | Convex | Keep. DDC's connection is the only SharePoint connection on the deployment. |
 | `VITE_DISABLE_NATIVE_FILE_STORAGE=1` | `.env.ddcnorth` | **Remove** when the DDC build points at a shared deployment. It hides native upload controls for every workspace opened in that build, including First Form when a dual member opens it in place. |
 | `VITE_DOCUMENT_STORAGE_PROVIDER=sharepoint` | `.env.ddcnorth` | **Remove** with the line above. It also turns native uploads off in that build. Without both lines, the server's policy decides what each workspace shows. |

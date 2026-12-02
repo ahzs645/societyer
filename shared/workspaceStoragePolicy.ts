@@ -7,7 +7,7 @@
  * through the one deployment connection. A row can only narrow those limits or
  * pick between providers the deployment already has.
  */
-import type { PortableDbReader, PortableDoc } from "./portable/ctx";
+import type { PortableDbReader, PortableDbWriter, PortableDoc } from "./portable/ctx";
 import { sharePointDeploymentConfigured } from "./storage/sharePointDeployment";
 
 type Environment = Record<string, string | undefined>;
@@ -69,4 +69,37 @@ export async function workspaceStoragePolicy(db: PortableDbReader, societyId: st
     .withIndex("by_society", (q) => q.eq("societyId", societyId))
     .collect();
   return effectiveWorkspaceStorage(singleStoragePolicyRow(rows), env);
+}
+
+/**
+ * The row a brand-new workspace starts with. A deployment whose default is
+ * SharePoint is pointing at one organization's tenant (DDC North's on the
+ * shared deployment), so a new workspace gets its own storage written down
+ * instead of silently inheriting that tenant. An operator can still move it to
+ * SharePoint with `workspaceStoragePolicies:set`. Other deployments need no row.
+ */
+export function newWorkspaceStoragePolicy(env: Environment): WorkspaceStoragePolicyRow | null {
+  if (deploymentDocumentVersionProvider(env) !== "sharepoint") return null;
+  return { nativeUploads: deploymentNativeUploadsDisabled(env) ? "disabled" : "allowed", documentVersionProvider: "native" };
+}
+
+/** Write the new workspace's starting storage row, unless it already has one or needs none. */
+export async function ensureNewWorkspaceStoragePolicy(db: PortableDbWriter, societyId: string, env: Environment): Promise<void> {
+  const row = newWorkspaceStoragePolicy(env);
+  if (!row) return;
+  const existing = await db.query<PortableDoc & WorkspaceStoragePolicyRow>("workspaceStoragePolicies")
+    .withIndex("by_society", (q) => q.eq("societyId", societyId))
+    .first();
+  if (existing) return;
+  await db.insert("workspaceStoragePolicies", {
+    societyId,
+    ...row,
+    reason: "New workspace: keeps its own files instead of the deployment's SharePoint",
+    updatedAtISO: new Date().toISOString(),
+  });
+}
+
+/** Environment for shared code that may also run in the browser, where there is no process. */
+export function runtimeEnvironment(): Environment {
+  return typeof process === "undefined" ? {} : process.env;
 }

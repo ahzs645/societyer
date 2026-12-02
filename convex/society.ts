@@ -41,6 +41,7 @@ import {
   assertWorkspaceCreator,
 } from "../shared/functions/society";
 import { toPortableMutationCtx, toPortableQueryCtx } from "./lib/portable";
+import { ensureNewWorkspaceStoragePolicy } from "../shared/workspaceStoragePolicy";
 import { linkGoverningDocumentPortable } from "../shared/functions/governingDocuments";
 import {
   recordPrivacyReviewPortable,
@@ -290,6 +291,7 @@ export const upsert = authorizedMutation("society:upsert", mutation)({
       return id;
     }
     const newId = await ctx.db.insert("societies", payload);
+    await ensureNewWorkspaceStoragePolicy(portable.db, newId, process.env);
     if (rest.primaryRegistrationId) {
       await getOwned(
         portable,

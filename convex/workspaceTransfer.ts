@@ -18,6 +18,7 @@ import { IMPORTED_AUTH_BINDING_FIELDS } from "../shared/workspaceIdentity";
 import { applyPolicy, QUARANTINE_FIELD, transferPolicy, type TransferRow } from "../shared/workspaceTransfer/policy";
 import { normalizeSha256, schemaDigest, societyField, societyIndexes, visitIds } from "../shared/workspaceTransfer/validators";
 import { sealVaultValue } from "./secrets";
+import { ensureNewWorkspaceStoragePolicy } from "../shared/workspaceStoragePolicy";
 import { restoreSecretsArgs, restoreSecretsResult, TRANSFER_VALIDATORS, transferItem } from "./lib/workspaceTransferValidators";
 
 const VALIDATORS = TRANSFER_VALIDATORS;
@@ -209,6 +210,7 @@ export async function insertItems(ctx: MutationCtx, runId: Id<"workspaceTransfer
     await ctx.db.insert("workspaceTransferIdMap", { runId, sourceTable: table, sourceId, destId });
     if (table === "societies") {
       await ctx.db.patch(runId, { destSocietyId: destId as Id<"societies">, ...(prepared.publicSlug ? { deferredPublicSlug: prepared.publicSlug } : {}) });
+      await ensureNewWorkspaceStoragePolicy(db, destId, process.env);
       run = await loadRun(ctx, runId);
     }
     inserted += 1;

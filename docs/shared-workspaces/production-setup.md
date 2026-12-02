@@ -183,10 +183,12 @@ SharePoint connection and meeting-transfer Worker stayed on the same backend.
 A native-storage workspace cannot allocate meeting-source uploads into DDC's
 SharePoint through the meeting-transfer path.
 
-Set an explicit storage policy before opening another customer's workspace.
-The deployment still has a DDC SharePoint default; leaving a new workspace at
-`deployment-default` is not a customer storage configuration. This remains an
-operator onboarding task.
+The deployment still has a DDC SharePoint default, so a new workspace (created
+in the app, started from a backup, or transferred) is given its own explicit
+`allowed` / `native` row when it is created and never lands in DDC's
+SharePoint. To put a workspace on SharePoint, an operator sets it with
+`workspaceStoragePolicies:set`. Over the Edge was imported before this and was
+set to `native` by hand on 2026-12-01.
 
 Native Convex attachments and native **document versions** are different paths.
 Live native document versions additionally need a configured RustFS/R2 adapter.
