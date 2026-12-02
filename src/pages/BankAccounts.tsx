@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Archive, Landmark, Plus, Scale, Unplug } from "lucide-react";
+import { Archive, FileUp, Landmark, Plus, Scale, Unplug } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useCreateIntent } from "../hooks/useCreateIntent";
@@ -15,7 +15,7 @@ import { pluralize } from "../lib/format";
 import { Tabs } from "../components/primitives";
 import { BANK_ACCOUNT_TABS, bankAccountMatchesTab, type BankAccountTab } from "../../shared/bankAccounts";
 import { AddAccountDrawer } from "../features/financials/banking/AddAccountDrawer";
-import { AccountCsvImportDrawer } from "../features/financials/banking/AccountCsvImportDrawer";
+import { StatementImportDrawer } from "../features/financials/dataImports/StatementImportDrawer";
 import { AccountDetailDrawer } from "../features/financials/banking/AccountDetailDrawer";
 import { GroupAccountDrawer } from "../features/financials/banking/GroupAccountDrawer";
 import { LinkLedgerDrawer } from "../features/financials/banking/LinkLedgerDrawer";
@@ -25,7 +25,7 @@ import { useAccountMenu } from "../features/financials/banking/useAccountMenu";
 import type { BankAccountRow, BankAccountsOverview } from "../features/financials/banking/types";
 
 const EMPTY_TAB: Record<BankAccountTab, string> = {
-  all: "Connect Wave from Financials, import a bank CSV, or add an account by hand.",
+  all: "Connect Wave from Financials, import a bank statement, or add an account by hand.",
   bank: "No bank or cash accounts yet.",
   credit: "No credit cards yet. Add one to track and reconcile card spending.",
   payments: "No payment processor balances yet, such as Stripe, Square or PayPal.",
@@ -41,7 +41,7 @@ const ACCOUNT_PARAM = "account";
  * its balance and ledger account. Clicking an account opens it in the side
  * panel with its transactions. Accounts can be renamed, linked to a ledger
  * account, grouped under another, merged when the same account came in
- * twice, imported into from CSV, synced (live Wave only) and archived.
+ * twice, imported into from a statement, synced (live Wave only) and archived.
  */
 export function BankAccountsPage() {
   const society = useSociety();
@@ -51,7 +51,7 @@ export function BankAccountsPage() {
   const [tab, setTab] = useUrlTab<BankAccountTab>(BANK_ACCOUNT_TAB_IDS, "all");
   const [showArchived, setShowArchived] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [importing, setImporting] = useState<BankAccountRow | null>(null);
+  const [importing, setImporting] = useState<BankAccountRow | true | null>(null);
   const [linking, setLinking] = useState<BankAccountRow | null>(null);
   const [merging, setMerging] = useState<BankAccountRow | null>(null);
   const [grouping, setGrouping] = useState<BankAccountRow | null>(null);
@@ -106,6 +106,9 @@ export function BankAccountsPage() {
         actions={
           <>
             <Link className="btn-action" to="/app/reconciliation"><Scale size={12} aria-hidden="true" /> Reconciliation</Link>
+            <button type="button" className="btn-action" disabled={!canWrite} onClick={() => setImporting(true)}>
+              <FileUp size={12} aria-hidden="true" /> Import statement
+            </button>
             <button type="button" className="btn-action btn-action--primary" disabled={!canWrite} onClick={() => setAdding(true)}>
               <Plus size={12} aria-hidden="true" /> Add account
             </button>
@@ -172,13 +175,14 @@ export function BankAccountsPage() {
           account={open}
           canWrite={canWrite}
           onClose={() => setOpenId(null)}
+          onImport={setImporting}
           onMerge={setMerging}
           onUndoMerge={(mergeId, sourceName, survivorName) => void undoMerge(mergeId, sourceName, survivorName)}
           onOpenAccount={(id) => setOpenId(id)}
         />
       )}
       <AddAccountDrawer open={adding} societyId={society._id} usedCodes={data?.usedCodes ?? []} onClose={() => setAdding(false)} onCreated={(accountId) => { setAdding(false); setShowArchived(false); setOpenId(accountId); }} />
-      <AccountCsvImportDrawer account={importing} societyId={society._id} onClose={() => setImporting(null)} />
+      {importing && <StatementImportDrawer account={importing === true ? undefined : importing} societyId={society._id} onClose={() => setImporting(null)} />}
       <LinkLedgerDrawer account={linking} ledgerOptions={data?.ledgerOptions ?? []} onClose={() => setLinking(null)} />
       <MergeAccountDrawer
         account={merging}

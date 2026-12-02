@@ -166,9 +166,10 @@ async function runImport(parse: LedgerFileParse, system: "quickbooks" | "xero" |
   const openingDate = "2025-12-31";
   const started = await books.startPortable(owner, { societyId: S, system, fileName, kind: "ledger", dates: options.opening ? [...dates, openingDate] : dates, mappings: prepared.mappings });
   const context = await books.contextPortable(owner, { societyId: S, system });
-  const sections = mappedSections(prepared.rows.map((row) => ({ ...row, choice: { kind: "existing" as const, accountId: started.accountIds[row.source.key], reason: "chosen" as const } })), context.chart);
+  const accountIds = Object.fromEntries(started.accountMappings.map(({ sourceKey, accountId }) => [sourceKey, accountId]));
+  const sections = mappedSections(prepared.rows.map((row) => ({ ...row, choice: { kind: "existing" as const, accountId: accountIds[row.source.key], reason: "chosen" as const } })), context.chart);
   const resolved = resolveLedger(parse, (key) => sections.get(key));
-  const toAccount = (key: string) => started.accountIds[key];
+  const toAccount = (key: string) => accountIds[key];
   const entries: books.BooksEntryInput[] = resolved.entries.map((entry) => ({
     key: entry.key,
     date: entry.date,
@@ -181,7 +182,7 @@ async function runImport(parse: LedgerFileParse, system: "quickbooks" | "xero" |
   }
   const posted = await books.postEntriesPortable(owner, { societyId: S, importId: String(started.importId), entries });
   await books.finishPortable(owner, { societyId: S, importId: String(started.importId) });
-  return { ...posted, importId: String(started.importId), accountIds: started.accountIds, resolved };
+  return { ...posted, importId: String(started.importId), accountIds, resolved };
 }
 
 const balanceOf = async (accountId: string) => {

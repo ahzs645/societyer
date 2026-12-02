@@ -160,7 +160,7 @@ export function useAccountMenu({
       {
         id: "feed",
         items: [
-          { id: "import", label: "Import CSV", icon: <FileUp size={14} />, disabled: !canWrite || row.archived, onSelect: () => onImport(row) },
+          { id: "import", label: "Import statement", icon: <FileUp size={14} />, disabled: !canWrite || row.archived, onSelect: () => onImport(row) },
           ...(row.canSync && row.connectionId
             ? row.connectionStatus === "connected"
               ? [{ id: "sync", label: "Sync now", icon: <RefreshCw size={14} />, disabled: !canWrite || syncing, onSelect: () => void syncNow(row.connectionId!) }]

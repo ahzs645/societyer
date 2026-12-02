@@ -26,13 +26,14 @@ import { quoteFor } from "./exchangeRates";
 import { validateBalancedJournalLines } from "../accountingCore";
 import { closedBooksError } from "../booksReports";
 import { convertCents } from "../exchangeRates";
+import { parseDateOnly } from "../dateOnly";
+import { MAX_CELL_CHARS } from "../financeImport/tabular";
 import { CHART_SECTIONS, type BooksSystem, type ChartSection } from "../financeImport/ledgerFile";
 
 export const BOOKS_IMPORT_SOURCE = "books_import";
 const SYSTEMS: readonly BooksSystem[] = ["quickbooks", "xero", "wave"];
 export const MAX_ENTRIES_PER_BATCH = 200;
 const MAX_MAPPINGS = 2_000;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 type AccountRow = PortableDoc & { societyId: string; code?: string; name: string; accountType: string; currency?: string; mergedIntoAccountId?: string };
 type EntryRow = PortableDoc & { societyId: string; source: string; sourceExternalId?: string; status: string; date: string; rawJson?: string };
@@ -171,7 +172,7 @@ export async function startPortable(
   const system = requireSystem(args.system);
   if (args.kind !== "ledger" && args.kind !== "chart") throw new Error("Choose a ledger or chart of accounts file.");
   if (!Array.isArray(args.mappings) || args.mappings.length > MAX_MAPPINGS) throw new Error(`Map at most ${MAX_MAPPINGS.toLocaleString("en-CA")} accounts at once.`);
-  if (!Array.isArray(args.dates) || args.dates.length > 30_000 || args.dates.some((date) => !DATE.test(String(date)))) throw new Error("The entry dates aren't valid.");
+  if (!Array.isArray(args.dates) || args.dates.length > 30_000 || args.dates.some((date) => !parseDateOnly(date))) throw new Error("The entry dates aren't valid.");
   const dates = [...new Set(args.dates)].sort();
   const [closeDate, periods] = await Promise.all([booksCloseDate(ctx, args.societyId), fiscalPeriods(ctx, args.societyId)]);
   const problems = lockedDates(dates, closeDate, periods);
@@ -179,11 +180,15 @@ export async function startPortable(
 
   const nowISO = new Date().toISOString();
   const existingMappings = await ctx.db.query<MappingRow>("accountingAccountMappings").withIndex("by_society_provider", (q) => q.eq("societyId", args.societyId).eq("provider", system)).collect();
-  const accountIds: Record<string, string> = {};
+  const accountIds = new Map<string, string>();
+  const currency = args.mappings.some((mapping) => mapping.create)
+    ? baseCurrency((await chartAccounts(ctx, args.societyId)).filter((account) => !account.mergedIntoAccountId))
+    : undefined;
   let accountsCreated = 0;
   for (const mapping of args.mappings) {
-    const sourceKey = String(mapping.sourceKey ?? "").trim().slice(0, 300);
-    if (!sourceKey) throw new Error("Each account in the file needs a name.");
+    const sourceKey = String(mapping.sourceKey ?? "").trim();
+    if (!sourceKey || sourceKey.length > MAX_CELL_CHARS) throw new Error("Each account in the file needs a valid name.");
+    if (accountIds.has(sourceKey)) throw new Error(`Map “${sourceKey}” only once.`);
     let accountId: string;
     if (mapping.accountId) {
       const account = await getOwned<AccountRow>(ctx, "financialAccounts", mapping.accountId, args.societyId);
@@ -198,12 +203,13 @@ export async function startPortable(
           name: String(mapping.create.name ?? "").slice(0, 120),
           ...(mapping.create.code ? { code: mapping.create.code } : {}),
           accountType: section,
+          currency,
           actingUserId: args.actingUserId,
         }),
       );
       accountsCreated += 1;
     } else throw new Error(`Choose an account for “${sourceKey}”.`);
-    accountIds[sourceKey] = accountId;
+    accountIds.set(sourceKey, accountId);
     const code = mapping.sourceCode?.trim().slice(0, 40) || undefined;
     const saved = existingMappings.find((row) => row.externalAccountName === sourceKey);
     if (saved) {
@@ -239,7 +245,7 @@ export async function startPortable(
     createdAtISO: nowISO,
     updatedAtISO: nowISO,
   });
-  return { importId, accountIds, accountsCreated };
+  return { importId, accountsCreated, accountMappings: [...accountIds].map(([sourceKey, accountId]) => ({ sourceKey, accountId })) };
 }
 
 async function opening(ctx: PortableQueryCtx, societyId: string) {
@@ -271,7 +277,7 @@ export async function postEntriesPortable(
   const periods = await fiscalPeriods(ctx, args.societyId);
   const closeDate = await booksCloseDate(ctx, args.societyId);
   for (const entry of args.entries) {
-    if (!DATE.test(String(entry.date))) throw new Error("Each entry needs a date.");
+    if (!parseDateOnly(entry.date)) throw new Error("Each entry needs a date.");
   }
   const problems = lockedDates(args.entries.map((entry) => entry.date), closeDate, periods);
   if (problems.length) throw new Error(problems[0]);
@@ -392,8 +398,10 @@ export async function postEntriesPortable(
 export async function finishPortable(ctx: PortableMutationCtx, args: { societyId: string; importId: string; actingUserId?: string }) {
   await requireRolePortable(ctx, { actingUserId: args.actingUserId, societyId: args.societyId, required: "Admin" });
   const record = await getOwned<ImportRow>(ctx, "booksImports", args.importId, args.societyId);
-  if (record.status === "in_progress") await ctx.db.patch(record._id, { status: "completed", updatedAtISO: new Date().toISOString() });
+  if (record.status === "undone") throw new Error("This import has been undone.");
+  if (record.status === "completed") return { entriesPosted: record.entriesPosted, entriesSkipped: record.entriesSkipped };
   const nowISO = new Date().toISOString();
+  await ctx.db.patch(record._id, { status: "completed", updatedAtISO: nowISO });
   await ctx.db.insert("activity", {
     societyId: args.societyId,
     actor: "Books import",

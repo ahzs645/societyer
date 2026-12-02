@@ -20,7 +20,7 @@ import { useUrlTab } from "../hooks/useUrlTab";
 import { VARIANCE_HELP } from "../features/financials/components/VarianceCell";
 import { BudgetLinesTable, type BudgetLine } from "../features/financials/components/BudgetLinesTable";
 import { isDemoMode } from "../lib/demoMode";
-import { parseBankCsv, type ParsedCsvRow } from "../lib/bankCsv";
+import { StatementImportDrawer } from "../features/financials/dataImports/StatementImportDrawer";
 import { CategorizationProvenance, TransactionRulesBar } from "../features/financials/rules";
 import { ImportedDataTab } from "../features/financials/imported/ImportedDataTab";
 import { FinancialsNav } from "../features/financials/components/FinancialsNav";
@@ -47,7 +47,7 @@ import { isSplitTransaction, splitLabel, transactionTagIds } from "../../shared/
 import { Database, Download, FileUp, Keyboard, KeyRound, Link2, PiggyBank, PlusCircle, RefreshCw, ShieldCheck, Table2, Trash2 } from "lucide-react";
 import { WaveCredentialDrawer } from "../features/financials/components/WaveCredentialDrawer";
 import { InfoPopover } from "../components/InfoPopover";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useToast } from "../components/Toast";
 import { appliesBcSocietyRules } from "../../shared/entityRuleScope";
@@ -176,6 +176,8 @@ export function FinancialsPage() {
   const [currentViewId, setCurrentViewId] = useState<Id<"views"> | undefined>(undefined);
   const [filterOpen, setFilterOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [statementImportOpen, setStatementImportOpen] = useState(false);
+  useCreateIntent("import-csv", "financials:write", () => setStatementImportOpen(true), Boolean(society));
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // "Wave data" became "Imported data" (every source, not one provider): old links still land there.
   useEffect(() => {
@@ -606,6 +608,9 @@ export function FinancialsPage() {
 
       <FinancialsNav current={tab} onSelectTab={setTab} />
 
+      {statementImportOpen && (
+        <StatementImportDrawer societyId={society._id} onClose={() => setStatementImportOpen(false)} onImported={completeTransactions.refresh} />
+      )}
       {tab === "transactions" && <TransactionRulesBar societyId={society._id} onlyWhenActionable />}
       {(tab === "transactions" || tab === "overview") && (
         <div className={`financials-snapshot financials-snapshot--${tab}`} role="status">
@@ -617,6 +622,9 @@ export function FinancialsPage() {
           {/* One currency leaves nothing to pick; the sentence above names it. */}
           {completeTransactions.currencies.length > 1 && <Select className="financials-snapshot__currency" aria-label="Summary currency" value={completeTransactions.currency} onChange={setOverviewCurrency} options={completeTransactions.currencies.map((currency) => ({ value: currency, label: currency }))} />}
           <button className="btn btn--sm" onClick={completeTransactions.refresh}><span>Refresh<span className="finance-label-wide"> complete transactions</span></span></button>
+          {tab === "transactions" && canWrite && (
+            <button type="button" className="btn btn--sm" onClick={() => setStatementImportOpen(true)}><FileUp size={12} aria-hidden="true" /> Import statement</button>
+          )}
           {tab === "transactions" && <MatchReceiptsButton societyId={society._id} />}
           {completeTransactions.error && <span className="field__error">{completeTransactions.error}</span>}
         </div>
@@ -675,12 +683,21 @@ export function FinancialsPage() {
             onOpenWaveResource={(id) => setSelectedWaveResourceId(id)}
             onRefreshWave={activeConnection ? refreshWaveCache : undefined}
             refreshingWave={busy}
-            importForm={(accounts ?? []).length > 0 ? (
-              <BankCsvImportCard
-                societyId={society._id}
-                accounts={accounts ?? []}
-                onImported={completeTransactions.refresh}
-              />
+            importForm={canWrite ? (
+              <div className="finance-import__stack">
+                <section className="card settings-section finance-import__stack">
+                  <h2 className="settings-section__title">Import a bank statement</h2>
+                  <p className="muted">Review transactions from an OFX, QFX, QBO or CSV download before adding them to an account.</p>
+                  <button type="button" className="btn btn--accent" onClick={() => setStatementImportOpen(true)}><FileUp size={14} aria-hidden="true" /> Import statement</button>
+                </section>
+                {canManageIntegration && (
+                  <section className="card settings-section finance-import__stack">
+                    <h2 className="settings-section__title">Import books</h2>
+                    <p className="muted">Bring in accounts, opening balances or journal history from QuickBooks Online, Xero or Wave.</p>
+                    <Link className="btn" to="/app/financials/chart-of-accounts?intent=import-books">Open books import</Link>
+                  </section>
+                )}
+              </div>
             ) : null}
             statements={<Suspense fallback={<p className="muted" role="status">Loading statements to verify…</p>}><FinanceImportsRegisters /></Suspense>}
           />
@@ -1255,130 +1272,6 @@ export function FinancialsPage() {
           </div>
         )}
       </Drawer>
-    </div>
-  );
-}
-
-function BankCsvImportCard({
-  societyId,
-  accounts,
-  onImported,
-}: {
-  societyId: any;
-  accounts: any[];
-  /** The page's transaction history is a loaded snapshot; reload it so the new rows show. */
-  onImported: () => void;
-}) {
-  const { canWrite } = useFinancePermissions();
-  const importCsv = useMutation(api.financialHub.importBankCsvTransactions);
-  const toast = useToast();
-  const [accountId, setAccountId] = useState("");
-  const [parsed, setParsed] = useState<ParsedCsvRow[] | null>(null);
-  const [fileName, setFileName] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  // The finance Create menu's "Import → Bank CSV" lands here.
-  const cardRef = useRef<HTMLDivElement>(null);
-  const [foldOpen, setFoldOpen] = useState(false);
-  useCreateIntent("import-csv", "financials:write", () => {
-    setFoldOpen(true);
-    cardRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
-    cardRef.current?.focus({ preventScroll: true });
-  });
-
-  const onFile = async (file: File) => {
-    setFileName(file.name);
-    try {
-      const rows = parseBankCsv(await file.text());
-      setParsed(rows);
-      if (rows.length === 0) {
-        toast.warn("No rows parsed — the CSV needs date, description, and amount (or debit/credit) columns.");
-      }
-    } catch (err: any) {
-      setParsed(null);
-      toast.error(err?.message ?? "Could not parse CSV");
-    }
-  };
-
-  const doImport = async () => {
-    if (!accountId) {
-      toast.info("Choose an account to import into.");
-      return;
-    }
-    if (!parsed?.length) {
-      toast.info("Choose a CSV file first.");
-      return;
-    }
-    setBusy(true);
-    try {
-      const result = await importCsv({ societyId, accountId: accountId as any, rows: parsed });
-      toast.success(
-        `Imported ${result.inserted} transaction${result.inserted === 1 ? "" : "s"}${
-          result.skipped ? `, skipped ${result.skipped} duplicate${result.skipped === 1 ? "" : "s"}` : ""
-        }.`,
-      );
-      setParsed(null);
-      setFileName(null);
-      if (result.inserted > 0) onImported();
-    } catch (err: any) {
-      toast.error(err?.message ?? "Import failed");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div ref={cardRef} tabIndex={-1}>
-      {/* An occasional task: on phones it stays folded above the transactions. */}
-      <MobileFold title="Import bank / credit-card CSV" summary="Statement history, deduped per account" open={foldOpen} onOpenChange={setFoldOpen}>
-        <div className="card" style={{ marginBottom: 16 }} aria-label="Import bank / credit-card CSV">
-          <div className="card__head">
-            <h2 className="card__title">Import bank / credit-card CSV</h2>
-            <span className="card__subtitle">
-              Get real statement history in (Wave's API can't export ledger rows). Deduped per account.
-            </span>
-          </div>
-          <div className="card__body row bank-csv-import" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            <Select
-              value={accountId}
-              onChange={setAccountId}
-              options={[
-                { value: "", label: "Choose account…" },
-                ...accounts.map((a: any) => ({ value: a._id, label: a.name })),
-              ]}
-              className="input bank-csv-import__account"
-              style={{ flex: "1 1 200px", minWidth: 0 }}
-            />
-            {/* A styled button over the native picker, which ignored the theme. */}
-            <label className="btn btn--sm bank-csv-import__file">
-              <FileUp size={12} aria-hidden="true" />
-              <span>
-                {fileName
-                  ? <><span className="finance-label-wide">Choose another </span><span className="finance-label-capitalize">file</span></>
-                  : <><span className="finance-label-wide">Choose </span>CSV file</>}
-              </span>
-              <input
-                className="bank-csv-import__file-input"
-                type="file"
-                accept=".csv,text/csv"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) void onFile(file);
-                  e.target.value = "";
-                }}
-              />
-            </label>
-            {fileName && (
-              <span className="muted bank-csv-import__file-name" title={fileName}>
-                {fileName}
-                {parsed && ` · ${parsed.length} row${parsed.length === 1 ? "" : "s"} ready`}
-              </span>
-            )}
-            <button className="btn btn--accent" disabled={!canWrite || (busy || !accountId || !parsed?.length)} onClick={doImport}>
-              Import
-            </button>
-          </div>
-        </div>
-      </MobileFold>
     </div>
   );
 }

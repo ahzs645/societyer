@@ -134,6 +134,7 @@
 @use "books"; // Books pages: shared sub-nav
 @use "books-reports"; // Financial reports: period toolbar, chart strip, general ledger
 @use "books-registers"; // Journal entries and chart of accounts registers
+@use "finance-imports";
 @use "books-settings"; // Books settings and the overview's written insights
 @use "insights-flows"; // Financials overview: top payees / categories, operating reserve
 

@@ -1,5 +1,6 @@
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { v } from "convex/values";
 import { parseValetRates, valetUrl } from "../shared/exchangeRates";
 
 // Daily: fetch the last week of Bank of Canada rates once and store them for
@@ -7,6 +8,7 @@ import { parseValetRates, valetUrl } from "../shared/exchangeRates";
 // were; the next run catches up.
 export const refreshDaily = internalAction({
   args: {},
+  returns: v.object({ workspaces: v.number(), rates: v.number() }),
   handler: async (ctx): Promise<{ workspaces: number; rates: number }> => {
     const societyIds: string[] = await ctx.runQuery(internal.exchangeRates._workspacesWithRates, {});
     if (!societyIds.length) return { workspaces: 0, rates: 0 };

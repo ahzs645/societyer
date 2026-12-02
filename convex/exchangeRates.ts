@@ -1,6 +1,7 @@
 import { authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
 import { query, mutation } from "./lib/untypedServer";
 import { internalMutation, internalQuery } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { quotePortable, ratesPortable, saveBankOfCanadaRatesPortable, storeRates } from "../shared/functions/exchangeRates";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
@@ -32,13 +33,14 @@ export const saveBankOfCanadaRates = authorizedMutation("exchangeRates:saveBankO
 // (have at least one stored rate) and aren't waiting to be deleted.
 export const _workspacesWithRates = internalQuery({
   args: {},
+  returns: v.array(v.id("societies")),
   handler: async (ctx) => {
     const societies = await ctx.db.query("societies").take(500);
-    const ids: string[] = [];
+    const ids: Id<"societies">[] = [];
     for (const society of societies) {
       if (isDeletionPending(society)) continue;
       const row = await ctx.db.query("exchangeRates").withIndex("by_society", (q) => q.eq("societyId", society._id)).first();
-      if (row) ids.push(String(society._id));
+      if (row) ids.push(society._id);
     }
     return ids;
   },
@@ -46,6 +48,7 @@ export const _workspacesWithRates = internalQuery({
 
 export const _storeForWorkspace = internalMutation({
   args: { societyId: v.id("societies"), rates: v.array(dailyRate) },
+  returns: v.object({ inserted: v.number(), updated: v.number(), received: v.number() }),
   handler: async (ctx, args) => {
     const society = await ctx.db.get(args.societyId);
     if (!society || isDeletionPending(society)) return { inserted: 0, updated: 0, received: 0 };

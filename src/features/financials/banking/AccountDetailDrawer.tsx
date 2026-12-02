@@ -26,6 +26,7 @@ export function AccountDetailDrawer({
   account,
   canWrite,
   onClose,
+  onImport,
   onMerge,
   onUndoMerge,
   onOpenAccount,
@@ -33,6 +34,7 @@ export function AccountDetailDrawer({
   account: BankAccountRow;
   canWrite: boolean;
   onClose: () => void;
+  onImport: (row: BankAccountRow) => void;
   onMerge: (row: BankAccountRow) => void;
   onUndoMerge: (mergeId: string, sourceName: string, survivorName: string) => void;
   onOpenAccount: (id: string) => void;
@@ -49,6 +51,9 @@ export function AccountDetailDrawer({
       footer={
         <>
           <button className="btn drawer-footer-close" type="button" onClick={onClose}>Close</button>
+          {canWrite && (!account.archived || merged) && (
+            <button className="btn" type="button" onClick={() => onImport(account)}>Import statement</button>
+          )}
           {!merged && (
             <>
               <button className="btn" type="button" disabled={!canWrite} onClick={() => onMerge(account)}><GitMerge size={12} aria-hidden="true" /> Merge into…</button>

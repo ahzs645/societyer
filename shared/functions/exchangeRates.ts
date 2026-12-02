@@ -17,6 +17,8 @@ import { addDaysToDateOnly } from "../dateOnly";
 
 type RateRow = PortableDoc & { societyId: string; currency: string; date: string; rate: string; rateMicros: number; source: string; fetchedAtISO: string };
 
+const RATE_SUMMARY_LIMIT = 5_000;
+const RATE_BATCH_LIMIT = 2_000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Stored rates for one currency from `from` to `to` (inclusive). */
@@ -51,11 +53,13 @@ export async function quotePortable(ctx: PortableQueryCtx, args: { societyId: st
 /** The latest stored rate per currency, and when rates were last fetched. */
 export async function ratesPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   await requirePermissionPortable(ctx, societyId, "financials:read");
-  const rows = await ctx.db.query<RateRow>("exchangeRates").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect();
+  const byDate = () => ctx.db.query<RateRow>("exchangeRates").withIndex("by_society_date", (q) => q.eq("societyId", societyId));
+  const [recent, oldest] = await Promise.all([byDate().order("desc").take(RATE_SUMMARY_LIMIT + 1), byDate().first()]);
+  const truncated = recent.length > RATE_SUMMARY_LIMIT;
+  const rows = truncated ? recent.slice(0, RATE_SUMMARY_LIMIT) : recent;
   const latest = new Map<string, RateRow>();
   const previous = new Map<string, RateRow>();
   let lastFetchedAtISO: string | undefined;
-  let firstDate: string | undefined;
   for (const row of rows) {
     const current = latest.get(row.currency);
     if (!current || row.date > current.date) {
@@ -66,17 +70,17 @@ export async function ratesPortable(ctx: PortableQueryCtx, { societyId }: { soci
       if (!before || row.date > before.date) previous.set(row.currency, row);
     }
     if (!lastFetchedAtISO || row.fetchedAtISO > lastFetchedAtISO) lastFetchedAtISO = row.fetchedAtISO;
-    if (!firstDate || row.date < firstDate) firstDate = row.date;
   }
   const currencies = [...latest.values()]
     .map((row) => ({ currency: row.currency, date: row.date, rate: row.rate, previousRate: previous.get(row.currency)?.rate }))
     .sort((a, b) => (a.currency === "USD" ? -1 : b.currency === "USD" ? 1 : a.currency.localeCompare(b.currency)));
   const lastDate = currencies.reduce<string | undefined>((max, row) => (!max || row.date > max ? row.date : max), undefined);
-  return { currencies, count: rows.length, firstDate, lastDate, lastFetchedAtISO };
+  return { currencies, count: rows.length, truncated, firstDate: oldest?.date, lastDate, lastFetchedAtISO };
 }
 
 /** Insert or update rates (one row per currency and day). No permission check: callers check. */
 export async function storeRates(ctx: PortableMutationCtx, societyId: string, rates: ReadonlyArray<DailyRate>) {
+  if (rates.length > RATE_BATCH_LIMIT) throw new Error(`Save at most ${RATE_BATCH_LIMIT} daily rates at a time.`);
   const valid = validateDailyRates(rates);
   const nowISO = new Date().toISOString();
   let inserted = 0;

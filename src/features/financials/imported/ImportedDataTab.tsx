@@ -124,7 +124,7 @@ export function ImportedDataTab({ societyId, liveWave, onOpenWaveResource, onRef
   onOpenWaveResource: (id: string) => void;
   onRefreshWave?: () => void;
   refreshingWave?: boolean;
-  /** Bring in more (bank or card CSV). */
+  /** Bring in more bank or card statements. */
   importForm: ReactNode | null;
   /** Imported statements, budgets and reports awaiting verification. */
   statements: ReactNode;
