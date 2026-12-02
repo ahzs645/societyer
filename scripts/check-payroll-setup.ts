@@ -78,6 +78,42 @@ try {
     assert.equal(init?.method, "GET"); assert.equal(init?.redirect, "manual");
     return new Response(JSON.stringify(upstream), { status, headers: { "Content-Type": "application/json" } });
   };
+  const manualWorkspace = () => other.query(api.payroll.workspace, { societyId: foreignId });
+  const manualSettings = () => backend.run((ctx) => ctx.db.query("payrollSettings").withIndex("by_society", (q) => q.eq("societyId", foreignId)).first());
+  const run = { societyId: foreignId, periodStart: "2025-05-01", periodEnd: "2025-05-15", payDate: "2025-05-15", grossCents: 10000, incomeTaxCents: 1200, netCents: 8800 };
+  assert.equal(await manualSettings(), null);
+  const runId = await other.mutation(api.payroll.savePayRun, run);
+  await other.mutation(api.payroll.savePayRun, { ...run, id: runId, notes: "Checked against the register" });
+  const manual = await manualWorkspace();
+  assert.equal(manual.runs[0].source, "manual");
+  assert.equal(manual.runs[0].notes, "Checked against the register");
+  assert.equal(manual.runs[0].providerName, undefined);
+  assert.equal(manual.remittances.length, 1);
+  const payment = { id: manual.remittances[0]._id, paidCents: 1200, paidOn: "2025-06-02" };
+  const account = "123456789RP0001", confirmationNumber = "TEST-MANUAL-12";
+  await assert.rejects(() => other.mutation(api.payroll.recordRemittance, { ...payment, confirmationNumber }), /exact CRA payroll program account/);
+  await assert.rejects(() => other.mutation(api.payroll.recordRemittance, { ...payment, payrollAccountNumber: "invalid", confirmationNumber }), /exact CRA payroll program account/);
+  await assert.rejects(() => other.mutation(api.payroll.recordRemittance, { ...payment, payrollAccountNumber: account }), /actual payment confirmation/);
+  await other.mutation(api.payroll.recordRemittance, { ...payment, payrollAccountNumber: "123456789 rp0001", confirmationNumber });
+  await assert.rejects(() => other.mutation(api.payroll.recordRemittance, { ...payment, payrollAccountNumber: "987654321RP0001", confirmationNumber }), /differs from the CRA payroll account on record/);
+  const paid = (await manualWorkspace()).remittances[0];
+  assert.equal(paid.status, "paid");
+  assert.equal(paid.payrollAccountNumber, account);
+  assert.equal(paid.confirmationNumber, confirmationNumber);
+  await other.mutation(api.payroll.saveSlip, { societyId: foreignId, year: 2025, slipType: "T4", recipientName: "Example recipient", employmentIncomeCents: 10000, cppCents: 0, eiCents: 0, incomeTaxCents: 1200, status: "draft" });
+  await other.mutation(api.payroll.saveRoe, { societyId: foreignId, employeeName: "Example recipient", lastDayPaid: "2025-05-15" });
+  const filings = await manualWorkspace();
+  assert.equal(filings.slips[0].status, "draft");
+  assert.equal(filings.roes[0].status, "to_issue");
+  assert.equal(await manualSettings(), null);
+  await other.mutation(api.payroll.saveSettings, { societyId: foreignId, remitterType: "regular", liveUseSetup: { pdocOutcome: "differences" } });
+  await other.mutation(api.payroll.savePayRun, { ...run, periodStart: "2025-06-01", periodEnd: "2025-06-15", payDate: "2025-06-15" });
+  const followup = await manualWorkspace();
+  assert.equal(followup.runs.length, 2);
+  const june = followup.remittances.find((row: { periodStart: string }) => row.periodStart === "2025-06-01");
+  await other.mutation(api.payroll.saveSettings, { societyId: foreignId, remitterType: "regular", payrollAccountNumber: "987654321RP0001" });
+  await assert.rejects(() => other.mutation(api.payroll.recordRemittance, { ...payment, id: june._id, payrollAccountNumber: account, confirmationNumber }), /differs from the CRA payroll account on record/);
+  assert.equal(calls, 0);
   assert.equal((await owner.query(api.payroll.providerCatalog, { societyId }))[0].status, "unconfigured");
   await assert.rejects(() => owner.action(api.payroll.readProvider, operation), /no connection assigned/);
   process.env[bindingsVar] = JSON.stringify({ [societyId]: { deel: binding } });
@@ -139,4 +175,4 @@ try {
 } finally {
   globalThis.fetch = originalFetch; restore(bindingsVar, savedBindings); restore(tokenRef, savedSecret);
 }
-console.log("Payroll setup, planning projection, workspace permissions, Deel contract and provider extension checks passed.");
+console.log("Manual payroll records without setup, remittance receipts, optional reviews, planning projection, workspace permissions, Deel contract and provider extension checks passed.");

@@ -140,7 +140,7 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
   return <Drawer open={open} onClose={onClose} title={run ? "Pay run" : "New pay run"} size="wide" footer={<>
     {run && editable && <button className="btn btn--ghost btn--danger-text" onClick={del} disabled={busy}>Remove</button>}<span className="register-drawer__spacer" /><button className="btn" onClick={onClose}>{canWrite ? "Cancel" : "Close"}</button>{canWrite && <button className="btn btn--accent" onClick={submit} disabled={busy}>Save</button>}
   </>}>
-    <InspectorNote title={frozen ? "Finalized calculation" : "Payroll register"}>{frozen ? "Financial fields are frozen. Notes can be updated; corrections use a new calculation linked to this run." : "Record manual or provider payroll here. Employee detail is preserved on later edits. Use payroll calculations for native calculated earnings and deductions."}</InspectorNote>
+    <InspectorNote title={frozen ? "Finalized calculation" : "Payroll register"}>{frozen ? "Financial fields are frozen. Notes can be updated; corrections use a new calculation linked to this run." : "Enter the dates, gross pay, deductions and net pay from your records. A payroll provider is optional."}</InspectorNote>
     <FieldRow>{([['periodStart', 'Period start'], ['periodEnd', 'Period end'], ['payDate', 'Pay date']] as const).map(([key, label]) => <Field key={key} label={label} required><DatePicker value={period[key]} onChange={(value) => setPeriod({ ...period, [key]: value })} disabled={!editable} /></Field>)}</FieldRow>
     <FieldRow><Field label="Payroll provider"><input className="input" value={identity.providerName} onChange={(event) => setIdentity({ ...identity, providerName: event.target.value })} disabled={!editable} /></Field><Field label="Provider run ID"><input className="input" value={identity.providerRunId} onChange={(event) => setIdentity({ ...identity, providerRunId: event.target.value })} disabled={!editable} /></Field><Field label="Run type"><Select value={identity.runType} onChange={(runType) => setIdentity({ ...identity, runType })} options={PAY_RUN_TYPES.map((value) => ({ value, label: value.replace(/_/g, ' ') }))} disabled={!editable} /></Field></FieldRow>
     {!frozen && (identity.providerName.trim() || handles.remittances || handles.slips) ? <FieldRow>
@@ -168,21 +168,24 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
 
 /* --------------------------------------------------------------- remittance */
 
-export function RemittanceDrawer({ open, onClose, remittance, canWrite, today }: { open: boolean; onClose: () => void; remittance: RemittanceRow | null; canWrite: boolean; today: string }) {
+export function RemittanceDrawer({ open, onClose, remittance, defaultPayrollAccount, canWrite, today }: { open: boolean; onClose: () => void; remittance: RemittanceRow | null; defaultPayrollAccount?: string; canWrite: boolean; today: string }) {
   const toast = useToast();
   const record = usePermissionedMutation(api.payroll.recordRemittance, canWrite);
-  const [form, setForm] = useState({ paid: "", paidOn: "", confirmationNumber: "", notes: "" });
+  const [form, setForm] = useState({ paid: "", paidOn: "", payrollAccountNumber: "", confirmationNumber: "", notes: "" });
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!open || !remittance) return;
     setForm({
       paid: centsToInput(remittance.paidCents ?? remittance.amountDueCents),
       paidOn: remittance.paidOn ?? today,
+      payrollAccountNumber: "",
       confirmationNumber: remittance.confirmationNumber ?? "",
       notes: remittance.notes ?? "",
     });
   }, [open, remittance, today]);
   if (!remittance) return null;
+  const previousPayment = Boolean(remittance.paidOn || remittance.paidCents);
+  const account = remittance.payrollAccountNumber || (previousPayment ? undefined : defaultPayrollAccount);
 
   const submit = async (clear = false) => {
     setBusy(true);
@@ -191,10 +194,11 @@ export function RemittanceDrawer({ open, onClose, remittance, canWrite, today }:
         id: remittance._id,
         paidCents: inputToCents(form.paid) ?? 0,
         paidOn: form.paidOn,
+        payrollAccountNumber: form.payrollAccountNumber || account,
         confirmationNumber: form.confirmationNumber || undefined,
         notes: form.notes || undefined,
       });
-      toast.success(clear ? "Payment cleared" : "Remittance recorded", clear ? undefined : "Its deadline is marked complete.");
+      toast.success(clear ? "Payment cleared" : "Remittance recorded");
       onClose();
     } catch (error) {
       toast.error("Couldn't record the remittance", errorMessage(error));
@@ -222,10 +226,14 @@ export function RemittanceDrawer({ open, onClose, remittance, canWrite, today }:
         <div><dt>Due</dt><dd>{remittance.dueDate ? formatDate(remittance.dueDate) : "Set the schedule"}</dd></div>
         <div><dt>Status</dt><dd>{REMITTANCE_STATUS_LABEL[remittance.status]}</dd></div>
         <div><dt>Pay runs</dt><dd>{remittance.payRunCount}</dd></div>
+        {account && <div><dt>CRA payroll account</dt><dd>{account}</dd></div>}
       </dl>
       <InspectorNote title="Pay the CRA outside Societyer">
         Make the payment through your bank or CRA My Business Account, then record it here with the confirmation number.
       </InspectorNote>
+      {!account && !previousPayment && <Field label="CRA payroll account for this payment" required hint="Use the RP account on the payment confirmation. This saves it on this remittance only.">
+        <input className="input" value={form.payrollAccountNumber} onChange={(event) => setForm({ ...form, payrollAccountNumber: event.target.value })} disabled={!canWrite} />
+      </Field>}
       <FieldRow>
         <MoneyField label="Amount paid" value={form.paid} onChange={(paid) => setForm({ ...form, paid })} disabled={!canWrite} />
         <Field label="Paid on"><DatePicker value={form.paidOn} onChange={(paidOn) => setForm({ ...form, paidOn })} disabled={!canWrite} /></Field>

@@ -43,8 +43,7 @@ const SLIP_TONE: Record<string, "success" | "warn" | "neutral"> = { filed: "succ
 /**
  * Payroll register: record-keeping for pay runs (entered or imported from a
  * payroll provider), the source deductions owed to the CRA and when, year-end
- * slips and records of employment. Payroll itself runs with the provider and
- * payments are made outside Societyer.
+ * slips and records of employment. Payments are made outside Societyer.
  */
 export function PayrollPage() {
   const society = useSociety();
@@ -179,7 +178,7 @@ export function PayrollPage() {
         info={
           <>
             <p>
-              Calculate supported B.C. payroll in the payroll calculator, or record and reconcile pay runs from your provider here. Make payments and CRA remittances through your bank or My Business Account and record them here.
+              Enter pay runs manually, import a register from CSV, or use the payroll calculator for supported B.C. payroll. Record payments here after making them through your bank or CRA My Business Account.
               Remittances, slip filing and records of employment show on the Deadlines page.
             </p>
             <p>
@@ -267,7 +266,7 @@ export function PayrollPage() {
 
       {employees && employees.length === 0 && (
         <p className="register-hint register-hint--banner">
-          <Users size={14} aria-hidden="true" /> Add staff on the <Link to="/app/employees">Employees</Link> page to split pay runs by employee and prepare T4 slips.
+          <Users size={14} aria-hidden="true" /> You can enter totals for the whole pay run. Add staff in <Link to="/app/employees">Employees</Link> to track individual amounts and prepare T4 slips.
         </p>
       )}
 
@@ -311,8 +310,8 @@ export function PayrollPage() {
           emptyState={
             <RecordTableEmpty
               title="No pay runs yet"
-              description="Add each pay run as your provider runs it, or import the provider's register as CSV."
-              action={canWrite ? <button className="btn btn--accent btn--sm" onClick={() => setDrawer({ kind: "import" })}><FileUp size={12} /> Import CSV</button> : undefined}
+              description="Enter the dates and amounts from your payroll records, or import a payroll register from CSV."
+              action={canWrite ? <button type="button" className="btn btn--accent btn--sm" onClick={primary.open}><Plus size={12} aria-hidden="true" />Enter pay run manually</button> : undefined}
             />
           }
         />
@@ -388,7 +387,7 @@ export function PayrollPage() {
       )}
 
       <PayRunDrawer open={openDrawer?.kind === "run" && (!openDrawer.id || Boolean(activeRun))} onClose={close} societyId={society._id} run={activeRun} employees={employees} canWrite={canWrite} today={workspace?.today ?? ""} clearingAccount={workspace?.clearingAccount ?? null} />
-      <RemittanceDrawer open={openDrawer?.kind === "remittance"} onClose={close} remittance={activeRemittance} canWrite={canWrite} today={workspace?.today ?? ""} />
+      <RemittanceDrawer open={openDrawer?.kind === "remittance"} onClose={close} remittance={activeRemittance} defaultPayrollAccount={workspace?.settings.payrollAccountNumber} canWrite={canWrite} today={workspace?.today ?? ""} />
       <SlipDrawer open={openDrawer?.kind === "slip"} onClose={close} societyId={society._id} slip={activeSlip} employees={employees} canWrite={canWrite} defaultYear={slipYear} />
       <RoeDrawer open={openDrawer?.kind === "roe"} onClose={close} societyId={society._id} roe={activeRoe} employees={employees} canWrite={canWrite} />
       {workspace && <PayrollSettingsDrawer open={openDrawer?.kind === "settings"} onClose={close} societyId={society._id} settings={workspace.settings} today={workspace.today} canWrite={canWrite} />}

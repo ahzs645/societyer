@@ -126,6 +126,7 @@ export const removePayRun = authorizedMutation("payroll:removePayRun", mutation)
 export const recordRemittance = authorizedMutation("payroll:recordRemittance", mutation)({
   args: {
     id: v.id("payrollRemittances"),
+    payrollAccountNumber: v.optional(v.string()),
     paidCents: v.optional(v.number()),
     paidOn: v.optional(v.string()),
     confirmationNumber: v.optional(v.string()),

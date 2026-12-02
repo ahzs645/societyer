@@ -46,7 +46,6 @@
   align-items: baseline;
   min-width: 0;
   > svg { grid-row: 1; align-self: center; color: token(text-tertiary); }
-  > svg.payroll-setup-panel__done { color: token(success); }
   > :not(svg) { grid-column: 2; margin: 0; }
   > h3 { font-size: token(fs-sm); font-weight: token(fw-semibold); }
   > p { font-size: token(fs-sm); }

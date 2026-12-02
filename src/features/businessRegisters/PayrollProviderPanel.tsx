@@ -65,13 +65,16 @@ export function PayrollProviderOptions({ providers, canWrite, read }: { provider
 
 export function PayrollProviderPanel({ societyId, canWrite }: { societyId: string; canWrite: boolean }) {
   const local = isLocalDataRuntime();
-  const providers = useQuery(api.payroll.providerCatalog, local ? "skip" : { societyId }) as PayrollProviderInfo[] | undefined;
+  const [expanded, setExpanded] = useState(false);
+  const providers = useQuery(api.payroll.providerCatalog, expanded && !local ? { societyId } : "skip") as PayrollProviderInfo[] | undefined;
   const read = useAction(api.payroll.readProvider);
-  return <section className="register-section">
-    <h3 className="register-section__title">Licensed provider connection</h3>
-    {local ? <p className="register-hint">Provider lookups require a connected Societyer workspace. This workspace stores payroll setup and supports provider CSV imports locally.</p>
-      : providers ? <PayrollProviderOptions providers={providers} canWrite={canWrite} read={(args) => read({ ...args, societyId })} />
-      : <p className="register-hint" role="status">Loading provider connections…</p>}
-    <a className="text-link" href="https://github.com/ahzs645/societyer/blob/main/docs/payroll-provider-setup.md" target="_blank" rel="noreferrer">Payroll setup and provider guide</a>
-  </section>;
+  return <details className="disclosure" onToggle={(event) => setExpanded(event.currentTarget.open)}>
+    <summary>Licensed provider connection (optional)</summary>
+    {expanded && <div className="form-stack">
+      {local ? <p className="register-hint">Manual entry and CSV import are available in this workspace. Provider lookups use a licensed connection in a hosted workspace.</p>
+        : providers ? <PayrollProviderOptions providers={providers} canWrite={canWrite} read={(args) => read({ ...args, societyId })} />
+        : <p className="register-hint" role="status">Loading provider connections…</p>}
+      <a className="text-link" href="https://github.com/ahzs645/societyer/blob/main/docs/payroll-provider-setup.md" target="_blank" rel="noreferrer">Payroll setup and provider guide</a>
+    </div>}
+  </details>;
 }

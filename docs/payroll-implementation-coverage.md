@@ -41,9 +41,9 @@ User-facing workflow and supported rule scope: [Payroll calculation guide](payro
 
 Tests exercise the reviewed supported scope. Unsupported native deduction years, provinces and special employment policies produce blockers. Native calculation source limits fail explicitly; filing sources paginate through the complete year. Unpaid finalized runs support retained dated reversals; paid runs require a reviewed repayment or cancellation workflow and cannot currently be reversed. Licensed API access, bank deposits and external filing are not activated by building or exporting payroll records. Employer-entered TD1 evidence does not purport to be an employee-certified electronic TD1 declaration.
 
-## Live payroll setup
+## Manual payroll records and optional setup
 
-Payroll settings records four external arrangements, the outcome and evidence for a PDOC comparison, and a professional’s signed review reference. The hosted provider service reads payroll cycles for a bound Deel legal entity. Provider credentials are inactive until a deployment administrator assigns them to the workspace. [Operator and adapter guide](payroll-provider-setup.md) · [Full review and test evidence](audits/2026-12-02-payroll/README.md)
+Finance editors can enter pay runs, keep slips and ROEs, and record an external remittance receipt in a workspace with no payroll settings. Each external arrangement, PDOC comparison and sign-off reference is optional. Connecting a licensed Deel account enables the hosted payroll cycle lookup. [Manual entry and adapter guide](payroll-provider-setup.md) · [Full review and test evidence](audits/2026-12-02-payroll/README.md)
 
 ## What still requires separate verification
 

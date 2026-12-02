@@ -610,7 +610,7 @@ export async function payrollRemovePayRunPortable(ctx: PortableMutationCtx, { id
 /** Record (or clear) the payment of a remittance. Societyer records it; the payment itself is made in the CRA's or the bank's systems. */
 export async function payrollRecordRemittancePortable(
   ctx: PortableMutationCtx,
-  args: { id: string; paidCents?: number; paidOn?: string; confirmationNumber?: string; transactionId?: string; notes?: string; clear?: boolean },
+  args: { id: string; payrollAccountNumber?: string; paidCents?: number; paidOn?: string; confirmationNumber?: string; transactionId?: string; notes?: string; clear?: boolean },
 ) {
   const row = await requireOwnedRow(ctx, "payrollRemittances", args.id);
   const reconciled = await ctx.db.query("payrollRemittanceSettlements").withIndex("by_society_obligation", q => q.eq("societyId", row.societyId).eq("obligationId", row._id)).first();
@@ -624,7 +624,11 @@ export async function payrollRecordRemittancePortable(
   } else {
     if (args.transactionId) await getOwned(ctx, "financialTransactions", args.transactionId, row.societyId);
     assertNoCardNumber(args.notes, "Notes");
-    const payrollAccountNumber = cleanRemittanceRp(row.payrollAccountNumber || (await loadSettings(ctx, row.societyId))?.payrollAccountNumber);
+    const savedAccount = row.payrollAccountNumber || (await loadSettings(ctx, row.societyId))?.payrollAccountNumber;
+    const payrollAccountNumber = cleanRemittanceRp(savedAccount || args.payrollAccountNumber);
+    if (args.payrollAccountNumber && cleanRemittanceRp(args.payrollAccountNumber) !== payrollAccountNumber) {
+      throw new Error("The entered account differs from the CRA payroll account on record. Review the account before recording the payment.");
+    }
     const confirmationNumber = cleanText(args.confirmationNumber, 60), notes = cleanText(args.notes, 2000);
     const rpAccountEvidence = row.rpAccountEvidence || (confirmationNumber ? `Recorded payment confirmation: ${confirmationNumber}${notes ? `. ${notes}` : ""}` : notes);
     if (!rpAccountEvidence) throw new Error("Retain the actual payment confirmation or reviewed payment notes before recording a remittance against this CRA RP account.");

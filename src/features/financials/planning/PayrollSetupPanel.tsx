@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "convex/react";
 import { Link } from "react-router-dom";
-import { CheckCircle2, Circle, Settings2, Wallet, X } from "lucide-react";
+import { CalendarClock, Landmark, Settings2, Users, Wallet, X } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { REMITTER_TYPE_LABEL, type RemitterType } from "../../../../shared/businessRegisters";
@@ -43,10 +43,8 @@ function writeDismissed(key: string, open: string[]) {
 }
 
 /**
- * Safe planning readiness only. Actual pay runs and employee private fields
- * are never queried here. Four checks in one row (staff, provider, CRA,
- * workers' compensation). It can be dismissed on this device; it comes back
- * when a check that was done stops being done, or a new one needs attention.
+ * The planner receives summary fields only. A dismissed panel reappears
+ * when a saved arrangement or comparison needs attention.
  */
 export function PayrollSetupPanel({ societyId, onOpenSettings, context = "planning", frame = (panel) => panel }: {
   societyId: string;
@@ -67,35 +65,29 @@ export function PayrollSetupPanel({ societyId, onOpenSettings, context = "planni
   if (!canReadFinance) return null;
   const readiness = workspace?.payrollReadiness;
   const live = readiness?.liveUseStatus ?? payrollLiveUseStatus();
-  const providerReady = Boolean(readiness?.providerName);
-  // A provider that remits (Wave Payroll) needs only the RP account on record here.
-  const providerRemits = readiness?.providerRemits === true;
-  const remitter = readiness?.providerName || readiness?.importedProviderName || "The provider";
-  const remittanceReady = Boolean(readiness?.settingsSaved && (readiness.hasPayrollAccount || providerRemits) && (readiness.scheduleComplete || providerRemits));
-  const workersCompReady = Boolean(readiness?.workersCompProvider && readiness.hasWorkersCompAccount && readiness.workersCompCadence && readiness.workersCompFirstDueDate);
+  const provider = readiness?.providerName || readiness?.importedProviderName;
   const activeStaff = employees ? employees.page.filter((row) => row.status !== "ended").length : 0;
   const staffReady = activeStaff > 0;
-  // What still needs attention; the panel returns when this gains an item it didn't have when dismissed.
   const open = readiness ? [
-    !staffReady && "staff",
-    !providerReady && "provider",
-    !remittanceReady && "cra",
-    !workersCompReady && "wcb",
-    live.externalRecorded < live.externalTotal && "external-arrangements",
-    !live.comparisonRecorded && "pdoc",
-    !live.signoffRecorded && "professional-review",
+    readiness.remitterType && !readiness.scheduleComplete && "cra",
+    readiness.workersCompCadence && !readiness.workersCompFirstDueDate && "wcb",
+    live.differencesOpen && "pdoc-differences",
   ].filter((item): item is string => Boolean(item)) : [];
   if (workspace && dismissed && open.every((item) => dismissed.includes(item))) return null;
   const dismiss = () => {
     setDismissed(open);
     writeDismissed(dismissKey, open);
   };
-  const mark = (ready: boolean) => ready ? <CheckCircle2 size={16} aria-hidden="true" className="payroll-setup-panel__done" /> : <Circle size={16} aria-hidden="true" />;
   const settingsAction = onOpenSettings
     ? <button type="button" className="btn btn--sm" onClick={onOpenSettings}><Settings2 size={14} aria-hidden="true" />Payroll settings</button>
     : <Link className="btn btn--sm" to="/app/payroll?setup=1"><Settings2 size={14} aria-hidden="true" />Payroll settings</Link>;
-  const needs = open.length;
-  const summary = readiness ? needs ? `${pluralize(needs, "item")} to review` : "Payroll setup records complete" : "Employees, provider, CRA and workers' compensation";
+  const summary = open.length ? `${pluralize(open.length, "saved item")} to review · Manual entry available` : "Manual entry is available without setup.";
+  const reviews = [
+    live.externalRecorded > 0 && `${pluralize(live.externalRecorded, "external arrangement")} recorded`,
+    live.differencesOpen && "PDOC differences open",
+    live.comparisonRecorded && "PDOC comparison recorded",
+    live.signoffRecorded && "Professional sign-off recorded",
+  ].filter(Boolean).join(" · ");
   return frame(<section className="card payroll-setup-panel" aria-labelledby={`${context}-payroll-setup`}>
     <div className="card__head">
       <div>
@@ -109,14 +101,12 @@ export function PayrollSetupPanel({ societyId, onOpenSettings, context = "planni
     </div>
     <div className="card__body form-stack">
       {!workspace ? <p className="muted" role="status">Loading payroll setup…</p> : readiness == null ? <p className="muted">Employee read permission is required to view payroll setup details. You can still plan manual or vacant positions using reviewed cost assumptions.</p> : <div className="payroll-setup-panel__checks">
-        <div>{mark(staffReady)}<h3>Staff</h3><p>{employees ? staffReady ? `${pluralize(activeStaff, "active employee")}${employees.isDone ? "" : "+"}` : employees.isDone ? "No active employees" : "Loading…" : canReadEmployees ? "Loading…" : "Needs employee access"}</p><p className="muted">{canReadEmployees ? <Link to="/app/employees">Employee records</Link> : null}</p></div>
-        <div>{mark(providerReady)}<h3>Provider</h3><p>{readiness.providerName || (readiness.importedProviderName ? `${readiness.importedProviderName} (not saved in settings)` : "Not recorded")}</p><p className="muted">{providerReady
-          ? readiness.clearingAccountName ? `Draws clear through ${readiness.clearingAccountName}` : "Choose its clearing account in settings"
-          : "Record who prepares actual pay runs"}</p></div>
-        <div>{mark(remittanceReady)}<h3>CRA</h3><p>{providerRemits ? `Remitted by ${remitter}` : remittanceReady ? `${REMITTER_TYPE_LABEL[readiness.remitterType as RemitterType] ?? readiness.remitterType ?? "Remittance"} schedule` : "Account and schedule needed"}</p><p className="muted">{readiness.hasPayrollAccount ? "Payroll account (RP) recorded" : providerRemits ? "Add the RP account for reference" : "Add the RP account and the schedule from the CRA notice"}</p></div>
-        <div>{mark(workersCompReady)}<h3>Workers’ comp</h3><p>{workersCompReady ? `${readiness.workersCompProvider} recorded` : readiness.workersCompProvider ? `${readiness.workersCompProvider}: finish details` : "Not recorded"}</p><p className="muted">{workersCompReady ? `Next report ${formatDate(readiness.workersCompFirstDueDate!)}` : "Board, account and reporting dates, when coverage applies"}</p></div>
+        <div><Users size={16} aria-hidden="true" /><h3>Staff</h3><p>{employees ? staffReady ? `${pluralize(activeStaff, "active employee")}${employees.isDone ? "" : "+"}` : employees.isDone ? "No active employees" : "Loading…" : canReadEmployees ? "Loading…" : "Needs employee access"}</p><p className="muted">{canReadEmployees ? <Link to="/app/employees">Employee records</Link> : null}</p></div>
+        <div><Wallet size={16} aria-hidden="true" /><h3>Pay runs</h3><p>{provider || "Manual entry"}</p><p className="muted">{readiness.clearingAccountName ? `Draws clear through ${readiness.clearingAccountName}` : "Enter totals or import a register"}</p></div>
+        <div><Landmark size={16} aria-hidden="true" /><h3>CRA</h3><p>{readiness.scheduleComplete ? `${REMITTER_TYPE_LABEL[readiness.remitterType as RemitterType] ?? "Remittance"} schedule` : readiness.remitterType ? "Review the saved schedule" : "Remittance schedule"}</p><p className="muted">{readiness.providerRemits && readiness.importedProviderName ? `Latest imported run remitted by ${readiness.importedProviderName}` : readiness.hasPayrollAccount ? "Payroll account (RP) recorded" : "Use the schedule from your CRA notice"}</p></div>
+        <div><CalendarClock size={16} aria-hidden="true" /><h3>Workers’ comp</h3><p>{readiness.workersCompProvider ?? "Coverage and reporting"}</p><p className="muted">{readiness.workersCompFirstDueDate ? `Next report ${formatDate(readiness.workersCompFirstDueDate)}` : readiness.workersCompCadence ? "Set the first reporting date for the reminder" : "Record reporting dates when coverage applies"}</p></div>
       </div>}
-      {readiness && <p className="muted">External arrangements {live.externalRecorded}/{live.externalTotal} · {live.comparisonRecorded ? "PDOC comparison recorded" : live.differencesOpen ? "PDOC differences open" : "PDOC comparison pending"} · {live.signoffRecorded ? "Professional sign-off recorded" : "Professional sign-off pending"}</p>}
+      {readiness && reviews && <p className="muted">{reviews}</p>}
       {context === "planning" && <>
         <p className="muted">Staff cost assumptions do not update employee compensation or create pay runs, remittances or payments. Review actual payroll results against the forecast separately.</p>
         <div className="btn-row"><Link className="btn btn--sm" to="/app/payroll">Payroll records</Link></div>

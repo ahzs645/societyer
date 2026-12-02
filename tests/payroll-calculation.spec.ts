@@ -1,7 +1,8 @@
 import { assertPayrollFits, checkPayrollResponsiveViewport, watchPayrollResponsiveErrors } from "./helpers/payrollResponsiveChecks";
 import { test, expect, type Download, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import type { PayRunRow } from "../src/features/businessRegisters/types";
+import type { PayrollWorkspace } from "../src/features/businessRegisters/types";
+import { payRunHref, payrollRemittanceHref } from "../src/features/businessRegisters/payrollLinks";
 
 test.beforeEach(watchPayrollResponsiveErrors);
 test.afterEach(checkPayrollResponsiveViewport);
@@ -48,12 +49,94 @@ async function createRegisterWorkspace(page: Page) {
   });
 }
 
+function readRegister(page: Page, societyId: string): Promise<PayrollWorkspace> {
+  return page.evaluate(async (id) => {
+    const { localDataClient: client } = await import("/src/lib/localDataClient.ts");
+    return client.query("payroll:workspace", { societyId: id });
+  }, societyId);
+}
+
+test("manual payroll records save and reopen in a workspace with no setup or provider", async ({ page }, info) => {
+  const societyId = await createRegisterWorkspace(page);
+  await page.reload();
+  await expect(page.getByText("Manual entry is available without setup.", { exact: true })).toBeVisible();
+  const enter = page.getByRole("button", { name: "Enter pay run manually" });
+  await expect(enter).toBeVisible();
+  await assertPayrollFits(page);
+  await info.attach("empty-manual-register", { body: await page.screenshot(), contentType: "image/png" });
+  await enter.click();
+  const manual = page.getByRole("dialog", { name: "New pay run", exact: true });
+  await manual.getByLabel("Taxable gross pay", { exact: true }).fill("100.00");
+  await manual.getByLabel("Combined income tax withheld", { exact: true }).fill("12.00");
+  await manual.getByLabel("Net pay", { exact: true }).fill("88.00");
+  await manual.getByLabel("Notes", { exact: true }).fill("October payroll register");
+  await manual.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(manual).toBeHidden();
+  await page.reload();
+  const { runs, remittances } = await readRegister(page, societyId);
+  expect(runs).toHaveLength(1);
+  expect(runs[0]).toMatchObject({ source: "manual", grossCents: 10000, incomeTaxCents: 1200, netCents: 8800 });
+  expect(runs[0].providerName).toBeUndefined();
+  await page.goto(payRunHref(runs[0]._id));
+  const edit = page.getByRole("dialog", { name: "Pay run", exact: true });
+  await expect(edit.getByLabel("Notes", { exact: true })).toHaveValue("October payroll register");
+  await edit.getByLabel("Notes", { exact: true }).fill("Checked against the October register");
+  await edit.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(edit).toBeHidden();
+
+  expect(remittances).toHaveLength(1);
+  await page.goto(payrollRemittanceHref(remittances[0]._id));
+  const receipt = page.getByRole("dialog", { name: /Remittance for/ });
+  await receipt.getByLabel("CRA payroll account for this payment").fill("123456789RP0001");
+  await receipt.getByLabel("Confirmation number").fill("TEST-RECEIPT-12");
+  await receipt.getByRole("button", { name: "Record payment" }).click();
+  await expect(receipt).toBeHidden();
+  await page.reload();
+  const saved = await readRegister(page, societyId);
+  expect(saved.runs[0].notes).toBe("Checked against the October register");
+  expect(saved.remittances[0]).toMatchObject({ paidCents: 1200, status: "paid", payrollAccountNumber: "123456789RP0001", confirmationNumber: "TEST-RECEIPT-12" });
+  expect(saved.settings).toEqual({ remitterType: "regular" });
+  await page.evaluate(async (societyId) => {
+    const { localDataClient: client } = await import("/src/lib/localDataClient.ts");
+    await client.mutation("costPlanning:savePeriod", { societyId, fields: {
+      name: "Autumn", startDate: "2026-09-01", endDate: "2026-12-31", currency: "CAD",
+      allocationCents: 0, openingBalanceCents: 0, reserveCents: 0, basis: "cash", includePlanned: true,
+    } });
+  }, societyId);
+  await page.goto("/app/financials/planning");
+  await expect(page.getByText("Manual entry is available without setup.", { exact: true })).toBeVisible();
+});
+
+test("manual payroll records include draft slips and records of employment without staff or setup", async ({ page }) => {
+  const societyId = await createRegisterWorkspace(page);
+  await page.reload();
+  await page.getByRole("tab", { name: /Year-end slips/ }).click();
+  await page.getByRole("button", { name: "New slip", exact: true }).click();
+  const slip = page.getByRole("dialog", { name: "New slip", exact: true });
+  await slip.getByLabel("Recipient", { exact: true }).fill("Example recipient");
+  await slip.getByLabel("Employment income").fill("100.00");
+  await slip.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(slip).toBeHidden();
+  await page.getByRole("tab", { name: /Records of employment/ }).click();
+  await page.getByRole("button", { name: "New record of employment", exact: true }).click();
+  const roe = page.getByRole("dialog", { name: "New record of employment", exact: true });
+  await roe.getByLabel("Employee name", { exact: true }).fill("Example recipient");
+  await roe.getByLabel("Last day paid", { exact: true }).click();
+  const date = page.getByRole("textbox", { name: "Type a date", exact: true });
+  await date.fill("2026-10-15");
+  await date.press("Enter");
+  await roe.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(roe).toBeHidden();
+  await page.reload();
+  const saved = await readRegister(page, societyId);
+  expect(saved.slips).toEqual([expect.objectContaining({ recipientName: "Example recipient", status: "draft", employmentIncomeCents: 10000 })]);
+  expect(saved.roes).toEqual([expect.objectContaining({ employeeName: "Example recipient", lastDayPaid: "2026-10-15", status: "to_issue" })]);
+  expect(saved.settings).toEqual({ remitterType: "regular" });
+});
+
 test("the register imports same-date provider runs, preserves employee lines on a note edit, and saves ordinary manual runs", async ({ page }) => {
   const societyId = await createRegisterWorkspace(page);
-  const readRuns = (): Promise<PayRunRow[]> => page.evaluate(async (id) => {
-    const { localDataClient: client } = await import("/src/lib/localDataClient.ts");
-    return (await client.query("payroll:workspace", { societyId: id })).runs;
-  }, societyId);
+  const readRuns = async () => (await readRegister(page, societyId)).runs;
   await page.reload();
   await page.getByRole("button", { name: "More actions", exact: true }).click();
   await page.getByText("Import pay runs from CSV", { exact: true }).click();
@@ -300,17 +383,22 @@ test("live payroll setup records external arrangements and review evidence acros
   const arrangements = drawer.locator("summary").filter({ hasText: "External payments and submissions" });
   const comparison = drawer.locator("summary").filter({ hasText: "CRA calculator comparison" });
   const signoff = drawer.locator("summary").filter({ hasText: "Canadian payroll professional sign-off" });
-  await expect(arrangements).toContainText("0/4");
-  await expect(comparison).toContainText("Pending");
-  await expect(signoff).toContainText("Pending");
-  await expect(drawer.getByText(/Provider lookups require a connected Societyer workspace/)).toBeVisible();
-  await expect(drawer.getByRole("link", { name: "Payroll setup and provider guide" })).toHaveAttribute("href", /docs\/payroll-provider-setup\.md$/);
+  await expect(arrangements).toHaveText("External payments and submissions");
+  await expect(comparison).toHaveText("CRA calculator comparison");
+  await expect(signoff).toHaveText("Canadian payroll professional sign-off");
+  const provider = drawer.locator("summary").filter({ hasText: "Licensed provider connection (optional)" });
+  const guide = drawer.getByRole("link", { name: "Payroll setup and provider guide" });
+  await expect(guide).toHaveCount(0);
+  await provider.click();
+  await expect(drawer.getByText(/Manual entry and CSV import are available/)).toBeVisible();
+  await expect(guide).toHaveAttribute("href", /docs\/payroll-provider-setup\.md$/);
+  await provider.click();
   if (phone) expect((await arrangements.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await arrangements.focus(); await page.keyboard.press("Enter");
   for (const [label, value] of [["Employee deposits", "Treasury procedure A"], ["CRA remittance payments", "Bank procedure B"], ["CRA slip submissions", "CRA filings procedure C"], ["Service Canada ROE submissions", "ROE Web procedure D"]]) {
     await drawer.getByLabel(label, { exact: true }).fill(value);
   }
-  await expect(arrangements).toContainText("4/4");
+  await expect(arrangements).toContainText("4 recorded");
   await arrangements.click();
   await comparison.click();
   await expect(drawer.getByRole("link", { name: /Open CRA/ })).toHaveAttribute("href", /canada\.ca\/.*payroll-deductions-online-calculator/);
@@ -331,9 +419,11 @@ test("live payroll setup records external arrangements and review evidence acros
   await info.attach("payroll-setup-drawer", { body: await page.screenshot(), contentType: "image/png" });
   await drawer.getByRole("button", { name: "Save", exact: true }).click();
   await expect(drawer).toBeHidden();
+  await expect(page.getByText("1 saved item to review · Manual entry available", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New pay run", exact: true })).toBeEnabled();
 
   await page.goto("/app/payroll?setup=1");
-  await expect(arrangements).toContainText("4/4");
+  await expect(arrangements).toContainText("4 recorded");
   await expect(comparison).toContainText("Differences open");
   await comparison.click();
   await expect(drawer.getByLabel("Comparison evidence reference")).toHaveValue("Synthetic PDOC fixture A");
@@ -342,7 +432,7 @@ test("live payroll setup records external arrangements and review evidence acros
   await signoff.click();
   await drawer.getByLabel("Reviewing payroll professional").fill("Synthetic reviewer");
   await date("Sign-off date", "2025-05-15");
-  await expect(signoff).toContainText("Pending");
+  await expect(signoff).toContainText("Partially recorded");
   await drawer.getByLabel("Signed review reference").fill("Synthetic sign-off B");
   await expect(signoff).toContainText("Recorded");
   await drawer.getByRole("button", { name: "Save", exact: true }).click();
@@ -355,15 +445,15 @@ test("live payroll setup records external arrangements and review evidence acros
   await drawer.getByRole("button", { name: "Save", exact: true }).click();
   await expect(drawer).toBeHidden();
   await page.goto("/app/payroll?setup=1");
-  await expect(signoff).toContainText("Pending");
+  await expect(signoff).toContainText("Partially recorded");
   await expect(comparison).toContainText("Recorded");
 });
 
 test("provider lookup controls render registered operations and recover from a failed lookup", async ({ page }) => {
   await page.goto("/app/payroll?setup=1");
   const drawer = page.getByRole("dialog", { name: "Payroll settings", exact: true });
-  const section = drawer.locator("section").filter({ has: page.getByRole("heading", { name: "Licensed provider connection" }) });
-  await expect(section).toBeVisible();
+  const section = drawer.locator("details").filter({ has: page.locator("summary", { hasText: "Licensed provider connection (optional)" }) });
+  await section.locator("summary").click();
   const calls: Array<{ provider: string; operation: string; cursor?: string }> = [];
   await page.route("**/__payroll-provider-fixture", async (route) => {
     const args = route.request().postDataJSON();

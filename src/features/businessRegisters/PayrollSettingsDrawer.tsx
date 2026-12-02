@@ -132,7 +132,7 @@ export function PayrollSettingsDrawer({ open, onClose, societyId, settings, toda
         )}
         <FieldRow>
           <Field label="CRA payroll account" hint="The RP program account number."><input className="input" value={form.payrollAccountNumber ?? ""} onChange={(event) => setForm({ ...form, payrollAccountNumber: event.target.value })} disabled={!canWrite} /></Field>
-          <Field label="Payroll provider"><input className="input" value={form.providerName ?? ""} onChange={(event) => setForm({ ...form, providerName: event.target.value })} disabled={!canWrite} /></Field>
+          <Field label="Payroll provider" hint="Optional name for your records."><input className="input" value={form.providerName ?? ""} onChange={(event) => setForm({ ...form, providerName: event.target.value })} disabled={!canWrite} /></Field>
         </FieldRow>
         <Field label="Payroll clearing account" hint="Where the provider books each payroll draw before the run clears it (Wave: “Wave Payroll Clearing”). Link bank draws on Payroll matches its entries to their pay runs.">
           <Select value={form.clearingAccountId ?? ""} onChange={(clearingAccountId) => setForm({ ...form, clearingAccountId })} options={clearingOptions} placeholder={accounts === undefined ? "Loading accounts…" : "Choose an asset or liability account"} clearable clearLabel="None" disabled={!canWrite} />

@@ -2,9 +2,9 @@
 
 Open **Payroll → Calculator**. The workspace now registers its views through `src/features/payrollCalculation/payrollViewRegistry.ts`. **Customize payroll views** controls their order, visibility, favorites and expanded sections in this browser for the current user and society. Calculation remains available, and a hidden view still opens from its direct link. Preferences contain view identifiers only, not employee or tax data. Adding a trusted module means registering its renderer, permissions and data dependencies; stored preferences cannot run code or introduce a tax formula.
 
-## Record the arrangements for live payroll
+## Keep payroll records manually
 
-In **Payroll → Payroll settings**, record who handles deposits, remittances and agency submissions. Record the date, result and evidence for a CRA PDOC comparison and the signed review from a Canadian payroll professional. **Licensed provider connection** shows the providers assigned to the workspace and offers their supported lookups. [Setup and provider configuration guide](payroll-provider-setup.md) · [Full review and test evidence](audits/2026-12-02-payroll/README.md)
+Open **Payroll → New pay run** to enter dates and amounts. A finance editor can also store slips, records of employment and receipts for external CRA payments without setting up a provider, a CRA PDOC comparison or professional sign-off. Payroll settings offers optional fields for each arrangement or review and a separate licensed connection for provider lookups. [Manual entry and provider setup](payroll-provider-setup.md) · [Full review and test evidence](audits/2026-12-02-payroll/README.md)
 
 ## Maintain a reviewed rule edition
 

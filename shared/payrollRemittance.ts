@@ -164,7 +164,7 @@ export function cleanRemittanceRp(raw: unknown) {
     typeof raw === "string" ? raw.replace(/\s/g, "").toUpperCase() : "";
   if (!/^\d{9}RP\d{4}$/.test(value))
     throw new Error(
-      "Save the exact CRA payroll program account (9-digit business number + RP + 4 digits) in payroll register settings.",
+      "Enter the exact CRA payroll program account (9-digit business number + RP + 4 digits).",
     );
   return value;
 }
