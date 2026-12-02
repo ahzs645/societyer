@@ -22,6 +22,7 @@ import { ClaimBudgetField, ClaimMileageFields, parseDistance } from "./ClaimMile
 import { convertExpense, expenseCurrency, parseExpenseAmount, type ExpenseConversion } from "../../../../shared/expenseCurrency";
 import { formatMoney } from "../../../lib/money";
 import { DocumentPreviewByIdButton } from "../../../components/DocumentFilePreview";
+import { TaxCodeControls } from "../salesTax/TaxCodeControls";
 
 export type ClaimEditorDraft = {
   id?: string;
@@ -46,6 +47,9 @@ export type ClaimEditorDraft = {
   toLocation?: string;
   tripDescription?: string;
   spendBudgetId?: string;
+  /** Sales tax on the receipt ("" for none); the amount includes it. Canadian-dollar expenses only. */
+  taxCode?: string;
+  noItc?: boolean;
 };
 
 /**
@@ -171,6 +175,9 @@ export function ClaimEditorDrawer({
           ? { distanceKm: distance ?? 0, fromLocation: draft.fromLocation || undefined, toLocation: draft.toLocation || undefined, tripDescription: draft.tripDescription || undefined }
           : undefined,
         spendBudgetId: draft.spendBudgetId || undefined,
+        // "" clears it: mileage and foreign-currency claims carry no sales tax code.
+        taxCode: !isMileage && (draft.currency || "CAD") === "CAD" && !draft.conversion ? draft.taxCode ?? "" : "",
+        noItc: draft.noItc ?? false,
       });
       toast.success(
         submitting ? "Claim submitted for approval" : "Expense report saved",
@@ -259,6 +266,21 @@ export function ClaimEditorDrawer({
                 <DatePicker value={draft.incurredAtISO} onChange={(incurredAtISO) => set({ incurredAtISO })} />
               </Field>
             </div>
+          )}
+          {!isMileage && (draft.currency || "CAD") === "CAD" && !draft.conversion && (
+            <Field label="Sales tax on the receipt" hint="Eligible commercial purchases can generate GST/HST input tax credits. PST stays part of the cost.">
+              <TaxCodeControls
+                side="purchase"
+                taxCode={draft.taxCode ?? ""}
+                noItc={draft.noItc ?? false}
+                taxIncluded
+                showIncluded={false}
+                amountCents={sourceAmount ?? 0}
+                label="Sales tax on the receipt"
+                disabled={draft.status === "Paid" && Boolean(draft.id)}
+                onChange={(patch) => set(patch)}
+              />
+            </Field>
           )}
           {!isMileage && <label className="field__label">
             <input type="checkbox" checked={Boolean(draft.conversion)} onChange={(event) => set({ conversion: event.target.checked ? { currency: draft.currency === "CAD" ? "" : "CAD", rate: "" } : undefined })} /> Convert reimbursement to another currency

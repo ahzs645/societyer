@@ -76,6 +76,8 @@ export const TRANSFER_COPY_TABLES = [
   // Meeting records added after the transfer tool: recordings kept in workspace storage (a
   // `_storage` id held as a string moves with its file), team and personal notes, speaker names.
   "meetingPersonalNotes", "meetingRecordings", "speakerBindings",
+  // Sales tax settings and the GST/HST, PST and rebate returns marked as filed.
+  "salesTaxReturns", "salesTaxSettings",
 ] as const;
 
 const skip = (reason: string): TablePolicy => ({ mode: "skip", reason });

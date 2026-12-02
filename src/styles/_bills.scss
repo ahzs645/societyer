@@ -32,7 +32,8 @@
 }
 .bill-lines__row--funds { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(96px, 0.7fr) 32px; }
 // Tags sit under the line's fields, left of the remove column.
-.bill-lines__tags { grid-column: 1 / -2; min-width: 0; }
+.bill-lines__tags,
+.bill-lines__tax { grid-column: 1 / -2; min-width: 0; }
 .bill-lines__row--head {
   color: token(text-tertiary);
   font-size: token(fs-xs);

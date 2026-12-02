@@ -27,6 +27,7 @@
 
 import { transactionLines, type TransactionLine } from "./transactionLines";
 import { transactionBackfillSides } from "./accountingCore";
+import { gstHstCents, purchaseCostAndItc, splitLineTax } from "./salesTax/taxCodes";
 
 export const SUSPENSE_ACCOUNT_TEMPLATE = {
   code: "2999",
@@ -87,7 +88,47 @@ export type BackfillPlanLine = {
   fundRestrictionId?: string;
   tagIds?: string[];
   memo?: string;
+  /** The line's sales tax code (shared/salesTax/taxCodes.ts). */
+  taxCode?: string;
+  /**
+   * The tax the line moves off its own account (signed like the line): GST/HST
+   * claimed back as an input tax credit on money out, GST/HST and PST collected
+   * on money in. The offset account takes the rest.
+   */
+  taxPostings?: Array<{ accountId: string; amountCents: number; label: string }>;
 };
+
+/**
+ * Where a coded bank line's tax goes (shared/salesTax): money out claims its
+ * GST/HST as an input tax credit when `claimItc` (RC4022 "Input tax credits");
+ * PST paid stays in the cost (B.C. PST is not recoverable). Money in puts the
+ * GST/HST and PST it collected on the tax payable accounts.
+ */
+export type BackfillSalesTax = { claimItc: boolean };
+
+/** The tax postings of one coded line, given the chart (accounts found by subtype). */
+export function bankLineTaxPostings(
+  amountCents: number,
+  taxCode: string | undefined,
+  accounts: ReadonlyArray<BackfillAccount>,
+  salesTax: BackfillSalesTax | undefined,
+  noItc?: boolean,
+): Array<{ accountId: string; amountCents: number; label: string }> {
+  if (!taxCode) return [];
+  const split = splitLineTax(amountCents, taxCode, true);
+  const bySubtype = (subtype: string) => accounts.find((account) => account.subtype === subtype)?._id;
+  if (amountCents < 0) {
+    const itcAccountId = bySubtype("sales_tax_itc_receivable");
+    const { itcCents } = purchaseCostAndItc(split, Boolean(salesTax?.claimItc && itcAccountId && !noItc));
+    return itcCents && itcAccountId ? [{ accountId: String(itcAccountId), amountCents: itcCents, label: "GST/HST paid" }] : [];
+  }
+  const payable = bySubtype("sales_tax_payable");
+  const pstPayable = bySubtype("pst_payable") ?? payable;
+  const out: Array<{ accountId: string; amountCents: number; label: string }> = [];
+  if (gstHstCents(split) && payable) out.push({ accountId: String(payable), amountCents: gstHstCents(split), label: "GST/HST collected" });
+  if (split.pstCents && pstPayable) out.push({ accountId: String(pstPayable), amountCents: split.pstCents, label: "PST collected" });
+  return out;
+}
 
 export type BackfillRowStatus =
   | "post"
@@ -197,6 +238,8 @@ export function planTransactionBackfill(input: {
    * accounts linked to another chart account (bankAccountProfiles.ledgerAccountId).
    */
   cashAccountByFeed?: ReadonlyMap<string, string>;
+  /** How coded lines split their tax (absent: no input tax credits are claimed). */
+  salesTax?: BackfillSalesTax;
 }): BackfillPlan {
   const accountsById = new Map(input.accounts.map((account) => [String(account._id), account]));
   const posted = new Set([...input.postedTransactionIds].map(String));
@@ -252,7 +295,10 @@ export function planTransactionBackfill(input: {
         ...(line.fundRestrictionId ? { fundRestrictionId: String(line.fundRestrictionId) } : {}),
         ...(line.tagIds?.length ? { tagIds: line.tagIds.map(String) } : {}),
         ...(line.memo ? { memo: line.memo } : {}),
+        ...(line.taxCode ? { taxCode: line.taxCode } : {}),
       };
+      const taxPostings = bankLineTaxPostings(line.amountCents, line.taxCode, input.accounts, input.salesTax, line.noItc);
+      if (taxPostings.length) out.taxPostings = taxPostings;
       if (line.accountingAccountId && accountsById.has(String(line.accountingAccountId))) {
         return { ...out, offsetAccountId: String(line.accountingAccountId), offsetSource: "account" };
       }
@@ -373,15 +419,27 @@ export function journalLinesForPlanRow(
   ];
   const split = row.lines.length > 1;
   const offsetExternalId = split ? undefined : transaction.categoryAccountExternalId ?? transaction.externalId;
+  const taxLines: TransactionJournalLine[] = [];
   row.lines.forEach((line, index) => {
     const accountId = line.offsetSource === "suspense" ? line.offsetAccountId ?? suspenseAccountId ?? undefined : line.offsetAccountId;
     if (!accountId) throw new Error("Every line needs an account before the transaction can post.");
     const label = line.memo || line.category || (split ? description : transaction.category ?? description);
+    const taxCents = (line.taxPostings ?? []).reduce((sum, posting) => sum + posting.amountCents, 0);
+    for (const posting of line.taxPostings ?? []) {
+      taxLines.push({
+        accountId: posting.accountId,
+        lineOrder: 0,
+        amountCents: Math.abs(posting.amountCents),
+        side: posting.amountCents >= 0 ? "credit" : "debit",
+        description: `${posting.label}: ${label}`,
+        rawJson: JSON.stringify({ backfillRole: "tax", lineId: line.lineId, taxCode: line.taxCode }),
+      });
+    }
     out.push({
       accountId: String(accountId),
       lineOrder: index + 1,
-      amountCents: Math.abs(line.amountCents),
-      side: line.amountCents >= 0 ? "credit" : "debit",
+      amountCents: Math.abs(line.amountCents - taxCents),
+      side: line.amountCents - taxCents >= 0 ? "credit" : "debit",
       description: line.offsetSource === "suspense" ? `Unmapped: ${line.category || description}` : label,
       ...(line.fundRestrictionId ? { fundRestrictionId: line.fundRestrictionId } : {}),
       ...(line.tagIds?.length ? { tagIds: line.tagIds } : {}),
@@ -389,5 +447,7 @@ export function journalLinesForPlanRow(
       rawJson: JSON.stringify({ backfillRole: "offset", lineId: line.lineId, mappingId: line.mappingId, offsetSource: line.offsetSource }),
     });
   });
+  // Tax lines go after the line items so existing entries keep their line order.
+  taxLines.forEach((line, index) => out.push({ ...line, lineOrder: row.lines.length + 1 + index }));
   return out;
 }

@@ -69,6 +69,7 @@ import {
   type StoredInvoicePayment,
   type TransactionSnapshot,
 } from "./invoiceLedger";
+import { assertInvoiceTaxPeriodOpen } from "./salesTaxLock";
 import { tagGroupLookup } from "../financeTags";
 import { validateBalancedJournalLines } from "../accountingCore";
 import {
@@ -874,6 +875,8 @@ export async function upsertPortable(ctx: PortableMutationCtx, args: InvoiceArgs
     if (fields.totalCents < paid) throw new Error("The new total is less than what has already been paid.");
     // A posted invoice keeps its accrual in step (refused in a closed period, or once payments are recognised).
     let timeline = existing.timeline ?? [];
+    // An issued invoice's tax is on the sales tax return for its issue date; a filed return's period can't change.
+    if (isIssuedInvoice(existing.status)) await assertInvoiceTaxPeriodOpen(ctx, args.societyId, asStored(existing), asStored({ ...existing, ...fields }));
     if (isIssuedInvoice(existing.status) && existing.journalEntryId) {
       const lctx = await loadInvoiceLedgerContext(ctx, args.societyId);
       const outcome = await syncAccrual(ctx, asStored({ ...existing, ...fields }), lctx, await actingUser(ctx, args.societyId));
@@ -1088,6 +1091,7 @@ export async function issuePortable(ctx: PortableMutationCtx, { societyId, ids }
   const userId = await actingUser(ctx, societyId);
   const lctx = await loadInvoiceLedgerContext(ctx, societyId);
   for (const row of drafts) {
+    await assertInvoiceTaxPeriodOpen(ctx, societyId, null, asStored(row));
     if (!accrualBlockers(asStored(row), lctx).length) await assertInvoicePostable(ctx, row, lctx, true, []);
     if (new TextEncoder().encode(JSON.stringify({ ...row, issuerSnapshot: row.issuerSnapshot ?? issuer, issuerTaxRegistrationsSnapshot: issuerSnapshots.get(row._id) })).byteLength > 900000) throw new Error("This invoice is too large to finalize. Reduce inline artwork or attachments.");
   }
@@ -1498,6 +1502,7 @@ async function recordSettlement(ctx: PortableMutationCtx, args: SettlementArgs, 
   await assertPostableDates(ctx, row.societyId, row.status === "draft" ? [row.issueDate, args.date] : [args.date]);
   const blockers = accrualBlockers(asStored(next), lctx);
   if (noncash && blockers.length) throw new Error(`Post the invoice before recording a credit or write-off: ${blockers.join(" ")}`);
+  if (row.status === "draft") await assertInvoiceTaxPeriodOpen(ctx, row.societyId, null, asStored(row));
   if (row.status === "draft" || !row.journalEntryId) { const outcome = await syncAccrual(ctx, asStored(next), lctx, userId); if (outcome.entryId) next.journalEntryId = outcome.entryId; }
   const fxRevaluations = await reverseOpenInvoiceRevaluations(ctx, asStored(next), args.date, userId);
   next.fxRevaluations = fxRevaluations;

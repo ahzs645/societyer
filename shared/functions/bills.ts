@@ -53,9 +53,14 @@ import type { JournalBasis } from "../booksReports";
 import { approverEligibility, FINANCE_EDIT_REQUIRED_REASON, type ApprovalRule, type ApproverAccessContext } from "../expenseApprovals";
 import { tagRulesFor } from "./financeTags";
 import { resolutionCalendarDate, resolutionTimeZone } from "../writtenResolutionEvidence";
+import { ensureLedgerAccount } from "./invoiceLedger";
+import { assertTaxPeriodsOpen, claimsItc, loadSalesTaxSettings } from "./salesTaxLock";
+import { cleanTaxCode } from "../salesTax/taxCodes";
 import {
   addDays,
   approvalPostingLines,
+  billHasClaimableTax,
+  billLedgerLines,
   billPaidCents,
   billPaidCentsAsOf,
   billSubmitProblem,
@@ -164,6 +169,8 @@ type BillRow = {
   declinedByName?: string;
   scheduledDate?: string;
   journalEntryId?: string;
+  /** The input tax credit account the approval claimed GST/HST to (unset: none claimed). */
+  taxItcAccountId?: string;
   reversalJournalEntryId?: string;
   canceledAtISO?: string;
   cancelReason?: string;
@@ -629,7 +636,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
 
 /* ------------------------------------------------------------------ edits */
 
-type ClientLine = { key?: string; accountId?: string; amountCents: number; memo?: string; fundRestrictionId?: string; tagIds?: string[] };
+type ClientLine = { key?: string; accountId?: string; amountCents: number; memo?: string; fundRestrictionId?: string; tagIds?: string[]; taxCode?: string; taxIncluded?: boolean; noItc?: boolean };
 
 function cleanLines(lines: readonly ClientLine[] | undefined): BillLine[] {
   return (lines ?? []).slice(0, 100).map((raw, index) => {
@@ -643,6 +650,12 @@ function cleanLines(lines: readonly ClientLine[] | undefined): BillLine[] {
     if (raw.fundRestrictionId) line.fundRestrictionId = String(raw.fundRestrictionId);
     const tagIds = [...new Set((raw.tagIds ?? []).map(String).filter(Boolean))];
     if (tagIds.length) line.tagIds = tagIds;
+    const taxCode = cleanTaxCode(raw.taxCode, "purchase");
+    if (taxCode) {
+      line.taxCode = taxCode;
+      if (raw.taxIncluded === false) line.taxIncluded = false;
+      if (raw.noItc) line.noItc = true;
+    }
     return line;
   });
 }
@@ -836,7 +849,14 @@ async function approveOne(ctx: PortableMutationCtx, bill: BillRow, actor: Actor,
   if (complete) {
     const problem = billSubmitProblem(bill);
     if (problem) throw new Error(problem);
+    // Taxed bills count on the sales tax return for the bill date, so a filed return's period is closed to them.
+    if (bill.lines.some((line) => line.taxCode)) await assertTaxPeriodsOpen(ctx, bill.societyId, [bill.billDate], "approve a bill with sales tax");
     const payables = await ensurePayablesAccount(ctx, bill.societyId);
+    // GST/HST paid goes to the input tax credit account when the workspace claims ITCs (RC4022).
+    const itcAccountId = billHasClaimableTax(bill.lines) && claimsItc(await loadSalesTaxSettings(ctx, bill.societyId))
+      ? (await ensureLedgerAccount(ctx, bill.societyId, "taxItc"))._id
+      : undefined;
+    if (itcAccountId) patch.taxItcAccountId = itcAccountId;
     const entryId = await postEntry(ctx, {
       societyId: bill.societyId,
       date: bill.billDate,
@@ -844,7 +864,7 @@ async function approveOne(ctx: PortableMutationCtx, bill: BillRow, actor: Actor,
       source: "bill",
       sourceExternalId: `bill:${bill._id}`,
       basis: "accrual-only",
-      lines: approvalPostingLines(bill, payables._id),
+      lines: approvalPostingLines({ ...bill, lines: billLedgerLines(bill.lines, itcAccountId) }, payables._id),
       counterpartyId: bill.vendorId,
       documentId: bill.documentId,
       createdByUserId: actor.id,
@@ -1009,7 +1029,8 @@ async function payOne(ctx: PortableMutationCtx, bill: BillRow, actor: Actor, arg
     createdByUserId: actor.id,
   });
   // Cash basis: the paid share of the expense lines lands on the payment date.
-  const shares = cashBasisShares(bill.lines, recognizedCashShares(bill.lines, bill.payments ?? []), amountCents);
+  const ledgerLines = billLedgerLines(bill.lines, bill.taxItcAccountId);
+  const shares = cashBasisShares(ledgerLines, recognizedCashShares(ledgerLines, bill.payments ?? []), amountCents);
   const cashBasisJournalEntryId = await postEntry(ctx, {
     societyId: bill.societyId,
     date: args.date,
@@ -1017,7 +1038,7 @@ async function payOne(ctx: PortableMutationCtx, bill: BillRow, actor: Actor, arg
     source: "bill_cash_basis",
     sourceExternalId: `bill:${bill._id}:payment:${key}:cash`,
     basis: "cash-only",
-    lines: cashBasisPostingLines(bill, shares, payables._id),
+    lines: cashBasisPostingLines({ ...bill, lines: ledgerLines }, shares, payables._id),
     counterpartyId: bill.vendorId,
     documentId: bill.documentId,
     createdByUserId: actor.id,
@@ -1511,7 +1532,8 @@ export async function recordAdjustmentPortable(ctx: PortableMutationCtx, args: {
     const refundedShares = new Map<string, number>();
     for (const refund of refunds) for (const share of refund.cashBasisShares ?? []) refundedShares.set(share.key, (refundedShares.get(share.key) ?? 0) - share.amountCents);
     // Legacy payments without stored shares use the allocation in effect when that payment was recorded.
-    const sourceShares = source.cashBasisShares ?? cashBasisShares(bill.lines, recognizedCashShares(bill.lines, payments.slice(0, sourceIndex)), source.amountCents);
+    const ledgerLines = billLedgerLines(bill.lines, bill.taxItcAccountId);
+    const sourceShares = source.cashBasisShares ?? cashBasisShares(ledgerLines, recognizedCashShares(ledgerLines, payments.slice(0, sourceIndex)), source.amountCents);
     refundShares = cashBasisShares(sourceShares, refundedShares, amount);
     if (refundShares.reduce((sum, share) => sum + share.amountCents, 0) !== amount) throw new Error("The source payment does not have enough cash-basis expense to refund.");
   } else {
@@ -1530,7 +1552,7 @@ export async function recordAdjustmentPortable(ctx: PortableMutationCtx, args: {
   const mainLines: PostingLine[] = isRefund
     ? [{ accountId: cashAccount!._id, side: "debit", amountCents: amount }, { accountId: payablesId, side: "credit", amountCents: amount }]
     : [{ accountId: payablesId, side: "debit", amountCents: amount }, { accountId: adjustmentAccount!._id, side: "credit", amountCents: amount }];
-  const cashLines = isRefund ? reversalLines(cashBasisPostingLines(bill, refundShares, payablesId)) : undefined;
+  const cashLines = isRefund ? reversalLines(cashBasisPostingLines({ ...bill, lines: billLedgerLines(bill.lines, bill.taxItcAccountId) }, refundShares, payablesId)) : undefined;
   validateBalancedJournalLines(mainLines);
   if (cashLines) validateBalancedJournalLines(cashLines);
   const payables = existingPayables ?? await ensurePayablesAccount(ctx, bill.societyId, currency), paymentKey = randomKey("adj");

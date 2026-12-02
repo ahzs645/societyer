@@ -22,6 +22,8 @@ import { SourceRecordPanel } from "../../components/SourceRecordPanel";
 import { BillStatusPill } from "./BillStatusPill";
 import { TagChips } from "../financials/transactions/TagPicker";
 import { useFinanceTags } from "../financials/transactions/useFinanceTags";
+import { TaxBreakdown } from "../financials/salesTax/TaxCodeControls";
+import { lineGrossCents, taxCodeLabel } from "../../../shared/salesTax/taxCodes";
 import { errorMessage, type BillRow, type BillsWorkspace } from "./types";
 import { displayProviderExternalId } from "../../../shared/providerExternalIds";
 
@@ -266,8 +268,16 @@ export function BillDetailDrawer({
             {bill.lines.map((line) => (
               <tr key={line.key}>
                 <td>{line.accountLabel ?? <span className="muted">No account</span>}{line.fundRestrictionId && funds.get(line.fundRestrictionId) ? <div className="muted">{funds.get(line.fundRestrictionId)}</div> : null}</td>
-                <td>{line.memo ?? <span className="muted">—</span>}{line.tagIds?.length ? <div><TagChips tagIds={line.tagIds} tags={tags} /></div> : null}</td>
-                <td className="num"><Money cents={line.amountCents} currency={bill.currency} /></td>
+                <td>{line.memo ?? <span className="muted">—</span>}{line.tagIds?.length ? <div><TagChips tagIds={line.tagIds} tags={tags} /></div> : null}
+                  {line.taxCode ? (
+                    <div className="bill-detail__tax">
+                      {taxCodeLabel(line.taxCode)}
+                      {line.taxIncluded === false ? " added on top" : ""}
+                      {line.noItc ? " (not claimed back)" : ""}: <TaxBreakdown amountCents={line.amountCents} taxCode={line.taxCode} taxIncluded={line.taxIncluded !== false} />
+                    </div>
+                  ) : null}
+                </td>
+                <td className="num"><Money cents={lineGrossCents(line)} currency={bill.currency} /></td>
               </tr>
             ))}
           </tbody>
@@ -280,7 +290,7 @@ export function BillDetailDrawer({
         )}
         {bill.journalEntryId && (
           <p className="muted bill-detail__posting">
-            Posted {formatDate(bill.billDate)}: debit the accounts above, credit {workspace.accounts.payables?.label ?? "Accounts payable"}. <Link to={`/app/financials/journal-entries?entry=${encodeURIComponent(String(bill.journalEntryId))}`}>Open the journal entry</Link>
+            Posted {formatDate(bill.billDate)}: debit the accounts above, credit {workspace.accounts.payables?.label ?? "Accounts payable"}.{bill.taxItcAccountId ? " The GST/HST went to GST/HST paid on purchases, to claim back on the GST/HST return." : ""} <Link to={`/app/financials/journal-entries?entry=${encodeURIComponent(String(bill.journalEntryId))}`}>Open the journal entry</Link>
           </p>
         )}
       </section>

@@ -274,6 +274,8 @@ function expenseDraftFromRow(row: any) {
     toLocation: row.mileage?.toLocation ?? "",
     tripDescription: row.mileage?.tripDescription ?? "",
     spendBudgetId: row.spendBudgetId ?? "",
+    taxCode: row.taxCode ?? "",
+    noItc: row.noItc ?? false,
   };
 }
 

@@ -18,6 +18,9 @@ export const transactionLineValidator = v.object({
   fundRestrictionId: v.optional(v.id("fundRestrictions")),
   memo: v.optional(v.string()),
   tagIds: v.optional(v.array(v.id("financeTags"))),
+  // Sales tax code (shared/salesTax/taxCodes.ts); the amount includes the tax.
+  taxCode: v.optional(v.string()),
+  noItc: v.optional(v.boolean()),
 });
 
 export const financeTagTables = {

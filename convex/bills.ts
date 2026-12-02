@@ -30,6 +30,9 @@ const clientLineValidator = v.object({
   memo: v.optional(v.string()),
   fundRestrictionId: v.optional(v.id("fundRestrictions")),
   tagIds: v.optional(v.array(v.id("financeTags"))),
+  taxCode: v.optional(v.string()),
+  taxIncluded: v.optional(v.boolean()),
+  noItc: v.optional(v.boolean()),
 });
 
 export const workspace = authorizedQuery("bills:workspace", query)({

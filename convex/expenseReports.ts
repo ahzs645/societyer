@@ -55,6 +55,9 @@ export const upsert = authorizedMutation("expenseReports:upsert", mutation)({
       tripDescription: v.optional(v.string()),
     })),
     spendBudgetId: v.optional(v.id("spendBudgets")),
+    // Sales tax on the receipt; "" clears it.
+    taxCode: v.optional(v.string()),
+    noItc: v.optional(v.boolean()),
   },
   returns: v.any(),
   handler: async (ctx, args) => upsertPortable(await toPortableMutationCtx(ctx), args),

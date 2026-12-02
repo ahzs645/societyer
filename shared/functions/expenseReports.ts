@@ -28,6 +28,9 @@ import { assertBooksOpen } from "./booksLock";
 import { assertPeriodOpen } from "./accounting";
 import { convertExpense, expenseCurrency, type ExpenseConversion, type OriginalExpense } from "../expenseCurrency";
 import { releaseClaimReceipt } from "./receiptInbox";
+import { cleanTaxCode, purchaseCostAndItc, splitLineTax } from "../salesTax/taxCodes";
+import { assertTaxPeriodsOpen, claimsItc, loadSalesTaxSettings } from "./salesTaxLock";
+import { ensureLedgerAccount } from "./invoiceLedger";
 import { resolutionCalendarDate, resolutionTimeZone } from "../writtenResolutionEvidence";
 import { prefAllows, type NotificationPrefRow } from "../notificationCatalog";
 import {
@@ -122,6 +125,9 @@ export async function upsertPortable(
     claimType?: string;
     mileage?: { distanceKm: number; fromLocation?: string; toLocation?: string; tripDescription?: string; rateCentsPerKm?: number };
     spendBudgetId?: string;
+    /** Sales tax on the receipt (shared/salesTax/taxCodes.ts); the amount includes it. "" clears it, undefined keeps it. */
+    taxCode?: string;
+    noItc?: boolean;
   },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
@@ -156,6 +162,11 @@ export async function upsertPortable(
     if (args.conversion === undefined && existing?.amountCents === args.amountCents && existing?.currency === args.currency) originalExpense = existing?.originalExpense;
   }
   if (existing?.status === "Paid" && (existing.amountCents !== args.amountCents || existing.currency !== args.currency)) throw new Error("A paid claim's amount and currency cannot be changed.");
+  const taxCode = args.taxCode === undefined ? (existing?.taxCode as string | undefined) : cleanTaxCode(args.taxCode, "purchase");
+  if (taxCode && pricing) throw new Error("Mileage claims don't carry sales tax.");
+  if (taxCode && args.currency !== "CAD") throw new Error("Sales tax codes apply to claims paid in Canadian dollars.");
+  const noItc = Boolean(taxCode && (args.noItc ?? existing?.noItc));
+  if (existing?.status === "Paid" && ((taxCode ?? "") !== String(existing.taxCode ?? "") || noItc !== Boolean(existing.noItc))) throw new Error("A paid claim's tax can't be changed.");
   // Checked when the budget (or who it's charged for) changes, not on every save: an old
   // claim stays editable after its budget is archived or the claimant leaves the committee.
   const budgetChanged = String(args.spendBudgetId ?? "") !== String(existing?.spendBudgetId ?? "") || String(args.claimantUserId ?? "") !== String(existing?.claimantUserId ?? "");
@@ -203,6 +214,8 @@ export async function upsertPortable(
     claimType: pricing ? "mileage" : undefined,
     mileage: pricing?.mileage,
     spendBudgetId: args.spendBudgetId,
+    taxCode,
+    noItc: noItc || undefined,
     updatedAtISO: nowISO,
     ...workflow,
     ...(status === "Submitted" && !args.submittedAtISO && !existing?.submittedAtISO ? { submittedAtISO: nowISO } : {}),
@@ -329,6 +342,13 @@ export async function setStatusPortable(
     patch.paidAtISO = nowISO;
     patch.paymentReference = paymentReference ?? report.paymentReference;
 
+    const organization = await ctx.db.get(societyId, "societies");
+    const postingDate = resolutionCalendarDate(nowISO, resolutionTimeZone(organization as Parameters<typeof resolutionTimeZone>[0])) ?? nowISO.slice(0, 10);
+    if (report.taxCode) {
+      if (!expenseAccountId || !bankAccountId) throw new Error("Choose the expense and bank accounts to record a reimbursement with sales tax.");
+      await assertTaxPeriodsOpen(ctx, societyId, [postingDate], "pay a claim with sales tax");
+    }
+
     // Post to the ledger once, only when both accounts are explicitly chosen
     // (never guess accounts for a money posting).
     if (expenseAccountId && bankAccountId && !report.journalEntryId) {
@@ -346,10 +366,15 @@ export async function setStatusPortable(
         const amount = Math.abs(report.amountCents ?? 0);
         if (amount > 0) {
           // Dated the organization's local today (not the UTC date), in open books and an open period.
-          const organization = await ctx.db.get(societyId, "societies");
-          const postingDate = resolutionCalendarDate(nowISO, resolutionTimeZone(organization as Parameters<typeof resolutionTimeZone>[0])) ?? nowISO.slice(0, 10);
           await assertBooksOpen(ctx, societyId, [postingDate], "posted");
           const period = (await assertPeriodOpen(ctx, { societyId, date: postingDate })) as { _id: string; fiscalYear?: string } | null;
+          // A taxed claim counts on the sales tax return for the day it is paid (ETA s. 175: the
+          // reimbursed GST/HST is treated as paid by the organization then). GST/HST claimed back
+          // goes to the input tax credit account (RC4022); PST stays in the cost.
+          const { costCents, itcCents } = report.taxCode
+            ? purchaseCostAndItc(splitLineTax(amount, report.taxCode, true), !report.noItc && claimsItc(await loadSalesTaxSettings(ctx, societyId)))
+            : { costCents: amount, itcCents: 0 };
+          const itcAccountId = itcCents > 0 ? (await ensureLedgerAccount(ctx, societyId, "taxItc"))._id : undefined;
           const entryId = await ctx.db.insert("journalEntries", {
             societyId: report.societyId,
             ...(period ? { fiscalPeriodId: period._id, fiscalYear: period.fiscalYear } : {}),
@@ -364,8 +389,12 @@ export async function setStatusPortable(
             updatedAtISO: nowISO,
           });
           const common = { societyId: report.societyId, journalEntryId: entryId, amountCents: amount, createdAtISO: nowISO, updatedAtISO: nowISO };
-          await ctx.db.insert("journalLines", { ...common, accountId: expenseAccountId, lineOrder: 0, side: "debit", description: report.title });
+          await ctx.db.insert("journalLines", { ...common, amountCents: costCents, accountId: expenseAccountId, lineOrder: 0, side: "debit", description: report.title });
           await ctx.db.insert("journalLines", { ...common, accountId: bankAccountId, lineOrder: 1, side: "credit", description: report.paymentReference ?? "Reimbursement payment" });
+          if (itcAccountId) {
+            await ctx.db.insert("journalLines", { ...common, amountCents: itcCents, accountId: itcAccountId, lineOrder: 2, side: "debit", description: `GST/HST paid: ${report.title}` });
+            patch.taxItcAccountId = itcAccountId;
+          }
           patch.journalEntryId = entryId;
         }
       }
@@ -376,6 +405,7 @@ export async function setStatusPortable(
 
 export async function removePortable(ctx: PortableMutationCtx, { id }: { id: string }) {
   const row = await requireOwnedRow(ctx, "expenseReports", id);
+  if (row.status === "Paid" && row.taxCode) throw new Error("A paid claim with sales tax must stay with its journal entry.");
   if (row.receiptDocumentId) await releaseClaimReceipt(ctx, String(row.societyId), id, String(row.receiptDocumentId));
   await ctx.db.delete(id);
 }

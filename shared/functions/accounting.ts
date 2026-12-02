@@ -63,6 +63,7 @@ import {
 } from "../booksReports";
 import { accountSection, type HierarchyAccount } from "../accountHierarchy";
 import { todayDateOnly } from "../dateOnly";
+import { claimsItc, loadSalesTaxSettings } from "./salesTaxLock";
 
 const ACCOUNT_TYPES = ["Asset", "Liability", "Equity", "Income", "Expense"] as const;
 const NORMAL_BALANCES = ["debit", "credit"] as const;
@@ -78,6 +79,8 @@ const SOCIETYER_CONNECTION_PROVIDER = "societyer";
 const SOCIETY_COA_TEMPLATE = [
   { code: "1000", name: "Cash and bank", accountType: "Asset", subtype: "cash", normalBalance: "debit" },
   { code: "1100", name: "Accounts receivable", accountType: "Asset", subtype: "receivable", normalBalance: "debit" },
+  // GST/HST paid on purchases, claimed back as input tax credits (shared/salesTax; RC4022).
+  { code: "1160", name: "GST/HST paid on purchases (ITCs)", accountType: "Asset", subtype: "sales_tax_itc_receivable", normalBalance: "debit" },
   { code: "1200", name: "Prepaid expenses", accountType: "Asset", subtype: "prepaid", normalBalance: "debit" },
   { code: "1500", name: "Capital assets", accountType: "Asset", subtype: "fixed_asset", normalBalance: "debit" },
   { code: "2000", name: "Accounts payable", accountType: "Liability", subtype: "payable", normalBalance: "credit" },
@@ -1127,7 +1130,7 @@ type BackfillOptions = {
 };
 
 async function loadBackfillPlan(ctx: PortableQueryCtx, societyId: string, options: BackfillOptions) {
-  const [transactions, allLines, accounts, mappings, openingEntries, voidEntries, cashAccountByFeed] = await Promise.all([
+  const [transactions, allLines, accounts, mappings, openingEntries, voidEntries, cashAccountByFeed, salesTaxSettings] = await Promise.all([
     ctx.db.query("financialTransactions").withIndex("by_society_date", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("journalLines").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
@@ -1135,6 +1138,7 @@ async function loadBackfillPlan(ctx: PortableQueryCtx, societyId: string, option
     ctx.db.query("journalEntries").withIndex("by_society_source", (q) => q.eq("societyId", societyId).eq("source", "opening_balance")).collect(),
     ctx.db.query("journalEntries").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "void")).collect(),
     cashLedgerAccounts(ctx, societyId),
+    loadSalesTaxSettings(ctx, societyId),
   ]);
   // Dated reversals retain original bank links for historical reports, but release
   // them for current matching. A new bank posting must start at the release date:
@@ -1177,6 +1181,7 @@ async function loadBackfillPlan(ctx: PortableQueryCtx, societyId: string, option
     useSuspense: options.useSuspense,
     transactionIds: options.transactionIds,
     cashAccountByFeed,
+    salesTax: { claimItc: claimsItc(salesTaxSettings) },
   });
   return { plan, transactions: accountingTransactions, accounts };
 }
@@ -1566,16 +1571,18 @@ function reconciliationLedgerFingerprint(lines: any[], entries: Map<string, any>
 // One bank transaction's journal entry: the preview the transaction panel
 // shows, and keeping a posted entry in step with later edits.
 
-type JournalPlanContext = { accounts: BackfillAccount[]; mappings: BackfillMapping[]; cashAccountByFeed: Map<string, string> };
+type JournalPlanContext = { accounts: BackfillAccount[]; mappings: BackfillMapping[]; cashAccountByFeed: Map<string, string>; claimItc: boolean };
 
 async function loadJournalPlanContext(ctx: PortableQueryCtx, societyId: string): Promise<JournalPlanContext> {
-  const [accounts, mappings, cashAccountByFeed] = await Promise.all([
+  const [accounts, mappings, cashAccountByFeed, salesTaxSettings] = await Promise.all([
     ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("accountingAccountMappings").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     cashLedgerAccounts(ctx, societyId),
+    loadSalesTaxSettings(ctx, societyId),
   ]);
   return {
     cashAccountByFeed,
+    claimItc: claimsItc(salesTaxSettings),
     accounts: accounts.map((row) => ({ _id: String(row._id), code: row.code, name: String(row.name ?? ""), accountType: String(row.accountType ?? ""), subtype: row.subtype })),
     mappings: mappings.map((row) => ({
       _id: String(row._id),
@@ -1617,6 +1624,7 @@ function planOneTransaction(context: JournalPlanContext, transaction: BackfillTr
     openingBalanceDate: null,
     includeBeforeOpening: true,
     cashAccountByFeed: context.cashAccountByFeed,
+    salesTax: { claimItc: context.claimItc },
   });
   return { row: plan.rows[0], suspenseAccountId: plan.suspenseAccountId };
 }

@@ -25,6 +25,13 @@ export type TransactionLine = {
   fundRestrictionId?: string;
   memo?: string;
   tagIds?: string[];
+  /**
+   * Sales tax code (shared/salesTax/taxCodes.ts). The amount always includes
+   * the tax, since it is what moved through the bank. An unsplit transaction
+   * with a code keeps a one-line `lines` array to hold it.
+   */
+  taxCode?: string;
+  noItc?: boolean;
 };
 
 export type LineTransaction = {
@@ -74,6 +81,7 @@ export function transactionLines(txn: LineTransaction): TransactionLine[] {
       fundRestrictionId: txn.fundRestrictionId ?? undefined,
       memo: only?.memo,
       tagIds: cleanTagIds(txn.tagIds),
+      ...(only?.taxCode ? { taxCode: only.taxCode, ...(only.noItc ? { noItc: true } : {}) } : {}),
     },
   ];
 }
@@ -222,11 +230,13 @@ export function storedLineFields(lines: readonly TransactionLine[]): {
     ...(line.fundRestrictionId ? { fundRestrictionId: String(line.fundRestrictionId) } : {}),
     ...(line.memo?.trim() ? { memo: line.memo.trim() } : {}),
     ...(cleanTagIds(line.tagIds) ? { tagIds: cleanTagIds(line.tagIds) } : {}),
+    ...(line.taxCode ? { taxCode: line.taxCode, ...(line.noItc ? { noItc: true } : {}) } : {}),
   }));
   if (cleaned.length <= 1) {
     const only = cleaned[0];
     return {
-      lines: undefined,
+      // A single line keeps a one-line array only to hold its tax code.
+      lines: only?.taxCode ? [{ id: only.id, amountCents: only.amountCents, taxCode: only.taxCode, ...(only.noItc ? { noItc: true } : {}), ...(only.memo ? { memo: only.memo } : {}) }] : undefined,
       category: only?.category,
       accountingAccountId: only?.accountingAccountId,
       fundRestrictionId: only?.fundRestrictionId,

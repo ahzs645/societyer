@@ -95,6 +95,8 @@ export const EXPORTABLE_TABLES = [
   "reconciliationRuns",
   "reconciliationRunLines",
   "booksSettings",
+  "salesTaxSettings",
+  "salesTaxReturns",
   "reconciliationPeriods",
   "transactionRules",
   "payeeAliases",

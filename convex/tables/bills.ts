@@ -18,6 +18,12 @@ export const billLineValidator = v.object({
   fundRestrictionId: v.optional(v.id("fundRestrictions")),
   // Reporting tags, at most one per tag group; posted onto journalLines.tagIds.
   tagIds: v.optional(v.array(v.id("financeTags"))),
+  // Sales tax on the line (shared/salesTax/taxCodes.ts): its code, whether
+  // amountCents already includes the tax (default true), and whether its
+  // GST/HST is kept out of input tax credits (exempt activities).
+  taxCode: v.optional(v.string()),
+  taxIncluded: v.optional(v.boolean()),
+  noItc: v.optional(v.boolean()),
 });
 
 // What linking a bank line changed on it, so removing the payment puts it back.
@@ -121,6 +127,9 @@ export const billTables = {
     scheduledDate: v.optional(v.string()),
     // Dr expense lines / Cr Accounts payable, posted (accrual-only) when the last approval lands.
     journalEntryId: v.optional(v.id("journalEntries")),
+    // The input tax credit account the approval claimed the lines' GST/HST to;
+    // unset when none was claimed. Payments split their cash-basis entry the same way.
+    taxItcAccountId: v.optional(v.id("financialAccounts")),
     // The mirror entry posted when an approved bill is canceled.
     reversalJournalEntryId: v.optional(v.id("journalEntries")),
     canceledAtISO: v.optional(v.string()),
@@ -136,6 +145,8 @@ export const billTables = {
   })
     .index("by_society", ["societyId"])
     .index("by_society_status", ["societyId", "status"])
+    .index("by_society_billDate", ["societyId", "billDate"])
+    .index("by_society_canceledAtISO", ["societyId", "canceledAtISO"])
     .index("by_vendor", ["vendorId"])
     .index("by_society_external", ["societyId", "provider", "externalId"]),
 };

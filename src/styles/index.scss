@@ -142,6 +142,7 @@
 
 @use "business-registers"; // Payroll, Credit cards and Investments registers
 @use "bills"; // Bills and Vendors (payables)
+@use "sales-tax";
 @use "payouts"; // Payouts: amounts owed in other apps matched to bank payments
 
 @use "incorporation-setup"; // guided setup jurisdiction + governing Act questions

@@ -59,6 +59,7 @@ export const INTERFACE_ROUTE_READ_PERMISSIONS: Readonly<Record<string, Permissio
   "/app/financials/reports/catalog": "financials:read",
   "/app/financials/journal-entries": "financials:read",
   "/app/financials/chart-of-accounts": "financials:read",
+  "/app/financials/sales-tax": "financials:read",
   "/app/financials/books-settings": "financials:read",
   "/app/financials/year-end": "financials:read",
   "/app/financials/tags": "financials:read",

@@ -66,6 +66,7 @@ const CostPlanningPage = React.lazy(() => import("./pages/CostPlanning").then(m 
 const BooksReportsPage = React.lazy(() => import("./features/financials/pages/BooksReportsPage").then((m) => ({ default: m.BooksReportsPage })));
 const JournalEntriesPage = React.lazy(() => import("./features/financials/pages/JournalEntriesPage").then((m) => ({ default: m.JournalEntriesPage })));
 const ChartOfAccountsPage = React.lazy(() => import("./features/financials/pages/ChartOfAccountsPage").then((m) => ({ default: m.ChartOfAccountsPage })));
+const SalesTaxPage = React.lazy(() => import("./features/financials/pages/SalesTaxPage").then((m) => ({ default: m.SalesTaxPage })));
 const BooksSettingsPage = React.lazy(() => import("./features/financials/pages/BooksSettingsPage").then((m) => ({ default: m.BooksSettingsPage })));
 const YearEndReportsPage = React.lazy(() => import("./features/financials/pages/YearEndReportsPage").then((m) => ({ default: m.YearEndReportsPage })));
 const TransactionTagsPage = React.lazy(() => import("./features/financials/pages/TransactionTagsPage").then((m) => ({ default: m.TransactionTagsPage })));
@@ -512,6 +513,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="financials/reports/:report" element={<BooksReportsPage />} />
             <Route path="financials/journal-entries" element={<JournalEntriesPage />} />
             <Route path="financials/chart-of-accounts" element={<ChartOfAccountsPage />} />
+            <Route path="financials/sales-tax" element={<SalesTaxPage />} />
             <Route path="financials/books-settings" element={<BooksSettingsPage />} />
             <Route path="financials/accounts" element={<BankAccountsPage />} />
             <Route path="financials/receipts" element={<ReceiptInboxPage />} />
