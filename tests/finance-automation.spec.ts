@@ -64,6 +64,63 @@ async function fixture(page: Page) {
   });
 }
 
+test("reimbursement claims import and restore history, itemize expenses, and schedule drafts", async ({ page }) => {
+  const { societyId } = await fixture(page);
+  await page.evaluate(async (workspaceId) => {
+    const { localDataClient } = await import("/src/lib/localDataClient.ts");
+    const client = localDataClient as any;
+    const accountId = "fixture-personal-card";
+    client.store.upsertRow("financialAccounts", { _id: accountId, societyId: workspaceId, connectionId: "fixture", externalId: accountId, name: "Fixture personal card", accountType: "Bank", currency: "CAD", balanceCents: -4_998, isRestricted: false, sourceSystem: "wave" });
+    for (const [key, date, description] of [["older", "2025-01-31", "January subscription"], ["recent", "2025-04-30", "April subscription"]]) {
+      client.store.upsertRow("financialTransactions", { _id: `fixture-${key}`, societyId: workspaceId, connectionId: "fixture", accountId, externalId: key, date, description, amountCents: -2_499, category: "Software" });
+    }
+    await client.store.rowStore.flushLegacyWrites();
+  }, societyId);
+
+  await page.goto("/app/treasurer");
+  await page.getByRole("button", { name: "Historical activity", exact: true }).click();
+  await page.getByRole("button", { name: "Import historical activity", exact: true }).click();
+  await page.getByText("Choose an account", { exact: true }).click();
+  await page.getByRole("option", { name: "Fixture personal card (2)" }).click();
+  await page.getByLabel("Who paid").fill("Fixture claimant");
+  await page.getByText("Pick a date", { exact: true }).click();
+  await page.locator(".calendar__typed-input").fill("2025-04-01");
+  await page.locator(".calendar__typed-input").press("Enter");
+  await page.getByRole("button", { name: "Import transactions", exact: true }).click();
+  await expect(page.getByText("April subscription", { exact: true })).toBeVisible();
+  await expect(page.getByText("January subscription", { exact: true })).toHaveCount(0);
+  await page.getByText("Dismissed", { exact: true }).click();
+  await expect(page.getByText("January subscription", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await page.getByText("Needs review", { exact: true }).click();
+  await expect(page.getByText("January subscription", { exact: true })).toBeVisible();
+  await page.getByRole("listitem").filter({ hasText: "April subscription" }).getByRole("button", { name: "Start claim", exact: true }).click();
+
+  const editor = page.getByRole("dialog", { name: "New expense report" });
+  await expect(editor.getByLabel("Claim title")).toHaveValue("April subscription");
+  await editor.getByRole("button", { name: "Add line item", exact: true }).click();
+  const item = editor.getByRole("group", { name: "Item 2", exact: true });
+  await item.getByLabel("Description").fill("Fixture materials");
+  await item.getByLabel("Amount").fill("5.01");
+  await expect(editor.getByText(/Expense total.*30\.00/)).toBeVisible();
+  await fit(page);
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Expense report saved", { exact: true })).toBeVisible();
+
+  await page.getByRole("link", { name: "Recurring reimbursement", exact: true }).click();
+  await expect(page.getByLabel("Schedule type")).toHaveValue("reimbursement");
+  await page.getByLabel("Schedule name").fill("Monthly fixture reimbursement");
+  await page.getByLabel("Who paid").fill("Fixture claimant");
+  await page.getByLabel("Amount per charge").fill("24.99");
+  await page.getByLabel("First date").fill("2025-01-31");
+  await page.getByRole("combobox", { name: "End", exact: true }).selectOption("on_date");
+  await page.getByLabel("Last date").fill("2025-02-28");
+  await page.getByRole("button", { name: "Save schedule", exact: true }).click();
+  await page.getByRole("button", { name: "Run due entries", exact: true }).click();
+  await expect(page.getByText("2 entries made.")).toBeVisible();
+  await fit(page);
+});
+
 test("finance entry points and forms work at each viewport", async ({ page, context, isMobile }) => {
   const ids = await fixture(page);
   const activate = (locator: ReturnType<Page["getByRole"]>) => isMobile ? locator.tap() : locator.click();

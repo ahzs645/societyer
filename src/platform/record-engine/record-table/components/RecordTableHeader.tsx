@@ -40,8 +40,7 @@ export function RecordTableHeader({
     } else {
       filtered.forEach((r: any) => next.add(String(r._id)));
     }
-    handle.get().setSelectedRecordIds(next);
-    handle.get().setSelectionAnchorRowIndex(null);
+    handle.set({ selectedRecordIds: next, selectionAnchorId: null });
   };
 
   return (

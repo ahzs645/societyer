@@ -92,8 +92,7 @@ export function RecordTableGroupRowCells({
               const next = new Set(handle.get().selectedRecordIds);
               if (allSelected) groupIds.forEach((id) => next.delete(id));
               else groupIds.forEach((id) => next.add(id));
-              handle.get().setSelectedRecordIds(next);
-              handle.get().setSelectionAnchorRowIndex(null);
+              handle.set({ selectedRecordIds: next, selectionAnchorId: null });
             }}
           />
         </td>

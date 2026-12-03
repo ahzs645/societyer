@@ -174,8 +174,8 @@ export type RecordTableState = {
   selectedRecordIds: Set<string>;
   setSelectedRecordIds: (next: Set<string> | ((prev: Set<string>) => Set<string>)) => void;
   clearSelection: () => void;
-  selectionAnchorRowIndex: number | null;
-  setSelectionAnchorRowIndex: (rowIndex: number | null) => void;
+  selectionAnchorId: string | null;
+  selectRow: (visibleRows: readonly { _id: string }[], rowIndex: number, extendRange?: boolean) => void;
 
   /* interaction state */
   hoverPosition: CellPosition | null;
@@ -312,7 +312,7 @@ export function createRecordTableStore(opts: {
     toolbarMounted: false,
     toolbarElement: null,
     selectedRecordIds: new Set(),
-    selectionAnchorRowIndex: null,
+    selectionAnchorId: null,
     hoverPosition: null,
     focusedCell: null,
     editingCell: null,
@@ -404,14 +404,33 @@ export function createRecordTableStore(opts: {
             : next;
         return { selectedRecordIds: resolved };
       }),
-    clearSelection: () => set({ selectedRecordIds: new Set(), selectionAnchorRowIndex: null }),
+    clearSelection: () => set({ selectedRecordIds: new Set(), selectionAnchorId: null }),
+    selectRow: (visibleRows, rowIndex, extendRange = false) => set((state) => {
+      const row = visibleRows[rowIndex];
+      if (!row) return state;
+      const id = String(row._id);
+      const selectedRecordIds = new Set(state.selectedRecordIds);
+      const anchorIndex = extendRange && state.selectionAnchorId !== null
+        ? visibleRows.findIndex((record) => String(record._id) === state.selectionAnchorId)
+        : -1;
+      if (extendRange) {
+        const anchor = anchorIndex === -1 ? rowIndex : anchorIndex;
+        for (let index = Math.min(anchor, rowIndex); index <= Math.max(anchor, rowIndex); index += 1) {
+          selectedRecordIds.add(String(visibleRows[index]._id));
+        }
+      } else if (selectedRecordIds.has(id)) {
+        selectedRecordIds.delete(id);
+      } else {
+        selectedRecordIds.add(id);
+      }
+      return { selectedRecordIds, selectionAnchorId: anchorIndex === -1 ? id : state.selectionAnchorId };
+    }),
     setMobileSelectionMode: (mobileSelectionMode) => set({ mobileSelectionMode }),
     setMobileSelectable: (mobileSelectable) => set({ mobileSelectable }),
     setOpenColumnMenu: (openColumnMenu) => set({ openColumnMenu }),
     setChipsSlot: (chipsSlot) => set({ chipsSlot }),
     setToolbarMounted: (toolbarMounted) => set({ toolbarMounted }),
     setToolbarElement: (toolbarElement) => set({ toolbarElement }),
-    setSelectionAnchorRowIndex: (selectionAnchorRowIndex) => set({ selectionAnchorRowIndex }),
 
     setHoverPosition: (pos) => set({ hoverPosition: pos }),
     setFocusedCell: (pos) => set({ focusedCell: pos }),

@@ -64,7 +64,7 @@ export const TRANSFER_COPY_TABLES = [
   "policies", "procurementAnalytics", "procurementAnalyticsArtifacts", "procurementAnalyticsBundles", "procurementCatalogs", "procurementDetails", "procurementDocuments", "procurementEvidence",
   "procurementRecords", "procurementSearch", "procurementSourcePublications", "procurementTaxonomyReleases", "procurementTaxonomyTerms", "procurementTriage",
   "programStatements", "proxies", "publications", "receiptInboxItems", "reconciliationPeriods", "reconciliationRunLines", "reconciliationRuns", "recordLayouts",
-  "recordsLocation", "recordsOfEmployment", "repairJobs", "repairOperationEvents", "repairOperations", "repairTimeEntries", "reportDefinitions", "reportFilterPresets",
+  "recordsLocation", "recordsOfEmployment", "reimbursementImportEntries", "repairJobs", "repairOperationEvents", "repairOperations", "repairTimeEntries", "reportDefinitions", "reportFilterPresets",
   "representationGaps", "rightsClasses", "rightsHoldings", "rightsholdingTransfers", "roleHolderRevisions", "roleHolders", "seatProxyAuthorizations", "serviceProviders",
   "shareCertificates", "signatureProfiles", "signatures", "significantIndividualSteps", "signingAuthorities", "societyNameHistory", "sourceEvidence", "spendBudgets",
   "staffCostPlans", "stockMovements", "subscriptionPlans", "taskAttachments", "tasks", "transactionCandidates", "transactionRules", "transcriptionJobs",

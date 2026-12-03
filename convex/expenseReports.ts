@@ -18,11 +18,49 @@ import {
   decidePolicyChangePortable,
 } from "../shared/functions/expenseReports";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
+import { expenseReportLineValidator, reimbursementHistoryState } from "./validators/reimbursements";
+import {
+  dismissReimbursementHistoryBeforePortable,
+  importReimbursementHistoryPortable,
+  reimbursementHistoryPortable,
+  updateReimbursementHistoryPortable,
+} from "../shared/functions/reimbursementHistory";
 
 export const list = authorizedQuery("expenseReports:list", query)({
   args: { societyId: v.id("societies") },
   returns: v.any(),
   handler: async (ctx, args) => listPortable(await toPortableQueryCtx(ctx), args),
+});
+
+export const history = authorizedQuery("expenseReports:history", query)({
+  args: { societyId: v.id("societies"), state: reimbursementHistoryState, cursor: v.optional(v.union(v.string(), v.null())) },
+  returns: v.object({ entries: v.array(v.any()), nextCursor: v.union(v.string(), v.null()) }),
+  handler: async (ctx, args) => reimbursementHistoryPortable(await toPortableQueryCtx(ctx), args),
+});
+
+export const importHistory = authorizedMutation("expenseReports:importHistory", mutation)({
+  args: {
+    societyId: v.id("societies"), accountId: v.id("financialAccounts"), claimantName: v.string(),
+    claimantUserId: v.optional(v.id("users")), dismissBefore: v.optional(v.string()), cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  returns: v.object({ added: v.number(), dismissed: v.number(), existing: v.number(), skipped: v.number(), nextCursor: v.union(v.string(), v.null()) }),
+  handler: async (ctx, args) => importReimbursementHistoryPortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const dismissHistoryBefore = authorizedMutation("expenseReports:dismissHistoryBefore", mutation)({
+  args: { societyId: v.id("societies"), date: v.string() },
+  returns: v.object({ count: v.number(), hasMore: v.boolean() }),
+  handler: async (ctx, args) => dismissReimbursementHistoryBeforePortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const updateHistory = authorizedMutation("expenseReports:updateHistory", mutation)({
+  args: {
+    id: v.id("reimbursementImportEntries"),
+    action: v.union(v.literal("dismiss"), v.literal("restore"), v.literal("link"), v.literal("unlink")),
+    claimId: v.optional(v.id("expenseReports")),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => updateReimbursementHistoryPortable(await toPortableMutationCtx(ctx), args),
 });
 
 export const upsert = authorizedMutation("expenseReports:upsert", mutation)({
@@ -34,6 +72,7 @@ export const upsert = authorizedMutation("expenseReports:upsert", mutation)({
     title: v.string(),
     category: v.string(),
     amountCents: v.number(),
+    lines: v.optional(v.array(expenseReportLineValidator)),
     currency: v.string(),
     conversion: v.optional(v.union(v.null(), v.object({ currency: v.string(), rate: v.string() }))),
     incurredAtISO: v.string(),
@@ -41,6 +80,7 @@ export const upsert = authorizedMutation("expenseReports:upsert", mutation)({
     status: v.string(),
     receiptDocumentId: v.optional(v.id("documents")),
     receiptInboxItemId: v.optional(v.id("receiptInboxItems")),
+    historyEntryId: v.optional(v.id("reimbursementImportEntries")),
     paymentReference: v.optional(v.string()),
     notes: v.optional(v.string()),
     actingUserId: v.optional(v.id("users")),

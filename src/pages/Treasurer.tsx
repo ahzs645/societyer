@@ -24,7 +24,9 @@ import { Money } from "../components/Money";
 import { InfoPopover } from "../components/InfoPopover";
 import { budgetVariance, formatMoney } from "../lib/money";
 import { TreasurerPnlReport } from "../features/financials/components/TreasurerPnlReport";
-import { ClaimEditorDrawer } from "../features/financials/approvals/ClaimEditorDrawer";
+import { ClaimEditorDrawer, type ClaimEditorDraft } from "../features/financials/approvals/ClaimEditorDrawer";
+import { ReimbursementHistory } from "../features/financials/approvals/ReimbursementHistory";
+import { reimbursementBalances, type ExpenseReportLine, type ReimbursementImportEntry } from "../../shared/reimbursements";
 import { VarianceCell, VARIANCE_HELP } from "../features/financials/components/VarianceCell";
 import { inferBudgetKind } from "../features/financials/lib/budgetKind";
 import { useSortableRows } from "../hooks/useSortableRows";
@@ -234,7 +236,7 @@ function newEventDraft(source: any) {
   };
 }
 
-function newExpenseDraft() {
+function newExpenseDraft(): ClaimEditorDraft {
   return {
     id: undefined,
     claimantName: "",
@@ -252,7 +254,7 @@ function newExpenseDraft() {
   };
 }
 
-function expenseDraftFromRow(row: any) {
+function expenseDraftFromRow(row: any): ClaimEditorDraft {
   return {
     id: row._id,
     claimantName: row.claimantName ?? "",
@@ -260,6 +262,7 @@ function expenseDraftFromRow(row: any) {
     title: row.title ?? "",
     category: row.category ?? "Program",
     amountDollars: centsToDollarInput(row.originalExpense?.amountCents ?? row.amountCents),
+    lines: (row.lines as ExpenseReportLine[] | undefined)?.map(({ amountCents, ...line }, index) => ({ ...line, key: `saved-${index}`, amountDollars: centsToDollarInput(amountCents) })),
     currency: row.originalExpense?.currency ?? row.currency ?? "CAD",
     conversion: row.originalExpense ? { currency: row.currency, rate: row.originalExpense.rate } : undefined,
     incurredAtISO: row.incurredAtISO ?? todayISO(),
@@ -276,6 +279,23 @@ function expenseDraftFromRow(row: any) {
     spendBudgetId: row.spendBudgetId ?? "",
     taxCode: row.taxCode ?? "",
     noItc: row.noItc ?? false,
+  };
+}
+
+function draftFromReimbursementHistory(entry: ReimbursementImportEntry): ClaimEditorDraft {
+  const category = EXPENSE_CATEGORIES.find((value) => value.toLowerCase() === entry.category?.toLowerCase()) ?? "Other";
+  const amountDollars = centsToDollarInput(Math.abs(entry.amountCents));
+  return {
+    ...newExpenseDraft(),
+    historyEntryId: entry._id,
+    claimantName: entry.claimantName,
+    claimantUserId: entry.claimantUserId ?? "",
+    title: entry.description,
+    category,
+    amountDollars,
+    currency: entry.currency,
+    incurredAtISO: entry.date,
+    lines: [{ key: entry._id, description: entry.description, merchant: entry.merchant, category, incurredAtISO: entry.date, amountDollars, receiptDocumentId: entry.receiptDocumentId }],
   };
 }
 
@@ -378,7 +398,7 @@ export function TreasurerPage() {
   const [payingReport, setPayingReport] = useState<{ report: any; expenseAccountId: string; bankAccountId: string } | null>(null);
   const [sourceDraft, setSourceDraft] = useState<any>(null);
   const [eventDraft, setEventDraft] = useState<any>(null);
-  const [expenseDraft, setExpenseDraft] = useState<any>(null);
+  const [expenseDraft, setExpenseDraft] = useState<ClaimEditorDraft | null>(null);
   useCreateIntent("new-claim", "financials:write", () => setExpenseDraft(newExpenseDraft()));
   const [levyImportOpen, setLevyImportOpen] = useState(false);
   const [quickEntryDraft, setQuickEntryDraft] = useState<ReturnType<typeof newQuickEntryDraft> | null>(null);
@@ -422,6 +442,7 @@ export function TreasurerPage() {
     },
     { total: 0, submitted: 0, approved: 0, paid: 0 },
   );
+  const balances = reimbursementBalances(expenseReports ?? []);
 
   const chartAccounts = financialAccounts ?? [];
   // Cash/bank accounts only — `accountType === "Asset"` also covers receivable,
@@ -559,9 +580,14 @@ export function TreasurerPage() {
               <Link className="approvals-queue-link" to="/app/approvals">Open approvals queue</Link>
             </span>
           </div>
-          <button className="btn btn--ghost btn--sm treasurer-card-head-action" onClick={() => setExpenseDraft(newExpenseDraft())} disabled={!canWrite}>
-            <Receipt size={12} /> New claim
-          </button>
+          <div className="finance-workflow__actions treasurer-card-head-action">
+            <ReimbursementHistory societyId={society._id} users={users} claims={expenseReports} canWrite={canWrite}
+              onStartClaim={(entry) => setExpenseDraft(draftFromReimbursementHistory(entry))} />
+            {canWrite && <Link className="btn btn--ghost btn--sm" to="/app/financials/recurring-schedules?new=reimbursement">Recurring reimbursement</Link>}
+            <button className="btn btn--ghost btn--sm" onClick={() => setExpenseDraft(newExpenseDraft())} disabled={!canWrite}>
+              <Receipt size={12} /> New claim
+            </button>
+          </div>
         </div>
         <div className="card__body">
           <div className="stat-grid treasurer-claim-stats">
@@ -570,6 +596,19 @@ export function TreasurerPage() {
             <StatTile label="Approved" value={<Money variant="hero" cents={expenseTotals.approved} />} sub="ready for payment" />
             <StatTile label="Paid" value={<Money variant="hero" cents={expenseTotals.paid} />} sub="closed reimbursements" />
           </div>
+          {balances.length > 0 && <div className="table-wrap">
+            <table className="table reimbursement-balances">
+              <caption>Reimbursements by person</caption>
+              <thead><tr><th scope="col">Person</th><th scope="col">Currency</th><th scope="col">Repaid</th><th scope="col">Still owed</th></tr></thead>
+              <tbody>
+                {balances.map((row) => <tr key={row.key}>
+                  <th scope="row">{row.name}</th><td>{row.currency}</td>
+                  <td><Money cents={row.paidCents} currency={row.currency} /></td>
+                  <td><Money cents={row.owedCents} currency={row.currency} /></td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>}
           <ExpenseClaimsTable
             claims={expenseReports as ExpenseClaim[] | undefined}
             canWrite={canWrite}

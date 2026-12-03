@@ -317,6 +317,7 @@ const MIN_PHONE_COLUMN_STRETCH = 0.5;
 
 export function RecordTable({
   selectable = false,
+  selectRowsOnShiftClick = false,
   emptyState,
   loading = false,
   virtualizeAbove = 40,
@@ -350,6 +351,8 @@ export function RecordTable({
   /** Occupy the remaining viewport rather than a fixed 600px box. */
   fillViewport?: boolean;
   selectable?: boolean;
+  /** Shift-click on a data cell extends row selection. */
+  selectRowsOnShiftClick?: boolean;
   emptyState?: ReactNode;
   loading?: boolean;
   /** The "Preview in sidebar" row button (when rows open). Off for tables
@@ -1203,6 +1206,7 @@ export function RecordTable({
                       record={item.record}
                       rowIndex={item.rowIndex}
                       selectable={effectiveSelectable}
+                      selectRowsOnShiftClick={selectRowsOnShiftClick}
                       mobileSelectionMode={inlineSelection}
                       showDragHandle={showDragHandle}
                       renderRowActions={renderRowActions}
@@ -1300,6 +1304,7 @@ export function RecordTable({
               record={item.record}
               rowIndex={item.rowIndex}
               selectable={effectiveSelectable}
+              selectRowsOnShiftClick={selectRowsOnShiftClick}
               mobileSelectionMode={inlineSelection}
               showDragHandle={showDragHandle}
               renderRowActions={renderRowActions}

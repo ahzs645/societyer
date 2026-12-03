@@ -79,11 +79,11 @@ export function useAccountMenu({
     }
   };
 
-  const archive = async (row: BankAccountRow, archived: boolean) => {
+  const setAccountArchived = async (row: BankAccountRow, archived: boolean) => {
     if (archived) {
       const ok = await confirm({
         title: `Archive ${row.name}?`,
-        message: "It leaves the Accounts page and reconciliation pickers. Its transactions, statements and ledger history stay.",
+        message: "The account moves to Archived in Societyer. Its transactions, statements, and ledger history stay available.",
         confirmLabel: "Archive",
         tone: "warn",
       });
@@ -173,12 +173,12 @@ export function useAccountMenu({
         id: "archive",
         items: [
           row.archived
-            ? { id: "restore", label: "Restore", icon: <ArchiveRestore size={14} />, disabled: !canWrite, onSelect: () => void archive(row, false) }
-            : { id: "archive", label: "Archive", icon: <Archive size={14} />, destructive: true, disabled: !canWrite, onSelect: () => void archive(row, true) },
+            ? { id: "restore", label: "Restore account", icon: <ArchiveRestore size={14} />, disabled: !canWrite, onSelect: () => void setAccountArchived(row, false) }
+            : { id: "archive", label: "Archive account…", icon: <Archive size={14} />, destructive: true, disabled: !canWrite, onSelect: () => void setAccountArchived(row, true) },
         ],
       },
     ];
   };
 
-  return { menuFor, undoMerge };
+  return { menuFor, undoMerge, setAccountArchived };
 }

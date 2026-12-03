@@ -61,6 +61,7 @@ type ProfileRow = PortableDoc & {
   openingBalanceCents?: number;
   openingDate?: string;
   ledgerAccountId?: string;
+  groupName?: string;
   archivedAtISO?: string;
   archivedByName?: string;
   paidByName?: string;
@@ -100,9 +101,9 @@ async function actorName(ctx: PortableQueryCtx, societyId: string): Promise<stri
   return String(user.displayName ?? user.name ?? "Workspace owner");
 }
 
-async function upsertProfile(ctx: PortableMutationCtx, account: AccountRow, patch: Partial<ProfileRow>) {
+async function upsertProfile(ctx: PortableMutationCtx, account: AccountRow, patch: Partial<ProfileRow>, profile?: ProfileRow | null) {
   const nowISO = new Date().toISOString();
-  const existing = await profileFor(ctx, String(account._id));
+  const existing = profile === undefined ? await profileFor(ctx, String(account._id)) : profile;
   if (existing) {
     await ctx.db.patch(existing._id, { ...patch, updatedAtISO: nowISO });
     return existing._id;
@@ -241,6 +242,7 @@ export async function overviewPortable(ctx: PortableQueryCtx, { societyId }: { s
       name: account.name,
       // A sub-account (e.g. a Vancity savings account under "Vancity Account") lists under its parent.
       ...(parent ? { parentAccountId: String(parent._id), parentName: parent.name } : {}),
+      groupName: profile?.groupName,
       code: account.code,
       accountType: account.accountType,
       kind,
@@ -472,12 +474,14 @@ export async function linkLedgerAccountPortable(
 export async function setArchivedPortable(ctx: PortableMutationCtx, { id, archived }: { id: string; archived: boolean }) {
   const account = await requireMoneyAccount(ctx, id);
   if (!archived && account.mergedIntoAccountId) throw new Error("This account was merged into another one. Undo the merge to bring it back.");
+  const profile = await profileFor(ctx, id);
+  if (Boolean(profile?.archivedAtISO) === archived) return id;
   const name = await actorName(ctx, account.societyId);
   if (archived) {
     const periods = await ctx.db.query("reconciliationPeriods").withIndex("by_account", (q) => q.eq("accountId", id)).collect();
     if (periods.some((row) => row.status === "in_progress")) throw new Error("Finish or discard the open reconciliation for this account first.");
   }
-  await upsertProfile(ctx, account, archived ? { archivedAtISO: new Date().toISOString(), archivedByName: name } : { archivedAtISO: undefined, archivedByName: undefined });
+  await upsertProfile(ctx, account, archived ? { archivedAtISO: new Date().toISOString(), archivedByName: name } : { archivedAtISO: undefined, archivedByName: undefined }, profile);
   await ctx.db.insert("activity", {
     societyId: account.societyId,
     actor: name,
@@ -553,6 +557,38 @@ export async function accountTransactionsPortable(ctx: PortableQueryCtx, args: {
 /* ------------------------------------------------------------------ */
 /* Group under another account                                         */
 /* ------------------------------------------------------------------ */
+
+/** Put accounts, including bank accounts and cards, in a named Accounts page group. */
+export async function setGroupPortable(ctx: PortableMutationCtx, args: { societyId: string; accountIds: string[]; groupName: string | null }) {
+  const { societyId, groupName } = args;
+  await requirePermissionPortable(ctx, societyId, "financials:write");
+  const ids = [...new Set(args.accountIds)];
+  if (!ids.length || ids.length > 100) throw new Error("Select between 1 and 100 accounts.");
+  const name = groupName?.trim().replace(/\s+/g, " ");
+  if (groupName !== null && (!name || name.length > 80)) throw new Error("Enter a group name between 1 and 80 characters.");
+
+  const accounts = await Promise.all(ids.map(async (id) => {
+    const account = await getOwned<AccountRow>(ctx, "financialAccounts", id, societyId);
+    if (!isMoneyAccount(account)) throw new Error("Only bank, credit card, cash, and payment accounts can join an account group.");
+    const profile = await profileFor(ctx, id);
+    if (profile?.archivedAtISO || account.mergedIntoAccountId) throw new Error(`${account.name} is archived or merged.`);
+    return { account, profile };
+  }));
+  const changed = accounts.filter(({ profile }) => profile?.groupName !== name);
+  if (!changed.length) return null;
+
+  await Promise.all(changed.map(({ account, profile }) => upsertProfile(ctx, account, { groupName: name }, profile)));
+  const count = changed.length === 1 ? "1 account" : `${changed.length} accounts`;
+  await ctx.db.insert("activity", {
+    societyId,
+    actor: await actorName(ctx, societyId),
+    entityType: "financialAccount",
+    action: name ? "bank-account-grouped" : "bank-account-ungrouped",
+    summary: name ? `Grouped ${count} under “${name}”.` : `Removed ${count} from their account groups.`,
+    createdAtISO: new Date().toISOString(),
+  });
+  return null;
+}
 
 /**
  * Put a money account under another one as a sub-account (TD Bank BIA under

@@ -90,6 +90,35 @@ assert.equal(overview.rows.findIndex((entry) => entry._id === tdBia), overview.r
 await assert.rejects(accounts.setParentPortable(mina, { id: tdVisa, parentAccountId: tdCpp }), /liability account/, "a credit card can't sit under a bank account");
 await assert.rejects(accounts.setParentPortable(jordan, { id: tdBia }), /financials:write/);
 
+/* ------------------------------------------------ named account groups */
+
+const tdAccounts = [tdBia, tdCpp, tdVisa];
+const groupTd = { societyId: S, accountIds: tdAccounts, groupName: "  TD  " };
+const originalBalances = tdAccounts.map((id) => row(id).balanceCents);
+await assert.rejects(accounts.setGroupPortable(jordan, groupTd), /financials:write/);
+const foreignId = await db.insert("financialAccounts", { societyId: "other-workspace", name: "Foreign account", accountType: "Bank" });
+await assert.rejects(accounts.setGroupPortable(mina, { ...groupTd, accountIds: [tdBia, foreignId] }), /not found/i);
+overview = await accounts.overviewPortable(mina, { societyId: S });
+assert.equal(row(tdBia).groupName, undefined, "a rejected batch doesn't change the other accounts");
+await accounts.setGroupPortable(mina, groupTd);
+overview = await accounts.overviewPortable(mina, { societyId: S });
+assert.deepEqual(tdAccounts.map((id) => row(id).groupName), ["TD", "TD", "TD"]);
+assert.deepEqual(tdAccounts.map((id) => row(id).balanceCents), originalBalances);
+assert.equal(row(tdBia).parentAccountId, tdCpp, "a named group preserves existing statement hierarchy");
+assert.equal(row(tdVisa).parentAccountId, undefined, "the card stays in its own statement section");
+
+await accounts.setArchivedPortable(mina, { id: tdBia, archived: true });
+overview = await accounts.overviewPortable(mina, { societyId: S });
+assert.equal(row(tdBia).archived, true);
+assert.equal(row(tdBia).groupName, "TD");
+assert.equal((await accounts.accountTransactionsPortable(mina, { id: tdBia })).total, 1);
+await assert.rejects(accounts.setGroupPortable(mina, { ...groupTd, groupName: "Different group" }), /archived or merged/);
+await accounts.setArchivedPortable(mina, { id: tdBia, archived: false });
+await accounts.setGroupPortable(mina, { ...groupTd, accountIds: [tdVisa], groupName: null });
+overview = await accounts.overviewPortable(mina, { societyId: S });
+assert.deepEqual(tdAccounts.map((id) => row(id).groupName), ["TD", "TD", undefined]);
+assert.equal(row(tdBia).archived, false);
+
 /* ------------------------------------------------ merge refusals */
 
 await assert.rejects(accounts.mergeAccountsPortable(mina, { sourceId: tdVisa, targetId: tdCpp }), /same kind/, "a credit card never merges into a bank account");

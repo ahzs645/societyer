@@ -72,6 +72,8 @@ import {
 } from "../expensePolicy";
 import { cycleWindow, claimSpendEntries, type SpendBudgetLike } from "../spendBudgets";
 import { loadSpendSources, requireBudgetForClaimant, type SpendBudgetRow } from "./spendBudgets";
+import { claimReceiptId, cleanExpenseReportLines, expenseLineSummary, type ExpenseReportLine, type ReimbursementImportEntry } from "../reimbursements";
+import { linkReimbursementEntry, releaseReimbursementEntries } from "./reimbursementHistory";
 
 /** Statuses only the approval workflow may set (never a plain edit). */
 const WORKFLOW_ONLY_STATUSES = new Set(["Approved", "Paid", "Rejected"]);
@@ -109,6 +111,7 @@ export async function upsertPortable(
     title: string;
     category: string;
     amountCents: number;
+    lines?: ExpenseReportLine[];
     currency: string;
     conversion?: ExpenseConversion | null;
     incurredAtISO: string;
@@ -116,6 +119,7 @@ export async function upsertPortable(
     status: string;
     receiptDocumentId?: string;
     receiptInboxItemId?: string;
+    historyEntryId?: string;
     paymentReference?: string;
     notes?: string;
     actingUserId?: string;
@@ -142,8 +146,28 @@ export async function upsertPortable(
   ]);
   if (!args.title.trim()) throw new Error("Expense title is required.");
   if (!args.claimantName.trim()) throw new Error("Claimant name is required.");
-  if (!Number.isSafeInteger(args.amountCents) || args.amountCents < 0) throw new Error("Enter a valid expense amount.");
   const existing: any = args.id ? await ctx.db.get(args.id, "expenseReports") : null;
+  const previousLines = cleanExpenseReportLines(existing?.lines ?? []);
+  const lines = args.lines ? cleanExpenseReportLines(args.lines) : previousLines;
+  const linesChanged = JSON.stringify(lines) !== JSON.stringify(previousLines);
+  if (lines.length) {
+    if (isMileageClaim(args)) throw new Error("Use expense items on an expense claim.");
+    const summary = expenseLineSummary(lines, args.incurredAtISO);
+    args = { ...args, ...summary, category: summary.category ?? args.category, lines };
+  }
+  if (!Number.isSafeInteger(args.amountCents) || args.amountCents < 0) throw new Error("Enter a valid expense amount.");
+  const existingReceipts = new Set(previousLines.map((line) => line.receiptDocumentId));
+  const lineReceipts = new Set(lines.flatMap((line) => line.receiptDocumentId ? [line.receiptDocumentId] : []));
+  await Promise.all([...lineReceipts].filter((id) => !existingReceipts.has(id)).map(async (id) => {
+    const document = await requireDocumentAccess(ctx, id);
+    if (document.societyId !== args.societyId) throw new Error("Choose a receipt from this workspace.");
+  }));
+  const history = args.historyEntryId
+    ? await getOwned<ReimbursementImportEntry & { _creationTime: number }>(ctx, "reimbursementImportEntries", args.historyEntryId, args.societyId)
+    : null;
+  if (history && (args.id || args.receiptInboxItemId || history.state !== "review" || history.amountCents >= 0)) {
+    throw new Error("Choose an unreviewed purchase to start a new claim.");
+  }
   const inbox = args.receiptInboxItemId ? await getOwned(ctx, "receiptInboxItems", args.receiptInboxItemId, args.societyId) : null;
   if (inbox && (args.id || inbox.status !== "unmatched" || inbox.documentId !== args.receiptDocumentId)) throw new Error("This receipt is no longer available for a new claim.");
   if (inbox && (!args.amountCents || !isDateOnly(args.incurredAtISO))) throw new Error("Enter the expense amount and incurred date.");
@@ -162,6 +186,7 @@ export async function upsertPortable(
     if (args.conversion === undefined && existing?.amountCents === args.amountCents && existing?.currency === args.currency) originalExpense = existing?.originalExpense;
   }
   if (existing?.status === "Paid" && (existing.amountCents !== args.amountCents || existing.currency !== args.currency)) throw new Error("A paid claim's amount and currency cannot be changed.");
+  if (existing?.status === "Paid" && linesChanged) throw new Error("A paid claim's expense items cannot be changed.");
   const taxCode = args.taxCode === undefined ? (existing?.taxCode as string | undefined) : cleanTaxCode(args.taxCode, "purchase");
   if (taxCode && pricing) throw new Error("Mileage claims don't carry sales tax.");
   if (taxCode && args.currency !== "CAD") throw new Error("Sales tax codes apply to claims paid in Canadian dollars.");
@@ -179,13 +204,12 @@ export async function upsertPortable(
   const nowISO = new Date().toISOString();
   const actor = await actorFor(ctx, args.societyId);
   const workflow: Record<string, unknown> = {};
-  if (existing && (existing.approvals?.length || existing.status === "Approved") && (existing.amountCents !== args.amountCents || existing.currency !== args.currency) && existing.status !== "Paid") {
-    // A changed amount needs fresh approvals under the rule for the new amount.
+  if (existing && (existing.approvals?.length || existing.status === "Approved") && (existing.amountCents !== args.amountCents || existing.currency !== args.currency || linesChanged) && existing.status !== "Paid") {
     if (status === "Approved") status = "Submitted";
     workflow.approvals = [];
     workflow.approverUserId = undefined;
     workflow.approvedAtISO = undefined;
-    workflow.approvalTrail = withTrail(existing, trailEntry(actor, "reset", "Amount changed; approvals cleared."));
+    workflow.approvalTrail = withTrail(existing, trailEntry(actor, "reset", linesChanged ? "Expense items changed. Approvals cleared." : "Amount changed; approvals cleared."));
   }
   if (status === "Submitted" && existing?.status !== "Submitted") {
     const policy = await loadClaimPolicy(ctx, args.societyId);
@@ -204,6 +228,7 @@ export async function upsertPortable(
     title: args.title,
     category: args.category,
     amountCents: args.amountCents,
+    lines: lines.length ? lines : undefined,
     currency: args.currency,
     originalExpense,
     incurredAtISO: args.incurredAtISO,
@@ -230,6 +255,7 @@ export async function upsertPortable(
     ...payload,
     createdAtISO: nowISO,
   });
+  if (history) await linkReimbursementEntry(ctx, history, id, nowISO);
   if (inbox) await ctx.db.patch(inbox._id, {
     status: "matched", matchedExpenseReportId: id, matchedAtISO: nowISO, matchedByName: actor.name, updatedAtISO: nowISO,
     ...(sourceAmountCents > 0 ? { amountCents: sourceAmountCents, currency: sourceCurrency } : {}),
@@ -376,6 +402,11 @@ export async function setStatusPortable(
             ? purchaseCostAndItc(splitLineTax(amount, report.taxCode, true), !report.noItc && claimsItc(await loadSalesTaxSettings(ctx, societyId)))
             : { costCents: amount, itcCents: 0 };
           const itcAccountId = itcCents > 0 ? (await ensureLedgerAccount(ctx, societyId, "taxItc"))._id : undefined;
+          const documents = new Set<string>();
+          if (report.receiptDocumentId) documents.add(String(report.receiptDocumentId));
+          for (const line of (report.lines ?? []) as ExpenseReportLine[]) {
+            if (line.receiptDocumentId) documents.add(line.receiptDocumentId);
+          }
           const entryId = await ctx.db.insert("journalEntries", {
             societyId: report.societyId,
             ...(period ? { fiscalPeriodId: period._id, fiscalYear: period.fiscalYear } : {}),
@@ -385,7 +416,7 @@ export async function setStatusPortable(
             status: "posted",
             createdByUserId: await principalUserId(ctx, societyId),
             postedAtISO: nowISO,
-            sourceDocumentIds: report.receiptDocumentId ? [report.receiptDocumentId] : undefined,
+            sourceDocumentIds: documents.size ? [...documents] : undefined,
             createdAtISO: nowISO,
             updatedAtISO: nowISO,
           });
@@ -408,6 +439,7 @@ export async function removePortable(ctx: PortableMutationCtx, { id }: { id: str
   const row = await requireOwnedRow(ctx, "expenseReports", id);
   if (row.status === "Paid" && row.taxCode) throw new Error("A paid claim with sales tax must stay with its journal entry.");
   if (row.receiptDocumentId) await releaseClaimReceipt(ctx, String(row.societyId), id, String(row.receiptDocumentId));
+  await releaseReimbursementEntries(ctx, String(row.societyId), id);
   await ctx.db.delete(id);
 }
 
@@ -507,11 +539,11 @@ async function loadClaimPolicy(ctx: PortableQueryCtx, societyId: string) {
  */
 function policyExceptionFor(
   policy: ExpenseClaimPolicy,
-  claim: { amountCents: number; receiptDocumentId?: string | null; notes?: string | null; incurredAtISO?: string | null },
+  claim: { amountCents: number; receiptDocumentId?: string | null; lines?: ExpenseReportLine[]; notes?: string | null; incurredAtISO?: string | null },
   reason: string | undefined,
   actor: { id?: string; name: string },
 ) {
-  const issues = evaluateClaimPolicy(policy, claim, todayDateOnly());
+  const issues = evaluateClaimPolicy(policy, { ...claim, receiptDocumentId: claimReceiptId(claim) }, todayDateOnly());
   const decision = claimSubmissionDecision(policy, issues, reason);
   if (!decision.allowed) throw new Error(decision.reason);
   const text = String(reason ?? "").trim();
@@ -610,7 +642,7 @@ export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }
       const eligibility = report.status === "Submitted" ? approverEligibility(rule, me, report, access) : { eligible: false as const, reason: "Only submitted claims can be approved." };
       const open = report.status === "Submitted" || report.status === "Draft";
       const policyIssues = open
-        ? evaluateClaimPolicy(claimPolicy.policy, report, report.status === "Submitted" && report.submittedAtISO ? String(report.submittedAtISO).slice(0, 10) : today)
+        ? evaluateClaimPolicy(claimPolicy.policy, { ...report, receiptDocumentId: claimReceiptId(report) }, report.status === "Submitted" && report.submittedAtISO ? String(report.submittedAtISO).slice(0, 10) : today)
         : [];
       const duplicate = open
         ? findLikelyDuplicate({ _id: String(report._id), partyKey: claimPartyKey(report), amountCents: report.amountCents ?? 0, date: String(report.incurredAtISO ?? "") }, duplicateCandidates)
@@ -626,6 +658,7 @@ export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }
         amountCents: report.amountCents,
         currency: report.currency ?? "CAD",
         originalExpense: report.originalExpense,
+        lines: report.lines,
         status: report.status,
         incurredAtISO: report.incurredAtISO,
         submittedAtISO: report.submittedAtISO,

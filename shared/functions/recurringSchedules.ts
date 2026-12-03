@@ -22,6 +22,8 @@ import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../port
 import { getOwned, requireOwnedRow, requireSocietyMembership } from "./access";
 import { organizationDate, postJournalOnce, postingBlock, workspaceCurrency } from "./ledgerOps";
 import { upsertPortable as upsertBill, submitPortable as submitBill } from "./bills";
+import { upsertPortable as upsertExpenseReport } from "./expenseReports";
+import { expenseCurrency } from "../expenseCurrency";
 import { issueFromSeriesPortable, issuePortable } from "./invoices";
 import {
   FREQUENCY_LABELS,
@@ -38,7 +40,7 @@ import {
   type TemplateLine,
 } from "../recurrence";
 
-export const SCHEDULE_KINDS = ["journal", "bill", "invoice", "prepaid", "accrual"] as const;
+export const SCHEDULE_KINDS = ["journal", "bill", "invoice", "prepaid", "accrual", "reimbursement"] as const;
 export type ScheduleKind = (typeof SCHEDULE_KINDS)[number];
 export const SCHEDULE_KIND_LABELS: Record<ScheduleKind, string> = {
   journal: "Journal entry",
@@ -46,12 +48,14 @@ export const SCHEDULE_KIND_LABELS: Record<ScheduleKind, string> = {
   invoice: "Invoice",
   prepaid: "Prepaid expense",
   accrual: "Accrued expense",
+  reimbursement: "Reimbursement",
 };
 
 const SOURCE = "recurring";
 const nowISO = () => new Date().toISOString();
 
 type BillTemplate = { vendorId?: string; terms: string; currency: string; lines: Array<{ accountId: string; amountCents: number; memo?: string }> };
+type ReimbursementTemplate = { claimantName: string; claimantUserId?: string; merchant?: string; category: string; currency: string; amountCents: number };
 type Spread = { totalCents: number; fromAccountId: string; toAccountId: string };
 
 export type SaveScheduleArgs = {
@@ -68,6 +72,7 @@ export type SaveScheduleArgs = {
   memo?: string;
   lines?: TemplateLine[];
   bill?: BillTemplate;
+  reimbursement?: ReimbursementTemplate;
   invoiceSeriesId?: string;
   spread?: Spread;
 };
@@ -119,6 +124,7 @@ export async function listPortable(ctx: PortableQueryCtx, { societyId }: { socie
     const timing = linkedSeries ? seriesTiming(linkedSeries) : timingOf(row);
     const made = linkedSeries ? Number(linkedSeries.issuedCount ?? 0) : Number(row.madeCount ?? 0);
     const spread = row.spread as Spread | undefined;
+    const reimbursement = row.reimbursement as ReimbursementTemplate | undefined;
     const parts = spread && timing.endKind === "after_count" && timing.endAfterCount ? spreadCents(spread.totalCents, timing.endAfterCount) : [];
     return {
       _id: row._id,
@@ -139,22 +145,23 @@ export async function listPortable(ctx: PortableQueryCtx, { societyId }: { socie
       memo: row.memo as string | undefined,
       lines: ((row.lines ?? []) as TemplateLine[]).map((line) => ({ ...line, accountName: accountName.get(line.accountId) ?? "Missing account" })),
       bill: row.bill as BillTemplate | undefined,
+      reimbursement,
       vendorName: (row.bill as BillTemplate | undefined)?.vendorId ? String(vendors.find((vendor) => vendor._id === (row.bill as BillTemplate).vendorId)?.name ?? "") : undefined,
       invoiceSeriesId: row.invoiceSeriesId as string | undefined,
       seriesName: linkedSeries ? String(linkedSeries.name) : undefined,
       spread: spread ? { ...spread, fromName: accountName.get(spread.fromAccountId) ?? "", toName: accountName.get(spread.toAccountId) ?? "", perPeriodCents: parts[0] ?? 0, lastPeriodCents: parts[parts.length - 1] ?? 0 } : undefined,
-      amountCents: row.kind === "journal"
+      amountCents: reimbursement?.amountCents ?? (row.kind === "journal"
         ? ((row.lines ?? []) as TemplateLine[]).filter((line) => line.side === "debit").reduce((sum, line) => sum + line.amountCents, 0)
         : row.kind === "bill"
           ? ((row.bill as BillTemplate | undefined)?.lines ?? []).reduce((sum, line) => sum + line.amountCents, 0)
-          : spread ? (parts[Math.min(made, Math.max(0, parts.length - 1))] ?? 0) : Number(linkedSeries?.totalCents ?? 0),
+          : spread ? (parts[Math.min(made, Math.max(0, parts.length - 1))] ?? 0) : Number(linkedSeries?.totalCents ?? 0)),
       lastRunAtISO: row.lastRunAtISO as string | undefined,
       lastError: row.lastError as string | undefined,
       recentRuns: runs
         .filter((run) => run.scheduleId === row._id)
         .sort((a, b) => Number(b.occurrenceIndex) - Number(a.occurrenceIndex))
         .slice(0, 6)
-        .map((run) => ({ _id: run._id, occurrenceIndex: Number(run.occurrenceIndex), occurrenceDate: String(run.occurrenceDate), status: run.status as "made" | "failed", journalEntryId: run.journalEntryId as string | undefined, billId: run.billId as string | undefined, invoiceId: run.invoiceId as string | undefined })),
+        .map((run) => ({ _id: run._id, occurrenceIndex: Number(run.occurrenceIndex), occurrenceDate: String(run.occurrenceDate), status: run.status as "made" | "failed", journalEntryId: run.journalEntryId as string | undefined, billId: run.billId as string | undefined, invoiceId: run.invoiceId as string | undefined, expenseReportId: run.expenseReportId as string | undefined })),
     };
   });
   return {
@@ -205,6 +212,22 @@ async function validate(ctx: PortableQueryCtx, args: SaveScheduleArgs): Promise<
   const problems = timingProblems(timing);
   if (problems.length) throw new Error(problems[0]);
   const fields: Record<string, unknown> = { name, kind, mode: args.mode, memo, ...timing, invoiceSeriesId: undefined };
+  if (kind === "reimbursement") {
+    const claim = args.reimbursement;
+    if (!claim || !claim.claimantName.trim() || !claim.category.trim() || !Number.isSafeInteger(claim.amountCents) || claim.amountCents <= 0) {
+      throw new Error("Enter who paid, the category and a positive amount per charge.");
+    }
+    if (claim.claimantUserId) await getOwned(ctx, "users", claim.claimantUserId, args.societyId);
+    const reimbursement: ReimbursementTemplate = {
+      claimantName: claim.claimantName.trim().slice(0, 160),
+      category: claim.category.trim().slice(0, 120),
+      currency: expenseCurrency(claim.currency),
+      amountCents: claim.amountCents,
+      ...(claim.claimantUserId && { claimantUserId: claim.claimantUserId }),
+      ...(claim.merchant?.trim() && { merchant: claim.merchant.trim().slice(0, 160) }),
+    };
+    return { ...fields, mode: "draft", reimbursement };
+  }
   if (kind === "journal") {
     const lines = (args.lines ?? []).slice(0, 50).map((line) => ({ accountId: String(line.accountId), side: line.side, amountCents: Math.round(Number(line.amountCents)), ...(line.description?.trim() ? { description: line.description.trim().slice(0, 200) } : {}) }));
     const lineProblems = [...journalTemplateProblems(lines), ...(await accountProblems(ctx, args.societyId, lines.map((line) => line.accountId)))];
@@ -362,6 +385,24 @@ async function makeOccurrence(ctx: PortableMutationCtx, row: PortableDoc, occurr
     });
     if (row.mode === "post") await submitBill(ctx, { id: billId });
     record.billId = billId;
+  } else if (row.kind === "reimbursement") {
+    const claim = row.reimbursement as ReimbursementTemplate;
+    record.expenseReportId = await upsertExpenseReport(ctx, {
+      societyId,
+      claimantName: claim.claimantName,
+      claimantUserId: claim.claimantUserId,
+      title: String(row.name),
+      category: claim.category,
+      amountCents: claim.amountCents,
+      currency: claim.currency,
+      incurredAtISO: occurrence.date,
+      status: "Draft",
+      lines: [{
+        description: String(row.name), merchant: claim.merchant, category: claim.category,
+        incurredAtISO: occurrence.date, amountCents: claim.amountCents,
+      }],
+      notes: row.memo ? String(row.memo) : undefined,
+    });
   } else {
     throw new Error("Unknown schedule type.");
   }

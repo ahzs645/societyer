@@ -37,6 +37,7 @@ export function RecordTableRow({
   record,
   rowIndex,
   selectable,
+  selectRowsOnShiftClick = false,
   mobileSelectionMode = false,
   showDragHandle = false,
   renderRowActions,
@@ -48,6 +49,7 @@ export function RecordTableRow({
   record: any;
   rowIndex: number;
   selectable: boolean;
+  selectRowsOnShiftClick?: boolean;
   mobileSelectionMode?: boolean;
   showDragHandle?: boolean;
   renderRowActions?: (record: any) => ReactNode;
@@ -70,43 +72,35 @@ export function RecordTableRow({
   const { columns: visibleColumns, identifierFieldName, collapsed } = useRecordTableColumns(objectMetadata.labelIdentifierFieldName);
   const recordId = String(record._id);
 
-  const toggleRow = (extendRange = false) => {
-    const next = new Set(handle.get().selectedRecordIds);
-    if (extendRange) {
-      const anchor = handle.get().selectionAnchorRowIndex ?? rowIndex;
-      const start = Math.min(anchor, rowIndex);
-      const end = Math.max(anchor, rowIndex);
-      for (let index = start; index <= end; index += 1) {
-        const rangeRecord = rowRecords[index];
-        if (rangeRecord?._id) next.add(String(rangeRecord._id));
-      }
-      handle.get().setSelectedRecordIds(next);
-      return;
-    }
-    if (next.has(recordId)) next.delete(recordId);
-    else next.add(recordId);
-    handle.get().setSelectedRecordIds(next);
-    handle.get().setSelectionAnchorRowIndex(rowIndex);
-  };
+  const toggleRow = (extendRange = false) => handle.get().selectRow(rowRecords, rowIndex, extendRange);
 
   const longPress = useLongPress(longPressSelect ? () => {
     // Phones keep selection behind "Select records"; a long-press is the
     // shortcut into it, starting with the pressed row.
     if (handle.get().mobileSelectable) handle.get().setMobileSelectionMode(true);
-    const next = new Set(handle.get().selectedRecordIds);
-    next.add(recordId);
-    handle.get().setSelectedRecordIds(next);
-    handle.get().setSelectionAnchorRowIndex(rowIndex);
+    handle.set({ selectedRecordIds: new Set([...handle.get().selectedRecordIds, recordId]), selectionAnchorId: recordId });
   } : undefined);
-  const pressHandlers: Partial<HTMLAttributes<HTMLTableCellElement>> | undefined = longPressSelect || mobileSelectionMode
+  const shiftSelect = selectable && selectRowsOnShiftClick;
+  const pressHandlers: Partial<HTMLAttributes<HTMLTableCellElement>> | undefined = longPressSelect || mobileSelectionMode || shiftSelect
     ? {
         ...longPress,
         onClickCapture: (event: ReactMouseEvent<HTMLTableCellElement>) => {
           longPress.onClickCapture?.(event);
-          if (event.isPropagationStopped() || !mobileSelectionMode) return;
+          if (event.isPropagationStopped()) return;
+          const target = event.target as Element;
+          if (shiftSelect && event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
+            const control = target.closest("button, a, input, label");
+            if (control && !control.classList.contains("record-table__identifier-button")) return;
+            if (!event.currentTarget.contains(target)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            toggleRow(true);
+            return;
+          }
+          if (!mobileSelectionMode) return;
           // While selecting on a phone a tap anywhere on a row ticks it,
           // rather than opening or editing it.
-          if ((event.target as Element).closest(".record-table__mobile-selection-checkbox")) return;
+          if (target.closest(".record-table__mobile-selection-checkbox")) return;
           event.preventDefault();
           event.stopPropagation();
           toggleRow();

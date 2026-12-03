@@ -1,11 +1,12 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Landmark } from "lucide-react";
+import { FolderTree, Landmark } from "lucide-react";
 import { FIELD_TYPES, RecordListTable, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
 import { Badge } from "../../../components/ui";
 import type { MenuSection } from "../../../components/Menu";
 import { Money } from "../../../components/Money";
 import { formatDate, formatDateTime, pluralize } from "../../../lib/format";
+import { AccountGroupDialog } from "./AccountGroupDialog";
 import type { BankAccountRow } from "./types";
 
 /** Imported and manual accounts are normal, not problems: neutral, never red or amber. */
@@ -23,10 +24,12 @@ function bankAccountsTable(sourceLabels: string[]) {
     labelIdentifierFieldName: "name",
     viewName: "All accounts",
     density: "comfortable",
+    groupBy: { field: "groupName" },
     fields: [
       { name: "name", label: "Account", fieldType: FIELD_TYPES.TEXT, size: 240, config: { groupable: false } },
       { name: "kindLabel", label: "Type", fieldType: FIELD_TYPES.TEXT, size: 130, isVisible: false },
       { name: "institution", label: "Institution", fieldType: FIELD_TYPES.TEXT, size: 150, isVisible: false },
+      { name: "groupName", label: "Account group", fieldType: FIELD_TYPES.TEXT, isVisible: false, config: { hideEmptyGroupHeader: true } },
       {
         // Where the lines came from is a column you can filter or group by, not a tab.
         name: "sourceLabel",
@@ -66,6 +69,7 @@ type BankAccountRecord = {
   name: string;
   kindLabel: string;
   institution: string;
+  groupName: string;
   sourceLabel: string;
   status: BankAccountRow["status"];
   /** Last sync, else when it was imported, else last transaction, else the opening date. */
@@ -85,6 +89,7 @@ function bankAccountRecord(row: BankAccountRow): BankAccountRecord {
     name: row.name,
     kindLabel: row.kindLabel,
     institution: row.institution ?? "",
+    groupName: row.groupName ?? "",
     sourceLabel: row.sourceLabel,
     status: row.status,
     lastActivity: row.lastSyncAtISO ?? row.importedAtISO ?? row.lastActivityDate ?? row.openingDate ?? null,
@@ -140,21 +145,27 @@ export function BankAccountActivity({ row }: { row: BankAccountRow }) {
  * row opens it in the side panel; the ledger account opens its general ledger.
  */
 export function BankAccountsTable({
+  societyId,
   rows,
+  groupNames,
   label,
   loading,
   canWrite,
+  archived,
   openId,
   onOpen,
   onLink,
   menuFor,
   emptyState,
 }: {
+  societyId: string;
   rows: BankAccountRow[];
+  groupNames: string[];
   /** The tab's name, for the list's search ("Search accounts…"). */
   label: string;
   loading: boolean;
   canWrite: boolean;
+  archived: boolean;
   /** The account open in the side panel. */
   openId: string | null;
   onOpen: (row: BankAccountRow) => void;
@@ -162,6 +173,7 @@ export function BankAccountsTable({
   menuFor: (row: BankAccountRow) => MenuSection[];
   emptyState: ReactNode;
 }) {
+  const [grouping, setGrouping] = useState<BankAccountRow[] | null>(null);
   const records = useMemo(() => rows.map(bankAccountRecord), [rows]);
   const sourceKey = [...new Set(rows.map((row) => row.sourceLabel))].sort().join("\u0000");
   const table = useMemo(() => bankAccountsTable(sourceKey ? sourceKey.split("\u0000") : []), [sourceKey]);
@@ -177,6 +189,14 @@ export function BankAccountsTable({
       loading={loading}
       highlightedRecordId={openId}
       onOpen={(record) => onOpen(record.account)}
+      selectRowsOnShiftClick
+      bulkActions={canWrite && !archived ? [{
+        id: "group-accounts",
+        label: "Group accounts",
+        icon: <FolderTree size={14} aria-hidden="true" />,
+        keepSelection: true,
+        onRun: (_ids, selected: BankAccountRecord[]) => setGrouping(selected.map((record) => record.account)),
+      }] : undefined}
       renderCell={({ record, field }) => {
         const row = record.account;
         if (field.name === "name") {
@@ -234,6 +254,10 @@ export function BankAccountsTable({
         />
       )}
       emptyState={emptyState}
-    />
+    >
+      {grouping && canWrite && !archived && (
+        <AccountGroupDialog societyId={societyId} accounts={grouping} groupNames={groupNames} onClose={() => setGrouping(null)} />
+      )}
+    </RecordListTable>
   );
 }

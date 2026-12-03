@@ -66,6 +66,8 @@ type RecordListTableProps<T extends { _id: string }> = {
   highlightedRecordId?: string | null;
   /** Row checkboxes for bulk actions. */
   selectable?: boolean;
+  /** Shift-click on a data cell extends row selection. */
+  selectRowsOnShiftClick?: boolean;
   /**
    * Actions over the checked rows, in the floating bar shown while any are
    * checked (Mark verified…). Giving any turns on `selectable`.
@@ -131,6 +133,7 @@ export function RecordListTable<T extends { _id: string }>({
   toolbarActions,
   highlightedRecordId = null,
   selectable = false,
+  selectRowsOnShiftClick = false,
   bulkActions,
   bulkSummary,
   showTotals,
@@ -195,6 +198,7 @@ export function RecordListTable<T extends { _id: string }>({
           // Rows defined in code have no record page to preview.
           previewAction={false}
           selectable={selectable || Boolean(bulkActions?.length)}
+          selectRowsOnShiftClick={selectRowsOnShiftClick}
           loading={loading}
           emptyState={emptyState}
           renderCell={renderCell ? ({ record, field }) => renderCell({ record: record as T, field }) : undefined}

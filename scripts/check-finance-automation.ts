@@ -6,6 +6,7 @@ import { buildCpa005File, parseCpa005File } from "../shared/cpa005";
 import { depreciationSchedule, disposalLines } from "../shared/depreciation";
 import { nextOccurrence, spreadCents } from "../shared/recurrence";
 import { validateBalancedJournalLines } from "../shared/accountingCore";
+import { reimbursementBalances } from "../shared/reimbursements";
 
 const issuer = "https://finance-fixture.clerk.accounts.dev";
 process.env.AUTH_MODE = "clerk";
@@ -21,6 +22,7 @@ const t = convexTest(schema, {
   "./depreciation.js": () => import("../convex/depreciation"),
   "./invoices.js": () => import("../convex/invoices"),
   "./bills.js": () => import("../convex/bills"),
+  "./expenseReports.js": () => import("../convex/expenseReports"),
 });
 const maker = t.withIdentity({ issuer, subject: "maker" });
 const reviewer = t.withIdentity({ issuer, subject: "reviewer" });
@@ -211,3 +213,76 @@ assert.equal((await t.run(({ db }) => db.query("stripeInvoicePayments").collect(
 await maker.mutation(api.onlinePayments.revokePayLink, { id: link._id });
 assert.equal(await t.query(api.onlinePayments.publicPayPage, { token: link.token }), null);
 console.log("PASS public link, fake Checkout cents and retries, test-mode rejection, webhook deduplication and revocation");
+
+const historicalAccountId = await t.run(async ({ db }) => {
+  const accountId = await db.insert("financialAccounts", {
+    societyId, connectionId: booksConnectionId, externalId: "personal-card-fixture", name: "Personal card fixture",
+    accountType: "Bank", currency: "CAD", balanceCents: -9_120, isRestricted: false, sourceSystem: "wave",
+  });
+  const addLine = (externalId: string, date: string, amountCents: number) => db.insert("financialTransactions", {
+    societyId, connectionId: booksConnectionId, accountId, externalId, date, amountCents,
+    description: externalId, counterparty: "Subscription fixture", category: "Software",
+  });
+  for (let i = 0; i < 122; i += 1) await addLine(`old-${i}`, "2025-01-31", -2_499);
+  await addLine("cutoff-day", "2025-04-01", -2_499);
+  await addLine("refund", "2025-04-09", 499);
+  await addLine("recent", "2025-05-31", -2_499);
+  return accountId;
+});
+const historyArgs = { societyId, accountId: historicalAccountId, claimantName: "Claimant fixture", dismissBefore: "2025-04-01" };
+await assert.rejects(viewer.mutation(api.expenseReports.importHistory, historyArgs), /forbidden|permission|finance/i);
+const pageOne = await maker.mutation(api.expenseReports.importHistory, historyArgs);
+assert.ok(pageOne.nextCursor);
+const pageTwo = await maker.mutation(api.expenseReports.importHistory, { ...historyArgs, cursor: pageOne.nextCursor });
+assert.equal(pageTwo.nextCursor, null);
+assert.equal(pageOne.added + pageTwo.added, 125);
+assert.equal(pageOne.dismissed + pageTwo.dismissed, 122);
+const repeat = await maker.mutation(api.expenseReports.importHistory, historyArgs);
+assert.equal(repeat.existing, 120);
+assert.equal(repeat.added, 0);
+const review = await maker.query(api.expenseReports.history, { societyId, state: "review" });
+assert.equal(review.entries.length, 3);
+assert.equal(review.entries.find((entry) => entry.description === "refund")?.amountCents, 499);
+const purchase = review.entries.find((entry) => entry.description === "cutoff-day");
+assert.ok(purchase);
+const olderHistory = await maker.query(api.expenseReports.history, { societyId, state: "dismissed" });
+assert.ok(olderHistory.nextCursor);
+assert.equal(olderHistory.entries.length, 40);
+const oldEntry = olderHistory.entries[0];
+await maker.mutation(api.expenseReports.updateHistory, { id: oldEntry._id, action: "restore" });
+const archivedAgain = await maker.mutation(api.expenseReports.dismissHistoryBefore, { societyId, date: "2025-04-01" });
+assert.equal(archivedAgain.count, 1);
+
+const line = { description: "Subscription charge", merchant: "Subscription fixture", category: "Software", incurredAtISO: "2025-04-01", amountCents: 2_000 };
+const reportArgs = { societyId, claimantName: "Claimant fixture", title: "Historical report", category: "Other", amountCents: 1, currency: "CAD", incurredAtISO: "2025-05-01", status: "Draft", lines: [line, { ...line, description: "Materials", category: "Supplies", amountCents: 500 }] };
+const importedClaim = await maker.mutation(api.expenseReports.upsert, { ...reportArgs, historyEntryId: purchase._id });
+const report = await t.run(({ db }) => db.get(importedClaim));
+assert.equal(report?.amountCents, 2_500);
+assert.equal(report?.category, "Multiple categories");
+assert.equal(report?.incurredAtISO, "2025-04-01");
+assert.deepEqual(reimbursementBalances(report ? [report] : []), []);
+await assert.rejects(maker.mutation(api.expenseReports.upsert, { ...reportArgs, historyEntryId: purchase._id }), /unreviewed purchase/);
+assert.equal((await maker.query(api.expenseReports.history, { societyId, state: "linked" })).entries[0].claimId, importedClaim);
+await maker.mutation(api.expenseReports.setStatus, { id: importedClaim, status: "Submitted" });
+await reviewer.mutation(api.expenseReports.decide, { id: importedClaim, decision: "approve" });
+const approved = await t.run(({ db }) => db.get(importedClaim));
+assert.equal(reimbursementBalances(approved ? [approved] : [])[0]?.owedCents, 2_500);
+await maker.mutation(api.expenseReports.upsert, { ...reportArgs, id: importedClaim, status: "Approved", lines: [line, { ...line, amountCents: 500 }] });
+assert.equal((await t.run(({ db }) => db.get(importedClaim)))?.status, "Submitted", "Changing line details resets approval even when the total is unchanged");
+await maker.mutation(api.expenseReports.remove, { id: importedClaim });
+assert.ok((await maker.query(api.expenseReports.history, { societyId, state: "review" })).entries.some((entry) => entry._id === purchase._id));
+
+const reimbursementScheduleId = await maker.mutation(api.recurringSchedules.save, {
+  societyId, name: "Fixture subscription", kind: "reimbursement", mode: "draft", frequency: "monthly", startDate: "2025-01-31", endKind: "on_date", endDate: "2025-03-31",
+  reimbursement: { claimantName: "Claimant fixture", category: "Software", merchant: "Subscription fixture", currency: "CAD", amountCents: 2_499 },
+});
+assert.equal((await t.mutation(internal.recurringSchedules._runSchedule, { id: reimbursementScheduleId }))?.made, 3);
+assert.equal((await maker.mutation(api.recurringSchedules.runNow, { id: reimbursementScheduleId })).made, 0);
+const reimbursementRuns = await t.run(async ({ db }) => {
+  const runs = await db.query("recurringScheduleRuns").withIndex("by_schedule", (q) => q.eq("scheduleId", reimbursementScheduleId)).collect();
+  return Promise.all(runs.map(async (run) => ({ run, claim: run.expenseReportId ? await db.get(run.expenseReportId) : null })));
+});
+assert.deepEqual(reimbursementRuns.map(({ run }) => run.occurrenceDate), ["2025-01-31", "2025-02-28", "2025-03-31"]);
+assert.ok(reimbursementRuns.every(({ run, claim }) => !run.journalEntryId && claim?.status === "Draft" && claim.amountCents === 2_499));
+assert.deepEqual(reimbursementBalances(reimbursementRuns.flatMap(({ claim }) => claim ? [claim] : [])), []);
+console.log("PASS itemized claim approvals, paged history import, cutoff dismissal and restoration, and recurring draft reimbursements");

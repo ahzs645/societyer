@@ -30,6 +30,8 @@ export const bankingTables = {
     openingDate: v.optional(v.string()),
     // The chart-of-accounts account this feed posts to, when it is not its own ledger account.
     ledgerAccountId: v.optional(v.id("financialAccounts")),
+    // A named group on the Accounts page, independent of the chart hierarchy.
+    groupName: v.optional(v.string()),
     archivedAtISO: v.optional(v.string()),
     archivedByName: v.optional(v.string()),
     // A personal card or account someone used to pay the organization's

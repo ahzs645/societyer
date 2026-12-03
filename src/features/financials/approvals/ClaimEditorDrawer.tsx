@@ -23,6 +23,9 @@ import { convertExpense, expenseCurrency, parseExpenseAmount, type ExpenseConver
 import { formatMoney } from "../../../lib/money";
 import { DocumentPreviewByIdButton } from "../../../components/DocumentFilePreview";
 import { TaxCodeControls } from "../salesTax/TaxCodeControls";
+import { claimReceiptId, cleanExpenseReportLines, MAX_EXPENSE_REPORT_LINES, type ExpenseReportLine } from "../../../../shared/reimbursements";
+
+type ClaimItemDraft = Omit<ExpenseReportLine, "amountCents"> & { key: string; amountDollars: string };
 
 export type ClaimEditorDraft = {
   id?: string;
@@ -38,6 +41,8 @@ export type ClaimEditorDraft = {
   status: string;
   receiptDocumentId: string;
   receiptInboxItemId?: string;
+  historyEntryId?: string;
+  lines?: ClaimItemDraft[];
   paymentReference: string;
   notes: string;
   /** Mileage claims are priced at the policy's rate per kilometre. */
@@ -104,9 +109,16 @@ export function ClaimEditorDrawer({
   };
 
   const isMileage = draft?.claimType === "mileage";
+  const items = isMileage ? [] : draft?.lines ?? [];
+  const itemized = items.length > 0;
+  const lines = items.map(({ key: _key, amountDollars, ...line }) => ({ ...line, amountCents: parseExpenseAmount(amountDollars) ?? 0 }));
+  const incurredAtISO = itemized ? items.map((item) => item.incurredAtISO).sort()[0] : draft?.incurredAtISO ?? "";
+  const receiptDocumentId = claimReceiptId({ receiptDocumentId: draft?.receiptDocumentId, lines });
   const mileageRate = queue?.claimPolicy?.mileageRateCentsPerKm as number | null | undefined;
   const distance = parseDistance(draft?.distanceKm);
-  const sourceAmount = isMileage ? (distance && mileageRate ? mileageAmountCents(distance, mileageRate) : 0) : parseExpenseAmount(draft?.amountDollars ?? "");
+  const sourceAmount = isMileage
+    ? (distance && mileageRate ? mileageAmountCents(distance, mileageRate) : 0)
+    : itemized ? lines.reduce((sum, line) => sum + line.amountCents, 0) : parseExpenseAmount(draft?.amountDollars ?? "");
   let conversionPreview: ReturnType<typeof convertExpense> | undefined;
   let moneyError: string | undefined;
   try {
@@ -121,9 +133,9 @@ export function ClaimEditorDrawer({
   const policy = queue?.claimPolicy;
   const issues = useMemo(
     () => (draft && submitting && policy
-      ? evaluateClaimPolicy(policy, { claimType: draft.claimType, amountCents, receiptDocumentId: draft.receiptDocumentId || null, notes: draft.notes, incurredAtISO: draft.incurredAtISO }, todayDateOnly())
+      ? evaluateClaimPolicy(policy, { claimType: draft.claimType, amountCents, receiptDocumentId, notes: draft.notes, incurredAtISO }, todayDateOnly())
       : []),
-    [draft, submitting, policy, amountCents],
+    [draft, submitting, policy, amountCents, incurredAtISO, receiptDocumentId],
   );
   const duplicate = useMemo(() => {
     if (!draft || !(draft.claimantName || draft.claimantUserId)) return null;
@@ -131,15 +143,22 @@ export function ClaimEditorDrawer({
       .filter((claim: any) => !["Rejected", "Recalled"].includes(claim.status))
       .map((claim: any) => ({ _id: String(claim._id), partyKey: claimPartyKey(claim), amountCents: claim.amountCents ?? 0, date: String(claim.incurredAtISO ?? ""), title: String(claim.title ?? "") }));
     return findLikelyDuplicate(
-      { _id: draft.id, partyKey: claimPartyKey({ claimantUserId: draft.claimantUserId || null, claimantName: draft.claimantName }), amountCents, date: draft.incurredAtISO },
+      { _id: draft.id, partyKey: claimPartyKey({ claimantUserId: draft.claimantUserId || null, claimantName: draft.claimantName }), amountCents, date: incurredAtISO },
       candidates,
     );
-  }, [draft, claims, amountCents]);
+  }, [draft, claims, amountCents, incurredAtISO]);
 
   const save = async (duplicateOk = duplicateAcknowledged) => {
     if (!draft) return;
-    if (moneyError || (draft.amountDollars && !isMileage && sourceAmount === undefined) || (draft.receiptInboxItemId && (!sourceAmount || !draft.incurredAtISO)) || (draft.conversion && !isMileage && !conversionPreview)) {
+    if (moneyError || (draft.amountDollars && !isMileage && sourceAmount === undefined) || (draft.receiptInboxItemId && (!sourceAmount || !incurredAtISO)) || (draft.conversion && !isMileage && !conversionPreview)) {
       toast.error(moneyError ?? "Enter a positive expense amount and its incurred date.");
+      return;
+    }
+    let savedLines: ExpenseReportLine[];
+    try {
+      savedLines = cleanExpenseReportLines(lines);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Check the expense items.");
       return;
     }
     if (submitting) {
@@ -160,13 +179,15 @@ export function ClaimEditorDrawer({
         title: draft.title,
         category: draft.category,
         amountCents: sourceAmount ?? 0,
+        lines: draft.lines ? savedLines as Parameters<typeof upsert>[0]["lines"] : undefined,
         currency: draft.currency || "CAD",
         conversion: isMileage ? null : draft.conversion ?? null,
-        incurredAtISO: draft.incurredAtISO,
+        incurredAtISO,
         submittedAtISO: draft.submittedAtISO || undefined,
         status: draft.status,
         receiptDocumentId: (draft.receiptDocumentId || undefined) as any,
         receiptInboxItemId: draft.receiptInboxItemId,
+        historyEntryId: draft.historyEntryId as any,
         paymentReference: draft.paymentReference || undefined,
         notes: draft.notes || undefined,
         policyExceptionReason: submitting && exceptionReason.trim() ? exceptionReason.trim() : undefined,
@@ -209,7 +230,7 @@ export function ClaimEditorDrawer({
     >
       {draft && (
         <div className="claim-editor__body">
-          {!draft.receiptInboxItemId && <Field label="Claim type">
+          {!draft.receiptInboxItemId && !draft.historyEntryId && <Field label="Claim type">
             <Segmented<ClaimType>
               value={draft.claimType ?? "expense"}
               onChange={(claimType) => set(claimType === "mileage" && !draft.title ? { claimType, category: categories.includes("Travel") ? "Travel" : draft.category, title: "Mileage" } : { claimType })}
@@ -217,6 +238,7 @@ export function ClaimEditorDrawer({
             />
           </Field>}
           {draft.receiptInboxItemId && <DocumentPreviewByIdButton documentId={draft.receiptDocumentId} label="Preview receipt" />}
+          {draft.historyEntryId && <p className="muted">Enter the unpaid amount after checking refunds and any repayments.</p>}
           <Field label="Claim title">
             <input className="input" value={draft.title} onChange={(e) => set({ title: e.target.value })} />
           </Field>
@@ -236,9 +258,9 @@ export function ClaimEditorDrawer({
             </Field>
           </div>
           <div className="claim-editor__grid">
-            <Field label="Category">
+            {!itemized && <Field label="Category">
               <Select value={draft.category} onChange={(category) => set({ category })} options={categories.map((value) => ({ value, label: value }))} />
-            </Field>
+            </Field>}
             <Field label="Status">
               <Select value={draft.status} onChange={(status) => set({ status })} options={statuses.map((value) => ({ value, label: value }))} />
             </Field>
@@ -256,17 +278,36 @@ export function ClaimEditorDrawer({
             </>
           ) : (
             <div className="claim-editor__grid">
-              <Field label="Amount">
+              {!itemized && <Field label="Amount">
                 <input className="input" inputMode="decimal" value={draft.amountDollars} onChange={(e) => set({ amountDollars: e.target.value })} />
-              </Field>
+              </Field>}
               <Field label="Original currency" hint="Three-letter code">
                 <input className="input" maxLength={3} autoCapitalize="characters" value={draft.currency} onChange={(event) => set({ currency: event.target.value.toUpperCase() })} />
               </Field>
-              <Field label="Incurred date">
+              {!itemized && <Field label="Incurred date">
                 <DatePicker value={draft.incurredAtISO} onChange={(incurredAtISO) => set({ incurredAtISO })} />
-              </Field>
+              </Field>}
             </div>
           )}
+          {!isMileage && <>
+            {items.map((item, index) => (
+              <ExpenseItemFields key={item.key} item={item} index={index} categories={categories} documents={documents} paid={storedStatus === "Paid"}
+                onChange={(patch) => set({ lines: items.map((row) => row.key === item.key ? { ...row, ...patch } : row) })}
+                onRemove={() => set(items.length === 1
+                  ? { lines: [], amountDollars: item.amountDollars, incurredAtISO: item.incurredAtISO, category: item.category, receiptDocumentId: draft.receiptDocumentId || item.receiptDocumentId || "" }
+                  : { lines: items.filter((row) => row.key !== item.key) })} />
+            ))}
+            {itemized && <p><strong>Expense total</strong> {formatMoney(sourceAmount ?? 0, { currency: /^[A-Z]{3}$/.test(draft.currency) ? draft.currency : "CAD" })}</p>}
+            {storedStatus !== "Paid" && items.length < MAX_EXPENSE_REPORT_LINES && <div>
+              <button className="btn" type="button" onClick={() => set({ lines: [...items, {
+                key: crypto.randomUUID(),
+                description: itemized ? "" : draft.title,
+                category: categories.includes(draft.category) ? draft.category : categories[0] ?? "Other",
+                incurredAtISO: draft.incurredAtISO,
+                amountDollars: itemized ? "" : draft.amountDollars,
+              }] })}>Add line item</button>
+            </div>}
+          </>}
           {!isMileage && (draft.currency || "CAD") === "CAD" && !draft.conversion && (
             <Field label="Sales tax on the receipt" hint="Eligible commercial purchases can generate GST/HST input tax credits. PST stays part of the cost.">
               <TaxCodeControls
@@ -299,7 +340,7 @@ export function ClaimEditorDrawer({
           <ClaimBudgetField
             societyId={societyId}
             claimantUserId={draft.claimantUserId || undefined}
-            incurredAtISO={draft.incurredAtISO}
+            incurredAtISO={incurredAtISO}
             amountCents={amountCents}
             claimId={draft.id}
             value={draft.spendBudgetId ?? ""}
@@ -352,4 +393,32 @@ export function ClaimEditorDrawer({
       )}
     </Drawer>
   );
+}
+
+function ExpenseItemFields({ item, index, categories, documents, paid, onChange, onRemove }: {
+  item: ClaimItemDraft;
+  index: number;
+  categories: readonly string[];
+  documents: readonly any[] | undefined;
+  paid: boolean;
+  onChange: (patch: Partial<ClaimItemDraft>) => void;
+  onRemove: () => void;
+}) {
+  const categoryOptions = [...new Set([...categories, item.category])].map((value) => ({ value, label: value }));
+  return <fieldset className="claim-editor__item" disabled={paid}>
+    <legend>Item {index + 1}</legend>
+    <div className="claim-editor__grid">
+      <Field label="Description"><input className="input" maxLength={240} value={item.description} onChange={(e) => onChange({ description: e.target.value })} /></Field>
+      <Field label="Merchant"><input className="input" maxLength={160} value={item.merchant ?? ""} onChange={(e) => onChange({ merchant: e.target.value })} /></Field>
+      <Field label="Category"><Select value={item.category} onChange={(category) => onChange({ category })} options={categoryOptions} disabled={paid} /></Field>
+      <Field label="Purchase date"><DatePicker value={item.incurredAtISO} onChange={(incurredAtISO) => onChange({ incurredAtISO })} disabled={paid} /></Field>
+      <Field label="Amount"><input className="input" inputMode="decimal" value={item.amountDollars} onChange={(e) => onChange({ amountDollars: e.target.value })} /></Field>
+      <Field label="Receipt document">
+        <Select value={item.receiptDocumentId ?? ""} onChange={(receiptDocumentId) => onChange({ receiptDocumentId })} disabled={paid}
+          options={[{ value: "", label: "No receipt linked" }, ...(documents ?? []).map((doc: any) => ({ value: doc._id, label: doc.title }))]} />
+      </Field>
+    </div>
+    {item.receiptDocumentId && !paid && <DocumentPreviewByIdButton documentId={item.receiptDocumentId} label={`Preview receipt for item ${index + 1}`} />}
+    {!paid && <button className="btn btn--ghost btn--sm" type="button" onClick={onRemove}>Remove item {index + 1}</button>}
+  </fieldset>;
 }

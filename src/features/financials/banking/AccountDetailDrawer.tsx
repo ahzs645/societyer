@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "convex/react";
 import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, GitMerge, Paperclip, Scale, Undo2 } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronLeft, ChevronRight, GitMerge, Paperclip, Scale, Undo2 } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { Badge, Drawer } from "../../../components/ui";
 import { Money } from "../../../components/Money";
@@ -28,6 +28,7 @@ export function AccountDetailDrawer({
   onClose,
   onImport,
   onMerge,
+  onSetArchived,
   onUndoMerge,
   onOpenAccount,
 }: {
@@ -36,6 +37,7 @@ export function AccountDetailDrawer({
   onClose: () => void;
   onImport: (row: BankAccountRow) => void;
   onMerge: (row: BankAccountRow) => void;
+  onSetArchived: (row: BankAccountRow, archived: boolean) => Promise<void>;
   onUndoMerge: (mergeId: string, sourceName: string, survivorName: string) => void;
   onOpenAccount: (id: string) => void;
 }) {
@@ -54,7 +56,12 @@ export function AccountDetailDrawer({
           {canWrite && (!account.archived || merged) && (
             <button className="btn" type="button" onClick={() => onImport(account)}>Import statement</button>
           )}
-          {!merged && (
+          {!merged && canWrite && (account.archived ? (
+            <button className="btn" type="button" onClick={() => void onSetArchived(account, false)}><ArchiveRestore size={12} aria-hidden="true" /> Restore account</button>
+          ) : (
+            <button className="btn" type="button" onClick={() => void onSetArchived(account, true)}><Archive size={12} aria-hidden="true" /> Archive account…</button>
+          ))}
+          {!merged && !account.archived && (
             <>
               <button className="btn" type="button" disabled={!canWrite} onClick={() => onMerge(account)}><GitMerge size={12} aria-hidden="true" /> Merge into…</button>
               <Link className="btn btn--accent" to={`/app/reconciliation?account=${encodeURIComponent(account._id)}`}><Scale size={12} aria-hidden="true" /> Reconcile</Link>
@@ -93,6 +100,8 @@ export function AccountDetailDrawer({
 
       <dl className="claim-drawer__facts">
         <div><dt>Source</dt><dd>{account.sourceLabel}</dd></div>
+        {account.groupName && <div><dt>Account group</dt><dd>{account.groupName}</dd></div>}
+        {account.archivedAtISO && !merged && <div><dt>Archived on</dt><dd>{formatDate(account.archivedAtISO)}</dd></div>}
         <div><dt>Last activity</dt><dd><BankAccountActivity row={account} /></dd></div>
         <div>
           <dt>Ledger account</dt>

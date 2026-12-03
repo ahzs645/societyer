@@ -76,6 +76,7 @@ import * as peopleDirectoryFns from "./peopleDirectory";
 const memberProposalsFns = lazyHandlers(() => import("./memberProposals"), "memberProposals");
 import * as commandMenuItemsFns from "./commandMenuItems";
 const expenseReportsFns = lazyHandlers(() => import("./expenseReports"), "expenseReports");
+const reimbursementHistoryFns = lazyHandlers(() => import("./reimbursementHistory"), "expenseReports");
 import * as clauseChecks from "./insuranceClauses";
 import * as insuranceFns from "./insurance";
 const libraryFns = lazyHandlers(() => import("./library"), "library");
@@ -421,6 +422,7 @@ const ORG_CHART_ASSIGNMENT_FUNCTIONS: PortableFunctionDef[] = [
 // The Accounts page side panel, grouping and merging (its own list, for the same union-size reason).
 const BANK_ACCOUNT_PANEL_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "bankAccounts:transactions", handler: bankAccountsFns.accountTransactionsPortable }),
+  definePortableMutation({ name: "bankAccounts:setGroup", handler: bankAccountsFns.setGroupPortable }),
   definePortableMutation({ name: "bankAccounts:setParent", handler: bankAccountsFns.setParentPortable }),
   definePortableQuery({ name: "bankAccounts:mergePreview", handler: bankAccountsFns.mergePreviewPortable }),
   definePortableMutation({ name: "bankAccounts:mergeAccounts", handler: bankAccountsFns.mergeAccountsPortable }),
@@ -929,6 +931,10 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
 
   // expenseReports
   definePortableQuery({ name: "expenseReports:list", handler: expenseReportsFns.listPortable }),
+  definePortableQuery({ name: "expenseReports:history", handler: reimbursementHistoryFns.reimbursementHistoryPortable }),
+  definePortableMutation({ name: "expenseReports:importHistory", handler: reimbursementHistoryFns.importReimbursementHistoryPortable }),
+  definePortableMutation({ name: "expenseReports:dismissHistoryBefore", handler: reimbursementHistoryFns.dismissReimbursementHistoryBeforePortable }),
+  definePortableMutation({ name: "expenseReports:updateHistory", handler: reimbursementHistoryFns.updateReimbursementHistoryPortable }),
   definePortableMutation({ name: "expenseReports:upsert", handler: expenseReportsFns.upsertPortable }),
   definePortableMutation({ name: "expenseReports:setStatus", handler: expenseReportsFns.setStatusPortable }),
   definePortableMutation({ name: "expenseReports:remove", handler: expenseReportsFns.removePortable }),

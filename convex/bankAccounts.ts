@@ -8,6 +8,7 @@ import {
   linkLedgerAccountPortable,
   setArchivedPortable,
   accountTransactionsPortable,
+  setGroupPortable,
   setParentPortable,
   mergePreviewPortable,
   mergeAccountsPortable,
@@ -74,6 +75,12 @@ export const setArchived = authorizedMutation("bankAccounts:setArchived", mutati
   args: { id: v.id("financialAccounts"), archived: v.boolean() },
   returns: v.any(),
   handler: async (ctx, args) => setArchivedPortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const setGroup = authorizedMutation("bankAccounts:setGroup", mutation)({
+  args: { societyId: v.id("societies"), accountIds: v.array(v.id("financialAccounts")), groupName: v.union(v.string(), v.null()) },
+  returns: v.null(),
+  handler: async (ctx, args) => setGroupPortable(await toPortableMutationCtx(ctx), args),
 });
 
 // Group an account under another (a sub-account), or back to the top level.

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Archive, FileUp, Landmark, Plus, Scale, Unplug } from "lucide-react";
+import { FileUp, Landmark, Plus, Scale, Unplug } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useCreateIntent } from "../hooks/useCreateIntent";
@@ -31,7 +31,9 @@ const EMPTY_TAB: Record<BankAccountTab, string> = {
   payments: "No payment processor balances yet, such as Stripe, Square or PayPal.",
 };
 
-const BANK_ACCOUNT_TAB_IDS = BANK_ACCOUNT_TABS.map((item) => item.id);
+const ACCOUNT_TABS = [...BANK_ACCOUNT_TABS, { id: "archived", label: "Archived" }] as const;
+const ACCOUNT_TAB_IDS = ACCOUNT_TABS.map((item) => item.id);
+type AccountTab = (typeof ACCOUNT_TAB_IDS)[number];
 /** The account open in the side panel (`?account=<id>`), so it can be linked to. */
 const ACCOUNT_PARAM = "account";
 
@@ -48,8 +50,8 @@ export function BankAccountsPage() {
   const { canWrite } = useFinancePermissions();
   const toast = useToast();
   const data = useQuery(api.bankAccounts.overview, society ? { societyId: society._id } : "skip") as BankAccountsOverview | undefined;
-  const [tab, setTab] = useUrlTab<BankAccountTab>(BANK_ACCOUNT_TAB_IDS, "all");
-  const [showArchived, setShowArchived] = useState(false);
+  const [tab, setTab] = useUrlTab<AccountTab>(ACCOUNT_TAB_IDS, "all");
+  const showArchived = tab === "archived";
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState<BankAccountRow | true | null>(null);
   const [linking, setLinking] = useState<BankAccountRow | null>(null);
@@ -57,23 +59,25 @@ export function BankAccountsPage() {
   const [grouping, setGrouping] = useState<BankAccountRow | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const openId = searchParams.get(ACCOUNT_PARAM);
-  const setOpenId = (id: string | null) => {
+  const setOpenId = (id: string | null, showActive = false) => {
     setSearchParams((previous) => {
       const next = new URLSearchParams(previous);
+      if (showActive && showArchived) next.delete("tab");
       if (id) next.set(ACCOUNT_PARAM, id);
       else next.delete(ACCOUNT_PARAM);
       return next;
     }, { replace: !id });
   };
   const openRow = (row: BankAccountRow) => setOpenId(row._id);
-  const { menuFor, undoMerge } = useAccountMenu({ canWrite, onOpen: openRow, onLink: setLinking, onImport: setImporting, onMerge: setMerging, onGroup: setGrouping });
+  const { menuFor, undoMerge, setAccountArchived } = useAccountMenu({ canWrite, onOpen: openRow, onLink: setLinking, onImport: setImporting, onMerge: setMerging, onGroup: setGrouping });
   // The finance Create menu's "Add → Bank account".
   useCreateIntent("new-account", "financials:write", () => setAdding(true));
 
   const rows = useMemo(
-    () => (data?.rows ?? []).filter((row) => (showArchived ? row.archived : !row.archived) && (showArchived || bankAccountMatchesTab(row, tab))),
+    () => (data?.rows ?? []).filter((row) => showArchived ? row.archived : !row.archived && bankAccountMatchesTab(row, tab)),
     [data, tab, showArchived],
   );
+  const groupNames = useMemo(() => [...new Set(data?.rows.flatMap((row) => row.groupName ? [row.groupName] : []))].sort(), [data]);
   const open = data?.rows.find((row) => row._id === openId) ?? null;
   const missingAccount = Boolean(data && openId && !open);
   useEffect(() => {
@@ -100,7 +104,7 @@ export function BankAccountsPage() {
           <p>
             Each account is a ledger account in your chart of accounts. The Wave connection refreshes balances and invoices. Import statements to add bank transactions.
             Imported accounts are a copy taken once (from Wave, a bank download or a CSV file) and stay as they are until you import again.
-            Manual accounts are kept up to date by hand.
+            Manual accounts are kept up to date by hand. Select accounts and choose Group accounts to show them together.
           </p>
         }
         actions={
@@ -127,27 +131,24 @@ export function BankAccountsPage() {
         </div>
       )}
 
-      <Tabs<BankAccountTab>
+      <Tabs<AccountTab>
         value={tab}
-        onChange={(next) => { setTab(next); setShowArchived(false); }}
+        onChange={setTab}
         tabRoles
         ariaLabel="Account types"
-        items={BANK_ACCOUNT_TABS.map((item) => ({ id: item.id, label: item.label, count: data?.counts[item.id] ?? null }))}
-        trailing={
-          data && data.archivedCount > 0 ? (
-            <button type="button" className={`btn btn--ghost btn--sm${showArchived ? " is-active" : ""}`} aria-pressed={showArchived} onClick={() => setShowArchived((value) => !value)}>
-              <Archive size={12} aria-hidden="true" /> Archived and merged ({data.archivedCount})
-            </button>
-          ) : undefined
-        }
+        items={ACCOUNT_TABS.map((item) => ({ id: item.id, label: item.label, count: (item.id === "archived" ? data?.archivedCount : data?.counts[item.id]) ?? null }))}
       />
 
       <div className="card bank-accounts-card">
         <BankAccountsTable
+          key={society._id}
+          societyId={society._id}
           rows={rows}
+          groupNames={groupNames}
           label={showArchived ? "Archived accounts" : BANK_ACCOUNT_TABS.find((item) => item.id === tab)?.label ?? "Accounts"}
           loading={data === undefined}
           canWrite={canWrite}
+          archived={showArchived}
           openId={open?._id ?? null}
           onOpen={openRow}
           onLink={setLinking}
@@ -177,11 +178,12 @@ export function BankAccountsPage() {
           onClose={() => setOpenId(null)}
           onImport={setImporting}
           onMerge={setMerging}
+          onSetArchived={setAccountArchived}
           onUndoMerge={(mergeId, sourceName, survivorName) => void undoMerge(mergeId, sourceName, survivorName)}
           onOpenAccount={(id) => setOpenId(id)}
         />
       )}
-      <AddAccountDrawer open={adding} societyId={society._id} usedCodes={data?.usedCodes ?? []} onClose={() => setAdding(false)} onCreated={(accountId) => { setAdding(false); setShowArchived(false); setOpenId(accountId); }} />
+      <AddAccountDrawer open={adding} societyId={society._id} usedCodes={data?.usedCodes ?? []} onClose={() => setAdding(false)} onCreated={(accountId) => { setAdding(false); setOpenId(accountId, true); }} />
       {importing && <StatementImportDrawer account={importing === true ? undefined : importing} societyId={society._id} onClose={() => setImporting(null)} />}
       <LinkLedgerDrawer account={linking} ledgerOptions={data?.ledgerOptions ?? []} onClose={() => setLinking(null)} />
       <MergeAccountDrawer

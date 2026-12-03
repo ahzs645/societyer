@@ -76,8 +76,9 @@ export function buildRowModel({
   const records: any[] = [];
   const itemIndexByRowIndex: number[] = [];
   for (const group of groups) {
-    const collapsed = collapsedGroupKeys.has(group.key);
-    items.push({ kind: "group", key: `group:${group.key}`, group, collapsed });
+    const showHeader = !group.isEmpty || groupColumn.field.config?.hideEmptyGroupHeader !== true;
+    const collapsed = showHeader && collapsedGroupKeys.has(group.key);
+    if (showHeader) items.push({ kind: "group", key: `group:${group.key}`, group, collapsed });
     for (const record of group.records) {
       ordered.push(record);
       if (collapsed) continue;

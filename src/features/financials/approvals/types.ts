@@ -1,6 +1,7 @@
 import type { ApprovalRule, ApprovalRuleDiffLine, ApprovalVote, ApproverAccess } from "../../../../shared/expenseApprovals";
 import type { ClaimPolicyIssue, ExpenseClaimPolicy, MileageDetails } from "../../../../shared/expensePolicy";
 import type { OriginalExpense } from "../../../../shared/expenseCurrency";
+import type { ExpenseReportLine } from "../../../../shared/reimbursements";
 
 export type TrailEntry = { atISO: string; action: string; actorName: string; actorUserId?: string; note?: string };
 
@@ -13,6 +14,7 @@ export type QueueRow = {
   amountCents: number;
   currency: string;
   originalExpense?: OriginalExpense;
+  lines?: ExpenseReportLine[];
   status: "Draft" | "Submitted" | "Approved" | "Paid" | "Rejected" | "Recalled" | string;
   incurredAtISO: string;
   submittedAtISO?: string;

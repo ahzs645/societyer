@@ -244,6 +244,16 @@ export function ClaimDetailDrawer({
         </div>
         {row.paymentReference && <div><dt>Payment reference</dt><dd>{row.paymentReference}</dd></div>}
       </dl>
+      {Boolean(row.lines?.length) && <section aria-label="Expense items">
+        <h3>Expense items</h3>
+        <ul>
+          {row.lines?.map((line, index) => <li key={index}>
+            <strong>{line.description}</strong> · <Money cents={line.amountCents} currency={row.originalExpense?.currency ?? row.currency} />
+            <div className="muted">{[line.merchant, line.category, formatDate(line.incurredAtISO)].filter(Boolean).join(" · ")}</div>
+            {line.receiptDocumentId && <DocumentPreviewByIdButton documentId={line.receiptDocumentId} label={`Preview receipt for item ${index + 1}`} />}
+          </li>)}
+        </ul>
+      </section>}
       {row.spendBudget?.exceeds && ["Draft", "Submitted", "Approved"].includes(row.status) && (
         <Banner tone="warn" title="Over the spend budget">
           This claim takes {row.spendBudget.name} over its {formatMoney(row.spendBudget.limitCents)} limit by {formatMoney(-row.spendBudget.remainingAfterCents)} for {formatDate(row.spendBudget.window.start, "MMM d")} – {formatDate(row.spendBudget.window.end)}.

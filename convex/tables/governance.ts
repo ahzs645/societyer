@@ -1,5 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import { expenseReportLineValidator, reimbursementHistoryState } from "../validators/reimbursements";
 
 /**
  * Governance/records tables (compliance remediations, expense reports, activity, notes, invitations, inspections, director attestations, written resolutions, agm runs, notice deliveries).
@@ -63,6 +64,7 @@ export const governanceTables = {
     amountCents: v.number(),
     currency: v.string(),
     originalExpense: v.optional(v.object({ amountCents: v.number(), currency: v.string(), rate: v.string() })),
+    lines: v.optional(v.array(expenseReportLineValidator)),
     incurredAtISO: v.string(),
     submittedAtISO: v.optional(v.string()),
     status: v.string(), // Draft | Submitted | Approved | Paid | Rejected | Recalled
@@ -123,6 +125,29 @@ export const governanceTables = {
     .index("by_society_status", ["societyId", "status"])
     .index("by_society_status_paidAtISO", ["societyId", "status", "paidAtISO"])
     .index("by_receipt_document", ["receiptDocumentId"]),
+
+  reimbursementImportEntries: defineTable({
+    societyId: v.id("societies"),
+    sourceTransactionId: v.id("financialTransactions"),
+    accountName: v.string(),
+    claimantName: v.string(),
+    claimantUserId: v.optional(v.id("users")),
+    date: v.string(),
+    description: v.string(),
+    merchant: v.optional(v.string()),
+    category: v.optional(v.string()),
+    amountCents: v.number(),
+    currency: v.string(),
+    receiptDocumentId: v.optional(v.id("documents")),
+    state: reimbursementHistoryState,
+    claimId: v.optional(v.id("expenseReports")),
+    createdAtISO: v.string(),
+    updatedAtISO: v.string(),
+  })
+    .index("by_society", ["societyId"])
+    .index("by_society_source_transaction", ["societyId", "sourceTransactionId"])
+    .index("by_society_state_date", ["societyId", "state", "date"])
+    .index("by_claim", ["claimId"]),
 
   activity: defineTable({
     societyId: v.id("societies"),

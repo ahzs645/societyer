@@ -1,5 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import { reimbursementScheduleTemplate } from "../validators/reimbursements";
 
 /**
  * Recurring entries and depreciation (shared/functions/recurringSchedules.ts,
@@ -25,7 +26,7 @@ export const recurringScheduleTables = {
   recurringSchedules: defineTable({
     societyId: v.id("societies"),
     name: v.string(),
-    kind: v.union(v.literal("journal"), v.literal("bill"), v.literal("invoice"), v.literal("prepaid"), v.literal("accrual")),
+    kind: v.union(v.literal("journal"), v.literal("bill"), v.literal("invoice"), v.literal("prepaid"), v.literal("accrual"), v.literal("reimbursement")),
     // draft: made for review · post: posted (journal / spread), approved-ready (bill) or issued (invoice).
     mode: v.union(v.literal("draft"), v.literal("post")),
     status: v.union(v.literal("active"), v.literal("paused"), v.literal("ended")),
@@ -44,6 +45,7 @@ export const recurringScheduleTables = {
       currency: v.string(),
       lines: v.array(v.object({ accountId: v.id("financialAccounts"), amountCents: v.number(), memo: v.optional(v.string()) })),
     })),
+    reimbursement: v.optional(reimbursementScheduleTemplate),
     invoiceSeriesId: v.optional(v.id("invoiceSeries")),
     // Prepaid: Dr `toAccountId` (expense) / Cr `fromAccountId` (prepaid asset) each period.
     // Accrual: Dr `toAccountId` (expense) / Cr `fromAccountId` (accrued liability) each period.
@@ -67,6 +69,7 @@ export const recurringScheduleTables = {
     journalEntryId: v.optional(v.id("journalEntries")),
     billId: v.optional(v.id("bills")),
     invoiceId: v.optional(v.id("invoices")),
+    expenseReportId: v.optional(v.id("expenseReports")),
     error: v.optional(v.string()),
     createdAtISO: v.string(),
   })

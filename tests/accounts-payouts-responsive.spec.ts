@@ -406,6 +406,86 @@ async function accountMenu(page: Page, testInfo: TestInfo, name: string, item: s
   await press(menuItem, testInfo);
 }
 
+test("group bank accounts and cards, then archive and restore an account", async ({ page }, testInfo) => {
+  const errors = watchConsole(page);
+  const names = ["TD Bank BIA", "TD Bank CPP", "TD Visa"];
+  await page.goto("/app/financials/accounts");
+  await expect(page.getByRole("heading", { name: "Accounts", exact: true })).toBeVisible();
+  const societyId = await freshWorkspace(page, `Account groups ${testInfo.project.name}`);
+  await seedAccounts(page, societyId);
+  await page.evaluate(async ({ societyId, names }) => {
+    const { localDataClient } = await import("/src/lib/localDataClient.ts");
+    const client = localDataClient as unknown as LocalClient;
+    for (const [index, name] of names.entries()) {
+      await client.mutation("bankAccounts:createManualAccount", {
+        societyId, name, kind: index === 2 ? "credit" : "bank", openingBalanceCents: 50_00, openingDate: "2026-08-01",
+      });
+    }
+  }, { societyId, names });
+  await page.reload();
+  const first = accountRecord(page, names[0]);
+  const last = accountRecord(page, names[2]);
+  const bulk = page.getByRole("region", { name: "Bulk actions" });
+  const search = page.getByRole("textbox", { name: "Search accounts" });
+
+  if (isTouch(testInfo)) {
+    await press(page.getByRole("button", { name: /^View options/ }), testInfo);
+    await press(page.getByRole("button", { name: "Select records", exact: true }), testInfo);
+    for (const name of names) await press(accountRecord(page, name).getByRole("checkbox", { name: `Select ${name}` }), testInfo);
+  } else {
+    // The anchor moves when unrelated rows are filtered out after the initial click.
+    await first.getByRole("checkbox").click();
+    await search.fill("TD");
+    await expect(accountRecord(page, WAVE_ACCOUNT)).toBeHidden();
+    await last.getByRole("checkbox").click({ modifiers: ["Shift"] });
+    await expect(bulk).toContainText("3 selected");
+    await bulk.getByRole("button", { name: "Clear selection" }).click();
+
+    // Shift-clicking the identifier extends the range even after a sort.
+    await first.getByRole("checkbox").click();
+    const sort = page.getByRole("button", { name: /^Account(?: Sorted (?:ascending|descending))?$/ });
+    await sort.click();
+    await sort.click();
+    await last.getByText(names[2], { exact: true }).click({ modifiers: ["Shift"] });
+    await expect(page.getByRole("dialog", { name: names[2], exact: true })).toBeHidden();
+  }
+  await expect(bulk).toContainText("3 selected");
+  await press(bulk.getByRole("button", { name: "Group accounts", exact: true }), testInfo);
+  const groupDialog = page.getByRole("dialog", { name: "Group accounts", exact: true });
+  for (const name of names) await expect(groupDialog).toContainText(name);
+  await groupDialog.getByLabel("Group name").fill("TD accounts");
+  await press(groupDialog.getByRole("button", { name: "Save group", exact: true }), testInfo);
+  await expect(groupDialog).toBeHidden();
+  const group = page.getByRole("button", { name: /^(Collapse )?TD accounts(?:\s*3)?$/ });
+  await expect(group).toBeVisible();
+  await press(group, testInfo);
+  await expect(last).toBeHidden();
+  await press(page.getByRole("button", { name: /^(Expand )?TD accounts(?:\s*3)?$/ }), testInfo);
+
+  await page.reload();
+  await expect(group).toBeVisible();
+  await press(last.getByText(names[2], { exact: true }), testInfo);
+  const accountDetails = page.getByRole("dialog", { name: names[2], exact: true });
+  await expect(accountDetails).toContainText("TD accounts");
+  await press(accountDetails.getByRole("button", { name: "Archive account…", exact: true }), testInfo);
+  const archive = page.getByRole("dialog", { name: `Archive ${names[2]}?`, exact: true });
+  await press(archive.getByRole("button", { name: "Archive", exact: true }), testInfo);
+  await expect(accountDetails.getByText("Archived on")).toBeVisible();
+  await press(accountDetails.getByRole("button", { name: "Close drawer" }), testInfo);
+  await expect(last).toBeHidden();
+
+  const tabs = page.getByRole("tablist", { name: "Account types" });
+  await press(tabs.getByRole("tab", { name: /^Archived/ }), testInfo);
+  await press(last.getByText(names[2], { exact: true }), testInfo);
+  await press(accountDetails.getByRole("button", { name: "Restore account", exact: true }), testInfo);
+  await expect(accountDetails.getByText("Archived on")).toBeHidden();
+  await press(accountDetails.getByRole("button", { name: "Close drawer" }), testInfo);
+  await press(tabs.getByRole("tab", { name: /^All/ }), testInfo);
+  await expect(last).toBeVisible();
+  await expect(last).toContainText("$50.00");
+  expect(errors).toEqual([]);
+});
+
 test("accounts and payouts: import a bank statement and review payout matches", async ({ page }, testInfo) => {
   page.setDefaultTimeout(30_000);
   const errors = watchConsole(page);

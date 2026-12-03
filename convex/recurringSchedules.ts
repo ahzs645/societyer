@@ -28,6 +28,7 @@ import {
   type SaveScheduleArgs,
 } from "../shared/functions/recurringSchedules";
 import * as depreciation from "../shared/functions/depreciation";
+import { reimbursementScheduleTemplate } from "./validators/reimbursements";
 
 const templateLine = v.object({ accountId: v.id("financialAccounts"), side: v.union(v.literal("debit"), v.literal("credit")), amountCents: v.number(), description: v.optional(v.string()) });
 
@@ -57,6 +58,7 @@ export const save = authorizedMutation("recurringSchedules:save", mutation)({
       currency: v.string(),
       lines: v.array(v.object({ accountId: v.id("financialAccounts"), amountCents: v.number(), memo: v.optional(v.string()) })),
     })),
+    reimbursement: v.optional(reimbursementScheduleTemplate),
     invoiceSeriesId: v.optional(v.id("invoiceSeries")),
     spread: v.optional(v.object({ totalCents: v.number(), fromAccountId: v.id("financialAccounts"), toAccountId: v.id("financialAccounts") })),
   },

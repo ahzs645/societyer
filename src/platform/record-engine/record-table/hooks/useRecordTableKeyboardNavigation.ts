@@ -320,26 +320,7 @@ export function useRecordTableKeyboardNavigation({
         (event.key === " " || event.key.toLowerCase() === "x")
       ) {
         event.preventDefault();
-        const record = rows[current.rowIndex];
-        if (!record) return;
-        const recordId = String(record._id);
-        const nextSelected = new Set(handle.get().selectedRecordIds);
-        if (event.shiftKey) {
-          const anchor = handle.get().selectionAnchorRowIndex ?? current.rowIndex;
-          const start = Math.min(anchor, current.rowIndex);
-          const end = Math.max(anchor, current.rowIndex);
-          for (let index = start; index <= end; index += 1) {
-            const row = rows[index];
-            if (row?._id) nextSelected.add(String(row._id));
-          }
-        } else if (nextSelected.has(recordId)) {
-          nextSelected.delete(recordId);
-          handle.get().setSelectionAnchorRowIndex(current.rowIndex);
-        } else {
-          nextSelected.add(recordId);
-          handle.get().setSelectionAnchorRowIndex(current.rowIndex);
-        }
-        handle.get().setSelectedRecordIds(nextSelected);
+        state.selectRow(rows, current.rowIndex, event.shiftKey);
         return;
       } else if (event.key === "Backspace" || event.key === "Delete") {
         const column = visibleColumns[current.columnIndex];
