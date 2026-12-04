@@ -164,6 +164,47 @@ assert.equal((await maker.query(api.paymentBatches.workspace, { societyId })).ba
 assert.equal((await t.run(({ db }) => db.get(debit)))?.matchedKind, "payment_batch");
 console.log("PASS CPA-005 field positions, encrypted details, independent approvals, file retries, send confirmation and debit matching");
 
+// A payment that came back reopens the bill and flags the payee's bank details.
+const sentItem = (await maker.query(api.paymentBatches.workspace, { societyId })).batches[0].items[0];
+assert.ok(sentItem.bankingUpdatedAtISO, "approvers see when the bank details last changed");
+assert.equal(sentItem.bankingChangedSinceLastPayment, true, "never paid before: the details are new to approvers");
+await assert.rejects(maker.mutation(api.paymentBatches.markItemReturned, { ...id, itemKey: sentItem.key, reason: " " }), /why/i);
+await maker.mutation(api.paymentBatches.markItemReturned, { ...id, itemKey: sentItem.key, reason: "Account closed" });
+await maker.mutation(api.paymentBatches.markItemReturned, { ...id, itemKey: sentItem.key, reason: "Account closed" });
+const reopened = await t.run(({ db }) => db.get(bill.id));
+assert.equal(reopened?.payments.length, 1);
+assert.ok(reopened?.payments[0].reversedDate, "the bill payment is reversed, not deleted");
+const afterReturn = await maker.query(api.paymentBatches.workspace, { societyId });
+assert.equal(afterReturn.batches[0].items[0].status, "returned");
+assert.equal(afterReturn.batches[0].returnedCount, 1);
+assert.ok(afterReturn.payees.find((payee: { _id: string }) => payee._id === payeeId)?.bankingNeedsCheckAtISO, "the payee's bank details are flagged");
+assert.ok(afterReturn.candidates.bills.some((candidate: { billId: string }) => candidate.billId === bill.id), "the reopened bill can be paid again");
+
+// A manual run of cheques: same approvals, no bank file, a cheque number for each payment.
+const runId = await maker.mutation(api.paymentBatches.createBatch, { societyId, format: "manual", paymentMethod: "cheque", fundingAccountId: bankId, paymentDate: batches.today, items: [{ kind: "bill", billId: bill.id }] });
+const run = { id: runId };
+const draftRun = (await maker.query(api.paymentBatches.workspace, { societyId })).batches.find((row: { _id: string }) => row._id === runId);
+assert.equal(draftRun.items[0].payeeId, undefined, "a manual run needs no payee or bank details");
+assert.equal(draftRun.items[0].method, "cheque");
+await maker.mutation(api.paymentBatches.submit, run);
+await assert.rejects(maker.mutation(api.paymentBatches.approve, run), /own batch/i);
+await reviewer.mutation(api.paymentBatches.approve, run);
+assert.equal(await second.mutation(api.paymentBatches.approve, run), "approved");
+await assert.rejects(maker.mutation(api.paymentBatches.generateFile, run), /no bank file/i);
+await assert.rejects(maker.mutation(api.paymentBatches.confirmSent, run), /cheque number/i);
+await assert.rejects(maker.mutation(api.paymentBatches.confirmSent, { ...run, payments: [{ key: draftRun.items[0].key, reference: "CHQ-A" }] }), /digits only/i);
+await maker.mutation(api.paymentBatches.confirmSent, { ...run, payments: [{ key: draftRun.items[0].key, reference: "1042" }] });
+const paidByCheque = await t.run(({ db }) => db.get(bill.id));
+const cheque = paidByCheque?.payments.find((payment) => !payment.reversedDate);
+assert.equal(cheque?.method, "cheque");
+assert.equal(cheque?.reference, "1042");
+assert.equal(cheque?.cashAccountId, bankId, "a cheque leaves the run's bank account directly");
+const sentRun = (await maker.query(api.paymentBatches.workspace, { societyId })).batches.find((row: { _id: string }) => row._id === runId);
+assert.equal(sentRun.status, "sent");
+assert.equal(sentRun.items[0].paymentReference, "1042");
+await assert.rejects(maker.mutation(api.paymentBatches.matchBankDebit, { ...run, financialTransactionId: debit }), /own bank line/i);
+console.log("PASS returned payments reopen the bill, manual cheque runs record each cheque number");
+
 const invoiceId = await maker.mutation(api.invoices.upsert, {
   societyId, partyKind: "customer", billToName: "Synthetic customer", billToEmail: "never-send@example.test", issueDate: "2026-01-05", terms: "net_30", currency: "CAD",
   lines: [{ key: "line", item: "Synthetic service", quantity: 1, unitPriceCents: 4_900 }],

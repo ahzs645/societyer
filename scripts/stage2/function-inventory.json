@@ -24116,7 +24116,14 @@
     "kind": "mutation",
     "access": "authenticated",
     "source": "convex/paymentBatches.ts",
-    "idArguments": []
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
+      }
+    ]
   },
   {
     "key": "convex:paymentBatches:createBatch",
@@ -24131,6 +24138,12 @@
         "table": "societies",
         "array": false,
         "optional": false
+      },
+      {
+        "path": "fundingAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
       }
     ]
   },
@@ -24169,6 +24182,22 @@
         "table": "users",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:paymentBatches:markItemReturned",
+    "surface": "convex",
+    "name": "paymentBatches:markItemReturned",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
       }
     ]
   },
@@ -24289,6 +24318,22 @@
     ]
   },
   {
+    "key": "convex:paymentBatches:setItemMethod",
+    "surface": "convex",
+    "name": "paymentBatches:setItemMethod",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:paymentBatches:setPayeeStatus",
     "surface": "convex",
     "name": "paymentBatches:setPayeeStatus",
@@ -24335,6 +24380,12 @@
         "table": "paymentBatches",
         "array": false,
         "optional": false
+      },
+      {
+        "path": "fundingAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
       }
     ]
   },
@@ -55059,7 +55110,14 @@
     "kind": "mutation",
     "access": "authenticated",
     "source": "shared/functions/registry.ts",
-    "idArguments": []
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
+      }
+    ]
   },
   {
     "key": "portable:paymentBatches:createBatch",
@@ -55074,6 +55132,12 @@
         "table": "societies",
         "array": false,
         "optional": false
+      },
+      {
+        "path": "fundingAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
       }
     ]
   },
@@ -55081,6 +55145,22 @@
     "key": "portable:paymentBatches:decline",
     "surface": "portable",
     "name": "paymentBatches:decline",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:paymentBatches:markItemReturned",
+    "surface": "portable",
+    "name": "paymentBatches:markItemReturned",
     "kind": "mutation",
     "access": "authenticated",
     "source": "shared/functions/registry.ts",
@@ -55178,6 +55258,22 @@
     ]
   },
   {
+    "key": "portable:paymentBatches:setItemMethod",
+    "surface": "portable",
+    "name": "paymentBatches:setItemMethod",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:paymentBatches:setPayeeStatus",
     "surface": "portable",
     "name": "paymentBatches:setPayeeStatus",
@@ -55224,6 +55320,12 @@
         "table": "paymentBatches",
         "array": false,
         "optional": false
+      },
+      {
+        "path": "fundingAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
       }
     ]
   },

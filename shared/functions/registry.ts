@@ -538,11 +538,13 @@ const PAYMENT_BATCH_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "paymentBatches:saveSettings", handler: paymentBatchesFns.saveSettingsPortable }),
   definePortableMutation({ name: "paymentBatches:createBatch", handler: paymentBatchesFns.createBatchPortable }),
   definePortableMutation({ name: "paymentBatches:updateBatch", handler: paymentBatchesFns.updateBatchPortable }),
+  definePortableMutation({ name: "paymentBatches:setItemMethod", handler: paymentBatchesFns.setItemMethodPortable }),
   definePortableMutation({ name: "paymentBatches:submit", handler: paymentBatchesFns.submitBatchPortable }),
   definePortableMutation({ name: "paymentBatches:approve", handler: paymentBatchesFns.approveBatchPortable }),
   definePortableMutation({ name: "paymentBatches:decline", handler: paymentBatchesFns.declineBatchPortable }),
   definePortableMutation({ name: "paymentBatches:cancel", handler: paymentBatchesFns.cancelBatchPortable }),
   definePortableMutation({ name: "paymentBatches:confirmSent", handler: paymentBatchesFns.confirmSentPortable }),
+  definePortableMutation({ name: "paymentBatches:markItemReturned", handler: paymentBatchesFns.markItemReturnedPortable }),
   definePortableMutation({ name: "paymentBatches:matchBankDebit", handler: paymentBatchesFns.matchBankDebitPortable }),
   definePortableMutation({ name: "paymentBatches:unmatchBankDebit", handler: paymentBatchesFns.unmatchBankDebitPortable }),
 ];

@@ -27,10 +27,12 @@ import {
   createBatchPortable,
   declineBatchPortable,
   fileRequestFor,
+  markItemReturnedPortable,
   matchBankDebitPortable,
   recordFileMade,
   savePayeePortable,
   saveSettingsPortable,
+  setItemMethodPortable,
   setPayeeStatusPortable,
   submitBatchPortable,
   unmatchBankDebitPortable,
@@ -96,15 +98,21 @@ export const saveSettings = authorizedMutation("paymentBatches:saveSettings", mu
 });
 
 export const createBatch = authorizedMutation("paymentBatches:createBatch", mutation)({
-  args: { societyId: v.id("societies"), paymentDate: v.string(), format: v.string(), items: v.array(itemInput) },
+  args: { societyId: v.id("societies"), paymentDate: v.string(), format: v.string(), items: v.array(itemInput), paymentMethod: v.optional(v.string()), fundingAccountId: v.optional(v.id("financialAccounts")) },
   returns: v.any(),
-  handler: async (ctx: MutationCtx, args: { societyId: string; paymentDate: string; format: string; items: ItemInput[] }) => createBatchPortable(await toPortableMutationCtx(ctx), args),
+  handler: async (ctx: MutationCtx, args: { societyId: string; paymentDate: string; format: string; items: ItemInput[]; paymentMethod?: string; fundingAccountId?: string }) => createBatchPortable(await toPortableMutationCtx(ctx), args),
 });
 
 export const updateBatch = authorizedMutation("paymentBatches:updateBatch", mutation)({
-  args: { id: v.id("paymentBatches"), paymentDate: v.optional(v.string()), format: v.optional(v.string()), items: v.optional(v.array(itemInput)) },
+  args: { id: v.id("paymentBatches"), paymentDate: v.optional(v.string()), format: v.optional(v.string()), items: v.optional(v.array(itemInput)), paymentMethod: v.optional(v.string()), fundingAccountId: v.optional(v.id("financialAccounts")) },
   returns: v.null(),
-  handler: async (ctx: MutationCtx, args: { id: string; paymentDate?: string; format?: string; items?: ItemInput[] }) => updateBatchPortable(await toPortableMutationCtx(ctx), args),
+  handler: async (ctx: MutationCtx, args: { id: string; paymentDate?: string; format?: string; items?: ItemInput[]; paymentMethod?: string; fundingAccountId?: string }) => updateBatchPortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const setItemMethod = authorizedMutation("paymentBatches:setItemMethod", mutation)({
+  args: { id: v.id("paymentBatches"), itemKey: v.string(), method: v.string() },
+  returns: v.null(),
+  handler: async (ctx: MutationCtx, args: { id: string; itemKey: string; method: string }) => setItemMethodPortable(await toPortableMutationCtx(ctx), args),
 });
 
 const byId = { id: v.id("paymentBatches") };
@@ -135,9 +143,16 @@ export const cancel = authorizedMutation("paymentBatches:cancel", mutation)({
 });
 
 export const confirmSent = authorizedMutation("paymentBatches:confirmSent", mutation)({
-  args: byId,
+  // Manual runs: each payment's method and cheque number or e-Transfer confirmation.
+  args: { id: v.id("paymentBatches"), payments: v.optional(v.array(v.object({ key: v.string(), method: v.optional(v.string()), reference: v.string() }))) },
   returns: v.null(),
-  handler: async (ctx: MutationCtx, args: ById) => confirmSentPortable(await toPortableMutationCtx(ctx), args),
+  handler: async (ctx: MutationCtx, args: ById & { payments?: Array<{ key: string; method?: string; reference: string }> }) => confirmSentPortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const markItemReturned = authorizedMutation("paymentBatches:markItemReturned", mutation)({
+  args: { id: v.id("paymentBatches"), itemKey: v.string(), reason: v.string(), date: v.optional(v.string()) },
+  returns: v.null(),
+  handler: async (ctx: MutationCtx, args: { id: string; itemKey: string; reason: string; date?: string }) => markItemReturnedPortable(await toPortableMutationCtx(ctx), args),
 });
 
 export const matchBankDebit = authorizedMutation("paymentBatches:matchBankDebit", mutation)({
@@ -183,7 +198,7 @@ export const savePayeeBanking = authorizedMutation("paymentBatches:savePayeeBank
       credentialType: "bank_account",
     });
     const now = new Date().toISOString();
-    await ctx.db.patch(payee._id, { bankingVaultItemId: vaultItemId, bankingMasked: masked, bankingUpdatedAtISO: now, updatedAtISO: now });
+    await ctx.db.patch(payee._id, { bankingVaultItemId: vaultItemId, bankingMasked: masked, bankingUpdatedAtISO: now, bankingNeedsCheckAtISO: undefined, updatedAtISO: now });
     return null;
   },
 });

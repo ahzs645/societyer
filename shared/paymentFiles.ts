@@ -15,6 +15,43 @@ export const PAYMENT_FILE_FORMAT_LABELS: Record<PaymentFileFormat, string> = {
   csv: "Spreadsheet (CSV)",
 };
 
+/**
+ * How a batch is paid: a bank file (CPA-005 or CSV) for EFT, or a manual
+ * run of e-Transfers and cheques sent one by one, with no bank file. A
+ * manual run goes through the same approvals; "Confirm sent" records each
+ * payment's cheque number or e-Transfer confirmation.
+ */
+export const PAYMENT_BATCH_FORMATS = [...PAYMENT_FILE_FORMATS, "manual"] as const;
+export type PaymentBatchFormat = (typeof PAYMENT_BATCH_FORMATS)[number];
+
+export const PAYMENT_BATCH_FORMAT_LABELS: Record<PaymentBatchFormat, string> = {
+  ...PAYMENT_FILE_FORMAT_LABELS,
+  manual: "e-Transfers and cheques (no bank file)",
+};
+
+export const MANUAL_PAYMENT_METHODS = ["e_transfer", "cheque"] as const;
+export type ManualPaymentMethod = (typeof MANUAL_PAYMENT_METHODS)[number];
+export const MANUAL_PAYMENT_METHOD_LABELS: Record<ManualPaymentMethod, string> = { e_transfer: "e-Transfer", cheque: "Cheque" };
+
+export function isPaymentFileFormat(value: unknown): value is PaymentFileFormat {
+  return (PAYMENT_FILE_FORMATS as readonly unknown[]).includes(value);
+}
+export function isPaymentBatchFormat(value: unknown): value is PaymentBatchFormat {
+  return (PAYMENT_BATCH_FORMATS as readonly unknown[]).includes(value);
+}
+export function isManualPaymentMethod(value: unknown): value is ManualPaymentMethod {
+  return (MANUAL_PAYMENT_METHODS as readonly unknown[]).includes(value);
+}
+
+/** The reference a manual payment needs: a cheque number (digits) or an e-Transfer confirmation. Null when it's fine. */
+export function manualReferenceProblem(method: string, reference: string | undefined): string | null {
+  const value = String(reference ?? "").trim();
+  if (!value) return method === "cheque" ? "Enter the cheque number." : "Enter the e-Transfer confirmation or reference.";
+  if (value.length > 60) return "Keep the reference under 60 characters.";
+  if (method === "cheque" && !/^\d{1,12}$/.test(value)) return "A cheque number is digits only.";
+  return null;
+}
+
 export type CsvPayment = {
   payeeName: string;
   banking: Cpa005Banking;
