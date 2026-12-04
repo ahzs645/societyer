@@ -95,7 +95,7 @@ export function useAcceptSuggestions(societyId: string | undefined, canWrite: bo
         toast.info("Nothing changed", joinNotes(booksLockedNote(total.skippedLocked), total.skipped ? "The lines already have a category, or no longer have a suggestion." : undefined));
         return [];
       }
-      toast.success(total.accepted === 1 ? `Categorised as ${total.lines[0].category}` : `Accepted ${pluralize(total.accepted, "suggested category", "suggested categories")}`, {
+      toast.success(total.accepted === 1 ? `Categorized as ${total.lines[0].category}` : `Accepted ${pluralize(total.accepted, "suggested category", "suggested categories")}`, {
         description: booksLockedNote(total.skippedLocked),
         duration: 10_000,
         action: {

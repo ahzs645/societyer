@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, CheckCheck, ChevronDown, ChevronUp, Link2, Maximize2, MessageSquare, Minimize2, PenLine, RotateCcw, Zap } from "lucide-react";
-import { Drawer } from "../../../components/ui";
+import { ArrowDownLeft, ArrowUpRight, CheckCheck, MessageSquare, PenLine, RotateCcw, Zap } from "lucide-react";
+import { RecordPanel } from "../../../platform/record-engine/record-panel/RecordPanel";
 import { Tabs } from "../../../components/primitives";
 import { NotesPanel } from "../../../components/NotesPanel";
 import { Money } from "../../../components/Money";
 import type { OriginalExpense } from "../../../../shared/expenseCurrency";
 import { ShortcutHint } from "../../../components/ShortcutHint";
-import { useToast } from "../../../components/Toast";
+
 import { formatDate, pluralize } from "../../../lib/format";
 import { normalizeRuleText, transactionPayee } from "../../../../shared/transactionRules";
 import { findPayeeAlias } from "../../../../shared/payeeAliases";
@@ -135,14 +135,12 @@ export function TransactionDetailPanel({
   /** The queue the table shows; marking a row out of it moves to the next row. */
   reviewSegment: ReviewChoice;
 }) {
-  const toast = useToast();
   const drawer = useRuleDrawer();
   const budgets = useSpendBudgetOptions(societyId);
   const receiptThresholdCents = useReceiptThreshold(societyId);
   const [memo, setMemo] = useState(record.memo ?? "");
   const [renameTarget, setRenameTarget] = useState<PayeeRenameTarget | null>(null);
   const [tab, setTab] = useState<PanelTab>("transaction");
-  const [expanded, setExpanded] = useState(false);
   // Unsaved split lines: moving to another row would throw them away.
   const linesDraft = useLinesDraftGuard();
   const commentsRef = useRef<HTMLElement>(null);
@@ -170,23 +168,14 @@ export function TransactionDetailPanel({
     void onUpdate("memo", memo);
   };
 
-  // Previous / next follow the table's current order (search, filters and
-  // sort applied), like ↑ / ↓ — buttons so phones and touch can step too.
+  // The table's current order (search, filters and sort applied): marking a
+  // row out of the queue moves the panel to its neighbour (previous / next
+  // are RecordPanel's, through the table's panel bridge).
   const { records: tableOrder } = useRecordTableRowModel();
   const tableHandle = useRecordTableStoreHandle();
   const position = tableOrder.findIndex((row: any) => String(row._id) === String(record._id));
   const navigateTo = (next: PanelTransaction) => {
     if (!linesDraft.hold()) onNavigate(next);
-  };
-  const step = (delta: number) => {
-    if (linesDraft.hold()) return;
-    const nextIndex = position + delta;
-    const next = position < 0 ? undefined : tableOrder[nextIndex];
-    if (!next) return;
-    onNavigate(next as PanelTransaction);
-    const columnIndex = tableHandle.get().focusedCell?.columnIndex ?? 0;
-    tableHandle.get().setRangeAnchor(null);
-    tableHandle.get().setFocusedCell({ rowIndex: nextIndex, columnIndex });
   };
 
   // Marking the row out of the queue the table shows (reviewed while in "To
@@ -236,65 +225,24 @@ export function TransactionDetailPanel({
     });
   };
 
-  const copyLink = async () => {
-    const link = transactionDeepLink(record._id, societyId);
-    try {
-      await navigator.clipboard.writeText(link);
-      toast.success("Link copied", link.startsWith("file:") ? "This is a local desktop link, not a publicly hosted URL." : "It opens this transaction for anyone with access to this workspace.");
-    } catch {
-      toast.info("Copy this link", link);
-    }
-  };
-
   return (
-    <Drawer
-      open
-      onClose={onClose}
+    <RecordPanel
+      recordId={String(record._id)}
+      kind="Transaction"
+      status={record.status === "pending" ? <span className="transaction-panel__status is-pending">Pending</span> : undefined}
+      noun="transaction"
       title={displayPayee}
-      size={expanded ? "wide" : "default"}
-      className={`record-side-panel transaction-panel${expanded ? " transaction-panel--expanded" : ""}`}
+      meta={formatDate(record.date, "EEEE, MMMM d, yyyy")}
+      onClose={onClose}
+      className="transaction-panel"
       bodyClassName="transaction-panel__body"
-      footerClassName="transaction-panel__footer"
-      headerActions={<TransactionActionsMenu txn={record} societyId={societyId} canWrite={canWrite} onDeleted={onClose} />}
-      header={
-        <div className="record-side-panel__identity">
-          <span className="record-side-panel__avatar" aria-hidden="true">{displayPayee.trim().charAt(0).toUpperCase() || "T"}</span>
-          <span className="record-side-panel__identity-copy">
-            <strong>{displayPayee}</strong>
-            <small>{formatDate(record.date, "EEEE, MMMM d, yyyy")}</small>
-          </span>
-        </div>
-      }
-      footer={
-        <>
-          <button type="button" className="btn btn--sm" onClick={() => void copyLink()}>
-            <Link2 size={14} aria-hidden="true" /> Copy link
-          </button>
-          <button type="button" className="btn btn--sm btn--icon" aria-label="Comment" title="Comment" onClick={showComments}>
-            <MessageSquare size={14} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="btn btn--sm btn--icon"
-            aria-label={expanded ? "Narrow the panel" : "Widen the panel"}
-            title={expanded ? "Narrow the panel" : "Widen the panel"}
-            aria-pressed={expanded}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            {expanded ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}
-          </button>
-          <span className="transaction-panel__nav-hint" aria-hidden="true">
-            <ShortcutHint keys={["↑"]} /> <ShortcutHint keys={["↓"]} /> next and previous
-          </span>
-          <span role="group" aria-label="Step through transactions" style={{ display: "inline-flex", gap: 4 }}>
-            <button type="button" className="btn btn--sm btn--icon" aria-label="Previous transaction" aria-keyshortcuts="ArrowUp" disabled={position <= 0} onClick={() => step(-1)}>
-              <ChevronUp size={14} aria-hidden="true" />
-            </button>
-            <button type="button" className="btn btn--sm btn--icon" aria-label="Next transaction" aria-keyshortcuts="ArrowDown" disabled={position < 0 || position >= tableOrder.length - 1} onClick={() => step(1)}>
-              <ChevronDown size={14} aria-hidden="true" />
-            </button>
-          </span>
-        </>
+      headerMenu={<TransactionActionsMenu txn={record} societyId={societyId} canWrite={canWrite} onDeleted={onClose} />}
+      link={() => transactionDeepLink(record._id, societyId)}
+      beforeStep={linesDraft.hold}
+      secondaryActions={
+        <button type="button" className="btn btn--icon" aria-label="Comment" title="Comment" onClick={showComments}>
+          <MessageSquare size={14} aria-hidden="true" />
+        </button>
       }
     >
       <section className="transaction-panel__hero" aria-label="Amount">
@@ -407,11 +355,11 @@ export function TransactionDetailPanel({
             <p className="transaction-panel__meta">
               {method ? (
                 <>
-                  Categorised by <strong>{CATEGORIZED_BY_PHRASES[method]}</strong>
+                  Categorized by <strong>{CATEGORIZED_BY_PHRASES[method]}</strong>
                   {method === "rule" && record.ruleApplication?.ruleName ? <> · {record.ruleApplication.ruleName}</> : null}
                 </>
               ) : (
-                "Not categorised yet."
+                "Not categorized yet."
               )}
               {record.reviewedAtISO ? <> · Reviewed {formatDate(record.reviewedAtISO)}</> : null}
             </p>
@@ -498,7 +446,7 @@ export function TransactionDetailPanel({
         canWrite={canWrite}
         onClose={() => setRenameTarget(null)}
       />
-    </Drawer>
+    </RecordPanel>
   );
 }
 
@@ -523,7 +471,7 @@ function OtherTransactionsSection({
               <li key={row._id}>
                 <button type="button" className="transaction-panel__other" onClick={() => onNavigate(row)}>
                   <span className="transaction-panel__other-date">{formatDate(row.date)}</span>
-                  <span className="transaction-panel__other-category">{splitLabel(row) ?? (row.category || "Uncategorised")}</span>
+                  <span className="transaction-panel__other-category">{splitLabel(row) ?? (row.category || "Uncategorized")}</span>
                   <Money cents={row.amountCents} currency={row.currency} tone={row.amountCents > 0 ? "in" : "out"} signDisplay="exceptZero" />
                 </button>
               </li>

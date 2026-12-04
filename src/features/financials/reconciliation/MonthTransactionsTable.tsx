@@ -61,7 +61,7 @@ export function MonthTransactionsTable({
                 <span className="recon-month-table__description">{line.counterparty || line.description}</span>
                 {line.hasReceipt && <Paperclip size={12} aria-label="Receipt attached" className="recon-month-table__receipt" />}
               </td>
-              <td data-label="Ledger account">{line.ledgerLabel ?? <span className="muted">Uncategorised</span>}</td>
+              <td data-label="Ledger account">{line.ledgerLabel ?? <span className="muted">Uncategorized</span>}</td>
               <td data-label="Amount" className="num"><Money cents={line.amountCents} tone={line.amountCents > 0 ? "in" : "auto"} /></td>
               <td data-label="Balance" className="num"><Money cents={line.balanceCents} /></td>
               <td className="recon-month-table__match">

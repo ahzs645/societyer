@@ -4,7 +4,7 @@ import { useQuery } from "convex/react";
 import { Lock, NotebookPen, Plus } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { ObjectRecordTable, RecordTableEmpty, type RecordTableCellRenderer } from "@/platform/record-engine";
+import { ObjectRecordTable, RecordTableEmpty, saveAndAddShortcutSection, type RecordTableCellRenderer } from "@/platform/record-engine";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useCreateIntent } from "@/hooks/useCreateIntent";
 import { useSociety } from "../../../hooks/useSociety";
@@ -26,6 +26,11 @@ import { useJournalLinkOptions } from "../registers/useJournalLinkOptions";
 
 type ChartAccountRow = GridAccount & { currency?: string | null };
 type EditorState = { open: boolean; entry: JournalEntryDetail | null; copyOf?: JournalEntryDetail | null };
+
+/** Beside an open entry the register keeps its description, date, amount and status. */
+const JOURNAL_KEEP_COLUMNS = ["memo", "date", "amountCents", "status"] as const;
+const JOURNAL_SUM_COLUMNS = ["amountCents"] as const;
+const JOURNAL_FORM_SHORTCUTS = [saveAndAddShortcutSection("journal entry")];
 
 /** Description cell: the memo, the entry number muted, and a lock for closed periods. */
 function MemoCell({ record }: { record: JournalRecord }) {
@@ -197,6 +202,10 @@ export function JournalEntriesPage() {
         records={visible}
         loading={register === undefined}
         onRecordClick={openRecord}
+        openRecordId={selected?._id ?? null}
+        keepColumns={JOURNAL_KEEP_COLUMNS}
+        sumColumns={JOURNAL_SUM_COLUMNS}
+        shortcuts={JOURNAL_FORM_SHORTCUTS}
         renderCell={renderJournalCell}
         emptyState={
           records.length === 0 ? (

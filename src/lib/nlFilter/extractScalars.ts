@@ -182,7 +182,8 @@ const OPERATOR_WORDS: [string, ViewFilterOperator][] = [
   [String.raw`less\s+than|fewer\s+than|smaller\s+than|lower\s+than|cheaper\s+than|under|below|<`, "lt"],
 ];
 
-type AmountHit = { start: number; end: number; field: NlField; operator: ViewFilterOperator; dollars: number };
+/** One amount condition found in the words; a range ("between 1.5k and 3k") carries its upper bound in `max`. */
+type AmountHit = { start: number; end: number; field: NlField; operator: ViewFilterOperator; dollars: number; max?: number };
 
 const hasMark = (raw: string) => /\$|k\b|m\b|bn|thousand|million|grand/i.test(raw);
 
@@ -202,15 +203,25 @@ function amountHits(clause: Clause, ctx: ExtractContext): AmountHit[] {
     consume(clause, target.start, end);
     for (const [operator, dollars] of parsed) hits.push({ start: target.start, end, field: target.field, operator, dollars: dollars! });
   };
+  // A range is one "is between" condition, low bound first, both included.
+  const pushRange = (index: number, end: number, lowRaw: string, highRaw: string) => {
+    const target = fieldFor(index);
+    if (!target) return;
+    const bounds = [parseMoneyWords(lowRaw), parseMoneyWords(highRaw)];
+    if (bounds[0] === undefined || bounds[1] === undefined) return;
+    const [low, high] = bounds[0] <= bounds[1] ? [bounds[0], bounds[1]] : [bounds[1], bounds[0]];
+    consume(clause, target.start, end);
+    hits.push({ start: target.start, end, field: target.field, operator: "between", dollars: low, max: high });
+  };
   const lead = String.raw`(?<![\w$${USED}])`;
   for (const match of matchAll(clause, new RegExp(String.raw`${lead}(?:between|from)\s+${money}\s*(?:and|to|-)\s*${money}(?![\w${USED}])`, "g"))) {
     if (looksLikeYear(match[1]) && looksLikeYear(match[2])) continue;
     const [low, high] = [match[1], match[2]].sort((a, b) => (parseMoneyWords(a) ?? 0) - (parseMoneyWords(b) ?? 0));
-    push(match.index, match.index + match[0].length, [["gte", low], ["lte", high]]);
+    pushRange(match.index, match.index + match[0].length, low, high);
   }
   for (const match of matchAll(clause, new RegExp(String.raw`${lead}${money}\s*(?:-|to)\s*${money}(?![\w${USED}])`, "g"))) {
     if (!hasMark(match[1]) && !hasMark(match[2])) continue;
-    push(match.index, match.index + match[0].length, [["gte", match[1]], ["lte", match[2]]]);
+    pushRange(match.index, match.index + match[0].length, match[1], match[2]);
   }
   for (const [words, operator] of OPERATOR_WORDS) {
     for (const match of matchAll(clause, new RegExp(String.raw`(?<![\w${USED}])(?:${words})\s*${money}(?![\w${USED}])`, "g"))) {
@@ -256,9 +267,23 @@ export function extractAmounts(clause: Clause, ctx: ExtractContext, out: Found[]
     }
   }
 
+  const toStored = (field: NlField, dollars: number) => (field.type === FIELD_TYPES.CURRENCY && field.isCents ? Math.round(dollars * 100) : dollars);
   for (const hit of hits) {
-    const stored = hit.field.type === FIELD_TYPES.CURRENCY && hit.field.isCents ? Math.round(hit.dollars * 100) : hit.dollars;
+    const stored = toStored(hit.field, hit.dollars);
     const signed = direction && !dirSelect && hit.field === signedField;
+    if (hit.operator === "between" && hit.max !== undefined) {
+      const range = { min: stored, max: toStored(hit.field, hit.max) };
+      // Money out on a signed amount: "spent between 50 and 200" is −200 to −50.
+      if (signed && direction.dir === "out") {
+        const flipped = { min: -range.max, max: -range.min };
+        out.push({ start: hit.start, node: conditionNode(makeCondition(hit.field, "between", flipped, `Money out: ${describeValue(hit.field, range)}`, describeCondition(hit.field, "between", flipped))) });
+      } else if (signed) {
+        out.push({ start: hit.start, node: conditionNode(makeCondition(hit.field, "between", range, `Money in: ${describeValue(hit.field, range)}`, describeCondition(hit.field, "between", range))) });
+      } else {
+        out.push({ start: hit.start, node: conditionNode(makeCondition(hit.field, "between", range)) });
+      }
+      continue;
+    }
     if (signed) {
       const operator = direction.dir === "out" ? FLIP[hit.operator] ?? hit.operator : hit.operator;
       const value = direction.dir === "out" ? -stored : stored;
@@ -272,7 +297,7 @@ export function extractAmounts(clause: Clause, ctx: ExtractContext, out: Found[]
   if (usedDirection) {
     consume(clause, direction.start, direction.end);
     // "Payments over 1.5k" already implies money out; "payments under 50" still needs the sign.
-    const needsSign = !hits.some((hit) => hit.field === signedField && hit.dollars > 0 && (hit.operator === "gte" || hit.operator === "gt" || hit.operator === "eq"));
+    const needsSign = !hits.some((hit) => hit.field === signedField && hit.dollars > 0 && (hit.operator === "gte" || hit.operator === "gt" || hit.operator === "eq" || hit.operator === "between"));
     if (needsSign) {
       const operator: ViewFilterOperator = direction.dir === "out" ? "lt" : "gt";
       out.push({

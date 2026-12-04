@@ -1,6 +1,7 @@
 import { FIELD_TYPES, type ViewFilterOperator } from "../../platform/record-engine/types";
 import { describeDateRange, formatCalendarDate, isDateRangeValue } from "../dateRanges";
 import { DEFAULT_CURRENCY, formatMoney } from "../money";
+import { isAmountRangeValue } from "../amountRange";
 import type { NlCondition, NlField, NlNode } from "./types";
 import { isDateField, isNumericField } from "./fields";
 import { quote } from "./text";
@@ -11,6 +12,7 @@ const SYMBOLS: Partial<Record<ViewFilterOperator, string>> = { gt: ">", gte: "â‰
 export function describeValue(field: NlField, value: unknown): string {
   if (value === null || value === undefined) return "";
   if (Array.isArray(value)) return value.map((entry) => describeValue(field, entry)).join(" or ");
+  if (isAmountRangeValue(value)) return `${describeValue(field, value.min)} â€“ ${describeValue(field, value.max)}`;
   if (isDateRangeValue(value)) return describeDateRange(value);
   if (field.type === FIELD_TYPES.CURRENCY) {
     const number = Number(value);

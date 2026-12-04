@@ -28,7 +28,7 @@
 .bank-account-drawer__intro { margin: 0 0 token(s-3); font-size: token(fs-sm); }
 
 /* The account side panel: balance, facts, merge history, bank lines. */
-.bank-account-detail .drawer__footer { flex-wrap: wrap; }
+
 .bank-account-detail__merged { margin-bottom: token(s-3); flex-wrap: wrap; }
 .bank-account-detail__hero { display: flex; align-items: flex-start; justify-content: space-between; gap: token(s-2); }
 .bank-account-detail__meta { margin-top: 2px; font-size: token(fs-xs); }

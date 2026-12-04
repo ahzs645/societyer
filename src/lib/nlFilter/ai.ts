@@ -25,7 +25,9 @@ export { extractJsonObject } from "../../../shared/nlFilterAi";
  */
 
 function allowedOperators(field: NlField): AiFilterOperator[] {
-  const base = operatorsForField(field.type);
+  // The AI reply validator reads "between" as a date range; amount ranges come
+  // back as at least / at most pairs instead.
+  const base = operatorsForField(field.type).filter((operator) => operator !== "between" || field.type === FIELD_TYPES.DATE || field.type === FIELD_TYPES.DATE_TIME);
   const extra: ViewFilterOperator[] = field.type === FIELD_TYPES.RELATION ? ["contains"] : field.type === FIELD_TYPES.TEXT ? ["notContains"] : [];
   return [...new Set([...base, ...extra])].filter((operator): operator is AiFilterOperator => (AI_FILTER_OPERATORS as readonly string[]).includes(operator));
 }

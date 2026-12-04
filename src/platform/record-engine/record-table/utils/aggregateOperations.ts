@@ -2,6 +2,7 @@ import { FIELD_TYPES, type FieldType, type CurrencyFieldConfig } from "../../typ
 import type { AggregateOperation, RecordField } from "../../types/View";
 import { isEmptyValue } from "./filterRecords";
 import { DEFAULT_CURRENCY, formatMoney } from "../../../../lib/money";
+import { moneyCellCents, rowCurrency } from "./moneyColumnWidth";
 
 const NUMERIC_OPERATIONS: AggregateOperation[] = ["sum", "avg", "min", "max"];
 const DATE_OPERATIONS: AggregateOperation[] = ["min", "max"];
@@ -78,6 +79,9 @@ export function aggregateRecordValues({
     return time ? `${operation === "min" ? "Earliest" : "Latest"} ${new Date(time).toLocaleDateString()}` : "";
   }
 
+  // Money is totalled per currency: rows in another currency are never added
+  // to the home currency's total.
+  if (operation === "sum" && column.field.fieldType === FIELD_TYPES.CURRENCY) return formatCurrencyTotals(sumByCurrency(column, records));
   const value = aggregateNumericValue({ column, records, operation });
   if (value === null) return "";
   const formatted = formatAggregateNumber(column, value);
@@ -86,6 +90,38 @@ export function aggregateRecordValues({
   if (operation === "min") return `Min ${formatted}`;
   if (operation === "max") return `Max ${formatted}`;
   return "";
+}
+
+/** At most this many currencies are listed side by side in a total; more reads "Several currencies". */
+const MAX_LISTED_CURRENCIES = 3;
+
+/**
+ * A money column's total in each currency among `records` (the row's own
+ * `currency`, else the column's), home currency first, then by code. Empty
+ * cells are skipped.
+ */
+export function sumByCurrency(column: RecordField, records: readonly unknown[]): Array<{ currency: string; cents: number }> {
+  const totals = new Map<string, number>();
+  for (const record of records) {
+    const cents = moneyCellCents(record, column);
+    if (cents === null) continue;
+    const currency = rowCurrency(record, column);
+    totals.set(currency, (totals.get(currency) ?? 0) + cents);
+  }
+  return [...totals.entries()]
+    .map(([currency, cents]) => ({ currency, cents }))
+    .sort((a, b) => (a.currency === DEFAULT_CURRENCY ? -1 : b.currency === DEFAULT_CURRENCY ? 1 : a.currency.localeCompare(b.currency)));
+}
+
+/**
+ * Per-currency totals as one line: "$1,250.00", or "$1,250.00 · US$40.00"
+ * when rows are in more than one currency (never added together), or
+ * "Several currencies" past three. Empty when there is nothing to total.
+ */
+export function formatCurrencyTotals(totals: ReadonlyArray<{ currency: string; cents: number }>): string {
+  if (totals.length === 0) return "";
+  if (totals.length > MAX_LISTED_CURRENCIES) return "Several currencies";
+  return totals.map((total) => formatMoney(total.cents, { currency: total.currency })).join(" · ");
 }
 
 const NUMERIC_AGGREGATES = new Set<AggregateOperation>(NUMERIC_OPERATIONS);

@@ -29,7 +29,7 @@ type Method = "rule" | "suggestion" | "manual";
 const METHOD_LABEL: Record<Method, string> = {
   rule: "Applied by rule",
   suggestion: "Suggested",
-  manual: "Manually categorised",
+  manual: "Manually categorized",
 };
 
 /**
@@ -53,7 +53,7 @@ export function CategorizationProvenance({ txn }: { txn: ProvenanceTransaction }
   if (!method) return null;
   const isRule = method === "rule";
   const ruleName = txn.ruleApplication?.ruleName ?? "a rule";
-  const label = isRule ? `Categorised by rule: ${ruleName}` : method === "suggestion" ? "Suggested category" : "Manually categorised";
+  const label = isRule ? `Categorized by rule: ${ruleName}` : method === "suggestion" ? "Suggested category" : "Manually categorized";
   // A rule restored with Undo comes back under a new id; find it by name then.
   const hostedRule = isRule && drawer?.workspace
     ? drawer.workspace.rules.find((rule) => rule._id === String(txn.ruleId ?? "")) ??

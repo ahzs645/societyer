@@ -4,7 +4,8 @@ import { useMutation, useQuery } from "convex/react";
 import { Ban, Copy, Lock, Pencil, Undo2 } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { Badge, Drawer, Field, SkeletonRows, type ToneVariant } from "../../../components/ui";
+import { Badge, Field, SkeletonRows, type ToneVariant } from "../../../components/ui";
+import { RecordPanel } from "@/platform/record-engine";
 import { Money } from "../../../components/Money";
 import { Modal, usePrompt } from "../../../components/Modal";
 import { DatePicker } from "../../../components/DatePicker";
@@ -213,40 +214,39 @@ export function JournalEntryDrawer({ record, accounts, links, canWrite, closeDat
   const creditTotal = entry ? entry.lines.reduce((sum, line) => sum + (line.side === "credit" ? line.amountCents : 0), 0) : 0;
 
   return (
-    <Drawer
-      open
-      size="wide"
-      onClose={onClose}
+    <RecordPanel
+      recordId={String(record._id)}
+      kind="Journal entry"
+      noun="entry"
       title={record.memo}
-      footer={
+      status={<Badge tone={STATUS_TONE[record.status] ?? "neutral"}>{humanise(record.status)}</Badge>}
+      meta={[formatDate(record.date), record.entryNumber].filter(Boolean).join(" · ")}
+      onClose={onClose}
+      footerNote={blocked && canWrite ? blocked : undefined}
+      primaryAction={canWrite ? (
+        <button type="button" className="btn btn--accent" disabled={Boolean(blocked) || !entry} title={blocked ?? undefined} onClick={() => entry && onEdit(entry)}>
+          <Pencil size={12} aria-hidden="true" /> Edit
+        </button>
+      ) : null}
+      secondaryActions={canWrite ? (
         <>
-          {blocked && canWrite && <span className="books-register__blocked" role="status">{blocked}</span>}
-          <button type="button" className="btn" onClick={onClose}>Close</button>
-          {canWrite && (
-            <>
-              {onDuplicate && (
-                <button type="button" className="btn" disabled={!entry} onClick={() => entry && onDuplicate(entry)}>
-                  <Copy size={12} aria-hidden="true" /> Duplicate entry
-                </button>
-              )}
-              {isEditableSource(record.source) && record.status === "posted" && (
-                <button type="button" className="btn" disabled={Boolean(reverseBlocked) || reversing} title={reverseBlocked ?? undefined} onClick={() => setReverseOpen(true)}>
-                  <Undo2 size={12} aria-hidden="true" /> Reverse
-                </button>
-              )}
-              <button type="button" className="btn" disabled={Boolean(blocked) || voiding} title={blocked ?? undefined} onClick={() => void runVoid()}>
-                <Ban size={12} aria-hidden="true" /> Void
-              </button>
-              <button type="button" className="btn btn--accent" disabled={Boolean(blocked) || !entry} title={blocked ?? undefined} onClick={() => entry && onEdit(entry)}>
-                <Pencil size={12} aria-hidden="true" /> Edit
-              </button>
-            </>
+          {isEditableSource(record.source) && record.status === "posted" && (
+            <button type="button" className="btn" disabled={Boolean(reverseBlocked) || reversing} title={reverseBlocked ?? undefined} onClick={() => setReverseOpen(true)}>
+              <Undo2 size={12} aria-hidden="true" /> Reverse
+            </button>
+          )}
+          {onDuplicate && (
+            <button type="button" className="btn" disabled={!entry} onClick={() => entry && onDuplicate(entry)}>
+              <Copy size={12} aria-hidden="true" /> Duplicate
+            </button>
           )}
         </>
-      }
+      ) : null}
+      menu={canWrite ? [
+        { id: "void", label: "Void entry…", icon: <Ban size={14} />, destructive: true, disabled: Boolean(blocked) || voiding, onSelect: () => void runVoid() },
+      ] : undefined}
     >
       <div className="books-register__badges">
-        <Badge tone={STATUS_TONE[record.status] ?? "neutral"}>{humanise(record.status)}</Badge>
         <Badge>{sourceLabel(record.source)}</Badge>
         {record.locked && <Badge tone="info"><Lock size={10} aria-hidden="true" /> Closed period</Badge>}
         {record.reviewFlags.map((flag) => (
@@ -329,7 +329,7 @@ export function JournalEntryDrawer({ record, accounts, links, canWrite, closeDat
       {reverseOpen && entry && (
         <ReverseEntryDialog entryDate={entry.date} closeDate={closeDate} busy={reversing} onCancel={() => setReverseOpen(false)} onReverse={(date, reason) => void runReverse(date, reason)} />
       )}
-    </Drawer>
+    </RecordPanel>
   );
 }
 

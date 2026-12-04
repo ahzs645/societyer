@@ -15,7 +15,7 @@ import { useConfirm } from "../components/Modal";
 import { useToast } from "../components/Toast";
 import { formatDate, pluralize } from "../lib/format";
 import { formatMoney } from "../lib/money";
-import { ApprovalProgress, CLAIM_STATUS_LABEL, CLAIM_STATUS_TONE } from "../features/financials/approvals/ApprovalProgress";
+import { ApprovalProgress, CLAIM_STATUS_LABEL, ClaimStatusPill } from "../features/financials/approvals/ApprovalProgress";
 import { ApprovalRulesEditor } from "../features/financials/approvals/ApprovalRulesEditor";
 import { ApproverAccessSetting } from "../features/financials/approvals/ApproverAccessSetting";
 import { ClaimDetailDrawer } from "../features/financials/approvals/ClaimDetailDrawer";
@@ -41,7 +41,8 @@ const CLAIM_FLAG_OPTIONS = [
   { value: "over_budget", label: "Over budget", color: "amber" },
 ];
 
-const CLAIM_STATUS_COLOR: Record<string, string> = { Draft: "gray", Submitted: "blue", Approved: "purple", Paid: "green", Rejected: "red", Recalled: "amber" };
+// The same colours as the status pill (StatusPill meanings).
+const CLAIM_STATUS_COLOR: Record<string, string> = { Draft: "gray", Submitted: "purple", Approved: "blue", Paid: "green", Rejected: "red", Recalled: "amber" };
 
 /** One table per claim tab: the date column and the last column change with the tab. */
 function claimQueueTable(tab: ClaimTab) {
@@ -408,7 +409,7 @@ export function ApprovalsPage() {
                 return <Link to={spendBudgetHref(row.spendBudget._id)}>{row.spendBudget.name}</Link>;
               if (field.name === "claimantName") return <>{row.claimantName}{row.isMine ? <span className="muted"> (you)</span> : null}</>;
               if (field.name === "amountCents") return <Money cents={row.amountCents} currency={row.currency} />;
-              if (field.name === "status") return <Badge tone={row.changesRequested ? "warn" : CLAIM_STATUS_TONE[row.status] ?? "neutral"}>{row.changesRequested ? "Changes requested" : CLAIM_STATUS_LABEL[row.status] ?? row.status}</Badge>;
+              if (field.name === "status") return <ClaimStatusPill status={row.status} changesRequested={row.changesRequested} />;
               if (field.name === "approvals") return tab === "drafts" ? <span className="muted">Not submitted</span> : <ApprovalProgress row={row} />;
               if (field.name === "flags")
                 return record.flags.length ? (
@@ -436,7 +437,7 @@ export function ApprovalsPage() {
               return (
                 <RecordTablePhoneCard
                   title={row.title}
-                  badge={tab === "closed" ? <Badge tone={row.changesRequested ? "warn" : CLAIM_STATUS_TONE[row.status] ?? "neutral"}>{row.changesRequested ? "Changes requested" : CLAIM_STATUS_LABEL[row.status] ?? row.status}</Badge> : tab === "drafts" || tab === "paid" ? undefined : <ApprovalProgress row={row} />}
+                  badge={tab === "closed" ? <ClaimStatusPill status={row.status} changesRequested={row.changesRequested} /> : tab === "drafts" || tab === "paid" ? undefined : <ApprovalProgress row={row} />}
                   meta={[<Money key="amount" cents={row.amountCents} currency={row.currency} />, `${row.claimantName}${row.isMine ? " (you)" : ""}`]}
                   detail={[record.category, record.spendBudget, record.date ? formatDate(record.date) : "", ...record.flags.map((flag) => FLAG_BADGE[flag].label)]}
                   onOpen={open}

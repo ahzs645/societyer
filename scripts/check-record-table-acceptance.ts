@@ -3,6 +3,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { FIELD_TYPES } from "../src/platform/record-engine/types/FieldType";
 import { isFieldEditable } from "../src/platform/record-engine/record-field/components/FieldInput";
+import type { RecordField } from "../src/platform/record-engine/types";
+import { foldedColumns } from "../src/platform/record-engine/record-table/hooks/useRecordTableColumns";
 import {
   LAB_EDIT_VALUES,
   LAB_FIELDS,
@@ -179,6 +181,40 @@ assert.match(
   /onRecordClick=\{\(recordId\) => navigate\(`\/app\/meetings\//,
   "the sidebar Open action routes Meetings to its full record page",
 );
+
+// Folding beside any side panel: the identifier and every column marked
+// always-kept (panelPriority "high") stay, the rest fold; it applies whenever
+// a drawer is open in the inspector, not only the generic preview.
+{
+  const recordField = (name: string, fieldType: (typeof FIELD_TYPES)[keyof typeof FIELD_TYPES], config: Record<string, unknown> = {}): RecordField => ({
+    viewFieldId: `vf-${name}`,
+    fieldMetadataId: `f-${name}`,
+    position: 0,
+    size: 160,
+    isVisible: true,
+    field: { _id: `f-${name}`, objectMetadataId: "o", name, label: name, fieldType, config, defaultValue: undefined, isSystem: false, isHidden: false, isNullable: true, isReadOnly: true, position: 0 },
+  });
+  const kept = { panelPriority: "high" };
+  const invoiceColumns = [
+    recordField("number", FIELD_TYPES.TEXT, kept),
+    recordField("customer", FIELD_TYPES.TEXT, kept),
+    recordField("issueDate", FIELD_TYPES.DATE),
+    recordField("dueDate", FIELD_TYPES.DATE, kept),
+    recordField("totalCents", FIELD_TYPES.CURRENCY),
+    recordField("balanceCents", FIELD_TYPES.CURRENCY, kept),
+    recordField("status", FIELD_TYPES.SELECT, kept),
+  ];
+  const folded = foldedColumns(invoiceColumns, "number");
+  assert.deepEqual(
+    invoiceColumns.filter((column) => !folded.has(column.viewFieldId)).map((column) => column.field.name),
+    ["number", "customer", "dueDate", "balanceCents", "status"],
+    "beside an open panel a finance list keeps its identifier, date, amount and status",
+  );
+  const columnsSource = readFileSync(join(ROOT, "platform/record-engine/record-table/hooks/useRecordTableColumns.ts"), "utf8");
+  assert.match(columnsSource, /inspector\?\.activePanelId/, "folding applies whenever a drawer is open beside the table, not only the generic preview");
+  // A page with its own record panel (openRecordId) gets row clicks straight away.
+  assert.match(recordTableScopeSource, /const pageOwnsPanel = openRecordId !== undefined/, "a page's own record panel opens from the row, not the generic preview");
+}
 
 const expectedTypes = new Set(Object.values(FIELD_TYPES));
 assert.equal(LAB_FIELDS.length, expectedTypes.size, "field lab has exactly one column per field type");

@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "convex/react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Calculator, CalendarClock, ClipboardCheck, FileText, FileUp, Landmark, Plus, Settings2, Users, Wallet } from "lucide-react";
 import { api } from "@/lib/convexApi";
-import { ObjectRecordTable, RecordTableEmpty } from "@/platform/record-engine";
+import { ObjectRecordTable, RecordTableEmpty, TableDate } from "@/platform/record-engine";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useSociety } from "../hooks/useSociety";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
@@ -24,13 +24,28 @@ import { useOnceWhen } from "../features/businessRegisters/formHelpers";
 import type { PayrollWorkspace } from "../features/businessRegisters/types";
 import { PayrollSetupPanel } from "../features/financials/planning/PayrollSetupPanel";
 import { PAY_RUN_PARAM, REMITTANCE_PARAM } from "../features/businessRegisters/payrollLinks";
-import { PAY_RUN_STATUS_LABELS, PAY_RUN_STATUS_TONES, payRunAwaitingBooks, payRunSourceLabel, payRunStatus, payRunTypeLabel } from "../../shared/payrollLabels";
+import { PAY_RUN_STATUS_LABELS, payRunAwaitingBooks, payRunSourceLabel, payRunStatus, payRunTypeLabel, type PayRunStatus } from "../../shared/payrollLabels";
+import { StatusPill, type StatusMeaning } from "../components/StatusPill";
 
 const PayrollHomePanel = lazy(() => import("../features/payrollCalculation/PayrollHomePanel").then((module) => ({ default: module.PayrollHomePanel })));
 const PayrollReportsPanel = lazy(() => import("../features/payrollCalculation/PayrollReportsPanel").then((module) => ({ default: module.PayrollReportsPanel })));
 
 const TABS = ["runs", "remittances", "slips", "roes", "reports"] as const;
 type PayrollTab = (typeof TABS)[number];
+
+/** Beside an open pay run the list keeps its period, pay date, gross and net pay, and its status. */
+const PAY_RUN_KEEP_COLUMNS = ["period", "payDate", "grossCents", "netCents", "status"] as const;
+/** What each pay run status means; its colour comes from StatusPill's one map. */
+const PAY_RUN_STATUS_MEANING: Record<PayRunStatus, StatusMeaning> = {
+  scheduled: "scheduled",
+  recorded: "open",
+  finalized: "open",
+  partly_paid: "partial",
+  paid: "paid",
+  reversed: "void",
+  reversal: "void",
+};
+const PAY_RUN_SUM_COLUMNS = ["grossCents", "deductionsCents", "employerCents", "netCents", "remittableCents"] as const;
 
 type DrawerState =
   | { kind: "run"; id: string | null }
@@ -315,10 +330,13 @@ export function PayrollPage() {
           records={runRecords}
           loading={workspace === undefined}
           onRecordClick={(id) => openLinked(PAY_RUN_PARAM, id)}
+          openRecordId={openDrawer?.kind === "run" && activeRun ? activeRun._id : null}
+          keepColumns={PAY_RUN_KEEP_COLUMNS}
+          sumColumns={PAY_RUN_SUM_COLUMNS}
           renderCell={({ record, field }) => {
-            if (field.name === "payDate") return <span className="num">{formatDate(record.payDate)}{workspace && isScheduledPayRun(record, workspace.today) && <> <Badge tone="info">Scheduled</Badge></>}</span>;
+            if (field.name === "payDate") return <span className="num"><TableDate value={record.payDate} />{workspace && isScheduledPayRun(record, workspace.today) && <> <Badge tone="info">Scheduled</Badge></>}</span>;
             if (field.name === "balanced") return record.balanced ? <Badge tone="success">Adds up</Badge> : <Badge tone="warn">Check amounts</Badge>;
-            if (field.name === "status") return <Badge tone={PAY_RUN_STATUS_TONES[record.status]}>{PAY_RUN_STATUS_LABELS[record.status]}</Badge>;
+            if (field.name === "status") return <StatusPill meaning={PAY_RUN_STATUS_MEANING[record.status as PayRunStatus]}>{PAY_RUN_STATUS_LABELS[record.status as PayRunStatus]}</StatusPill>;
             if (field.name === "runType") return <span>{payRunTypeLabel(record.runType)}</span>;
             if (field.name === "posted") {
               if (record.posted === null) return <span className="muted">…</span>;
@@ -360,7 +378,7 @@ export function PayrollPage() {
             onRecordClick={(id) => openLinked(REMITTANCE_PARAM, id)}
             renderCell={({ record, field }) => {
               if (field.name === "status") return <Badge tone={REMITTANCE_TONE[record.status as keyof typeof REMITTANCE_TONE] ?? "neutral"}>{REMITTANCE_STATUS_LABEL[record.status as keyof typeof REMITTANCE_STATUS_LABEL] ?? record.status}</Badge>;
-              if (field.name === "dueDate") return record.dueDate ? <span className="num">{formatDate(record.dueDate)}</span> : <span className="muted">—</span>;
+              if (field.name === "dueDate") return record.dueDate ? <span className="num"><TableDate value={record.dueDate} /></span> : <span className="muted">—</span>;
               return undefined;
             }}
             emptyState={<RecordTableEmpty title="No remittances yet" description="Each month with pay runs gets a remittance with its CRA due date." />}

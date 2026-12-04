@@ -194,7 +194,7 @@ export function topMoneyInSources(txns: NarrativeTxn[], range: NarrativeRange, l
   let totalCents = 0;
   for (const txn of counted(txns)) {
     if (txn.amountCents <= 0 || txn.date < range.start || txn.date > range.end) continue;
-    const label = String(txn.category ?? "").trim() || String(txn.counterparty ?? "").trim() || "Uncategorised";
+    const label = String(txn.category ?? "").trim() || String(txn.counterparty ?? "").trim() || "Uncategorized";
     totals.set(label, (totals.get(label) ?? 0) + txn.amountCents);
     totalCents += txn.amountCents;
   }

@@ -7,6 +7,7 @@ import { Select } from "../../../components/Select";
 import { DatePicker } from "../../../components/DatePicker";
 import { MarkdownEditor } from "../../../components/MarkdownEditor";
 import { useToast } from "../../../components/Toast";
+import { SaveAndAddButton, useSaveAndAddShortcut } from "../../../components/SaveAndAddAnother";
 import { todayDateOnly } from "../../../../shared/dateOnly";
 import {
   claimPartyKey,
@@ -26,6 +27,27 @@ import { TaxCodeControls } from "../salesTax/TaxCodeControls";
 import { claimReceiptId, cleanExpenseReportLines, MAX_EXPENSE_REPORT_LINES, type ExpenseReportLine } from "../../../../shared/reimbursements";
 
 type ClaimItemDraft = Omit<ExpenseReportLine, "amountCents"> & { key: string; amountDollars: string };
+
+/** The next claim after "Save and add another": who, what kind, when, currency and status stay; the rest is blank. */
+function nextClaimDraft(previous: ClaimEditorDraft): ClaimEditorDraft {
+  return {
+    claimantName: previous.claimantName,
+    claimantUserId: previous.claimantUserId,
+    claimType: previous.claimType,
+    category: previous.category,
+    incurredAtISO: previous.incurredAtISO,
+    submittedAtISO: previous.submittedAtISO,
+    status: previous.status,
+    currency: previous.currency,
+    title: "",
+    amountDollars: "",
+    receiptDocumentId: "",
+    paymentReference: "",
+    notes: "",
+    ...(previous.lines ? { lines: [] } : {}),
+    ...(previous.claimType === "mileage" ? { distanceKm: "", fromLocation: "", toLocation: "", tripDescription: "" } : {}),
+  };
+}
 
 export type ClaimEditorDraft = {
   id?: string;
@@ -148,7 +170,10 @@ export function ClaimEditorDrawer({
     );
   }, [draft, claims, amountCents, incurredAtISO]);
 
-  const save = async (duplicateOk = duplicateAcknowledged) => {
+  // A new claim typed in by hand (not from a receipt or history) can be
+  // followed by the next: same claimant, type, date and currency, the rest blank.
+  const canAddAnother = Boolean(draft && !draft.id && !draft.receiptInboxItemId && !draft.historyEntryId);
+  const save = async (duplicateOk = duplicateAcknowledged, another = false) => {
     if (!draft) return;
     if (moneyError || (draft.amountDollars && !isMileage && sourceAmount === undefined) || (draft.receiptInboxItemId && (!sourceAmount || !incurredAtISO)) || (draft.conversion && !isMileage && !conversionPreview)) {
       toast.error(moneyError ?? "Enter a positive expense amount and its incurred date.");
@@ -202,8 +227,16 @@ export function ClaimEditorDrawer({
       });
       toast.success(
         submitting ? "Claim submitted for approval" : "Expense report saved",
-        submitting && issues.length ? (exceptionReason.trim() ? "Approvers will see your exception request." : "Approvers will see that it misses the claim policy.") : undefined,
+        submitting && issues.length ? (exceptionReason.trim() ? "Approvers will see your exception request." : "Approvers will see that it misses the claim policy.") : another ? "Enter the next one." : undefined,
       );
+      if (another) {
+        onChange(nextClaimDraft(draft));
+        setSubmitTried(false);
+        setDuplicatePrompt(false);
+        setDuplicateAcknowledged(false);
+        setExceptionReason("");
+        return;
+      }
       onClose();
       onSaved?.(id);
     } catch (error: any) {
@@ -212,6 +245,8 @@ export function ClaimEditorDrawer({
       setBusy(false);
     }
   };
+
+  useSaveAndAddShortcut({ enabled: open && canAddAnother && !busy, scope: ".claim-editor", onSaveAndAdd: () => void save(duplicateAcknowledged, true) });
 
   return (
     <Drawer
@@ -222,6 +257,7 @@ export function ClaimEditorDrawer({
       footer={
         <>
           <button className="btn" type="button" onClick={onClose}>Cancel</button>
+          {canAddAnother && <SaveAndAddButton onClick={() => void save(duplicateAcknowledged, true)} disabled={busy || !draft?.title || !draft?.claimantName} title={submitting ? "Submit this claim, then start the next" : "Save this claim, then start the next"} />}
           <button className="btn btn--accent" type="button" disabled={busy || !draft?.title || !draft?.claimantName} onClick={() => void save()}>
             {submitting ? "Submit" : "Save"}
           </button>

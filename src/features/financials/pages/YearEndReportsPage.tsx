@@ -435,7 +435,7 @@ export function YearEndReportsPage() {
       {tab === "org" && (
         <div className="col" style={{ gap: 12 }}>
           <p className="meta">
-            Organisation-wide Statement of Revenues &amp; Expenses, generated from your finance ledger for the selected
+            Organization-wide Statement of Revenues &amp; Expenses, generated from your finance ledger for the selected
             fiscal year and split General Fund / Restricted Funds / Total.
           </p>
           <p className="muted" style={{ fontSize: "var(--fs-sm)" }}>

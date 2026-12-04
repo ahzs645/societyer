@@ -23,7 +23,7 @@ import { createPortal } from "react-dom";
 import { X, AlertTriangle, CheckCircle2, Info, Lock, Unlock, type LucideIcon } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useConfirm } from "./Modal";
-import { useInspectorPanel } from "./InspectorPanel";
+import { InsideInspectorContext, useInspectorPanel } from "./InspectorPanel";
 import { CitationBadge } from "./CitationTooltip";
 import { getRouteIdentity, resolveRouteIdentity, type IconTone } from "../lib/routeIdentity";
 import { useTranslation } from "react-i18next";
@@ -660,6 +660,7 @@ export function Drawer({
   if (!open) return null;
   if (inspector?.portalTarget) {
     return createPortal(
+      <InsideInspectorContext.Provider value>
       <div
         className={`inspector-panel${size === "wide" ? " inspector-panel--wide" : ""}${className ? ` ${className}` : ""}`}
         role="dialog"
@@ -677,7 +678,8 @@ export function Drawer({
         </div>
         <div className={`drawer__body inspector-panel__body${bodyClassName ? ` ${bodyClassName}` : ""}`}>{children}</div>
         {footer && <div className={`drawer__footer inspector-panel__footer${footerClassName ? ` ${footerClassName}` : ""}`}>{footer}</div>}
-      </div>,
+      </div>
+      </InsideInspectorContext.Provider>,
       inspector.portalTarget,
     );
   }

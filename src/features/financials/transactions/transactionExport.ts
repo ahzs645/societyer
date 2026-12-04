@@ -47,7 +47,7 @@ const methodLabel = (row: ExportTransaction) => {
   return method ? CATEGORIZED_BY_LABELS[method] : "";
 };
 
-const TRANSACTION_COLUMNS = ["Date", "Description", "To / from", "Amount", "Account", "Category", "Tags", "Fund", "Notes", "Receipt", "Status", "Categorised by", "Reviewed"];
+const TRANSACTION_COLUMNS = ["Date", "Description", "To / from", "Amount", "Account", "Category", "Tags", "Fund", "Notes", "Receipt", "Status", "Categorized by", "Reviewed"];
 const LINE_COLUMNS = ["Date", "Description", "To / from", "Transaction amount", "Line", "Line amount", "Category", "Ledger account", "Fund", "Tags", "Line memo", "Account"];
 
 function transactionCells(row: ExportTransaction, lookups: ExportLookups) {
@@ -56,7 +56,7 @@ function transactionCells(row: ExportTransaction, lookups: ExportLookups) {
   const funds = [...new Set(lines.map((line) => line.fundRestrictionId).filter((id): id is string => Boolean(id)))];
   return {
     payee: row.payeeName || row.counterparty || "",
-    category: splitLabel(row) ? `${splitLabel(row)}: ${lines.map((line) => line.category || "Uncategorised").join(", ")}` : row.category ?? "",
+    category: splitLabel(row) ? `${splitLabel(row)}: ${lines.map((line) => line.category || "Uncategorized").join(", ")}` : row.category ?? "",
     tags: names(tagIds, lookups.tagName),
     fund: names(funds, lookups.fundName),
   };
@@ -162,7 +162,7 @@ export function transactionExportSheet(rows: readonly ExportTransaction[], layou
       { header: "Notes" },
       { header: "Receipt" },
       { header: "Status" },
-      { header: "Categorised by" },
+      { header: "Categorized by" },
       { header: "Reviewed", type: "date" },
     ],
     rows: rows.map((row) => {

@@ -3,6 +3,7 @@ import type { FieldMetadata } from "../../types/FieldMetadata";
 import type { RecordField, ViewFilter, ViewFilterGroup, ViewFilterOperator } from "../../types/View";
 import { compileViewFilters } from "./viewFilterGroups";
 import { isDateInRange, isDateRangeValue, resolveDateRange, type DateRangeContext } from "../../../../lib/dateRanges";
+import { amountInRange, isAmountRangeValue } from "../../../../lib/amountRange";
 import { todayDateOnly } from "../../../../../shared/dateOnly";
 import { recordCellText } from "./recordCellText";
 
@@ -363,6 +364,15 @@ export function compileRecordFilter(
     case "isFalse":
       return (record) => coerceBoolean(record[name]) === false;
     case "between": {
+      // An amount or number range: both bounds inclusive, empty cells never match.
+      if (isAmountRangeValue(target)) {
+        return (record) => {
+          const value = record[name];
+          if (isEmptyValue(value)) return false;
+          const number = Number(value);
+          return Number.isFinite(number) && amountInRange(number, target);
+        };
+      }
       if (!isDateRangeValue(target)) return matchAll;
       const range = resolveDateRange(target, dateContext ?? { today: todayDateOnly() });
       // A range that cannot resolve (e.g. a fiscal preset with no fiscal year

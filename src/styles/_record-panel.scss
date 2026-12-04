@@ -1,0 +1,222 @@
+@use "tokens" as *;
+
+/* The shared record side panel (RecordPanel): bills, invoices, accounts,
+ * journal entries, pay runs and bank transactions open in it.
+ *
+ * Desktop: the docked inspector column at the page's right edge (480px by
+ * default, resizable); "Expand" covers the page area instead
+ * (`record-side-panel--fullscreen`, see _panels-hovercards.scss) and centres
+ * the body. Phones: the inspector's page sheet, full height, footer pinned
+ * above the keyboard (InspectorHost pads by --keyboard-inset) and the home
+ * indicator. */
+
+.record-panel {
+  width: 100%;
+}
+
+/* ---------------------------------------------------------------- header */
+
+.record-panel .drawer__head {
+  align-items: flex-start;
+  min-height: 64px;
+  padding: token(s-3) token(s-3) token(s-3) token(s-4);
+}
+
+.record-panel__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.record-panel__kind {
+  color: token(text-tertiary);
+  font-size: token(fs-xs);
+  font-weight: 500;
+}
+
+.record-panel__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token(s-1) token(s-2);
+  min-width: 0;
+}
+
+.record-panel__title {
+  min-width: 0;
+  color: token(text-primary);
+  font-size: token(fs-md);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.record-panel__status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: token(s-1);
+}
+
+.record-panel__meta {
+  color: token(text-secondary);
+  font-size: token(fs-xs);
+}
+
+.record-panel__head-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+// The thin line between the record's actions and Close.
+.record-panel__divider {
+  align-self: stretch;
+  width: 1px;
+  margin: 4px 2px 4px 4px;
+  background: token(border);
+}
+
+/* ---------------------------------------------------------------- body */
+
+.record-panel__section {
+  display: flex;
+  flex-direction: column;
+  gap: token(s-2);
+  margin-top: token(s-4);
+  padding-top: token(s-4);
+  border-top: 1px solid token(border-alpha);
+}
+
+.record-panel__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: token(s-2);
+}
+
+.record-panel__section-title {
+  margin: 0;
+  color: token(text-secondary);
+  font-size: token(fs-xs);
+  font-weight: 600;
+}
+
+.record-panel__section-actions {
+  display: inline-flex;
+  gap: token(s-1);
+}
+
+// Expanded over the page: the body reads at a comfortable measure.
+.record-panel--expanded .record-panel__body {
+  padding-inline: max(#{token(s-4)}, calc((100% - 880px) / 2));
+}
+
+/* ---------------------------------------------------------------- footer */
+
+.record-panel__footer {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between !important;
+  gap: token(s-2);
+}
+
+.record-panel__nav {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.record-panel__position {
+  margin-left: token(s-1);
+  color: token(text-tertiary);
+  font-size: token(fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.record-panel__note {
+  flex: 1 1 160px;
+  min-width: 0;
+  color: token(text-secondary);
+  font-size: token(fs-xs);
+}
+
+.record-panel__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: token(s-2);
+  margin-left: auto;
+}
+
+/* Phones: one row when it fits; otherwise previous / next keep the first
+ * row's left end and the actions wrap below at full width, the primary last
+ * (right-most, under the thumb). Touch targets are 44px. */
+@media (max-width: 760px) {
+  .record-panel .drawer__head {
+    padding-left: token(s-3);
+  }
+
+  .drawer__footer.record-panel__footer > * {
+    flex: 0 0 auto;
+  }
+
+  .drawer__footer.record-panel__footer > .record-panel__actions {
+    flex: 1 1 auto;
+  }
+
+  .record-panel__actions > .btn,
+  .record-panel__actions > a.btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .record-panel__position {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .record-panel .drawer__head .btn.btn--icon,
+  .record-panel__step.btn.btn--icon {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .record-panel__actions > .btn,
+  .record-panel__actions > a.btn {
+    min-height: 44px;
+  }
+}
+
+/* ---------------------------------------------------------------- status pill */
+
+/* StatusPill (components/StatusPill.tsx): one pill for every finance status,
+ * coloured by meaning; icon and words on one line, never wrapped. */
+.status-pill { display: inline-flex; white-space: nowrap; }
+.status-pill .badge { display: inline-flex; align-items: center; gap: 4px; }
+// A reconciliation period's StatusPill keeps the .period-pill slot for layout, without a second pill around it.
+.period-pill.period-pill--status { padding: 0; border: 0; background: none; }
+
+/* ---------------------------------------------------------------- amount range filter */
+
+/* "Amount is between [ ] and [ ]" in the filter editor (RecordTableFilterPopover):
+ * two inputs on one line, the error under them; on a phone the line wraps. */
+.record-table__filter-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token(s-1);
+  min-width: 0;
+
+  > .record-table__filter-input { flex: 1 1 72px; width: auto; }
+}
+.record-table__filter-range-and { color: token(text-tertiary); font-size: token(fs-xs); }
+.record-table__filter-range-error { flex-basis: 100%; color: token(danger-text); font-size: token(fs-xs); }

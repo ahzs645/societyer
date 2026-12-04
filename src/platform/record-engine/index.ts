@@ -1,5 +1,6 @@
 // Umbrella barrel — any app page that wants the RecordTable starts here.
 export * from "./record-table";
+export * from "./record-panel";
 export type {
   FieldType,
   FieldMetadata,

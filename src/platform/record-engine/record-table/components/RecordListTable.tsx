@@ -22,6 +22,8 @@ import {
 } from "../utils/listTableMemory";
 import { listViewFieldsHash } from "../utils/listViewState";
 import { useSociety } from "@/hooks/useSociety";
+import { RecordListShortcuts } from "../../record-panel/RecordListShortcuts";
+import type { ShortcutSection } from "../../../../lib/shortcutsRegistry";
 import { useCurrentUserId } from "@/hooks/useCurrentUser";
 
 export type StaticRecordTableDefinition = ReturnType<typeof staticRecordTable>;
@@ -64,6 +66,14 @@ type RecordListTableProps<T extends { _id: string }> = {
   toolbarActions?: ReactNode;
   /** Marks one row (the signed-in user, a linked record) without opening it. */
   highlightedRecordId?: string | null;
+  /**
+   * The page shows rows in its own record panel (RecordPanel): the id of the
+   * open record, or null while none is. The row is marked, columns fold
+   * beside the panel and the panel can step through the rows (`onOpen`).
+   */
+  openRecordId?: string | null;
+  /** More keys for the list's `?` sheet (shown when `openRecordId` is given). */
+  shortcuts?: ShortcutSection[];
   /** Row checkboxes for bulk actions. */
   selectable?: boolean;
   /** Shift-click on a data cell extends row selection. */
@@ -132,6 +142,8 @@ export function RecordListTable<T extends { _id: string }>({
   emptyState,
   toolbarActions,
   highlightedRecordId = null,
+  openRecordId,
+  shortcuts,
   selectable = false,
   selectRowsOnShiftClick = false,
   bulkActions,
@@ -174,6 +186,7 @@ export function RecordListTable<T extends { _id: string }>({
         records={records}
         cellPreviews={false}
         highlightedRecordId={highlightedRecordId}
+        openRecordId={onOpen ? openRecordId : undefined}
         onRecordClick={onOpen ? (_recordId, record) => onOpen(record as T) : undefined}
         onUpdate={onUpdate}
         initialize={initialize}
@@ -192,6 +205,14 @@ export function RecordListTable<T extends { _id: string }>({
         )}
         <RecordTableFilterPopover open={filterOpen} onClose={() => setFilterOpen(false)} />
         <RecordTableFilterChips />
+        {openRecordId !== undefined && onOpen && (
+          <RecordListShortcuts
+            noun={(table.objectMetadata.labelSingular ?? "record").toLowerCase()}
+            nounPlural={(table.objectMetadata.labelPlural ?? "records").toLowerCase()}
+            selectable={selectable || Boolean(bulkActions?.length)}
+            extra={shortcuts}
+          />
+        )}
         <RecordTable
           fillViewport={!card}
           showAggregateFooter={showTotals ?? !card}

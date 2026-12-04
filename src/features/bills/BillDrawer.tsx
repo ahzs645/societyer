@@ -9,6 +9,7 @@ import { Select } from "../../components/Select";
 import { DatePicker } from "../../components/DatePicker";
 import { useConfirm } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
+import { SaveAndAddButton, useSaveAndAddShortcut } from "../../components/SaveAndAddAnother";
 import { formatDate } from "../../lib/format";
 import {
   BILL_TERMS,
@@ -232,7 +233,10 @@ export function BillDrawer({
     if (vendor) chooseVendor(vendor);
   };
 
-  const persist = async (send: boolean) => {
+  // A new bill typed in by hand can be saved as a draft and followed by the
+  // next one: the drawer stays open on a blank bill with the same vendor and date.
+  const canAddAnother = canWrite && !bill && !source;
+  const persist = async (send: boolean, another = false) => {
     setTried(true);
     if (badAmount) return;
     if (send && submitProblem) return;
@@ -265,6 +269,23 @@ export function BillDrawer({
       });
       const id = String((result as { id: string }).id);
       onSaved?.(id);
+      if (another) {
+        toast.success("Draft saved", "Enter the next bill.");
+        setForm((current) => {
+          const blank = initialForm(null, workspace.today, null, workspace.vendors);
+          const vendor = vendors.find((row) => row._id === current.vendorId);
+          return {
+            ...blank,
+            vendorId: current.vendorId,
+            billDate: current.billDate,
+            terms: current.terms,
+            dueDate: current.terms === "custom" ? current.dueDate : dueDateForTerms(current.billDate, current.terms),
+            lines: [{ ...newLine(), accountId: vendor?.defaultAccountId ?? "" }],
+          };
+        });
+        setTried(false);
+        return;
+      }
       if (send) {
         const submitted = (await submit({ id: id as Id<"bills"> })) as { requiredApprovals: number };
         toast.success("Sent for approval", `It needs ${submitted.requiredApprovals} approval${submitted.requiredApprovals === 1 ? "" : "s"} under your approval rules.`);
@@ -279,6 +300,8 @@ export function BillDrawer({
       setBusy(false);
     }
   };
+
+  useSaveAndAddShortcut({ enabled: open && canAddAnother && !disabled, scope: ".bill-editor", onSaveAndAdd: () => void persist(false, true) });
 
   const deleteDraft = async () => {
     if (!bill) return;
@@ -318,6 +341,7 @@ export function BillDrawer({
           <button type="button" className="btn" onClick={onClose}>{canWrite && editable ? "Cancel" : "Close"}</button>
           {canWrite && editable && (
             <>
+              {canAddAnother && <SaveAndAddButton onClick={() => void persist(false, true)} disabled={disabled} title="Save this draft, then start the next bill" />}
               <button type="button" className="btn" onClick={() => void persist(false)} disabled={disabled}>{bill?.lifecycle === "awaiting_approval" ? "Save changes" : "Save draft"}</button>
               {bill?.lifecycle !== "awaiting_approval" && (
                 <button type="button" className="btn btn--accent" onClick={() => void persist(true)} disabled={disabled} title={submitProblem ?? undefined}>

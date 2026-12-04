@@ -6,7 +6,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Building2, CalendarClock, FileUp, Plus, ReceiptText, Trash2, Wallet, X } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../convex/_generated/dataModel";
-import { ObjectRecordTable, RecordTableEmpty, RecordTablePhoneCard } from "@/platform/record-engine";
+import { ObjectRecordTable, RecordTableEmpty, RecordTablePhoneCard, saveAndAddShortcutSection } from "@/platform/record-engine";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { useSociety } from "../hooks/useSociety";
@@ -61,6 +61,12 @@ const EMPTY: Record<PageTab, { title: string; description: string }> = {
   paid: { title: "No paid bills yet", description: "Bills move here once their balance is zero." },
   all: { title: "No bills yet", description: "Enter a bill from a vendor, or upload the PDF and check the details read from it, then send it for approval and record the payment." },
 };
+
+/** Beside an open panel the list keeps who, which bill, when it's due, how much and its status. */
+const BILL_KEEP_COLUMNS = ["vendorName", "billNumber", "dueDate", "balanceCents", "status"] as const;
+/** The footer totals what the shown bills come to and still owe. */
+const BILL_SUM_COLUMNS = ["totalCents", "balanceCents"] as const;
+const BILL_FORM_SHORTCUTS = [saveAndAddShortcutSection("bill")];
 
 const ACCEPT = "image/*,application/pdf,.heic,.heif";
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -293,6 +299,11 @@ export function BillsPage() {
         loading={workspace === undefined}
         selectable={tab !== "drafts"}
         onRecordClick={(id) => openBill(id)}
+        // Rows open the bill panel (a draft its editor) straight away; ↑/↓ in the panel steps through the rows.
+        openRecordId={openRow && !editId ? openRow._id : null}
+        keepColumns={BILL_KEEP_COLUMNS}
+        sumColumns={BILL_SUM_COLUMNS}
+        shortcuts={BILL_FORM_SHORTCUTS}
         renderCell={({ record, field }) => {
           const bill = record as BillRecord;
           if (field.name === "status") return <BillStatusPill status={bill.status} daysOverdue={bill.daysOverdue} />;

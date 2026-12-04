@@ -2,6 +2,8 @@ import { useEffect, useMemo, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { useRecordTableState, useRecordTableStoreHandle } from "../state/recordTableStore";
 import { useFilteredRecords } from "../hooks/useFilteredRecords";
+import { FIELD_TYPES } from "../../types";
+import { formatCurrencyTotals, sumByCurrency } from "../utils/aggregateOperations";
 
 export type BulkAction = {
   id: string;
@@ -57,6 +59,11 @@ export function RecordTableBulkBar({
     [visible, selected],
   );
   const ids = selectedRecords.map((record: any) => String(record._id));
+  // Without a page summary: the checked rows' total of the first money
+  // column the footer sums, per currency ("5 selected · $1,234.56").
+  const columns = useRecordTableState((s) => s.columns);
+  const totalColumn = summary ? undefined : columns.find((column) => column.isVisible && column.aggregateOperation === "sum" && column.field.fieldType === FIELD_TYPES.CURRENCY);
+  const selectionTotal = totalColumn && selectedRecords.length ? formatCurrencyTotals(sumByCurrency(totalColumn, selectedRecords)) : "";
   const active = selectedRecords.length > 0;
 
   // Escape drops the selection while the island is up. Fields, menus,
@@ -83,7 +90,7 @@ export function RecordTableBulkBar({
     <div className="record-table__bulk-bar" role="region" aria-label="Bulk actions">
       <div className="record-table__bulk-bar-count" aria-live="polite">
         <strong>{selectedRecords.length}</strong> selected
-        {summary ? <> · {summary(selectedRecords)}</> : null}
+        {summary ? <> · {summary(selectedRecords)}</> : selectionTotal ? <> · {selectionTotal}</> : null}
       </div>
       <div className="record-table__bulk-bar-actions">
         {actions.map((action) => (

@@ -30,17 +30,18 @@ const invoiceTable = tablePerCurrency((currency) => {
     labelIdentifierFieldName: "number",
     density: "comfortable",
     fields: [
-      { name: "number", label: "Number", fieldType: FIELD_TYPES.TEXT, size: 150, config: { groupable: false } },
-      { name: "customer", label: "Customer", fieldType: FIELD_TYPES.TEXT, size: 240 },
+      { name: "number", label: "Number", fieldType: FIELD_TYPES.TEXT, size: 150, config: { groupable: false }, keepWhenPanelOpen: true },
+      { name: "customer", label: "Customer", fieldType: FIELD_TYPES.TEXT, size: 240, keepWhenPanelOpen: true },
       { name: "issueDate", label: "Issued", fieldType: FIELD_TYPES.DATE, size: 120 },
-      { name: "dueDate", label: "Due", fieldType: FIELD_TYPES.DATE, size: 120 },
-      { name: "totalCents", label: "Amount", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: money },
-      { name: "balanceCents", label: "Balance due", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: money },
+      { name: "dueDate", label: "Due", fieldType: FIELD_TYPES.DATE, size: 120, keepWhenPanelOpen: true },
+      { name: "totalCents", label: "Amount", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: money, aggregate: "sum" },
+      { name: "balanceCents", label: "Balance due", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: money, aggregate: "sum", keepWhenPanelOpen: true },
       {
         name: "status",
         label: "Status",
         fieldType: FIELD_TYPES.SELECT,
         size: 200,
+        keepWhenPanelOpen: true,
         config: { options: INVOICE_STATUSES.map((status) => ({ value: status, label: INVOICE_STATUS_LABEL[status], color: STATUS_COLOR[status] })) },
       },
       { name: "paidCents", label: "Paid", fieldType: FIELD_TYPES.CURRENCY, size: 130, isVisible: false, config: money },
@@ -166,6 +167,7 @@ export function InvoiceListTable({
       loading={loading}
       selectable={selectable}
       highlightedRecordId={openId}
+      openRecordId={openId}
       onOpen={(record) => onOpen(record._id)}
       emptyState={emptyState}
       renderCell={({ record, field }) => {

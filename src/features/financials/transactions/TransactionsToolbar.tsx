@@ -75,7 +75,7 @@ export function TransactionsQuickFilters({
       <Select<CategorisationMethod>
         size="sm"
         className="txn-quick-filters__select"
-        aria-label="Categorisation method"
+        aria-label="Categorization method"
         value={state.method ?? ""}
         onChange={(method) => set({ ...state, method: method || undefined })}
         options={CATEGORISATION_METHOD_OPTIONS.map((option) => ({ value: option.value, label: option.label, hint: option.hint }))}
@@ -188,7 +188,7 @@ export function TransactionsToolbarActions({
         align="right"
         label=""
         items={[
-          ...(onApplyRules && rulesPending ? [{ id: "apply-rules", label: "Apply rules", hint: `${rulesPending} uncategorised ${rulesPending === 1 ? "line matches" : "lines match"}`, icon: <Zap size={14} />, disabled: !canWrite, onSelect: onApplyRules }] : []),
+          ...(onApplyRules && rulesPending ? [{ id: "apply-rules", label: "Apply rules", hint: `${rulesPending} uncategorized ${rulesPending === 1 ? "line matches" : "lines match"}`, icon: <Zap size={14} />, disabled: !canWrite, onSelect: onApplyRules }] : []),
           { id: "rules", label: "Manage rules", icon: <Zap size={14} />, onSelect: () => navigate("/app/transaction-rules") },
           { id: "tags", label: "Manage tags", icon: <Tags size={14} />, onSelect: () => navigate("/app/financials/tags") },
           { id: "export", label: "Export", icon: <Download size={14} />, disabled: exportDisabled, onSelect: onExport },
@@ -283,7 +283,7 @@ export function TransactionsFirstRun({
       <EmptyState
         icon={<PiggyBank size={18} />}
         title="No transactions yet"
-        description={`Bank lines you import or add appear here to categorise and review.${connectHint ? ` ${connectHint}` : ""}`}
+        description={`Bank lines you import or add appear here to categorize and review.${connectHint ? ` ${connectHint}` : ""}`}
         action={
           <>
             {canWrite && <button type="button" className="btn-action btn-action--primary" onClick={onImportStatement}><FileUp size={12} aria-hidden="true" /> Import a statement</button>}

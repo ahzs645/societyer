@@ -100,13 +100,13 @@ export function jobResultText(job: RuleJob): [string, string | undefined] {
   switch (job.kind) {
     case "apply_rules":
       return job.changed === 0
-        ? ["No transactions were left for the rules to categorise", joinNotes(skippedRules, locked)]
-        : [`Categorised ${pluralize(job.changed, "transaction")}`, joinNotes(job.byRule.length > 1 ? job.byRule.map((rule) => `${rule.name}: ${count(rule.count)}`).join(" · ") : undefined, skippedRules, locked)];
+        ? ["No transactions were left for the rules to categorize", joinNotes(skippedRules, locked)]
+        : [`Categorized ${pluralize(job.changed, "transaction")}`, joinNotes(job.byRule.length > 1 ? job.byRule.map((rule) => `${rule.name}: ${count(rule.count)}`).join(" · ") : undefined, skippedRules, locked)];
     case "undo_rules":
       return [`Restored ${pluralize(job.changed, "transaction")}`, locked];
     case "suggest":
       return job.changed === 0
-        ? ["No new suggestions", "No uncategorised payee has a clear usual account yet."]
+        ? ["No new suggestions", "No uncategorized payee has a clear usual account yet."]
         : [`Suggested categories for ${pluralize(job.changed, "line")}`, "Accept them in the Category column of the transactions table."];
     case "undo_import":
       if (job.status === "blocked") {

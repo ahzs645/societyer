@@ -14,7 +14,8 @@ import { PageHeader, PageLoading, SeedPrompt } from "@/pages/_helpers";
 import { formatDate, pluralize } from "@/lib/format";
 import { PAYMENT_BATCH_FORMAT_LABELS } from "../../../../shared/paymentFiles";
 import { BatchEditor, BatchSettings, PayeeSetup, type Batch, type BatchWorkspace } from "./PaymentBatchForms";
-import { PaymentBatchPanel, STAGE_LABEL, STAGE_TONE, batchStage, type BatchStage } from "./PaymentBatchPanel";
+import { PaymentBatchPanel, STAGE_LABEL, STAGE_MEANING, batchStage, type BatchStage } from "./PaymentBatchPanel";
+import { StatusPill } from "@/components/StatusPill";
 
 const TABS = ["all", "draft", "approval", "ready", "sent", "completed", "canceled"] as const;
 type BatchTab = (typeof TABS)[number];
@@ -47,19 +48,20 @@ const BATCH_TABLE = staticRecordTable({
   labelPlural: "Payment batches",
   labelIdentifierFieldName: "number",
   fields: [
-    { name: "number", label: "Batch", fieldType: FIELD_TYPES.TEXT, size: 120, config: { groupable: false } },
-    { name: "paymentDate", label: "Payment date", fieldType: FIELD_TYPES.DATE, size: 130 },
+    { name: "number", label: "Batch", fieldType: FIELD_TYPES.TEXT, size: 120, config: { groupable: false }, keepWhenPanelOpen: true },
+    { name: "paymentDate", label: "Payment date", fieldType: FIELD_TYPES.DATE, size: 130, keepWhenPanelOpen: true },
     {
       name: "stage",
       label: "Status",
       fieldType: FIELD_TYPES.SELECT,
       size: 190,
+      keepWhenPanelOpen: true,
       config: { options: (Object.keys(STAGE_LABEL) as BatchStage[]).map((stage) => ({ value: stage, label: STAGE_LABEL[stage], color: "gray" })) },
     },
     { name: "method", label: "Paid by", fieldType: FIELD_TYPES.TEXT, size: 220 },
     { name: "payees", label: "Payees", fieldType: FIELD_TYPES.TEXT, size: 240, config: { groupable: false } },
     { name: "itemCount", label: "Payments", fieldType: FIELD_TYPES.NUMBER, size: 100 },
-    { name: "totalCents", label: "Total", fieldType: FIELD_TYPES.CURRENCY, size: 140, config: { isCents: true } },
+    { name: "totalCents", label: "Total", fieldType: FIELD_TYPES.CURRENCY, size: 140, config: { isCents: true }, aggregate: "sum", keepWhenPanelOpen: true },
     { name: "approvalSummary", label: "Approvals", fieldType: FIELD_TYPES.TEXT, size: 110 },
     { name: "createdOn", label: "Created", fieldType: FIELD_TYPES.DATE, size: 120, isVisible: false },
   ],
@@ -74,6 +76,8 @@ type BatchRecord = {
   payees: string;
   itemCount: number;
   totalCents: number;
+  /** The batch's currency, so the footer and selection totals never add currencies together. */
+  currency?: string;
   approvalSummary: string;
   createdOn: string;
   batch: Batch;
@@ -90,6 +94,7 @@ function batchRecord(batch: Batch): BatchRecord {
     payees: names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(", "),
     itemCount: batch.itemCount,
     totalCents: batch.totalCents,
+    currency: batch.currency,
     approvalSummary: batch.status === "draft" || batch.status === "canceled" ? "" : `${batch.approvals.length} of ${batch.approvalsRequired}`,
     createdOn: batch.createdAtISO.slice(0, 10),
     batch,
@@ -181,7 +186,7 @@ export function PaymentBatchesPage() {
         loading={data === undefined}
         onOpen={(record) => setParam({ batch: record._id }, false)}
         renderCell={({ record, field }) => {
-          if (field.name === "stage") return <Badge tone={STAGE_TONE[record.stage]}>{STAGE_LABEL[record.stage]}</Badge>;
+          if (field.name === "stage") return <StatusPill meaning={STAGE_MEANING[record.stage]}>{STAGE_LABEL[record.stage]}</StatusPill>;
           if (field.name === "totalCents") return <Money cents={record.totalCents} currency={record.batch.currency} />;
           if (field.name === "number") return <span className="num">{record.number}{record.batch.returnedCount ? <span className="muted"> · {record.batch.returnedCount} returned</span> : null}</span>;
           return undefined;
@@ -192,7 +197,7 @@ export function PaymentBatchesPage() {
               <span className="bill-card__head">
                 <span className="bill-card__vendor">{record.number}</span>
                 <Money cents={record.totalCents} currency={record.batch.currency} />
-                <Badge tone={STAGE_TONE[record.stage]}>{STAGE_LABEL[record.stage]}</Badge>
+                <StatusPill meaning={STAGE_MEANING[record.stage]}>{STAGE_LABEL[record.stage]}</StatusPill>
               </span>
             }
             recordName={`Payment batch ${record.number}`}

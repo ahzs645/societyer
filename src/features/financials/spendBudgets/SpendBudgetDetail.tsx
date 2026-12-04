@@ -4,7 +4,7 @@ import { Badge, Drawer } from "../../../components/ui";
 import { Progress } from "../../../components/primitives";
 import { Money } from "../../../components/Money";
 import { formatDate } from "../../../lib/format";
-import { CLAIM_STATUS_LABEL, CLAIM_STATUS_TONE } from "../approvals/ApprovalProgress";
+import { ClaimStatusPill } from "../approvals/ApprovalProgress";
 import type { SpendBudgetRow } from "./types";
 
 export const BUDGET_STATUS_TONE = { active: "success", upcoming: "info", ended: "neutral" } as const;
@@ -67,7 +67,7 @@ export function SpendBudgetDetail({ budget, canWrite, onClose, onEdit }: { budge
               <li key={claim._id}>
                 <Link to={`/app/approvals?claim=${encodeURIComponent(claim._id)}`}>{claim.title}</Link>
                 <span className="muted">{claim.claimantName} · {formatDate(claim.incurredAtISO)}{claim.claimType === "mileage" ? " · Mileage" : ""}</span>
-                <Badge tone={CLAIM_STATUS_TONE[claim.status] ?? "neutral"}>{CLAIM_STATUS_LABEL[claim.status] ?? claim.status}</Badge>
+                <ClaimStatusPill status={claim.status} />
                 <Money cents={claim.amountCents} />
               </li>
             ))}

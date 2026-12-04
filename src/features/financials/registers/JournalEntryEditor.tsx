@@ -3,6 +3,7 @@ import { useMutation } from "convex/react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Field } from "../../../components/ui";
+import { SaveAndAddButton, useSaveAndAddShortcut } from "../../../components/SaveAndAddAnother";
 import { DatePicker } from "../../../components/DatePicker";
 import { Select } from "../../../components/Select";
 import { useConfirm } from "../../../components/Modal";
@@ -156,7 +157,9 @@ export function JournalEntryEditor({ open, entry, copyOf = null, societyId, acco
 
   const blockedReason = !form.date ? "Choose the entry date" : grid.blockedReason;
 
-  const save = async () => {
+  // "Save and add another" (new entries only): post, then a blank entry on the same date and basis.
+  const canAddAnother = canWrite && !entry;
+  const save = async (another = false) => {
     if (!canWrite || saving) return;
     if (blockedReason) {
       toast.warn(entry ? "Journal entry not saved" : "Journal entry not posted", blockedReason);
@@ -194,7 +197,15 @@ export function JournalEntryEditor({ open, entry, copyOf = null, societyId, acco
         allowClosedPeriodAdjustment: form.allowClosed,
         lines,
       });
-      toast.success(entry ? "Journal entry saved" : "Journal entry posted");
+      toast.success(entry ? "Journal entry saved" : "Journal entry posted", another ? "Enter the next one." : undefined);
+      if (another) {
+        const next = { ...formFor(null, null, startDate), date: form.date, basis: form.basis };
+        setForm(next);
+        setSavedForm(next);
+        extras.current = new Map();
+        rebase([blankJournalRow(), blankJournalRow()]);
+        return;
+      }
       onClose();
     } catch (error) {
       toast.error(entry ? "Journal entry not saved" : "Journal entry not posted", booksErrorMessage(error));
@@ -202,6 +213,8 @@ export function JournalEntryEditor({ open, entry, copyOf = null, societyId, acco
       setSaving(false);
     }
   };
+
+  useSaveAndAddShortcut({ enabled: open && canAddAnother, scope: ".drawer--grid", onSaveAndAdd: () => void save(true) });
 
   // The server files the entry in the fiscal year its date falls in; show that year, read-only.
   const fiscalYear = useMemo(
@@ -222,6 +235,7 @@ export function JournalEntryEditor({ open, entry, copyOf = null, societyId, acco
         <>
           {showBlocked && <span className="accounting-lines-blocked" role="status">{showBlocked}</span>}
           <button type="button" className="btn" onClick={() => void close()}>Cancel</button>
+          {canAddAnother && <SaveAndAddButton onClick={() => void save(true)} disabled={saving || Boolean(blockedReason)} title="Post this entry, then start the next one" />}
           <button type="button" className="btn btn--accent" disabled={!canWrite || saving || Boolean(blockedReason) || (Boolean(entry) && !dirty)} title={blockedReason ?? undefined} onClick={() => void save()}>
             {entry ? "Save changes" : "Post"}
           </button>

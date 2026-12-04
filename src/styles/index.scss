@@ -197,4 +197,5 @@
 @use "task-timeline"; // Tasks timeline: sticky date header and task grid, bars, milestones
 @use "payroll-review"; // Payroll: reports, home summary, period timesheet and pay schedule preview
 @use "payroll-self-service"; // payroll self-service: run statements, T4 employee copies, pay page access, the employee pay page
+@use "record-panel"; // the shared record side panel (RecordPanel): header, sections, footer with previous / next
 @use "foundations";

@@ -35,7 +35,7 @@ export function formatFlowChange(change: FlowChange): string {
 export type FlowGrouping = "payee" | "category";
 
 /** Label used for transactions without a category. */
-export const UNCATEGORISED_LABEL = "Uncategorised";
+export const UNCATEGORISED_LABEL = "Uncategorized";
 
 export type TopFlowRow = {
   key: string;

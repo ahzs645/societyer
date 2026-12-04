@@ -65,7 +65,7 @@ export function lineSource(row: Pick<TxnRow, "externalId" | "importId">): "state
 }
 
 export const FEED_LINE_REFUSAL =
-  "This line came from a connected bank feed, so it can't be deleted: the next sync would bring it back. Leave it uncategorised or mark it reviewed instead.";
+  "This line came from a connected bank feed, so it can't be deleted: the next sync would bring it back. Leave it uncategorized or mark it reviewed instead.";
 
 /** What the removal checks read once per call (the close date and fiscal periods). */
 export type RemovalContext = {

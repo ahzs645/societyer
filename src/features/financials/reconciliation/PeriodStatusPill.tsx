@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, CircleDashed, Sparkles } from "lucide-react";
 import { PERIOD_STATUS_LABELS, type PeriodStatus } from "../../../../shared/reconciliationPeriods";
+import { StatusPill, type StatusMeaning } from "../../../components/StatusPill";
 
 const ICONS = {
   in_progress: CircleDashed,
@@ -8,12 +9,21 @@ const ICONS = {
   out_of_balance: AlertTriangle,
 } as const;
 
+/** What each period status means; its colour comes from StatusPill's one map. */
+const PERIOD_STATUS_MEANING: Record<PeriodStatus, StatusMeaning> = {
+  in_progress: "open",
+  completed: "paid",
+  auto_reconciled: "paid",
+  out_of_balance: "overdue",
+};
+
 export function PeriodStatusPill({ status }: { status: PeriodStatus }) {
   const Icon = ICONS[status] ?? CircleDashed;
   return (
-    <span className={`period-pill period-pill--${status.replace(/_/g, "-")}`}>
-      <Icon size={12} aria-hidden="true" />
-      {PERIOD_STATUS_LABELS[status] ?? status}
+    <span className="period-pill period-pill--status">
+      <StatusPill meaning={PERIOD_STATUS_MEANING[status] ?? "open"} icon={<Icon size={12} aria-hidden="true" />}>
+        {PERIOD_STATUS_LABELS[status] ?? status}
+      </StatusPill>
     </span>
   );
 }

@@ -64,7 +64,7 @@ export function TransactionsToolbarMenus({
     { id: "import-history", label: "Recent imports", hint: "See, open or undo a statement import", icon: <History size={14} />, onSelect: () => setHistoryOpen(true) },
   ];
   const moreItems: MenuItem[] = canWrite
-    ? [{ id: "suggest", label: "Suggest categories", hint: "For uncategorised lines, from the account each payee usually goes to", icon: <Sparkles size={14} />, onSelect: () => void suggest() }]
+    ? [{ id: "suggest", label: "Suggest categories", hint: "For uncategorized lines, from the account each payee usually goes to", icon: <Sparkles size={14} />, onSelect: () => void suggest() }]
     : [];
 
   return (

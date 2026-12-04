@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "@/lib/convexApi";
 import { usePermissionedMutation } from "../../hooks/usePermissionedMutation";
-import { Drawer, Field, InspectorNote } from "../../components/ui";
+import { Badge, Drawer, Field, InspectorNote } from "../../components/ui";
+import { RecordPanel } from "@/platform/record-engine";
+import type { MenuItem } from "../../components/Menu";
+import { Trash2 } from "lucide-react";
 import { Select } from "../../components/Select";
 import { DatePicker } from "../../components/DatePicker";
 import { Checkbox } from "../../components/Controls";
@@ -76,6 +79,7 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
   const [byEmployee, setByEmployee] = useState(false), [lines, setLines] = useState<LineDraft[]>([]), [notes, setNotes] = useState(""), [busy, setBusy] = useState(false);
   const [identity, setIdentity] = useState({ providerName: "", providerRunId: "", runType: "regular", correctsRunId: "", correctionOfProviderRunId: "" });
   const [handles, setHandles] = useState({ remittances: false, slips: false });
+  const [loadedAt, setLoadedAt] = useState(0);
   const activeEmployees = useMemo(() => (employees || []).filter((employee) => employee.active), [employees]);
   const frozen = !!run?.calculationId, editable = canWrite && !frozen;
   const draftAmounts = (value?: Record<string, unknown>) => Object.fromEntries(AMOUNT_FIELDS.map(([key]) => [key, value ? ["federalTaxCents", "provincialTaxCents", "additionalIncomeTaxCents"].includes(key) && value[key] === undefined ? "" : centsToInput(Number(value[key] || 0)) : ""])) as Record<AmountKey, string>;
@@ -89,7 +93,23 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
     setNotes(isProviderImportedRun(run) ? run.registerNote || "" : run?.notes || "");
     setIdentity({ providerName: run?.providerName || "", providerRunId: run?.providerRunId || "", runType: run?.runType || "regular", correctsRunId: run?.correctsRunId || "", correctionOfProviderRunId: run?.correctionOfProviderRunId || "" });
     setHandles({ remittances: !!run?.providerHandles?.remittances, slips: !!run?.providerHandles?.slips });
+    setLoadedAt((count) => count + 1);
   }, [open, run, today, activeEmployees]);
+  // Unsaved edits: the form as loaded (the render after the reset above) against the form now.
+  const formNow = JSON.stringify({ period, amounts, byEmployee, lines, notes, identity, handles });
+  const loadedForm = useRef<string | null>(null);
+  useEffect(() => {
+    loadedForm.current = formNow;
+    // Only when the form was (re)loaded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadedAt]);
+  const unsaved = loadedForm.current !== null && loadedForm.current !== formNow;
+  // Moving to another pay run from the panel would drop the edits: hold it and say so.
+  const holdUnsaved = () => {
+    if (!unsaved || !canWrite) return false;
+    toast.warn("Save or cancel your changes first", { description: "This pay run has changes that aren't saved.", dedupeKey: "pay-run-unsaved" });
+    return true;
+  };
   const lineTotals = useMemo(() => {
     const parsed = lines.map((line) => ({ employeeId: line.employeeId, providerEmployeeId: line.providerEmployeeId, employeeName: line.employeeName, ...Object.fromEntries(AMOUNT_FIELDS.filter(([key]) => !["federalTaxCents", "provincialTaxCents", "additionalIncomeTaxCents"].includes(key) || line.amounts[key]?.trim()).map(([key]) => [key, inputToCents(line.amounts[key]) || 0])) } as PayRunLine)).filter((line, index) => lines[index].persisted || PAY_RUN_AMOUNT_FIELDS.some((field) => Number(line[field]) !== 0));
     return { ...sumPayRunLines(parsed), lines: parsed };
@@ -135,14 +155,37 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
     setBusy(true);
     try { await remove({ id: run._id }); toast.success("Pay run removed"); onClose(); } catch (error) { toast.error("Couldn't remove the pay run", errorMessage(error)); } finally { setBusy(false); }
   };
-  if (isProviderImportedRun(run)) return <Drawer open={open} onClose={onClose} title="Pay run" size="wide" footer={<><span className="register-drawer__spacer" /><button className="btn" onClick={onClose}>Close</button>{canWrite && <button className="btn btn--accent" onClick={submit} disabled={busy || notes === (run.registerNote || "")}>Save register note</button>}</>}>
+  // A saved run opens in the shared record panel (previous / next through the
+  // pay runs list, Copy link); a new one is a plain form drawer.
+  const runPanel = (body: ReactNode, primaryAction: ReactNode, menu?: MenuItem[]) => run && open ? (
+    <RecordPanel
+      recordId={run._id}
+      kind="Pay run"
+      noun="pay run"
+      title={`Paid ${formatDate(run.payDate)}`}
+      status={run.calculationId ? <Badge tone="info">Finalized</Badge> : isProviderImportedRun(run) ? <Badge tone="info">Imported</Badge> : undefined}
+      meta={`Period ${formatDate(run.periodStart)} – ${formatDate(run.periodEnd)} · ${payRunTypeLabel(run.runType || "regular")}`}
+      onClose={onClose}
+      beforeStep={holdUnsaved}
+      primaryAction={primaryAction}
+      menu={menu}
+    >
+      {body}
+    </RecordPanel>
+  ) : null;
+  if (isProviderImportedRun(run)) return runPanel(<>
     <ImportedPayRunDetails societyId={societyId} run={run} today={today} clearingAccount={clearingAccount} />
     <PayRunLedgerPanel societyId={societyId} run={run} canWrite={canWrite} />
     {(canWrite || run.registerNote) && <Field label="Register note" hint="Recorded in Societyer alongside the provider’s original figures."><textarea className="textarea" rows={2} maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} readOnly={!canWrite} /></Field>}
-  </Drawer>;
-  return <Drawer open={open} onClose={onClose} title={run ? "Pay run" : "New pay run"} size="wide" footer={<>
-    {run && editable && <button className="btn btn--ghost btn--danger-text" onClick={del} disabled={busy}>Remove</button>}<span className="register-drawer__spacer" /><button className="btn" onClick={onClose}>{canWrite ? "Cancel" : "Close"}</button>{canWrite && <button className="btn btn--accent" onClick={submit} disabled={busy}>Save</button>}
-  </>}>
+  </>, canWrite ? <button className="btn btn--accent" onClick={submit} disabled={busy || notes === (run.registerNote || "")}>Save register note</button> : null);
+  const runBody = <>{payRunFormBody()}</>;
+  if (run) return runPanel(runBody, canWrite ? <button className="btn btn--accent" onClick={submit} disabled={busy}>Save</button> : null,
+    editable ? [{ id: "remove", label: "Remove pay run", icon: <Trash2 size={14} />, destructive: true, disabled: busy, onSelect: () => void del() }] : undefined);
+  return <Drawer open={open} onClose={onClose} title="New pay run" size="wide" footer={<>
+    <span className="register-drawer__spacer" /><button className="btn" onClick={onClose}>{canWrite ? "Cancel" : "Close"}</button>{canWrite && <button className="btn btn--accent" onClick={submit} disabled={busy}>Save</button>}
+  </>}>{payRunFormBody()}</Drawer>;
+  function payRunFormBody() {
+  return <>
     <InspectorNote title={frozen ? "Finalized calculation" : "Payroll register"}>{frozen ? "Financial fields are frozen. Notes can be updated; corrections use a new calculation linked to this run." : "Enter the dates, gross pay, deductions and net pay from your records. A payroll provider is optional."}</InspectorNote>
     <FieldRow>{([['periodStart', 'Period start'], ['periodEnd', 'Period end'], ['payDate', 'Pay date']] as const).map(([key, label]) => <Field key={key} label={label} required><DatePicker value={period[key]} onChange={(value) => setPeriod({ ...period, [key]: value })} disabled={!editable} /></Field>)}</FieldRow>
     <FieldRow><Field label="Payroll provider"><input className="input" value={identity.providerName} onChange={(event) => setIdentity({ ...identity, providerName: event.target.value })} disabled={!editable} /></Field><Field label="Provider run ID"><input className="input" value={identity.providerRunId} onChange={(event) => setIdentity({ ...identity, providerRunId: event.target.value })} disabled={!editable} /></Field><Field label="Run type"><Select value={identity.runType} onChange={(runType) => setIdentity({ ...identity, runType })} options={PAY_RUN_TYPES.map((value) => ({ value, label: payRunTypeLabel(value) }))} disabled={!editable} /></Field></FieldRow>
@@ -167,7 +210,8 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
     {run && <PayRunLedgerPanel societyId={societyId} run={run} canWrite={canWrite} />}
     <Field label="Notes"><textarea className="textarea" rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} disabled={!canWrite} /></Field>
     {run?.transactionId && <p className="register-hint">Matched to the net-pay line in the bank feed.</p>}
-  </Drawer>;
+  </>;
+  }
 }
 
 /* --------------------------------------------------------------- remittance */
