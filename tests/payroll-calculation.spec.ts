@@ -287,11 +287,12 @@ test("reviewed employer and employee setup produces a persisted, approved, froze
   await expect(saved).toContainText("Draft Version");
   await saved.getByRole("button", { name: "Approve calculation", exact: true }).click();
   await expect(saved).toContainText("Approved Version");
-  await checked(saved, "Post balanced accrual journal");
+  await checked(saved, /^Post this run to the ledger/);
   await saved.getByRole("button", { name: "Finalize calculation", exact: true }).click();
   await expect(saved).toContainText("Finalized Version");
   await expect(saved.getByRole("button", { name: "Edit draft inputs", exact: true })).toHaveCount(0);
-  await saved.getByText("Avery Payroll browser", { exact: true }).first().click();
+  // The run's statement panel above also lists people; open the row in the pay table.
+  await saved.getByRole("region", { name: "Pay table", exact: true }).getByText("Avery Payroll browser", { exact: true }).first().click();
   const downloading = page.waitForEvent("download");
   await page.getByRole("dialog", { name: "Avery Payroll browser", exact: true }).getByRole("button", { name: "Download pay statement PDF", exact: true }).click();
   const download = await downloading; await download.saveAs(testInfo.outputPath("finalized-pay-statement.pdf"));

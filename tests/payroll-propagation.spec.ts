@@ -187,7 +187,7 @@ test("reviewed settings propagate through native money, freshness guard, frozen 
   expect(fresh.result.employees[0].deductions.additionalIncomeTaxCents).toBe(5000);
   await activate(saved.getByRole("button", { name: "Approve calculation", exact: true }));
   await expect(saved).toContainText("Approved Version");
-  await saved.getByRole("checkbox", { name: "Post balanced accrual journal", exact: true }).check();
+  await saved.getByRole("checkbox", { name: /^Post this run to the ledger/ }).check();
   await activate(saved.getByRole("button", { name: "Finalize calculation", exact: true }));
   await expect(saved).toContainText("Finalized Version");
   const finalized = await readRecord();
