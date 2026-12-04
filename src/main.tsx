@@ -158,6 +158,7 @@ const ElectionsPage = React.lazy(() => import("./pages/Elections").then((m) => (
 const ElectionDetailPage = React.lazy(() => import("./pages/ElectionDetail").then((m) => ({ default: m.ElectionDetailPage })));
 const PortalPage = React.lazy(() => import("./pages/Portal").then((m) => ({ default: m.PortalPage })));
 const PartyPortalPage = React.lazy(() => import("./pages/PartyPortal").then((m) => ({ default: m.PartyPortalPage })));
+const EmployeePayPage = React.lazy(() => import("./features/payrollSelfService/EmployeePayPage").then((m) => ({ default: m.EmployeePayPage })));
 const CommunicationsPage = React.lazy(() => import("./pages/Communications").then((m) => ({ default: m.CommunicationsPage })));
 const VolunteersPage = React.lazy(() => import("./pages/Volunteers").then((m) => ({ default: m.VolunteersPage })));
 const GrantsPage = React.lazy(() => import("./pages/Grants").then((m) => ({ default: m.GrantsPage })));
@@ -420,6 +421,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             {/* External stakeholder portal — token-gated, no app account. */}
             <Route path="/pay/:token" element={<PublicInvoicePayPage />} />
             <Route path="/portal/:token" element={<PartyPortalPage />} />
+            {/* An employee's own pay page: personal link plus date of birth, no account. */}
+            <Route path="/my-pay/:token" element={<EmployeePayPage />} />
             <Route
               path="/public/:slug/volunteer-apply"
               element={<VolunteerApplyPage />}

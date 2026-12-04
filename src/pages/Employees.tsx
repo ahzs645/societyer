@@ -30,6 +30,7 @@ import { todayDateOnly } from "../../shared/dateOnly";
 import { useToast } from "../components/Toast";
 import { EMPLOYEE_PARAM } from "../features/businessRegisters/payrollLinks";
 import { EmployeePayStatements } from "../features/businessRegisters/ImportedPayStatements";
+import { EmployeePayAccessPanel, EmployeeRequestsPanel } from "../features/payrollSelfService/EmployeePayAccess";
 import { SourceRecordPanel } from "../components/SourceRecordPanel";
 import { PAYROLL_RECORD_PERMISSION } from "../../shared/functions/payrollRecordAccess";
 
@@ -216,6 +217,8 @@ export function EmployeesPage() {
         </>}
       />
 
+      {canReadPersonal && permissions.can("financials:read") && <EmployeeRequestsPanel societyId={society._id} onOpenEmployee={setEmployeeParam} />}
+
       {showMetadataWarning ? (
         <RecordTableMetadataEmpty societyId={society?._id} objectLabel="employee" />
       ) : tableData.objectMetadata ? (
@@ -351,6 +354,7 @@ export function EmployeesPage() {
         )}
         {editing && linkedEmployee && canReadPersonal && permissions.can("financials:read") && (
           <div style={{ marginTop: 16, paddingTop: 12, borderTop: "1px dashed var(--border)" }}>
+            <EmployeePayAccessPanel societyId={society._id} employeeId={linkedEmployee._id} />
             <EmployeePayStatements societyId={society._id} employeeId={linkedEmployee._id} />
             <SourceRecordPanel societyId={society._id} targetTable="employees" targetId={linkedEmployee._id} variant="drawer" />
           </div>
