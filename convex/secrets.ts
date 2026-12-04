@@ -133,7 +133,8 @@ async function assertCanReveal(ctx: any, row: any, actingUserId?: any) {
 }
 
 async function logActivity(ctx: any, row: any, actorName: string, action: string, summary: string) {
-  await ctx.db.insert("activity", {
+  // Through the portable writer, so reveals and changes of vaulted values carry the acting user and channel.
+  await (await toPortableMutationCtx(ctx)).db.insert("activity", {
     societyId: row.societyId,
     actor: actorName,
     entityType: "secretVaultItem",

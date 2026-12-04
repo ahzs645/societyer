@@ -435,6 +435,20 @@ export async function requireDocumentAccess(ctx: PortableQueryCtx, documentId: s
   throw new Error("documents not found.");
 }
 
+/**
+ * A document a finance record may newly cite: in this workspace, and one the
+ * person attaching it may already open. A citation is what lets a finance
+ * seat open a document (financeRecordCitesDocument), so a write that could
+ * cite any document of the workspace would open the whole finance section of
+ * the library to a Bookkeeper or Accountant. Every path that stores a new
+ * citation checks this; documents already cited by the record stay as they are.
+ */
+export async function requireCitableDocument(ctx: PortableQueryCtx, documentId: string, societyId: string) {
+  const document = await requireDocumentAccess(ctx, documentId);
+  if (String(document.societyId) !== societyId) throw new Error("documents not found.");
+  return document;
+}
+
 /** Linked originals keep their bytes at the source; uploads use a separate document. */
 export function assertDocumentSupportsStoredContent(document: Record<string, unknown>) {
   if (document.externalReference) {

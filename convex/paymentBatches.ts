@@ -309,7 +309,8 @@ export const generateFile = authorizedMutation("paymentBatches:generateFile", mu
       file = { fileName: `${number}-payments.csv`, content: built.content, mimeType: "text/csv", format: "csv", totalCents: built.totalCents, paymentCount: payments.length };
     }
     const firstDownload = await recordFileMade(portable, { id: String(args.id), format: file.format, ...(file.fileCreationNumber ? { fileCreationNumber: file.fileCreationNumber } : {}), fileName: file.fileName, creationDate: request.today, sha256: await sha256Hex(file.content), totalCents: file.totalCents, paymentCount: file.paymentCount });
-    if (firstDownload) await ctx.db.insert("activity", {
+    // Through the portable writer, so the row carries who made the bank file and how.
+    if (firstDownload) await portable.db.insert("activity", {
       societyId: batchRow.societyId,
       actor: String(user?.displayName ?? user?.name ?? "Admin"),
       entityType: "paymentBatch",

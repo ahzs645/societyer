@@ -504,7 +504,10 @@ await assert.rejects(() => bills.removePortable(ctx, { id: draft._id }), /Only d
   const seen = (await bills.workspacePortable(asSecretary, { societyId: S })).bills.find((bill) => bill._id === edited.id)!;
   assert.deepEqual([seen.canApprove, seen.canDecline], [false, false], "the drawer hides Approve and Decline from the editor");
   await bills.recallPortable(ctx, { id: edited.id });
-  assert.equal((await get(edited.id)).editedByUserIds, undefined, "a new approval round starts clean");
+  // Security review: taking the bill back and sending it again doesn't wash out who changed it.
+  assert.deepEqual((await get(edited.id)).editedByUserIds, [secretary._id], "the editor stays an author after a recall");
+  await bills.submitPortable(ctx, { id: edited.id });
+  await assert.rejects(() => bills.decidePortable(asSecretary, { id: edited.id, decision: "approve" }), /edited this bill/, "the editor still can't approve the resubmitted bill");
   await bills.cancelPortable(ctx, { societyId: S, ids: [edited.id] });
 }
 await assert.rejects(() => bills.upsertPortable(ctx, { id: agm._id, societyId: S, billDate: today, lines: [] }), /Approved bills/);

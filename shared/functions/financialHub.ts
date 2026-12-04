@@ -27,6 +27,7 @@ import { assertTransactionBooksOpen, createPostedJournalReader, createTransactio
 import { requireBudgetForTransaction } from "./spendBudgets";
 import { releaseInboxMatches } from "./receiptInbox";
 import { assertNativePayrollBankPatch } from "./payrollPaymentGuard";
+import { requireCitableDocument } from "./documents";
 
 function normalizeCategoryLabel(value: unknown) {
   return String(value ?? "").trim().toLowerCase();
@@ -591,7 +592,8 @@ export async function updateTransactionPortable(
   }
   if (receiptDocumentId !== undefined) {
     if (receiptDocumentId) {
-      await getOwned(ctx, "documents", receiptDocumentId, String(row.societyId));
+      // A receipt is a citation finance seats open documents through: a new one must be a document this person may open.
+      if (String(receiptDocumentId) !== String(row.receiptDocumentId ?? "")) await requireCitableDocument(ctx, receiptDocumentId, String(row.societyId));
       next.receiptDocumentId = receiptDocumentId;
       next.receiptStatus = "attached";
     } else {

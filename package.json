@@ -240,6 +240,7 @@
     "test:reconciliation-ledger": "tsx scripts/check-reconciliation-ledger.ts",
     "test:notification-settings": "tsx scripts/check-notification-settings.ts",
     "test:approval-rules": "tsx scripts/check-approval-rules.ts",
+    "test:finance-security": "tsx scripts/check-finance-security.ts",
     "test:audit-trail": "tsx scripts/check-audit-trail.ts",
     "test:finance-access-window": "tsx scripts/check-finance-access-window.ts",
     "test:brandkit": "tsx scripts/check-brandkit-profiles.tsx",

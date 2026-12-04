@@ -507,6 +507,16 @@ export function EmployeePayPage() {
   const data = useQuery(api.employeePay.page, valid ? { token, ...(session ? { session } : {}) } : "skip") as PageResult | undefined;
 
   useEffect(() => {
+    // The link is in the address: no request from this page names it to another site.
+    // (The <meta> in Shell sits in the body, where not every browser reads it.)
+    const meta = document.createElement("meta");
+    meta.name = "referrer";
+    meta.content = "no-referrer";
+    document.head.appendChild(meta);
+    return () => meta.remove();
+  }, []);
+
+  useEffect(() => {
     // A session that ended (time, revoked link) falls back to the question.
     if (session && data && data.state !== "ok") {
       setSession(null);

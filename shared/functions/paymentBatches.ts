@@ -43,7 +43,7 @@ import { payrollHydrate } from "./payrollCalculationData";
 import { cashLedgerAccountId } from "./bankAccounts";
 import { claimDeposit, restoreDepositEntry } from "./invoiceLedger";
 import { ensureNamedAccount, organizationDate, postJournalOnce, postingBlock, randomKey, voidJournalEntry, workspaceCurrency } from "./ledgerOps";
-import { approvalProgress, approverEligibility } from "../expenseApprovals";
+import { approvalProgress, approverEligibility, type ApprovalRule, type ApprovalVote, type ApproverAccessContext } from "../expenseApprovals";
 import { notifyBatchChange, notifyPaymentReturned } from "./financeNotifications";
 import { principalHasPermission, requirePermissionPortable } from "./permissions";
 import { billPaidCents, billTotalCents, canPayStatus, deriveBillStatus, isUnpostedImportedBill } from "../bills";
@@ -63,6 +63,8 @@ export type BatchItem = {
   payeeName: string;
   approvedBankingVersion?: string;
   approvedBankingMask?: { institution: string; transitMasked: string; accountMasked: string };
+  /** Manual runs: the payee's email when the run was submitted ("" for none). */
+  approvedEmail?: string;
   amountCents: number;
   reference: string;
   expenseAccountId?: string;
@@ -106,6 +108,31 @@ async function ensureSettings(ctx: PortableMutationCtx, societyId: string): Prom
 
 function event(kind: string, label: string, actorName?: string) {
   return { atISO: nowISO(), kind, label, ...(actorName ? { actorName } : {}) };
+}
+
+/**
+ * Who prepared a batch: whoever made it and everyone who changed or submitted
+ * it since. None of them may approve it: otherwise a person could take a
+ * colleague's draft, point a payment at another payee, submit it and approve
+ * it alone.
+ */
+export function batchPreparers(batch: Readonly<Record<string, unknown>>): string[] {
+  const keys = [batch.makerKey, batch.createdByUserId, ...(Array.isArray(batch.preparerKeys) ? batch.preparerKeys : [])];
+  return [...new Set(keys.filter((key): key is string => typeof key === "string" && key.length > 0))];
+}
+
+function withPreparer(batch: Readonly<Record<string, unknown>>, actor: { id?: string; user: { _id: string } }): string[] {
+  return [...new Set([...batchPreparers(batch), String(actor.id ?? actor.user._id)])];
+}
+
+/** The approval rules for a batch, plus: nobody who prepared, changed or submitted it approves it. */
+function batchEligibility(rule: ApprovalRule, user: { _id: string; role?: unknown; status?: unknown }, batch: PortableDoc, access: ApproverAccessContext) {
+  const result = approverEligibility({ ...rule, blockSelfApproval: true }, { _id: String(user._id), role: user.role as string | undefined, status: user.status as string | undefined }, { amountCents: Number(batch.totalCents), claimantUserId: (batch.makerKey ?? batch.createdByUserId) as string | undefined, approvals: batch.approvals as ApprovalVote[] | undefined }, access);
+  if (!result.eligible) return result;
+  if (batchPreparers(batch).includes(String(user._id))) {
+    return { eligible: false as const, reason: "You prepared or changed this batch, so someone else has to approve it." };
+  }
+  return result;
 }
 
 function payeeView(payee: PortableDoc) {
@@ -249,7 +276,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
       const rule = ruleFor(policy.rules, batch.totalCents, batchApprovalSubject(batch.items));
       const progress = approvalProgress({ requiredApprovals: batch.requiredApprovals ?? rule.requiredApprovals }, { amountCents: batch.totalCents, approvals: batch.approvals });
       const eligibility = batch.status === "awaiting_approval"
-        ? approverEligibility({ ...rule, blockSelfApproval: true }, { _id: viewerId, role: viewer.role, status: viewer.status }, { amountCents: batch.totalCents, claimantUserId: batch.makerKey ?? batch.createdByUserId, approvals: batch.approvals }, access)
+        ? batchEligibility(rule, { _id: viewerId, role: viewer.role, status: viewer.status }, batch, access)
         : { eligible: false as const, reason: "" };
       return {
         _id: batch._id,
@@ -264,14 +291,14 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
         totalCents: Number(batch.totalCents),
         items: ((batch.items ?? []) as BatchItem[]).filter((item) => item.status !== "removed").filter((item) => seesPayroll || item.kind !== "payroll").map((item) => {
           const payee = item.payeeId ? payees.find((row) => row._id === item.payeeId) : undefined;
-          const { approvedBankingVersion: _version, approvedBankingMask: _mask, ...visible } = item;
+          const { approvedBankingVersion: _version, approvedBankingMask: _mask, approvedEmail, ...visible } = item;
           const bankingUpdatedAtISO = payee?.bankingUpdatedAtISO as string | undefined;
           const lastPaidAtISO = lastPaidBefore(item.payeeId, String(batch.sentAtISO ?? batch.createdAtISO));
           return {
             ...visible,
             banking: item.approvedBankingMask ?? payee?.bankingMasked as { institution: string; transitMasked: string; accountMasked: string } | undefined,
             hasBanking: Boolean(payee?.bankingVaultItemId),
-            payeeEmail: payee?.email as string | undefined,
+            payeeEmail: approvedEmail !== undefined ? approvedEmail || undefined : payee?.email as string | undefined,
             bankingUpdatedAtISO,
             lastPaidAtISO,
             // Bank details saved after this payee was last paid (or never paid before): approvers should check them.
@@ -435,6 +462,8 @@ async function buildItems(ctx: PortableQueryCtx, societyId: string, inputs: read
     if (input.kind === "bill") {
       const bill = await getOwned(ctx, "bills", String(input.billId), societyId);
       if (payee?.counterpartyId && payee.counterpartyId !== bill.vendorId) throw new Error("Choose a payee linked to this bill’s vendor.");
+      // A person's or an employee's own payee never takes a vendor's bill (it would send the vendor's money to them).
+      if (payee && !payee.counterpartyId && (payee.userId || payee.employeeId)) throw new Error("Choose a payee linked to this bill’s vendor.");
       const totalCents = billTotalCents(bill.lines);
       const status = deriveBillStatus({ lifecycle: bill.status, dueDate: bill.dueDate, totalCents, payments: bill.payments ?? [] }, today);
       const balance = totalCents - billPaidCents(bill.payments);
@@ -447,6 +476,8 @@ async function buildItems(ctx: PortableQueryCtx, societyId: string, inputs: read
     } else if (input.kind === "expense_claim") {
       const claim = await getOwned(ctx, "expenseReports", String(input.expenseReportId), societyId);
       if (payee?.userId && payee.userId !== claim.claimantUserId) throw new Error("Choose a payee linked to this claimant.");
+      // A vendor's or an employee's payee never takes someone's reimbursement.
+      if (payee && !payee.userId && (payee.counterpartyId || payee.employeeId)) throw new Error("Choose a payee linked to this claimant.");
       if (claim.status !== "Approved") throw new Error(`${claim.claimantName}'s claim isn't approved.`);
       if ((claim.currency ?? currency) !== currency) throw new Error(`Claims in ${claim.currency} can't go in a ${currency} batch.`);
       if (!input.expenseAccountId) throw new Error(`Choose the expense account for ${claim.claimantName}'s claim.`);
@@ -519,6 +550,7 @@ export async function createBatchPortable(ctx: PortableMutationCtx, args: { soci
     files: [],
     timeline: [event("created", `Batch created with ${items.length} payment${items.length === 1 ? "" : "s"}`, actor.name)],
     makerKey: String(actor.id ?? actor.user._id),
+    preparerKeys: [String(actor.id ?? actor.user._id)],
     ...(actor.id ? { createdByUserId: actor.id } : {}),
     createdAtISO: at,
     updatedAtISO: at,
@@ -537,7 +569,9 @@ export async function updateBatchPortable(ctx: PortableMutationCtx, args: { id: 
   const rebuilt = args.items ? await buildItems(ctx, societyId, args.items, batch._id, format) : format !== batch.format ? await buildItems(ctx, societyId, sourceInputs(current), batch._id, format) : undefined;
   const items = rebuilt ? withMethod(rebuilt, format, args.paymentMethod, current) : args.paymentMethod && format === "manual" ? current.map((item) => ({ ...item, method: args.paymentMethod })) : undefined;
   const fundingAccountId = format === "manual" ? await manualFundingAccount(ctx, societyId, args.fundingAccountId ?? (batch.fundingAccountId as string | undefined), await ensureSettings(ctx, societyId)) : undefined;
+  const actor = await actorFor(ctx, societyId);
   await ctx.db.patch(batch._id, {
+    preparerKeys: withPreparer(batch, actor),
     ...(args.paymentDate ? { paymentDate: args.paymentDate } : {}),
     ...(args.format ? { format: args.format } : {}),
     ...(items ? { items, totalCents: items.reduce((sum, item) => sum + item.amountCents, 0) } : {}),
@@ -555,7 +589,8 @@ export async function setItemMethodPortable(ctx: PortableMutationCtx, { id, item
   if (!isManualPaymentMethod(method)) throw new Error("Choose e-Transfer or cheque.");
   const items = (batch.items ?? []) as BatchItem[];
   if (!items.some((item) => item.key === itemKey)) throw new Error("That payment is no longer in the run.");
-  await ctx.db.patch(batch._id, { items: items.map((item) => (item.key === itemKey ? { ...item, method } : item)), updatedAtISO: nowISO() });
+  const actor = await actorFor(ctx, String(batch.societyId));
+  await ctx.db.patch(batch._id, { items: items.map((item) => (item.key === itemKey ? { ...item, method } : item)), preparerKeys: withPreparer(batch, actor), updatedAtISO: nowISO() });
   return null;
 }
 
@@ -609,7 +644,14 @@ export async function submitBatchPortable(ctx: PortableMutationCtx, { id }: { id
   if (manual && !fundingAccountId) throw new Error("Choose the bank account these e-Transfers and cheques come out of.");
   for (const item of items) {
     // A manual run needs no bank details: the payee's email or address is used outside Societyer.
-    if (manual) continue;
+    // The e-Transfer goes to the email the run was approved with, not one edited after approval.
+    if (manual) {
+      if (item.payeeId) {
+        const payee = await getOwned(ctx, "paymentPayees", item.payeeId, societyId);
+        item.approvedEmail = typeof payee.email === "string" ? payee.email : "";
+      }
+      continue;
+    }
     if (!item.payeeId) throw new Error(`Choose the payee for ${item.payeeName}.`);
     const payee = await getOwned(ctx, "paymentPayees", item.payeeId, societyId);
     const version = await bankingVersion(ctx, societyId, payee.bankingVaultItemId);
@@ -626,6 +668,7 @@ export async function submitBatchPortable(ctx: PortableMutationCtx, { id }: { id
     totalCents: total,
     status: "awaiting_approval",
     makerKey: batch.makerKey ?? batch.createdByUserId ?? String(actor.id ?? actor.user._id),
+    preparerKeys: withPreparer(batch, actor),
     fundingAccountId,
     approvedFileSettings: manual ? undefined : await fileSettingsVersion(ctx, societyId, settings, batch.format),
     approvals: [],
@@ -647,7 +690,7 @@ export async function approveBatchPortable(ctx: PortableMutationCtx, { id }: { i
   const policy = await loadApprovalPolicy(ctx, societyId);
   const rule = { ...ruleFor(policy.rules, batch.totalCents, batchApprovalSubject(batch.items)), blockSelfApproval: true, requiredApprovals: Number(batch.requiredApprovals ?? 1) };
   const user = actor.user as { _id: string; role?: string; status?: string };
-  const eligibility = approverEligibility(rule, { _id: String(actor.id ?? user._id), role: user.role, status: user.status }, { amountCents: batch.totalCents, claimantUserId: batch.makerKey ?? batch.createdByUserId, approvals: batch.approvals }, await approverAccessFor(ctx, societyId, policy.approverAccess));
+  const eligibility = batchEligibility(rule, { _id: String(actor.id ?? user._id), role: user.role, status: user.status }, batch, await approverAccessFor(ctx, societyId, policy.approverAccess));
   if (!eligibility.eligible) throw new Error(eligibility.reason.replace(/claim/g, "batch"));
   const approvals = [...(batch.approvals ?? []), { userId: String(actor.id ?? user._id), name: actor.name, ...(actor.role ? { role: actor.role } : {}), atISO: nowISO() }];
   const done = approvalProgress(rule, { amountCents: batch.totalCents, approvals }).complete;

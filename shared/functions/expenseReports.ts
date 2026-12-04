@@ -57,6 +57,7 @@ import {
   type ApproverPerson,
   type ApproverAccess,
   type ApproverAccessContext,
+  type ClaimForApproval,
 } from "../expenseApprovals";
 import { officerDirectory, resolveRequiredFromUserIds } from "./approvalGroups";
 import { notifyApprovalRuleChangePending, notifyClaimStatus } from "./financeNotifications";
@@ -216,12 +217,16 @@ export async function upsertPortable(
   const nowISO = new Date().toISOString();
   const actor = await actorFor(ctx, args.societyId);
   const workflow: Record<string, unknown> = {};
-  if (existing && (existing.approvals?.length || existing.status === "Approved") && (existing.amountCents !== args.amountCents || existing.currency !== args.currency || linesChanged) && existing.status !== "Paid") {
+  // Who is paid is part of what was approved: changing the claimant counts like changing the amount.
+  const claimantChanged = Boolean(existing) && (String(args.claimantUserId ?? "") !== String(existing?.claimantUserId ?? "") || args.claimantName.trim() !== String(existing?.claimantName ?? "").trim());
+  const contentChanged = Boolean(existing) && (existing.amountCents !== args.amountCents || existing.currency !== args.currency || linesChanged || claimantChanged);
+  if (existing && contentChanged && (existing.approvals?.length || existing.status === "Approved" || existing.status === "Submitted") && existing.status !== "Paid") {
     if (status === "Approved") status = "Submitted";
     workflow.approvals = [];
     workflow.approverUserId = undefined;
     workflow.approvedAtISO = undefined;
-    workflow.approvalTrail = withTrail(existing, trailEntry(actor, "reset", linesChanged ? "Expense items changed. Approvals cleared." : "Amount changed; approvals cleared."));
+    // The trail entry also records who changed it: they can't approve it (claimEligibility).
+    workflow.approvalTrail = withTrail(existing, trailEntry(actor, "reset", linesChanged ? "Expense items changed. Approvals cleared." : claimantChanged ? "Claimant changed; approvals cleared." : "Amount changed; approvals cleared."));
   }
   if (status === "Submitted" && existing?.status !== "Submitted") {
     const policy = await loadClaimPolicy(ctx, args.societyId);
@@ -497,6 +502,26 @@ function trailEntry(actor: { id?: string; name: string }, action: string, note?:
   };
 }
 
+/**
+ * People who sent this claim for approval or changed what it pays (its
+ * amount, items or claimant) once it was sent: under a rule that blocks
+ * self-approval none of them may approve it, whoever the claimant is.
+ */
+export function claimAuthorIds(report: { approvalTrail?: unknown }): string[] {
+  const trail = Array.isArray(report.approvalTrail) ? (report.approvalTrail as Array<{ action?: unknown; actorUserId?: unknown }>) : [];
+  return [...new Set(trail.filter((entry) => entry && (entry.action === "submitted" || entry.action === "reset") && entry.actorUserId).map((entry) => String(entry.actorUserId)))];
+}
+
+/** The approval rules for a claim, plus: whoever sent it or changed what it pays doesn't approve it. */
+export function claimEligibility(rule: ApprovalRule, me: { _id: string; role?: string | null; status?: string | null }, report: ClaimForApproval & { approvalTrail?: unknown }, access?: ApproverAccessContext) {
+  const result = approverEligibility(rule, me, report, access);
+  if (!result.eligible) return result;
+  if (rule.blockSelfApproval && claimAuthorIds(report).includes(String(me._id))) {
+    return { eligible: false as const, reason: "You sent or changed this claim, so someone else has to approve it." };
+  }
+  return result;
+}
+
 function withTrail(report: any, entry: ReturnType<typeof trailEntry>) {
   return [...(report.approvalTrail ?? []), entry].slice(-TRAIL_LIMIT);
 }
@@ -739,7 +764,7 @@ export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }
       const rule = ruleFor(policy.rules, report.amountCents ?? 0, claimApprovalSubject(report));
       const required = report.status === "Submitted" ? rule.requiredApprovals : report.requiredApprovals ?? rule.requiredApprovals;
       const approvals = report.approvals ?? [];
-      const eligibility = report.status === "Submitted" ? approverEligibility(rule, me, report, access) : { eligible: false as const, reason: "Only submitted claims can be approved." };
+      const eligibility = report.status === "Submitted" ? claimEligibility(rule, me, report, access) : { eligible: false as const, reason: "Only submitted claims can be approved." };
       const open = report.status === "Submitted" || report.status === "Draft";
       const policyIssues = open
         ? evaluateClaimPolicy(claimPolicy.policy, { ...report, receiptDocumentId: claimReceiptId(report) }, report.status === "Submitted" && report.submittedAtISO ? String(report.submittedAtISO).slice(0, 10) : today)
@@ -953,7 +978,7 @@ export async function remindApproversPortable(ctx: PortableMutationCtx, { id }: 
     // No reminding yourself.
     if (actor.id && String(user._id) === actor.id) return false;
     const candidate = { _id: String(user._id), role: user.role, status: user.status ?? "Active" };
-    return approverEligibility(rule, candidate, report, {
+    return claimEligibility(rule, candidate, report, {
       approverAccess: policy.approverAccess,
       hasFinanceWrite: hasPermission(String(user.role), "financials:approve"),
     }).eligible;
@@ -1183,7 +1208,7 @@ async function approveOne(
   if (report.status !== "Submitted") throw new Error("Only submitted claims can be approved.");
   const rule = ruleFor(rules, report.amountCents ?? 0, claimApprovalSubject(report));
   const me = { _id: String(actor.user._id), role: actor.role, status: actor.user.status };
-  const eligibility = approverEligibility(rule, me, report, access);
+  const eligibility = claimEligibility(rule, me, report, access);
   if (!eligibility.eligible) throw new Error(eligibility.reason);
   const nowISO = new Date().toISOString();
   const approvals = [...(report.approvals ?? []), { userId: me._id, name: actor.name, role: actor.role || undefined, atISO: nowISO }];
@@ -1216,7 +1241,7 @@ export async function decidePortable(
   if (report.status !== "Submitted" && report.status !== "Approved") throw new Error(changes ? "Only submitted or approved claims can be sent back for changes." : "Only submitted or approved claims can be declined.");
   const rule = ruleFor(policy.rules, report.amountCents ?? 0, claimApprovalSubject(report));
   // Anyone who could approve this claim may decline it.
-  const eligibility = approverEligibility(rule, { _id: String(actor.user._id), role: actor.role, status: actor.user.status }, { ...report, approvals: [] }, access);
+  const eligibility = claimEligibility(rule, { _id: String(actor.user._id), role: actor.role, status: actor.user.status }, { ...report, approvals: [] }, access);
   if (!eligibility.eligible) throw new Error(eligibility.reason.replace("approve", "decline").replace("Approving", "Declining"));
   const text = String(reason ?? "").trim();
   if (text.length < 3) throw new Error(changes ? "Say what needs to change." : "Give a reason for declining.");
@@ -1335,7 +1360,17 @@ export async function saveApprovalRulesPortable(ctx: PortableMutationCtx, { soci
     await notifyApprovalRuleChangePending(ctx, { societyId, proposedByName: actor.name, proposedByUserId: actor.id });
     return { saved: 0, pending: true, changeId };
   }
-  return { saved: await applyApprovalRules(ctx, societyId, cleaned), pending: false };
+  const saved = await applyApprovalRules(ctx, societyId, cleaned);
+  // Without second-approver review the change takes effect at once, so it is always in the audit log:
+  // someone could otherwise turn off self-approval blocking, approve their own item and turn it back on unseen.
+  const changes = diffApprovalRules(policy.rules, cleaned.length ? cleaned : DEFAULT_APPROVAL_RULES);
+  if (changes.length) {
+    const actor = await actorFor(ctx, societyId);
+    const money = (cents: number) => `$${(cents / 100).toLocaleString("en-CA", { maximumFractionDigits: 2 })}`;
+    const detail = changes.slice(0, 6).map((line) => `${money(line.thresholdCents)}: ${line.kind === "added" ? `added (${line.after})` : line.kind === "removed" ? `removed (${line.before})` : `${line.before} → ${line.after}`}`).join("; ");
+    await logPolicyActivity(ctx, societyId, actor.name, "approval-rules-changed", `Changed the expense approval rules. ${detail}`.slice(0, 1000));
+  }
+  return { saved, pending: false };
 }
 
 const APPROVER_ACCESS_LABEL: Record<ApproverAccess, string> = {

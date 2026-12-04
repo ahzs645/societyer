@@ -551,9 +551,13 @@ export async function prepareStatementEmailsPortable(ctx: PortableMutationCtx, {
     if (already?.status === "sent") continue; // Sent once; a resend is a deliberate separate step.
     const email = employee.email?.trim();
     if (!email) { await save(employee._id, { status: "not_sent", reason: STATEMENT_NOT_SENT.noEmail }); notSent += 1; continue; }
-    const active = (await linksFor(ctx, societyId, employee._id)).find((link) => employeePayLinkState(link, at) === "active");
+    const links = await linksFor(ctx, societyId, employee._id);
+    const active = links.find((link) => employeePayLinkState(link, at) === "active");
     let token: string | undefined, expiresAtISO: string | undefined;
     if (!active) {
+      // A link an administrator turned off, or one locked after wrong dates of birth, isn't replaced by a bulk send.
+      const latest = links[0] ? employeePayLinkState(links[0], at) : null;
+      if (latest === "revoked" || latest === "locked") { await save(employee._id, { status: "not_sent", reason: STATEMENT_NOT_SENT.linkStopped }); notSent += 1; continue; }
       if (!cleanBirthDate(employee.birthDate)) { await save(employee._id, { status: "not_sent", reason: STATEMENT_NOT_SENT.noBirthDate }); notSent += 1; continue; }
       const issued = await issueLink(ctx, employee, EMPLOYEE_PAY_LINK_DAYS, actor._id, `Pay page link created with the statement for ${row.payDate}.`);
       token = issued.token; expiresAtISO = issued.expiresAtISO;

@@ -121,7 +121,22 @@ export async function saveSelfApprovalPortable(ctx: PortableMutationCtx, args: {
   if (typeof args.allowPayrollSelfApproval !== "boolean") throw new Error("Choose whether the preparer may approve their own pay runs.");
   const existing = await payrollSettingsRow(ctx, args.societyId);
   const at = new Date().toISOString();
+  const changed = (existing?.allowPayrollSelfApproval === true) !== args.allowPayrollSelfApproval;
   if (existing) await ctx.db.patch(existing._id, { allowPayrollSelfApproval: args.allowPayrollSelfApproval, updatedAtISO: at });
   else await ctx.db.insert("payrollSettings", { societyId: args.societyId, remitterType: "regular", allowPayrollSelfApproval: args.allowPayrollSelfApproval, updatedAtISO: at });
+  // The person this rule constrains can turn it off, so the change is always in the audit log.
+  if (changed) {
+    const actor = await requireSocietyMembership(ctx, args.societyId);
+    await ctx.db.insert("activity", {
+      societyId: args.societyId,
+      actor: String(actor.displayName ?? actor.email ?? "Workspace owner"),
+      entityType: "payrollSettings",
+      action: args.allowPayrollSelfApproval ? "payroll-self-approval-allowed" : "payroll-self-approval-blocked",
+      summary: args.allowPayrollSelfApproval
+        ? "Allowed the person who prepares a pay run to approve it."
+        : "Required someone other than the preparer to approve each pay run.",
+      createdAtISO: at,
+    });
+  }
   return null;
 }

@@ -24,6 +24,8 @@ export const paymentBatchItemValidator = v.object({
   payeeName: v.string(),
   approvedBankingVersion: v.optional(v.string()),
   approvedBankingMask: v.optional(maskedBanking),
+  // Manual runs: the payee's email when the run was submitted, so an edit after approval doesn't redirect an e-Transfer.
+  approvedEmail: v.optional(v.string()),
   amountCents: v.number(),
   reference: v.string(),
   // Expense claims: the expense account the reimbursement posts to.
@@ -101,6 +103,8 @@ export const paymentBatchTables = {
     approvals: v.array(v.object({ userId: v.string(), name: v.string(), role: v.optional(v.string()), atISO: v.string() })),
     requiredApprovals: v.optional(v.number()),
     makerKey: v.optional(v.string()),
+    // Everyone who created, changed or submitted the batch; none of them may approve it.
+    preparerKeys: v.optional(v.array(v.string())),
     approvedFileSettings: v.optional(v.string()),
     submittedAtISO: v.optional(v.string()),
     approvedAtISO: v.optional(v.string()),
