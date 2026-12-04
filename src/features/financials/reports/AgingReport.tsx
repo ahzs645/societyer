@@ -269,7 +269,7 @@ export function AgingReport({ kind, context, today }: { kind: AgingKind; context
       </ReportToolbar>
       <ReportToolbar label="Aging filters">
         <ReportControl label={party}>
-          <input className="input input--sm aging-report__search" type="search" placeholder={`Search ${party.toLowerCase()}s`} defaultValue={partySearch} onChange={(event) => update({ party: event.target.value.trim() || null })} />
+          <input className="input input--sm aging-report__search" type="search" placeholder={`Search ${party.toLowerCase()}s`} value={partySearch} onChange={(event) => update({ party: event.target.value || null })} />
         </ReportControl>
         {report && report.currencies.length > 1 && (
           <ReportControl label="Currency">
