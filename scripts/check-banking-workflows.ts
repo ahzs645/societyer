@@ -12,7 +12,7 @@ import { makeCapabilities } from "../shared/portable/capabilities";
 import { highConfidencePairs, merchantSimilarity, parseReceiptFilename, rankReceiptCandidates, scoreReceiptMatch } from "../shared/receiptMatching";
 import { autoReconcileReadiness, balanceBefore, monthStatus, monthStatusesForYear, withRunningBalance } from "../shared/reconciliationMonths";
 import { evaluateClaimPolicy, mileageAmountCents, normalizeClaimPolicy, validateClaimPolicy, validateMileage, describeClaimPolicy } from "../shared/expensePolicy";
-import { budgetSpend, claimSpendEntries, cycleWindow, isAssignedToBudget, spendBudgetStatus, transactionSpendEntries, validateSpendBudget, type SpendEntry } from "../shared/spendBudgets";
+import { billSpendEntries, budgetSpend, claimSpendEntries, cycleWindow, isAssignedToBudget, spendAlertLevel, spendBudgetStatus, transactionSpendEntries, validateSpendBudget, type SpendEntry } from "../shared/spendBudgets";
 import { bankAccountBalanceCents, bankAccountFeed, bankAccountHealth, bankAccountKind, bankAccountMergeError, bankAccountSource, bankAccountSourceLabel, nextLedgerCode } from "../shared/bankAccounts";
 import * as recon from "../shared/functions/reconciliation";
 import * as inbox from "../shared/functions/receiptInbox";
@@ -181,6 +181,28 @@ assert.deepEqual([withBank.spentCents, withBank.overLimit, withBank.bySource.tra
   assert.deepEqual(entries.map((entry) => [entry.sourceId, entry.amountCents]), [["b1", 4_000], ["b4", 1_000]], "money in, unassigned lines and the payout of a claim on the same budget don't count");
   const both = budgetSpend(monthly, [() => claimEntries, () => entries], "2026-04-15");
   assert.deepEqual([both.bySource.claim, both.bySource.transaction, both.spentCents], [21_000, 5_000, 26_000], "c1 counts once, as the claim");
+}
+// Committed (submitted or approved, not paid) and paid are reported apart.
+assert.deepEqual([spend.paidCents, spend.committedCents], [12_000, 9_000], "c1 paid, c2 submitted; c4 is last month");
+// A yearly cycle runs from the start date's month and day.
+assert.deepEqual(cycleWindow({ cycle: "yearly", startDate: "2025-04-01" }, "2026-03-15"), { start: "2025-04-01", end: "2026-03-31" });
+assert.deepEqual(cycleWindow({ cycle: "yearly", startDate: "2025-04-01" }, "2026-04-01"), { start: "2026-04-01", end: "2027-03-31" });
+assert.deepEqual(cycleWindow({ cycle: "yearly", startDate: "2026-01-01" }, "2026-12-31"), { start: "2026-01-01", end: "2026-12-31" });
+// Approved bills' lines charged to a budget: the paid share paid, the rest committed; drafts don't count.
+{
+  const yearly = { _id: "y", limitCents: 100_000, cycle: "yearly", startDate: "2026-01-01", memberUserIds: ["u1"] };
+  const bills = [
+    { _id: "bill1", status: "approved", billDate: "2026-02-01", totalCents: 60_000, paidCents: 15_000, lines: [{ key: "a", amountCents: 40_000, spendBudgetId: "y" }, { key: "b", amountCents: 20_000 }] },
+    { _id: "bill2", status: "draft", billDate: "2026-02-02", totalCents: 50_000, paidCents: 0, lines: [{ key: "a", amountCents: 50_000, spendBudgetId: "y" }] },
+    { _id: "bill3", status: "approved", billDate: "2026-03-01", totalCents: 39_000, paidCents: 0, lines: [{ key: "a", amountCents: 30_000, grossCents: 39_000, spendBudgetId: "y" }] },
+  ];
+  const entries = billSpendEntries(bills);
+  assert.deepEqual(entries.map((entry) => [entry.sourceId, entry.stage, entry.amountCents]), [["bill1:a", "paid", 10_000], ["bill1:a", "committed", 30_000], ["bill3:a", "committed", 39_000]], "a quarter of bill1 is paid; lines count with their tax");
+  const yearSpend = budgetSpend(yearly, [() => entries], "2026-06-01");
+  assert.deepEqual([yearSpend.spentCents, yearSpend.paidCents, yearSpend.committedCents, yearSpend.bySource.bill, yearSpend.percentSpent], [79_000, 10_000, 69_000, 79_000, 79]);
+  assert.equal(spendAlertLevel(yearSpend), null, "below 80%");
+  assert.equal(spendAlertLevel({ percentSpent: 80 }), 80);
+  assert.equal(spendAlertLevel({ percentSpent: 112.5 }), 100);
 }
 const members = [
   { committeeId: "finance", name: "Jordan Lee", email: "jordan@riverside.example" },

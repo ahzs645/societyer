@@ -62,6 +62,9 @@ const BUDGETS_TABLE = staticRecordTable({
     },
     { name: "spentCents", label: "Spent this cycle", fieldType: FIELD_TYPES.CURRENCY, size: 260, config: { isCents: true } },
     { name: "remainingCents", label: "Remaining", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true } },
+    { name: "paidCents", label: "Paid", fieldType: FIELD_TYPES.CURRENCY, size: 120, config: { isCents: true } },
+    { name: "committedCents", label: "Committed", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true } },
+    { name: "ownerName", label: "Owner", fieldType: FIELD_TYPES.TEXT, size: 160, isVisible: false },
     { name: "limitCents", label: "Limit", fieldType: FIELD_TYPES.CURRENCY, size: 130, isVisible: false, config: { isCents: true } },
     { name: "percentSpent", label: "% spent", fieldType: FIELD_TYPES.NUMBER, size: 100, isVisible: false, config: { suffix: "%" } },
     { name: "cycleWindow", label: "This cycle", fieldType: FIELD_TYPES.TEXT, size: 240, isVisible: false },
@@ -80,6 +83,9 @@ type BudgetRecord = {
   status: SpendBudgetRow["status"] | "archived";
   spentCents: number;
   remainingCents: number;
+  paidCents: number;
+  committedCents: number;
+  ownerName: string;
   limitCents: number;
   percentSpent: number;
   cycleWindow: string;
@@ -97,6 +103,9 @@ function budgetRecord(row: SpendBudgetRow): BudgetRecord {
     status: row.archived ? "archived" : row.status,
     spentCents: row.spend.spentCents,
     remainingCents: row.spend.remainingCents,
+    paidCents: row.spend.paidCents,
+    committedCents: row.spend.committedCents,
+    ownerName: row.ownerName ?? "",
     limitCents: row.limitCents,
     percentSpent: row.spend.percentSpent,
     cycleWindow: windowLabel(row),

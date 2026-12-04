@@ -20,15 +20,22 @@ export type SpendBudgetRow = {
   spend: {
     window: { start: string; end: string };
     spentCents: number;
+    /** Submitted or approved claims and approved bills not paid yet. */
+    committedCents: number;
+    paidCents: number;
     remainingCents: number;
     percentSpent: number;
     overLimit: boolean;
     entryCount: number;
-    bySource: { claim: number; transaction: number };
+    bySource: { claim: number; transaction: number; bill: number };
   };
   claims: Array<{ _id: string; title: string; claimantName: string; amountCents: number; status: string; incurredAtISO: string; claimType?: string }>;
   /** Money-out bank transactions charged to the budget this cycle. */
   transactions: Array<{ _id: string; date: string; description: string; amountCents: number }>;
+  /** Approved bills with lines charged to the budget this cycle. */
+  bills: Array<{ _id: string; billDate: string; description: string; committedCents: number; paidCents: number }>;
+  ownerUserId?: string;
+  ownerName?: string;
   canCharge: boolean;
 };
 

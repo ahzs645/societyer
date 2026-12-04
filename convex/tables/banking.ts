@@ -102,7 +102,9 @@ export const bankingTables = {
     name: v.string(),
     limitCents: v.number(),
     currency: v.string(),
-    cycle: v.string(), // weekly | monthly | quarterly | once
+    cycle: v.string(), // weekly | monthly | quarterly | yearly | once
+    // Warned at 80% and 100% of the limit (shared/functions/spendBudgets.ts scanSpendBudgetAlerts).
+    ownerUserId: v.optional(v.id("users")),
     startDate: v.string(),
     endDate: v.optional(v.string()),
     committeeId: v.optional(v.id("committees")),

@@ -17,7 +17,7 @@ export function spendTone(row: Pick<SpendBudgetRow, "spend">): "success" | "warn
 
 export function windowLabel(row: Pick<SpendBudgetRow, "cycle" | "spend">): string {
   const { start, end } = row.spend.window;
-  return row.cycle === "once" ? `${formatDate(start)} – ${formatDate(end)}` : `This ${row.cycle === "weekly" ? "week" : row.cycle === "monthly" ? "month" : "quarter"}: ${formatDate(start, "MMM d")} – ${formatDate(end)}`;
+  return row.cycle === "once" ? `${formatDate(start)} – ${formatDate(end)}` : `This ${row.cycle === "weekly" ? "week" : row.cycle === "monthly" ? "month" : row.cycle === "yearly" ? "year" : "quarter"}: ${formatDate(start, "MMM d")} – ${formatDate(end)}`;
 }
 
 /** A spend budget's current cycle: what's been spent, by whom, and who may charge it. */
@@ -48,7 +48,10 @@ export function SpendBudgetDetail({ budget, canWrite, onClose, onEdit }: { budge
         {budget.spend.overLimit ? <strong className="spend-budget-detail__over"><Money cents={-budget.spend.remainingCents} /> over the limit</strong> : <><Money cents={budget.spend.remainingCents} /> left</>}
       </p>
       <dl className="claim-drawer__facts">
+        <div><dt>Paid</dt><dd><Money cents={budget.spend.paidCents} /></dd></div>
+        <div><dt>Committed, not paid yet</dt><dd><Money cents={budget.spend.committedCents} /></dd></div>
         <div><dt>Resets</dt><dd>{budget.cycleLabel}</dd></div>
+        <div><dt>Owner</dt><dd>{budget.ownerName ?? <span className="muted">No owner</span>}</dd></div>
         <div><dt>Active</dt><dd>{formatDate(budget.startDate)}{budget.endDate ? ` – ${formatDate(budget.endDate)}` : " onward"}</dd></div>
         {budget.committeeName && <div><dt>Committee</dt><dd>{budget.committeeName}</dd></div>}
         {budget.memberNames.length > 0 && <div><dt>People</dt><dd>{budget.memberNames.join(", ")}</dd></div>}
@@ -70,7 +73,24 @@ export function SpendBudgetDetail({ budget, canWrite, onClose, onEdit }: { budge
             ))}
           </ul>
         )}
-        <p className="muted spend-budget-detail__note">Submitted, approved and paid claims count; drafts, declined and recalled claims don't.</p>
+        <p className="muted spend-budget-detail__note">Submitted and approved claims count as committed and paid claims as paid; drafts, declined and recalled claims don't count.</p>
+      </section>
+      <section className="claim-drawer__section" aria-labelledby="spend-budget-bills">
+        <h3 id="spend-budget-bills" className="claim-drawer__section-title">Bills this cycle</h3>
+        {budget.bills.length === 0 ? (
+          <p className="muted">No approved bills charged to this budget in the current cycle. Charge a bill line to it in the bill editor.</p>
+        ) : (
+          <ul className="spend-budget-detail__claims">
+            {budget.bills.map((bill) => (
+              <li key={bill._id}>
+                <Link to={`/app/bills?bill=${encodeURIComponent(bill._id)}`}>{bill.description}</Link>
+                <span className="muted">{formatDate(bill.billDate)}{bill.committedCents ? " · not fully paid" : " · paid"}</span>
+                <Money cents={bill.committedCents + bill.paidCents} />
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="muted spend-budget-detail__note">An approved bill counts on its bill date: what's paid as paid, the rest as committed.</p>
       </section>
       <section className="claim-drawer__section" aria-labelledby="spend-budget-transactions">
         <h3 id="spend-budget-transactions" className="claim-drawer__section-title">Bank transactions this cycle</h3>

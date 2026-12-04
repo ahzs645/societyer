@@ -3,7 +3,7 @@ import { useMutation } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { Drawer, Field } from "../../../components/ui";
 import { Select } from "../../../components/Select";
-import { Segmented } from "../../../components/primitives";
+
 import { DatePicker } from "../../../components/DatePicker";
 import { useToast } from "../../../components/Toast";
 import { centsToDollarInput } from "../../../lib/format";
@@ -13,7 +13,7 @@ import { SPEND_BUDGET_CYCLES, SPEND_BUDGET_CYCLE_LABELS, validateSpendBudget, ty
 import { errorMessage } from "../banking/types";
 import type { SpendBudgetRow, SpendBudgetsData } from "./types";
 
-type Draft = { name: string; limit: string; cycle: SpendBudgetCycle; startDate: string; endDate: string; committeeId: string; memberUserIds: string[]; notes: string };
+type Draft = { name: string; limit: string; cycle: SpendBudgetCycle; startDate: string; endDate: string; committeeId: string; memberUserIds: string[]; notes: string; ownerUserId: string };
 
 const toDraft = (row: SpendBudgetRow | null): Draft => ({
   name: row?.name ?? "",
@@ -24,7 +24,16 @@ const toDraft = (row: SpendBudgetRow | null): Draft => ({
   committeeId: row?.committeeId ?? "",
   memberUserIds: row?.memberUserIds ?? [],
   notes: row?.notes ?? "",
+  ownerUserId: row?.ownerUserId ?? "",
 });
+
+const CYCLE_HINT: Record<SpendBudgetCycle, string> = {
+  weekly: "Each week.",
+  monthly: "Each month.",
+  quarterly: "Each quarter.",
+  yearly: "Each year, from the start date: January 1 for a calendar year, or your fiscal year's first day.",
+  once: "For the whole active period.",
+};
 
 /** Create or edit a spend budget: limit, cycle, active dates and who may charge it. */
 export function SpendBudgetDrawer({
@@ -71,11 +80,12 @@ export function SpendBudgetDrawer({
       notes: draft.notes.trim() || undefined,
     };
     const problems = validateSpendBudget(input);
+    const ownerUserId = draft.ownerUserId || undefined;
     setErrors(problems);
     if (problems.length) return;
     setBusy(true);
     try {
-      await upsert({ id: budget?._id, societyId, ...input });
+      await upsert({ id: budget?._id, societyId, ...input, ...(ownerUserId ? { ownerUserId } : {}) });
       toast.success(budget ? "Spend budget saved" : "Spend budget created");
       onClose();
     } catch (error: unknown) {
@@ -104,11 +114,11 @@ export function SpendBudgetDrawer({
         <input className="input" value={draft.name} placeholder="e.g. Events committee supplies" onChange={(event) => set({ name: event.target.value })} />
       </Field>
       <div className="bank-account-drawer__row">
-        <Field label="Spend limit" required hint={draft.cycle === "once" ? "For the whole active period." : `Each ${draft.cycle === "weekly" ? "week" : draft.cycle === "monthly" ? "month" : "quarter"}.`}>
+        <Field label="Spend limit" required hint={CYCLE_HINT[draft.cycle]}>
           <input className="input" inputMode="decimal" placeholder="$0.00" value={draft.limit} onChange={(event) => set({ limit: event.target.value })} />
         </Field>
         <Field label="Resets">
-          <Segmented<SpendBudgetCycle> value={draft.cycle} onChange={(cycle) => set({ cycle })} items={SPEND_BUDGET_CYCLES.map((id) => ({ id, label: SPEND_BUDGET_CYCLE_LABELS[id] }))} />
+          <Select<SpendBudgetCycle> value={draft.cycle} onChange={(cycle) => set({ cycle })} options={SPEND_BUDGET_CYCLES.map((id) => ({ value: id, label: SPEND_BUDGET_CYCLE_LABELS[id] }))} />
         </Field>
       </div>
       <div className="bank-account-drawer__row">
@@ -148,6 +158,17 @@ export function SpendBudgetDrawer({
             />
           )}
         </div>
+      </Field>
+      <Field label="Owner" hint="Told when spending reaches 80% and 100% of the limit.">
+        <Select
+          value={draft.ownerUserId}
+          onChange={(ownerUserId) => set({ ownerUserId })}
+          clearable
+          clearLabel="No owner"
+          placeholder="No owner"
+          searchable
+          options={users.map((user) => ({ value: user._id, label: user.name }))}
+        />
       </Field>
       <Field label="Notes" hint="Optional. What the budget covers.">
         <textarea className="input" rows={3} value={draft.notes} onChange={(event) => set({ notes: event.target.value })} />

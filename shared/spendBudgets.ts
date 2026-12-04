@@ -1,13 +1,17 @@
 /**
  * Spend budgets: a spending limit for a committee or named people that resets
- * each cycle (weekly, monthly, quarterly) or runs once over its active dates.
+ * each cycle (weekly, monthly, quarterly, yearly from the start date, the
+ * usual committee budget) or runs once over its active dates.
  * These are not the annual line budgets in `budgets` (budget vs actual); they
  * cap what a group may spend and show how much of the current cycle is used.
  *
  * Spend is computed from spend entries, so more sources can feed a budget:
- * expense claims assigned to the budget (`claimSpendEntries`) and money-out
- * bank transactions assigned to it (`transactionSpendEntries`), both passed
- * to `budgetSpend`.
+ * expense claims assigned to the budget (`claimSpendEntries`), bill lines
+ * charged to it (`billSpendEntries`) and money-out bank transactions
+ * assigned to it (`transactionSpendEntries`), all passed to `budgetSpend`.
+ * Each entry is committed (a claim submitted or approved, an approved bill's
+ * unpaid share) or paid (a paid claim, a bill's paid share, a bank line), and
+ * the two are reported separately.
  *
  * Double counting: a claim's reimbursement is not linked to the bank line
  * that paid it today, so nothing can tell a payout line from other spending.
@@ -21,7 +25,7 @@
  * Pure TypeScript: no Convex, DOM or Node imports.
  */
 
-export const SPEND_BUDGET_CYCLES = ["weekly", "monthly", "quarterly", "once"] as const;
+export const SPEND_BUDGET_CYCLES = ["weekly", "monthly", "quarterly", "once", "yearly"] as const;
 export type SpendBudgetCycle = (typeof SPEND_BUDGET_CYCLES)[number];
 
 export const SPEND_BUDGET_CYCLE_LABELS: Record<SpendBudgetCycle, string> = {
@@ -29,7 +33,11 @@ export const SPEND_BUDGET_CYCLE_LABELS: Record<SpendBudgetCycle, string> = {
   monthly: "Monthly",
   quarterly: "Quarterly",
   once: "One time",
+  yearly: "Yearly",
 };
+
+/** The owner is warned at these shares of the limit. */
+export const SPEND_BUDGET_ALERT_PERCENTS = [80, 100] as const;
 
 export type SpendBudgetStatus = "upcoming" | "active" | "ended";
 
@@ -52,12 +60,14 @@ export type SpendBudgetLike = {
 
 /** One amount that counts against a budget. `source` names where it came from. */
 export type SpendEntry = {
-  source: "claim" | "transaction";
+  source: "claim" | "transaction" | "bill";
   sourceId: string;
   budgetId: string;
   amountCents: number;
   /** YYYY-MM-DD the spending happened. */
   date: string;
+  /** Committed: approved (or submitted) and not paid yet. Paid: the money left. Absent: paid. */
+  stage?: "committed" | "paid";
 };
 
 /** A function that lists spend entries; budgets sum whatever their sources return. */
@@ -95,6 +105,14 @@ export function cycleWindow(budget: Pick<SpendBudgetLike, "cycle" | "startDate" 
     const q = Math.floor(day.getUTCMonth() / 3) * 3;
     start = new Date(Date.UTC(day.getUTCFullYear(), q, 1));
     end = new Date(Date.UTC(day.getUTCFullYear(), q + 3, 0));
+  } else if (budget.cycle === "yearly") {
+    // Years run from the start date's month and day: January 1 for a calendar year, April 1 for an April fiscal year.
+    const anchor = utc(budget.startDate);
+    const month = anchor.getUTCMonth();
+    const date = anchor.getUTCDate();
+    const thisYear = new Date(Date.UTC(day.getUTCFullYear(), month, date));
+    start = thisYear <= day ? thisYear : new Date(Date.UTC(day.getUTCFullYear() - 1, month, date));
+    end = new Date(Date.UTC(start.getUTCFullYear() + 1, month, date - 1));
   } else {
     return { start: budget.startDate, end: budget.endDate ?? "9999-12-31" };
   }
@@ -113,7 +131,12 @@ export function reportingWindow(budget: SpendBudgetLike, today: string): { start
 
 export type BudgetSpend = {
   window: { start: string; end: string };
+  /** Committed and paid together: what the limit is measured against. */
   spentCents: number;
+  /** Approved (or submitted) but not paid yet. */
+  committedCents: number;
+  /** Money that has left. */
+  paidCents: number;
   remainingCents: number;
   /** 0..∞; 100 means the limit is fully used. */
   percentSpent: number;
@@ -125,14 +148,16 @@ export type BudgetSpend = {
 /** Spend for the budget's reporting window, from every source given. */
 export function budgetSpend(budget: SpendBudgetLike, sources: readonly SpendSource[], today: string): BudgetSpend {
   const window = reportingWindow(budget, today);
-  const bySource: BudgetSpend["bySource"] = { claim: 0, transaction: 0 };
+  const bySource: BudgetSpend["bySource"] = { claim: 0, transaction: 0, bill: 0 };
   let spent = 0;
+  let committed = 0;
   let count = 0;
   for (const source of sources) {
     for (const entry of source()) {
       if (entry.budgetId !== budget._id) continue;
       if (entry.date < window.start || entry.date > window.end) continue;
       spent += entry.amountCents;
+      if (entry.stage === "committed") committed += entry.amountCents;
       bySource[entry.source] += entry.amountCents;
       count += 1;
     }
@@ -141,12 +166,53 @@ export function budgetSpend(budget: SpendBudgetLike, sources: readonly SpendSour
   return {
     window,
     spentCents: spent,
+    committedCents: committed,
+    paidCents: spent - committed,
     remainingCents: limit - spent,
     percentSpent: limit > 0 ? Math.round((spent / limit) * 1000) / 10 : spent > 0 ? 100 : 0,
     overLimit: spent > limit,
     entryCount: count,
     bySource,
   };
+}
+
+/** The highest alert level a budget has reached (80 or 100), or null below 80%. */
+export function spendAlertLevel(spend: Pick<BudgetSpend, "percentSpent">): (typeof SPEND_BUDGET_ALERT_PERCENTS)[number] | null {
+  const reached = SPEND_BUDGET_ALERT_PERCENTS.filter((percent) => spend.percentSpent >= percent);
+  return reached.length ? reached[reached.length - 1] : null;
+}
+
+export type BillForSpend = {
+  _id: string;
+  /** The stored lifecycle: only approved or scheduled bills commit money. */
+  status: string;
+  billDate: string;
+  totalCents: number;
+  paidCents: number;
+  lines: ReadonlyArray<{ key: string; amountCents: number; spendBudgetId?: string | null; grossCents?: number }>;
+};
+
+/**
+ * Approved bills' lines charged to a budget, on the bill date: the paid share
+ * of each line as paid, the rest as committed. Drafts, bills waiting for
+ * approval and canceled bills don't count.
+ */
+export function billSpendEntries(bills: readonly BillForSpend[]): SpendEntry[] {
+  const out: SpendEntry[] = [];
+  for (const bill of bills) {
+    if (bill.status !== "approved" && bill.status !== "scheduled") continue;
+    const total = Math.max(0, bill.totalCents);
+    const paidShare = total > 0 ? Math.min(1, Math.max(0, bill.paidCents) / total) : 0;
+    for (const line of bill.lines) {
+      if (!line.spendBudgetId) continue;
+      const amount = Math.abs(Math.round(line.grossCents ?? line.amountCents));
+      const paid = Math.round(amount * paidShare);
+      const base = { source: "bill" as const, sourceId: `${bill._id}:${line.key}`, budgetId: String(line.spendBudgetId), date: String(bill.billDate).slice(0, 10) };
+      if (paid > 0) out.push({ ...base, amountCents: paid, stage: "paid" });
+      if (amount - paid > 0) out.push({ ...base, amountCents: amount - paid, stage: "committed" });
+    }
+  }
+  return out;
 }
 
 /** Claim statuses that commit money: submitted, approved or paid. */
@@ -160,7 +226,7 @@ export type ClaimForSpend = {
   status: string;
 };
 
-/** Expense claims assigned to a budget, as spend entries. Drafts, declined and recalled claims don't count. */
+/** Expense claims assigned to a budget, as spend entries. Drafts, declined and recalled claims don't count; submitted and approved ones are committed. */
 export function claimSpendEntries(claims: readonly ClaimForSpend[]): SpendEntry[] {
   return claims
     .filter((claim) => claim.spendBudgetId && SPENDING_CLAIM_STATUSES.has(claim.status))
@@ -170,6 +236,7 @@ export function claimSpendEntries(claims: readonly ClaimForSpend[]): SpendEntry[
       budgetId: String(claim.spendBudgetId),
       amountCents: Math.abs(Math.round(claim.amountCents || 0)),
       date: String(claim.incurredAtISO).slice(0, 10),
+      stage: claim.status === "Paid" ? ("paid" as const) : ("committed" as const),
     }));
 }
 
