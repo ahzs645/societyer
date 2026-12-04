@@ -52,8 +52,8 @@ and stats: tabular digits, consistent sign and colour rules.
 
 - `tone="auto"` (default) keeps amounts neutral; `in`/`out`/`pending` mark
   direction; `favourable`/`unfavourable` mark variances.
-- `variant="hero"` de-emphasises cents for headline figures; add
-  `trimWholeCents` to drop `.00` in stat tiles.
+- `variant="hero"` de-emphasises cents for headline figures; `trimWholeCents`
+  drops `.00` from whole amounts (stat tiles apply both themselves).
 - Statements use `negativeStyle="parentheses"`.
 - Right-align amount cells with `className="num"` on the `<td>`/`<th>`.
 
@@ -62,11 +62,43 @@ and stats: tabular digits, consistent sign and colour rules.
 ## StatTile
 
 `src/components/StatTile.tsx` is the one stat tile: an eyebrow `label`, a
-ReactNode `value` (pass `<Money variant="hero" trimWholeCents />` for amounts),
+ReactNode `value` (pass a `<Money cents currency />` for amounts),
 optional `sub`, `tone` (colours the value), `icon`, `info` (an ⓘ popover),
 `trend` (`{ value, direction, favourable, label }`, coloured by meaning) and
 `href`/`onClick`/`pressed` to make the whole tile a link, button or toggle.
 Render several inside `.stat-grid`. Do not hand-roll `.stat` markup.
+
+A `<Money>` value is always drawn the tile's way, whatever variant the page
+gave it: a whole amount without `.00` ("$630"), any other with small cents
+("$2,549.12").
+
+## Status pills
+
+`src/components/StatusPill.tsx`: `<StatusPill meaning icon title>` colours a
+status by what it means, from one map (`STATUS_MEANING_TONE`): draft (grey),
+waiting (purple), open (blue), scheduled (turquoise), partial (amber),
+overdue (red), paid (green), void (grey), declined (red), returned (orange).
+Each record type maps its statuses to meanings once (`BILL_STATUS_MEANING`,
+`INVOICE_STATUS_MEANING`, `CLAIM_STATUS_MEANING`, `STAGE_MEANING`, …); do not
+pick a Badge tone for a finance status by hand.
+
+## Record panel
+
+`RecordPanel` (`src/platform/record-engine/record-panel/`) is the side panel
+finance records open in: `kind` and `title`, `status`, Copy link and Expand,
+the record's `menu` ("…"), Close; a body of `RecordPanelSection`s; a footer
+with previous / next through the table's rows and the status-driven
+`primaryAction` with up to two `secondaryActions`. Pages keep the record in
+their own URL parameter and pass its id to the list (`openRecordId` on
+`ObjectRecordTable` / `RecordListTable`), which opens rows straight into the
+panel, marks the open row, steps through the rows (↑ / ↓, J / K) and offers a
+`?` sheet of the list's keys. A panel with unsaved edits passes `beforeStep`
+to stay put. Desktop: the inspector column (480px by default, resizable);
+Expand covers the page area. Phones: a full-height sheet.
+
+"New …" form drawers offer `SaveAndAddButton` and `useSaveAndAddShortcut`
+(`src/components/SaveAndAddAnother.tsx`, ⌘⇧Enter): save, stay open, start a
+blank one keeping the date (and the vendor, account or claimant).
 
 ## Tables
 
@@ -87,8 +119,18 @@ Render several inside `.stat-grid`. Do not hand-roll `.stat` markup.
   `<SortableTh column sort onSort>` headers, which set `aria-sort`. Text sorts
   ascending first, amounts largest first, blanks last; a third click restores
   the original order.
-- Dates in tables: `formatShortDate(value, organizationTodayISO(org))` gives
-  "Mar 3" this year and "Mar 3, 2025" otherwise; put the full date in a `title`.
+- Dates in tables: the date column does it for you ("Mar 3" this year,
+  "Mar 3, 2025" otherwise, the full date in the tooltip, by the
+  organization's year). A cell a page draws itself uses `<TableDate value />`
+  from the record engine; elsewhere `formatShortDate(value,
+  organizationTodayISO(org))` with the full date in a `title`.
+- Finance lists say which columns stay beside an open panel
+  (`keepColumns` on `ObjectRecordTable`, `keepWhenPanelOpen` on a static
+  field: the identifier, date, amount and status) and total their money
+  columns (`sumColumns`, or `aggregate: "sum"`). Totals are per currency.
+  Money columns are as wide as their widest amount; when a table is wider
+  than its frame, the description narrows first, then other plain text.
+- Amount filters offer "is between" (both bounds included).
 
 ## Charts
 
