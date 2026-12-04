@@ -106,6 +106,14 @@ export type StoredInvoicePayment = InvoicePayment & {
   transactionBefore?: TransactionSnapshot;
   /** The "Backfill imports" entry of the linked deposit, voided while this payment posts it. */
   voidedTransactionEntryId?: string;
+  /**
+   * The deposit is shared with other invoices and another invoice's payment
+   * holds its bank posting (and the line's snapshot): this payment posts only
+   * its own share and never claims or restores the line's own entry.
+   */
+  sharedDeposit?: boolean;
+  /** Source key of `bankTransferJournalEntryId` when it was handed over from another invoice's payment. */
+  bankTransferKey?: string;
 };
 
 export type StoredInvoice = {
@@ -675,7 +683,8 @@ export async function postPayment(
     } else depositAccountId = [payment.depositAccountId, lctx.mapping.depositAccountId].find((id): id is string => Boolean(id && lctx.accountIds.has(id))) ?? (await ensureLedgerAccount(ctx, invoice.societyId, "undeposited", lctx.workspaceCurrency))._id;
     const deposit = await ctx.db.get(depositAccountId, "financialAccounts");
     if (!deposit || deposit.societyId !== invoice.societyId || (deposit.currency ?? "CAD") !== lctx.workspaceCurrency) throw new Error(`The settlement deposit account must use books currency ${lctx.workspaceCurrency}.`);
-    if (payment.financialTransactionId) bankClaim = { ...bankClaim, ...await claimPaymentDeposit(ctx, invoice, payment, createdByUserId) };
+    // A share of a deposit another invoice's payment already took over posts only its own amount.
+    if (payment.financialTransactionId && !payment.sharedDeposit) bankClaim = { ...bankClaim, ...await claimPaymentDeposit(ctx, invoice, payment, createdByUserId) };
     const gain = await ensureLedgerAccount(ctx, invoice.societyId, "fxGain", lctx.workspaceCurrency), loss = await ensureLedgerAccount(ctx, invoice.societyId, "fxLoss", lctx.workspaceCurrency);
     posting = fxSettlementPostingLines({ ...payment, baseAmountCents: base, bookValueCents: book }, { receivableAccountId, depositAccountId, gainAccountId: gain._id, lossAccountId: loss._id }, `${kind === "refund" ? "Refund" : "Payment"}: ${invoiceLabel(invoice)}`);
   }
@@ -700,10 +709,11 @@ export async function postPayment(
 }
 
 /** Void a payment's entries (refused in a closed period or closed books); its bank line is freed. */
-export async function unpostPayment(ctx: PortableMutationCtx, societyId: string, payment: StoredInvoicePayment) {
+export async function unpostPayment(ctx: PortableMutationCtx, societyId: string, payment: StoredInvoicePayment, options: { keepBankClaim?: boolean } = {}) {
   await voidLedgerEntry(ctx, societyId, payment.cashBasisEntryId);
   await voidLedgerEntry(ctx, societyId, payment.journalEntryId, { freeTransactions: true });
-  await voidLedgerEntry(ctx, societyId, payment.bankTransferJournalEntryId);
+  // A shared deposit's reclassification stays posted when it passes to another invoice's payment.
+  if (!options.keepBankClaim) await voidLedgerEntry(ctx, societyId, payment.bankTransferJournalEntryId);
 }
 
 /** Stored payment fields after a posting (posting refs replaced, nothing else touched). */

@@ -71,6 +71,9 @@ import {
   type TransactionSnapshot,
 } from "./invoiceLedger";
 import { assertInvoiceTaxPeriodOpen } from "./salesTaxLock";
+import { storedAllocations, type MatchAllocation } from "../bankMatching";
+import { cleanCcEmails, cleanReminderOffsets, reminderOffsetsOf } from "../invoiceReminders";
+import { syncAutoReminderSchedule } from "./invoiceReminders";
 import { tagGroupLookup } from "../financeTags";
 import { validateBalancedJournalLines } from "../accountingCore";
 import {
@@ -82,6 +85,7 @@ import {
   invoiceNeedsAction,
   normalizeRevenueCategory,
   normalizeTaxLabel,
+  paymentEntryKey,
   paymentPostingLines,
   type InvoiceLedgerLine,
   type NeedsActionFlag,
@@ -181,6 +185,9 @@ function settingsView(row: Row | null, invoices: Row[]) {
     defaultPaymentMethodIds: row?.defaultPaymentMethodIds ?? [],
     defaultMemo: row?.defaultMemo,
     replyToEmail: row?.replyToEmail,
+    askPaymentReference: row?.askPaymentReference !== false,
+    autoRemindersDefault: row?.autoRemindersDefault === true,
+    reminderOffsets: reminderOffsetsOf({ reminderOffsets: row?.reminderOffsets }),
     defaultTemplateId: row?.defaultTemplateId,
     ...mappingOf(row),
   };
@@ -371,9 +378,15 @@ function invoiceLedgerState(row: Row, lctx: InvoiceLedgerContext, postedIds: Rea
   return { state: paymentsToPost ? "ready" : "posted", entryId: invoice.journalEntryId, reasons, paymentsToPost };
 }
 
-function needsActionFor(row: Row, lctx: InvoiceLedgerContext, txnById: Map<string, Row>, postedIds: ReadonlySet<string>): NeedsActionFlag[] {
+function needsActionFor(row: Row, lctx: InvoiceLedgerContext, txnById: Map<string, Row>, postedIds: ReadonlySet<string>, appliedByTxn: ReadonlyMap<string, { cents: number; count: number }> = new Map()): NeedsActionFlag[] {
   const invoice = asStored(row);
   const totals = computeInvoiceTotals(invoice.lines ?? [], invoice.discount, invoice.money);
+  // A deposit shared by several invoices matches when its shares add up to it.
+  const depositFor = (payment: StoredInvoicePayment, txn: Row): number => {
+    const shared = appliedByTxn.get(txn._id);
+    if (shared && shared.count > 1) return shared.cents === Number(txn.amountCents) ? payment.amountCents : Number(txn.amountCents);
+    return payment.baseAmountCents != null && payment.amountCents ? Math.round(Number(txn.amountCents) * payment.amountCents / payment.baseAmountCents) : Number(txn.amountCents);
+  };
   return invoiceNeedsAction(
     {
       lifecycle: invoice.status,
@@ -386,7 +399,7 @@ function needsActionFor(row: Row, lctx: InvoiceLedgerContext, txnById: Map<strin
         date: payment.date,
         amountCents: payment.amountCents,
         financialTransactionId: payment.financialTransactionId,
-        transactionAmountCents: payment.financialTransactionId ? (txnById.has(payment.financialTransactionId) ? (payment.baseAmountCents != null && payment.amountCents ? Math.round(Number(txnById.get(payment.financialTransactionId)!.amountCents) * payment.amountCents / payment.baseAmountCents) : Number(txnById.get(payment.financialTransactionId)!.amountCents)) : null) : undefined,
+        transactionAmountCents: payment.financialTransactionId ? (txnById.has(payment.financialTransactionId) ? depositFor(payment, txnById.get(payment.financialTransactionId)!) : null) : undefined,
       })),
       unmappedItems: unmappedItems(invoice, lctx),
       fxQuoteAvailable: Boolean(invoice.money?.fx),
@@ -586,10 +599,17 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
   const postedIds = new Set([...postedEntries.values()].map((entry) => entry._id));
   const logoIds = [...new Set(invoices.map(row => row.issuerSnapshot?.logoStorageId).filter((id): id is string => Boolean(id)))];
   const snapshotLogos = new Map(await Promise.all(logoIds.map(async storageKey => [storageKey, (await ctx.capabilities.storage.getDownloadUrl({ storageKey })).url ?? undefined] as const)));
+  // What each bank line has applied to invoices (one deposit can pay several).
+  const appliedByTxn = new Map<string, { cents: number; count: number }>();
+  for (const row of invoices) for (const payment of (row.payments ?? []) as StoredInvoicePayment[]) {
+    if (payment.reversedDate || !payment.financialTransactionId) continue;
+    const sum = appliedByTxn.get(payment.financialTransactionId) ?? { cents: 0, count: 0 };
+    appliedByTxn.set(payment.financialTransactionId, { cents: sum.cents + (payment.baseAmountCents ?? payment.amountCents), count: sum.count + 1 });
+  }
   const decorated = invoices
     .map((row) => Object.assign(decorate(row, today, seriesById, txnById), {
       issuerLogoUrl: row.issuerSnapshot?.logoStorageId ? snapshotLogos.get(row.issuerSnapshot.logoStorageId) : undefined,
-      needsAction: needsActionFor(row, lctx, txnById, postedIds),
+      needsAction: needsActionFor(row, lctx, txnById, postedIds, appliedByTxn),
       ledger: invoiceLedgerState(row, lctx, postedIds),
     }))
     .sort((a, b) => b.issueDate.localeCompare(a.issueDate) || b.sequence - a.sequence);
@@ -617,6 +637,10 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
       // Matched to something other than an invoice (a grant, a filing…): not offered.
       matchedElsewhere: !MATCHABLE_KINDS.has(txn.matchedKind),
       linkedInvoiceId: linked.get(txn._id)?.invoiceId,
+      // Applied to invoices so far, and what is left to apply.
+      appliedCents: appliedByTxn.get(txn._id)?.cents ?? 0,
+      remainingCents: Math.max(0, Number(txn.amountCents) - (appliedByTxn.get(txn._id)?.cents ?? 0)),
+      linkedInvoiceIds: [...new Set(storedAllocations({ amountCents: Number(txn.amountCents), matchedKind: txn.matchedKind, matchedId: txn.matchedId, matchAllocations: txn.matchAllocations }).filter((row) => row.kind === "invoice").map((row) => row.id))],
       linkedInvoiceNumber: linked.get(txn._id)?.number,
     }))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
@@ -779,7 +803,18 @@ type InvoiceArgs = PartyArgs & {
   lines: any[];
   discount?: any;
   memo?: string;
+  /** More addresses that get the invoice and its reminders. */
+  ccEmails?: string[];
+  /** "Send reminders automatically". */
+  autoReminders?: boolean;
 };
+
+/** A saved customer's default CC addresses, copied onto a new invoice. */
+async function customerCcDefaults(ctx: PortableQueryCtx, societyId: string, counterpartyId: string | undefined): Promise<string[] | undefined> {
+  if (!counterpartyId) return undefined;
+  const customer = await getOwned<Row>(ctx, "accountingCounterparties", counterpartyId, societyId);
+  return Array.isArray(customer.ccEmails) && customer.ccEmails.length ? [...customer.ccEmails] : undefined;
+}
 
 async function invoiceFields(ctx: PortableQueryCtx, args: InvoiceArgs, original: Row | null) {
   if (!isCalendarDate(args.issueDate)) throw new Error("Choose an issue date.");
@@ -836,6 +871,9 @@ async function invoiceFields(ctx: PortableQueryCtx, args: InvoiceArgs, original:
     discount,
     memo: cleanText(args.memo, 4000),
     totalCents: totals.totalCents,
+    // CC: as given, else kept, else the saved customer's defaults on a new invoice.
+    ccEmails: args.ccEmails !== undefined ? cleanCcEmails(args.ccEmails) : original ? original.ccEmails : await customerCcDefaults(ctx, args.societyId, party.counterpartyId),
+    autoReminders: args.autoReminders ?? original?.autoReminders ?? settings?.autoRemindersDefault === true,
   };
   if(new TextEncoder().encode(JSON.stringify(fields)).byteLength>900000)throw new Error("This invoice exceeds 900 KB. Reduce template artwork, item images or attachments before saving.");
   return fields;
@@ -852,6 +890,8 @@ export async function upsertPortable(ctx: PortableMutationCtx, args: InvoiceArgs
     money: args.money === undefined ? original?.money : args.money,
     documentExtras: args.documentExtras === undefined ? original?.documentExtras : args.documentExtras,
     repairJobId: args.repairJobId ?? original?.repairJobId, priceListId: args.priceListId === undefined ? original?.priceListId : args.priceListId }, original);
+  // An invoice keeps whether it asks payers to quote its number (older invoices render as they were).
+  if (original) fields.askPaymentReference = original.status === "draft" && !original.issuerSnapshot ? fields.askPaymentReference : original.askPaymentReference;
   if (original && args.paymentMethodIds === undefined) {
     fields.paymentMethods = original.paymentMethods ?? fields.paymentMethods;
     fields.paymentInstructions = original.paymentInstructions ?? fields.paymentInstructions;
@@ -885,6 +925,7 @@ export async function upsertPortable(ctx: PortableMutationCtx, args: InvoiceArgs
       if (outcome.changed) timeline = [...timeline, event("posted", "Entry in the books updated after an edit", actor)];
     }
     await ctx.db.patch(args.id, { ...fields, paidCents: paid, timeline, updatedAtISO: at });
+    await syncAutoReminderSchedule(ctx, args.id);
     return args.id;
   }
   const { sequence, number } = await allocateNumber(ctx, args.societyId);
@@ -975,13 +1016,96 @@ function snapshotOf(txn: Row): TransactionSnapshot {
   return snapshot;
 }
 
+type DepositShare = { invoice: Row; payment: StoredInvoicePayment };
+
+/**
+ * The invoice payments applied to a bank line, read from the line's
+ * allocations (or its single old-style match) and each invoice's live
+ * payments: a bounded read, never a scan of every invoice.
+ */
+async function depositShares(ctx: PortableQueryCtx, txn: Row, societyId: string): Promise<DepositShare[]> {
+  const ids = [...new Set(storedAllocations({ amountCents: Number(txn.amountCents), matchedKind: txn.matchedKind, matchedId: txn.matchedId, matchAllocations: txn.matchAllocations }).filter((row) => row.kind === "invoice").map((row) => row.id))].slice(0, 20);
+  const shares: DepositShare[] = [];
+  for (const id of ids) {
+    const invoice = (await ctx.db.get(id, "invoices")) as Row | null;
+    if (!invoice || invoice.societyId !== societyId) continue;
+    for (const payment of (invoice.payments ?? []) as StoredInvoicePayment[]) {
+      if (!payment.reversedDate && payment.financialTransactionId === txn._id) shares.push({ invoice, payment });
+    }
+  }
+  return shares;
+}
+
+function allocationsOfShares(shares: DepositShare[]): MatchAllocation[] {
+  return shares.map(({ invoice, payment }) => ({ kind: "invoice", id: invoice._id, paymentKey: payment.key, amountCents: payment.baseAmountCents ?? payment.amountCents }));
+}
+
+function sharedDepositNote(shares: DepositShare[]) {
+  const numbers = [...new Set(shares.map((share) => String(share.invoice.number)))];
+  return numbers.length > 1 ? `Payment for invoices ${numbers.join(", ")}` : `Payment for invoice ${numbers[0]}`;
+}
+
+/** Drop undefined keys so a stored payment never carries an undefined field. */
+function compactPayment(payment: StoredInvoicePayment): StoredInvoicePayment {
+  return Object.fromEntries(Object.entries(payment).filter(([, value]) => value !== undefined)) as StoredInvoicePayment;
+}
+
+/**
+ * One invoice's payment leaves a deposit other invoices still share. When it
+ * held the line's own bank posting (and the line's snapshot), those pass to
+ * the next sharing payment so the bank posting is restored only when the
+ * last share leaves; the line keeps its match, now naming the remaining
+ * invoices. Nothing is posted here.
+ */
+async function leaveSharedDeposit(ctx: PortableMutationCtx, invoice: Row, payment: StoredInvoicePayment, txn: Row, remaining: DepositShare[]) {
+  if (!payment.sharedDeposit) {
+    const heir = remaining[0];
+    const fresh = await getOwned<Row>(ctx, "invoices", heir.invoice._id, invoice.societyId);
+    const claim = {
+      transactionBefore: payment.transactionBefore,
+      voidedTransactionEntryId: payment.voidedTransactionEntryId,
+      replacedTransactionEntryId: payment.replacedTransactionEntryId,
+      bankTransferJournalEntryId: payment.bankTransferJournalEntryId,
+      bankTransferKey: payment.bankTransferJournalEntryId ? (payment.bankTransferKey ?? `${paymentEntryKey(invoice._id, payment.key)}:bank-transfer`) : undefined,
+    };
+    const payments = (fresh.payments ?? []).map((entry: StoredInvoicePayment) => entry.key === heir.payment.key ? compactPayment({ ...entry, sharedDeposit: undefined, ...claim }) : entry);
+    await ctx.db.patch(fresh._id, { payments, updatedAtISO: nowISO() });
+  }
+  await ctx.db.patch(txn._id, {
+    matchAllocations: allocationsOfShares(remaining),
+    matchedKind: "invoice",
+    matchedId: remaining[0].invoice._id,
+    reconciliationNote: sharedDepositNote(remaining),
+  });
+  await flagChangedPeriods(ctx, txn.accountId, txn.date);
+}
+
+/** The claim a payment held on its deposit, taken off its record once it passed to another invoice. */
+function withoutDepositClaim(payment: StoredInvoicePayment): StoredInvoicePayment {
+  if (payment.sharedDeposit) return payment;
+  const { transactionBefore: _before, voidedTransactionEntryId: _voided, replacedTransactionEntryId: _replaced, bankTransferJournalEntryId: _transfer, bankTransferKey: _key, ...rest } = payment;
+  return rest;
+}
+
 /**
  * Mark a deposit matched to the invoice and categorised to Accounts
  * receivable as a single line (a split is folded; its lines and any rule
  * run it cleared are kept in the snapshot and come back on unlink). Tags
- * stay as they were.
+ * stay as they were. A deposit another invoice already takes part of is
+ * shared: its category and snapshot stay with that invoice's payment, and
+ * this payment is added to the line's allocations.
  */
-async function matchDeposit(ctx: PortableMutationCtx, invoice: Row, txn: Row, lctx: InvoiceLedgerContext, actor?: string): Promise<TransactionSnapshot> {
+async function matchDeposit(
+  ctx: PortableMutationCtx, invoice: Row, txn: Row, lctx: InvoiceLedgerContext, actor: string | undefined,
+  applied: { key: string; amountCents: number },
+): Promise<{ transactionBefore: TransactionSnapshot } | { sharedDeposit: true }> {
+  const others = (await depositShares(ctx, txn, invoice.societyId)).filter((share) => share.invoice._id !== invoice._id);
+  const allocations: MatchAllocation[] = [...allocationsOfShares(others), { kind: "invoice", id: invoice._id, paymentKey: applied.key, amountCents: applied.amountCents }];
+  if (others.length) {
+    await ctx.db.patch(txn._id, { matchAllocations: allocations, reconciliationNote: sharedDepositNote([...others, { invoice, payment: { key: applied.key } as StoredInvoicePayment }]) });
+    await flagChangedPeriods(ctx, txn.accountId, txn.date);
+    return { sharedDeposit: true };
+  }
   const receivable = await receivableAccount(ctx, invoice.societyId, lctx);
   const snapshot = snapshotOf(txn);
   await ctx.db.patch(txn._id, {
@@ -991,20 +1115,29 @@ async function matchDeposit(ctx: PortableMutationCtx, invoice: Row, txn: Row, lc
     ruleId: undefined,
     ruleApplication: undefined,
     lines: undefined,
+    // Today's behaviour, kept: linking a deposit marks the bank line reconciled.
     reconciledAtISO: txn.reconciledAtISO ?? nowISO(),
     reconciledByName: txn.reconciledByName ?? actor,
     matchedKind: "invoice",
     matchedId: invoice._id,
+    matchAllocations: allocations,
     reconciliationNote: `Payment for invoice ${invoice.number}`,
   });
   await flagChangedPeriods(ctx, txn.accountId, txn.date);
-  return snapshot;
+  return { transactionBefore: snapshot };
 }
 
 /** Put a linked deposit back as it was before the link, and its own backfill entry with it. */
 async function releaseDeposit(ctx: PortableMutationCtx, invoice: Row, payment: StoredInvoicePayment) {
   if (payment.financialTransactionId) {
     const txn = (await ctx.db.get(payment.financialTransactionId, "financialTransactions")) as Row | null;
+    const remaining = txn && txn.societyId === invoice.societyId
+      ? (await depositShares(ctx, txn, invoice.societyId)).filter((share) => !(share.invoice._id === invoice._id && share.payment.key === payment.key))
+      : [];
+    if (txn && remaining.length) {
+      await leaveSharedDeposit(ctx, invoice, payment, txn, remaining);
+      return;
+    }
     if (txn && txn.societyId === invoice.societyId && txn.matchedKind === "invoice" && txn.matchedId === invoice._id) {
       const before = payment.transactionBefore ?? {};
       await ctx.db.patch(txn._id, {
@@ -1017,6 +1150,7 @@ async function releaseDeposit(ctx: PortableMutationCtx, invoice: Row, payment: S
         reconciledByName: before.reconciledByName,
         matchedKind: before.matchedKind,
         matchedId: before.matchedId,
+        matchAllocations: undefined,
         reconciliationNote: before.reconciliationNote,
         lines: before.lines,
         ...(payment.replacedTransactionEntryId && txn.invoicePaymentRelease ? { invoicePaymentRelease: { ...txn.invoicePaymentRelease, journalEntryIds: txn.invoicePaymentRelease.journalEntryIds.filter((id: string) => id !== payment.replacedTransactionEntryId) } } : {}),
@@ -1027,12 +1161,18 @@ async function releaseDeposit(ctx: PortableMutationCtx, invoice: Row, payment: S
   await restoreDepositEntry(ctx, invoice.societyId, payment.voidedTransactionEntryId);
 }
 
-type CorrectedDepositRelease = { transaction: Row | null; restoration?: { lines: InvoiceLedgerLine[]; basis: JournalBasis } };
+type CorrectedDepositRelease = { transaction: Row | null; restoration?: { lines: InvoiceLedgerLine[]; basis: JournalBasis }; remaining?: DepositShare[] };
 
 /** A correction retains historical payment entries and restores bank accounting only on its effective date. */
 async function prepareCorrectedDepositRelease(ctx: PortableQueryCtx, invoice: Row, payment: StoredInvoicePayment): Promise<CorrectedDepositRelease> {
   const transaction = payment.financialTransactionId ? await getOwned<Row>(ctx, "financialTransactions", payment.financialTransactionId, invoice.societyId) : null;
-  if (transaction && (transaction.matchedKind !== "invoice" || transaction.matchedId !== invoice._id)) throw new Error("The linked bank match changed; review it before reversing this settlement.");
+  const shares = transaction ? await depositShares(ctx, transaction, invoice.societyId) : [];
+  const isThis = (share: DepositShare) => share.invoice._id === invoice._id && share.payment.key === payment.key;
+  const sharedHere = shares.length > 1 && shares.some(isThis);
+  if (transaction && !sharedHere && (transaction.matchedKind !== "invoice" || transaction.matchedId !== invoice._id)) throw new Error("The linked bank match changed; review it before reversing this settlement.");
+  // Other invoices still share the deposit: its bank posting stays with them and nothing is restored yet.
+  const remaining = shares.filter((share) => !isThis(share));
+  if (transaction && remaining.length) return { transaction, remaining };
   const originalId = payment.replacedTransactionEntryId ?? payment.voidedTransactionEntryId;
   if (!originalId) return { transaction };
   const entry = await getOwned<Row>(ctx, "journalEntries", originalId, invoice.societyId);
@@ -1040,7 +1180,8 @@ async function prepareCorrectedDepositRelease(ctx: PortableQueryCtx, invoice: Ro
   if (entry.status !== (payment.replacedTransactionEntryId ? "posted" : "void")) throw new Error("The replaced bank journal changed; review it before reversing this settlement.");
   if (payment.replacedTransactionEntryId) {
     const transfer = payment.bankTransferJournalEntryId ? await getOwned<Row>(ctx, "journalEntries", payment.bankTransferJournalEntryId, invoice.societyId) : null;
-    if (!transfer || transfer.status !== "posted" || transfer.source !== "invoice_bank_transfer" || transfer.sourceExternalId !== `invoice:${invoice._id}:payment:${payment.key}:bank-transfer`) throw new Error("The original bank transfer journal changed; review it before reversing this settlement.");
+    const transferKey = payment.bankTransferKey ?? `invoice:${invoice._id}:payment:${payment.key}:bank-transfer`;
+    if (!transfer || transfer.status !== "posted" || transfer.source !== "invoice_bank_transfer" || transfer.sourceExternalId !== transferKey) throw new Error("The original bank transfer journal changed; review it before reversing this settlement.");
     validateBalancedJournalLines(await entryLines(ctx, transfer._id));
   }
   const lines = (await entryLines(ctx, entry._id)).map(line => ({ ...line, side: line.side as "debit" | "credit" }));
@@ -1056,15 +1197,23 @@ async function releaseCorrectedDeposit(ctx: PortableMutationCtx, invoice: Row, p
     const before = payment.transactionBefore ?? {};
     const previous = txn.invoicePaymentRelease;
     const invoicePaymentRelease = { date: previous && previous.date > date ? previous.date : date, journalEntryIds: [...new Set([...(previous?.journalEntryIds ?? []), ...(payment.journalEntryId ? [payment.journalEntryId] : [])])] };
-    await ctx.db.patch(txn._id, { category: before.category, accountingAccountId: before.accountingAccountId, categorizedBy: before.categorizedBy, ruleId: before.ruleId, ruleApplication: before.ruleApplication, reconciledAtISO: before.reconciledAtISO, reconciledByName: before.reconciledByName, matchedKind: before.matchedKind, matchedId: before.matchedId, reconciliationNote: before.reconciliationNote, lines: before.lines, invoicePaymentRelease });
-    await flagChangedPeriods(ctx, txn.accountId, txn.date);
+    if (prepared.remaining?.length) {
+      await leaveSharedDeposit(ctx, invoice, payment, txn, prepared.remaining);
+      await ctx.db.patch(txn._id, { invoicePaymentRelease });
+    } else {
+      await ctx.db.patch(txn._id, { category: before.category, accountingAccountId: before.accountingAccountId, categorizedBy: before.categorizedBy, ruleId: before.ruleId, ruleApplication: before.ruleApplication, reconciledAtISO: before.reconciledAtISO, reconciledByName: before.reconciledByName, matchedKind: before.matchedKind, matchedId: before.matchedId, matchAllocations: undefined, reconciliationNote: before.reconciliationNote, lines: before.lines, invoicePaymentRelease });
+      await flagChangedPeriods(ctx, txn.accountId, txn.date);
+    }
   }
   return restoredTransactionJournalEntryId;
 }
 
 /** Take a payment out of the books and unlink its deposit (refused in a closed period or closed books). */
 async function unwindPayment(ctx: PortableMutationCtx, invoice: Row, payment: StoredInvoicePayment) {
-  await unpostPayment(ctx, invoice.societyId, payment);
+  const txn = payment.financialTransactionId ? (await ctx.db.get(payment.financialTransactionId, "financialTransactions")) as Row | null : null;
+  const sharedWithOthers = Boolean(txn && txn.societyId === invoice.societyId && (await depositShares(ctx, txn, invoice.societyId)).some((share) => !(share.invoice._id === invoice._id && share.payment.key === payment.key)));
+  // The deposit's reclassification passes to the next sharing invoice instead of being voided.
+  await unpostPayment(ctx, invoice.societyId, payment, { keepBankClaim: sharedWithOthers && !payment.sharedDeposit });
   await releaseDeposit(ctx, invoice, payment);
 }
 
@@ -1159,6 +1308,7 @@ export async function markSentPortable(ctx: PortableMutationCtx, args: MarkSentA
     const timeline = [...(row.timeline ?? []), { ...event("sent", `External sending recorded: ${INVOICE_DELIVERY_METHOD_LABEL[method]} on ${sentDate}`, actor), externalDelivery }];
     if (new TextEncoder().encode(JSON.stringify({ ...row, externalDelivery, timeline })).byteLength > 950000) throw new Error("This invoice is too large for another history entry. Reduce inline artwork before finalizing a replacement.");
     await ctx.db.patch(row._id, { status: "sent", sentAtISO: at, externalDelivery, updatedAtISO: at, timeline });
+    await syncAutoReminderSchedule(ctx, row._id);
     sent += 1;
   }
   return { sent, emailed: 0, skipped: rows.length - eligible.length, posted: result.posted };
@@ -1203,6 +1353,7 @@ export async function recordAutomatedInvoiceSending(ctx: PortableMutationCtx, { 
     ...(!row.externalDelivery || row.externalDelivery.sentDate <= sentDate ? { externalDelivery } : {}),
     updatedAtISO: at, timeline,
   });
+  await syncAutoReminderSchedule(ctx, row._id, String(run.createdByUserId));
   return row._id;
 }
 
@@ -1265,6 +1416,7 @@ export async function voidInvoicesPortable(ctx: PortableMutationCtx, { societyId
       reversed += 1;
     }
     await ctx.db.patch(row._id, { status: "void", voidedAtISO: at, voidReason: why, ...(reversalId ? { reversalJournalEntryId: reversalId } : {}), updatedAtISO: at, timeline: [...(row.timeline ?? []), ...events] });
+    await syncAutoReminderSchedule(ctx, row._id);
     voided += 1;
   }
   return { voided, skippedPaid, skipped, reversed };
@@ -1365,15 +1517,20 @@ export async function removePortable(ctx: PortableMutationCtx, { id }: { id: str
 }
 
 /** A money-in bank line this invoice may link: this workspace's, not linked to another payment, not matched elsewhere. */
-async function linkableDeposit(ctx: PortableQueryCtx, invoice: Row, transactionId: string, paymentDate?: string): Promise<Row> {
+async function linkableDeposit(ctx: PortableQueryCtx, invoice: Row, transactionId: string, paymentDate?: string, amountCents?: number): Promise<Row> {
   const txn = await getOwned<Row>(ctx, "financialTransactions", transactionId, invoice.societyId);
   if (!(Number(txn.amountCents) > 0)) throw new Error("Only money-in bank transactions can be linked to a payment.");
   const account = txn.accountId ? await getOwned<LedgerAccount>(ctx, "financialAccounts", txn.accountId, invoice.societyId) : null;
   const lctx = await loadInvoiceLedgerContext(ctx, invoice.societyId);
   if ((txn.currency ?? account?.currency ?? lctx.workspaceCurrency) !== invoice.currency) throw new Error("The bank deposit currency must match the invoice. Record currency exchange separately in the books.");
   const invoices = await loadInvoices(ctx, invoice.societyId);
-  const alreadyLinked = invoices.some((other) => (other.payments ?? []).some((payment: StoredInvoicePayment) => !payment.reversedDate && payment.financialTransactionId === transactionId));
-  if (alreadyLinked) throw new Error("That bank transaction is already linked to an invoice payment.");
+  const linkedHere = invoices.filter((other) => other._id === invoice._id).some((other) => (other.payments ?? []).some((payment: StoredInvoicePayment) => !payment.reversedDate && payment.financialTransactionId === transactionId));
+  if (linkedHere) throw new Error("That bank transaction is already linked to a payment on this invoice.");
+  // A deposit other invoices take part of can be shared while some of it is left to apply.
+  const applied = invoices.filter((other) => other._id !== invoice._id).flatMap((other) => (other.payments ?? []) as StoredInvoicePayment[]).filter((payment) => !payment.reversedDate && payment.financialTransactionId === transactionId);
+  const appliedCents = applied.reduce((sum, payment) => sum + (payment.baseAmountCents ?? payment.amountCents), 0);
+  if (applied.length && (invoice.money?.fx || appliedCents >= Number(txn.amountCents))) throw new Error("That bank transaction is already fully applied to other invoices.");
+  if (applied.length && amountCents !== undefined && appliedCents + amountCents > Number(txn.amountCents)) throw new Error(`Only ${money(Number(txn.amountCents) - appliedCents)} of that bank transaction is left to apply.`);
   if (!MATCHABLE_KINDS.has(txn.matchedKind)) throw new Error(`That bank transaction is already matched to a ${txn.matchedKind} record.`);
   await assertDepositClaimable(ctx, invoice.societyId, transactionId, paymentDate);
   return txn;
@@ -1480,7 +1637,13 @@ async function recordSettlement(ctx: PortableMutationCtx, args: SettlementArgs, 
     const account = await getOwned<Row>(ctx, "financialAccounts", txn.accountId, row.societyId);
     if (active.some((payment: StoredInvoicePayment) => payment.financialTransactionId === txn!._id)) throw new Error("That bank transaction is already linked to a payment.");
     const invoices = await loadInvoices(ctx, row.societyId);
-    if (invoices.some((invoice) => invoice._id !== row._id && (invoice.payments ?? []).some((payment: StoredInvoicePayment) => !payment.reversedDate && payment.financialTransactionId === txn!._id))) throw new Error("That bank transaction is already linked to another invoice.");
+    // One deposit can pay several invoices: each takes its own share, never more than is left on the line.
+    const applied = invoices.filter((invoice) => invoice._id !== row._id).flatMap((invoice) => (invoice.payments ?? []) as StoredInvoicePayment[]).filter((payment) => !payment.reversedDate && payment.financialTransactionId === txn!._id);
+    if (applied.length) {
+      if (kind !== "payment" || foreign) throw new Error("That bank transaction is already linked to another invoice.");
+      const left = Number(txn.amountCents) - applied.reduce((sum, payment) => sum + (payment.baseAmountCents ?? payment.amountCents), 0);
+      if (amountCents > left) throw new Error(left > 0 ? `Only ${money(left)} of that bank transaction is left to apply.` : "That bank transaction is already fully applied to other invoices.");
+    }
     if ((account.currency ?? lctx.workspaceCurrency) !== lctx.workspaceCurrency || ((foreign || kind === "refund") && Number(txn.amountCents) !== expectedBase) || (kind === "payment" && Number(txn.amountCents) <= 0)) throw new Error("The bank transaction must match the explicit settlement amount in the books currency.");
     await assertDepositClaimable(ctx, row.societyId, txn._id, args.date);
   } else if (!noncash) {
@@ -1508,7 +1671,7 @@ async function recordSettlement(ctx: PortableMutationCtx, args: SettlementArgs, 
   if (row.status === "draft" || !row.journalEntryId) { const outcome = await syncAccrual(ctx, asStored(next), lctx, userId); if (outcome.entryId) next.journalEntryId = outcome.entryId; }
   const fxRevaluations = await reverseOpenInvoiceRevaluations(ctx, asStored(next), args.date, userId);
   next.fxRevaluations = fxRevaluations;
-  if (txn) payment = { ...payment, transactionBefore: await matchDeposit(ctx, row, txn, lctx, actor) };
+  if (txn) payment = { ...payment, ...await matchDeposit(ctx, row, txn, lctx, actor, { key: payment.key, amountCents }) };
   payment = withPosting(payment, await postPayment(ctx, asStored(next), payment, lctx, userId));
   await ctx.db.patch(row._id, { status: lifecycle, ...(row.status === "draft" ? { issuedAtISO: at } : {}), ...(issuerSnapshot ? { issuerSnapshot } : {}), ...(issuerTaxRegistrationsSnapshot ? { issuerTaxRegistrationsSnapshot } : {}), ...(next.journalEntryId ? { journalEntryId: next.journalEntryId } : {}), fxRevaluations, payments: [...previous, payment], paidCents: sumPaid([...previous, payment]), totalCents: total, updatedAtISO: at, timeline: [...(row.timeline ?? []), ...(row.status === "draft" ? [event("issued", "Finalized when recording settlement; external sending has not been recorded", actor)] : []), event(kind, `${kind === "payment" ? "Payment" : kind === "write_off" ? "Write-off" : kind === "credit" ? "Credit" : "Refund"} recorded`, actor, amountCents)] });
   return payment.key;
@@ -1537,7 +1700,7 @@ export async function removePaymentPortable(ctx: PortableMutationCtx, args: { id
   const fxRevaluations = await reverseOpenInvoiceRevaluations(ctx, asStored(row), date, userId);
   const reversals = await reverseSettlementPosting(ctx, asStored(row), payment, date, userId, prepared);
   const restoredTransactionJournalEntryId = await releaseCorrectedDeposit(ctx, row, payment, date, depositRelease, userId);
-  const payments = row.payments.map((entry: StoredInvoicePayment) => entry.key === paymentKey ? { ...entry, ...reversals, ...(restoredTransactionJournalEntryId ? { restoredTransactionJournalEntryId } : {}), reversedDate: date, reversedAtISO: nowISO(), reversalReason: reason } : entry);
+  const payments = row.payments.map((entry: StoredInvoicePayment) => entry.key === paymentKey ? { ...(depositRelease.remaining?.length ? withoutDepositClaim(entry) : entry), ...reversals, ...(restoredTransactionJournalEntryId ? { restoredTransactionJournalEntryId } : {}), reversedDate: date, reversedAtISO: nowISO(), reversalReason: reason } : entry);
   await ctx.db.patch(id, { payments, fxRevaluations, paidCents: sumPaid(payments), updatedAtISO: nowISO(), timeline: [...(row.timeline ?? []), event("settlement_reversed", "Settlement reversed; original retained for audit", await actorName(ctx, row.societyId), payment.amountCents)] });
   return id;
 }
@@ -1588,7 +1751,7 @@ export async function linkDepositPortable(
   const current = row.payments[index] as StoredInvoicePayment;
   if(current.reversedDate||(current.kind&&current.kind!=="payment"))throw new Error("Only active cash payments can link a bank deposit.");
   if (financialTransactionId && current.financialTransactionId === financialTransactionId) return paymentKey;
-  const txn = financialTransactionId ? await linkableDeposit(ctx, {...row,currency:row.money?.fx?.baseCurrency??row.currency}, financialTransactionId, current.date) : null;
+  const txn = financialTransactionId ? await linkableDeposit(ctx, {...row,currency:row.money?.fx?.baseCurrency??row.currency}, financialTransactionId, current.date, current.baseAmountCents ?? current.amountCents) : null;
   if (txn) assertReleasedBankDate(txn, current.date);
   if (depositAccountId && !txn) await assertDepositAccount(ctx, row.societyId, depositAccountId, row.money?.fx?.baseCurrency??row.currency);
   const lctx = await loadInvoiceLedgerContext(ctx, row.societyId);
@@ -1605,10 +1768,12 @@ export async function linkDepositPortable(
     journalEntryId: _entry,
     cashBasisEntryId: _cash,
     depositAccountId: _deposit,
+    sharedDeposit: _shared,
+    bankTransferKey: _transferKey,
     ...base
   } = current;
   let payment: StoredInvoicePayment = { ...base, ...(txn ? { financialTransactionId: txn._id } : depositAccountId ? { depositAccountId } : {}) };
-  if (txn) payment = { ...payment, transactionBefore: await matchDeposit(ctx, row, txn, lctx, actor) };
+  if (txn) payment = { ...payment, ...await matchDeposit(ctx, row, txn, lctx, actor, { key: payment.key, amountCents: payment.baseAmountCents ?? payment.amountCents }) };
   const payments = [...row.payments];
   payments[index] = payment;
   payment = withPosting(payment, await postPayment(ctx, asStored({ ...row, payments }), payment, lctx, await actingUser(ctx, row.societyId)));
@@ -1847,6 +2012,8 @@ type CustomerArgs = {
   oneOffName?: string;
   /** Also corrects the name on invoices that have already been sent. */
   updateSentInvoices?: boolean;
+  /** Addresses copied onto this customer's new invoices as CC. */
+  ccEmails?: string[];
 };
 
 /**
@@ -1865,6 +2032,7 @@ export async function upsertCustomerPortable(ctx: PortableMutationCtx, args: Cus
     name,
     contactName: cleanText(args.contactName, 200),
     email: cleanText(args.email, 200),
+    ...(args.ccEmails !== undefined ? { ccEmails: cleanCcEmails(args.ccEmails) } : {}),
     phone: cleanText(args.phone, 60),
     address: cleanText(args.address, 500),
     notes: cleanText(args.notes, 2000),
@@ -2060,7 +2228,7 @@ export async function issueFromSeriesPortable(ctx: PortableMutationCtx, { id }: 
 
 export async function saveSettingsPortable(
   ctx: PortableMutationCtx,
-  args: { societyId: string; prefix: string; nextNumber: number; defaultTerms: string; paymentInstructions?: string; paymentMethods?: InvoiceReceivingMethod[]; defaultPaymentMethodIds?: string[]; defaultMemo?: string; replyToEmail?: string },
+  args: { societyId: string; prefix: string; nextNumber: number; defaultTerms: string; paymentInstructions?: string; paymentMethods?: InvoiceReceivingMethod[]; defaultPaymentMethodIds?: string[]; defaultMemo?: string; replyToEmail?: string; askPaymentReference?: boolean; autoRemindersDefault?: boolean; reminderOffsets?: number[] },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
   const [settings, invoices] = await Promise.all([loadSettings(ctx, args.societyId), loadInvoices(ctx, args.societyId)]);
@@ -2081,6 +2249,9 @@ export async function saveSettingsPortable(
     paymentInstructions: cleanText(args.paymentInstructions, 2000),
     defaultMemo: cleanText(args.defaultMemo, 2000),
     replyToEmail,
+    ...(args.askPaymentReference !== undefined ? { askPaymentReference: args.askPaymentReference } : {}),
+    ...(args.autoRemindersDefault !== undefined ? { autoRemindersDefault: args.autoRemindersDefault } : {}),
+    ...(args.reminderOffsets !== undefined ? { reminderOffsets: cleanReminderOffsets(args.reminderOffsets) } : {}),
     updatedAtISO: nowISO(),
   };
   if (settings) {
@@ -2238,7 +2409,7 @@ export async function postExistingPortable(ctx: PortableMutationCtx, { societyId
         const posting = await postPayment(ctx, asStored({ ...current, payments }), original, lctx, userId);
         let payment = original;
         if (txn && txn.societyId === societyId && !(txn.matchedKind === "invoice" && txn.matchedId === row._id) && MATCHABLE_KINDS.has(txn.matchedKind)) {
-          payment = { ...payment, transactionBefore: await matchDeposit(ctx, row, txn, lctx, actor) };
+          payment = { ...payment, ...await matchDeposit(ctx, row, txn, lctx, actor, { key: original.key, amountCents: original.baseAmountCents ?? original.amountCents }) };
         }
         payments[index] = withPosting(payment, posting);
         await ctx.db.patch(row._id, { payments });

@@ -153,6 +153,10 @@ export type MoneyInTransaction = {
   matchedElsewhere?: boolean;
   linkedInvoiceId?: string;
   linkedInvoiceNumber?: string;
+  /** Applied to invoices so far, and what is left to apply (one deposit can pay several invoices). */
+  appliedCents?: number;
+  remainingCents?: number;
+  linkedInvoiceIds?: string[];
 };
 
 export type DuesCandidate = {

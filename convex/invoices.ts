@@ -36,6 +36,8 @@ import {
   postingPreviewPortable,
   postExistingPortable,
 } from "../shared/functions/invoices";
+import { bankMatchPortable, matchBankLinePortable, unmatchBankLinePortable } from "../shared/functions/bankMatching";
+import { setAutoRemindersPortable, reminderPlanPortable, sendDraftPortable, sendInvoicePortable, cancelScheduledSendPortable } from "../shared/functions/invoiceReminders";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 import { buildConvexCapabilities } from "./providers/capabilities";
 import { taxAssessmentValidator } from "./validators/taxAssessment";
@@ -108,6 +110,8 @@ export const upsert = authorizedMutation("invoices:upsert", mutation)({
     lines: v.array(clientLineValidator),
     discount: v.optional(invoiceDiscountValidator),
     memo: v.optional(v.string()),
+    ccEmails: v.optional(v.array(v.string())),
+    autoReminders: v.optional(v.boolean()),
     actingUserId: v.optional(v.id("users")),
   },
   returns: v.any(),
@@ -275,6 +279,7 @@ export const upsertCustomer = authorizedMutation("invoices:upsertCustomer", muta
     notes: v.optional(v.string()),
     oneOffName: v.optional(v.string()),
     updateSentInvoices: v.optional(v.boolean()),
+    ccEmails: v.optional(v.array(v.string())),
   },
   returns: v.any(),
   handler: async (ctx, args) => upsertCustomerPortable(await toPortableMutationCtx(ctx), args),
@@ -339,6 +344,9 @@ export const saveSettings = authorizedMutation("invoices:saveSettings", mutation
     defaultPaymentMethodIds: v.optional(v.array(v.string())),
     defaultMemo: v.optional(v.string()),
     replyToEmail: v.optional(v.string()),
+    askPaymentReference: v.optional(v.boolean()),
+    autoRemindersDefault: v.optional(v.boolean()),
+    reminderOffsets: v.optional(v.array(v.number())),
   },
   returns: v.any(),
   handler: async (ctx, args) => saveSettingsPortable(await toPortableMutationCtx(ctx), args),
@@ -402,4 +410,48 @@ export const setRepairStatus = authorizedMutation("invoices:setRepairStatus", mu
 export const invoiceRepairJob = authorizedMutation("invoices:invoiceRepairJob", mutation)({
   args: { id: v.id("repairJobs") }, returns: v.any(),
   handler: async (ctx, args) => invoiceRepairJobPortable(await toPortableMutationCtx(ctx), args),
+});
+
+// Matching from the bank line (the transaction panel's "Match to…" section; shared/functions/bankMatching.ts).
+export const bankMatch = authorizedQuery("invoices:bankMatch", query)({
+  args: { id: v.id("financialTransactions"), search: v.optional(v.boolean()) },
+  returns: v.any(),
+  handler: async (ctx, args) => bankMatchPortable(await toPortableQueryCtx(ctx), args),
+});
+export const matchBankLine = authorizedMutation("invoices:matchBankLine", mutation)({
+  args: { id: v.id("financialTransactions"), allocations: v.array(v.object({ kind: v.string(), id: v.string(), amountCents: v.number() })) },
+  returns: v.any(),
+  handler: async (ctx, args) => matchBankLinePortable(await toPortableMutationCtx(ctx), args),
+});
+export const unmatchBankLine = authorizedMutation("invoices:unmatchBankLine", mutation)({
+  args: { id: v.id("financialTransactions"), kind: v.string(), documentId: v.string(), paymentKey: v.optional(v.string()) },
+  returns: v.any(),
+  handler: async (ctx, args) => unmatchBankLinePortable(await toPortableMutationCtx(ctx), args),
+});
+
+// Automatic reminders and "Finalize and send" (shared/functions/invoiceReminders.ts).
+export const setAutoReminders = authorizedMutation("invoices:setAutoReminders", mutation)({
+  args: { id: v.id("invoices"), enabled: v.boolean() },
+  returns: v.any(),
+  handler: async (ctx, args) => setAutoRemindersPortable(await toPortableMutationCtx(ctx), args),
+});
+export const reminderPlan = authorizedQuery("invoices:reminderPlan", query)({
+  args: { id: v.id("invoices") },
+  returns: v.any(),
+  handler: async (ctx, args) => reminderPlanPortable(await toPortableQueryCtx(ctx), args),
+});
+export const sendDraft = authorizedQuery("invoices:sendDraft", query)({
+  args: { id: v.id("invoices") },
+  returns: v.any(),
+  handler: async (ctx, args) => sendDraftPortable(await toPortableQueryCtx(ctx), args),
+});
+export const send = authorizedMutation("invoices:send", mutation)({
+  args: { id: v.id("invoices"), to: v.string(), cc: v.optional(v.array(v.string())), subject: v.string(), message: v.string(), sendDate: v.optional(v.string()) },
+  returns: v.any(),
+  handler: async (ctx, args) => sendInvoicePortable(await toPortableMutationCtx(ctx), args),
+});
+export const cancelScheduledSend = authorizedMutation("invoices:cancelScheduledSend", mutation)({
+  args: { id: v.id("invoices") },
+  returns: v.any(),
+  handler: async (ctx, args) => cancelScheduledSendPortable(await toPortableMutationCtx(ctx), args),
 });

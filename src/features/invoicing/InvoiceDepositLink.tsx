@@ -8,6 +8,7 @@ import { useToast } from "../../components/Toast";
 import { formatDate } from "../../lib/format";
 import { formatMoney } from "../../lib/money";
 import { suggestPaymentTransactions } from "../../../shared/invoicing";
+import { linkableDeposits } from "./depositOptions";
 import type { InvoicePaymentView, InvoiceRow, MoneyInTransaction } from "./types";
 
 type Props = {
@@ -28,7 +29,7 @@ export function InvoiceDepositLink({ invoice, payment, transactions, onDone }: P
   const [busy, setBusy] = useState(false);
   const baseCurrency = invoice.money?.fx?.baseCurrency ?? invoice.currency;
   const baseAmountCents = payment.baseAmountCents ?? payment.amountCents;
-  const available = useMemo(() => transactions.filter((txn) => !txn.matchedElsewhere && (txn.currency ?? "CAD") === baseCurrency && (!txn.releasedDate || txn.releasedDate <= payment.date) && (!txn.linkedInvoiceId || txn._id === payment.financialTransactionId)), [transactions, payment.financialTransactionId, payment.date, baseCurrency]);
+  const available = useMemo(() => linkableDeposits(transactions, invoice._id, baseCurrency, payment.financialTransactionId).filter((txn) => !txn.releasedDate || txn.releasedDate <= payment.date), [transactions, invoice._id, payment.financialTransactionId, payment.date, baseCurrency]);
   const suggestions = useMemo(
     () => suggestPaymentTransactions({ ...invoice, issueDate: invoice.issueDate, balanceCents: baseAmountCents, totalCents: baseAmountCents }, available.filter((txn) => txn._id !== payment.financialTransactionId)),
     [invoice, baseAmountCents, payment.financialTransactionId, available],

@@ -1052,3 +1052,69 @@
   .invoice-card > .card__head:has(> .btn) { flex-wrap: nowrap; align-items: flex-start; }
   .invoice-card > .card__head:has(> .btn) > :first-child { flex: 1 1 auto; min-width: 0; }
 }
+
+/* Matching a bank line from the transaction panel (TransactionMatchSection):
+ * matched records with Unmatch, line / applied / remaining totals, and the
+ * "Match to…" list with reasons and an editable amount per invoice. */
+.bank-match { display: flex; flex-direction: column; gap: token(s-2); min-width: 0; }
+.bank-match__state, .bank-match__hint { margin: 0; font-size: token(fs-sm); }
+.bank-match__applied { display: grid; gap: token(s-1); margin: 0; padding: 0; list-style: none; }
+.bank-match__applied-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: token(s-1) token(s-2);
+  font-size: token(fs-sm);
+  .money { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+}
+.bank-match__applied-text { display: flex; flex-wrap: wrap; gap: 0 token(s-2); min-width: 0; overflow-wrap: anywhere; }
+.bank-match__unmatch, .bank-match__confirm { grid-column: 1 / -1; justify-self: start; }
+.bank-match__confirm { display: flex; gap: token(s-2); }
+.bank-match__totals {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: token(s-2);
+  border-radius: token(r-md);
+  background: token(bg-subtle);
+  font-size: token(fs-sm);
+  > div { display: flex; justify-content: space-between; gap: token(s-2); }
+  dt { color: token(text-secondary); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  > div:last-child { font-weight: token(fw-semibold); }
+  .is-over dd { color: token(font-color-danger); }
+}
+.bank-match__picker { display: flex; flex-direction: column; gap: token(s-2); }
+.bank-match__picker-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: token(s-2); font-size: token(fs-sm); }
+.bank-match__list { display: grid; gap: token(s-2); margin: 0; padding: 0; list-style: none; }
+.bank-match__candidate {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: token(s-1) token(s-2);
+  min-height: 44px;
+  padding: token(s-2);
+  border: 1px solid token(border);
+  border-radius: token(r-md);
+  background: token(bg-panel);
+  &.is-selected { border-color: token(accent); box-shadow: 0 0 0 1px token(accent); }
+  > input { width: 18px; height: 18px; margin: 2px 0 0; }
+}
+.bank-match__candidate-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: token(fs-sm); overflow-wrap: anywhere; .muted { font-size: token(fs-xs); } }
+.bank-match__candidate-amount { display: flex; flex-direction: column; align-items: flex-end; font-size: token(fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; .muted { font-size: token(fs-xs); } }
+.bank-match__reasons { display: flex; flex-wrap: wrap; gap: 4px; }
+.bank-match__reason { padding: 1px token(s-2); border-radius: token(r-pill); background: token(bg-subtle); color: token(text-secondary); font-size: token(fs-xs); }
+.bank-match__apply {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: token(s-2);
+  font-size: token(fs-sm);
+  .input { width: 9em; min-height: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+}
+.bank-match__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: token(s-2); }
+@media (max-width: 560px) {
+  .bank-match__actions .btn, .bank-match__confirm .btn, .bank-match__unmatch { min-height: 44px; }
+  .bank-match__apply { grid-column: 1 / -1; .input { flex: 1; min-height: 44px; } }
+}

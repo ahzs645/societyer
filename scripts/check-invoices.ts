@@ -173,7 +173,8 @@ assert.equal(yogaOverdue.status, "overdue");
 const suggestion = suggestPaymentTransactions(yogaOverdue, ws.transactions.filter((t: any) => !t.linkedInvoiceId))[0];
 assert.equal(suggestion._id, "static_tx_invoice_yoga");
 await inv.recordPaymentPortable(ctx, { id: yogaOverdue._id, date: today, amountCents: 20000, method: "e_transfer", financialTransactionId: suggestion._id });
-await assert.rejects(() => inv.recordPaymentPortable(ctx, { id: "static_invoice_dues_noor", date: today, amountCents: 100, method: "e_transfer", financialTransactionId: suggestion._id }), /already linked/);
+// The same deposit can't be linked twice to one invoice (other invoices may share what is left of it: check-bank-matching.ts).
+await assert.rejects(() => inv.recordPaymentPortable(ctx, { id: yogaOverdue._id, date: today, amountCents: 100, method: "e_transfer", financialTransactionId: suggestion._id }), /already linked/);
 await assert.rejects(() => inv.recordPaymentPortable(ctx, { id: yogaOverdue._id, date: today, amountCents: 99999, method: "cash" }), /balance/);
 await inv.recordPaymentPortable(ctx, { id: yogaOverdue._id, date: today, amountCents: 30400, method: "cash" });
 ws = await inv.workspacePortable(ctx, { societyId: S });
