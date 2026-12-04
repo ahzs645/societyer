@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Check, Copy, Inbox, KeyRound, Link2, RotateCw, ShieldOff, X } from "lucide-react";
 import { api } from "@/lib/convexApi";
@@ -139,8 +139,25 @@ function RequestReview({ societyId, request }: { societyId: string; request: Emp
  * the personal link, when it was last opened, what happened with it, and the
  * employee's requests waiting for approval.
  */
-export function EmployeePayAccessPanel({ societyId, employeeId }: { societyId: string; employeeId: string }) {
+export function EmployeePayAccessPanel({
+  societyId,
+  employeeId,
+  former = false,
+  focus = false,
+}: {
+  societyId: string;
+  employeeId: string;
+  /** Their employment has ended: say whether the link still lets them fetch their final statement and T4. */
+  former?: boolean;
+  /** Scroll this section into view once loaded (the row menu's "Invite to view pay"). */
+  focus?: boolean;
+}) {
   const data = useQuery(api.payrollSelfService.employeeAccess, { societyId, employeeId }) as EmployeeAccess | undefined;
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const loaded = data !== undefined;
+  useEffect(() => {
+    if (focus && loaded) sectionRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [focus, loaded]);
   const invite = useMutation(api.payrollSelfService.invite);
   const renew = useMutation(api.payrollSelfService.renewLink);
   const revoke = useMutation(api.payrollSelfService.revokeLink);
@@ -150,7 +167,7 @@ export function EmployeePayAccessPanel({ societyId, employeeId }: { societyId: s
   const [busy, setBusy] = useState(false);
   const local = isLocalDataRuntime();
 
-  if (data === undefined) return <section className="employee-pay-access" aria-busy="true"><h3>Pay page</h3><p className="muted" role="status">Loading pay page access…</p></section>;
+  if (data === undefined) return <section className="employee-pay-access" aria-busy="true" ref={sectionRef}><h3>Pay page</h3><p className="muted" role="status">Loading pay page access…</p></section>;
   const link = data.link;
   const state = link ? LINK_STATE[link.state] : null;
   const activeLink = link?.state === "active";
@@ -207,7 +224,7 @@ export function EmployeePayAccessPanel({ societyId, employeeId }: { societyId: s
   const decided = data.requests.filter((request) => request.status !== "pending").slice(0, 5);
 
   return (
-    <section className="employee-pay-access" aria-labelledby={`pay-page-${employeeId}`}>
+    <section className="employee-pay-access" aria-labelledby={`pay-page-${employeeId}`} ref={sectionRef}>
       <div className="employee-pay-access__head">
         <h3 id={`pay-page-${employeeId}`}><KeyRound size={14} aria-hidden="true" /> Pay page</h3>
         {state && <Badge tone={state.tone}>{state.label}</Badge>}
@@ -215,6 +232,13 @@ export function EmployeePayAccessPanel({ societyId, employeeId }: { societyId: s
       <p className="muted">
         A personal link where {data.employeeName} sees their own pay statements and T4 slips, and can send a TD1, a new address or new direct deposit details for you to approve. It asks for their date of birth first.
       </p>
+      {former && (
+        <p className="field__hint" role="note">
+          {activeLink
+            ? `${data.employeeName} has left. Ending their employment doesn't close this link, so they can still get their final statement and T4 slips until it expires.`
+            : `${data.employeeName} has left. ${link ? "Their link no longer works; send a new one" : "Invite them"} if they need their final statement or T4 slips.`}
+        </p>
+      )}
       {!data.hasBirthDate && <p className="field__hint">Add a birth date above and save before inviting. The pay page asks for it.</p>}
       {link ? (
         <dl className="employee-pay-access__facts">

@@ -17,6 +17,7 @@ import * as posting from "../shared/functions/payrollLedgerPosting";
 import { payrollAccrualAmounts, payrollAccrualLines } from "../shared/functions/payrollCalculationLedger";
 import { journalImbalance, payableByRole } from "../shared/payrollLedgerAccounts";
 import { remittableCents } from "../shared/businessRegisters";
+import { buildEmployerCostReport, buildSourceDeductionsReport, payrollCalculationCosts, payrollT4TieOut, type PayrollReportRun } from "../shared/payrollReports";
 import { emptyPayrollYtd } from "../shared/payrollDeductions";
 import type { CalculationInput, EmployeeProfileFields, EmployerSettingsFields } from "../shared/payrollCalculation";
 
@@ -42,6 +43,8 @@ const baseSeed = {
     { _id: "emp_paid", societyId, firstName: "Paid", lastName: "Person", role: "Reporter", startDate: "2025-01-06", employmentType: "PartTime", cppExempt: false, eiExempt: false },
     { _id: "emp_new", societyId, firstName: "Mistake", lastName: "Entry", role: "Reporter", startDate: "2026-01-06", employmentType: "Casual", cppExempt: false, eiExempt: false },
     { _id: "emp_statement", societyId, firstName: "Imported", lastName: "Statement", role: "Editor", startDate: "2024-01-06", birthDate: "1990-05-05", employmentType: "FullTime", cppExempt: false, eiExempt: false },
+    { _id: "emp_invited", societyId, firstName: "Invited", lastName: "Person", role: "Reporter", startDate: "2025-01-06", birthDate: "1991-02-03", employmentType: "PartTime", cppExempt: false, eiExempt: false },
+    { _id: "emp_t4", societyId, firstName: "Slip", lastName: "Holder", role: "Reporter", startDate: "2025-01-06", employmentType: "PartTime", cppExempt: false, eiExempt: false },
   ],
   payRuns: [
     {
@@ -52,6 +55,8 @@ const baseSeed = {
     },
   ],
   payStatements: [{ _id: "statement_1", societyId, employeeId: "emp_statement", payDate: "2025-12-15" }],
+  payrollEmployeeLinks: [{ _id: "link_1", societyId, employeeId: "emp_invited", tokenHash: "hash_1", createdAtISO: "2026-01-10T00:00:00Z", expiresAtISO: "2026-04-10T00:00:00Z", failedAttempts: 0 }],
+  payrollT4EmployeeCopies: [{ _id: "t4copy_1", societyId, employeeId: "emp_t4", year: 2025 }],
 };
 
 function contextFor(db: MemoryDb | LocalStoreDb, user = owner): PortableMutationCtx {
@@ -85,6 +90,10 @@ for (const runtime of ["memory", "indexed-local"] as const) {
   assert.equal(paid?.canDelete, false);
   const statement = await employees.employeePayrollHistory(contextFor(db), { id: "emp_statement" });
   assert.deepEqual(statement?.kinds, ["payStatements"], `${runtime}: an imported pay statement is payroll history`);
+  const invited = await employees.employeePayrollHistory(contextFor(db), { id: "emp_invited" });
+  assert.deepEqual(invited?.kinds, ["payPage"], `${runtime}: a pay page link is kept with the employee`);
+  const slip = await employees.employeePayrollHistory(contextFor(db), { id: "emp_t4" });
+  assert.deepEqual(slip?.kinds, ["t4Copies"], `${runtime}: a published T4 employee copy is payroll history`);
   const fresh = await employees.employeePayrollHistory(contextFor(db), { id: "emp_new" });
   assert.deepEqual(fresh, { kinds: [], labels: [], canDelete: true });
 
@@ -289,6 +298,28 @@ for (const runtime of ["memory", "indexed-local"] as const) {
   const owed = payableByRole(payrollAccrualAmounts(result));
   assert.equal(owed.deductionsLiabilityAccountId, credited("cra"));
   assert.equal(owed.unionDuesLiabilityAccountId, 1500);
+
+  // The payroll reports agree with the separate payables for this run: the
+  // source-deductions report's "Total to remit" is the CRA payable credit, the
+  // employer cost report's WorkSafeBC, vacation, benefits and EHT are their own
+  // payables, and the T4 boxes plus the employer's CPP and EI make up the CRA payable.
+  const reportRun = run as unknown as PayrollReportRun;
+  const runRange = { from: reportRun.payDate, to: reportRun.payDate };
+  const deductionRow = buildSourceDeductionsReport([reportRun], [], runRange, "run").rows.find((row) => row.key === `run:${runId}`);
+  assert.equal(deductionRow?.cells.remittableCents, credited("cra"), `${runtime}: the source-deductions report's CRA amount is what the journal credits to the CRA payable`);
+  const costRow = buildEmployerCostReport([reportRun], new Map([[id, payrollCalculationCosts(result)]]), runRange).rows.find((row) => row.key === `run:${runId}`);
+  assert.equal(costRow?.cells.workSafeCents, credited(accountFor("payroll_worksafe")), "employer cost report WorkSafeBC = WorkSafeBC payable");
+  assert.equal(costRow?.cells.vacationCents, credited(accountFor("payroll_vacation")), "employer cost report vacation = vacation payable");
+  assert.equal(costRow?.cells.benefitsCents, credited(accountFor("payroll_benefits")), "employer cost report benefits = benefits payable");
+  assert.equal(costRow?.cells.ehtCents, credited(accountFor("payroll_eht")), "employer cost report EHT = EHT payable (none under the exemption)");
+  const tie = payrollT4TieOut([reportRun], Number(reportRun.payDate.slice(0, 4)), []);
+  assert.equal(tie.length, 1);
+  const boxes = tie[0].basis;
+  assert.equal(
+    boxes.cppCents + boxes.cpp2Cents + boxes.eiCents + boxes.incomeTaxCents + (reportRun.cppEmployerCents ?? 0) + (reportRun.cpp2EmployerCents ?? 0) + (reportRun.eiEmployerCents ?? 0),
+    credited("cra"),
+    "T4 boxes 16, 16A, 18 and 22 plus the employer's CPP and EI = the CRA payable",
+  );
 
   // An older five-account snapshot still lumps the payables as it did.
   const legacy = payrollAccrualLines(result, { wagesExpenseAccountId: "w", employerExpenseAccountId: "e", netPayLiabilityAccountId: "n", deductionsLiabilityAccountId: "d", benefitsLiabilityAccountId: "b" });

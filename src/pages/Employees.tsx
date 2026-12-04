@@ -12,7 +12,7 @@ import { Segmented } from "../components/primitives";
 import { Select } from "../components/Select";
 import { DatePicker } from "../components/DatePicker";
 import { CustomFieldsPanel } from "../components/CustomFieldsPanel";
-import { Plus, Users, Trash2, UserMinus } from "lucide-react";
+import { Plus, Users, Trash2, UserMinus, Link2 } from "lucide-react";
 import { dollarInputToCents, formatDate, initials } from "../lib/format";
 import { StructuredAddressFields } from "../components/StructuredAddressFields";
 import { Money } from "../components/Money";
@@ -94,6 +94,8 @@ export function EmployeesPage() {
   // Birth date and home address are payroll records; the server leaves them
   // out of the list for everyone else.
   const canReadPersonal = permissions.loaded && permissions.can(PAYROLL_RECORD_PERMISSION);
+  // The pay page (invites, links and requests) is a payroll record: Owners and Admins.
+  const canInvite = canReadPersonal && permissions.can("financials:read");
   const items = useQuery(api.employees.list, society ? { societyId: society._id } : "skip");
   const create = usePermissionedMutation(api.employees.create, canWrite);
   const update = usePermissionedMutation(api.employees.update, canWrite);
@@ -101,6 +103,8 @@ export function EmployeesPage() {
   const [scope, setScope] = useState<EmployeeScope>("current");
   const [ending, setEnding] = useState<EndEmploymentEmployee | null>(null);
   const [deleting, setDeleting] = useState<{ _id: string; name: string } | null>(null);
+  // "Invite to view pay" from the row menu opens the employee at their pay page section.
+  const [payPageFocus, setPayPageFocus] = useState<string | null>(null);
   const [form, setForm] = useState<any>(null);
   const [currentViewId, setCurrentViewId] = useState<Id<"views"> | undefined>(undefined);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -195,6 +199,7 @@ export function EmployeesPage() {
   const editing = Boolean(linkedEmployee && form?._id === employeeId);
   const closeDrawer = () => {
     setOpen(false);
+    setPayPageFocus(null);
     if (employeeId) setEmployeeParam(null);
   };
   const save = async () => {
@@ -233,7 +238,7 @@ export function EmployeesPage() {
         </>}
       />
 
-      {canReadPersonal && permissions.can("financials:read") && <EmployeeRequestsPanel societyId={society._id} onOpenEmployee={setEmployeeParam} />}
+      {canInvite && <EmployeeRequestsPanel societyId={society._id} onOpenEmployee={setEmployeeParam} />}
 
       {showMetadataWarning ? (
         <RecordTableMetadataEmpty societyId={society?._id} objectLabel="employee" />
@@ -291,17 +296,25 @@ export function EmployeesPage() {
               }
               return undefined;
             }}
-            rowMenuSections={(r) => canWrite ? [
+            rowMenuSections={(r) => canWrite || canInvite ? [
               {
                 id: "employment",
                 items: [
-                  {
-                    id: "end",
-                    label: r.endDate ? "Change last day" : "End employment",
-                    icon: <UserMinus size={14} />,
-                    onSelect: () => setEnding({ _id: r._id, name: r.name, startDate: r.startDate, endDate: r.endDate, endReason: r.endReason, employmentType: r.employmentType }),
-                  },
-                  { id: "delete", label: "Delete…", icon: <Trash2 size={14} />, destructive: true, onSelect: () => setDeleting({ _id: r._id, name: r.name }) },
+                  // A former employee can still be invited, to fetch their final statement and T4.
+                  ...(canInvite
+                    ? [{ id: "invite", label: "Invite to view pay", icon: <Link2 size={14} />, onSelect: () => { setPayPageFocus(r._id); setEmployeeParam(r._id); } }]
+                    : []),
+                  ...(canWrite
+                    ? [
+                        {
+                          id: "end",
+                          label: r.endDate ? "Change last day" : "End employment",
+                          icon: <UserMinus size={14} />,
+                          onSelect: () => setEnding({ _id: r._id, name: r.name, startDate: r.startDate, endDate: r.endDate, endReason: r.endReason, employmentType: r.employmentType }),
+                        },
+                        { id: "delete", label: "Delete…", icon: <Trash2 size={14} />, destructive: true, onSelect: () => setDeleting({ _id: r._id, name: r.name }) },
+                      ]
+                    : []),
                 ],
               },
             ] : []}
@@ -391,9 +404,14 @@ export function EmployeesPage() {
             )}
           </fieldset>
         )}
-        {editing && linkedEmployee && canReadPersonal && permissions.can("financials:read") && (
+        {editing && linkedEmployee && canInvite && (
           <div style={{ marginTop: 16, paddingTop: 12, borderTop: "1px dashed var(--border)" }}>
-            <EmployeePayAccessPanel societyId={society._id} employeeId={linkedEmployee._id} />
+            <EmployeePayAccessPanel
+              societyId={society._id}
+              employeeId={linkedEmployee._id}
+              former={employmentState(linkedEmployee, today) === "former"}
+              focus={payPageFocus === linkedEmployee._id}
+            />
             <EmployeePayStatements societyId={society._id} employeeId={linkedEmployee._id} />
             <SourceRecordPanel societyId={society._id} targetTable="employees" targetId={linkedEmployee._id} variant="drawer" />
           </div>

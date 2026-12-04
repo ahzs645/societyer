@@ -184,6 +184,10 @@ export const EMPLOYEE_HISTORY_LABELS = {
   roe: "records of employment",
   slips: "year-end slips",
   payees: "bank payment details",
+  payPage: "pay page links",
+  payPageRequests: "pay page requests",
+  statementNotices: "pay statement notices",
+  t4Copies: "T4 employee copies",
 } as const;
 export type EmployeeHistoryKind = keyof typeof EMPLOYEE_HISTORY_LABELS;
 
@@ -213,6 +217,12 @@ export async function employeeHistoryKinds(ctx: PortableQueryCtx, societyId: str
     ["leave", "payrollVacationRequests", "by_society_employee_start"],
     ["td1", "payrollTd1Declarations", "by_society_employee_effective"],
     ["roe", "payrollRoeWorkflowCases", "by_society_employee"],
+    // The employee pay page (shared/functions/payrollSelfService.ts): its links,
+    // what the employee sent through it, statement notices and published T4 copies.
+    ["payPage", "payrollEmployeeLinks", "by_society_employee"],
+    ["payPageRequests", "payrollEmployeeRequests", "by_society_employee"],
+    ["statementNotices", "payrollStatementDeliveries", "by_society_employee"],
+    ["t4Copies", "payrollT4EmployeeCopies", "by_society_employee_year"],
   ];
   for (const [kind, table, index] of indexed) {
     if (found.includes(kind)) continue;
