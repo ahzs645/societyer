@@ -74,7 +74,7 @@ export function BillsBulkBar({ societyId, workspace, canWrite, exportName }: { s
           <p className="muted">Bills that get their last approval are posted to Accounts payable.</p>
         </div>
       ),
-      confirmLabel: `Approve ${formatMoney(total)}`,
+      confirmLabel: `Approve ${pluralize(rows.length, "bill")}`,
     });
     if (!ok) return;
     try {
@@ -202,7 +202,7 @@ export function BillsBulkBar({ societyId, workspace, canWrite, exportName }: { s
           <>
             <button type="button" className="btn" onClick={() => setBatching(null)}>Cancel</button>
             <button type="button" className="btn btn--accent" disabled={busy || (batch.format === "manual" && !batch.fundingAccountId)} onClick={() => void confirmBatch()}>
-              Make batch of {formatMoney(batchTotal)}
+              Make batch of <Money cents={batchTotal} />
             </button>
           </>
         }
@@ -234,7 +234,7 @@ export function BillsBulkBar({ societyId, workspace, canWrite, exportName }: { s
           <>
             <button type="button" className="btn" onClick={() => setPaying(null)}>Cancel</button>
             <button type="button" className="btn btn--accent" disabled={busy || !payment.cashAccountId} onClick={() => void confirmPaid()}>
-              Record {formatMoney(payingTotal)}
+              Record <Money cents={payingTotal} />
             </button>
           </>
         }

@@ -268,7 +268,7 @@ export function ApprovalsPage() {
           )}
         </div>
       ),
-      confirmLabel: `Approve ${formatMoney(total)}`,
+      confirmLabel: `Approve ${pluralize(selectedRows.length, "claim")}`,
     });
     if (!ok) return;
     try {

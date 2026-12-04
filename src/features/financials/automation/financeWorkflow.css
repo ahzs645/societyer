@@ -204,3 +204,8 @@
 
 /* The page's sections keep their own height instead of sharing the page's. */
 .online-payments-page { align-content: start; }
+
+/* A payment to choose in the new-batch editor: its payee and reference, then the amount, kept whole at the right. */
+.batch-choice { display: flex; align-items: center; gap: 0.5rem; }
+.batch-choice__title { flex: 1 1 auto; min-width: 0; }
+.batch-choice > .money { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }

@@ -5,6 +5,7 @@ import { FileText, RefreshCw } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { Badge, Drawer, EmptyState } from "../../../components/ui";
 import { Money } from "../../../components/Money";
+import { StatusPill, type StatusMeaning } from "../../../components/StatusPill";
 import { Segmented } from "../../../components/primitives";
 import { formatDate } from "../../../lib/format";
 import { evidenceReviewStatusLabel, evidenceReviewStatusTone } from "../../../../shared/documentReviewStatus";
@@ -161,7 +162,7 @@ export function ImportedDataTab({ societyId, liveWave, onOpenWaveResource, onRef
       source: "Wave",
       kind: waveResourceBadgeLabel(resource),
       date: resource.fetchedAtISO?.slice(0, 10) ?? null,
-      status: resource.status ?? "",
+      status: resource.status ? importedStatus(resource.status).label : "",
       amountCents: amountCents(resource.amountValue),
       file: LIVE_FILE,
       origin: { kind: "live", resource },
@@ -217,7 +218,9 @@ export function ImportedDataTab({ societyId, liveWave, onOpenWaveResource, onRef
           renderCell={({ record, field }) => {
             if (field.name === "status") {
               if (record.origin.kind === "line") return <Badge tone={evidenceReviewStatusTone(record.origin.line.status)}>{evidenceReviewStatusLabel(record.origin.line.status)}</Badge>;
-              return record.origin.resource.status ? <Badge tone={/archived/i.test(record.origin.resource.status) ? "neutral" : "info"}>{record.origin.resource.status}</Badge> : <span className="muted">—</span>;
+              if (!record.origin.resource.status) return <span className="muted">—</span>;
+              const shown = importedStatus(record.origin.resource.status);
+              return <StatusPill meaning={shown.meaning}>{shown.label}</StatusPill>;
             }
             if (field.name === "amountCents") {
               if (record.origin.kind !== "live") return <span className="muted">—</span>;
@@ -271,4 +274,34 @@ function ImportedLineDetails({ line }: { line: ImportedLine }) {
       )}
     </div>
   );
+}
+
+/**
+ * A status as the other program stored it ("active", "PAID", "PARTIAL") in
+ * words and with the shared pill's meaning, so imported rows read like ours.
+ */
+const IMPORTED_STATUSES: Record<string, { label: string; meaning: StatusMeaning }> = {
+  active: { label: "Active", meaning: "open" },
+  archived: { label: "Archived", meaning: "void" },
+  inactive: { label: "Inactive", meaning: "void" },
+  deleted: { label: "Deleted", meaning: "void" },
+  draft: { label: "Draft", meaning: "draft" },
+  saved: { label: "Draft", meaning: "draft" },
+  sent: { label: "Sent", meaning: "open" },
+  viewed: { label: "Viewed", meaning: "open" },
+  unpaid: { label: "Unpaid", meaning: "open" },
+  partial: { label: "Partly paid", meaning: "partial" },
+  partially_paid: { label: "Partly paid", meaning: "partial" },
+  overdue: { label: "Overdue", meaning: "overdue" },
+  paid: { label: "Paid", meaning: "paid" },
+  void: { label: "Void", meaning: "void" },
+  voided: { label: "Void", meaning: "void" },
+};
+
+export function importedStatus(raw: string): { label: string; meaning: StatusMeaning } {
+  const key = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const known = IMPORTED_STATUSES[key];
+  if (known) return known;
+  const words = key.replace(/_/g, " ");
+  return { label: words.charAt(0).toUpperCase() + words.slice(1), meaning: "open" };
 }

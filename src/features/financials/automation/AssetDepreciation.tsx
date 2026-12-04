@@ -26,7 +26,7 @@ export function AssetDepreciation({ societyId, assetId, currency: assetCurrency,
   return <div className="finance-workflow__stack">
     {row ? <ScheduleDetails row={row} data={data} currency={currency} canWrite={canWrite} onEdit={() => setEditing(true)} /> : <FinancePanel title="Depreciation">
       <p>No depreciation schedule yet.</p>
-      {canWrite && !editing && <div className="finance-workflow__actions"><button className="btn btn--primary" onClick={() => setEditing(true)}>Set up depreciation</button></div>}
+      {canWrite && !editing && <div className="finance-workflow__actions"><button className="btn btn--accent" onClick={() => setEditing(true)}>Set up depreciation</button></div>}
     </FinancePanel>}
     {editing && canWrite && <DepreciationEditor societyId={societyId} assetId={assetId} data={data} currency={currency} asset={asset} row={row} onClose={() => setEditing(false)} />}
   </div>;
@@ -76,7 +76,7 @@ function ScheduleDetails({ row, data, currency, canWrite, onEdit }: { row: Sched
           <label>Post through<FormDateField name="throughDate" max={data.today} defaultValue={data.today} required /></label>
           <label>Catch-up date for closed periods<FormDateField name="catchUpDate" max={data.today} /></label>
         </div>
-        <div className="finance-workflow__actions"><button className="btn btn--primary" disabled={busy}>Post depreciation</button></div>
+        <div className="finance-workflow__actions"><button className="btn btn--accent" disabled={busy}>Post depreciation</button></div>
       </form>
       <details>
         <summary>Post asset disposal</summary>
@@ -162,8 +162,8 @@ function DepreciationEditor({ societyId, assetId, data, currency, asset, row, on
       {local ? <p className="muted">Post manually in this workspace. Automatic posting runs on hosted workspaces.</p>
         : <label className="check-row"><input type="checkbox" checked={auto} onChange={(event) => setAuto(event.target.checked)} /> Post due depreciation automatically</label>}
       <div className="finance-workflow__actions">
-        <button className="btn btn--primary" disabled={busy}>Save depreciation schedule</button>
-        <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel editing</button>
+        <button className="btn btn--accent" disabled={busy}>Save depreciation schedule</button>
+        <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
       </div>
       {feedback}
     </form>
