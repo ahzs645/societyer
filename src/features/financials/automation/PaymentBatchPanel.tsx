@@ -8,6 +8,7 @@ import { Modal, useConfirm, usePrompt } from "@/components/Modal";
 import { useToast } from "@/components/Toast";
 import { formatDate, formatDateTime, pluralize } from "@/lib/format";
 import { downloadText } from "../../assets/assetUtils";
+import { escapeCsvCell } from "@/lib/csv";
 import {
   MANUAL_PAYMENT_METHODS,
   MANUAL_PAYMENT_METHOD_LABELS,
@@ -55,7 +56,8 @@ function errorText(error: unknown) {
 
 /** A CSV of a manual run, to print or work through: payee, email, amount, how and reference. */
 function manualRunCsv(batch: Batch): string {
-  const quote = (value: string) => (/[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : /^[=+\-@]/.test(value) ? `'${value}` : value);
+  // Payee names and references are typed by people: escapeCsvCell defuses formula-looking text, also inside quotes.
+  const quote = (value: string) => escapeCsvCell(value);
   const rows = batch.items.map((item) => [
     item.payeeName,
     item.payeeEmail ?? "",
