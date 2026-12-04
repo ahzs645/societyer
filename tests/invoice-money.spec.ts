@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { scratchDir } from "./helpers/scratchDir";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 async function select(page: Page, scope: Locator, label: string, option: string) {
@@ -84,7 +85,7 @@ async function downloadPdf(page: Page, drawer: Locator, name: string) {
   const ready = page.waitForEvent("download", { timeout: 90_000 });
   await page.getByRole("menuitem", { name: "Download PDF", exact: true }).click();
   const download = await ready;
-  const path = `/workspace/scratch/invoice-money-browser/${name}.pdf`;
+  const path = scratchDir("invoice-money-browser", `${name}.pdf`);
   await download.saveAs(path);
   const pdf = await getDocument({ data: new Uint8Array(await readFile(path)), useSystemFonts: true, disableFontFace: true }).promise;
   const text: string[] = [];

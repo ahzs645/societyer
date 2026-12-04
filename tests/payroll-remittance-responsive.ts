@@ -5,6 +5,7 @@ import {
   type TestInfo,
 } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
+import { scratchDir } from "./helpers/scratchDir";
 export async function activateRemittance(locator: Locator) {
   if (await locator.page().evaluate(() => navigator.maxTouchPoints > 0))
     await locator.tap();
@@ -34,7 +35,7 @@ export async function inspectRemittance(
 ) {
   if (!testInfo.project.name) return;
   if (focus) await focus.scrollIntoViewIfNeeded();
-  const directory = `/workspace/scratch/payroll-responsive-remittance-screenshots/${testInfo.project.name}`;
+  const directory = scratchDir("payroll-responsive-remittance-screenshots", testInfo.project.name);
   await mkdir(directory, { recursive: true });
   await page.screenshot({ path: `${directory}/${stage}.png`, fullPage: true });
   const layout = await page

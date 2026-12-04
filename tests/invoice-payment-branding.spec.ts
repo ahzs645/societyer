@@ -1,10 +1,11 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { scratchDir } from "./helpers/scratchDir";
 import { fileURLToPath } from "node:url";
 import { createCanvas } from "@napi-rs/canvas";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
-const artifacts = "/workspace/scratch/invoice-payment-branding";
+const artifacts = scratchDir("invoice-payment-branding");
 type Raster = { pixels: Uint8ClampedArray; width: number; height: number };
 
 async function actualPreview(page: Page) {

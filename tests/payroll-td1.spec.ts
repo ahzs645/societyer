@@ -5,6 +5,7 @@ import {
 } from "./helpers/payrollResponsiveChecks";
 import { test, expect, type Page, type Locator } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
+import { scratchDir } from "./helpers/scratchDir";
 import { officialTd1Fixture as official } from "./helpers/payrollTd1Files";
 
 async function pick(scope: Locator, label: string, option: string) {
@@ -289,9 +290,9 @@ test("actual official PDFs require independent review and retain sanitized payme
     })
     .click();
   await expect(history).toContainText("Document SHA-256:");
-  await mkdir("/workspace/scratch", { recursive: true });
+  await mkdir(scratchDir(), { recursive: true });
   await page.screenshot({
-    path: "/workspace/scratch/payroll-operations-td1.png",
+    path: scratchDir("payroll-operations-td1.png"),
     fullPage: true,
   });
   expect(errors).toEqual([]);
