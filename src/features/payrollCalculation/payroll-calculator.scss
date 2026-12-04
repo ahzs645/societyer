@@ -346,3 +346,36 @@
     }
   }
 }
+
+// Run review: summary card, then one row per employee (PayrollPayTable).
+.payroll-pay-table {
+  display: grid;
+  gap: token(s-3);
+  margin-block: token(s-4);
+  min-width: 0;
+  &__summary .card__head {
+    flex-wrap: wrap;
+    gap: token(s-1) token(s-3);
+  }
+  &__totals {
+    margin: 0;
+  }
+  &__note {
+    margin: 0 token(s-4) token(s-3);
+  }
+  &__statuses {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: token(s-1);
+  }
+}
+.payroll-calculator__status-line {
+  display: flex;
+  align-items: center;
+  gap: token(s-2);
+}
+.payroll-employee-detail {
+  display: grid;
+  gap: token(s-3);
+  min-width: 0;
+}

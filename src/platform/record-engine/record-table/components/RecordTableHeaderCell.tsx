@@ -236,7 +236,7 @@ export function RecordTableHeaderCell({
         onClick={cycleSort}
         onKeyDown={openMenuWithKeyboard}
         type="button"
-        title={sortable ? recordField.field.label : `${recordField.field.label} is available for filtering and grouping`}
+        title={recordField.field.description ? `${recordField.field.label}: ${recordField.field.description}` : sortable ? recordField.field.label : `${recordField.field.label} is available for filtering and grouping`}
         aria-disabled={!sortable || undefined}
       >
         <FieldIcon size={13} className="record-table__header-cell-icon" aria-hidden="true" />

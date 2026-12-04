@@ -272,25 +272,31 @@ test("reviewed employer and employee setup produces a persisted, approved, froze
   await checked(form, /Avery Payroll browser/);
   await form.getByRole("button", { name: "Preview calculation", exact: true }).click();
   const live = page.getByRole("region", { name: "Live payroll preview", exact: true });
-  await expect(live.getByRole("region", { name: "Payroll calculation result", exact: true })).toContainText("$2,200.00");
+  // The pay table shows one row per employee; the row opens the full breakdown.
+  await expect(live.getByRole("region", { name: "Pay table", exact: true })).toContainText("$2,200.00");
   await expect(live).toContainText("$2,492.42");
-  await expect(live).toContainText("Province of employment: BC");
   await expect(live.getByRole("alert")).toHaveCount(0);
+  await live.getByText("Avery Payroll browser", { exact: true }).first().click();
+  const breakdown = page.getByRole("dialog", { name: "Avery Payroll browser", exact: true });
+  await expect(breakdown.getByRole("region", { name: "Payroll calculation result", exact: true })).toContainText("$2,200.00");
+  await expect(breakdown).toContainText("Province of employment: BC");
+  await page.keyboard.press("Escape");
   await live.getByRole("button", { name: "Save payroll draft", exact: true }).click();
   const saved = page.getByRole("region", { name: "Saved payroll calculation", exact: true });
-  await expect(saved).toContainText("draft · version");
+  await expect(saved).toContainText("Draft Version");
   await saved.getByRole("button", { name: "Approve calculation", exact: true }).click();
-  await expect(saved).toContainText("approved · version");
+  await expect(saved).toContainText("Approved Version");
   await checked(saved, "Post balanced accrual journal");
   await saved.getByRole("button", { name: "Finalize calculation", exact: true }).click();
-  await expect(saved).toContainText("finalized · version");
+  await expect(saved).toContainText("Finalized Version");
   await expect(saved.getByRole("button", { name: "Edit draft inputs", exact: true })).toHaveCount(0);
+  await saved.getByText("Avery Payroll browser", { exact: true }).first().click();
   const downloading = page.waitForEvent("download");
-  await saved.getByRole("button", { name: "Download pay statement PDF", exact: true }).click();
+  await page.getByRole("dialog", { name: "Avery Payroll browser", exact: true }).getByRole("button", { name: "Download pay statement PDF", exact: true }).click();
   const download = await downloading; await download.saveAs(testInfo.outputPath("finalized-pay-statement.pdf"));
   const pdf = await inspectPdf(download); expect(pdf.pages).toBeGreaterThan(0);
   for (const text of ["Pay statement", "Avery Payroll browser", "Payroll browser branded statement", "$2,200.00", "$2,492.42", "Employee CPP2", "finalized"]) expect(pdf.text).toContain(text);
-  await page.reload(); await expect(saved).toContainText("finalized · version");
+  await page.reload(); await expect(saved).toContainText("Finalized Version");
   const stored = await page.evaluate(async ({ societyId }) => {
     const { localDataClient: client } = await import("/src/lib/localDataClient.ts");
     return { runs: (await client.query("payroll:workspace", { societyId })).runs, records: (await client.query("payrollCalculation:workspace", { societyId, collection: "calculations", year: 2026 })).page };
