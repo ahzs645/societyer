@@ -181,7 +181,7 @@ type BillRow = {
   timeline: TimelineEvent[];
   submittedByUserId?: string;
   submittedAtISO?: string;
-  /** Everyone who changed the bill while it was waiting for approval (this round). */
+  /** Everyone who changed the bill after entering it (none of them may approve it). */
   editedByUserIds?: string[];
   approvedAtISO?: string;
   declinedReason?: string;
@@ -478,15 +478,20 @@ function approvalSubject(bill: Pick<BillRow, "totalCents" | "submittedByUserId" 
 
 /**
  * Whether this person may approve the bill. Under a rule that blocks
- * self-approval, whoever edited the bill while it waited for approval counts
- * as its author too (an edit clears the approvals, so the editor could
- * otherwise approve their own change alone).
+ * self-approval, the bill's authors can't approve it: whoever entered it,
+ * whoever sent it for approval, and whoever changed it since it was entered
+ * (as a draft or while it waited). Otherwise one person could enter a bill
+ * and have a colleague send it on, or rewrite a colleague's draft, and then
+ * approve it alone.
  */
 export function eligibilityFor(rule: ApprovalRule, actor: Actor, bill: BillRow, access: ApproverAccessContext) {
   const result = approverEligibility(rule, approverOf(actor), approvalSubject(bill), access);
   if (!result.eligible) return { eligible: false as const, reason: billReason(result.reason) };
   if (rule.blockSelfApproval && actor.id && (bill.editedByUserIds ?? []).includes(String(actor.id))) {
-    return { eligible: false as const, reason: "You edited this bill while it was waiting for approval, so someone else has to approve it." };
+    return { eligible: false as const, reason: "You edited this bill, so someone else has to approve it." };
+  }
+  if (rule.blockSelfApproval && actor.id && bill.createdByUserId && String(bill.createdByUserId) === String(actor.id)) {
+    return { eligible: false as const, reason: "You entered this bill, so someone else has to approve it." };
   }
   return result;
 }
@@ -881,8 +886,9 @@ export async function upsertPortable(ctx: PortableMutationCtx, args: UpsertArgs)
     }
     const patch: Record<string, unknown> = { ...fields, updatedAtISO: at, ...(args.documentId ? { documentId: args.documentId, documentSha256: sha } : {}), ...(await providerIdentity(ctx, args, existing)) };
     const events = [event("edited", "Details edited", actor)];
+    // Whoever changes a bill (as a draft or while it waits) is one of its authors and can't approve it.
+    if (actor.id && !(existing.editedByUserIds ?? []).includes(String(actor.id))) patch.editedByUserIds = [...(existing.editedByUserIds ?? []), String(actor.id)];
     if (existing.status === "awaiting_approval") {
-      if (actor.id && !(existing.editedByUserIds ?? []).includes(String(actor.id))) patch.editedByUserIds = [...(existing.editedByUserIds ?? []), String(actor.id)];
       if ((existing.approvals ?? []).length) {
         patch.approvals = [];
         events.push(event("reset", "Approvals cleared after an edit", actor));
@@ -930,7 +936,6 @@ export async function submitPortable(ctx: PortableMutationCtx, { id }: { id: str
   await ctx.db.patch(id, {
     status: "awaiting_approval",
     approvals: [],
-    editedByUserIds: undefined,
     requiredApprovals: rule.requiredApprovals,
     ...(actor.id ? { submittedByUserId: actor.id } : {}),
     submittedAtISO: at,
@@ -949,7 +954,7 @@ export async function recallPortable(ctx: PortableMutationCtx, { id }: { id: str
   const bill = await requireOwnedRow<BillRow>(ctx, "bills", id);
   const actor = await actorFor(ctx, bill.societyId);
   if (bill.status !== "awaiting_approval") throw new Error("Only bills waiting for approval can be taken back.");
-  await ctx.db.patch(id, { status: "draft", approvals: [], editedByUserIds: undefined, updatedAtISO: nowISO(), timeline: withEvents(bill, event("recalled", "Taken back to draft", actor)) });
+  await ctx.db.patch(id, { status: "draft", approvals: [], updatedAtISO: nowISO(), timeline: withEvents(bill, event("recalled", "Taken back to draft", actor)) });
   return id;
 }
 
@@ -1017,7 +1022,6 @@ export async function decidePortable(ctx: PortableMutationCtx, { id, decision, r
   await ctx.db.patch(id, {
     status: "draft",
     approvals: [],
-    editedByUserIds: undefined,
     declinedReason: text,
     declinedAtISO: at,
     declinedByName: actor.name,
