@@ -191,7 +191,7 @@ export function BillsBulkBar({ societyId, workspace, canWrite, exportName }: { s
     <>
       <RecordTableBulkBar
         actions={actions}
-        summary={(records) => <>{formatCurrencyTotals(owedByCurrency(records.map((record) => byId.get(String(record._id))).filter((bill): bill is BillRow => Boolean(bill))))} owed</>}
+        summary={(records) => <><span className="record-table__aggregate-value--money">{formatCurrencyTotals(owedByCurrency(records.map((record) => byId.get(String(record._id))).filter((bill): bill is BillRow => Boolean(bill))))}</span> owed</>}
       />
       <Modal
         open={batching !== null}

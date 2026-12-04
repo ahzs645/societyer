@@ -1,7 +1,7 @@
 import { useEffect, useMemo, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { ReceiptText } from "lucide-react";
-import { FIELD_TYPES, RecordListTable, RecordTableBulkBar, RecordTablePhoneCard, staticRecordTable, type BulkAction } from "@/platform/record-engine";
+import { FIELD_TYPES, RecordListTable, RecordTableBulkBar, RecordTablePhoneCard, TableDate, staticRecordTable, type BulkAction } from "@/platform/record-engine";
 import { Money } from "../../components/Money";
 import { formatDate } from "../../lib/format";
 import { InvoiceStatusPill, NeedsActionPill } from "./InvoiceStatusPill";
@@ -31,7 +31,8 @@ const invoiceTable = tablePerCurrency((currency) => {
     density: "comfortable",
     fields: [
       { name: "number", label: "Number", fieldType: FIELD_TYPES.TEXT, size: 150, config: { groupable: false }, keepWhenPanelOpen: true },
-      { name: "customer", label: "Customer", fieldType: FIELD_TYPES.TEXT, size: 240, keepWhenPanelOpen: true },
+      // Beside the invoice panel (which names the customer) the list keeps the number, due date, balance and status.
+      { name: "customer", label: "Customer", fieldType: FIELD_TYPES.TEXT, size: 240 },
       { name: "issueDate", label: "Issued", fieldType: FIELD_TYPES.DATE, size: 120 },
       { name: "dueDate", label: "Due", fieldType: FIELD_TYPES.DATE, size: 120, keepWhenPanelOpen: true },
       { name: "totalCents", label: "Amount", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: money, aggregate: "sum" },
@@ -140,7 +141,10 @@ export function InvoiceListTable({
   onOpen,
   onOpenCustomer,
   onOpenSeries,
+  statusFilter,
 }: {
+  /** The list's status choice, shown in the table's toolbar. */
+  statusFilter?: ReactNode;
   rows: InvoiceRow[];
   /** The list's currency: every row is in it, and totals are shown in it. */
   currency: string;
@@ -163,6 +167,7 @@ export function InvoiceListTable({
       savedViews
       label={label}
       icon={<ReceiptText size={14} />}
+      quickFilters={statusFilter}
       records={records}
       loading={loading}
       selectable={selectable}
@@ -183,7 +188,7 @@ export function InvoiceListTable({
               </span>
             );
           case "dueDate":
-            return row.status === "overdue" ? <span className="invoice-table__due--overdue">{formatDate(row.dueDate)}</span> : undefined;
+            return row.status === "overdue" ? <TableDate value={row.dueDate} className="invoice-table__due--overdue" /> : undefined;
           case "totalCents":
             return <Money cents={row.totalCents} currency={row.currency} struck={row.status === "void"} />;
           case "balanceCents":
@@ -212,17 +217,24 @@ export function InvoiceListTable({
         // One amount when the balance is the whole total or nothing is owed; both once part is paid.
         const split = record.balanceCents !== 0 && record.balanceCents !== row.totalCents;
         return (
+          // Customer, what is owed and the status on the first line, as on every money list.
           <RecordTablePhoneCard
-            title={<>{row.number}{row.seriesId && <span className="invoice-table__tag">Recurring</span>}</>}
-            recordName={row.number}
-            badge={<InvoiceStatusPill status={row.status} daysOverdue={row.daysOverdue} partial={row.paidCents > 0} />}
+            title={
+              <span className="bill-card__head">
+                <span className="bill-card__vendor">{row.billToName}</span>
+                {record.balanceCents !== 0
+                  ? <Money cents={row.balanceCents} currency={row.currency} tone={row.status === "overdue" ? "out" : "auto"} />
+                  : <Money cents={row.totalCents} currency={row.currency} struck={row.status === "void"} />}
+                <InvoiceStatusPill status={row.status} daysOverdue={row.daysOverdue} partial={row.paidCents > 0} />
+              </span>
+            }
+            recordName={`${row.number} ${row.billToName}`}
             meta={[
-              row.billToName,
-              split
-                ? <span key="amounts">Balance <Money cents={row.balanceCents} currency={row.currency} /> of <Money cents={row.totalCents} currency={row.currency} /></span>
-                : <Money key="amount" cents={row.totalCents} currency={row.currency} struck={row.status === "void"} />,
+              <span key="number">{row.number}{row.seriesId && <span className="invoice-table__tag">Recurring</span>}</span>,
+              `Due ${formatDate(row.dueDate)}`,
+              split ? <span key="of">of <Money cents={row.totalCents} currency={row.currency} /></span> : "",
             ]}
-            detail={[`Due ${formatDate(row.dueDate)}`, itemsSummary(row)]}
+            detail={[itemsSummary(row)]}
             onOpen={open}
             selecting={selecting}
           />

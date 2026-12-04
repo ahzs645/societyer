@@ -53,6 +53,8 @@ export type BillDrawerSource = {
   /** The receipt inbox item the bill is made from; it is linked to the bill on save. */
   receiptInboxItemId?: string;
   draft?: BillDraft | null;
+  /** The file just uploaded, still in memory: previewed from here instead of fetched back. */
+  file?: File;
 };
 
 function linesFromDraft(draft: BillDraft): LineDraft[] {
@@ -357,7 +359,7 @@ export function BillDrawer({
     >
       <div className="bill-editor__host">
       <div className={form.documentId ? "bill-editor__split" : "bill-editor__single"}>
-        {form.documentId && <BillDocumentPane documentId={form.documentId} title={form.documentTitle || undefined} />}
+        {form.documentId && <BillDocumentPane documentId={form.documentId} title={form.documentTitle || undefined} file={source?.documentId === form.documentId ? source.file : undefined} />}
         <div className="bill-editor__form">
           {showReading && draft && (
             <BillReadingNote

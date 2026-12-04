@@ -21,7 +21,7 @@
   &--sent { background: token(info-soft); color: token(info); }
   &--partially-paid { background: token(accent-soft); color: token(accent); }
   &--paid { background: token(success-soft); color: token(font-color-success); }
-  &--overdue { background: token(warn-soft); color: token(orange-11); border-color: token(orange-6); }
+  &--overdue { background: token(danger-soft); color: token(red-11); border-color: token(red-6); }
   &--void { background: transparent; color: token(text-tertiary); border-color: token(border); text-decoration: line-through; }
   &--needs-action { background: token(warn-soft); color: token(orange-11); }
 }
@@ -121,8 +121,9 @@
 }
 .invoice-table__name { display: block; color: token(text-primary); }
 .invoice-table__sub { display: block; font-size: token(fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
-.invoice-table__due--overdue { color: token(orange-11); font-weight: token(fw-medium); }
-.invoice-table__overdue { display: block; color: token(orange-11); font-size: token(fs-xs); }
+// Overdue is red here as on bills (StatusPill "overdue").
+.invoice-table__due--overdue { color: token(red-11); font-weight: token(fw-medium); }
+.invoice-table__overdue { display: block; color: token(red-11); font-size: token(fs-xs); }
 
 // Customer statement on phones: each movement is a two-column card.
 @media (max-width: 760px) {
@@ -627,7 +628,7 @@
   > div { display: flex; flex-direction: column; align-items: flex-end; }
   dt { color: token(text-tertiary); font-size: token(fs-xs); }
   dd { margin: 0; }
-  .is-overdue dd { color: token(orange-11); }
+  .is-overdue dd { color: token(red-11); }
 }
 .invoice-drawer__balance { font-weight: token(fw-semibold); }
 .invoice-drawer__actions { display: flex; flex-wrap: wrap; gap: token(s-1); padding: token(s-3) 0; }
@@ -796,7 +797,7 @@
   dt { color: token(text-tertiary); font-size: token(fs-xs); }
   dd { margin: 0; font-weight: token(fw-medium); }
 }
-.series-card__due { color: token(orange-11); }
+.series-card__due { color: token(red-11); }
 .series-card__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: token(s-2); }
 /* A wrapping note, so the two buttons stay on its row instead of below it. */
 .series-card__note { display: inline-flex; flex: 1 1 280px; align-items: center; gap: 4px; font-size: token(fs-xs); }

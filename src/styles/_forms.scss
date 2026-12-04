@@ -61,6 +61,8 @@
   border-top: 1px solid token('border');
   padding: token('s-3') token('s-4');
   display: flex;
+  // A narrow side panel with several actions wraps them rather than pushing the first off the edge.
+  flex-wrap: wrap;
   gap: token('s-2');
   justify-content: flex-end;
 }

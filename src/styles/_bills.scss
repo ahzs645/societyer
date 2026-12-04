@@ -58,13 +58,18 @@
   .money { color: token(text-primary); font-size: token(fs-lg); font-weight: token(fw-semibold); }
 }
 
-@media (max-width: 640px) {
+// Phones, and the editor as a side panel beside the list (about 480 px):
+// each line stacks its fields, with the remove button beside the account.
+@mixin bill-lines-stacked {
   .bill-lines__row,
   .bill-lines__row--funds { grid-template-columns: minmax(0, 1fr) 32px; }
   .bill-lines__row > :nth-child(n + 2):not(.bill-lines__remove-cell) { grid-column: 1; }
   .bill-lines__row > .bill-lines__remove-cell { grid-column: 2; grid-row: 1; }
   .bill-lines__row--head { display: none; }
+  .bill-lines__row > [role="cell"] > .input { width: 100%; }
 }
+@media (max-width: 640px) { @include bill-lines-stacked; }
+@container bill-form (max-width: 600px) { @include bill-lines-stacked; }
 
 .bill-document {
   display: flex;
@@ -82,6 +87,14 @@
 .bill-approvals__progress { margin: 0; font-size: token(fs-sm); }
 
 .bill-detail__posting { margin: token(s-2) 0 0; font-size: token(fs-xs); }
+
+// The panel's lines fit its width: the memo wraps, the amount never does.
+.bill-detail .table--report {
+  width: 100%;
+  table-layout: auto;
+  td { white-space: normal; overflow-wrap: anywhere; height: auto; padding-block: 6px; }
+  .num { white-space: nowrap; width: 1%; }
+}
 
 .bill-payments { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: token(s-2); }
 .bill-payments__item {
@@ -124,14 +137,59 @@
 
 /* ------------------------------------------------------- list filters, cards */
 
-.bills-page__filter {
+// A money list's status choice in its table toolbar (bills, invoices,
+// payment batches): a summary tile's filter chip, then the Segmented of
+// states. Too many states for the row scroll sideways, never wrap, and fade
+// at the edge that is cut (StatusQuickFilter sets the classes).
+.money-status-filter {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: token(s-2);
-  margin: 0 0 token(s-2);
-  color: token(text-secondary);
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+  > .segmented { flex: none; }
+  @media (pointer: coarse) { .segmented__btn { min-height: 40px; } }
+  &.is-cut-end { mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+  &.is-cut-start { mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent); }
+  &.is-cut-start.is-cut-end { mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
+}
+// Wider screens: the status choice takes the toolbar's free space and
+// scrolls inside it rather than pushing the tools onto a second row.
+@media (min-width: 561px) {
+  .record-table__quick-filters:has(> .money-status-filter) { flex: 1000 1 0; }
+}
+.money-status-filter__chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: token(s-1);
+  padding: 2px 4px 2px 10px;
+  border: 1px solid token(accent);
+  border-radius: 999px;
+  background: token(accent-soft);
+  color: token(text-primary);
   font-size: token(fs-sm);
+  white-space: nowrap;
+  > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    &:hover { background: token(bg-hover); }
+  }
+}
+@media (pointer: coarse) {
+  .money-status-filter__chip > button { width: 32px; height: 32px; }
 }
 
 // Phone card: vendor, amount and status share the first line; the vendor shrinks.
@@ -153,9 +211,22 @@
 // the panel's own width.
 .bill-editor--with-document.drawer--wide { width: min(1320px, calc(100vw - 32px)); }
 .bill-editor--with-document.inspector-panel--wide { width: min(1320px, 100%); }
+// Desktop: while the editor shows the bill's file, the side panel widens over
+// the list (instead of squeezing it) so the file sits beside the form.
+@media (min-width: 981px) {
+  .workbench__body:has(> .inspector-host.is-open .bill-editor--with-document) { position: relative; }
+  .inspector-host.is-open:has(.bill-editor--with-document) {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 20;
+    width: min(1100px, calc(100% - 120px));
+    box-shadow: token(shadow-lg);
+  }
+}
 .bill-editor__host { container: bill-split / inline-size; min-width: 0; }
 .bill-editor__split { display: flex; flex-direction: column; gap: token(s-3); min-width: 0; }
-.bill-editor__form { min-width: 0; }
+// The lines follow the form column's own width (stacked when it is narrow).
+.bill-editor__form { min-width: 0; container: bill-form / inline-size; }
 aside.bill-editor__doc {
   height: min(60vh, 560px);
   overflow: hidden;

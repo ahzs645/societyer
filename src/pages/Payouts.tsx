@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "convex/react";
-import { Link, useSearchParams } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, HandCoins, ReceiptText, Wallet } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { AlertTriangle, CheckCircle2, HandCoins, Wallet } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../convex/_generated/dataModel";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
@@ -122,11 +122,6 @@ export function PayoutsPage() {
           <p>
             Bring in what's owed from the app that tracks it (OTE manager, or any app that exports a spreadsheet). Societyer suggests which bank payments paid which items; confirm the right ones and the rest show up as problems to look at. Nothing here changes your bank lines, bills or books.
           </p>
-        }
-        actions={
-          <Link className="btn-action" to="/app/bills">
-            <ReceiptText size={12} aria-hidden="true" /> Bills
-          </Link>
         }
       />
 

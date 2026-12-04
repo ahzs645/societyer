@@ -18,6 +18,9 @@ import { centsToDollarInput, dollarInputToCents, formatDate } from "../lib/forma
 import { StudentLevyIntakeDrawer } from "../components/StudentLevyIntakeDrawer";
 import { MarkdownEditor } from "../components/MarkdownEditor";
 import { DatePicker } from "../components/DatePicker";
+import { PeriodControl } from "../features/financials/reports/ReportToolbar";
+import { REPORT_PRESETS, booksFiscalCalendar, presetRange, type DateRange, type RangePreset } from "../features/financials/reports/reportPeriods";
+import { organizationTodayISO } from "../lib/dateRanges";
 import { todayDateOnly } from "../../shared/dateOnly";
 import { StatTile } from "../components/StatTile";
 import { Money } from "../components/Money";
@@ -335,8 +338,13 @@ export function TreasurerPage() {
     () => getFiscalYearBounds(society?.fiscalYearEnd),
     [society?.fiscalYearEnd],
   );
-  const [from, setFrom] = useState(defaultFrom);
-  const [to, setTo] = useState(defaultTo);
+  // The period is the reports' one control: a preset (this fiscal year by
+  // default), or Custom with its own From and To.
+  const today = organizationTodayISO(society ?? null);
+  const fiscal = useMemo(() => booksFiscalCalendar({ fiscalYearEnd: society?.fiscalYearEnd ?? null }), [society?.fiscalYearEnd]);
+  const [preset, setPreset] = useState<RangePreset>("this-fy");
+  const [customRange, setCustomRange] = useState<DateRange>({ from: defaultFrom, to: defaultTo });
+  const { from, to } = preset === "custom" ? customRange : presetRange(preset, today, fiscal);
   // Default to the budget year Financials shows for today (the budget whose
   // window holds today, so it matches the From/To period above); then the
   // latest statement's label (e.g. "2025-2026"); then the calendar end year of
@@ -536,14 +544,17 @@ export function TreasurerPage() {
       <div className="treasurer-overview-grid">
         <div className="card treasurer-period-card">
           <div className="card__body treasurer-period-card__body">
-            <label className="treasurer-period-field">
-              <span className="muted">From</span>
-              <DatePicker value={from} onChange={(value) => setFrom(value)} />
-            </label>
-            <label className="treasurer-period-field">
-              <span className="muted">To</span>
-              <DatePicker value={to} onChange={(value) => setTo(value)} />
-            </label>
+            <PeriodControl
+              presets={REPORT_PRESETS}
+              preset={preset}
+              range={{ from, to }}
+              onPreset={(next) => {
+                // Custom starts from the range on show, so the dates don't jump.
+                if (next === "custom") setCustomRange({ from, to });
+                setPreset(next);
+              }}
+              onRange={setCustomRange}
+            />
             <label className="treasurer-period-field treasurer-period-field--fy">
               <span className="muted">Budget FY</span>
               <input
@@ -599,14 +610,14 @@ export function TreasurerPage() {
             <StatTile label="Paid" value={<Money variant="hero" cents={expenseTotals.paid} />} sub="closed reimbursements" />
           </div>
           {balances.length > 0 && <div className="table-wrap">
-            <table className="table reimbursement-balances">
+            <table className="table table--report reimbursement-balances">
               <caption>Reimbursements by person</caption>
-              <thead><tr><th scope="col">Person</th><th scope="col">Currency</th><th scope="col">Repaid</th><th scope="col">Still owed</th></tr></thead>
+              <thead><tr><th scope="col">Person</th><th scope="col">Currency</th><th scope="col" className="num">Repaid</th><th scope="col" className="num">Still owed</th></tr></thead>
               <tbody>
                 {balances.map((row) => <tr key={row.key}>
                   <th scope="row">{row.name}</th><td>{row.currency}</td>
-                  <td><Money cents={row.paidCents} currency={row.currency} /></td>
-                  <td><Money cents={row.owedCents} currency={row.currency} /></td>
+                  <td className="num"><Money cents={row.paidCents} currency={row.currency} /></td>
+                  <td className="num"><Money cents={row.owedCents} currency={row.currency} /></td>
                 </tr>)}
               </tbody>
             </table>
@@ -647,7 +658,7 @@ export function TreasurerPage() {
             <div>
               <h2 className="card__title">Funding mix</h2>
               <span className="card__subtitle">
-                {formatMoney(fundingRollup?.totalReceivedCents ?? 0)} received in selected period
+                <Money cents={fundingRollup?.totalReceivedCents ?? 0} /> received in the selected period
               </span>
             </div>
           </div>

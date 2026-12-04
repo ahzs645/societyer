@@ -154,12 +154,7 @@ export function VendorT4aSection({ societyId, vendor, canWrite }: { societyId: s
             <Field label="Province"><input className="input" value={draft.address.province} maxLength={3} onChange={(event) => setAddress({ province: event.target.value.toUpperCase() })} disabled={busy} /></Field>
             <Field label="Postal code"><input className="input" value={draft.address.postalCode} maxLength={10} onChange={(event) => setAddress({ postalCode: event.target.value.toUpperCase() })} disabled={busy} /></Field>
           </div>
-          <div className="vendor-t4a__actions">
-            {t4a && <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void submit(false)}>Stop issuing a T4A</button>}
-            <span className="register-drawer__spacer" />
-            <button type="button" className="btn btn--sm" disabled={busy} onClick={() => { setDraft(draftFor(vendor)); setEditing(false); }}>Cancel</button>
-            <button type="button" className="btn btn--sm btn--accent" disabled={busy} onClick={() => void submit(true)}>Save T4A details</button>
-          </div>
+          {/* The number has its own Save (it goes to the vault); Save T4A details saves the rest. */}
           <Field
             label={draft.recipientType === "business" ? "Business number (BN15)" : "SIN"}
             hint={hosted ? "Saved to the encrypted vault and only shown masked. Leave empty to keep what's saved." : "Saving a SIN or business number needs a connected workspace, where it is kept encrypted."}
@@ -169,6 +164,12 @@ export function VendorT4aSection({ societyId, vendor, canWrite }: { societyId: s
           </Field>
           {hosted && t4a && <p><button type="button" className="btn btn--sm" disabled={busy || !number.trim() || Boolean(numberProblem)} onClick={() => void submitNumber()}>Save {draft.recipientType === "business" ? "business number" : "SIN"}</button></p>}
           {!t4a && <p className="muted">Save the T4A details first, then add the {draft.recipientType === "business" ? "business number" : "SIN"}.</p>}
+          <div className="vendor-t4a__actions">
+            {t4a && <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void submit(false)}>Stop issuing a T4A</button>}
+            <span className="register-drawer__spacer" />
+            <button type="button" className="btn btn--sm" disabled={busy} onClick={() => { setDraft(draftFor(vendor)); setEditing(false); }}>Cancel</button>
+            <button type="button" className="btn btn--sm btn--accent" disabled={busy} onClick={() => void submit(true)}>Save T4A details</button>
+          </div>
         </div>
       )}
     </section>

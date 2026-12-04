@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "convex/react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { Landmark, Plus, Send, Settings2, Users } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { isLocalDataRuntime } from "@/lib/staticRuntime";
@@ -8,7 +8,8 @@ import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useSociety } from "@/hooks/useSociety";
 import { FIELD_TYPES, RecordListTable, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
 import { Badge, Drawer, EmptyState } from "@/components/ui";
-import { Tabs } from "@/components/primitives";
+import { MoreActionsMenu } from "@/components/MoreActionsMenu";
+import { StatusQuickFilter } from "../components/StatusQuickFilter";
 import { Money } from "@/components/Money";
 import { PageHeader, PageLoading, SeedPrompt } from "@/pages/_helpers";
 import { formatDate, pluralize } from "@/lib/format";
@@ -157,34 +158,38 @@ export function PaymentBatchesPage() {
         }
         actions={
           <>
-            <Link className="btn-action" to="/app/bills">Bills</Link>
-            <button type="button" className="btn-action" onClick={() => setSide("payees")}><Users size={12} aria-hidden="true" /> Payees</button>
-            {hosted && canManageIntegration && <button type="button" className="btn-action" onClick={() => setSide("settings")}><Settings2 size={12} aria-hidden="true" /> Bank file settings</button>}
+            <MoreActionsMenu
+              items={[
+                { id: "payees", label: "Payees", icon: <Users size={14} />, onSelect: () => setSide("payees") },
+                ...(hosted && canManageIntegration ? [{ id: "settings", label: "Bank file settings", icon: <Settings2 size={14} />, onSelect: () => setSide("settings") }] : []),
+              ]}
+            />
             {canWrite && <button type="button" className="btn-action btn-action--primary" disabled={!data} onClick={() => setEditing("new")}><Plus size={12} aria-hidden="true" /> New batch</button>}
           </>
         }
       />
-      {!hosted && <p className="notice notice--info">Bank files need a hosted workspace to keep bank details encrypted. Runs of e-Transfers and cheques work here.</p>}
       {awaitingMe > 0 && tab !== "approval" && (
         <p className="notice notice--info">{pluralize(awaitingMe, "batch")} {awaitingMe === 1 ? "is" : "are"} waiting for your approval. <button type="button" className="link-button" onClick={() => setParam({ tab: "approval" })}>Show {awaitingMe === 1 ? "it" : "them"}</button></p>
       )}
-
-      <Tabs<BatchTab>
-        value={tab}
-        onChange={(next) => setParam({ tab: next === "all" ? null : next })}
-        tabRoles
-        ariaLabel="Batch stages"
-        items={TABS.map((id) => ({ id, label: TAB_LABEL[id], count: counts[id] }))}
-      />
 
       <RecordListTable<BatchRecord>
         table={BATCH_TABLE}
         tableId={`payment-batches-${tab}`}
         label={tab === "all" ? "All batches" : TAB_LABEL[tab]}
         icon={<Landmark size={14} />}
+        // The batch's stage is a choice inside the toolbar.
+        quickFilters={
+          <StatusQuickFilter<BatchTab>
+            label="Batch stage"
+            value={tab}
+            onChange={(next) => setParam({ tab: next === "all" ? null : next })}
+            items={TABS.map((id) => ({ id, label: TAB_LABEL[id], count: counts[id] }))}
+          />
+        }
         records={visible}
         loading={data === undefined}
         onOpen={(record) => setParam({ batch: record._id }, false)}
+        openRecordId={openBatch && !editing ? openBatch._id : null}
         renderCell={({ record, field }) => {
           if (field.name === "stage") return <StatusPill meaning={STAGE_MEANING[record.stage]}>{STAGE_LABEL[record.stage]}</StatusPill>;
           if (field.name === "totalCents") return <Money cents={record.totalCents} currency={record.batch.currency} />;
