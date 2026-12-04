@@ -87,8 +87,11 @@ export function PayRunStatusPill({ status }: { status: PayRunStatus }) {
   return <StatusPill meaning={PAY_RUN_STATUS_MEANING[status]}>{PAY_RUN_STATUS_LABELS[status]}</StatusPill>;
 }
 
-export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrite, today, clearingAccount }: {
-  open: boolean; onClose: () => void; societyId: string; run: PayRunRow | null; employees: PayrollEmployee[] | null; canWrite: boolean; today: string;
+export function PayRunDrawer({ open, onClose, societyId, run, runs = [], employees, canWrite, today, clearingAccount }: {
+  open: boolean; onClose: () => void; societyId: string; run: PayRunRow | null;
+  /** Every pay run, for choosing the one a correction or reversal changes. */
+  runs?: readonly PayRunRow[];
+  employees: PayrollEmployee[] | null; canWrite: boolean; today: string;
   /** Payroll settings' clearing account, for a provider run's matched entries. */
   clearingAccount?: { _id: string; name: string } | null;
 }) {
@@ -215,7 +218,19 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
       <Checkbox checked={handles.remittances} onChange={(remittances) => setHandles({ ...handles, remittances })} label={`${identity.providerName.trim() || "The provider"} remitted the source deductions`} hint="No CRA remittance or deadline is created for this run." disabled={!editable} />
       <Checkbox checked={handles.slips} onChange={(slips) => setHandles({ ...handles, slips })} label={`${identity.providerName.trim() || "The provider"} filed the year-end slips`} hint="No draft T4 or slip deadline is created for this run." disabled={!editable} />
     </FieldRow> : null}
-    {['correction', 'reversal'].includes(identity.runType) && <FieldRow><Field label="Original pay run ID"><input className="input" value={identity.correctsRunId} onChange={(event) => setIdentity({ ...identity, correctsRunId: event.target.value })} disabled={!editable} /></Field><Field label="Or original provider run ID"><input className="input" value={identity.correctionOfProviderRunId} onChange={(event) => setIdentity({ ...identity, correctionOfProviderRunId: event.target.value })} disabled={!editable} /></Field></FieldRow>}
+    {['correction', 'reversal'].includes(identity.runType) && <FieldRow><Field label={identity.runType === "reversal" ? "Pay run it reverses" : "Pay run it corrects"}><Select
+      value={identity.correctsRunId}
+      onChange={(correctsRunId) => setIdentity({ ...identity, correctsRunId })}
+      placeholder="Choose the original pay run"
+      searchable
+      clearable
+      disabled={!editable}
+      // Chosen by pay date and type, never by record id; a stored id with no matching run still shows as itself.
+      options={[
+        ...[...runs].filter((row) => row._id !== run?._id && !['correction', 'reversal'].includes(row.runType || "regular")).sort((a, b) => b.payDate.localeCompare(a.payDate)).map((row) => ({ value: row._id, label: `Paid ${formatDate(row.payDate)} · ${payRunTypeLabel(row.runType || "regular")} · ${periodLabel(row.periodStart, row.periodEnd)}` })),
+        ...(identity.correctsRunId && !runs.some((row) => row._id === identity.correctsRunId) ? [{ value: identity.correctsRunId, label: "A pay run that is no longer listed" }] : []),
+      ]}
+    /></Field><Field label="Or the provider's run ID" hint="When the original run came from a payroll provider."><input className="input" value={identity.correctionOfProviderRunId} onChange={(event) => setIdentity({ ...identity, correctionOfProviderRunId: event.target.value })} disabled={!editable} /></Field></FieldRow>}
     {detailHidden ? <InspectorNote title="Totals only">{PAYROLL_TOTALS_ONLY_MESSAGE} This run has amounts for {run?.headcount === 1 ? "one employee" : `${run?.headcount ?? 0} employees`}, so its totals can only be changed by someone who can see them.</InspectorNote>
       : <Checkbox checked={byEmployee} onChange={(value) => { if (!value) setAmounts(draftAmounts(lineTotals)); setByEmployee(value); }} label={run?.lines.length ? "Keep employee detail (turn off to replace it with aggregate totals)" : "Enter amounts by employee"} disabled={!editable} />}
     {byEmployee ? <section className="register-section"><h3 className="register-section__title">By employee</h3>{lines.map((line, index) => <fieldset className="register-employee" key={`${index}-${line.employeeId || line.providerEmployeeId || 'manual'}`}><legend>{line.employeeName || `Employee ${index + 1}`}</legend>

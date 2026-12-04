@@ -273,7 +273,7 @@ export function ReconciliationPage() {
     try {
       const result = await moveTransactionM({ txnId: selectedRow.txn._id, direction });
       setSelected(null);
-      toast.success(direction === "next" ? "Moved to the next statement" : "Moved to the previous statement", `It is reconciled under ${formatDate(result.statementDate)} now.`);
+      toast.success(direction === "next" ? "Moved to the next statement" : "Moved to the previous statement", `It is ticked off on the statement that covers ${formatDate(result.statementDate)} now.`);
     } catch (error) {
       toast.error("Could not move the line", error instanceof Error ? error.message : undefined);
     }

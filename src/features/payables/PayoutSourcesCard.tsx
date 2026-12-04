@@ -55,6 +55,7 @@ export function PayoutSourcesCard({ societyId, workspace, canWrite }: { societyI
       await create({ societyId, adapterId, name: name.trim() || payableSourceAdapter(adapterId)?.label || "Source" });
       setAdding(false);
       setName("");
+      toast.success("Source added", "Use Import file to bring in what it says you owe.");
     } catch (error) {
       toast.error("Couldn't add the source", errorMessage(error));
     } finally {

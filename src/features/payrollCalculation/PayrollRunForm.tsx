@@ -6,6 +6,7 @@ import {
 } from "./payrollTime";
 import { Banner, Field } from "../../components/ui";
 import { Select } from "../../components/Select";
+import { DatePicker } from "../../components/DatePicker";
 import type {
   CalculationInput,
   EarningCodeFields,
@@ -276,17 +277,17 @@ export function PayrollRunForm({
             required
           />
           <Field label="Payment date">
-            <input
-              className="input"
-              name="payDate"
-              type="date"
-              required
+            <DatePicker
               value={payDate}
-              onChange={(event) => {
-                setPayDate(event.target.value);
+              clearable={false}
+              onChange={(next) => {
+                if (!next) return;
+                setPayDate(next);
                 setRegularPayDate("");
+                onChanged();
               }}
             />
+            <input type="hidden" name="payDate" value={payDate} />
           </Field>
           <Field label="Run type">
             <Select<CalculationInput["runType"]>

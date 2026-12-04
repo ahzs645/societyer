@@ -91,6 +91,7 @@ import {
   type NeedsActionFlag,
 } from "../invoiceLedger";
 import { resolutionCalendarDate, resolutionTimeZone } from "../writtenResolutionEvidence";
+import { humanDate } from "../humanDate";
 import {
   INVOICE_TERMS,
   PAYMENT_METHODS,
@@ -1793,7 +1794,7 @@ export async function linkDepositPortable(
   await ctx.db.patch(id, {
     payments,
     updatedAtISO: nowISO(),
-    timeline: [...(row.timeline ?? []), event("deposit", txn ? `Payment linked to the bank deposit of ${txn.date}` : current.financialTransactionId ? "Bank deposit unlinked" : "Deposit account changed", actor, payment.amountCents)],
+    timeline: [...(row.timeline ?? []), event("deposit", txn ? `Payment linked to the bank deposit of ${humanDate(txn.date)}` : current.financialTransactionId ? "Bank deposit unlinked" : "Deposit account changed", actor, payment.amountCents)],
   });
   return paymentKey;
 }

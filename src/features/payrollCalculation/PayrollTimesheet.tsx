@@ -21,6 +21,7 @@ import {
   type TimesheetEntry,
 } from "../../../shared/payrollTimesheet";
 import { Select } from "../../components/Select";
+import { DatePicker } from "../../components/DatePicker";
 import { useToast } from "../../components/Toast";
 import { Banner, Field } from "../../components/ui";
 import { formatDate } from "../../lib/format";
@@ -171,7 +172,7 @@ export function PayrollTimesheet({
     const { cells: pasted, unreadable: bad } = applyPastedHours(parsePastedBlock(text), row, column, people.length, days.length);
     setCells((old) => {
       const next = new Map(old);
-      for (const cell of pasted) next.set(key(people[cell.row]._id, days[cell.column]), { text: formatTimesheetHours(cell.minutes) });
+      for (const cell of pasted) next.set(key(people[cell.row]._id, days[cell.column]), { text: cellText(cell.minutes, cell.sick ?? "work") });
       return next;
     });
     if (bad.length) toast.info("Some pasted cells weren't hours", `Left as they were: ${bad.slice(0, 5).join(", ")}`);
@@ -235,10 +236,10 @@ export function PayrollTimesheet({
           </Field>
         )}
         <Field label="From">
-          <input className="input" type="date" value={active.start} onChange={(event) => event.target.value && setPeriod({ start: event.target.value, end: active.end < event.target.value ? event.target.value : active.end })} />
+          <DatePicker value={active.start} clearable={false} onChange={(value) => value && setPeriod({ start: value, end: active.end < value ? value : active.end })} />
         </Field>
         <Field label="To" hint={days.length >= 31 ? "Up to 31 days at a time." : undefined}>
-          <input className="input" type="date" value={active.end} onChange={(event) => event.target.value && setPeriod({ start: active.start, end: event.target.value })} />
+          <DatePicker value={active.end} min={active.start} clearable={false} onChange={(value) => value && setPeriod({ start: active.start, end: value })} />
         </Field>
         <label className="btn btn--sm payroll-timesheet__import">
           <FileUp size={14} aria-hidden="true" /> Import hours from CSV

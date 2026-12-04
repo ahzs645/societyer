@@ -71,7 +71,7 @@ test("reusable templates and rates persist; repair billing links payments and do
   await drawer.getByRole("button", { name: "Record payment", exact: true }).click();
   await drawer.getByLabel("Amount", { exact: true }).fill("25.00");
   await drawer.getByRole("form", { name: /^Record a payment for / }).getByRole("button", { name: "Record $25.00", exact: true }).click();
-  await expect(drawer).toContainText("Partially paid");
+  await expect(drawer).toContainText("Partly paid");
   await expect(drawer).toContainText("E-transfer");
   await drawer.getByRole("button", { name: /More actions for/ }).click();
   const downloading = page.waitForEvent("download");
@@ -83,7 +83,7 @@ test("reusable templates and rates persist; repair billing links payments and do
   const pdf = await PDFDocument.load(await readFile(path!));
   expect(pdf.getPageCount()).toBe(1);
   await page.reload();
-  await expect(page.getByRole("dialog")).toContainText("Partially paid");
+  await expect(page.getByRole("dialog")).toContainText("Partly paid");
   await page.getByRole("link", { name: /View linked repair/ }).click();
   await expect(page.getByRole("dialog")).toContainText("Balance");
   await expect(page.getByRole("dialog").getByRole("button", { name: "View invoice", exact: true })).toBeVisible();

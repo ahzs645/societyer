@@ -120,6 +120,13 @@
 @media (min-width: 761px) {
   .stat-grid { container: stat-grid / inline-size; }
   @container stat-grid (max-width: 640px) {
-    .stat-tile__label-text { white-space: normal; overflow-wrap: anywhere; }
+    // Wrap between words ("TOTAL / OUTSTANDING"), hyphenating a word that is
+    // still too long, never "OUTSTA / NDING".
+    .stat-tile__label-text { white-space: normal; overflow-wrap: break-word; hyphens: auto; }
+  }
+  // Two narrow tiles a row: the label's icon gives its room to the words.
+  @container stat-grid (max-width: 300px) {
+    .stat-tile__icon { display: none; }
+    .stat-tile__label-text { letter-spacing: 0; }
   }
 }

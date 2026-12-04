@@ -31,7 +31,7 @@ const PROBLEMS_TABLE = staticRecordTable({
     { name: "payeeName", label: "Person", fieldType: FIELD_TYPES.TEXT, size: 180 },
     { name: "message", label: "What happened", fieldType: FIELD_TYPES.TEXT, size: 360, config: { groupable: false } },
     { name: "items", label: "Items", fieldType: FIELD_TYPES.TEXT, size: 260, isVisible: false, config: { groupable: false } },
-    { name: "amountCents", label: "Amount", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true } },
+    { name: "amountCents", label: "Amount", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true }, aggregate: "sum" },
   ],
 });
 
@@ -85,10 +85,10 @@ const PEOPLE_TABLE = staticRecordTable({
     { name: "payeeName", label: "Person", fieldType: FIELD_TYPES.TEXT, size: 200 },
     { name: "month", label: "Month", fieldType: FIELD_TYPES.DATE, size: 120 },
     { name: "itemCount", label: "Items", fieldType: FIELD_TYPES.NUMBER, size: 90 },
-    { name: "owedCents", label: "Owed", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true } },
-    { name: "sourcePaidCents", label: "Paid (app says)", fieldType: FIELD_TYPES.CURRENCY, size: 140, config: { isCents: true } },
-    { name: "bankPaidCents", label: "Paid (bank)", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true } },
-    { name: "openCents", label: "Still open", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true } },
+    { name: "owedCents", label: "Owed", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true }, aggregate: "sum" },
+    { name: "sourcePaidCents", label: "Paid (app says)", fieldType: FIELD_TYPES.CURRENCY, size: 140, config: { isCents: true }, aggregate: "sum" },
+    { name: "bankPaidCents", label: "Paid (bank)", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true }, aggregate: "sum" },
+    { name: "openCents", label: "Still open", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true }, aggregate: "sum" },
     { name: "issueCount", label: "Problems", fieldType: FIELD_TYPES.NUMBER, size: 100 },
   ],
 });
@@ -145,14 +145,14 @@ const LINKED_TABLE = staticRecordTable({
     { name: "description", label: "Bank line", fieldType: FIELD_TYPES.TEXT, size: 240 },
     { name: "payeeName", label: "Paid to", fieldType: FIELD_TYPES.TEXT, size: 180 },
     { name: "items", label: "Paid for", fieldType: FIELD_TYPES.TEXT, size: 280, config: { groupable: false } },
-    { name: "paidCents", label: "Bank amount", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true } },
-    { name: "itemsCents", label: "Items", fieldType: FIELD_TYPES.CURRENCY, size: 120, config: { isCents: true } },
+    { name: "paidCents", label: "Bank amount", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true }, aggregate: "sum" },
+    { name: "itemsCents", label: "Items", fieldType: FIELD_TYPES.CURRENCY, size: 120, config: { isCents: true }, aggregate: "sum" },
     { name: "decidedByName", label: "Linked by", fieldType: FIELD_TYPES.TEXT, size: 160 },
     { name: "decidedOn", label: "Linked on", fieldType: FIELD_TYPES.DATE, size: 120, isVisible: false },
   ],
 });
 
-type LinkedRecord = { _id: string; transactionId: string; date: string | null; description: string; payeeName: string; items: string; paidCents: number; itemsCents: number; decidedByName: string; decidedOn: string; decidedAtISO: string; removed: boolean };
+type LinkedRecord = { _id: string; transactionId: string; date: string | null; description: string; payeeName: string; items: string; itemParts: Array<{ label: string; cents?: number }>; paidCents: number; itemsCents: number; decidedByName: string; decidedOn: string; decidedAtISO: string; removed: boolean };
 
 export function PayoutLinked({ workspace, itemsById, canWrite, busy, onUndo }: {
   workspace: PayablesWorkspace;
@@ -169,9 +169,11 @@ export function PayoutLinked({ workspace, itemsById, canWrite, busy, onUndo }: {
       date: row.transaction?.date ?? null,
       description: row.transaction?.description ?? "The bank line was removed",
       payeeName: items[0]?.payeeName ?? "",
-      items: row.allocations?.length
-        ? row.allocations.map(({ itemId, amountCents }) => `${itemsById.get(itemId)?.description || "Untitled item"} ${(amountCents / 100).toFixed(2)}`).join(" · ")
-        : items.map((item) => item.description || "Untitled item").join(" · "),
+      // Item names for search; the cell and card draw each part with its amount through <Money>.
+      items: (row.allocations?.length ? row.allocations.map(({ itemId }) => itemsById.get(itemId)?.description || "Untitled item") : items.map((item) => item.description || "Untitled item")).join(" · "),
+      itemParts: row.allocations?.length
+        ? row.allocations.map(({ itemId, amountCents }) => ({ label: itemsById.get(itemId)?.description || "Untitled item", cents: amountCents }))
+        : items.map((item) => ({ label: item.description || "Untitled item" })),
       paidCents: row.paidCents,
       itemsCents: row.itemsCents,
       decidedByName: row.decidedByName ?? "",
@@ -198,6 +200,7 @@ export function PayoutLinked({ workspace, itemsById, canWrite, busy, onUndo }: {
         // The bank line that paid these, opened in its panel.
         if (field.name === "description") return <Link to={`/app/financials/transactions?transaction=${encodeURIComponent(record.transactionId)}`} onClick={(event) => event.stopPropagation()}>{record.description}</Link>;
         if (field.name === "decidedByName") return <span>{record.decidedByName || "—"}<span className="muted"> · {formatDateTime(record.decidedAtISO)}</span></span>;
+        if (field.name === "items") return <LinkedItemParts parts={record.itemParts} />;
         return undefined;
       }}
       renderRowActions={(record) => undo(record)}
@@ -206,10 +209,15 @@ export function PayoutLinked({ workspace, itemsById, canWrite, busy, onUndo }: {
           title={<span className="bill-card__head"><span className="bill-card__vendor">{record.payeeName || record.description}</span><Money cents={record.paidCents} /></span>}
           recordName={record.description}
           meta={[record.date ? formatDate(record.date) : "Bank line removed", record.description]}
-          detail={[record.items]}
+          detail={[<LinkedItemParts key="items" parts={record.itemParts} />]}
         />
       )}
       emptyState={<EmptyState icon={<CheckCircle2 size={20} />} title="No linked payments yet" description="Payments you confirm on the To check tab are listed here, with what they paid." />}
     />
   );
+}
+
+/** "November cleaning $630.00 · Layout $40.00": what a linked payment paid, each amount through <Money>. */
+function LinkedItemParts({ parts }: { parts: ReadonlyArray<{ label: string; cents?: number }> }) {
+  return <span>{parts.map((part, index) => <span key={index}>{index > 0 ? " · " : ""}{part.label}{part.cents !== undefined ? <> <Money cents={part.cents} /></> : null}</span>)}</span>;
 }

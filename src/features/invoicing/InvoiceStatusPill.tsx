@@ -33,10 +33,10 @@ export function InvoiceStatusPill({ status, daysOverdue, partial }: { status: In
     <StatusPill
       meaning={INVOICE_STATUS_MEANING[status] ?? "draft"}
       icon={<Icon size={12} aria-hidden="true" />}
-      title={status === "overdue" && daysOverdue ? `${daysOverdue} days past due${partial ? ", partially paid" : ""}` : undefined}
+      title={status === "overdue" && daysOverdue ? `${daysOverdue} days past due${partial ? ", partly paid" : ""}` : undefined}
     >
       {label}
-      {status === "overdue" && partial ? <span className="sr-only">, partially paid</span> : null}
+      {status === "overdue" && partial ? <span className="sr-only">, partly paid</span> : null}
     </StatusPill>
   );
 }

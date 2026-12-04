@@ -48,7 +48,8 @@ export function RecordTablePhoneCard({
     <span className={className}>
       {items.map((fact, index) => (
         <Fragment key={index}>
-          {index > 0 && <span className="record-phone-card__dot" aria-hidden="true"> · </span>}
+          {/* The dot is drawn for the eye; a screen reader hears a comma, so facts don't run together. */}
+          {index > 0 && <><span className="sr-only">, </span><span className="record-phone-card__dot" aria-hidden="true"> · </span></>}
           <span className="record-phone-card__fact">{fact}</span>
         </Fragment>
       ))}

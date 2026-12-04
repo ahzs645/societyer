@@ -4,6 +4,7 @@
  * a person's attention. Pure; used by the payables workspace query.
  */
 import { daysBetween } from "../invoicing";
+import { humanDate } from "../humanDate";
 import type { PayableSourceStatus } from "./contract";
 import { MATCH_PAID_ON_DAYS } from "./matching";
 
@@ -160,7 +161,7 @@ export function consolidatePayables(
       if (item.paidOn && daysBetween(item.paidOn, today) <= MATCH_PAID_ON_DAYS) continue;
       issues.push({
         kind: "paid_in_source_only", payeeKey: item.payeeKey, payeeName: item.payeeName, itemIds: [item.id], amountCents: item.amountCents,
-        message: `${sourceName.charAt(0).toUpperCase()}${sourceName.slice(1)} says this was paid${item.paidOn ? ` on ${item.paidOn}` : ""}, but no bank payment is linked.`,
+        message: `${sourceName.charAt(0).toUpperCase()}${sourceName.slice(1)} says this was paid${item.paidOn ? ` on ${humanDate(item.paidOn)}` : ""}, but no bank payment is linked.`,
       });
     } else if (item.earnedOn && daysBetween(item.earnedOn, today) > LONG_UNPAID_DAYS) {
       issues.push({

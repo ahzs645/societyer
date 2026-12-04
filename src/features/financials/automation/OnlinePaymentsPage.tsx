@@ -67,7 +67,7 @@ export function OnlinePaymentsPage() {
             {webhook && <label>Stripe webhook endpoint<input value={webhook} readOnly onFocus={(event) => event.target.select()} /></label>}
             {webhook && <p>In Stripe, enable <code>checkout.session.completed</code>, <code>checkout.session.async_payment_succeeded</code>, <code>payout.paid</code>, and <code>payout.failed</code>, and <code>payout.canceled</code> for this endpoint. Save its signing secret here.</p>}
             <div className="finance-workflow__actions">
-              <button className="btn btn--primary" disabled={busy}>Save Stripe credentials</button>
+              <button className="btn btn--accent" disabled={busy}>Save Stripe credentials</button>
               {webhook && <button type="button" className="btn" disabled={busy} onClick={() => void run(() => navigator.clipboard.writeText(webhook), "Webhook endpoint copied.")}>Copy webhook endpoint</button>}
               {connected && <button type="button" className="btn" disabled={busy} onClick={() => void run(() => disconnect({ societyId: society._id }), "Stripe disconnected. Public links are paused.")}>Disconnect Stripe</button>}
             </div>

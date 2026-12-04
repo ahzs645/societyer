@@ -1,6 +1,7 @@
 import React from "react";
 import assert from "node:assert/strict";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { scratchDir } from "../tests/helpers/scratchDir";
 import { spawnSync } from "node:child_process";
 import { renderDocument } from "@formepdf/core";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -26,7 +27,7 @@ import {
   type T4AFilingInput,
   type RoeFilingInput,
 } from "../shared/payrollReporting";
-const output = "/workspace/scratch/payroll-reporting";
+const output = scratchDir("payroll-reporting");
 await mkdir(output, { recursive: true });
 const address = {
   line1: "100 Sample Street",

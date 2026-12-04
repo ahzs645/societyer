@@ -6,7 +6,8 @@ import { useConfirm } from "@/components/Modal";
 import { isLocalDataRuntime } from "@/lib/staticRuntime";
 import { DEPRECIATION_METHOD_LABELS, DEPRECIATION_METHODS, depreciationSchedule, type DepreciationFrequency, type DepreciationMethod } from "../../../../shared/depreciation";
 import type { workspacePortable } from "../../../../shared/functions/depreciation";
-import { AccountSelect, FinancePanel, money, readCents, useFinanceOperation } from "./financeWorkflow";
+import { AccountSelect, FinancePanel, FormDateField, money, readCents, useFinanceOperation } from "./financeWorkflow";
+import { DatePicker } from "@/components/DatePicker";
 
 type Data = Awaited<ReturnType<typeof workspacePortable>>;
 type Schedule = Data["schedules"][number];
@@ -25,7 +26,7 @@ export function AssetDepreciation({ societyId, assetId, currency: assetCurrency,
   return <div className="finance-workflow__stack">
     {row ? <ScheduleDetails row={row} data={data} currency={currency} canWrite={canWrite} onEdit={() => setEditing(true)} /> : <FinancePanel title="Depreciation">
       <p>No depreciation schedule yet.</p>
-      {canWrite && !editing && <div className="finance-workflow__actions"><button className="btn btn--primary" onClick={() => setEditing(true)}>Set up depreciation</button></div>}
+      {canWrite && !editing && <div className="finance-workflow__actions"><button className="btn btn--accent" onClick={() => setEditing(true)}>Set up depreciation</button></div>}
     </FinancePanel>}
     {editing && canWrite && <DepreciationEditor societyId={societyId} assetId={assetId} data={data} currency={currency} asset={asset} row={row} onClose={() => setEditing(false)} />}
   </div>;
@@ -72,10 +73,10 @@ function ScheduleDetails({ row, data, currency, canWrite, onEdit }: { row: Sched
         });
       }}>
         <div className="finance-workflow__grid">
-          <label>Post through<input name="throughDate" type="date" max={data.today} defaultValue={data.today} required /></label>
-          <label>Catch-up date for closed periods<input name="catchUpDate" type="date" max={data.today} /></label>
+          <label>Post through<FormDateField name="throughDate" max={data.today} defaultValue={data.today} required /></label>
+          <label>Catch-up date for closed periods<FormDateField name="catchUpDate" max={data.today} /></label>
         </div>
-        <div className="finance-workflow__actions"><button className="btn btn--primary" disabled={busy}>Post depreciation</button></div>
+        <div className="finance-workflow__actions"><button className="btn btn--accent" disabled={busy}>Post depreciation</button></div>
       </form>
       <details>
         <summary>Post asset disposal</summary>
@@ -91,10 +92,10 @@ function ScheduleDetails({ row, data, currency, canWrite, onEdit }: { row: Sched
           });
         }}>
           <div className="finance-workflow__grid">
-            <label>Disposal date<input name="date" type="date" min={row.inServiceDate} max={data.today} defaultValue={data.today} required /></label>
+            <label>Disposal date<FormDateField name="date" min={row.inServiceDate} max={data.today} defaultValue={data.today} required /></label>
             <label>Disposal proceeds<input inputMode="decimal" required value={proceeds} onChange={(event) => setProceeds(event.target.value)} /></label>
             <AccountSelect label="Proceeds account" value={proceedsAccount} onChange={setProceedsAccount} accounts={data.accounts.filter((account) => account.accountType === "Bank")} />
-            <label>Disposal catch-up date<input name="catchUpDate" type="date" max={data.today} /></label>
+            <label>Disposal catch-up date<FormDateField name="catchUpDate" max={data.today} /></label>
           </div>
           <div className="finance-workflow__actions"><button className="btn" disabled={busy}>Post disposal</button></div>
         </form>
@@ -145,7 +146,7 @@ function DepreciationEditor({ societyId, assetId, data, currency, asset, row, on
         <div className="finance-workflow__grid">
           <label>Depreciation method<select value={method} onChange={(event) => setMethod(event.target.value as DepreciationMethod)}>{DEPRECIATION_METHODS.map((value) => <option key={value} value={value}>{DEPRECIATION_METHOD_LABELS[value]}</option>)}</select></label>
           <label>Posting frequency<select value={frequency} onChange={(event) => setFrequency(event.target.value as DepreciationFrequency)}><option value="monthly">Monthly</option><option value="annual">Yearly</option></select></label>
-          <label>In-service date<input type="date" value={start} onChange={(event) => setStart(event.target.value)} required /></label>
+          <label>In-service date<DatePicker value={start} onChange={setStart} clearable={false} /></label>
           <label>Asset cost<input inputMode="decimal" required value={cost} onChange={(event) => setCost(event.target.value)} /></label>
           <label>Residual value<input inputMode="decimal" required value={residual} onChange={(event) => setResidual(event.target.value)} /></label>
           {method === "straight_line" ? <label>Useful life in months<input type="number" min={1} max={720} value={life || ""} onChange={(event) => setLife(Number(event.target.value))} required /></label>
@@ -161,8 +162,8 @@ function DepreciationEditor({ societyId, assetId, data, currency, asset, row, on
       {local ? <p className="muted">Post manually in this workspace. Automatic posting runs on hosted workspaces.</p>
         : <label className="check-row"><input type="checkbox" checked={auto} onChange={(event) => setAuto(event.target.checked)} /> Post due depreciation automatically</label>}
       <div className="finance-workflow__actions">
-        <button className="btn btn--primary" disabled={busy}>Save depreciation schedule</button>
-        <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel editing</button>
+        <button className="btn btn--accent" disabled={busy}>Save depreciation schedule</button>
+        <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
       </div>
       {feedback}
     </form>

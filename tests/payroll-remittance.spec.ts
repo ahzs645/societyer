@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { scratchDir } from "./helpers/scratchDir";
 import {
   activateRemittance,
   inspectRemittance,
@@ -498,7 +499,7 @@ test("CRA plans require review, export no payment, and actual partial bank settl
   await activateRemittance(history);
   if (!testInfo.project.name) {
     await page.screenshot({
-      path: "/workspace/scratch/payroll-operations-remittance-settlements.png",
+      path: scratchDir("payroll-operations-remittance-settlements.png"),
       fullPage: true,
     });
     await page.evaluate(() => {
@@ -506,7 +507,7 @@ test("CRA plans require review, export no payment, and actual partial bank settl
         if (node.scrollTop > 0) node.scrollTop = 0;
     });
     await page.screenshot({
-      path: "/workspace/scratch/payroll-operations-remittance.png",
+      path: scratchDir("payroll-operations-remittance.png"),
       fullPage: true,
     });
   }

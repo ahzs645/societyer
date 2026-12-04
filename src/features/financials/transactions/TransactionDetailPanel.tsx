@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, CheckCheck, MessageSquare, PenLine, RotateCcw, Zap } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, CheckCheck, MessageSquare, PenLine, RotateCcw, Sparkles, Zap } from "lucide-react";
 import { RecordPanel } from "../../../platform/record-engine/record-panel/RecordPanel";
 import { Tabs } from "../../../components/primitives";
 import { NotesPanel } from "../../../components/NotesPanel";
@@ -13,6 +13,7 @@ import { findPayeeAlias } from "../../../../shared/payeeAliases";
 import { CategorizationProvenance } from "../rules/CategorizationProvenance";
 import { TransactionActionsMenu } from "../rules/TransactionActionsMenu";
 import { draftFromTransaction } from "../rules/draftFromTransaction";
+import { shownSuggestion, suggestionTitle, useAcceptSuggestions, type LineSuggestion } from "../rules/AcceptSuggestions";
 import { useRuleDrawer } from "./RuleDrawerHost";
 import { PayeeRenameDialog, type PayeeRenameTarget } from "./PayeeRenameDialog";
 import { TransactionReceipt } from "./TransactionReceipt";
@@ -76,6 +77,8 @@ export type PanelTransaction = {
   tagIds?: string[];
   spendBudgetId?: string;
   lines?: TransactionLine[];
+  /** A learned category suggestion, not yet accepted. */
+  suggestion?: LineSuggestion | null;
 };
 
 // "Categorised by …" in the panel reads as a sentence; the table column keeps
@@ -136,6 +139,8 @@ export function TransactionDetailPanel({
   reviewSegment: ReviewChoice;
 }) {
   const drawer = useRuleDrawer();
+  const acceptSuggestion = useAcceptSuggestions(societyId, canWrite);
+  const suggestion = shownSuggestion(record);
   const budgets = useSpendBudgetOptions(societyId);
   const receiptThresholdCents = useReceiptThreshold(societyId);
   const [memo, setMemo] = useState(record.memo ?? "");
@@ -377,6 +382,12 @@ export function TransactionDetailPanel({
             </p>
             {canWrite && (
               <div className="transaction-panel__inline-actions">
+                {/* The table's suggested category, here too: A accepts it from the panel. */}
+                {suggestion && (
+                  <button type="button" className="btn btn--sm" title={suggestionTitle(record)} onClick={() => void acceptSuggestion([record])}>
+                    <Sparkles size={12} aria-hidden="true" /> Use suggested: {suggestion.category} <ShortcutHint keys={["A"]} />
+                  </button>
+                )}
                 {drawer && !splitLabel(record) && (
                   <button
                     type="button"

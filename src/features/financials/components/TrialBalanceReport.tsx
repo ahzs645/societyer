@@ -216,8 +216,10 @@ export function TrialBalanceReport({ societyId }: { societyId: Id<"societies"> }
         }}
         toolbar={
           <>
+            {/* The reports' period control in its fiscal-year form: the same group, label and small select. */}
             <ReportControl label="Period">
               <Select
+                size="sm"
                 value={fiscalYear}
                 onChange={(value) => setYearChoice(value)}
                 options={[...years.map((year) => ({ value: year, label: `FY ${year}` })), { value: ALL_YEARS, label: "All years" }]}

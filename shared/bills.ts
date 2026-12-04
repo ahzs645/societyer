@@ -40,7 +40,7 @@ export const BILL_STATUS_LABEL: Record<BillStatus, string> = {
   awaiting_approval: "Needs approval",
   open: "Open",
   scheduled: "Scheduled",
-  partially_paid: "Partially paid",
+  partially_paid: "Partly paid",
   paid: "Paid",
   overdue: "Overdue",
   canceled: "Canceled",

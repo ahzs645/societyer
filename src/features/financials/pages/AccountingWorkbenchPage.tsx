@@ -5,7 +5,7 @@ import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useCreateIntent } from "@/hooks/useCreateIntent";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { pickableAccounts } from "../../../../shared/accountPicker";
 import type { GridAccount } from "../registers/JournalEntryEditor";
 import { CreateMenu } from "../../../components/CreateMenu";
@@ -28,6 +28,7 @@ import { StatTile } from "../../../components/StatTile";
 import { TrialBalanceReport } from "../components/TrialBalanceReport";
 import { usePostedLedgerLines } from "../lib/usePostedLedgerLines";
 import { ChartOfAccountsCard } from "../components/ChartOfAccountsCard";
+import { FIELD_TYPES, RecordListTable, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
 import { BackfillReviewDrawer } from "../components/BackfillReviewDrawer";
 import { BooksNav } from "../components/BooksNav";
 import { CloseDateExplainer, booksErrorMessage, useBooksSettings } from "../settings/booksSettings";
@@ -184,6 +185,7 @@ export function AccountingWorkbenchPage() {
   const confirm = useConfirm();
   const [searchParams] = useSearchParams();
   const focusedEntryId = searchParams.get("entry");
+  const navigate = useNavigate();
   const [drawer, setDrawerState] = useState<DrawerKind>(null);
   const [formErrors, setFormErrors] = useState<FieldErrors>({});
   const setDrawer = (next: DrawerKind) => {
@@ -283,16 +285,11 @@ export function AccountingWorkbenchPage() {
     return (fundRestrictions as Array<{ _id: string; name: string; purpose?: string }>).map((row) => ({ ...row, balanceCents: totals.get(String(row._id)) ?? 0 }));
   }, [postedLines, fundRestrictions]);
 
-  // "Open in ledger" from a report drilldown lands on ?entry=<id>: open and reveal that entry.
+  // "Open in ledger" from a report drilldown lands on ?entry=<id>: the entry opens in its
+  // panel on Journal entries, the one place an entry is read and edited.
   useEffect(() => {
-    if (!focusedEntryId || !journalEntries) return;
-    const node = document.getElementById(`journal-entry-${focusedEntryId}`);
-    if (node instanceof HTMLDetailsElement) {
-      node.open = true;
-      node.scrollIntoView({ block: "center" });
-      node.querySelector("summary")?.focus();
-    }
-  }, [focusedEntryId, journalEntries]);
+    if (focusedEntryId) navigate(`/app/financials/journal-entries?entry=${encodeURIComponent(focusedEntryId)}`, { replace: true });
+  }, [focusedEntryId, navigate]);
 
   if (society === undefined) return <div className="page">Loading…</div>;
   if (society === null) return <SeedPrompt />;
@@ -722,43 +719,10 @@ export function AccountingWorkbenchPage() {
           <span className="card__subtitle">Recent posted and draft ledger entries.</span>
           <Link className="btn-action books-card-link" to="/app/financials/journal-entries">All journal entries</Link>
         </div>
-        <div className="accounting-journal-list">
-          {(journalEntries ?? []).map((entry: any) => (
-            <details
-              className={`accounting-entry${focusedEntryId === String(entry._id) ? " is-focused" : ""}`}
-              key={entry._id}
-              id={`journal-entry-${entry._id}`}
-              open={focusedEntryId === String(entry._id) ? true : undefined}
-            >
-              <summary>
-                <span><strong>{formatDate(entry.date)}</strong> {entry.memo}</span>
-                <span className="row" style={{ gap: 4 }}>
-                  {(entry.reviewFlags ?? []).includes("before_opening_balance") && <Badge tone="warn">Before opening balances</Badge>}
-                  {(entry.reviewFlags ?? []).includes("unmapped_suspense") && <Badge tone="warn">Suspense</Badge>}
-                  <Money cents={(entry.lines ?? []).reduce((sum: number, line: { side: string; amountCents: number }) => sum + (line.side === "debit" ? line.amountCents : 0), 0)} />
-                  <Badge tone={entry.status === "posted" ? "success" : entry.status === "void" ? "neutral" : "warn"}>{humanise(String(entry.status))}</Badge>
-                </span>
-              </summary>
-              <ResponsiveTable>
-                <thead><tr><th>Account</th><th>Side</th><th>Description</th><th className="num">Amount</th></tr></thead>
-                <tbody>
-                  {(entry.lines ?? []).map((line: any) => {
-                    const account = (accounts ?? []).find((candidate: any) => candidate._id === line.accountId);
-                    return (
-                      <tr key={line._id}>
-                        <td>{account?.code} {account?.name}</td>
-                        <td>{line.side}</td>
-                        <td>{line.description ?? "—"}</td>
-                        <td className="num"><Money cents={line.amountCents} currency={account?.currency} /></td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </ResponsiveTable>
-            </details>
-          ))}
-          {(journalEntries ?? []).length === 0 && <div className="muted accounting-empty">No journal entries yet.</div>}
-        </div>
+        <RecentJournalTable
+          entries={journalEntries as RecentJournalEntry[] | undefined}
+          onOpen={(id) => navigate(`/app/financials/journal-entries?entry=${encodeURIComponent(id)}`)}
+        />
       </section>
 
       {(restrictedBalances ?? []).length > 0 && (
@@ -949,10 +913,6 @@ export function AccountingWorkbenchPage() {
   );
 }
 
-function ResponsiveTable({ children }: { children: ReactNode }) {
-  return <div className="accounting-table-wrap"><table className="table table--report">{children}</table></div>;
-}
-
 function FormGrid({ children }: { children: ReactNode }) {
   return <div className="accounting-form-grid">{children}</div>;
 }
@@ -987,5 +947,82 @@ function LinesDrawerFooter({ blockedReason, onCancel, onPost, disabled }: { bloc
       <button className="btn" onClick={onCancel}>Cancel</button>
       <button className="btn btn--accent" disabled={disabled} onClick={onPost} title={blockedReason ?? undefined}>Post</button>
     </>
+  );
+}
+
+type RecentJournalEntry = {
+  _id: string;
+  date: string;
+  entryNumber?: string;
+  memo?: string;
+  status: string;
+  reviewFlags?: string[];
+  lines?: Array<{ side: string; amountCents: number }>;
+};
+
+const RECENT_JOURNAL_TABLE = staticRecordTable({
+  id: "accounting-recent-journal",
+  nameSingular: "recentJournalEntry",
+  namePlural: "recentJournalEntries",
+  labelSingular: "Journal entry",
+  labelPlural: "Journal entries",
+  labelIdentifierFieldName: "memo",
+  fields: [
+    { name: "memo", label: "Entry", fieldType: FIELD_TYPES.TEXT, size: 320, config: { shrinkToFit: true } },
+    { name: "date", label: "Date", fieldType: FIELD_TYPES.DATE, size: 120 },
+    { name: "amountCents", label: "Amount", fieldType: FIELD_TYPES.CURRENCY, size: 140, config: { isCents: true } },
+    { name: "status", label: "Status", fieldType: FIELD_TYPES.TEXT, size: 200 },
+  ],
+});
+
+type RecentJournalRecord = { _id: string; memo: string; entryNumber: string; date: string; amountCents: number; status: string; rawStatus: string; flags: string[] };
+
+/**
+ * The workbench's recent journal entries on the shared record table; an entry
+ * opens in its panel on Journal entries, where its lines are read and edited.
+ */
+function RecentJournalTable({ entries, onOpen }: { entries: RecentJournalEntry[] | undefined; onOpen: (id: string) => void }) {
+  const records: RecentJournalRecord[] = (entries ?? []).map((entry) => ({
+    _id: String(entry._id),
+    memo: entry.memo || "Journal entry",
+    entryNumber: entry.entryNumber ?? "",
+    date: entry.date,
+    amountCents: (entry.lines ?? []).reduce((sum, line) => sum + (line.side === "debit" ? line.amountCents : 0), 0),
+    status: humanise(String(entry.status)),
+    rawStatus: String(entry.status),
+    flags: entry.reviewFlags ?? [],
+  }));
+  const statusOf = (record: RecentJournalRecord) => (
+    <span className="row" style={{ gap: 4 }}>
+      <Badge tone={record.rawStatus === "posted" ? "success" : record.rawStatus === "void" ? "neutral" : "warn"}>{record.status}</Badge>
+      {record.flags.includes("before_opening_balance") && <Badge tone="warn">Before opening balances</Badge>}
+      {record.flags.includes("unmapped_suspense") && <Badge tone="warn">Suspense</Badge>}
+    </span>
+  );
+  return (
+    <RecordListTable<RecentJournalRecord>
+      table={RECENT_JOURNAL_TABLE}
+      tableId="accounting-recent-journal"
+      label="Recent journal entries"
+      variant="card"
+      loading={entries === undefined}
+      records={records}
+      onOpen={(record) => onOpen(record._id)}
+      renderCell={({ record, field }) => {
+        if (field.name === "memo") return <span>{record.memo}{record.entryNumber ? <span className="muted"> · {record.entryNumber}</span> : null}</span>;
+        if (field.name === "date") return formatDate(record.date);
+        if (field.name === "status") return statusOf(record);
+        return undefined;
+      }}
+      renderPhoneCard={(record) => (
+        <RecordTablePhoneCard
+          title={<span className="bill-card__head"><span className="bill-card__vendor">{record.memo}</span><Money cents={record.amountCents} /></span>}
+          recordName={record.memo}
+          meta={[formatDate(record.date), record.entryNumber].filter(Boolean)}
+          badge={statusOf(record)}
+        />
+      )}
+      emptyState={<div className="muted accounting-empty">No journal entries yet.</div>}
+    />
   );
 }

@@ -142,7 +142,7 @@ const LAYOUTS: LayoutDefinition[] = [
   {
     id: "vancity",
     institution: "Vancity",
-    label: "Vancity download",
+    label: "Vancity download (no column names)",
     // Account, date (12-Mar-2026), description, cheque number, withdrawal, deposit, balance; no header.
     shape: (row) =>
       row.length >= 6 && row.length <= 8 && /^[\d-]{4,}$/.test(row[0]) && /^\d{1,2}[-/ ][A-Za-z]{3}[-/ ]\d{2,4}$/.test(row[1]) && (isMoney(row[4]) || isMoney(row[5])),
@@ -151,7 +151,7 @@ const LAYOUTS: LayoutDefinition[] = [
   {
     id: "vancity-header",
     institution: "Vancity",
-    label: "Vancity download",
+    label: "Vancity download (with column names)",
     headers: ["date", "description", "withdrawals", "deposits"],
     mapping: { skipRows: 0, hasHeaderRow: true, dateColumn: 0, dateOrder: "auto", descriptionColumns: [1], amountMode: "split", debitColumn: 2, creditColumn: 3 },
     fromHeader: (header, skipRows) => ({

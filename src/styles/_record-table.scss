@@ -3011,7 +3011,8 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
     gap: 6px;
     padding: 8px;
   }
-  .record-table__bulk-bar-count { flex: 1; padding-left: 6px; }
+  // A long selection summary (In · Out · Net) wraps instead of running under "Clear".
+  .record-table__bulk-bar-count { flex: 1; min-width: 0; padding-left: 6px; white-space: normal; }
   .record-table__bulk-bar-clear { order: 1; min-height: 44px; border-left-color: transparent; }
   .record-table__bulk-bar-actions {
     order: 2;

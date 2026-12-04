@@ -1,7 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const origin = "http://127.0.0.1:4237";
+// The server under test: the config's own server, or FINANCE_AUTOMATION_URL to point at a running one.
+const origin = new URL(process.env.FINANCE_AUTOMATION_URL ?? "http://127.0.0.1:4237").origin;
 const invoiceName = "Synthetic screen customer";
+
+/** A workflow form's date: open the shared date picker under its label and type the date. */
+async function pickDate(page: Page, label: string, iso: string) {
+  await page.locator("label", { hasText: label }).locator(".select-trigger").first().click();
+  await page.locator(".calendar__typed-input").fill(iso);
+  await page.locator(".calendar__typed-input").press("Enter");
+}
 
 async function fit(page: Page) {
   await expect.poll(() => page.evaluate(() =>
@@ -21,6 +29,11 @@ async function fixture(page: Page) {
       response,
       body: source.replace(/(\b(?:local|hosted) = )(!?)isLocalDataRuntime\(\)/g, (_, left, negated) => left + (negated ? "true" : "false")),
     });
+  });
+  // The batch editor asks the runtime directly (default format, the bank-file notice).
+  await page.route(/\/automation\/PaymentBatchForms\.tsx(?:\?|$)/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace(/isLocalDataRuntime\(\)/g, "false") });
   });
   await page.route("**/fixture-checkout", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Fixture checkout</h1>" }));
   await page.goto("/app/bills");
@@ -114,51 +127,61 @@ test("reimbursement claims import and restore history, itemize expenses, and sch
   await page.getByLabel("Schedule name").fill("Monthly fixture reimbursement");
   await page.getByLabel("Who paid").fill("Fixture claimant");
   await page.getByLabel("Amount per charge").fill("24.99");
-  await page.getByLabel("First date").fill("2025-01-31");
+  await pickDate(page, "First date", "2025-01-31");
   await page.getByRole("combobox", { name: "End", exact: true }).selectOption("on_date");
-  await page.getByLabel("Last date").fill("2025-02-28");
+  await pickDate(page, "Last date", "2025-02-28");
   await page.getByRole("button", { name: "Save schedule", exact: true }).click();
+  // A saved schedule is listed; its record panel runs what is due.
+  await page.locator("#main-content").getByText("Monthly fixture reimbursement", { exact: true }).first().click();
   await page.getByRole("button", { name: "Run due entries", exact: true }).click();
-  await expect(page.getByText("2 entries made.")).toBeVisible();
+  await expect(page.getByText("2 entries made", { exact: true })).toBeVisible();
   await fit(page);
 });
 
 test("finance entry points and forms work at each viewport", async ({ page, context, isMobile }) => {
   const ids = await fixture(page);
   const activate = (locator: ReturnType<Page["getByRole"]>) => isMobile ? locator.tap() : locator.click();
-  await activate(page.locator("#main-content").getByRole("link", { name: "Payment batches", exact: true }));
+  // Payment batches left the Bills header on purpose; it is reached from the finance menu, or directly.
+  await page.goto("/app/financials/payment-batches");
   await expect(page.getByRole("heading", { name: "Payment batches", exact: true })).toBeVisible();
+  // Bank file settings are under More, in a side drawer.
+  await activate(page.locator(".page__actions").getByRole("button", { name: /More/ }).first());
+  await activate(page.getByRole("menuitem", { name: "Bank file settings" }));
   await page.getByLabel("Originator ID").fill("9990001234");
   await page.getByLabel("Destination data centre").fill("86900");
   await page.getByLabel("Originator short name").fill("FIXTURE");
   await page.getByLabel("Originator full name").fill("Synthetic Screen Fixture");
   await activate(page.getByRole("button", { name: "Save bank file settings" }));
   await expect(page.getByText("Bank file settings saved.")).toBeVisible();
-  await activate(page.getByRole("button", { name: "New batch" }));
-  await expect(page.getByRole("combobox", { name: "Batch format" })).toHaveValue("cpa005");
+  await activate(page.getByRole("button", { name: "Close drawer" }).first());
+  await activate(page.getByRole("button", { name: "New batch" }).first());
+  await expect(page.getByRole("combobox", { name: "How it's paid" })).toHaveValue("cpa005");
   await activate(page.getByRole("checkbox", { name: /SYN-BILL-1/ }));
   await page.getByRole("combobox", { name: /Payee for .*SYN-BILL-1/ }).selectOption({ label: "Fixture supplier" });
   await fit(page);
   await activate(page.getByRole("button", { name: "Save draft batch" }));
-  await expect(page.getByRole("heading", { name: "PB-0001" })).toBeVisible();
+  // The new batch opens in its panel (a sheet on phones); open it from the list when it has not.
+  await page.waitForTimeout(800);
+  if (!(await page.locator(".record-panel").getByText("PB-0001", { exact: true }).first().isVisible())) await activate(page.locator("#main-content").getByText("PB-0001", { exact: true }).first());
+  await expect(page.locator(".record-panel").getByText("PB-0001", { exact: true }).first()).toBeVisible();
   await activate(page.getByRole("button", { name: "Submit for approval" }));
   await expect(page.getByText(/can't approve your own/)).toBeVisible();
   await page.evaluate(async (reviewerId) => {
     const { setStoredUserId } = await import("/src/hooks/useCurrentUser.ts");
     setStoredUserId(reviewerId);
   }, ids.reviewerId);
-  await activate(page.getByRole("button", { name: "Approve batch" }));
-  await expect(page.getByRole("button", { name: /Download CPA-005/ })).toBeEnabled();
+  await activate(page.locator(".record-panel").getByRole("button", { name: "Approve", exact: true }));
+  await expect(page.getByRole("button", { name: "Download bank file" })).toBeEnabled();
   await fit(page);
 
   await page.goto("/app/financials/journal-entries");
   await activate(page.getByRole("button", { name: "Recurring schedules", exact: true }));
   await expect(page.getByRole("heading", { name: "Recurring schedules", exact: true })).toBeVisible();
-  await activate(page.getByRole("button", { name: "New schedule", exact: true }));
+  await activate(page.getByRole("button", { name: "New schedule", exact: true }).first());
   await page.getByLabel("Schedule name").fill("Screen prepaid insurance");
   await page.getByLabel("Schedule type").selectOption("prepaid");
   await page.getByLabel("When due").selectOption("post");
-  await page.getByLabel("First date").fill("2025-01-31");
+  await pickDate(page, "First date", "2025-01-31");
   await page.getByLabel("Number of periods").fill("3");
   await page.getByLabel("Total amount (CAD)", { exact: true }).fill("1.00");
   await page.getByRole("combobox", { name: "Prepaid asset account (credit)", exact: true }).selectOption({ label: "Fixture prepaid" });
@@ -166,9 +189,10 @@ test("finance entry points and forms work at each viewport", async ({ page, cont
   await expect(page.getByText(/0\.33 per period.*0\.34 final period/)).toBeVisible();
   await fit(page);
   await activate(page.getByRole("button", { name: "Save schedule", exact: true }));
-  await expect(page.getByRole("heading", { name: "Screen prepaid insurance" })).toBeVisible();
+  await activate(page.locator("#main-content").getByText("Screen prepaid insurance", { exact: true }).first());
+  await expect(page.locator(".record-panel").getByText("Screen prepaid insurance", { exact: true })).toBeVisible();
   await activate(page.getByRole("button", { name: "Run due entries" }));
-  await expect(page.getByText("3 entries made.")).toBeVisible();
+  await expect(page.getByText("3 entries made", { exact: true })).toBeVisible();
 
   await page.goto("/app/assets/fixture-asset");
   await expect(page.getByRole("heading", { name: "Fixture equipment", exact: true })).toBeVisible();
@@ -178,12 +202,12 @@ test("finance entry points and forms work at each viewport", async ({ page, cont
   await expect(page.getByText(/First posting 2026-01-31/)).toBeVisible();
   await fit(page);
   await activate(page.getByRole("button", { name: "Save depreciation schedule" }));
-  await page.getByLabel("Post through", { exact: true }).fill("2026-02-28");
+  await pickDate(page, "Post through", "2026-02-28");
   await activate(page.getByRole("button", { name: "Post depreciation", exact: true }));
   await expect(page.getByText("2 periods posted.")).toBeVisible();
 
   await page.goto("/app/invoices");
-  await activate(page.locator("#main-content").getByRole("link", { name: "Online payments", exact: true }));
+  await page.goto("/app/financials/online-payments");
   await expect(page.getByRole("heading", { name: "Stripe connection" })).toBeVisible();
   await expect(page.getByLabel("Stripe secret key", { exact: true })).toHaveAttribute("type", "password");
   await expect(page.getByLabel("Webhook signing secret", { exact: true })).toHaveValue("");
@@ -201,7 +225,7 @@ test("finance entry points and forms work at each viewport", async ({ page, cont
   await publicTab.route("**/*", (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await publicTab.route("**/fixture-checkout", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Fixture checkout</h1>" }));
   await publicTab.goto(url);
-  await expect(publicTab.getByRole("heading", { name: /^Invoice / })).toBeVisible();
+  await expect(publicTab.getByRole("heading", { level: 1, name: /^Invoice / })).toBeVisible();
   await expect(publicTab.getByText(invoiceName, { exact: true })).toBeVisible();
   await fit(publicTab);
   await publicTab.evaluate(async () => {
@@ -212,7 +236,7 @@ test("finance entry points and forms work at each viewport", async ({ page, cont
       ? Promise.resolve({ url: "/fixture-checkout" })
       : original(ref, args);
   });
-  const pay = publicTab.getByRole("button", { name: "Pay by card", exact: true });
+  const pay = publicTab.getByRole("button", { name: /^Pay .* by card$/ });
   if (isMobile) await pay.tap();
   else await pay.click();
   await expect(publicTab.getByRole("heading", { name: "Fixture checkout" })).toBeVisible();

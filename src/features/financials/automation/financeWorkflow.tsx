@@ -1,7 +1,27 @@
 import { useRef, useState, type ReactNode } from "react";
 import { formatMoney } from "@/lib/money";
 import { accountChoiceLabel, pickableAccounts } from "../../../../shared/accountPicker";
+import { DatePicker } from "@/components/DatePicker";
 import "./financeWorkflow.css";
+
+/**
+ * The shared date picker inside a workflow form that reads its values with
+ * FormData: the chosen date travels in a hidden input named `name`.
+ */
+export function FormDateField({ name, defaultValue, min, max, required = false, readOnly = false }: {
+  name: string;
+  defaultValue?: string;
+  min?: string;
+  max?: string;
+  required?: boolean;
+  readOnly?: boolean;
+}) {
+  const [value, setValue] = useState(defaultValue ?? "");
+  return <>
+    <DatePicker value={value} onChange={setValue} min={min} max={max} disabled={readOnly} clearable={!required} />
+    <input type="hidden" name={name} value={value} />
+  </>;
+}
 
 export function useFinanceOperation() {
   const running = useRef(false);

@@ -18,7 +18,7 @@ import { formatDate, pluralize } from "@/lib/format";
 import { PageHeader, PageLoading, SeedPrompt } from "@/pages/_helpers";
 import { BUSINESS_DAY_RULES, FREQUENCY_LABELS, SCHEDULE_FREQUENCIES, spreadCents, type BusinessDayRule } from "../../../../shared/recurrence";
 import type { listPortable, SaveScheduleArgs, ScheduleKind } from "../../../../shared/functions/recurringSchedules";
-import { AccountSelect, money, readCents, useFinanceOperation } from "./financeWorkflow";
+import { AccountSelect, FormDateField, money, readCents, useFinanceOperation } from "./financeWorkflow";
 import { BooksNav } from "../components/BooksNav";
 
 const KINDS: Record<ScheduleKind, string> = { journal: "Journal entry", bill: "Bill", invoice: "Invoice series", prepaid: "Prepaid expense", accrual: "Accrued expense", reimbursement: "Reimbursement" };
@@ -243,6 +243,7 @@ const blankLine = (key: number, side: Line["side"] = "debit"): Line => ({ key, a
 function ScheduleEditor({ societyId, currency, data, schedule, initialKind, onClose }: { societyId: string; currency: string; data: Data; schedule?: Schedule; initialKind: ScheduleKind; onClose: () => void }) {
   const { canWrite } = useFinancePermissions();
   const save = usePermissionedMutation(api.recurringSchedules.save, canWrite);
+  const toast = useToast();
   const { busy, run, feedback } = useFinanceOperation();
   const [kind, setKind] = useState<ScheduleKind>(schedule?.kind ?? initialKind);
   const [claimant, setClaimant] = useState({ name: schedule?.reimbursement?.claimantName ?? "", userId: schedule?.reimbursement?.claimantUserId ?? "" });
@@ -296,6 +297,7 @@ function ScheduleEditor({ societyId, currency, data, schedule, initialKind, onCl
           if (isSpread) args.spread = { totalCents: readCents(total), fromAccountId: from, toAccountId: to };
         }
         await save(args);
+        toast.success(schedule ? "Schedule saved" : "Schedule created", args.name);
         onClose();
       });
     }}>
@@ -316,13 +318,13 @@ function ScheduleEditor({ societyId, currency, data, schedule, initialKind, onCl
           {data.invoiceSeries.map((series) => <option key={series._id} value={series._id}>{series.name}</option>)}
         </select></label> : <>
           <label>Frequency<select name="frequency" disabled={Boolean(schedule?.madeCount)} defaultValue={schedule?.frequency ?? "monthly"}>{SCHEDULE_FREQUENCIES.map((value) => <option key={value} value={value}>{FREQUENCY_LABELS[value]}</option>)}</select></label>
-          <label>First date<input type="date" name="start" required defaultValue={schedule?.startDate ?? data.today} readOnly={Boolean(schedule?.madeCount)} /></label>
+          <label>First date<FormDateField name="start" required defaultValue={schedule?.startDate ?? data.today} readOnly={Boolean(schedule?.madeCount)} /></label>
           <label>On weekends and holidays<select name="businessDay" defaultValue={schedule?.businessDay ?? "none"}>{BUSINESS_DAY_RULES.map((value) => <option key={value} value={value}>{BUSINESS_DAY_LABELS[value]}</option>)}</select></label>
           {!isSpread && <label>End<select value={end} onChange={(event) => setEnd(event.target.value as Schedule["endKind"])}>
             <option value="never">No end date</option><option value="after_count">After a set number</option><option value="on_date">On a date</option>
           </select></label>}
           {(isSpread || end === "after_count") && <label>Number of periods<input type="number" value={count || ""} onChange={(event) => setCount(Number(event.target.value))} min={1} max={600} required readOnly={spreadLocked} /></label>}
-          {!isSpread && end === "on_date" && <label>Last date<input type="date" name="endDate" required defaultValue={schedule?.endDate} /></label>}
+          {!isSpread && end === "on_date" && <label>Last date<FormDateField name="endDate" required defaultValue={schedule?.endDate} /></label>}
         </>}
       </div>
       {kind === "invoice" && <p>Manage timing and templates in <Link to="/app/invoices?tab=recurring">Recurring invoices</Link>.</p>}
@@ -370,8 +372,8 @@ function ScheduleEditor({ societyId, currency, data, schedule, initialKind, onCl
         {lines.length < 50 && <div className="finance-workflow__actions"><button className="btn" type="button" onClick={() => setLines((current) => [...current, blankLine(Math.max(...current.map((line) => line.key)) + 1)])}>Add line</button></div>}
       </>}
       <div className="finance-workflow__actions">
-        <button className="btn btn--primary" disabled={busy}>Save schedule</button>
-        <button className="btn" type="button" disabled={busy} onClick={onClose}>Cancel editing</button>
+        <button className="btn btn--accent" disabled={busy}>Save schedule</button>
+        <button className="btn" type="button" disabled={busy} onClick={onClose}>Cancel</button>
       </div>
       {feedback}
     </form>

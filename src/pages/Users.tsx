@@ -440,7 +440,7 @@ function UsersRoster({
     const rules = approvals.warningFor(user._id, null);
     const ok = await confirm({
       title: rules ? "Remove access? The approval rules depend on this person" : "Remove user access?",
-      message: <><p className="confirm-text">{user.displayName} will be removed from this workspace user table. This does not delete related member, director, or audit records.</p>{rules && <p className="confirm-text confirm-text--warn">{rules}</p>}</>,
+      message: <><p className="confirm-text">{user.displayName} will lose access to this workspace. Their other records and the audit history stay as they are.</p>{rules && <p className="confirm-text confirm-text--warn">{rules}</p>}</>,
       confirmLabel: "Remove access",
       tone: "danger",
     });

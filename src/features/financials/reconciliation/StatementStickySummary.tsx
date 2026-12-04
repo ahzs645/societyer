@@ -23,7 +23,7 @@ export function StatementStickySummary({ period, books }: { period: ReconPeriod;
         </div>
       )}
       <span className="recon-sticky__hint">
-        {period.status !== "in_progress" ? "Completed" : statementOff || booksOff ? (books ? "Both must be $0.00 to complete" : "Must be $0.00 to complete") : "Ready to complete"}
+        {period.effectiveStatus === "out_of_balance" ? "Completed, no longer matches" : period.status !== "in_progress" ? "Completed" :statementOff || booksOff ? (books ? "Both must be $0.00 to complete" : "Must be $0.00 to complete") : "Ready to complete"}
       </span>
     </div>
   );

@@ -215,7 +215,7 @@ test("invoice catalog, customer pricing, branded PDFs and linked payment persist
   await page.screenshot({ path: info.outputPath("linked-payment-form.png") });
   await activate(payment.getByRole("button", { name: "Record $40.00", exact: true }));
   await expect(payment).toBeHidden();
-  await expect(drawer).toContainText("Partially paid");
+  await expect(drawer).toContainText("Partly paid");
   await expect(drawer.locator(".invoice-bank-chip")).toContainText(bank.description);
   await page.reload();
   drawer = page.getByRole("dialog").last();

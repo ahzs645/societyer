@@ -3,7 +3,8 @@ import { useMutation } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { MANUAL_PAYMENT_METHODS, MANUAL_PAYMENT_METHOD_LABELS, PAYMENT_BATCH_FORMATS, PAYMENT_BATCH_FORMAT_LABELS } from "../../../../shared/paymentFiles";
 import type { ItemInput, workspacePortable } from "../../../../shared/functions/paymentBatches";
-import { AccountSelect, FinancePanel, money, readCents, useFinanceOperation } from "./financeWorkflow";
+import { AccountSelect, FinancePanel, FormDateField, readCents, useFinanceOperation } from "./financeWorkflow";
+import { Money } from "@/components/Money";
 import { formatDate } from "@/lib/format";
 import { isLocalDataRuntime } from "@/lib/staticRuntime";
 
@@ -43,7 +44,7 @@ export function BatchSettings({ societyId, data }: { societyId: string; data: Ba
           {PAYMENT_BATCH_FORMATS.map((format) => <option key={format} value={format}>{PAYMENT_BATCH_FORMAT_LABELS[format]}</option>)}
         </select></label>
       </div>
-      <div className="finance-workflow__actions"><button className="btn btn--primary" disabled={busy}>Save bank file settings</button></div>
+      <div className="finance-workflow__actions"><button className="btn btn--accent" disabled={busy}>Save bank file settings</button></div>
       {feedback}
     </form>
     <BankingForm societyId={societyId} title="Account for returned payments" banking={settings.returnBanking} />
@@ -186,7 +187,7 @@ export function BatchEditor({ societyId, data, batch, onClose, onSaved }: { soci
       });
     }}>
       <div className="finance-workflow__grid">
-        <label>Payment date<input name="date" type="date" required defaultValue={batch?.paymentDate ?? data.today} /></label>
+        <label>Payment date<FormDateField name="date" required defaultValue={batch?.paymentDate ?? data.today} /></label>
         <label>How it's paid<select name="format" value={format} onChange={(event) => { setFormat(event.target.value); if (event.target.value === "manual") setPayroll(""); }}>{PAYMENT_BATCH_FORMATS.map((option) => <option key={option} value={option}>{PAYMENT_BATCH_FORMAT_LABELS[option]}</option>)}</select></label>
         {manual && <label>Usually sent by<select name="method" defaultValue={batch?.items[0]?.method ?? "e_transfer"}>{MANUAL_PAYMENT_METHODS.map((method) => <option key={method} value={method}>{MANUAL_PAYMENT_METHOD_LABELS[method]}</option>)}</select></label>}
         {manual && <AccountSelect label="Paid from" accounts={data.bankAccounts} value={fundingAccountId} onChange={setFundingAccountId} required />}
@@ -202,8 +203,9 @@ export function BatchEditor({ societyId, data, batch, onClose, onSaved }: { soci
         {rows.map(({ item, key, title, amountCents }) => {
           const selected = chooseAll || Boolean(selection[key]);
           return <li key={key} className="finance-workflow__stack">
-            {chooseAll ? <strong>{title} · {money(amountCents, data.currency)}</strong> : <label className="check-row">
-              <input type="checkbox" checked={selected} onChange={(event) => setSelection({ ...selection, [key]: event.target.checked })} /> {title} · {money(amountCents, data.currency)}
+            {/* The payee and reference wrap on a phone; the amount stays whole at the right. */}
+            {chooseAll ? <strong className="batch-choice"><span className="batch-choice__title">{title}</span><Money cents={amountCents} currency={data.currency} /></strong> : <label className="check-row batch-choice">
+              <input type="checkbox" checked={selected} onChange={(event) => setSelection({ ...selection, [key]: event.target.checked })} /> <span className="batch-choice__title">{title}</span><Money cents={amountCents} currency={data.currency} />
             </label>}
             {selected && <div className="finance-workflow__grid">
               <label>Payee for {title}<select name={`payee-${key}`} defaultValue={item.payeeId ?? ""}>
@@ -221,8 +223,8 @@ export function BatchEditor({ societyId, data, batch, onClose, onSaved }: { soci
         })}
       </ul>
       <div className="finance-workflow__actions">
-        <button className="btn btn--primary" disabled={busy || !rows.some(({ key }) => chooseAll || selection[key])}>Save draft batch</button>
-        <button className="btn" type="button" disabled={busy} onClick={onClose}>Cancel editing</button>
+        <button className="btn btn--accent" disabled={busy || !rows.some(({ key }) => chooseAll || selection[key])}>Save draft batch</button>
+        <button className="btn" type="button" disabled={busy} onClick={onClose}>Cancel</button>
       </div>
       {feedback}
     </form>

@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { scratchDir } from "./helpers/scratchDir";
 import { PDFDocument } from "pdf-lib";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
@@ -20,7 +21,7 @@ test("native quote acceptance converts once; payment receipt and dated statement
   drawer = page.getByRole("dialog").last(); await expect(drawer).toContainText(name);
   await drawer.getByRole("button", { name: "Mark quote sent", exact: true }).click();
   await drawer.getByRole("button", { name: "Preview quote", exact: true }).click();
-  let preview = page.getByRole("dialog").last(); await pdf(page, preview.getByRole("button", { name: "Download quote PDF", exact: true }), "/workspace/scratch/invoice-pdf/native-quote.pdf", [name, "Repair estimate accepted by the customer.", "$100.00"]); await preview.getByRole("button", { name: "Close", exact: true }).first().click();
+  let preview = page.getByRole("dialog").last(); await pdf(page, preview.getByRole("button", { name: "Download quote PDF", exact: true }), scratchDir("invoice-pdf", "native-quote.pdf"), [name, "Repair estimate accepted by the customer.", "$100.00"]); await preview.getByRole("button", { name: "Close", exact: true }).first().click();
   for (let revision = 2; revision <= 5; revision++) {
     await drawer.getByRole("button", { name: "New revision", exact: true }).click(); drawer = page.getByRole("dialog").last(); await drawer.getByRole("button", { name: "Save quote", exact: true }).click(); drawer = page.getByRole("dialog").last(); await expect(drawer.getByRole("heading").first()).toContainText(`revision ${revision}`); await drawer.getByRole("button", { name: "Mark quote sent", exact: true }).click(); await expect(drawer.getByRole("button", { name: `Preview saved revision ${revision}`, exact: true })).toBeVisible();
   }
@@ -32,17 +33,17 @@ test("native quote acceptance converts once; payment receipt and dated statement
   drawer = page.getByRole("dialog").last(); await drawer.getByRole("button", { name: "Convert to invoice", exact: true }).click();
   drawer = page.getByRole("dialog").last(); await expect(drawer).toContainText("revision 5");
   await drawer.getByRole("button", { name: "Record payment", exact: true }).click(); await drawer.getByLabel("Amount", { exact: true }).fill("25.00"); await drawer.getByRole("button", { name: "Record $25.00", exact: true }).click();
-  await expect(drawer).toContainText("Partially paid");
+  await expect(drawer).toContainText("Partly paid");
   await drawer.getByRole("button", { name: /Preview receipt for payment/ }).click();
   preview = page.getByRole("dialog").last(); await expect(preview).toContainText("Amount received");
-  await pdf(page, preview.getByRole("button", { name: "Download receipt PDF", exact: true }), "/workspace/scratch/invoice-pdf/native-receipt.pdf", [name, "Amount received", "$25.00"]);
+  await pdf(page, preview.getByRole("button", { name: "Download receipt PDF", exact: true }), scratchDir("invoice-pdf", "native-receipt.pdf"), [name, "Amount received", "$25.00"]);
   await preview.getByRole("button", { name: "Close", exact: true }).first().click();
   await page.goto("/app/invoices?tab=statements"); await pick(page, page.locator(".invoice-card"), "Statement customer", name);
   await expect(page.locator(".invoice-card")).toContainText("Closing balance");
   await page.getByRole("button", { name: "Preview statement", exact: true }).click();
   preview = page.getByRole("dialog").last(); await expect(preview).toContainText("$75.00");
   await preview.getByRole("button", { name: "Preview PDF", exact: true }).click(); await expect(preview.getByTestId("billing-pdf-preview")).toBeVisible();
-  await pdf(page, preview.getByRole("button", { name: "Download statement PDF", exact: true }), "/workspace/scratch/invoice-pdf/native-statement.pdf", [name, "Customer statement", "$75.00"]);
+  await pdf(page, preview.getByRole("button", { name: "Download statement PDF", exact: true }), scratchDir("invoice-pdf", "native-statement.pdf"), [name, "Customer statement", "$75.00"]);
   await preview.getByRole("button", { name: "Close", exact: true }).first().click();
   await page.getByRole("button", { name: "Save statement snapshot", exact: true }).click();
   await expect(page.getByRole("button", { name: /Saved \d{4}-/ })).toBeVisible();
@@ -74,7 +75,7 @@ test("repair approval, dispatch, timer and labour estimate guards work in the re
   await drawer.getByRole("button", { name: "Start repair timer", exact: true }).click(); await expect(drawer.getByRole("button", { name: "Stop repair timer", exact: true })).toBeVisible();
   await drawer.getByRole("button", { name: "Create invoice", exact: true }).click(); await expect(drawer.getByRole("alert").first()).toContainText("timers");
   await drawer.getByRole("button", { name: "Stop repair timer", exact: true }).click(); await expect(drawer.getByRole("button", { name: "Stop repair timer", exact: true })).not.toBeVisible();
-  await drawer.getByRole("button", { name: "Preview work order", exact: true }).click(); let preview = page.getByRole("dialog").last(); await pdf(page, preview.getByRole("button", { name: "Download work order PDF", exact: true }), "/workspace/scratch/invoice-pdf/native-work-order.pdf", [name, "Bicycle", "Assigned technician", "Logged labour"]); await preview.getByRole("button", { name: "Close", exact: true }).first().click();
+  await drawer.getByRole("button", { name: "Preview work order", exact: true }).click(); let preview = page.getByRole("dialog").last(); await pdf(page, preview.getByRole("button", { name: "Download work order PDF", exact: true }), scratchDir("invoice-pdf", "native-work-order.pdf"), [name, "Bicycle", "Assigned technician", "Logged labour"]); await preview.getByRole("button", { name: "Close", exact: true }).first().click();
   drawer = page.getByRole("dialog").last(); await drawer.getByRole("button", { name: "Create invoice", exact: true }).click(); await expect(page.getByRole("dialog").last()).toContainText("View linked repair");
   expect(errors).toEqual([]);
 });

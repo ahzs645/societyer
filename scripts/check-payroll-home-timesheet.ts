@@ -205,6 +205,9 @@ assert.equal(timesheetDays("2026-01-01", "2026-12-31").length, 31, "a grid shows
 const pasted = applyPastedHours(parsePastedBlock("8\t7.5\t\n6\tx\t4\n"), 0, 1, 2, 3);
 assert.deepEqual(pasted.cells, [{ row: 0, column: 1, minutes: 480 }, { row: 0, column: 2, minutes: 450 }, { row: 1, column: 1, minutes: 360 }], "cells outside the grid are dropped");
 assert.deepEqual(pasted.unreadable, ["x"]);
+const pastedSick = applyPastedHours(parsePastedBlock("7.5\tS\tu\n"), 0, 0, 1, 3);
+assert.deepEqual(pastedSick.cells, [{ row: 0, column: 0, minutes: 450 }, { row: 0, column: 1, minutes: 0, sick: "sick_paid" }, { row: 0, column: 2, minutes: 0, sick: "sick_unpaid" }], "S and U paste as sick days, as they type");
+assert.deepEqual(pastedSick.unreadable, []);
 const people = [{ _id: "emp_a", name: "Avery Tester", employeeNumber: "E1" }, { _id: "emp_b", name: "Blake Tester" }];
 const csv = parseTimesheetCsv(
   'Employee,Date,Hours,Type\nAvery Tester,2026-06-01,7.5,\nE1,2026-06-02,8,worked\n"Blake Tester",2026-06-01,0,unpaid sick\nNobody,2026-06-01,8,\nBlake Tester,2026-07-20,8,\nAvery Tester,2026-06-01,4,\nBlake Tester,2026-06-03,30,\n',

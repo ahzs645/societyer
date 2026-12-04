@@ -9,6 +9,7 @@
  */
 
 import { computeInvoiceMoneyTotals, settlementTotals, type InvoiceMoneyOptions } from "./invoiceMoney";
+import { humanDate } from "./humanDate";
 export * from "./invoiceMoney";
 
 export const INVOICE_TERMS = ["due_on_receipt", "net_14", "net_30", "net_60", "custom"] as const;
@@ -89,7 +90,7 @@ export const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = {
   draft: "Draft",
   issued: "Issued",
   sent: "Sent",
-  partially_paid: "Partially paid",
+  partially_paid: "Partly paid",
   paid: "Paid",
   overdue: "Overdue",
   void: "Void",
@@ -355,7 +356,7 @@ export function seriesNextIssueDate(schedule: SeriesSchedule, issuedCount: numbe
 export function seriesSummary(schedule: SeriesSchedule): string {
   const freq = SERIES_FREQUENCY_LABEL[schedule.frequency as SeriesFrequency] ?? schedule.frequency;
   if (schedule.endKind === "after_count") return `${freq}, ${schedule.endAfterCount} invoices`;
-  if (schedule.endKind === "on_date" && schedule.endDate) return `${freq}, until ${schedule.endDate}`;
+  if (schedule.endKind === "on_date" && schedule.endDate) return `${freq}, until ${humanDate(schedule.endDate)}`;
   return `${freq}, no end date`;
 }
 

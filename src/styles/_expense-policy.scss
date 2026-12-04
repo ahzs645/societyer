@@ -162,7 +162,7 @@
 .claim-editor__item {
   min-inline-size: 0;
   border: 1px solid token(border);
-  border-radius: var(--radius-md, 8px);
+  border-radius: token(r-md);
   padding: 0.75rem;
   margin: 0;
 

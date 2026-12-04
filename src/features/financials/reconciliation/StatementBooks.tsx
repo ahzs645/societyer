@@ -252,9 +252,12 @@ export function StatementBooks({
         </dl>
         {books.notRecorded.length > 0 && (
           <p className="recon-books__note" role="status">
-            <BookX size={14} aria-hidden="true" />{" "}
-            {pluralize(books.notRecorded.length, "bank line")} ({<Money cents={books.notRecordedCents} currency={currency} />}) {books.notRecorded.length === 1 ? "isn't" : "aren't"} in the books
-            yet. Record or categorize {books.notRecorded.length === 1 ? "it" : "them"} under Not in the books.
+            <BookX size={14} aria-hidden="true" />
+            {/* One text run: the note is a flex row, and loose text nodes would each become a spaced item. */}
+            <span>
+              {pluralize(books.notRecorded.length, "bank line")} (<Money cents={books.notRecordedCents} currency={currency} />) {books.notRecorded.length === 1 ? "isn't" : "aren't"} in the books
+              yet. Record or categorize {books.notRecorded.length === 1 ? "it" : "them"} under Not in the books.
+            </span>
           </p>
         )}
         <div className="recon-books__tabs">

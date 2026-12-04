@@ -15,6 +15,11 @@ test("organization GST account can be saved once and referenced while filing", a
     }
   });
   const card = page.getByTestId("gst-account-reference");
+  // With no GST number and no pending registration, the optional GST row folds into "+ Account".
+  if (!(await card.isVisible())) {
+    await page.getByRole("button", { name: "Account", exact: true }).click();
+    await page.getByRole("menuitem", { name: /GST\/HST \(RT\)/ }).click();
+  }
   await card.getByRole("button", { name: "Add GST/HST (RT)", exact: true }).click();
   const drawer = page.getByRole("dialog");
   await expect(drawer.getByLabel("Kind", { exact: true })).toContainText("GST/HST registration");

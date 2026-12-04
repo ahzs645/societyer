@@ -1716,7 +1716,7 @@ export const RECORD_TABLE_OBJECTS: SeedObject[] = [
         { fieldName: "receivedOnISO", size: 120 },
         { fieldName: "amountCents", size: 130 },
         { fieldName: "eligibleAmountCents", size: 130 },
-        { fieldName: "status", size: 120 },
+        { fieldName: "status", size: 240 },
       ],
     },
   },
