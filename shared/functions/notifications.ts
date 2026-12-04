@@ -16,6 +16,9 @@ import { fiscalWindow } from "./treasury";
 import { resolutionCalendarDate, resolutionTimeZone } from "../writtenResolutionEvidence";
 import { isInternalTransfer } from "../transferCategories";
 import { scanTaskDueAlerts, weeklyTaskLine } from "./taskNotifications";
+import { scanSpendBudgetAlerts } from "./spendBudgets";
+import { receiptThresholdCents } from "../transactionAttention";
+import { scanFinanceAccessEnding } from "./financeNotifications";
 import {
   NOTIFICATION_KINDS,
   NOTIFICATION_RULES,
@@ -732,7 +735,11 @@ export async function scanSocietyAlerts(ctx: PortableMutationCtx, societyId: str
   const { alerts, rules } = await collectAlerts(ctx, societyId, nowMs);
   // Tasks use the deadline lead time; with it switched off only overdue tasks alert.
   const tasks = await scanTaskDueAlerts(ctx, societyId, nowMs, rules.deadline_lead.enabled ? rules.deadline_lead.value : 0);
-  if (!alerts.length) return { created: tasks.created };
+  // Spend budget owners are warned at 80% and 100% of the limit.
+  const spendAlerts = await scanSpendBudgetAlerts(ctx, societyId);
+  // Finance seats whose access ends within a week (shared/functions/financeNotifications.ts).
+  const accessEnding = await scanFinanceAccessEnding(ctx, societyId, nowMs);
+  if (!alerts.length) return { created: tasks.created + spendAlerts + accessEnding };
   const recent = await ctx.db
     .query("notifications")
     .withIndex("by_society", (q) => q.eq("societyId", societyId))
@@ -765,7 +772,7 @@ export async function scanSocietyAlerts(ctx: PortableMutationCtx, societyId: str
     lastRaised.set(key, nowISO);
     created++;
   }
-  return { created: created + tasks.created };
+  return { created: created + tasks.created + spendAlerts + accessEnding };
 }
 
 /**
@@ -861,9 +868,12 @@ async function weeklySummaryLines(
     let uncategorized = 0;
     let missingReceipt = 0;
     let total = 0;
+    // One receipt rule: the claim policy's receipt threshold, else $75.
+    const receiptPolicy = await ctx.db.query("expenseClaimPolicy").withIndex("by_society", (q) => q.eq("societyId", societyId)).first();
+    const receiptThreshold = receiptThresholdCents(receiptPolicy as { receiptOverCents?: number } | null);
     for (const txn of txns) {
       if (isInternalTransfer(txn)) continue;
-      const flags = transactionNeedsAttention(txn);
+      const flags = transactionNeedsAttention(txn, receiptThreshold);
       if (flags.uncategorized) uncategorized++;
       if (flags.missingReceipt) missingReceipt++;
       if (flags.uncategorized || flags.missingReceipt) total++;

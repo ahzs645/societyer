@@ -10,6 +10,7 @@
  * Kept free of accounting.ts imports so bills, invoices and bank-transaction
  * handlers can call it without loading the accounting domain.
  */
+import { notifyEditAfterClose } from "./financeNotifications";
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { requireSocietyMembership } from "./access";
 import {
@@ -94,6 +95,7 @@ export async function actorOf(ctx: PortableQueryCtx, societyId: string): Promise
 export function createLedgerChangeRecorder(ctx: PortableMutationCtx, societyId: string) {
   let context: Promise<CloseContext> | null = null;
   let actor: Promise<{ id?: string; name: string }> | null = null;
+  let toldAfterClose = false;
   return async (input: LedgerChangeInput): Promise<string> => {
     context ??= loadCloseContext(ctx, societyId);
     actor ??= actorOf(ctx, societyId);
@@ -134,6 +136,10 @@ export function createLedgerChangeRecorder(ctx: PortableMutationCtx, societyId: 
       summary: closedContext.length ? `${input.summary} (after close)` : input.summary,
       createdAtISO: atISO,
     });
+    if (closedContext.length && !toldAfterClose && input.action !== "closed" && input.action !== "locked") {
+      toldAfterClose = true;
+      await notifyEditAfterClose(ctx, { societyId, summary: input.summary, actorName: who.name });
+    }
     // A period's own close is part of the context for later rows in this request.
     if (input.recordTable === "accountingFiscalPeriods" && input.action === "closed") {
       close.everClosedPeriodIds.add(String(input.recordId));

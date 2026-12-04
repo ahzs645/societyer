@@ -29,10 +29,19 @@ export const paymentBatchItemValidator = v.object({
   // Expense claims: the expense account the reimbursement posts to.
   expenseAccountId: v.optional(v.id("financialAccounts")),
   // pending → paid when the batch is confirmed sent (bills and claims). Payroll
-  // net pay is recorded on the payroll when the bank debit is matched.
-  status: v.union(v.literal("pending"), v.literal("paid"), v.literal("removed")),
+  // net pay is recorded on the payroll when the bank debit is matched. A paid
+  // item whose money came back is "returned": its bill or claim is reopened.
+  status: v.union(v.literal("pending"), v.literal("paid"), v.literal("removed"), v.literal("returned")),
   // A bill payment's key inside bills.payments.
   billPaymentKey: v.optional(v.string()),
+  // Manual payment runs: e_transfer | cheque, and the cheque number or
+  // e-Transfer confirmation recorded on "Confirm sent".
+  method: v.optional(v.string()),
+  paymentReference: v.optional(v.string()),
+  returnedAtISO: v.optional(v.string()),
+  returnedDate: v.optional(v.string()),
+  returnReason: v.optional(v.string()),
+  returnedByName: v.optional(v.string()),
 });
 
 export const paymentBatchTables = {
@@ -47,6 +56,8 @@ export const paymentBatchTables = {
     bankingVaultItemId: v.optional(v.id("secretVaultItems")),
     bankingMasked: v.optional(maskedBanking),
     bankingUpdatedAtISO: v.optional(v.string()),
+    // Set when a payment to this payee came back; cleared when bank details are saved again.
+    bankingNeedsCheckAtISO: v.optional(v.string()),
     status: v.union(v.literal("active"), v.literal("archived")),
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
@@ -83,7 +94,7 @@ export const paymentBatchTables = {
     ),
     paymentDate: v.string(),
     currency: v.string(),
-    format: v.string(), // cpa005 | csv
+    format: v.string(), // cpa005 | csv | manual (e-Transfers and cheques, no bank file)
     items: v.array(paymentBatchItemValidator),
     totalCents: v.number(),
     fundingAccountId: v.optional(v.id("financialAccounts")),

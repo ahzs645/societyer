@@ -15,6 +15,7 @@ import { BILL_PAYMENT_METHODS, BILL_PAYMENT_METHOD_LABEL, BILL_STATUSES, BILL_ST
 import { ImportedBadge } from "../../components/ImportedBadge";
 import { SourceRecordPanel } from "../../components/SourceRecordPanel";
 import { BillStatusPill } from "./BillStatusPill";
+import { VendorT4aSection } from "./VendorT4aSection";
 import { errorMessage, type BillRow, type BillsWorkspace, type BillVendor } from "./types";
 import { displayProviderExternalId } from "../../../shared/providerExternalIds";
 
@@ -202,6 +203,8 @@ export function VendorDrawer({
           {vendor.paymentDetails && <p className="claim-drawer__notes"><strong>How to pay:</strong> {vendor.paymentDetails}</p>}
           {vendor.address && <p className="claim-drawer__notes vendor-address">{vendor.address}</p>}
           {vendor.notes && <p className="claim-drawer__notes">{vendor.notes}</p>}
+
+          <VendorT4aSection societyId={societyId} vendor={vendor} canWrite={canWrite} />
 
           <section className="claim-drawer__section" aria-labelledby="vendor-bills">
             <h3 id="vendor-bills" className="claim-drawer__section-title">Bills</h3>

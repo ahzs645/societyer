@@ -19,13 +19,24 @@
  *    bank, the bank line marked matched. A payroll batch is recorded on the
  *    payroll itself (its net-pay settlement) when its debit is matched.
  *
+ * A manual payment run (format "manual") pays bills and claims by e-Transfer
+ * or cheque instead of a bank file: no bank details are needed, the same
+ * approvals apply, and "Confirm sent" records each payment's cheque number or
+ * e-Transfer confirmation and posts it from the run's bank account (each
+ * payment then matches its own bank line, as a bill payment does).
+ *
+ * A paid item whose money came back is marked returned: the bill payment is
+ * reversed (dated reversal entries) or the claim's reimbursement is reversed
+ * and the claim goes back to Approved, so it can be paid again, and the
+ * payee's bank details are flagged for checking.
+ *
  * Bank details never pass through these functions: payees and settings carry
  * only a masked summary and the vault id.
  */
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireOwnedRow, requireSocietyMembership } from "./access";
 import { actorFor, approverAccessFor, loadApprovalPolicy, ruleFor } from "./expenseReports";
-import { recordPaymentPortable as recordBillPayment } from "./bills";
+import { recordPaymentPortable as recordBillPayment, removePaymentPortable as reverseBillPayment } from "./bills";
 import { setStatusPortable as setExpenseStatus } from "./expenseReports";
 import { recordPaymentPortable as recordPayrollPayment } from "./payrollCalculationLifecycle";
 import { payrollHydrate } from "./payrollCalculationData";
@@ -33,9 +44,10 @@ import { cashLedgerAccountId } from "./bankAccounts";
 import { claimDeposit, restoreDepositEntry } from "./invoiceLedger";
 import { ensureNamedAccount, organizationDate, postJournalOnce, postingBlock, randomKey, voidJournalEntry, workspaceCurrency } from "./ledgerOps";
 import { approvalProgress, approverEligibility } from "../expenseApprovals";
+import { notifyBatchChange, notifyPaymentReturned } from "./financeNotifications";
 import { principalHasPermission, requirePermissionPortable } from "./permissions";
 import { billPaidCents, billTotalCents, canPayStatus, deriveBillStatus, isUnpostedImportedBill } from "../bills";
-import { PAYMENT_FILE_FORMATS, type PaymentFileFormat } from "../paymentFiles";
+import { isManualPaymentMethod, isPaymentBatchFormat, isPaymentFileFormat, manualReferenceProblem, MANUAL_PAYMENT_METHOD_LABELS, type ManualPaymentMethod, type PaymentBatchFormat, type PaymentFileFormat } from "../paymentFiles";
 import { CPA_TRANSACTION_CODES } from "../cpa005";
 import { isCalendarDate } from "../recurrence";
 
@@ -54,8 +66,15 @@ export type BatchItem = {
   amountCents: number;
   reference: string;
   expenseAccountId?: string;
-  status: "pending" | "paid" | "removed";
+  status: "pending" | "paid" | "removed" | "returned";
   billPaymentKey?: string;
+  /** Manual runs: how it is paid, and the cheque number or e-Transfer confirmation once sent. */
+  method?: string;
+  paymentReference?: string;
+  returnedAtISO?: string;
+  returnedDate?: string;
+  returnReason?: string;
+  returnedByName?: string;
 };
 export type ItemInput = {
   kind: ItemKind;
@@ -101,8 +120,14 @@ function payeeView(payee: PortableDoc) {
     banking: payee.bankingMasked as { institution: string; transitMasked: string; accountMasked: string } | undefined,
     hasBanking: Boolean(payee.bankingVaultItemId),
     bankingUpdatedAtISO: payee.bankingUpdatedAtISO as string | undefined,
+    bankingNeedsCheckAtISO: payee.bankingNeedsCheckAtISO as string | undefined,
     status: payee.status as "active" | "archived",
   };
+}
+
+/** Payees by the vendor or person a bill or claim pays, for filling in a batch item's payee. */
+function defaultPayeeFor(payees: readonly PortableDoc[], match: (payee: PortableDoc) => boolean): PortableDoc | undefined {
+  return payees.find((payee) => payee.status !== "archived" && match(payee));
 }
 
 /** Items of open batches (draft to sent), by source record, so nothing is paid twice. */
@@ -111,7 +136,8 @@ function itemsInOpenBatches(batches: readonly PortableDoc[], exceptBatchId?: str
   for (const batch of batches) {
     if (!OPEN_STATUSES.has(String(batch.status)) || batch._id === exceptBatchId) continue;
     for (const item of (batch.items ?? []) as BatchItem[]) {
-      if (item.status === "removed") continue;
+      // A returned item's bill or claim is open again and may go in a new batch.
+      if (item.status === "removed" || item.status === "returned") continue;
       if (batch.status === "sent" && item.status === "paid") continue;
       keys.add(sourceKey(item));
     }
@@ -207,10 +233,20 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
   }
 
   const viewerId = String(viewer._id);
+  // When each payee was last paid by a sent batch, to tell approvers whether bank details changed since.
+  const paidOn = new Map<string, string[]>();
+  for (const batch of batches) {
+    if (!batch.sentAtISO) continue;
+    for (const item of (batch.items ?? []) as BatchItem[]) {
+      if (item.payeeId && item.status === "paid") paidOn.set(item.payeeId, [...(paidOn.get(item.payeeId) ?? []), String(batch.sentAtISO)]);
+    }
+  }
+  const lastPaidBefore = (payeeId: string | undefined, beforeISO: string) => (payeeId ? (paidOn.get(payeeId) ?? []).filter((at) => at < beforeISO).sort().pop() : undefined);
+  const accountName = new Map(accounts.map((account) => [String(account._id), String(account.name)]));
   const batchViews = batches
     .sort((a, b) => String(b.createdAtISO).localeCompare(String(a.createdAtISO)))
     .map((batch) => {
-      const rule = ruleFor(policy.rules, batch.totalCents);
+      const rule = ruleFor(policy.rules, batch.totalCents, batchApprovalSubject(batch.items));
       const progress = approvalProgress({ requiredApprovals: batch.requiredApprovals ?? rule.requiredApprovals }, { amountCents: batch.totalCents, approvals: batch.approvals });
       const eligibility = batch.status === "awaiting_approval"
         ? approverEligibility({ ...rule, blockSelfApproval: true }, { _id: viewerId, role: viewer.role, status: viewer.status }, { amountCents: batch.totalCents, claimantUserId: batch.makerKey ?? batch.createdByUserId, approvals: batch.approvals }, access)
@@ -221,12 +257,27 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
         status: batch.status as "draft" | "awaiting_approval" | "approved" | "sent" | "matched" | "canceled",
         paymentDate: String(batch.paymentDate),
         currency: String(batch.currency),
-        format: batch.format as PaymentFileFormat,
+        format: batch.format as PaymentBatchFormat,
+        isManual: batch.format === "manual",
+        fundingAccountId: batch.fundingAccountId as string | undefined,
+        fundingAccountName: batch.fundingAccountId ? accountName.get(String(batch.fundingAccountId)) : undefined,
         totalCents: Number(batch.totalCents),
         items: ((batch.items ?? []) as BatchItem[]).filter((item) => item.status !== "removed").filter((item) => seesPayroll || item.kind !== "payroll").map((item) => {
           const payee = item.payeeId ? payees.find((row) => row._id === item.payeeId) : undefined;
           const { approvedBankingVersion: _version, approvedBankingMask: _mask, ...visible } = item;
-          return { ...visible, banking: item.approvedBankingMask ?? payee?.bankingMasked as { institution: string; transitMasked: string; accountMasked: string } | undefined, hasBanking: Boolean(payee?.bankingVaultItemId) };
+          const bankingUpdatedAtISO = payee?.bankingUpdatedAtISO as string | undefined;
+          const lastPaidAtISO = lastPaidBefore(item.payeeId, String(batch.sentAtISO ?? batch.createdAtISO));
+          return {
+            ...visible,
+            banking: item.approvedBankingMask ?? payee?.bankingMasked as { institution: string; transitMasked: string; accountMasked: string } | undefined,
+            hasBanking: Boolean(payee?.bankingVaultItemId),
+            payeeEmail: payee?.email as string | undefined,
+            bankingUpdatedAtISO,
+            lastPaidAtISO,
+            // Bank details saved after this payee was last paid (or never paid before): approvers should check them.
+            bankingChangedSinceLastPayment: Boolean(bankingUpdatedAtISO && (!lastPaidAtISO || bankingUpdatedAtISO > lastPaidAtISO)),
+            bankingNeedsCheck: Boolean(payee?.bankingNeedsCheckAtISO),
+          };
         }),
         approvals: batch.approvals ?? [],
         approvalsRequired: progress.required,
@@ -242,6 +293,10 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
         createdAtISO: String(batch.createdAtISO),
         isPayroll: ((batch.items ?? []) as BatchItem[]).some((item) => item.kind === "payroll"),
         itemCount: ((batch.items ?? []) as BatchItem[]).filter((item) => item.status !== "removed").length,
+        returnedCount: ((batch.items ?? []) as BatchItem[]).filter((item) => item.status === "returned").length,
+        submittedAtISO: batch.submittedAtISO as string | undefined,
+        approvedAtISO: batch.approvedAtISO as string | undefined,
+        sentByName: batch.sentByName as string | undefined,
       };
     });
 
@@ -266,7 +321,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
       hasReturnBanking: Boolean(settings?.returnBankingVaultItemId),
       fundingAccountId: settings?.fundingAccountId as string | undefined,
       nextFileCreationNumber: Number(settings?.nextFileCreationNumber ?? 1),
-      defaultFormat: (PAYMENT_FILE_FORMATS as readonly string[]).includes(String(settings?.defaultFormat)) ? (settings!.defaultFormat as PaymentFileFormat) : "cpa005",
+      defaultFormat: isPaymentBatchFormat(settings?.defaultFormat) ? (settings!.defaultFormat as PaymentBatchFormat) : "cpa005",
     },
     payees: payees.map(payeeView),
     batches: batchViews,
@@ -324,7 +379,7 @@ export async function saveSettingsPortable(ctx: PortableMutationCtx, args: { soc
   if (args.nextFileCreationNumber !== undefined && !(Number.isInteger(args.nextFileCreationNumber) && args.nextFileCreationNumber >= 1 && args.nextFileCreationNumber <= 9999)) {
     throw new Error("The next file number is between 1 and 9999.");
   }
-  if (args.defaultFormat !== undefined && !(PAYMENT_FILE_FORMATS as readonly string[]).includes(args.defaultFormat)) throw new Error("Choose a file format.");
+  if (args.defaultFormat !== undefined && !isPaymentBatchFormat(args.defaultFormat)) throw new Error("Choose how batches are paid.");
   if (args.fundingAccountId) {
     const account = await getOwned(ctx, "financialAccounts", args.fundingAccountId, args.societyId);
     if (account.accountType !== "Bank") throw new Error("Choose the bank account payments leave from.");
@@ -344,13 +399,15 @@ export async function saveSettingsPortable(ctx: PortableMutationCtx, args: { soc
 
 /* ---------------------------------------------------------------- batches */
 
-async function buildItems(ctx: PortableQueryCtx, societyId: string, inputs: readonly ItemInput[], exceptBatchId?: string): Promise<BatchItem[]> {
+async function buildItems(ctx: PortableQueryCtx, societyId: string, inputs: readonly ItemInput[], exceptBatchId?: string, format?: string): Promise<BatchItem[]> {
   if (!inputs.length) throw new Error("Choose at least one payment.");
   if (inputs.length > 500) throw new Error("A batch holds at most 500 payments.");
-  const [batches, currency, today] = await Promise.all([
+  if (format === "manual" && inputs.some((input) => input.kind === "payroll")) throw new Error("Payroll is paid with a bank file. Choose a bank file batch for net pay.");
+  const [batches, currency, today, payees] = await Promise.all([
     ctx.db.query("paymentBatches").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     workspaceCurrency(ctx, societyId),
     organizationDate(ctx, societyId),
+    ctx.db.query("paymentPayees").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(2000),
   ]);
   const busy = itemsInOpenBatches(batches, exceptBatchId);
   const seen = new Set<string>();
@@ -364,7 +421,16 @@ async function buildItems(ctx: PortableQueryCtx, societyId: string, inputs: read
     if (seen.has(key)) throw new Error("A payment is in the batch twice.");
     if (busy.has(key)) throw new Error("A payment is already in another open batch.");
     seen.add(key);
-    const payee = input.payeeId ? await getOwned(ctx, "paymentPayees", input.payeeId, societyId) : null;
+    // No payee chosen: the one linked to the bill's vendor or the claimant, when there is one.
+    let payeeId = input.payeeId;
+    if (!payeeId && input.kind === "bill" && input.billId) {
+      const source = await getOwned(ctx, "bills", String(input.billId), societyId);
+      payeeId = source.vendorId ? defaultPayeeFor(payees, (payee) => payee.counterpartyId === source.vendorId)?._id : undefined;
+    } else if (!payeeId && input.kind === "expense_claim" && input.expenseReportId) {
+      const source = await getOwned(ctx, "expenseReports", String(input.expenseReportId), societyId);
+      payeeId = source.claimantUserId ? defaultPayeeFor(payees, (payee) => payee.userId === source.claimantUserId)?._id : undefined;
+    }
+    const payee = payeeId ? await getOwned(ctx, "paymentPayees", payeeId, societyId) : null;
     if (payee && payee.status === "archived") throw new Error(`${payee.name} is archived.`);
     if (input.kind === "bill") {
       const bill = await getOwned(ctx, "bills", String(input.billId), societyId);
@@ -414,12 +480,30 @@ async function nextBatchNumber(ctx: PortableQueryCtx, societyId: string): Promis
   return `PB-${String(highest + 1).padStart(4, "0")}`;
 }
 
-export async function createBatchPortable(ctx: PortableMutationCtx, args: { societyId: string; paymentDate: string; format: string; items: ItemInput[] }) {
+/** A manual run's bank account: chosen, else the batch settings' funding account; it must be a bank account in the batch currency. */
+async function manualFundingAccount(ctx: PortableQueryCtx, societyId: string, chosen: string | undefined, settings: PortableDoc): Promise<string | undefined> {
+  const id = chosen || (settings.fundingAccountId as string | undefined);
+  if (!id) return undefined;
+  const account = await getOwned(ctx, "financialAccounts", id, societyId);
+  if (account.accountType !== "Bank") throw new Error("Choose the bank account these payments come out of.");
+  return String(account._id);
+}
+
+function withMethod(items: BatchItem[], format: string, method: string | undefined, previous: readonly BatchItem[] = []): BatchItem[] {
+  if (format !== "manual") return items.map(({ method: _method, ...item }) => item);
+  const fallback: ManualPaymentMethod = isManualPaymentMethod(method) ? method : "e_transfer";
+  const earlier = new Map(previous.map((item) => [sourceKey(item), item.method]));
+  return items.map((item) => ({ ...item, method: isManualPaymentMethod(earlier.get(sourceKey(item))) ? earlier.get(sourceKey(item)) : fallback }));
+}
+
+export async function createBatchPortable(ctx: PortableMutationCtx, args: { societyId: string; paymentDate: string; format: string; items: ItemInput[]; paymentMethod?: string; fundingAccountId?: string }) {
   if (!isCalendarDate(args.paymentDate)) throw new Error("Choose the payment date.");
-  if (!(PAYMENT_FILE_FORMATS as readonly string[]).includes(args.format)) throw new Error("Choose a file format.");
-  const items = await buildItems(ctx, args.societyId, args.items);
+  if (!isPaymentBatchFormat(args.format)) throw new Error("Choose how the batch is paid.");
+  if (args.paymentMethod !== undefined && !isManualPaymentMethod(args.paymentMethod)) throw new Error("Choose e-Transfer or cheque.");
+  const items = withMethod(await buildItems(ctx, args.societyId, args.items, undefined, args.format), args.format, args.paymentMethod);
   const actor = await actorFor(ctx, args.societyId);
   const settings = await ensureSettings(ctx, args.societyId);
+  const fundingAccountId = args.format === "manual" ? await manualFundingAccount(ctx, args.societyId, args.fundingAccountId, settings) : (settings.fundingAccountId as string | undefined);
   const at = nowISO();
   return ctx.db.insert("paymentBatches", {
     societyId: args.societyId,
@@ -430,7 +514,7 @@ export async function createBatchPortable(ctx: PortableMutationCtx, args: { soci
     format: args.format,
     items,
     totalCents: items.reduce((sum, item) => sum + item.amountCents, 0),
-    ...(settings.fundingAccountId ? { fundingAccountId: settings.fundingAccountId } : {}),
+    ...(fundingAccountId ? { fundingAccountId } : {}),
     approvals: [],
     files: [],
     timeline: [event("created", `Batch created with ${items.length} payment${items.length === 1 ? "" : "s"}`, actor.name)],
@@ -441,18 +525,37 @@ export async function createBatchPortable(ctx: PortableMutationCtx, args: { soci
   });
 }
 
-export async function updateBatchPortable(ctx: PortableMutationCtx, args: { id: string; paymentDate?: string; format?: string; items?: ItemInput[] }) {
+export async function updateBatchPortable(ctx: PortableMutationCtx, args: { id: string; paymentDate?: string; format?: string; items?: ItemInput[]; paymentMethod?: string; fundingAccountId?: string }) {
   const batch = await requireOwnedRow(ctx, "paymentBatches", args.id);
   if (batch.status !== "draft") throw new Error("Only a draft batch can be changed. Send it back to draft first.");
   if (args.paymentDate !== undefined && !isCalendarDate(args.paymentDate)) throw new Error("Choose the payment date.");
-  if (args.format !== undefined && !(PAYMENT_FILE_FORMATS as readonly string[]).includes(args.format)) throw new Error("Choose a file format.");
-  const items = args.items ? await buildItems(ctx, String(batch.societyId), args.items, batch._id) : undefined;
+  if (args.format !== undefined && !isPaymentBatchFormat(args.format)) throw new Error("Choose how the batch is paid.");
+  if (args.paymentMethod !== undefined && !isManualPaymentMethod(args.paymentMethod)) throw new Error("Choose e-Transfer or cheque.");
+  const format = args.format ?? String(batch.format);
+  const societyId = String(batch.societyId);
+  const current = ((batch.items ?? []) as BatchItem[]).filter((item) => item.status !== "removed");
+  const rebuilt = args.items ? await buildItems(ctx, societyId, args.items, batch._id, format) : format !== batch.format ? await buildItems(ctx, societyId, sourceInputs(current), batch._id, format) : undefined;
+  const items = rebuilt ? withMethod(rebuilt, format, args.paymentMethod, current) : args.paymentMethod && format === "manual" ? current.map((item) => ({ ...item, method: args.paymentMethod })) : undefined;
+  const fundingAccountId = format === "manual" ? await manualFundingAccount(ctx, societyId, args.fundingAccountId ?? (batch.fundingAccountId as string | undefined), await ensureSettings(ctx, societyId)) : undefined;
   await ctx.db.patch(batch._id, {
     ...(args.paymentDate ? { paymentDate: args.paymentDate } : {}),
     ...(args.format ? { format: args.format } : {}),
     ...(items ? { items, totalCents: items.reduce((sum, item) => sum + item.amountCents, 0) } : {}),
+    ...(fundingAccountId ? { fundingAccountId } : {}),
     updatedAtISO: nowISO(),
   });
+  return null;
+}
+
+/** Change how one item of a draft manual run is paid (e-Transfer or cheque). */
+export async function setItemMethodPortable(ctx: PortableMutationCtx, { id, itemKey, method }: { id: string; itemKey: string; method: string }) {
+  const batch = await requireOwnedRow(ctx, "paymentBatches", id);
+  if (batch.format !== "manual") throw new Error("Only a manual payment run has a method per payment.");
+  if (!["draft", "awaiting_approval", "approved"].includes(String(batch.status))) throw new Error("This run was already sent.");
+  if (!isManualPaymentMethod(method)) throw new Error("Choose e-Transfer or cheque.");
+  const items = (batch.items ?? []) as BatchItem[];
+  if (!items.some((item) => item.key === itemKey)) throw new Error("That payment is no longer in the run.");
+  await ctx.db.patch(batch._id, { items: items.map((item) => (item.key === itemKey ? { ...item, method } : item)), updatedAtISO: nowISO() });
   return null;
 }
 
@@ -483,19 +586,30 @@ async function fileSettingsVersion(ctx: PortableQueryCtx, societyId: string, set
   return JSON.stringify([settings.fundingAccountId, settings.originatorId, settings.destinationDataCentre, settings.originatorShortName, settings.originatorLongName, returnVersion]);
 }
 
+/** What the approval rules see of a batch: a payment release to its payees. */
+function batchApprovalSubject(items: unknown) {
+  const live = (Array.isArray(items) ? items : []).filter((item): item is { payeeId?: string; payeeName?: string; status?: string } => !!item && typeof item === "object" && (item as { status?: string }).status !== "removed");
+  return { kind: "payment" as const, payeeIds: live.map((item) => item.payeeId ?? null), payeeNames: live.map((item) => item.payeeName ?? null) };
+}
+
 export async function submitBatchPortable(ctx: PortableMutationCtx, { id }: { id: string }) {
   const batch = await requireOwnedRow(ctx, "paymentBatches", id);
   if (batch.status !== "draft") throw new Error("Only a draft batch can be submitted.");
   const societyId = String(batch.societyId);
   // Re-check every item against its source, as they may have changed since the draft.
   const pending = ((batch.items ?? []) as BatchItem[]).filter((item) => item.status !== "removed");
-  const items = await buildItems(ctx, societyId, sourceInputs(pending), batch._id);
+  const manual = batch.format === "manual";
+  const items = withMethod(await buildItems(ctx, societyId, sourceInputs(pending), batch._id, String(batch.format)), String(batch.format), undefined, pending);
   const settings = await ensureSettings(ctx, societyId);
   if (batch.format === "cpa005" && (!settings.originatorId || !settings.destinationDataCentre || !settings.originatorShortName || !settings.originatorLongName ||
       !await bankingVersion(ctx, societyId, settings.returnBankingVaultItemId))) {
     throw new Error("Complete the CPA-005 bank file settings and save the return account first.");
   }
+  const fundingAccountId = manual ? await manualFundingAccount(ctx, societyId, batch.fundingAccountId as string | undefined, settings) : (settings.fundingAccountId as string | undefined);
+  if (manual && !fundingAccountId) throw new Error("Choose the bank account these e-Transfers and cheques come out of.");
   for (const item of items) {
+    // A manual run needs no bank details: the payee's email or address is used outside Societyer.
+    if (manual) continue;
     if (!item.payeeId) throw new Error(`Choose the payee for ${item.payeeName}.`);
     const payee = await getOwned(ctx, "paymentPayees", item.payeeId, societyId);
     const version = await bankingVersion(ctx, societyId, payee.bankingVaultItemId);
@@ -505,15 +619,15 @@ export async function submitBatchPortable(ctx: PortableMutationCtx, { id }: { id
   }
   const total = items.reduce((sum, item) => sum + item.amountCents, 0);
   const policy = await loadApprovalPolicy(ctx, societyId);
-  const rule = ruleFor(policy.rules, total);
+  const rule = ruleFor(policy.rules, total, batchApprovalSubject(items));
   const actor = await actorFor(ctx, societyId);
   await ctx.db.patch(id, {
     items: items.map((item, index) => ({ ...item, key: pending[index]?.key ?? item.key })),
     totalCents: total,
     status: "awaiting_approval",
     makerKey: batch.makerKey ?? batch.createdByUserId ?? String(actor.id ?? actor.user._id),
-    fundingAccountId: settings.fundingAccountId,
-    approvedFileSettings: await fileSettingsVersion(ctx, societyId, settings, batch.format),
+    fundingAccountId,
+    approvedFileSettings: manual ? undefined : await fileSettingsVersion(ctx, societyId, settings, batch.format),
     approvals: [],
     requiredApprovals: Math.max(1, rule.requiredApprovals),
     submittedAtISO: nowISO(),
@@ -521,6 +635,7 @@ export async function submitBatchPortable(ctx: PortableMutationCtx, { id }: { id
     timeline: [...(batch.timeline ?? []), event("submitted", `Submitted for approval (${Math.max(1, rule.requiredApprovals)} needed)`, actor.name)],
     updatedAtISO: nowISO(),
   });
+  await notifyBatchChange(ctx, id, String(batch.status));
   return null;
 }
 
@@ -530,7 +645,7 @@ export async function approveBatchPortable(ctx: PortableMutationCtx, { id }: { i
   const societyId = String(batch.societyId);
   const actor = await actorFor(ctx, societyId);
   const policy = await loadApprovalPolicy(ctx, societyId);
-  const rule = { ...ruleFor(policy.rules, batch.totalCents), blockSelfApproval: true, requiredApprovals: Number(batch.requiredApprovals ?? 1) };
+  const rule = { ...ruleFor(policy.rules, batch.totalCents, batchApprovalSubject(batch.items)), blockSelfApproval: true, requiredApprovals: Number(batch.requiredApprovals ?? 1) };
   const user = actor.user as { _id: string; role?: string; status?: string };
   const eligibility = approverEligibility(rule, { _id: String(actor.id ?? user._id), role: user.role, status: user.status }, { amountCents: batch.totalCents, claimantUserId: batch.makerKey ?? batch.createdByUserId, approvals: batch.approvals }, await approverAccessFor(ctx, societyId, policy.approverAccess));
   if (!eligibility.eligible) throw new Error(eligibility.reason.replace(/claim/g, "batch"));
@@ -542,6 +657,7 @@ export async function approveBatchPortable(ctx: PortableMutationCtx, { id }: { i
     timeline: [...(batch.timeline ?? []), event("approved", done ? "Approved" : `Approved (${approvals.length} of ${rule.requiredApprovals})`, actor.name)],
     updatedAtISO: nowISO(),
   });
+  await notifyBatchChange(ctx, id, String(batch.status));
   return done ? "approved" : "awaiting_approval";
 }
 
@@ -559,6 +675,7 @@ export async function declineBatchPortable(ctx: PortableMutationCtx, { id, reaso
     timeline: [...(batch.timeline ?? []), event("declined", `Sent back to draft: ${text.slice(0, 200)}`, actor.name)],
     updatedAtISO: nowISO(),
   });
+  await notifyBatchChange(ctx, id, String(batch.status));
   return null;
 }
 
@@ -589,11 +706,12 @@ export type FileRequest = {
  */
 export async function fileRequestFor(ctx: PortableQueryCtx, { id, format }: { id: string; format?: string }): Promise<FileRequest> {
   const batch = await requireOwnedRow(ctx, "paymentBatches", id);
+  if (batch.format === "manual") throw new Error("A run of e-Transfers and cheques has no bank file. Send each payment, then confirm the run was sent.");
   if (batch.status !== "approved") throw new Error("Approve the batch before making its bank file.");
   const societyId = String(batch.societyId);
   if (format && format !== batch.format) throw new Error("Use the format the batch was approved for.");
   const chosen = batch.format as PaymentFileFormat;
-  if (!(PAYMENT_FILE_FORMATS as readonly string[]).includes(chosen)) throw new Error("Choose a file format.");
+  if (!isPaymentFileFormat(chosen)) throw new Error("Choose a file format.");
   const settings = await settingsRow(ctx, societyId);
   if (!settings) throw new Error("Fill in the bank file settings first.");
   if (batch.approvedFileSettings !== await fileSettingsVersion(ctx, societyId, settings, chosen)) {
@@ -668,28 +786,47 @@ export async function recordFileMade(ctx: PortableMutationCtx, input: { id: stri
  * The file was uploaded to the bank: bills and claims are paid (posted to
  * Payments in transit) and the CPA-005 file number is used up.
  */
-export async function confirmSentPortable(ctx: PortableMutationCtx, { id }: { id: string }) {
+export async function confirmSentPortable(ctx: PortableMutationCtx, { id, payments }: { id: string; payments?: Array<{ key: string; method?: string; reference: string }> }) {
   const batch = await requireOwnedRow(ctx, "paymentBatches", id);
   if (batch.status === "sent" || batch.status === "matched") return null;
   if (batch.status !== "approved") throw new Error("Only an approved batch can be marked sent.");
-  if (!(batch.files ?? []).some((file: { format: string }) => file.format === batch.format)) throw new Error("Make the approved bank file first.");
+  const manual = batch.format === "manual";
+  if (!manual && !(batch.files ?? []).some((file: { format: string }) => file.format === batch.format)) throw new Error("Make the approved bank file first.");
   const societyId = String(batch.societyId);
   const actor = await actorFor(ctx, societyId);
   const today = await organizationDate(ctx, societyId);
   const block = await postingBlock(ctx, societyId, today);
   if (block) throw new Error(block);
   const currency = await workspaceCurrency(ctx, societyId);
-  const clearing = await ensureNamedAccount(ctx, societyId, "paymentsClearing", currency);
+  // A bank file's payments sit in "Payments in transit" until the bank's single debit is matched;
+  // e-Transfers and cheques leave the run's bank account one by one.
+  const paidFrom = manual ? String(batch.fundingAccountId ?? "") : String((await ensureNamedAccount(ctx, societyId, "paymentsClearing", currency))._id);
+  if (manual && !paidFrom) throw new Error("Choose the bank account these payments come out of, then submit the run again.");
   const items = (batch.items ?? []) as BatchItem[];
+  const sentBy = new Map((payments ?? []).map((row) => [row.key, row]));
+  if (manual) {
+    for (const item of items) {
+      if (item.status !== "pending") continue;
+      const row = sentBy.get(item.key);
+      const method = row?.method ?? item.method ?? "e_transfer";
+      if (!isManualPaymentMethod(method)) throw new Error(`Choose e-Transfer or cheque for ${item.payeeName}.`);
+      const problem = manualReferenceProblem(method, row?.reference);
+      if (problem) throw new Error(`${item.payeeName}: ${problem}`);
+    }
+  }
   const next: BatchItem[] = [];
   for (const item of items) {
     if (item.status !== "pending" || item.kind === "payroll") { next.push(item); continue; }
+    const row = sentBy.get(item.key);
+    const method = manual ? (row?.method ?? item.method ?? "e_transfer") : "eft";
+    const reference = manual ? String(row?.reference ?? "").trim() : String(batch.number);
+    const label = manual ? `${MANUAL_PAYMENT_METHOD_LABELS[method as ManualPaymentMethod]} ${reference} (run ${batch.number})` : String(batch.number);
     if (item.kind === "bill") {
-      const result = await recordBillPayment(ctx, { id: String(item.billId), date: today, amountCents: item.amountCents, method: "eft", reference: String(batch.number), note: `Payment batch ${batch.number}`, cashAccountId: String(clearing._id) });
-      next.push({ ...item, status: "paid", billPaymentKey: result.key });
+      const result = await recordBillPayment(ctx, { id: String(item.billId), date: today, amountCents: item.amountCents, method, reference, note: `Payment batch ${batch.number}`, cashAccountId: paidFrom });
+      next.push({ ...item, status: "paid", billPaymentKey: result.key, ...(manual ? { method, paymentReference: reference } : {}) });
     } else {
-      await setExpenseStatus(ctx, { id: String(item.expenseReportId), status: "Paid", paymentReference: String(batch.number), expenseAccountId: item.expenseAccountId, bankAccountId: String(clearing._id) });
-      next.push({ ...item, status: "paid" });
+      await setExpenseStatus(ctx, { id: String(item.expenseReportId), status: "Paid", paymentReference: label, expenseAccountId: item.expenseAccountId, bankAccountId: paidFrom });
+      next.push({ ...item, status: "paid", ...(manual ? { method, paymentReference: reference } : {}) });
     }
   }
   const files = (batch.files ?? []) as Array<{ fileCreationNumber?: number }>;
@@ -703,15 +840,135 @@ export async function confirmSentPortable(ctx: PortableMutationCtx, { id }: { id
     status: "sent",
     sentAtISO: nowISO(),
     sentByName: actor.name,
-    timeline: [...(batch.timeline ?? []), event("sent", "Confirmed sent to the bank", actor.name)],
+    timeline: [...(batch.timeline ?? []), event("sent", manual ? "e-Transfers and cheques confirmed sent" : "Confirmed sent to the bank", actor.name)],
     updatedAtISO: nowISO(),
   });
+  // The audit log records who confirmed it (stamped with the acting user and channel) and, for a manual run, each payment's reference.
+  const paidNow = next.filter((item, index) => item.status === "paid" && items[index]?.status === "pending");
+  const references = manual
+    ? paidNow.map((item) => `${item.payeeName} ${money(item.amountCents)} by ${MANUAL_PAYMENT_METHOD_LABELS[(item.method ?? "e_transfer") as ManualPaymentMethod] ?? "payment"} ${item.paymentReference ?? ""}`.trim()).join("; ")
+    : "";
+  await ctx.db.insert("activity", {
+    societyId,
+    actor: actor.name,
+    entityType: "paymentBatches",
+    subjectId: String(batch._id),
+    entityId: String(batch._id),
+    action: manual ? "payment-run-sent" : "payment-batch-sent",
+    summary: (manual
+      ? `Confirmed payment run ${batch.number} sent (${paidNow.length} payment${paidNow.length === 1 ? "" : "s"}): ${references}`
+      : `Confirmed payment batch ${batch.number} sent to the bank (${paidNow.length} payment${paidNow.length === 1 ? "" : "s"}).`).slice(0, 1000),
+    createdAtISO: nowISO(),
+  });
+  await notifyBatchChange(ctx, id, String(batch.status));
   return null;
+}
+
+/**
+ * A paid item's money came back (a returned EFT, a cancelled cheque, a
+ * bounced e-Transfer). The bill payment gets dated reversal entries (the
+ * bill is owed again), or the claim's reimbursement is reversed and the claim
+ * goes back to Approved, ready to pay again. The payee's bank details are
+ * flagged for checking until they are saved again. A returned EFT lands back
+ * in the bank as a deposit; categorise it to Payments in transit.
+ */
+export async function markItemReturnedPortable(ctx: PortableMutationCtx, args: { id: string; itemKey: string; reason: string; date?: string }) {
+  const batch = await requireOwnedRow(ctx, "paymentBatches", args.id);
+  if (batch.status !== "sent" && batch.status !== "matched") throw new Error("Only a payment from a sent batch can come back.");
+  const societyId = String(batch.societyId);
+  const reason = args.reason.trim().slice(0, 500);
+  if (!reason) throw new Error("Say why the payment came back.");
+  const items = (batch.items ?? []) as BatchItem[];
+  const item = items.find((row) => row.key === args.itemKey);
+  if (!item) throw new Error("That payment is no longer in the batch.");
+  if (item.status === "returned") return null;
+  if (item.status !== "paid") throw new Error("Only a paid item can be marked returned.");
+  if (item.kind === "payroll") throw new Error("Net pay that came back is corrected on the payroll itself.");
+  const today = await organizationDate(ctx, societyId);
+  const date = args.date ?? today;
+  if (!isCalendarDate(date) || date > today) throw new Error("Choose the date the payment came back, today or earlier.");
+  const actor = await actorFor(ctx, societyId);
+  if (item.kind === "bill") {
+    if (!item.billPaymentKey) throw new Error("This bill payment can't be found on the bill.");
+    await reverseBillPayment(ctx, { id: String(item.billId), paymentKey: item.billPaymentKey, date, reason: `Payment came back: ${reason}` });
+  } else {
+    await reopenReturnedClaim(ctx, societyId, String(item.expenseReportId), date, reason, actor);
+  }
+  const at = nowISO();
+  let bankDetailsFlagged = false;
+  if (item.payeeId) {
+    const payee = await ctx.db.get(item.payeeId, "paymentPayees");
+    if (payee && String(payee.societyId) === societyId) {
+      await ctx.db.patch(payee._id, { bankingNeedsCheckAtISO: at, updatedAtISO: at });
+      bankDetailsFlagged = Boolean(payee.bankingVaultItemId);
+    }
+  }
+  await ctx.db.patch(batch._id, {
+    items: items.map((row) => (row.key === item.key ? { ...row, status: "returned" as const, returnedAtISO: at, returnedDate: date, returnReason: reason, returnedByName: actor.name } : row)),
+    timeline: [...(batch.timeline ?? []), event("returned", `${item.payeeName}'s ${money(item.amountCents)} came back: ${reason.slice(0, 200)}`, actor.name)],
+    updatedAtISO: at,
+  });
+  // The audit log records who marked it (stamped with the acting user and channel), and that the payee's bank details were flagged.
+  await ctx.db.insert("activity", {
+    societyId,
+    actor: actor.name,
+    entityType: "paymentBatches",
+    subjectId: String(batch._id),
+    entityId: String(batch._id),
+    action: "payment-returned",
+    summary: `Marked ${item.payeeName}'s ${money(item.amountCents)} from ${batch.format === "manual" ? "payment run" : "payment batch"} ${batch.number} as returned (${date}): ${reason.slice(0, 200)}${bankDetailsFlagged ? `. ${item.payeeName}'s bank details are flagged for checking.` : ""}`.slice(0, 500),
+    createdAtISO: at,
+  });
+  await notifyPaymentReturned(ctx, {
+    societyId,
+    batch: { _id: String(batch._id), number: batch.number as string | number | undefined, format: batch.format as string | undefined },
+    item: { kind: item.kind, billId: item.billId, expenseReportId: item.expenseReportId, payeeName: item.payeeName, amountCents: item.amountCents },
+    reason,
+    bankDetailsFlagged,
+  });
+  return null;
+}
+
+type ClaimRow = PortableDoc & { societyId: string; status: string; title?: string; claimantName?: string; journalEntryId?: string; approvalTrail?: unknown[] };
+
+/** Reverse a paid claim's reimbursement entry on `date` and put the claim back to Approved. */
+async function reopenReturnedClaim(ctx: PortableMutationCtx, societyId: string, claimId: string, date: string, reason: string, actor: { id?: string; name: string; role?: string }) {
+  const claim = await getOwned<ClaimRow>(ctx, "expenseReports", claimId, societyId);
+  if (claim.status !== "Paid") throw new Error(`${claim.claimantName ?? "The"} claim isn't marked paid any more.`);
+  if (claim.journalEntryId) {
+    const lines = await ctx.db.query("journalLines").withIndex("by_entry", (q) => q.eq("journalEntryId", claim.journalEntryId)).take(200);
+    if (lines.length) {
+      await postJournalOnce(ctx, {
+        societyId,
+        source: "expense_report_return",
+        key: `claim:${claim._id}:return:${claim.journalEntryId}`,
+        date,
+        memo: `Reimbursement came back: ${claim.title ?? "claim"} (${claim.claimantName ?? "claimant"})`,
+        lines: lines.map((line) => ({
+          accountId: String(line.accountId),
+          side: line.side === "debit" ? "credit" as const : "debit" as const,
+          amountCents: Number(line.amountCents),
+          description: `Returned: ${String(line.description ?? claim.title ?? "reimbursement")}`.slice(0, 200),
+        })),
+        ...(actor.id ? { createdByUserId: actor.id } : {}),
+      });
+    }
+  }
+  const at = nowISO();
+  await ctx.db.patch(claim._id, {
+    status: "Approved",
+    journalEntryId: undefined,
+    paidAtISO: undefined,
+    paymentReference: undefined,
+    approvalTrail: [...(Array.isArray(claim.approvalTrail) ? claim.approvalTrail : []), { action: "payment_returned", atISO: at, actorName: actor.name, ...(actor.id ? { actorUserId: actor.id } : {}), note: reason.slice(0, 300) }].slice(-100),
+    updatedAtISO: at,
+  });
 }
 
 /** Match the bank's single debit for the batch. */
 export async function matchBankDebitPortable(ctx: PortableMutationCtx, { id, financialTransactionId }: { id: string; financialTransactionId: string }) {
   const batch = await requireOwnedRow(ctx, "paymentBatches", id);
+  if (batch.format === "manual") throw new Error("Each e-Transfer and cheque in a manual run matches its own bank line, from the bill or the transaction.");
   if (batch.status !== "sent") throw new Error("Only a sent batch can be matched to its bank debit.");
   const societyId = String(batch.societyId);
   const txn = await getOwned(ctx, "financialTransactions", financialTransactionId, societyId);

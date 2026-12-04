@@ -23,6 +23,7 @@ import {
   type CategorizedByValue,
 } from "../../../../shared/transactionAttention";
 import type { PayeeAliasRow } from "./usePayeeAliases";
+import { useReceiptThreshold } from "../receipts/useReceiptThreshold";
 import { useRecordTableRowModel } from "../../../platform/record-engine/record-table/hooks/useRecordTableRowModel";
 import { useRecordTableStoreHandle } from "../../../platform/record-engine/record-table/state/recordTableStore";
 import { isTypingTarget } from "../../../lib/shortcutsRegistry";
@@ -137,6 +138,7 @@ export function TransactionDetailPanel({
   const toast = useToast();
   const drawer = useRuleDrawer();
   const budgets = useSpendBudgetOptions(societyId);
+  const receiptThresholdCents = useReceiptThreshold(societyId);
   const [memo, setMemo] = useState(record.memo ?? "");
   const [renameTarget, setRenameTarget] = useState<PayeeRenameTarget | null>(null);
   const [tab, setTab] = useState<PanelTab>("transaction");
@@ -152,7 +154,7 @@ export function TransactionDetailPanel({
   const payeeNorm = normalizeRuleText(rawPayee);
   const isIn = record.amountCents > 0;
   const method = categorizedByValue(record);
-  const reasons = attentionReasons(record);
+  const reasons = attentionReasons(record, { receiptThresholdCents });
   const existingAlias = useMemo(() => findPayeeAlias(aliases, rawPayee) ?? undefined, [aliases, rawPayee]);
 
   const others = useMemo(

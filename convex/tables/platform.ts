@@ -39,6 +39,8 @@ export const platformTables = {
     // Set by users:operatorRetireMembership on a Disabled, unbound duplicate kept for history.
     mergedIntoUserId: v.optional(v.id("users")),
     mergedAtISO: v.optional(v.string()),
+    // A finance seat's last day of access (YYYY-MM-DD, organization time); see shared/financeAccessWindow.ts.
+    accessEndsOn: v.optional(v.string()),
   })
     .index("by_society", ["societyId"])
     .index("by_email", ["email"])

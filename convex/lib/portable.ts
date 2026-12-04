@@ -15,6 +15,7 @@
 
 import { makeFunctionReference } from "convex/server";
 import { hostedPrincipal } from "./authIdentity";
+import { stampedActivityWriter } from "../../shared/functions/activityStamp";
 import { makeCapabilities, type PortableCapabilities } from "../../shared/portable/capabilities";
 import { omitRowFields } from "../../shared/portable/heavyFields";
 import type {
@@ -193,7 +194,8 @@ export async function toPortableMutationCtx(
 ): Promise<PortableMutationCtx> {
   const principal = hostedPrincipal(await ctx.auth.getUserIdentity());
   return {
-    db: new ConvexPortableDb(ctx.db),
+    // Audit-log rows get who acted and how from this principal (shared/functions/activityStamp.ts).
+    db: stampedActivityWriter(new ConvexPortableDb(ctx.db), principal, capabilities),
     capabilities,
     principal,
     runQuery: (name, args) => ctx.runQuery(makeFunctionReference<"query">(name) as any, args ?? {}),

@@ -10,6 +10,7 @@ import { useRulePromptAfterCategorise } from "../rules/useRulePrompt";
 import { useRuleDrawerHost } from "./RuleDrawerHost";
 import { TransactionDetailPanel, type PanelTransaction } from "./TransactionDetailPanel";
 import { attentionReasons, categorizedByValue } from "../../../../shared/transactionAttention";
+import { useReceiptThreshold } from "../receipts/useReceiptThreshold";
 import { usePayeeAliases } from "./usePayeeAliases";
 import { useTransactionBulkEdit } from "./useTransactionBulkEdit";
 import { useTransactionInlineEdit } from "./useTransactionInlineEdit";
@@ -58,6 +59,7 @@ export function useTransactionsSurface({
 }) {
   const ruleDrawer = useRuleDrawerHost(societyId, canWrite, rulesEnabled);
   const { aliases } = usePayeeAliases(societyId);
+  const receiptThresholdCents = useReceiptThreshold(societyId);
   const updateTransaction = useMutation(api.financialHub.updateTransaction);
   const runBulk = useTransactionBulkEdit(societyId);
   const promptAfterCategorise = useRulePromptAfterCategorise({
@@ -100,10 +102,10 @@ export function useTransactionsSurface({
           payeeName: alias?.displayName ?? raw,
           payeeRenamed: Boolean(alias),
           categorizedBy: categorizedByValue(row as any),
-          attention: attentionReasons(row as any),
+          attention: attentionReasons(row as any, { receiptThresholdCents }),
         };
       }),
-    [aliases],
+    [aliases, receiptThresholdCents],
   );
 
   // The panel's ledger-account picker saves through the table's own category edit.

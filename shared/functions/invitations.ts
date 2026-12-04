@@ -1,4 +1,5 @@
 /** Expiring, single-use invitations. Secrets are only returned at issuance. */
+import { organizationLocalDate, validateAccessEndsOn } from "../financeAccessWindow";
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, ROLES, type Role } from "./access";
 import { ensureCurrentMembershipPortable, requireMembershipManager } from "./users";
@@ -16,7 +17,7 @@ export async function listPortable(ctx: PortableQueryCtx, { societyId }: { socie
 }
 
 export async function createPortable(ctx: PortableMutationCtx, args: {
-  societyId: string; email?: string; role: string; expiresInDays?: number; kind?: "email" | "link"; label?: string; targetUserId?: string;
+  societyId: string; email?: string; role: string; expiresInDays?: number; kind?: "email" | "link"; label?: string; targetUserId?: string; accessEndsOn?: string;
 }) {
   const shareLink = args.kind === "link";
   const email = (args.email ?? "").trim();
@@ -32,6 +33,9 @@ export async function createPortable(ctx: PortableMutationCtx, args: {
   const days = args.expiresInDays ?? 7;
   if (!Number.isInteger(days) || days < 1 || days > 30) throw new Error("Invitation expiry must be between 1 and 30 days.");
   const inviter = await requireMembershipManager(ctx, args.societyId, undefined, args.role);
+  const accessEndsOn = args.accessEndsOn?.trim() || undefined;
+  const accessProblem = validateAccessEndsOn(accessEndsOn, args.role, organizationLocalDate(await ctx.db.get(args.societyId, "societies")));
+  if (accessProblem) throw new Error(accessProblem);
   if (args.targetUserId) {
     const target = await ctx.db.get(args.targetUserId, "users");
     if (shareLink || !target || target.societyId !== args.societyId || String(target.email).trim().toLowerCase() !== email.toLowerCase() || target.authSubject || target.authIssuer || target.externalIdentityId || target.role !== args.role) throw new Error("Only an unbound user record with this email can be invited to join.");
@@ -44,6 +48,7 @@ export async function createPortable(ctx: PortableMutationCtx, args: {
     societyId: args.societyId, email: email.toLowerCase(), role: args.role,
     ...(args.targetUserId ? { targetUserId: args.targetUserId } : {}),
     ...(shareLink ? { kind: "link", ...(label ? { label } : {}) } : {}),
+    ...(accessEndsOn ? { accessEndsOn } : {}),
     tokenHash: await hashInvitationToken(token), expiresAtISO,
     invitedByUserId: inviter._id, createdAtISO: new Date().toISOString(), emailRequestedAtMs: Date.now(),
   });

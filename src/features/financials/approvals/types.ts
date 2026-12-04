@@ -1,4 +1,4 @@
-import type { ApprovalRule, ApprovalRuleDiffLine, ApprovalVote, ApproverAccess } from "../../../../shared/expenseApprovals";
+import type { ApprovalRule, ApprovalRuleDiffLine, ApprovalVote, ApproverAccess, ApproverPerson, RuleCapacity } from "../../../../shared/expenseApprovals";
 import type { ClaimPolicyIssue, ExpenseClaimPolicy, MileageDetails } from "../../../../shared/expensePolicy";
 import type { OriginalExpense } from "../../../../shared/expenseCurrency";
 import type { ExpenseReportLine } from "../../../../shared/reimbursements";
@@ -24,6 +24,8 @@ export type QueueRow = {
   paymentReference?: string;
   notes?: string;
   declinedReason?: string;
+  /** Sent back for changes rather than declined. */
+  changesRequested?: boolean;
   declinedAtISO?: string;
   journalEntryId?: string;
   receiptDocument?: { _id: string; title: string } | null;
@@ -73,6 +75,8 @@ export type ApprovalQueue = {
     suggested: ApprovalRule[];
     signingAuthorityCount: number;
     approverAccess: ApproverAccess;
+    /** Officer positions the governance registers record, for "at least one approval from". */
+    officerTitles: string[];
   };
   currentUser: { _id: string; role: string; name: string; hasFinanceWrite: boolean };
   /** Who may approve: finance edit access (default) or anyone named in the matching rule. */
@@ -83,7 +87,11 @@ export type ApprovalQueue = {
     updatedAtISO?: string;
     updatedByName?: string;
   };
-  approvers: { _id: string; name: string; role: string }[];
+  approvers: ApproverPerson[];
+  /** Per stored rule (same order as policy.rules): can the people in the workspace meet it now? */
+  ruleCapacity: RuleCapacity[];
+  /** Vendor and payee names for a rule's payee condition. */
+  payeeSuggestions: string[];
   claimPolicy: ExpenseClaimPolicy & {
     isActive: boolean;
     isSaved: boolean;

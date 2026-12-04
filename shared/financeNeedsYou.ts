@@ -180,7 +180,7 @@ export const NEEDS_YOU_LINES: readonly NeedsYouLine[] = [
     key: "billsDueSoon",
     group: "money_out",
     route: "/app/bills",
-    href: "/app/bills?tab=open&due=week",
+    href: "/app/bills?filter=due_soon",
     module: "bills",
     permissions: ["financials:read"],
     sentence: (n, p) => `${n} ${noun(p, "bill", "bills")} due in the next 7 days`,

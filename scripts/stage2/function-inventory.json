@@ -1281,6 +1281,22 @@
     "idArguments": []
   },
   {
+    "key": "convex:activity:exportPage",
+    "surface": "convex",
+    "name": "activity:exportPage",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/activity.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:activity:list",
     "surface": "convex",
     "name": "activity:list",
@@ -5498,6 +5514,50 @@
     ]
   },
   {
+    "key": "convex:bills:saveVendorT4a",
+    "surface": "convex",
+    "name": "bills:saveVendorT4a",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/bills.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:bills:saveVendorTaxNumber",
+    "surface": "convex",
+    "name": "bills:saveVendorTaxNumber",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/bills.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
     "key": "convex:bills:setSchedule",
     "surface": "convex",
     "name": "bills:setSchedule",
@@ -5524,6 +5584,22 @@
       {
         "path": "id",
         "table": "bills",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:bills:t4aYear",
+    "surface": "convex",
+    "name": "bills:t4aYear",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/bills.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
         "array": false,
         "optional": false
       }
@@ -5558,6 +5634,12 @@
       {
         "path": "documentId",
         "table": "documents",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "receiptInboxItemId",
+        "table": "receiptInboxItems",
         "array": false,
         "optional": true
       }
@@ -10760,6 +10842,22 @@
     ]
   },
   {
+    "key": "convex:expenseReports:approvalRulePeople",
+    "surface": "convex",
+    "name": "expenseReports:approvalRulePeople",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/expenseReports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:expenseReports:attachReceipt",
     "surface": "convex",
     "name": "expenseReports:attachReceipt",
@@ -11118,6 +11216,22 @@
         "table": "spendBudgets",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:expenseReports:waitingForMe",
+    "surface": "convex",
+    "name": "expenseReports:waitingForMe",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/expenseReports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
       }
     ]
   },
@@ -17602,6 +17716,15 @@
     ]
   },
   {
+    "key": "convex:ledgerChanges:exportPage",
+    "surface": "convex",
+    "name": "ledgerChanges:exportPage",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/ledgerChanges.ts",
+    "idArguments": []
+  },
+  {
     "key": "convex:ledgerChanges:forRecord",
     "surface": "convex",
     "name": "ledgerChanges:forRecord",
@@ -17616,6 +17739,15 @@
         "optional": false
       }
     ]
+  },
+  {
+    "key": "convex:ledgerChanges:log",
+    "surface": "convex",
+    "name": "ledgerChanges:log",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/ledgerChanges.ts",
+    "idArguments": []
   },
   {
     "key": "convex:ledgerChanges:recent",
@@ -24570,7 +24702,14 @@
     "kind": "mutation",
     "access": "authenticated",
     "source": "convex/paymentBatches.ts",
-    "idArguments": []
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
+      }
+    ]
   },
   {
     "key": "convex:paymentBatches:createBatch",
@@ -24585,6 +24724,12 @@
         "table": "societies",
         "array": false,
         "optional": false
+      },
+      {
+        "path": "fundingAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
       }
     ]
   },
@@ -24623,6 +24768,22 @@
         "table": "users",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:paymentBatches:markItemReturned",
+    "surface": "convex",
+    "name": "paymentBatches:markItemReturned",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
       }
     ]
   },
@@ -24743,6 +24904,22 @@
     ]
   },
   {
+    "key": "convex:paymentBatches:setItemMethod",
+    "surface": "convex",
+    "name": "paymentBatches:setItemMethod",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/paymentBatches.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:paymentBatches:setPayeeStatus",
     "surface": "convex",
     "name": "paymentBatches:setPayeeStatus",
@@ -24789,6 +24966,12 @@
         "table": "paymentBatches",
         "array": false,
         "optional": false
+      },
+      {
+        "path": "fundingAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
       }
     ]
   },
@@ -27984,6 +28167,22 @@
     ]
   },
   {
+    "key": "convex:receiptCapture:receiptRule",
+    "surface": "convex",
+    "name": "receiptCapture:receiptRule",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:receiptCapture:recordReading",
     "surface": "convex",
     "name": "receiptCapture:recordReading",
@@ -30930,6 +31129,12 @@
         "table": "users",
         "array": true,
         "optional": true
+      },
+      {
+        "path": "ownerUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
       }
     ]
   },
@@ -32402,6 +32607,22 @@
     "kind": "query",
     "access": "authenticated",
     "source": "convex/treasury.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:users:accessReview",
+    "surface": "convex",
+    "name": "users:accessReview",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/users.ts",
     "idArguments": [
       {
         "path": "societyId",
@@ -36796,6 +37017,22 @@
     ]
   },
   {
+    "key": "portable:activity:exportPage",
+    "surface": "portable",
+    "name": "activity:exportPage",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:activity:list",
     "surface": "portable",
     "name": "activity:list",
@@ -39983,6 +40220,28 @@
     ]
   },
   {
+    "key": "portable:bills:saveVendorT4a",
+    "surface": "portable",
+    "name": "bills:saveVendorT4a",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:bills:setSchedule",
     "surface": "portable",
     "name": "bills:setSchedule",
@@ -40009,6 +40268,22 @@
       {
         "path": "id",
         "table": "bills",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:bills:t4aYear",
+    "surface": "portable",
+    "name": "bills:t4aYear",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
         "array": false,
         "optional": false
       }
@@ -40043,6 +40318,12 @@
       {
         "path": "documentId",
         "table": "documents",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "receiptInboxItemId",
+        "table": "receiptInboxItems",
         "array": false,
         "optional": true
       }
@@ -44561,6 +44842,22 @@
     ]
   },
   {
+    "key": "portable:expenseReports:approvalRulePeople",
+    "surface": "portable",
+    "name": "expenseReports:approvalRulePeople",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:expenseReports:attachReceipt",
     "surface": "portable",
     "name": "expenseReports:attachReceipt",
@@ -44919,6 +45216,22 @@
         "table": "spendBudgets",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:expenseReports:waitingForMe",
+    "surface": "portable",
+    "name": "expenseReports:waitingForMe",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
       }
     ]
   },
@@ -50866,6 +51179,15 @@
     ]
   },
   {
+    "key": "portable:ledgerChanges:exportPage",
+    "surface": "portable",
+    "name": "ledgerChanges:exportPage",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
     "key": "portable:ledgerChanges:forRecord",
     "surface": "portable",
     "name": "ledgerChanges:forRecord",
@@ -50880,6 +51202,15 @@
         "optional": false
       }
     ]
+  },
+  {
+    "key": "portable:ledgerChanges:log",
+    "surface": "portable",
+    "name": "ledgerChanges:log",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
   },
   {
     "key": "portable:ledgerChanges:recent",
@@ -56161,7 +56492,14 @@
     "kind": "mutation",
     "access": "authenticated",
     "source": "shared/functions/registry.ts",
-    "idArguments": []
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
+      }
+    ]
   },
   {
     "key": "portable:paymentBatches:createBatch",
@@ -56176,6 +56514,12 @@
         "table": "societies",
         "array": false,
         "optional": false
+      },
+      {
+        "path": "fundingAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
       }
     ]
   },
@@ -56183,6 +56527,22 @@
     "key": "portable:paymentBatches:decline",
     "surface": "portable",
     "name": "paymentBatches:decline",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:paymentBatches:markItemReturned",
+    "surface": "portable",
+    "name": "paymentBatches:markItemReturned",
     "kind": "mutation",
     "access": "authenticated",
     "source": "shared/functions/registry.ts",
@@ -56280,6 +56640,22 @@
     ]
   },
   {
+    "key": "portable:paymentBatches:setItemMethod",
+    "surface": "portable",
+    "name": "paymentBatches:setItemMethod",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:paymentBatches:setPayeeStatus",
     "surface": "portable",
     "name": "paymentBatches:setPayeeStatus",
@@ -56326,6 +56702,12 @@
         "table": "paymentBatches",
         "array": false,
         "optional": false
+      },
+      {
+        "path": "fundingAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
       }
     ]
   },
@@ -58201,6 +58583,22 @@
       {
         "path": "documentId",
         "table": "documents",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:receiptCapture:receiptRule",
+    "surface": "portable",
+    "name": "receiptCapture:receiptRule",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
         "array": false,
         "optional": false
       }
@@ -60761,6 +61159,12 @@
         "table": "users",
         "array": true,
         "optional": true
+      },
+      {
+        "path": "ownerUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
       }
     ]
   },
@@ -62071,6 +62475,22 @@
     "key": "portable:treasury:restrictedFunds",
     "surface": "portable",
     "name": "treasury:restrictedFunds",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:users:accessReview",
+    "surface": "portable",
+    "name": "users:accessReview",
     "kind": "query",
     "access": "authenticated",
     "source": "shared/functions/registry.ts",

@@ -187,6 +187,7 @@ import * as governingDocumentEvidenceFns from "./governingDocumentEvidence";
 import * as subscriptionsFns from "./subscriptions";
 import * as transparencyFns from "./transparency";
 import * as usersFns from "./users";
+import * as accessReviewFns from "./accessReview";
 import * as volunteersFns from "./volunteers";
 
 const aiAgentsFns = lazyHandlers(() => import("./aiAgents"), "aiAgents");
@@ -488,6 +489,7 @@ const RECEIPT_CAPTURE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "receiptCapture:paperlessTarget", handler: receiptCaptureFns.paperlessTargetPortable }),
   definePortableMutation({ name: "receiptCapture:addFromPaperless", handler: receiptCaptureFns.addFromPaperlessPortable }),
   definePortableQuery({ name: "receiptCapture:settings", handler: receiptCaptureFns.settingsPortable }),
+  definePortableQuery({ name: "receiptCapture:receiptRule", handler: receiptCaptureFns.receiptRulePortable }),
   definePortableMutation({ name: "receiptCapture:setAiReading", handler: receiptCaptureFns.setAiReadingPortable }),
   definePortableMutation({ name: "receiptCapture:setAllowedSenders", handler: receiptCaptureFns.setAllowedSendersPortable }),
   definePortableMutation({ name: "receiptCapture:turnOffEmailIn", handler: receiptCaptureFns.turnOffEmailInPortable }),
@@ -500,6 +502,8 @@ const BOOKS_CLOSE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "ledgerChanges:forRecord", handler: ledgerChangesFns.forRecordPortable }),
   definePortableQuery({ name: "ledgerChanges:afterClose", handler: ledgerChangesFns.afterClosePortable }),
   definePortableQuery({ name: "ledgerChanges:recent", handler: ledgerChangesFns.recentPortable }),
+  definePortableQuery({ name: "ledgerChanges:log", handler: ledgerChangesFns.logPortable }),
+  definePortableQuery({ name: "ledgerChanges:exportPage", handler: ledgerChangesFns.exportPagePortable }),
   // yearEndClose
   definePortableQuery({ name: "yearEndClose:overview", handler: yearEndCloseFns.overviewPortable }),
   definePortableQuery({ name: "yearEndClose:adjustments", handler: yearEndCloseFns.adjustmentsPortable }),
@@ -583,11 +587,13 @@ const PAYMENT_BATCH_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "paymentBatches:saveSettings", handler: paymentBatchesFns.saveSettingsPortable }),
   definePortableMutation({ name: "paymentBatches:createBatch", handler: paymentBatchesFns.createBatchPortable }),
   definePortableMutation({ name: "paymentBatches:updateBatch", handler: paymentBatchesFns.updateBatchPortable }),
+  definePortableMutation({ name: "paymentBatches:setItemMethod", handler: paymentBatchesFns.setItemMethodPortable }),
   definePortableMutation({ name: "paymentBatches:submit", handler: paymentBatchesFns.submitBatchPortable }),
   definePortableMutation({ name: "paymentBatches:approve", handler: paymentBatchesFns.approveBatchPortable }),
   definePortableMutation({ name: "paymentBatches:decline", handler: paymentBatchesFns.declineBatchPortable }),
   definePortableMutation({ name: "paymentBatches:cancel", handler: paymentBatchesFns.cancelBatchPortable }),
   definePortableMutation({ name: "paymentBatches:confirmSent", handler: paymentBatchesFns.confirmSentPortable }),
+  definePortableMutation({ name: "paymentBatches:markItemReturned", handler: paymentBatchesFns.markItemReturnedPortable }),
   definePortableMutation({ name: "paymentBatches:matchBankDebit", handler: paymentBatchesFns.matchBankDebitPortable }),
   definePortableMutation({ name: "paymentBatches:unmatchBankDebit", handler: paymentBatchesFns.unmatchBankDebitPortable }),
 ];
@@ -620,8 +626,17 @@ const MONEY_IN_MATCHING_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "invoices:skipSeriesOccurrence", handler: invoicesFns.skipSeriesOccurrencePortable }),
 ];
 
+// Approvals, access and the audit trail (kept in their own typed list so the registry's element union stays small).
+const APPROVALS_ACCESS_AUDIT_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "activity:exportPage", handler: activityFns.exportPagePortable }),
+  definePortableQuery({ name: "expenseReports:approvalRulePeople", handler: expenseReportsFns.approvalRulePeoplePortable }),
+  definePortableQuery({ name: "expenseReports:waitingForMe", handler: expenseReportsFns.waitingForMePortable }),
+  definePortableQuery({ name: "users:accessReview", handler: accessReviewFns.accessReviewPortable }),
+];
+
 export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   ...MONEY_IN_MATCHING_FUNCTIONS,
+  ...APPROVALS_ACCESS_AUDIT_FUNCTIONS,
   ...PAYMENTS_AND_SCHEDULES_FUNCTIONS,
   ...RECONCILIATION_BOOKS_FUNCTIONS,
   ...PAYMENT_BATCH_FUNCTIONS,
@@ -1192,6 +1207,8 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "bills:remove", handler: billsFns.removePortable }),
   definePortableMutation({ name: "bills:attachDocument", handler: billsFns.attachDocumentPortable }),
   definePortableMutation({ name: "bills:upsertVendor", handler: billsFns.upsertVendorPortable }),
+  definePortableMutation({ name: "bills:saveVendorT4a", handler: billsFns.saveVendorT4aPortable }),
+  definePortableQuery({ name: "bills:t4aYear", handler: billsFns.t4aYearPortable }),
 
   // business registers: payroll records, corporate cards, invested reserves
   definePortableQuery({ name: "payroll:workspace", handler: businessRegistersFns.payrollWorkspacePortable }),

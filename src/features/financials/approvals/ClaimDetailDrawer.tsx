@@ -157,6 +157,19 @@ export function ClaimDetailDrawer({
     await run("decline", () => decide({ id: row._id as any, decision: "decline", reason }), "Claim declined");
   };
 
+  const requestChanges = async () => {
+    const reason = await prompt({
+      title: "Ask for changes",
+      message: `Tell ${row.claimantName} what to fix on “${row.title}”. They can edit it and send it back for approval.`,
+      placeholder: "What needs to change",
+      required: true,
+      multiline: true,
+      confirmLabel: "Ask for changes",
+    });
+    if (!reason) return;
+    await run("ask for changes", () => decide({ id: row._id as any, decision: "request_changes", reason }), "Sent back for changes");
+  };
+
   const markPaid = () =>
     run(
       "mark paid",
@@ -193,6 +206,9 @@ export function ClaimDetailDrawer({
           <button className="btn btn--danger" type="button" disabled={busy || (!row.canApprove && row.cannotApproveReason !== "You've already approved this claim.")} onClick={() => void decline()}>
             <X size={12} aria-hidden="true" /> Decline
           </button>
+          <button className="btn" type="button" disabled={busy || (!row.canApprove && row.cannotApproveReason !== "You've already approved this claim.")} onClick={() => void requestChanges()}>
+            Ask for changes
+          </button>
           <button className="btn btn--accent" type="button" disabled={busy || !row.canApprove} title={row.cannotApproveReason} onClick={() => void approve()}>
             <Check size={12} aria-hidden="true" /> Approve
           </button>
@@ -205,7 +221,7 @@ export function ClaimDetailDrawer({
       )}
       {(row.status === "Rejected" || row.status === "Recalled") && (
         <button className="btn" type="button" disabled={!canWrite || busy} onClick={() => void submit("resubmit", "Claim resubmitted")}>
-          <Undo2 size={12} aria-hidden="true" /> Resubmit
+          <Undo2 size={12} aria-hidden="true" /> {row.changesRequested ? "Resubmit with changes" : "Resubmit"}
         </button>
       )}
     </>
@@ -217,7 +233,7 @@ export function ClaimDetailDrawer({
         <Money cents={row.amountCents} currency={row.currency} variant="hero" />
         {row.originalExpense && <span className="muted">Original: <Money cents={row.originalExpense.amountCents} currency={row.originalExpense.currency} /> · 1 {row.originalExpense.currency} = {row.originalExpense.rate} {row.currency}</span>}
         <span className="claim-drawer__badges">
-          <Badge tone={CLAIM_STATUS_TONE[row.status] ?? "neutral"}>{CLAIM_STATUS_LABEL[row.status] ?? row.status}</Badge>
+          <Badge tone={row.changesRequested ? "warn" : CLAIM_STATUS_TONE[row.status] ?? "neutral"}>{row.changesRequested ? "Changes requested" : CLAIM_STATUS_LABEL[row.status] ?? row.status}</Badge>
           {row.policyException && <Badge tone="warn">Policy exception</Badge>}
           {!row.policyException && row.policyIssues.length > 0 && row.status === "Submitted" && <Badge tone="warn">Misses policy</Badge>}
           {row.possibleDuplicate && <Badge tone="orange">Possible duplicate</Badge>}
@@ -335,7 +351,7 @@ export function ClaimDetailDrawer({
             </p>
           )}
           {row.declinedReason && (
-            <p className="claim-drawer__declined"><strong>Declined:</strong> {row.declinedReason}</p>
+            <p className="claim-drawer__declined"><strong>{row.changesRequested ? "Changes requested:" : "Declined:"}</strong> {row.declinedReason}</p>
           )}
         </section>
       )}

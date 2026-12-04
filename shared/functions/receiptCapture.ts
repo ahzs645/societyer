@@ -21,7 +21,7 @@
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { claimStorageId, getOwned, requireSocietyMembership } from "./access";
 import { principalHasPermission, requirePermissionPortable } from "./permissions";
-import { documentAccessPredicate } from "./documents";
+import { documentAccessPredicate, financeSourceGrantAllows } from "./documents";
 import {
   fieldValues,
   fieldsBalance,
@@ -37,6 +37,8 @@ import {
   type ReceiptTextSource,
   type ReceiptValues,
 } from "../receiptExtraction";
+import { readBillDocument, type BillDocumentDetails } from "../billReading";
+import { receiptThresholdCents } from "../transactionAttention";
 import { suggestReceiptCategory, type ReceiptCategorySuggestion, type VendorHistoryRow } from "../receiptSuggestions";
 import { parseReceiptFilename } from "../receiptMatching";
 import { EMAIL_IN_LIMITS, normalizeAllowedSender, senderAllowed, withinRateLimit } from "../receiptEmailIn";
@@ -122,6 +124,8 @@ export type ReceiptReadingView = {
   confirmedAtISO?: string;
   confirmedByName?: string;
   suggestion: ReceiptCategorySuggestion | null;
+  /** For a bill: due date, terms, GST/HST number, email and line items read from the kept text. */
+  bill?: BillDocumentDetails;
 };
 
 function nowISO() {
@@ -142,10 +146,14 @@ async function extractionFor(ctx: PortableQueryCtx, documentId: string): Promise
 export async function requireReceiptDocument(ctx: PortableQueryCtx, societyId: string, documentId: string, ...access: string[]) {
   const document = await getOwned(ctx, "documents", documentId, societyId);
   const allows = await documentAccessPredicate(ctx, societyId);
-  if (!["Receipt", "Bill"].includes(String(document.category)) || !(access.length ? access : ["view"]).every((level) => allows(document, level))) {
-    throw new Error("Receipt or bill document not found.");
-  }
-  return document;
+  const levels = access.length ? access : ["view"];
+  if (!["Receipt", "Bill"].includes(String(document.category))) throw new Error("Receipt or bill document not found.");
+  if (levels.every((level) => allows(document, level))) return document;
+  // Reading what a receipt or bill says is viewing it: a finance seat may, when a
+  // finance record cites the document (functions/documents.ts). Changing a reading,
+  // or downloading the file for one, still needs the library's own access.
+  if (levels.every((level) => level === "view") && await financeSourceGrantAllows(ctx, document)) return document;
+  throw new Error("Receipt or bill document not found.");
 }
 
 /* ------------------------------------------------------- suggestions */
@@ -182,6 +190,7 @@ export function readingView(row: ExtractionRow, context: SuggestionContext | nul
     confirmedAtISO: row.confirmedAtISO,
     confirmedByName: row.confirmedByName,
     suggestion: context ? suggestReceiptCategory({ vendor: values.vendor, totalCents: values.totalCents }, context.rules, context.history) : null,
+    ...(row.text ? { bill: readBillDocument(row.text, { subtotalCents: values.subtotalCents, totalCents: values.totalCents, hasTax: Boolean(values.gstCents || values.hstCents || values.pstCents) }) } : {}),
   };
 }
 
@@ -490,6 +499,17 @@ export async function settingsPortable(ctx: PortableQueryCtx, { societyId }: { s
   };
 }
 
+/**
+ * The organization's one receipt rule: bank and card lines need a receipt at
+ * the expense-claim policy's receipt threshold, or $75 when the policy has
+ * none (shared/transactionAttention.ts receiptThresholdCents).
+ */
+export async function receiptRulePortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
+  await requireSocietyMembership(ctx, societyId);
+  const policy = await ctx.db.query<PortableDoc & { receiptOverCents?: number }>("expenseClaimPolicy").withIndex("by_society", (q) => q.eq("societyId", societyId)).first();
+  return { thresholdCents: receiptThresholdCents(policy), fromClaimPolicy: typeof policy?.receiptOverCents === "number" };
+}
+
 /** Allow (or stop) sending receipt text to the workspace's AI provider. Files are never sent. */
 export async function setAiReadingPortable(ctx: PortableMutationCtx, { societyId, enabled }: { societyId: string; enabled: boolean }) {
   await requirePermissionPortable(ctx, societyId, "settings:write");
@@ -592,7 +612,7 @@ export async function beginInboundInternal(
  */
 export async function recordInboundFileInternal(
   ctx: PortableMutationCtx,
-  args: { messageId: string; tokenHash: string; storageId: string; fileName: string; mimeType: string; sizeBytes: number; bodyText: string; subject: string },
+  args: { messageId: string; tokenHash: string; storageId: string; fileName: string; mimeType: string; sizeBytes: number; bodyText: string; subject: string; senderVerified?: boolean },
 ) {
   const message = await ctx.db.get<MessageRow>(args.messageId, "receiptEmailMessages");
   if (!message || message.status !== "receiving") throw new Error("This message is no longer being received.");
@@ -624,6 +644,7 @@ export async function recordInboundFileInternal(
     fileName: args.fileName,
     status: "unmatched",
     uploadedByName: message.fromAddress ? `Email from ${message.fromAddress}` : "Email",
+    ...(message.fromAddress ? { senderEmail: message.fromAddress.toLowerCase().slice(0, 320), senderVerified: args.senderVerified === true } : {}),
     createdAtISO: at,
     updatedAtISO: at,
   });

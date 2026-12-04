@@ -13,14 +13,20 @@ import { formatDate } from "../../lib/format";
 import {
   BILL_TERMS,
   BILL_TERMS_LABEL,
+  billDuplicateReasonLabel,
+  billDuplicateWarnings,
   billSubmitProblem,
+  billTotalCents,
   dueDateForTerms,
-  findDuplicateBill,
   normalizeBillTerms,
   type BillTerms,
 } from "../../../shared/bills";
+import type { BillDraft } from "../../../shared/receiptDrafts";
 import { centsToInput } from "../businessRegisters/formHelpers";
 import { BillDocumentDropZone } from "./BillDocumentDropZone";
+import { BillDocumentPane, useDocumentSha256 } from "./BillDocumentPane";
+import { BillReadingNote } from "./BillReadingNote";
+import { useBillReading } from "./useBillReading";
 import { BillLinesEditor, hasBadAmount, lineCents, newLine, type LineDraft } from "./BillLinesEditor";
 import { useFinanceTags } from "../financials/transactions/useFinanceTags";
 import { VendorPicker, type PickerVendor } from "./VendorPicker";
@@ -38,18 +44,42 @@ type FormState = {
   lines: LineDraft[];
 };
 
-function initialForm(bill: BillRow | null, today: string): FormState {
+/** Where a new bill starts from: a document (from the inbox or an upload) and what was read from it. */
+export type BillDrawerSource = {
+  documentId: string;
+  documentTitle?: string;
+  /** The receipt inbox item the bill is made from; it is linked to the bill on save. */
+  receiptInboxItemId?: string;
+  draft?: BillDraft | null;
+};
+
+function linesFromDraft(draft: BillDraft): LineDraft[] {
+  return draft.lines.map((line) => ({
+    ...newLine(line.accountId ?? ""),
+    memo: line.memo ?? "",
+    amount: centsToInput(line.amountCents),
+    taxCode: line.taxCode ?? "",
+    taxIncluded: line.taxIncluded !== false,
+  }));
+}
+
+function initialForm(bill: BillRow | null, today: string, source: BillDrawerSource | null | undefined, vendors: ReadonlyArray<{ _id: string; defaultTerms?: string }>): FormState {
   if (!bill) {
+    const draft = source?.draft;
+    const billDate = draft?.billDate ?? today;
+    const vendorTerms = draft?.vendorId ? vendors.find((vendor) => vendor._id === draft.vendorId)?.defaultTerms : undefined;
+    const terms: BillTerms = draft?.terms ?? (vendorTerms ? normalizeBillTerms(vendorTerms) : "net_30");
+    const lines = draft ? linesFromDraft(draft) : [];
     return {
-      vendorId: "",
-      billNumber: "",
-      billDate: today,
-      terms: "net_30",
-      dueDate: dueDateForTerms(today, "net_30"),
-      notes: "",
-      documentId: "",
-      documentTitle: "",
-      lines: [newLine()],
+      vendorId: draft?.vendorId ?? "",
+      billNumber: draft?.billNumber ?? "",
+      billDate,
+      terms,
+      dueDate: draft?.dueDate ?? dueDateForTerms(billDate, terms),
+      notes: draft?.notes ?? "",
+      documentId: source?.documentId ?? "",
+      documentTitle: source?.documentTitle ?? "",
+      lines: lines.length ? lines : [newLine()],
     };
   }
   return {
@@ -62,7 +92,7 @@ function initialForm(bill: BillRow | null, today: string): FormState {
     documentId: bill.documentId ?? "",
     documentTitle: bill.document?.title ?? "",
     lines: bill.lines.length
-      ? bill.lines.map((line) => ({ key: line.key, accountId: line.accountId ?? "", memo: line.memo ?? "", fundRestrictionId: line.fundRestrictionId ?? "", amount: centsToInput(line.amountCents), tagIds: line.tagIds ?? [], taxCode: line.taxCode ?? "", taxIncluded: line.taxIncluded !== false, noItc: line.noItc === true }))
+      ? bill.lines.map((line) => ({ key: line.key, accountId: line.accountId ?? "", memo: line.memo ?? "", fundRestrictionId: line.fundRestrictionId ?? "", amount: centsToInput(line.amountCents), tagIds: line.tagIds ?? [], taxCode: line.taxCode ?? "", taxIncluded: line.taxIncluded !== false, noItc: line.noItc === true, spendBudgetId: line.spendBudgetId ?? "" }))
       : [newLine()],
   };
 }
@@ -70,8 +100,11 @@ function initialForm(bill: BillRow | null, today: string): FormState {
 /**
  * Create or edit a bill: vendor (search or create), bill number, dates and
  * terms, lines with the account each cost goes to, notes and the bill file.
- * Save as a draft or send it for approval. A matching vendor + bill number is
- * flagged before saving.
+ * Save as a draft or send it for approval. A bill made from a document shows
+ * the file beside the form (above it, folded, on phones) and what was read
+ * from it as suggestions. Possible duplicates (the same file, the same
+ * vendor and number, or the same vendor and amount within 14 days) are
+ * flagged, and can be saved anyway with one confirmation.
  */
 export function BillDrawer({
   open,
@@ -81,6 +114,8 @@ export function BillDrawer({
   bill,
   canWrite,
   onOpenBill,
+  source,
+  onSaved,
 }: {
   open: boolean;
   onClose: () => void;
@@ -90,6 +125,10 @@ export function BillDrawer({
   bill: BillRow | null;
   canWrite: boolean;
   onOpenBill: (id: string) => void;
+  /** A new bill made from a document. */
+  source?: BillDrawerSource | null;
+  /** After a save, with the bill's id. */
+  onSaved?: (id: string) => void;
 }) {
   const toast = useToast();
   const confirm = useConfirm();
@@ -98,19 +137,27 @@ export function BillDrawer({
   const remove = usePermissionedMutation(api.bills.remove, canWrite);
   const upsertVendor = usePermissionedMutation(api.bills.upsertVendor, canWrite);
   const tags = useFinanceTags(open ? societyId : undefined);
-  const [form, setForm] = useState<FormState>(() => initialForm(bill, workspace.today));
+  const [form, setForm] = useState<FormState>(() => initialForm(bill, workspace.today, source, workspace.vendors));
   const [createdVendor, setCreatedVendor] = useState<PickerVendor | null>(null);
   const [busy, setBusy] = useState(false);
+  const [creatingVendor, setCreatingVendor] = useState(false);
   const [tried, setTried] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setForm(initialForm(bill, workspace.today));
+    setForm(initialForm(bill, workspace.today, source, workspace.vendors));
     setCreatedVendor(null);
     setTried(false);
-    // Reset only when the drawer opens on another bill.
+    // Reset only when the drawer opens on another bill or document.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, bill?._id]);
+  }, [open, bill?._id, source?.documentId]);
+
+  // What the document says: the draft a new bill started from, or a reading of a draft's attached file.
+  // Only receipts and bills have readings, and only finance editors read them.
+  const readable = canWrite && !source?.draft && bill?.lifecycle === "draft" && Boolean(form.documentId) && form.documentId === bill.documentId && ["Receipt", "Bill"].includes(bill.document?.category ?? "");
+  const readDraft = useBillReading(societyId, readable ? form.documentId : undefined, workspace);
+  const draft = source?.draft ?? readDraft ?? null;
+  const documentSha = useDocumentSha256(form.documentId || undefined);
 
   const vendors = useMemo<PickerVendor[]>(
     () => (createdVendor && !workspace.vendors.some((vendor) => vendor._id === createdVendor._id) ? [...workspace.vendors, createdVendor] : workspace.vendors),
@@ -118,12 +165,11 @@ export function BillDrawer({
   );
   const accountOptions = workspace.accounts.expense.map((account) => ({ value: account._id, label: account.label }));
   const fundOptions = workspace.funds.map((fund) => ({ value: fund._id, label: fund.name }));
+  const budgetOptions = workspace.spendBudgets
+    .filter((budget) => !budget.archived || form.lines.some((line) => line.spendBudgetId === budget._id))
+    .map((budget) => ({ value: budget._id, label: budget.archived ? `${budget.name} (archived)` : budget.name }));
   const dueDate = dueDateForTerms(form.billDate, form.terms, form.dueDate);
   const badAmount = hasBadAmount(form.lines);
-  const duplicate = findDuplicateBill(
-    { _id: bill?._id, vendorId: form.vendorId || null, billNumber: form.billNumber },
-    workspace.bills.map((row) => ({ ...row, lifecycle: row.lifecycle })),
-  );
   const payloadLines = form.lines
     .filter((line) => line.accountId || line.memo.trim() || lineCents(line) || line.tagIds.length)
     .map((line) => ({
@@ -136,7 +182,13 @@ export function BillDrawer({
       taxCode: line.taxCode || undefined,
       taxIncluded: line.taxCode && !line.taxIncluded ? false : undefined,
       noItc: line.taxCode && line.noItc ? true : undefined,
+      spendBudgetId: (line.spendBudgetId || undefined) as Id<"spendBudgets"> | undefined,
     }));
+  const duplicates = billDuplicateWarnings(
+    { _id: bill?._id, vendorId: form.vendorId || null, billNumber: form.billNumber, billDate: form.billDate, totalCents: billTotalCents(payloadLines), documentSha256: documentSha ?? bill?.documentSha256 },
+    workspace.bills.map((row) => ({ ...row, lifecycle: row.lifecycle })),
+  );
+  const duplicate = duplicates[0];
   const submitProblem = billSubmitProblem({ vendorId: form.vendorId || null, billDate: form.billDate, dueDate, lines: payloadLines });
   const editable = !bill || bill.lifecycle === "draft" || bill.lifecycle === "awaiting_approval";
   const disabled = !canWrite || !editable || busy;
@@ -144,7 +196,7 @@ export function BillDrawer({
   const chooseVendor = (vendor: PickerVendor | null) => {
     setForm((current) => {
       const next = { ...current, vendorId: vendor?._id ?? "" };
-      if (vendor?.defaultTerms && !bill) {
+      if (vendor?.defaultTerms && !bill && !draft?.read.terms && !draft?.read.dueDate) {
         next.terms = normalizeBillTerms(vendor.defaultTerms);
         next.dueDate = dueDateForTerms(current.billDate, next.terms);
       }
@@ -154,17 +206,30 @@ export function BillDrawer({
     });
   };
 
-  const createVendor = async (name: string) => {
+  const createVendor = async (name: string, details?: { email?: string; gstNumber?: string }) => {
     try {
-      const id = await upsertVendor({ societyId: societyId as Id<"societies">, name });
+      const id = await upsertVendor({
+        societyId: societyId as Id<"societies">,
+        name,
+        ...(details?.email ? { email: details.email } : {}),
+        ...(details?.gstNumber ? { taxIdentifier: details.gstNumber } : {}),
+      });
       const vendor: PickerVendor = { _id: String(id), name };
       setCreatedVendor(vendor);
-      toast.success(`${name} added to vendors`, "Add contact and payment details from Vendors.");
+      toast.success(`${name} added to vendors`, details?.email || details?.gstNumber ? "The email and GST/HST number on the bill were saved with it." : "Add contact and payment details from Vendors.");
       return vendor;
     } catch (error) {
       toast.error("Couldn't add the vendor", errorMessage(error));
       return undefined;
     }
+  };
+
+  const createVendorFromBill = async () => {
+    if (!draft?.vendorNameOnBill) return;
+    setCreatingVendor(true);
+    const vendor = await createVendor(draft.vendorNameOnBill, draft.vendorDetails);
+    setCreatingVendor(false);
+    if (vendor) chooseVendor(vendor);
   };
 
   const persist = async (send: boolean) => {
@@ -173,7 +238,11 @@ export function BillDrawer({
     if (send && submitProblem) return;
     if (duplicate && !(await confirm({
       title: "This looks like a duplicate",
-      message: <p>{duplicate.vendorName} bill {duplicate.billNumber} is already in Societyer. Save this one anyway?</p>,
+      message: (
+        <p>
+          {duplicate.bill.vendorName ?? "Another bill"}{duplicate.bill.billNumber ? ` ${duplicate.bill.billNumber}` : ""} ({formatDate(duplicate.bill.billDate)}) has {billDuplicateReasonLabel(duplicate.reason)}. Save this one anyway?
+        </p>
+      ),
       confirmLabel: "Save anyway",
       tone: "warn",
     }))) return;
@@ -187,11 +256,15 @@ export function BillDrawer({
         billDate: form.billDate,
         terms: form.terms,
         dueDate: form.terms === "custom" ? form.dueDate : undefined,
+        ...(!bill && draft?.currency ? { currency: draft.currency } : {}),
         lines: payloadLines,
         notes: form.notes.trim() || undefined,
         documentId: (form.documentId || undefined) as Id<"documents"> | undefined,
+        ...(!bill && source?.receiptInboxItemId && form.documentId === source.documentId ? { receiptInboxItemId: source.receiptInboxItemId as Id<"receiptInboxItems"> } : {}),
+        ...(duplicate ? { duplicateAcknowledged: true } : {}),
       });
       const id = String((result as { id: string }).id);
+      onSaved?.(id);
       if (send) {
         const submitted = (await submit({ id: id as Id<"bills"> })) as { requiredApprovals: number };
         toast.success("Sent for approval", `It needs ${submitted.requiredApprovals} approval${submitted.requiredApprovals === 1 ? "" : "s"} under your approval rules.`);
@@ -223,8 +296,9 @@ export function BillDrawer({
     }
   };
 
-  const title = bill ? (bill.vendorName ? `${bill.vendorName}${bill.billNumber ? ` · ${bill.billNumber}` : ""}` : bill.source === "upload" ? "Uploaded bill" : "Draft bill") : "New bill";
+  const title = bill ? (bill.vendorName ? `${bill.vendorName}${bill.billNumber ? ` · ${bill.billNumber}` : ""}` : bill.source === "upload" ? "Uploaded bill" : "Draft bill") : source ? "New bill from a document" : "New bill";
   const deletable = bill && bill.lifecycle === "draft" && !bill.submittedAtISO;
+  const showReading = Boolean(draft) && (bill === null || bill.lifecycle === "draft");
 
   return (
     <Drawer
@@ -232,7 +306,7 @@ export function BillDrawer({
       onClose={onClose}
       title={title}
       size="wide"
-      className="bill-editor"
+      className={`bill-editor${form.documentId ? " bill-editor--with-document" : ""}`}
       footer={
         <>
           {deletable && canWrite && (
@@ -255,88 +329,114 @@ export function BillDrawer({
         </>
       }
     >
-      {bill?.source === "upload" && bill.lifecycle === "draft" && !bill.vendorId && (
-        <InspectorNote title="Fill in the bill">
-          {bill.document?.title ?? "The file"} is attached. Societyer doesn't read bills automatically, so enter the vendor, number, dates and amounts from the file.
-        </InspectorNote>
-      )}
-      {bill?.declinedReason && bill.lifecycle === "draft" && (
-        <InspectorNote tone="warn" title={`Declined by ${bill.declinedByName ?? "an approver"}`}>{bill.declinedReason}</InspectorNote>
-      )}
-      {bill?.lifecycle === "awaiting_approval" && bill.approvals.length > 0 && (
-        <InspectorNote tone="warn" title="Saving clears the approvals">Changes to a bill waiting for approval need fresh approvals.</InspectorNote>
-      )}
-      {duplicate && (
-        <InspectorNote tone="warn" title="Possible duplicate">
-          {duplicate.vendorName} bill {duplicate.billNumber} ({formatDate(duplicate.billDate)}) has the same number.{" "}
-          <button type="button" className="link-button" onClick={() => onOpenBill(duplicate._id)}>Open it</button>
-        </InspectorNote>
-      )}
+      <div className="bill-editor__host">
+      <div className={form.documentId ? "bill-editor__split" : "bill-editor__single"}>
+        {form.documentId && <BillDocumentPane documentId={form.documentId} title={form.documentTitle || undefined} />}
+        <div className="bill-editor__form">
+          {showReading && draft && (
+            <BillReadingNote
+              draft={draft}
+              applied={!bill}
+              vendorChosen={Boolean(form.vendorId)}
+              onCreateVendor={canWrite ? () => void createVendorFromBill() : undefined}
+              onUseVendor={(vendorId) => chooseVendor(vendors.find((vendor) => vendor._id === vendorId) ?? null)}
+              creating={creatingVendor}
+              disabled={disabled}
+            />
+          )}
+          {!draft && bill?.source === "upload" && bill.lifecycle === "draft" && !bill.vendorId && (
+            <InspectorNote title="Fill in the bill">
+              {bill.document?.title ?? "The file"} is attached. Nothing could be read from it, so enter the vendor, number, dates and amounts from the file.
+            </InspectorNote>
+          )}
+          {bill?.declinedReason && bill.lifecycle === "draft" && (
+            <InspectorNote tone="warn" title={`Declined by ${bill.declinedByName ?? "an approver"}`}>{bill.declinedReason}</InspectorNote>
+          )}
+          {bill?.lifecycle === "awaiting_approval" && bill.approvals.length > 0 && (
+            <InspectorNote tone="warn" title="Saving clears the approvals">Changes to a bill waiting for approval need fresh approvals.</InspectorNote>
+          )}
+          {duplicates.length > 0 && (
+            <InspectorNote tone="warn" title="Possible duplicate">
+              <ul className="bill-reading__checks">
+                {duplicates.slice(0, 3).map((row) => (
+                  <li key={row.bill._id}>
+                    {row.bill.vendorName ?? "A bill"}{row.bill.billNumber ? ` ${row.bill.billNumber}` : ""} ({formatDate(row.bill.billDate)}) has {billDuplicateReasonLabel(row.reason)}.{" "}
+                    <button type="button" className="link-button" onClick={() => onOpenBill(row.bill._id)}>Open it</button>
+                  </li>
+                ))}
+              </ul>
+              <span className="muted">You can still save this bill.</span>
+            </InspectorNote>
+          )}
 
-      <Field label="Vendor" required error={tried && !form.vendorId ? "Choose the vendor." : undefined}>
-        <VendorPicker vendorId={form.vendorId} vendors={vendors} onChange={chooseVendor} onCreate={canWrite ? createVendor : undefined} disabled={disabled} />
-      </Field>
-      <div className="register-field-row">
-        <Field label="Bill #" hint="The vendor's invoice number.">
-          <input className="input" value={form.billNumber} onChange={(event) => setForm({ ...form, billNumber: event.target.value })} disabled={disabled} placeholder="e.g. INV-1042" />
-        </Field>
-        <Field label="Bill date" required>
-          <DatePicker value={form.billDate} clearable={false} disabled={disabled} onChange={(value) => value && setForm({ ...form, billDate: value, dueDate: form.terms === "custom" ? form.dueDate : dueDateForTerms(value, form.terms) })} />
-        </Field>
-        <Field label="Terms">
-          <Select<BillTerms>
-            value={form.terms}
-            onChange={(terms) => setForm({ ...form, terms, dueDate: terms === "custom" ? dueDate : dueDateForTerms(form.billDate, terms) })}
-            options={BILL_TERMS.map((terms) => ({ value: terms, label: BILL_TERMS_LABEL[terms] }))}
-            disabled={disabled}
-          />
-        </Field>
-        <Field label="Due date" required>
-          <DatePicker value={dueDate} clearable={false} min={form.billDate} disabled={disabled} onChange={(value) => value && setForm({ ...form, terms: "custom", dueDate: value })} />
-        </Field>
-      </div>
+          <Field label="Vendor" required error={tried && !form.vendorId ? "Choose the vendor." : undefined}>
+            <VendorPicker vendorId={form.vendorId} vendors={vendors} onChange={chooseVendor} onCreate={canWrite ? createVendor : undefined} disabled={disabled} />
+          </Field>
+          <div className="register-field-row">
+            <Field label="Bill #" hint={!bill && draft?.read.billNumber ? "Read from the bill." : "The vendor's invoice number."}>
+              <input className="input" value={form.billNumber} onChange={(event) => setForm({ ...form, billNumber: event.target.value })} disabled={disabled} placeholder="e.g. INV-1042" />
+            </Field>
+            <Field label="Bill date" required hint={!bill && draft?.read.billDate ? "Read from the bill." : undefined}>
+              <DatePicker value={form.billDate} clearable={false} disabled={disabled} onChange={(value) => value && setForm({ ...form, billDate: value, dueDate: form.terms === "custom" ? form.dueDate : dueDateForTerms(value, form.terms) })} />
+            </Field>
+            <Field label="Terms" hint={!bill && draft?.read.terms ? "Read from the bill." : undefined}>
+              <Select<BillTerms>
+                value={form.terms}
+                onChange={(terms) => setForm({ ...form, terms, dueDate: terms === "custom" ? dueDate : dueDateForTerms(form.billDate, terms) })}
+                options={BILL_TERMS.map((terms) => ({ value: terms, label: BILL_TERMS_LABEL[terms] }))}
+                disabled={disabled}
+              />
+            </Field>
+            <Field label="Due date" required hint={!bill && draft?.read.dueDate ? "Read from the bill." : undefined}>
+              <DatePicker value={dueDate} clearable={false} min={form.billDate} disabled={disabled} onChange={(value) => value && setForm({ ...form, terms: "custom", dueDate: value })} />
+            </Field>
+          </div>
 
-      <section className="bill-lines" aria-labelledby="bill-lines-title">
-        <div className="bill-lines__head">
-          <h3 id="bill-lines-title" className="claim-drawer__section-title">Lines</h3>
-          <span className="muted bill-lines__hint">Each line goes to an expense or asset account; approving posts it against Accounts payable.</span>
-        </div>
-        <BillLinesEditor
-          lines={form.lines}
-          onChange={(lines: LineDraft[]) => setForm((current) => ({ ...current, lines }))}
-          accountOptions={accountOptions}
-          fundOptions={fundOptions}
-          tags={tags}
-          newLineAccountId={vendors.find((vendor) => vendor._id === form.vendorId)?.defaultAccountId ?? ""}
-          disabled={disabled}
-          showErrors={tried}
-        />
-        {tried && badAmount && <p className="field__error" role="alert">Check the amounts: one of them isn't a number.</p>}
-        {tried && !badAmount && submitProblem && <p className="field__error" role="alert">{submitProblem}</p>}
-      </section>
+          <section className="bill-lines" aria-labelledby="bill-lines-title">
+            <div className="bill-lines__head">
+              <h3 id="bill-lines-title" className="claim-drawer__section-title">Lines</h3>
+              <span className="muted bill-lines__hint">Each line goes to an expense or asset account; approving posts it against Accounts payable.</span>
+            </div>
+            <BillLinesEditor
+              lines={form.lines}
+              onChange={(lines: LineDraft[]) => setForm((current) => ({ ...current, lines }))}
+              accountOptions={accountOptions}
+              fundOptions={fundOptions}
+              budgetOptions={budgetOptions}
+              tags={tags}
+              newLineAccountId={vendors.find((vendor) => vendor._id === form.vendorId)?.defaultAccountId ?? ""}
+              disabled={disabled}
+              showErrors={tried}
+            />
+            {tried && badAmount && <p className="field__error" role="alert">Check the amounts: one of them isn't a number.</p>}
+            {tried && !badAmount && submitProblem && <p className="field__error" role="alert">{submitProblem}</p>}
+          </section>
 
-      <Field label="Notes">
-        <textarea className="input textarea" rows={3} value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} disabled={disabled} placeholder="Anything approvers should know" />
-      </Field>
+          <Field label="Notes">
+            <textarea className="input textarea" rows={3} value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} disabled={disabled} placeholder="Anything approvers should know" />
+          </Field>
 
-      <section className="claim-drawer__section" aria-labelledby="bill-document-title">
-        <h3 id="bill-document-title" className="claim-drawer__section-title">Bill document</h3>
-        {form.documentId ? (
-          <p className="bill-document">
-            <Link to={`/app/documents/${form.documentId}`}>{form.documentTitle || "Bill document"}</Link>
-            {!disabled && (
-              <button type="button" className="btn btn--ghost btn--sm" onClick={() => setForm({ ...form, documentId: "", documentTitle: "" })}>Remove from bill</button>
+          <section className="claim-drawer__section" aria-labelledby="bill-document-title">
+            <h3 id="bill-document-title" className="claim-drawer__section-title">Bill document</h3>
+            {form.documentId ? (
+              <p className="bill-document">
+                <Link to={`/app/documents/${form.documentId}`}>{form.documentTitle || "Bill document"}</Link>
+                {!disabled && (
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={() => setForm({ ...form, documentId: "", documentTitle: "" })}>Remove from bill</button>
+                )}
+              </p>
+            ) : (
+              <BillDocumentDropZone
+                societyId={societyId}
+                label={[vendors.find((vendor) => vendor._id === form.vendorId)?.name, form.billNumber].filter(Boolean).join(" ")}
+                disabled={disabled}
+                onUploaded={(documentId, documentTitle) => setForm((current) => ({ ...current, documentId, documentTitle }))}
+              />
             )}
-          </p>
-        ) : (
-          <BillDocumentDropZone
-            societyId={societyId}
-            label={[vendors.find((vendor) => vendor._id === form.vendorId)?.name, form.billNumber].filter(Boolean).join(" ")}
-            disabled={disabled}
-            onUploaded={(documentId, documentTitle) => setForm((current) => ({ ...current, documentId, documentTitle }))}
-          />
-        )}
-      </section>
+          </section>
+        </div>
+      </div>
+      </div>
     </Drawer>
   );
 }

@@ -1,7 +1,8 @@
 /** One application action policy shared by hosted and local entry points. */
 import type { PortableQueryCtx } from "../portable/ctx";
 import { requireAuthenticated } from "./access";
-import { requirePermissionPortable, type Permission } from "./permissions";
+import { principalHasPermission, requirePermissionPortable, type Permission } from "./permissions";
+import { FINANCE_ROLES } from "../financeRoles";
 import { uploadPermission } from "./uploadPolicy";
 import { isAllowedOption } from "../orgHubOptions";
 import { assertWorkspaceCreator } from "./society";
@@ -403,7 +404,9 @@ export async function requireFunctionAction(ctx: PortableQueryCtx, name: string,
   const societyId = await societyForArgs(ctx, name, args);
   if (societyId) {
     if (kind === "query") permission = await scopedMetadataPermission(ctx, name, args, societyId) ?? permission;
-    const actor = await requirePermissionPortable(ctx, societyId, permission);
+    const actor = FINANCE_SOURCE_DOCUMENT_READS.has(name)
+      ? await requireDocumentReadOrFinanceSeat(ctx, societyId)
+      : await requirePermissionPortable(ctx, societyId, permission);
     if (args.actingUserId && args.actingUserId !== actor._id) throw new Error("Authenticated actor does not match the current principal.");
     return;
   }
@@ -416,6 +419,27 @@ export async function requireFunctionAction(ctx: PortableQueryCtx, name: string,
     try { await requirePermissionPortable(ctx, society._id, permission); return; } catch { /* Try another membership. */ }
   }
   throw new Error(`Permission ${permission} required in an active workspace.`);
+}
+
+/**
+ * Single-document reads a finance seat may reach without `documents:read`:
+ * the handler then opens only a document a finance record cites
+ * (`financeSourceGrantAllows` in functions/documents.ts). Lists of the
+ * library are not here and keep `documents:read`.
+ */
+const FINANCE_SOURCE_DOCUMENT_READS = new Set([
+  "documents:get", "documentVersions:get", "documentVersions:latest", "documentVersions:listForDocument",
+  "documentVersions:getDownloadTarget", "documentVersions:getDownloadUrl",
+]);
+
+async function requireDocumentReadOrFinanceSeat(ctx: PortableQueryCtx, societyId: string) {
+  try {
+    return await requirePermissionPortable(ctx, societyId, "documents:read");
+  } catch (error) {
+    const actor = await requirePermissionPortable(ctx, societyId, "financials:read");
+    if ((FINANCE_ROLES as readonly string[]).includes(String(actor.role)) && principalHasPermission(ctx, actor, "financials:read")) return actor;
+    throw error;
+  }
 }
 
 /** Reading a table's layout requires that table's read permission. Catalog

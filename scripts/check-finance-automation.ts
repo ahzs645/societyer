@@ -47,6 +47,15 @@ const { societyId, prepaid, expense, fixed, assetId, bankId, connectionId: books
 assert.deepEqual(spreadCents(100, 3), [33, 33, 34]);
 assert.equal(nextOccurrence({ frequency: "monthly", startDate: "2024-01-31", endKind: "never" }, 1)?.date, "2024-02-29");
 assert.equal(nextOccurrence({ frequency: "monthly", startDate: "2024-01-31", endKind: "never" }, 2)?.date, "2024-03-31");
+// Weekly and every-two-weeks schedules, and moving a date off a weekend or bank holiday.
+assert.equal(nextOccurrence({ frequency: "weekly", startDate: "2026-12-04", endKind: "never" }, 3)?.date, "2026-12-25");
+assert.equal(nextOccurrence({ frequency: "biweekly", startDate: "2026-12-04", endKind: "never" }, 2)?.date, "2027-01-01");
+assert.equal(nextOccurrence({ frequency: "weekly", startDate: "2026-12-04", endKind: "never", businessDay: "next_business_day" }, 3)?.date, "2026-12-29", "Christmas Friday, then the weekend, then Boxing Day observed Monday");
+assert.equal(nextOccurrence({ frequency: "biweekly", startDate: "2026-12-04", endKind: "never", businessDay: "next_business_day" }, 2)?.date, "2027-01-04", "New Year's Day, then the weekend");
+assert.equal(nextOccurrence({ frequency: "monthly", startDate: "2026-08-03", endKind: "never", businessDay: "next_business_day" }, 0)?.date, "2026-08-04", "B.C. Day (first Monday of August)");
+assert.equal(nextOccurrence({ frequency: "monthly", startDate: "2026-04-03", endKind: "never", businessDay: "next_business_day" }, 0)?.date, "2026-04-06", "Good Friday, then the weekend");
+assert.equal(nextOccurrence({ frequency: "monthly", startDate: "2026-11-15", endKind: "never", businessDay: "next_business_day" }, 0)?.date, "2026-11-16", "Sunday moves to Monday");
+assert.equal(nextOccurrence({ frequency: "monthly", startDate: "2026-11-16", endKind: "never", businessDay: "next_business_day" }, 1)?.date, "2026-12-16", "a weekday stays put");
 const depreciation = { method: "straight_line", frequency: "monthly", costCents: 10_001, residualCents: 1_000, inServiceDate: "2026-01-01", usefulLifeMonths: 3, halfYearRule: false, fiscalYearEnd: "12-31" } as const;
 assert.equal(depreciationSchedule(depreciation).at(-1)?.netBookValueCents, 1_000);
 assert.deepEqual(depreciationSchedule({ ...depreciation, disposalDate: "2026-03-01" }), depreciationSchedule(depreciation).slice(0, 2));
@@ -164,6 +173,58 @@ assert.equal((await maker.query(api.paymentBatches.workspace, { societyId })).ba
 assert.equal((await t.run(({ db }) => db.get(debit)))?.matchedKind, "payment_batch");
 console.log("PASS CPA-005 field positions, encrypted details, independent approvals, file retries, send confirmation and debit matching");
 
+// A payment that came back reopens the bill and flags the payee's bank details.
+const sentItem = (await maker.query(api.paymentBatches.workspace, { societyId })).batches[0].items[0];
+assert.ok(sentItem.bankingUpdatedAtISO, "approvers see when the bank details last changed");
+assert.equal(sentItem.bankingChangedSinceLastPayment, true, "never paid before: the details are new to approvers");
+await assert.rejects(maker.mutation(api.paymentBatches.markItemReturned, { ...id, itemKey: sentItem.key, reason: " " }), /why/i);
+await maker.mutation(api.paymentBatches.markItemReturned, { ...id, itemKey: sentItem.key, reason: "Account closed" });
+await maker.mutation(api.paymentBatches.markItemReturned, { ...id, itemKey: sentItem.key, reason: "Account closed" });
+const reopened = await t.run(({ db }) => db.get(bill.id));
+assert.equal(reopened?.payments.length, 1);
+assert.ok(reopened?.payments[0].reversedDate, "the bill payment is reversed, not deleted");
+const afterReturn = await maker.query(api.paymentBatches.workspace, { societyId });
+assert.equal(afterReturn.batches[0].items[0].status, "returned");
+assert.equal(afterReturn.batches[0].returnedCount, 1);
+assert.ok(afterReturn.payees.find((payee: { _id: string }) => payee._id === payeeId)?.bankingNeedsCheckAtISO, "the payee's bank details are flagged");
+assert.ok(afterReturn.candidates.bills.some((candidate: { billId: string }) => candidate.billId === bill.id), "the reopened bill can be paid again");
+
+// A manual run of cheques: same approvals, no bank file, a cheque number for each payment.
+const runId = await maker.mutation(api.paymentBatches.createBatch, { societyId, format: "manual", paymentMethod: "cheque", fundingAccountId: bankId, paymentDate: batches.today, items: [{ kind: "bill", billId: bill.id }] });
+const run = { id: runId };
+const draftRun = (await maker.query(api.paymentBatches.workspace, { societyId })).batches.find((row: { _id: string }) => row._id === runId);
+assert.equal(draftRun.items[0].payeeId, undefined, "a manual run needs no payee or bank details");
+assert.equal(draftRun.items[0].method, "cheque");
+await maker.mutation(api.paymentBatches.submit, run);
+await assert.rejects(maker.mutation(api.paymentBatches.approve, run), /own batch/i);
+await reviewer.mutation(api.paymentBatches.approve, run);
+assert.equal(await second.mutation(api.paymentBatches.approve, run), "approved");
+await assert.rejects(maker.mutation(api.paymentBatches.generateFile, run), /no bank file/i);
+await assert.rejects(maker.mutation(api.paymentBatches.confirmSent, run), /cheque number/i);
+await assert.rejects(maker.mutation(api.paymentBatches.confirmSent, { ...run, payments: [{ key: draftRun.items[0].key, reference: "CHQ-A" }] }), /digits only/i);
+await maker.mutation(api.paymentBatches.confirmSent, { ...run, payments: [{ key: draftRun.items[0].key, reference: "1042" }] });
+const paidByCheque = await t.run(({ db }) => db.get(bill.id));
+const cheque = paidByCheque?.payments.find((payment) => !payment.reversedDate);
+assert.equal(cheque?.method, "cheque");
+assert.equal(cheque?.reference, "1042");
+assert.equal(cheque?.cashAccountId, bankId, "a cheque leaves the run's bank account directly");
+const sentRun = (await maker.query(api.paymentBatches.workspace, { societyId })).batches.find((row: { _id: string }) => row._id === runId);
+assert.equal(sentRun.status, "sent");
+assert.equal(sentRun.items[0].paymentReference, "1042");
+await assert.rejects(maker.mutation(api.paymentBatches.matchBankDebit, { ...run, financialTransactionId: debit }), /own bank line/i);
+// The audit log records both with the acting user and channel: the return (and the flagged bank details) once, the run's cheque numbers.
+const makerUserId = await t.run(async ({ db }) => (await db.query("users").collect()).find((row) => row.authSubject === "maker")?._id);
+const auditRows = await t.run(({ db }) => db.query("activity").collect());
+const returnedRows = auditRows.filter((row) => row.entityType === "paymentBatches" && row.action === "payment-returned");
+assert.equal(returnedRows.length, 1, "a second click on an already returned payment writes nothing");
+assert.equal(returnedRows[0].actorUserId, makerUserId);
+assert.equal(returnedRows[0].via, "app");
+assert.match(returnedRows[0].summary, /as returned .*Account closed.*bank details are flagged/);
+const runSent = auditRows.find((row) => row.entityType === "paymentBatches" && row.action === "payment-run-sent" && row.subjectId === runId);
+assert.equal(runSent?.actorUserId, makerUserId);
+assert.match(String(runSent?.summary), /by Cheque 1042/);
+console.log("PASS returned payments reopen the bill, manual cheque runs record each cheque number, both in the audit log");
+
 const invoiceId = await maker.mutation(api.invoices.upsert, {
   societyId, partyKind: "customer", billToName: "Synthetic customer", billToEmail: "never-send@example.test", issueDate: "2026-01-05", terms: "net_30", currency: "CAD",
   lines: [{ key: "line", item: "Synthetic service", quantity: 1, unitPriceCents: 4_900 }],
@@ -274,6 +335,13 @@ const approved = await t.run(({ db }) => db.get(importedClaim));
 assert.equal(reimbursementBalances(approved ? [approved] : [])[0]?.owedCents, 2_500);
 await maker.mutation(api.expenseReports.upsert, { ...reportArgs, id: importedClaim, status: "Approved", lines: [line, { ...line, amountCents: 500 }] });
 assert.equal((await t.run(({ db }) => db.get(importedClaim)))?.status, "Submitted", "Changing line details resets approval even when the total is unchanged");
+// Asking for changes sends the claim back marked as a request, not a decline; resubmitting clears it.
+await assert.rejects(reviewer.mutation(api.expenseReports.decide, { id: importedClaim, decision: "request_changes", reason: "" }), /what needs to change/i);
+await reviewer.mutation(api.expenseReports.decide, { id: importedClaim, decision: "request_changes", reason: "Attach the invoice" });
+const sentBack = await t.run(({ db }) => db.get(importedClaim));
+assert.deepEqual([sentBack?.status, sentBack?.changesRequested, sentBack?.declinedReason, sentBack?.approvalTrail?.at(-1)?.action], ["Rejected", true, "Attach the invoice", "changes_requested"]);
+await maker.mutation(api.expenseReports.setStatus, { id: importedClaim, status: "Submitted" });
+assert.deepEqual([(await t.run(({ db }) => db.get(importedClaim)))?.status, (await t.run(({ db }) => db.get(importedClaim)))?.changesRequested], ["Submitted", undefined]);
 await maker.mutation(api.expenseReports.remove, { id: importedClaim });
 assert.ok((await maker.query(api.expenseReports.history, { societyId, state: "review" })).entries.some((entry) => entry._id === purchase._id));
 

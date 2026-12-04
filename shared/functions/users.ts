@@ -7,6 +7,8 @@
  * oracle. `setRole` is role-gated through the portable `requireRolePortable`.
  */
 
+import { isFinanceSeat, organizationLocalDate, validateAccessEndsOn } from "../financeAccessWindow";
+import { notifyFinanceRoleChange } from "./financeNotifications";
 import { assertValid, validateWorkspaceUserInput } from "../recordValidation";
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { canActAs, getOwned, isActiveMembership, requireOwnedRow, ROLES, requireRolePortable, requireSocietyMembership, type Role } from "./access";
@@ -73,13 +75,41 @@ export async function requireMembershipManager(ctx: PortableQueryCtx, societyId:
   return user;
 }
 
-async function recordMembershipChange(ctx: PortableMutationCtx, societyId: string, actorId: string, targetId: string, action: string, detail?: string) {
+async function recordMembershipChange(
+  ctx: PortableMutationCtx,
+  societyId: string,
+  actorId: string,
+  targetId: string,
+  action: string,
+  detail?: string,
+  roles?: { previousRole: string; newRole: string },
+) {
   // The audit log shows `actor` verbatim, so store the person's name, not a row id.
   const localOwner = actorId.startsWith("local-workspace-owner:");
   const actorRow: any = localOwner ? null : await ctx.db.get(actorId, "users").catch(() => null);
   const actor = String(actorRow?.displayName || actorRow?.email || (localOwner ? "Workspace owner" : actorId));
   await ctx.db.insert("activity", { societyId, actor, entityType: "user", subjectId: targetId,
-    entityId: targetId, action, summary: detail || `Workspace membership ${action}`, createdAtISO: new Date().toISOString() });
+    entityId: targetId, action, summary: detail || `Workspace membership ${action}`, createdAtISO: new Date().toISOString(),
+    ...(roles ? { previousRole: roles.previousRole, newRole: roles.newRole } : {}) });
+}
+
+/** "Changed Sam Lee's role from Director to Treasurer." */
+function roleChangeSummary(target: { _id: string; displayName?: unknown; email?: unknown }, previousRole: string, newRole: string) {
+  return `Changed ${userDisplayName(target)}'s role from ${previousRole || "no role"} to ${newRole}.`;
+}
+
+/**
+ * The "access ends on" field for a save: set or cleared when the caller sends
+ * it, cleared when the role is no longer a finance seat, otherwise untouched.
+ */
+async function accessEndsOnField(ctx: PortableMutationCtx, args: { societyId: string; role: string; accessEndsOn?: string }, target: Record<string, unknown> | undefined) {
+  if (!isFinanceSeat(args.role)) return target?.accessEndsOn ? { accessEndsOn: undefined } : {};
+  if (args.accessEndsOn === undefined) return {};
+  const value = args.accessEndsOn.trim();
+  if (value === String(target?.accessEndsOn ?? "")) return {};
+  const problem = validateAccessEndsOn(value, args.role, organizationLocalDate(await ctx.db.get(args.societyId, "societies")));
+  if (problem) throw new Error(problem);
+  return { accessEndsOn: value || undefined };
 }
 
 export async function setRolePortable(ctx: PortableMutationCtx, { id, role, actingUserId }: { id: string; role: string; actingUserId?: string }) {
@@ -87,13 +117,16 @@ export async function setRolePortable(ctx: PortableMutationCtx, { id, role, acti
   const target = await requireOwnedRow(ctx, "users", id);
   const actor = await requireMembershipManager(ctx, target.societyId, target.role, role, actingUserId);
   await assertActiveOwnerRemains(ctx, target, role, target.status || "Active");
-  await ctx.db.patch(id, { role });
-  await recordMembershipChange(ctx, target.societyId, actor._id, id, "role-changed");
+  // An end date belongs to a finance seat; leaving one clears it.
+  await ctx.db.patch(id, { role, ...(target.accessEndsOn && !isFinanceSeat(role) ? { accessEndsOn: undefined } : {}) });
+  const previousRole = String(target.role ?? "");
+  await recordMembershipChange(ctx, target.societyId, actor._id, id, "role-changed", roleChangeSummary(target, previousRole, role), { previousRole, newRole: role });
+  await notifyFinanceRoleChange(ctx, { societyId: target.societyId, targetName: userDisplayName(target), previousRole, newRole: role });
 }
 
 export async function upsertUserPortable(ctx: PortableMutationCtx, args: {
   id?: string; societyId: string; email: string; displayName: string; role: string; status: string;
-  memberId?: string; directorId?: string; avatarColor?: string; actingUserId?: string;
+  memberId?: string; directorId?: string; avatarColor?: string; actingUserId?: string; accessEndsOn?: string;
 }) {
   assertRoleAndStatus(args.role, args.status);
   const target = args.id ? await getOwned(ctx, "users", args.id, args.societyId) : undefined;
@@ -112,11 +145,18 @@ export async function upsertUserPortable(ctx: PortableMutationCtx, args: {
     ...(Object.hasOwn(args, "memberId") ? { memberId: args.memberId } : {}),
     ...(Object.hasOwn(args, "directorId") ? { directorId: args.directorId } : {}),
     ...(Object.hasOwn(args, "avatarColor") ? { avatarColor: args.avatarColor } : {}),
+    ...(await accessEndsOnField(ctx, args, target)),
   };
   if (target) {
     await assertActiveOwnerRemains(ctx, target, args.role, args.status);
     await ctx.db.patch(target._id, fields);
-    await recordMembershipChange(ctx, args.societyId, actor._id, target._id, "updated");
+    const previousRole = String(target.role ?? "");
+    if (previousRole !== args.role) {
+      await recordMembershipChange(ctx, args.societyId, actor._id, target._id, "role-changed", roleChangeSummary(target, previousRole, args.role), { previousRole, newRole: args.role });
+      await notifyFinanceRoleChange(ctx, { societyId: args.societyId, targetName: userDisplayName(target), previousRole, newRole: args.role });
+    } else {
+      await recordMembershipChange(ctx, args.societyId, actor._id, target._id, "updated");
+    }
     return target._id;
   }
   const peers = await ctx.db.query("users").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).first();
@@ -125,6 +165,7 @@ export async function upsertUserPortable(ctx: PortableMutationCtx, args: {
     role: localBootstrap ? "Owner" : fields.role, status: localBootstrap ? "Active" : fields.status,
     createdAtISO: new Date().toISOString() });
   await recordMembershipChange(ctx, args.societyId, actor._id, userId, "created");
+  await notifyFinanceRoleChange(ctx, { societyId: args.societyId, targetName: args.displayName || args.email, previousRole: null, newRole: args.role });
   return userId;
 }
 
@@ -135,6 +176,7 @@ export async function removeUserPortable(ctx: PortableMutationCtx, { id, actingU
   await assertActiveOwnerRemains(ctx, target);
   await ctx.db.delete(id);
   await recordMembershipChange(ctx, target.societyId, actor._id, id, "removed");
+  await notifyFinanceRoleChange(ctx, { societyId: target.societyId, targetName: userDisplayName(target), previousRole: String(target.role ?? ""), newRole: null });
 }
 
 /** Explicit incident action: disabling a compromised sole Owner must take effect immediately. */
@@ -362,6 +404,8 @@ export async function ensureCurrentMembershipPortable(
     createdAtISO: target?.createdAtISO ?? now,
     emailVerifiedAtISO: principal.emailVerified ? now : undefined,
     lastLoginAtISO: now,
+    // A finance seat's end date set on the invitation.
+    ...(typeof invitation.accessEndsOn === "string" ? { accessEndsOn: invitation.accessEndsOn } : {}),
   };
   // Binding an existing placeholder requires this fresh, verified-email invitation;
   // matching an email alone never grants access.

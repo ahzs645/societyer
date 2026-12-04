@@ -17,7 +17,7 @@ import { buildPrivacyPolicyDraft, privacyPolicyDraftTitle, privacyPolicyDraftTag
 
 import { isPaperlessConnectionActive, paperlessConnectionMode, type PaperlessConnectionLike } from "../paperless/connection";
 import { paperlessDocumentDetailsUrl } from "../paperless/client";
-import { requirePermissionPortable } from "./permissions";
+import { principalHasPermission, requirePermissionPortable } from "./permissions";
 import { assertValid, validateDocumentInput } from "../recordValidation";
 import { documentCategoryLabel, governanceSlotForCategory, isInternalDocumentRecord, normalizeDocumentCategory } from "../documentCategories";
 import { readWorkspaceDocuments } from "./workspaceDocuments";
@@ -151,6 +151,7 @@ function roleAtLeast(role: string | null | undefined, required: "Viewer" | "Memb
     Member: 40,
     Director: 60,
     // A Treasurer sits with directors; finance-only seats rank nowhere here.
+    // (They open finance source documents only through financeSourceGrantAllows.)
     Treasurer: 60,
     Admin: 80,
     Owner: 100,
@@ -198,6 +199,151 @@ export function canAccessDocument(
     return !!context.memberId || roleAtLeast(context.userRole, "Member");
   }
   return roleAtLeast(context.userRole, "Director");
+}
+
+/* ------------------- finance source documents (link-based) ------------------ */
+
+/**
+ * Finance seats (Treasurer, Bookkeeper, Accountant) hold no `documents:read`,
+ * so the library rules above open nothing private for a Bookkeeper or an
+ * outside Accountant. They may still open the source document behind a finance
+ * record they can read — a bank transaction's receipt, a bill, an expense
+ * claim's receipt, a reconciled statement, an adjusting entry's support — and
+ * only that: the grant is decided per document at read time from the record
+ * that cites it, never from the library.
+ *
+ * Only finance source material qualifies (receipts, bills, financial and bank
+ * statements, documents filed in the finance section or tagged as such).
+ * Never opened this way, whatever cites them: payroll documents and pay
+ * statements (their own stricter rule), meeting materials and anything filed
+ * to a meeting or committee, in-camera material, governance categories
+ * (constitution, bylaws, minutes, policies, court orders), restricted or
+ * confidential documents, and archived or deleted ones.
+ */
+export const FINANCE_SOURCE_READER_ROLES = ["Treasurer", "Bookkeeper", "Accountant"] as const;
+
+const FINANCE_SOURCE_EXCLUDED_CATEGORIES = new Set([
+  "Constitution", "ArticlesOfIncorporation", "CertificateOfIncorporation", "Bylaws", "Minutes", "Policy",
+  "CourtOrder", "governance", "Recovered source review", "Membership source review", "Payroll",
+]);
+const FINANCE_SOURCE_EXCLUDED_SECTIONS = new Set(["governance", "policy", "meeting_material"]);
+const FINANCE_SOURCE_CATEGORIES = new Set(["Receipt", "Bill", "FinancialStatement"]);
+const FINANCE_SOURCE_TAGS = new Set(["receipt", "bill", "bankstatement", "statement", "invoice", "accountspayable", "expenseclaim"]);
+const FINANCE_SOURCE_EXCLUDED_TAGS = new Set(["restricted", "confidential", "incamera", "private", "board", "boardonly"]);
+
+function tagKey(value: unknown) {
+  return String(value ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+/** Whether a document may ever be opened through a finance record (the exclusions above, without the link). */
+export function financeSourceDocumentEligible(document: any): boolean {
+  if (!document) return false;
+  if (isPayrollDocument(document)) return false;
+  if (document.archivedAtISO || document.flaggedForDeletion) return false;
+  if (isInternalDocumentRecord(document)) return false;
+  if (document.meetingId || document.agendaItemId || document.committeeId) return false;
+  if (FINANCE_SOURCE_EXCLUDED_SECTIONS.has(String(document.librarySection ?? ""))) return false;
+  if (FINANCE_SOURCE_EXCLUDED_CATEGORIES.has(normalizeDocumentCategory(document.category))) return false;
+  if (Array.isArray(document.tags) && document.tags.some((tag: unknown) => FINANCE_SOURCE_EXCLUDED_TAGS.has(tagKey(tag)))) return false;
+  if (document.accessLevel === "restricted") return false;
+  // Only finance source material: a link alone never turns an agreement, a
+  // grant file or correspondence into something a Bookkeeper can open (the
+  // attach paths check only the workspace, so this is what stops a finance
+  // write from reaching the wider library).
+  if (FINANCE_SOURCE_CATEGORIES.has(normalizeDocumentCategory(document.category))) return true;
+  if (String(document.librarySection ?? "") === "finance") return true;
+  return Array.isArray(document.tags) && document.tags.some((tag: unknown) => FINANCE_SOURCE_TAGS.has(tagKey(tag)));
+}
+
+/** The reader is a finance seat that may read the books (service tokens need the financials:read scope too). */
+export function isFinanceSourceReader(ctx: PortableQueryCtx, user: { role?: unknown } | null | undefined) {
+  if (!user) return false;
+  return (FINANCE_SOURCE_READER_ROLES as readonly string[]).includes(String(user.role ?? "")) && principalHasPermission(ctx, user, "financials:read");
+}
+
+/** Small per-workspace tables scanned (bounded) for array links; larger tables are read by index. */
+const FINANCE_SOURCE_SCAN_LIMIT = 500;
+
+/**
+ * Whether a finance record in this workspace cites the document. Reads by
+ * index where one exists (transaction receipts, claim receipts, bills,
+ * receipt inbox, reimbursement history), and a bounded scan of the small
+ * per-workspace tables that keep documents in arrays or unindexed fields
+ * (reconciliation statements and runs, adjusting entries).
+ *
+ * A bill made from a receipt inbox document ("Make a bill") cites it twice
+ * over: the bill's `documentId` and the inbox item (now linked to the bill
+ * through `matchedBillId`), both read by index here. Manual payment runs
+ * (e-Transfers and cheques) carry no documents.
+ */
+export async function financeRecordCitesDocument(ctx: PortableQueryCtx, societyId: string, documentId: string): Promise<boolean> {
+  const sameSociety = (row: PortableDoc | null | undefined) => !!row && String(row.societyId) === societyId;
+  const byIndex: Array<[string, string, string]> = [
+    ["financialTransactions", "by_receipt_document", "receiptDocumentId"],
+    ["expenseReports", "by_receipt_document", "receiptDocumentId"],
+    ["receiptInboxItems", "by_document", "documentId"],
+    ["bills", "by_document", "documentId"],
+    ["reimbursementImportEntries", "by_receipt_document", "receiptDocumentId"],
+  ];
+  for (const [table, index, field] of byIndex) {
+    const rows = await ctx.db.query(table).withIndex(index, (q) => q.eq(field, documentId)).take(5);
+    if (rows.some(sameSociety)) return true;
+  }
+  const cites = (row: PortableDoc, fields: string[], arrays: string[]) =>
+    fields.some((field) => String(row[field] ?? "") === documentId)
+    || arrays.some((field) => Array.isArray(row[field]) && (row[field] as unknown[]).some((id) => String(id) === documentId));
+  const scans: Array<[string, string[], string[]]> = [
+    ["reconciliationPeriods", ["statementDocumentId"], []],
+    ["reconciliationRuns", [], ["sourceDocumentIds"]],
+    ["adjustingEntries", [], ["sourceDocumentIds"]],
+  ];
+  for (const [table, fields, arrays] of scans) {
+    const rows = await ctx.db.query(table).withIndex("by_society", (q) => q.eq("societyId", societyId)).take(FINANCE_SOURCE_SCAN_LIMIT);
+    if (rows.some((row) => cites(row, fields, arrays))) return true;
+  }
+  return false;
+}
+
+/**
+ * The finance-source grant for one document: the reader is a finance seat,
+ * the document is eligible, it is not a meeting material or in-camera, and a
+ * finance record in the same workspace cites it.
+ */
+export async function financeSourceGrantAllows(ctx: PortableQueryCtx, document: any): Promise<boolean> {
+  if (!document || typeof document.societyId !== "string") return false;
+  const societyId = String(document.societyId);
+  const user = await requireSocietyMembership(ctx, societyId);
+  if (!isFinanceSourceReader(ctx, user)) return false;
+  if (!financeSourceDocumentEligible(document)) return false;
+  const material = await ctx.db.query("meetingMaterials").withIndex("by_document", (q) => q.eq("documentId", String(document._id))).first();
+  if (material) return false;
+  const inCamera = await inCameraDocumentTest(ctx, societyId);
+  if (inCamera(document)) return false;
+  return financeRecordCitesDocument(ctx, societyId, String(document._id));
+}
+
+/**
+ * For handlers that list documents already known to be cited by the finance
+ * records they return (a bill's document, a receipt inbox item, the hand-off
+ * pack's supporting documents): the library rule, or the finance-source grant
+ * without the reverse lookup. Never use it for the document library.
+ */
+export async function financeSourceDocumentPredicate(ctx: PortableQueryCtx, societyId: string) {
+  const [user, policy, materials] = await Promise.all([
+    requireSocietyMembership(ctx, societyId),
+    documentReadPolicy(ctx, societyId),
+    ctx.db.query("meetingMaterials").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
+  ]);
+  const financeReader = isFinanceSourceReader(ctx, user);
+  const materialDocumentIds = new Set(materials.map((material) => String(material.documentId ?? "")));
+  return (document: any) => {
+    if (!document || String(document.societyId) !== societyId) return false;
+    if (policy.opens(document) && !policy.inCamera(document)) return true;
+    return financeReader
+      && financeSourceDocumentEligible(document)
+      && !materialDocumentIds.has(String(document._id))
+      && !policy.inCamera(document);
+  };
 }
 
 function documentAccessContextFromUser(user: any, committeeIds: string[] = [], payrollRecords = false): AccessSubjectContext {
@@ -283,8 +429,10 @@ export async function requireDocumentAccess(ctx: PortableQueryCtx, documentId: s
   const document = await ctx.db.get(documentId, "documents");
   if (!document || typeof document.societyId !== "string") throw new Error("documents not found.");
   const allows = await documentAccessPredicate(ctx, document.societyId);
-  if (!allows(document, access)) throw new Error("documents not found.");
-  return document;
+  if (allows(document, access)) return document;
+  // A finance seat may view (never change) a document a finance record cites.
+  if (access === "view" && await financeSourceGrantAllows(ctx, document)) return document;
+  throw new Error("documents not found.");
 }
 
 /** Linked originals keep their bytes at the source; uploads use a separate document. */
@@ -412,7 +560,11 @@ export async function getPortable(
     documentAccessContextForActor(ctx, document.societyId, principalId),
     inCameraDocumentTest(ctx, String(document.societyId)),
   ]);
-  if (!accessContext || !canAccessDocument(document, linkedMaterials, accessContext)) return null;
+  if (!accessContext || !canAccessDocument(document, linkedMaterials, accessContext)) {
+    // A finance seat opens a document only when a finance record it can read cites it.
+    if (!await financeSourceGrantAllows(ctx, document)) return null;
+    return (await withPreparationReview(ctx, String(document.societyId), [document]))[0];
+  }
   // In-camera material: the reader learns it exists and why it's withheld, never its content (H1).
   if (inCamera(document)) return withheldInCameraDocument(document);
   return (await withPreparationReview(ctx, String(document.societyId), [document]))[0];

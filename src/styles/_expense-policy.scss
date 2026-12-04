@@ -209,6 +209,71 @@
   font-size: token(fs-xs);
 }
 
+/* ----------------------------------- approval-rule scope, group and payees */
+.approval-rule__scope { width: 220px; flex: none; }
+.approval-rule__summary { margin: 0; font-size: token(fs-sm); color: token(text-secondary); }
+.approval-rule__scope-note { margin: 0; font-size: token(fs-xs); }
+.approval-rule__capacity {
+  margin: 0;
+  padding: token(s-1) token(s-2);
+  border-radius: token(r-md);
+  font-size: token(fs-xs);
+  color: token(text-primary);
+  &.is-warn { background: token(warn-soft); }
+  &.is-err { background: token(danger-soft); }
+}
+.approval-rule__more {
+  font-size: token(fs-sm);
+  > summary {
+    cursor: pointer;
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+    gap: token(s-1);
+    flex-wrap: wrap;
+  }
+  &[open] > summary { margin-bottom: token(s-2); }
+}
+.approval-rule__condition {
+  display: flex;
+  flex-direction: column;
+  gap: token(s-1);
+  padding: token(s-2) 0;
+  & + & { border-top: 1px solid token(border); }
+}
+.approval-rule__condition-label { margin: 0; font-weight: 600; font-size: token(fs-sm); }
+.approval-rule__group-label { font-size: token(fs-xs); min-width: 56px; }
+.approval-rule__payee-entry {
+  display: flex;
+  gap: token(s-2);
+  align-items: center;
+  max-width: 420px;
+  > .input { flex: 1 1 auto; min-width: 0; }
+}
+.approval-rule__payee { display: inline-flex; align-items: center; gap: token(s-1); }
+.approval-rule__payee-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  min-width: 20px;
+  min-height: 20px;
+}
+@media (max-width: 560px) {
+  .approval-rule__scope { width: 100%; }
+  .approval-rule__payee-entry { max-width: none; }
+  .approval-rule__payee-entry > .input,
+  .approval-rule__payee-entry > .btn { min-height: 44px; }
+  .approval-rule__group-label { width: 100%; }
+}
+@media (pointer: coarse) {
+  .approval-rule__payee-remove { min-width: 44px; min-height: 44px; }
+}
+
 /* ------------------------------------------------------- change control */
 .change-control { display: flex; flex-direction: column; gap: token(s-3); }
 .change-control__setting {

@@ -20,7 +20,7 @@
  */
 
 import { getPortable as getAccessibleDocument, requireDocumentAccess } from "./documents";
-import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
+import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireOwnedRow, principalUserId, requireSocietyMembership } from "./access";
 import { hasPermission, requirePermissionPortable } from "./permissions";
 import { isDateOnly, todayDateOnly } from "../dateOnly";
@@ -42,14 +42,26 @@ import {
   approverEligibility,
   diffApprovalRules,
   financeControlFindings,
+  FINANCE_APPROVE_ROLES,
+  capacityAmong,
+  hasPayeeCondition,
+  hasRequiredFrom,
+  normalizeAppliesTo,
   normalizeApproverAccess,
-  ruleForAmount,
+  ruleForItem,
   rulesFromSigningAuthorities,
   validateApprovalRules,
+  type ApprovalAppliesTo,
+  type ApprovalItemKind,
   type ApprovalRule,
+  type ApproverPerson,
   type ApproverAccess,
   type ApproverAccessContext,
 } from "../expenseApprovals";
+import { officerDirectory, resolveRequiredFromUserIds } from "./approvalGroups";
+import { notifyApprovalRuleChangePending, notifyClaimStatus } from "./financeNotifications";
+// The "needs you" count lives with the notifications that use the same approver logic.
+export { waitingForMePortable } from "./financeNotifications";
 import {
   CLAIM_POLICY_ENFORCEMENTS,
   claimPartyKey,
@@ -215,6 +227,15 @@ export async function upsertPortable(
     const policy = await loadClaimPolicy(ctx, args.societyId);
     const exception = policyExceptionFor(policy.policy, args, args.policyExceptionReason, actor);
     workflow.approvals = [];
+    // A declined claim, or one sent back for changes, starts over: no earlier decision or approvals carry into the new round.
+    if (existing) {
+      workflow.declinedReason = undefined;
+      workflow.declinedByUserId = undefined;
+      workflow.declinedAtISO = undefined;
+      workflow.changesRequested = undefined;
+      workflow.approverUserId = undefined;
+      workflow.approvedAtISO = undefined;
+    }
     workflow.approvalTrail = withTrail(
       { approvalTrail: (workflow.approvalTrail as any[]) ?? existing?.approvalTrail },
       trailEntry(actor, "submitted", exception ? `Policy exception: ${exception.reason}` : undefined),
@@ -249,6 +270,7 @@ export async function upsertPortable(
   if (args.id) {
     await ctx.db.patch(args.id, payload);
     if (existing?.receiptDocumentId && existing.receiptDocumentId !== args.receiptDocumentId) await releaseClaimReceipt(ctx, args.societyId, args.id, existing.receiptDocumentId);
+    await notifyClaimStatus(ctx, args.id, existing?.status);
     return args.id;
   }
   const id = await ctx.db.insert("expenseReports", {
@@ -261,6 +283,7 @@ export async function upsertPortable(
     ...(sourceAmountCents > 0 ? { amountCents: sourceAmountCents, currency: sourceCurrency } : {}),
     date: args.incurredAtISO.slice(0, 10),
   });
+  await notifyClaimStatus(ctx, id, null);
   return id;
 }
 
@@ -359,6 +382,7 @@ export async function setStatusPortable(
     patch.declinedReason = undefined;
     patch.declinedByUserId = undefined;
     patch.declinedAtISO = undefined;
+    patch.changesRequested = undefined;
   }
   if (status === "Recalled" || status === "Draft") {
     patch.approvals = [];
@@ -433,6 +457,7 @@ export async function setStatusPortable(
     }
   }
   await ctx.db.patch(id, patch);
+  await notifyClaimStatus(ctx, id, report.status);
 }
 
 export async function removePortable(ctx: PortableMutationCtx, { id }: { id: string }) {
@@ -479,11 +504,13 @@ function withTrail(report: any, entry: ReturnType<typeof trailEntry>) {
 /** The effective approval rules: configured rows, else rules derived from the
  * recorded signing-authority tiers, else the built-in defaults. */
 export async function loadApprovalPolicy(ctx: PortableQueryCtx, societyId: string) {
-  const [configured, authorities, settings] = await Promise.all([
+  const [configured, authorities, settings, users] = await Promise.all([
     ctx.db.query<ApprovalRuleRow>("expenseApprovalRules").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("signingAuthorities").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     loadApprovalSettings(ctx, societyId),
+    ctx.db.query("users").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
   ]);
+  const officers = await officerDirectory(ctx, societyId, users, todayDateOnly());
   const ordered = [...configured].sort((a, b) => a.order - b.order || a.minAmountCents - b.minAmountCents);
   const fromSigning = rulesFromSigningAuthorities(authorities as any[], todayDateOnly());
   const source: "configured" | "signing_authority" | "default" = ordered.length ? "configured" : fromSigning ? "signing_authority" : "default";
@@ -497,10 +524,21 @@ export async function loadApprovalPolicy(ctx: PortableQueryCtx, societyId: strin
         blockSelfApproval: row.blockSelfApproval !== false,
         enabled: row.enabled !== false,
         label: row.label,
+        // Older rows have none of these and apply to everything, as before.
+        ...(row.appliesTo ? { appliesTo: normalizeAppliesTo(row.appliesTo) } : {}),
+        ...(row.requiredFrom ? { requiredFrom: { roles: [...(row.requiredFrom.roles ?? [])], officerTitles: [...(row.requiredFrom.officerTitles ?? [])], userIds: (row.requiredFrom.userIds ?? []).map(String) } } : {}),
+        ...(row.payee ? { payee: { ids: (row.payee.ids ?? []).map(String), names: [...(row.payee.names ?? [])] } } : {}),
       }))
     : fromSigning ?? DEFAULT_APPROVAL_RULES;
+  // Who satisfies each rule's "at least one from" group, resolved now from roles, people and officer positions.
+  for (const rule of rules) {
+    const resolved = resolveRequiredFromUserIds(rule, users, officers);
+    if (resolved) rule.requiredFromUserIds = resolved;
+  }
   return {
     rules,
+    officerTitles: officers.titles,
+    officerTitlesByUser: Object.fromEntries(officers.byUser),
     source,
     suggested: fromSigning ?? DEFAULT_APPROVAL_RULES,
     signingAuthorityCount: authorities.length,
@@ -596,8 +634,22 @@ export async function approverAccessFor(ctx: PortableQueryCtx, societyId: string
   return { approverAccess, hasFinanceWrite: await holdsFinanceApprove(ctx, societyId) };
 }
 
-export function ruleFor(rules: readonly ApprovalRule[], amountCents: number): ApprovalRule {
-  return ruleForAmount(rules, amountCents) ?? DEFAULT_APPROVAL_RULES[0];
+/**
+ * The rule for an item. `subject` says what is being approved (a claim, a
+ * bill or a payment release) and for whom; without it the item is treated as
+ * an expense claim with no payee.
+ */
+export function ruleFor(
+  rules: readonly ApprovalRule[],
+  amountCents: number,
+  subject: { kind: ApprovalItemKind; payeeIds?: readonly (string | null | undefined)[]; payeeNames?: readonly (string | null | undefined)[] } = { kind: "claim" },
+): ApprovalRule {
+  return ruleForItem(rules, { ...subject, amountCents }) ?? DEFAULT_APPROVAL_RULES[0];
+}
+
+/** What the rules see of an expense claim: a claim for its claimant. */
+export function claimApprovalSubject(report: { claimantUserId?: unknown; claimantName?: unknown }) {
+  return { kind: "claim" as const, payeeIds: [report.claimantUserId ? String(report.claimantUserId) : null], payeeNames: [report.claimantName ? String(report.claimantName) : null] };
 }
 
 const QUEUE_TABS = {
@@ -606,6 +658,54 @@ const QUEUE_TABS = {
   paid: ["Paid"],
   closed: ["Rejected", "Recalled"],
 } as const;
+
+/** Active people who could hold an approval vote, with the officer positions they hold. */
+export function approverPeople(users: readonly PortableDoc[], officerTitlesByUser: Readonly<Record<string, string[]>>): ApproverPerson[] {
+  return users
+    .filter((u) => APPROVER_ROLES.includes(String(u.role) as (typeof APPROVER_ROLES)[number]) && (!u.status || u.status === "Active"))
+    .map((u) => ({
+      _id: String(u._id),
+      name: String(u.displayName ?? u.name ?? u.email ?? "Member"),
+      role: String(u.role),
+      status: u.status ? String(u.status) : "Active",
+      officerTitles: officerTitlesByUser[String(u._id)] ?? [],
+      canApproveFinance: (FINANCE_APPROVE_ROLES as readonly string[]).includes(String(u.role)),
+    }));
+}
+
+const PAYEE_SUGGESTION_LIMIT = 200;
+
+/** Vendor and payee names for the rule editor's payee condition (bounded). */
+async function payeeSuggestions(ctx: PortableQueryCtx, societyId: string): Promise<string[]> {
+  const [vendors, payees] = await Promise.all([
+    ctx.db.query("accountingCounterparties").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(PAYEE_SUGGESTION_LIMIT),
+    ctx.db.query("paymentPayees").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(PAYEE_SUGGESTION_LIMIT),
+  ]);
+  const names = new Map<string, string>();
+  for (const row of [...vendors, ...payees]) {
+    const name = String(row.name ?? row.displayName ?? "").trim();
+    if (name && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+  }
+  return [...names.values()].sort((a, b) => a.localeCompare(b)).slice(0, PAYEE_SUGGESTION_LIMIT);
+}
+
+/**
+ * The approval rules with the people they depend on, for the Users page:
+ * who is named in a rule and who is the last person able to meet one.
+ */
+export async function approvalRulePeoplePortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
+  await requireSocietyMembership(ctx, societyId);
+  const [policy, users] = await Promise.all([
+    loadApprovalPolicy(ctx, societyId),
+    ctx.db.query("users").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
+  ]);
+  return {
+    rules: policy.rules,
+    approverAccess: policy.approverAccess,
+    people: approverPeople(users, policy.officerTitlesByUser),
+    names: Object.fromEntries(users.map((u) => [String(u._id), String(u.displayName ?? u.email ?? "Member")])),
+  };
+}
 
 /**
  * The approvals queue: every claim with the rule that applies, approval
@@ -636,7 +736,7 @@ export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }
     .map((report: any) => ({ _id: String(report._id), partyKey: claimPartyKey(report), amountCents: report.amountCents ?? 0, date: String(report.incurredAtISO ?? ""), title: String(report.title ?? "") }));
   const rows = await Promise.all(
     reports.map(async (report: any) => {
-      const rule = ruleFor(policy.rules, report.amountCents ?? 0);
+      const rule = ruleFor(policy.rules, report.amountCents ?? 0, claimApprovalSubject(report));
       const required = report.status === "Submitted" ? rule.requiredApprovals : report.requiredApprovals ?? rule.requiredApprovals;
       const approvals = report.approvals ?? [];
       const eligibility = report.status === "Submitted" ? approverEligibility(rule, me, report, access) : { eligible: false as const, reason: "Only submitted claims can be approved." };
@@ -669,6 +769,8 @@ export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }
         notes: report.notes,
         declinedReason: report.declinedReason,
         declinedAtISO: report.declinedAtISO,
+        // Sent back for changes rather than declined: the claimant fixes it and resubmits.
+        changesRequested: report.changesRequested === true,
         journalEntryId: report.journalEntryId,
         receiptDocument: report.receiptDocumentId ? await getAccessibleDocument(ctx, { id: String(report.receiptDocumentId) }) : null,
         approvals,
@@ -716,9 +818,10 @@ export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }
       updatedAtISO: policy.approverAccessUpdatedAtISO,
       updatedByName: policy.approverAccessUpdatedByName,
     },
-    approvers: users
-      .filter((u: any) => APPROVER_ROLES.includes(u.role) && (!u.status || u.status === "Active"))
-      .map((u: any) => ({ _id: String(u._id), name: String(u.displayName ?? u.name ?? u.email ?? "Member"), role: u.role })),
+    approvers: approverPeople(users, policy.officerTitlesByUser),
+    // Whether the people in the workspace can meet each rule now (a rule nobody can satisfy blocks every item it covers).
+    ruleCapacity: policy.rules.map((rule) => capacityAmong(rule, approverPeople(users, policy.officerTitlesByUser), policy.approverAccess)),
+    payeeSuggestions: await payeeSuggestions(ctx, societyId),
     claimPolicy: {
       ...claimPolicy.policy,
       isActive: claimPolicyIsActive(claimPolicy.policy),
@@ -844,7 +947,7 @@ export async function remindApproversPortable(ctx: PortableMutationCtx, { id }: 
     loadApprovalPolicy(ctx, societyId),
     ctx.db.get(societyId, "societies"),
   ]);
-  const rule = ruleFor(policy.rules, report.amountCents ?? 0);
+  const rule = ruleFor(policy.rules, report.amountCents ?? 0, claimApprovalSubject(report));
   const recipients = users.filter((user: any) => {
     if (report.claimantUserId && String(user._id) === String(report.claimantUserId)) return false;
     // No reminding yourself.
@@ -921,6 +1024,9 @@ type RuleSnapshot = {
   blockSelfApproval: boolean;
   enabled: boolean;
   label?: string;
+  appliesTo?: ApprovalAppliesTo;
+  requiredFrom?: { roles: string[]; officerTitles: string[]; userIds: string[] };
+  payee?: { ids: string[]; names: string[] };
 };
 
 const snapshot = (rule: ApprovalRule): RuleSnapshot => ({
@@ -931,6 +1037,9 @@ const snapshot = (rule: ApprovalRule): RuleSnapshot => ({
   blockSelfApproval: rule.blockSelfApproval !== false,
   enabled: rule.enabled !== false,
   ...(rule.label ? { label: rule.label } : {}),
+  ...(rule.appliesTo && rule.appliesTo !== "all" ? { appliesTo: rule.appliesTo } : {}),
+  ...(hasRequiredFrom(rule) ? { requiredFrom: { roles: [...rule.requiredFrom!.roles], officerTitles: [...rule.requiredFrom!.officerTitles], userIds: rule.requiredFrom!.userIds.map(String) } } : {}),
+  ...(hasPayeeCondition(rule) ? { payee: { ids: rule.payee!.ids.map(String), names: [...rule.payee!.names] } } : {}),
 });
 
 async function loadPendingPolicyChange(ctx: PortableQueryCtx, societyId: string): Promise<any | null> {
@@ -1008,6 +1117,7 @@ export async function setRulesChangeControlPortable(ctx: PortableMutationCtx, { 
       updatedAtISO: nowISO,
     });
     await logPolicyActivity(ctx, societyId, actor.name, "approval-change-proposed", "Proposed turning off second-approver review of approval-rule changes.");
+    await notifyApprovalRuleChangePending(ctx, { societyId, proposedByName: actor.name, proposedByUserId: actor.id, turningOffChangeControl: true });
     return { enabled: true, pending: true, changeId };
   }
   // The "last changed by" stamp belongs to the approver-access choice; this
@@ -1071,7 +1181,7 @@ async function approveOne(
   access: ApproverAccessContext,
 ) {
   if (report.status !== "Submitted") throw new Error("Only submitted claims can be approved.");
-  const rule = ruleFor(rules, report.amountCents ?? 0);
+  const rule = ruleFor(rules, report.amountCents ?? 0, claimApprovalSubject(report));
   const me = { _id: String(actor.user._id), role: actor.role, status: actor.user.status };
   const eligibility = approverEligibility(rule, me, report, access);
   if (!eligibility.eligible) throw new Error(eligibility.reason);
@@ -1086,6 +1196,7 @@ async function approveOne(
     updatedAtISO: nowISO,
     ...(complete ? { status: "Approved", approverUserId: actor.id, approvedAtISO: nowISO } : {}),
   });
+  await notifyClaimStatus(ctx, String(report._id), report.status);
   return { status: complete ? "Approved" : "Submitted", approvals: approvals.length, required: rule.requiredApprovals };
 }
 
@@ -1100,24 +1211,28 @@ export async function decidePortable(
   const policy = await loadApprovalPolicy(ctx, societyId);
   const access = await approverAccessFor(ctx, societyId, policy.approverAccess);
   if (decision === "approve") return approveOne(ctx, report, actor, policy.rules, access);
-  if (decision !== "decline") throw new Error("Choose approve or decline.");
-  if (report.status !== "Submitted" && report.status !== "Approved") throw new Error("Only submitted or approved claims can be declined.");
-  const rule = ruleFor(policy.rules, report.amountCents ?? 0);
+  if (decision !== "decline" && decision !== "request_changes") throw new Error("Choose approve, decline or ask for changes.");
+  const changes = decision === "request_changes";
+  if (report.status !== "Submitted" && report.status !== "Approved") throw new Error(changes ? "Only submitted or approved claims can be sent back for changes." : "Only submitted or approved claims can be declined.");
+  const rule = ruleFor(policy.rules, report.amountCents ?? 0, claimApprovalSubject(report));
   // Anyone who could approve this claim may decline it.
   const eligibility = approverEligibility(rule, { _id: String(actor.user._id), role: actor.role, status: actor.user.status }, { ...report, approvals: [] }, access);
   if (!eligibility.eligible) throw new Error(eligibility.reason.replace("approve", "decline").replace("Approving", "Declining"));
   const text = String(reason ?? "").trim();
-  if (text.length < 3) throw new Error("Give a reason for declining.");
+  if (text.length < 3) throw new Error(changes ? "Say what needs to change." : "Give a reason for declining.");
   const nowISO = new Date().toISOString();
+  // Asking for changes uses the declined state (the claimant edits and resubmits), marked so it reads as a request.
   await ctx.db.patch(id, {
     status: "Rejected",
     declinedReason: text,
     declinedByUserId: actor.id,
     declinedAtISO: nowISO,
-    approvalTrail: withTrail(report, trailEntry(actor, "declined", text)),
+    changesRequested: changes ? true : undefined,
+    approvalTrail: withTrail(report, trailEntry(actor, changes ? "changes_requested" : "declined", text)),
     updatedAtISO: nowISO,
   });
-  return { status: "Rejected" };
+  await notifyClaimStatus(ctx, id, report.status);
+  return { status: "Rejected", changesRequested: changes };
 }
 
 /** Approve several claims at once. Claims the current person may not approve are skipped with a reason. */
@@ -1162,7 +1277,13 @@ type ApprovalRuleInput = {
   blockSelfApproval?: boolean;
   enabled?: boolean;
   label?: string;
+  appliesTo?: string;
+  requiredFrom?: { roles?: string[]; officerTitles?: string[]; userIds?: string[] } | null;
+  payee?: { ids?: string[]; names?: string[] } | null;
 };
+
+const uniqueTrimmed = (values: readonly unknown[] | undefined, limit = 20) =>
+  [...new Set((values ?? []).map((value) => String(value ?? "").trim()).filter(Boolean))].slice(0, limit);
 
 /**
  * Replace the workspace's approval rules (an empty list restores the
@@ -1179,11 +1300,19 @@ export async function saveApprovalRulesPortable(ctx: PortableMutationCtx, { soci
     blockSelfApproval: rule.blockSelfApproval !== false,
     enabled: rule.enabled !== false,
     label: rule.label?.trim() || undefined,
+    ...(rule.appliesTo && rule.appliesTo !== "all" ? { appliesTo: rule.appliesTo as ApprovalAppliesTo } : {}),
+    ...(rule.requiredFrom ? { requiredFrom: { roles: uniqueTrimmed(rule.requiredFrom.roles), officerTitles: uniqueTrimmed(rule.requiredFrom.officerTitles), userIds: uniqueTrimmed(rule.requiredFrom.userIds) } } : {}),
+    ...(rule.payee ? { payee: { ids: uniqueTrimmed(rule.payee.ids, 50), names: uniqueTrimmed(rule.payee.names, 50) } } : {}),
+  })).map((rule) => ({
+    ...rule,
+    ...(rule.requiredFrom && !hasRequiredFrom(rule) ? { requiredFrom: undefined } : {}),
+    ...(rule.payee && !hasPayeeCondition(rule) ? { payee: undefined } : {}),
   }));
   const errors = validateApprovalRules(cleaned);
   if (errors.length) throw new Error(errors[0]);
   for (const rule of cleaned) {
     for (const userId of rule.approverUserIds) await getOwned(ctx, "users", userId, societyId);
+    for (const userId of rule.requiredFrom?.userIds ?? []) await getOwned(ctx, "users", userId, societyId);
   }
   const [policy, pending] = await Promise.all([loadApprovalPolicy(ctx, societyId), loadPendingPolicyChange(ctx, societyId)]);
   if (pending) throw new Error(PENDING_CHANGE_MESSAGE);
@@ -1203,6 +1332,7 @@ export async function saveApprovalRulesPortable(ctx: PortableMutationCtx, { soci
       updatedAtISO: nowISO,
     });
     await logPolicyActivity(ctx, societyId, actor.name, "approval-change-proposed", sorted.length ? "Proposed a change to the expense approval rules." : "Proposed restoring the default expense approval rules.");
+    await notifyApprovalRuleChangePending(ctx, { societyId, proposedByName: actor.name, proposedByUserId: actor.id });
     return { saved: 0, pending: true, changeId };
   }
   return { saved: await applyApprovalRules(ctx, societyId, cleaned), pending: false };

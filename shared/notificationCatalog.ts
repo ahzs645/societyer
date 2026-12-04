@@ -34,6 +34,8 @@ export type NotificationKindId =
   | "minutes" | "transcript" | "notice"
   | "bot" | "task_assigned" | "task_due_soon" | "task_overdue"
   | "budget" | "balance" | "approval" | "finance_sync"
+  | "approval_waiting" | "approval_outcome" | "payee_bank_changed" | "edit_after_close" | "approval_rule_change" | "finance_role"
+  | "payment_returned"
   | "signature" | "retention"
   | "governance" | "billing" | "volunteer"
   | "communication" | "general";
@@ -66,10 +68,19 @@ export const NOTIFICATION_KINDS: readonly NotificationKindDef[] = [
   { id: "task_due_soon", group: "tasks", label: "Your tasks due soon", description: "A task you're responsible for is coming due, using the workspace's deadline lead time.", permission: "tasks:read" },
   { id: "task_overdue", group: "tasks", label: "Your overdue tasks", description: "A task you're responsible for is past its due date.", permission: "tasks:read" },
 
-  { id: "budget", group: "finance", label: "Budget alerts", description: "Spending on a budget line passes the threshold set under Alert thresholds.", permission: "financials:read", rule: "budget_line" },
+  // Also carries the spend-budget owner alerts at 80% and 100% of a limit (shared/functions/spendBudgets.ts scanSpendBudgetAlerts).
+  { id: "budget", group: "finance", label: "Budget alerts", description: "Spending on a budget line passes the threshold set under Alert thresholds, or a spend budget you own reaches 80% or 100% of its limit.", permission: "financials:read", rule: "budget_line" },
   { id: "balance", group: "finance", label: "Low balance", description: "A bank account balance falls below the amount set under Alert thresholds.", permission: "financials:read", rule: "low_balance" },
   { id: "approval", group: "finance", label: "Claims waiting for approval", description: "An expense claim has waited for approval longer than the time set under Alert thresholds.", permission: "financials:read", rule: "claim_waiting" },
   { id: "finance_sync", group: "finance", label: "Bank and accounting sync", description: "Accounts or transactions finish importing from a connected source.", permission: "financials:read" },
+  // Sent by shared/functions/financeNotifications.ts as items move through approval.
+  { id: "approval_waiting", group: "finance", label: "Waiting for your approval", description: "An expense claim, bill, payment batch or run of e-Transfers and cheques you can approve is submitted. The person who submitted it isn't told.", permission: "financials:read" },
+  { id: "approval_outcome", group: "finance", label: "What you submitted", description: "A claim, bill, payment batch or payment run you submitted is approved, declined, sent back for changes or paid, or its payment comes back.", permission: "society:read" },
+  { id: "payee_bank_changed", group: "finance", label: "Payee bank details changed", description: "Someone changes the bank details used to pay a payee. Sent to the treasurer and owners.", permission: "financials:read" },
+  { id: "payment_returned", group: "finance", label: "Payments that came back", description: "A payment from a batch or a run of e-Transfers and cheques is marked as returned. Sent to the treasurer and owners.", permission: "financials:read" },
+  { id: "edit_after_close", group: "finance", label: "Changes after close", description: "An entry is changed in a period that was already closed, locked or reported. Sent to the treasurer and owners.", permission: "financials:read" },
+  { id: "approval_rule_change", group: "finance", label: "Approval rule changes", description: "A change to the approval rules is waiting for a second approver. Sent to the treasurer and owners.", permission: "financials:read" },
+  { id: "finance_role", group: "finance", label: "Finance access changes", description: "Someone is given a finance role (treasurer, bookkeeper or accountant), or theirs changes. Sent to owners.", permission: "users:write" },
 
   { id: "signature", group: "documents", label: "Signatures", description: "Someone signs a document, minutes or a resolution.", permission: "documents:read" },
   { id: "retention", group: "documents", label: "Records retention", description: "Records pass their retention period and need a decision.", permission: "documents:read" },
@@ -216,7 +227,7 @@ export function clampRuleValue(def: NotificationRuleDef, value: number): number 
  * as the transactions table's "Needs attention" view. Internal transfers are
  * skipped by the caller.
  */
-export function transactionNeedsAttention(txn: Record<string, any>): { uncategorized: boolean; missingReceipt: boolean } {
-  const reasons = attentionReasons({ ...txn, amountCents: Number(txn.amountCents ?? 0) });
+export function transactionNeedsAttention(txn: Record<string, any>, receiptThresholdCents?: number): { uncategorized: boolean; missingReceipt: boolean } {
+  const reasons = attentionReasons({ ...txn, amountCents: Number(txn.amountCents ?? 0) }, { receiptThresholdCents });
   return { uncategorized: reasons.includes("uncategorized"), missingReceipt: reasons.includes("receipt") };
 }

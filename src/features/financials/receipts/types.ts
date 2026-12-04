@@ -40,6 +40,10 @@ export type InboxItem = {
   matchedByName?: string;
   matchedTransaction: InboxTransaction | null;
   matchedClaim: { _id: string; title: string; status: string } | null;
+  /** A bill made from this document. */
+  matchedBill?: { _id: string; label: string; lifecycle: string } | null;
+  /** Emailed in: the sender, whether the provider verified the address, and whether it is on the trusted list. */
+  sender?: { email: string; verified: boolean; trusted: boolean } | null;
   candidates: InboxCandidate[];
   reading: ReceiptReading | null;
 };

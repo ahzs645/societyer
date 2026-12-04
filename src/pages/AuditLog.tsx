@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "convex/react";
+import { useConvex, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { useSociety } from "../hooks/useSociety";
 import { usePermissions } from "../hooks/usePermissions";
@@ -16,9 +16,10 @@ import {
   useObjectRecordTableData,
 } from "@/platform/record-engine";
 import type { Id } from "../../convex/_generated/dataModel";
-import { rowsToCsv } from "@/lib/csv";
 import { todayDateOnly } from "../../shared/dateOnly";
 import { formatDateTime } from "../lib/format";
+import { useToast } from "../components/Toast";
+import { collectServerCsv, downloadCsvText, type CsvPage } from "../features/financials/changeLog/serverCsvExport";
 
 /** "written_resolution" / "opened" → "Written resolution" / "Opened". */
 function sentenceLabel(value: unknown) {
@@ -49,6 +50,9 @@ export function AuditLogPage() {
   );
   const [currentViewId, setCurrentViewId] = useState<Id<"views"> | undefined>(undefined);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [exporting, setExporting] = useState<number | null>(null);
+  const convex = useConvex();
+  const toast = useToast();
   // Older membership entries stored the acting user's row id as `actor`.
   // Show the person's name instead of a raw id where it can be resolved.
   const records = useMemo(() => {
@@ -57,6 +61,8 @@ export function AuditLogPage() {
     );
     return ((activity ?? []) as any[])
       .map((row) => nameById.has(String(row.actor)) ? { ...row, actor: nameById.get(String(row.actor)) } : row)
+      // A local "Act as" preview records the workspace's own user too.
+      .map((row) => row.realActorName ? { ...row, actor: `${row.actor} (by ${row.realActorName}, using Act as)` } : row)
       // Newest first: a log is read from the latest entry down.
       .sort((a, b) => String(b.createdAtISO ?? "").localeCompare(String(a.createdAtISO ?? "")));
   }, [activity, users]);
@@ -72,26 +78,21 @@ export function AuditLogPage() {
 
   const showMetadataWarning = !tableData.loading && !tableData.objectMetadata;
 
-  const exportCsv = () => {
-    const rows = records;
-    const body = rowsToCsv([
-      ["Timestamp", "Actor", "Entity", "EntityId", "Action", "Summary"],
-      ...rows.map((r) => [
-        r.createdAtISO,
-        r.actor,
-        r.entityType,
-        r.subjectId ?? r.entityId ?? "",
-        r.action,
-        r.summary,
-      ]),
-    ]);
-    const blob = new Blob([body], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `societyer-audit-${todayDateOnly()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  // The whole log, produced on the server page by page: not only the rows this screen loaded.
+  const exportCsv = async () => {
+    setExporting(0);
+    try {
+      const { csv, rows } = await collectServerCsv(
+        async (cursor) => (await convex.query(api.activity.exportPage, { societyId: society._id, cursor })) as CsvPage,
+        (count) => setExporting(count),
+      );
+      downloadCsvText(csv, `societyer-audit-${todayDateOnly()}.csv`);
+      toast.success("Audit log exported", `${rows.toLocaleString()} entr${rows === 1 ? "y" : "ies"}.`);
+    } catch (error: unknown) {
+      toast.error("Audit log not exported", error instanceof Error ? error.message : undefined);
+    } finally {
+      setExporting(null);
+    }
   };
 
   return (
@@ -103,8 +104,8 @@ export function AuditLogPage() {
         subtitle="Every change, signature and bot run, newest first."
         info={<p>Every create, update, signature and bot run is recorded here. Use it for compliance evidence and incident review.</p>}
         actions={
-          <button className="btn-action" onClick={exportCsv}>
-            <Download size={12} /> Export CSV
+          <button className="btn-action" disabled={exporting !== null} onClick={() => void exportCsv()}>
+            <Download size={12} /> {exporting !== null ? `Exporting… ${exporting.toLocaleString()}` : "Export all (CSV)"}
           </button>
         }
       />

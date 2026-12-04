@@ -131,6 +131,7 @@ export const STATIC_UNSUPPORTED_WRITES: ReadonlyMap<string, string> = new Map([
   ["onlinePayments:startCheckout", "Paying by card needs a connected workspace. It isn't available in local or demo mode."],
   ["paymentBatches:savePayeeBanking", "Saving bank details needs a connected workspace, where they are kept encrypted. It isn't available in local or demo mode."],
   ["paymentBatches:saveReturnBanking", "Saving bank details needs a connected workspace, where they are kept encrypted. It isn't available in local or demo mode."],
+  ["bills:saveVendorTaxNumber", "Saving a SIN or business number needs a connected workspace, where it is kept encrypted. It isn't available in local or demo mode."],
   ["paymentBatches:generateFile", "Making a bank file needs a connected workspace, where bank details are kept. It isn't available in local or demo mode."],
   ["microsoftMeetingsActions:discover","Teams transcript discovery requires the connected workspace and its Microsoft connector. Import a downloaded transcript locally instead."],
   ["microsoftMeetingsActions:importMeeting", "Teams transcript import requires the connected workspace and its Microsoft connector. Import a downloaded transcript locally instead."],

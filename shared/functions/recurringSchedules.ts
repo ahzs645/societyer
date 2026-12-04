@@ -69,6 +69,7 @@ export type SaveScheduleArgs = {
   endKind?: string;
   endAfterCount?: number;
   endDate?: string;
+  businessDay?: string;
   memo?: string;
   lines?: TemplateLine[];
   bill?: BillTemplate;
@@ -84,6 +85,7 @@ function timingOf(row: PortableDoc): ScheduleTiming {
     endKind: row.endKind as ScheduleEndKind,
     ...(row.endAfterCount !== undefined ? { endAfterCount: Number(row.endAfterCount) } : {}),
     ...(row.endDate ? { endDate: String(row.endDate) } : {}),
+    ...(row.businessDay === "next_business_day" ? { businessDay: "next_business_day" as const } : {}),
   };
 }
 
@@ -138,6 +140,7 @@ export async function listPortable(ctx: PortableQueryCtx, { societyId }: { socie
       endKind: timing.endKind,
       endAfterCount: timing.endAfterCount,
       endDate: timing.endDate,
+      businessDay: timing.businessDay ?? "none",
       madeCount: made,
       nextDate: row.status === "active" ? (linkedSeries ? (linkedSeries.nextIssueDate as string | undefined) : nextOccurrence(timing, made)?.date) : undefined,
       upcoming: row.status === "ended" ? [] : upcomingDates(timing, made, 4),
@@ -208,6 +211,7 @@ async function validate(ctx: PortableQueryCtx, args: SaveScheduleArgs): Promise<
     endKind: args.endKind as ScheduleEndKind,
     ...(args.endAfterCount !== undefined ? { endAfterCount: args.endAfterCount } : {}),
     ...(args.endDate ? { endDate: args.endDate } : {}),
+    ...(args.businessDay ? { businessDay: args.businessDay as ScheduleTiming["businessDay"] } : {}),
   };
   const problems = timingProblems(timing);
   if (problems.length) throw new Error(problems[0]);

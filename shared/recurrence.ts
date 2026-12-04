@@ -4,21 +4,30 @@
  *
  * - Occurrences fall on the start date's day of the month, every 1, 3 or 12
  *   months; a day the month doesn't have (the 31st in April) moves to the
- *   month's last day without drifting the later ones.
+ *   month's last day without drifting the later ones. Weekly and
+ *   every-two-weeks schedules repeat every 7 or 14 days from the start date.
+ * - With `businessDay: "next_business_day"` an occurrence on a weekend or
+ *   bank holiday moves to the next business day (shared/businessDays.ts);
+ *   the later ones keep their own nominal dates.
  * - A schedule ends never, after a number of occurrences, or on a date
  *   (occurrences after it are not made).
  * - A spread divides a total into equal cents per period, the last period
  *   taking the rounding, so the parts always add back to the total.
  *
- * Pure and dependency-free; dates are ISO calendar dates (YYYY-MM-DD).
+ * Pure; dates are ISO calendar dates (YYYY-MM-DD).
  */
+import { addDaysIso, nextBusinessDay } from "./businessDays";
 
-export const SCHEDULE_FREQUENCIES = ["monthly", "quarterly", "annually"] as const;
+export const SCHEDULE_FREQUENCIES = ["monthly", "quarterly", "annually", "weekly", "biweekly"] as const;
 export type ScheduleFrequency = (typeof SCHEDULE_FREQUENCIES)[number];
 export const SCHEDULE_END_KINDS = ["never", "after_count", "on_date"] as const;
 export type ScheduleEndKind = (typeof SCHEDULE_END_KINDS)[number];
 
-export const FREQUENCY_LABELS: Record<ScheduleFrequency, string> = { monthly: "Monthly", quarterly: "Every 3 months", annually: "Yearly" };
+export const FREQUENCY_LABELS: Record<ScheduleFrequency, string> = { monthly: "Monthly", quarterly: "Every 3 months", annually: "Yearly", weekly: "Weekly", biweekly: "Every two weeks" };
+
+/** What happens to an occurrence on a weekend or bank holiday. */
+export const BUSINESS_DAY_RULES = ["none", "next_business_day"] as const;
+export type BusinessDayRule = (typeof BUSINESS_DAY_RULES)[number];
 
 export type ScheduleTiming = {
   frequency: ScheduleFrequency;
@@ -26,9 +35,11 @@ export type ScheduleTiming = {
   endKind: ScheduleEndKind;
   endAfterCount?: number;
   endDate?: string;
+  businessDay?: BusinessDayRule;
 };
 
-const MONTHS: Record<ScheduleFrequency, number> = { monthly: 1, quarterly: 3, annually: 12 };
+const MONTHS: Partial<Record<ScheduleFrequency, number>> = { monthly: 1, quarterly: 3, annually: 12 };
+const DAYS: Partial<Record<ScheduleFrequency, number>> = { weekly: 7, biweekly: 14 };
 
 export function isCalendarDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -58,10 +69,13 @@ export function monthEnd(iso: string): string {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(daysInMonth(year, month)).padStart(2, "0")}`;
 }
 
-/** Date of the occurrence at `index` (0 = the start date). */
-export function occurrenceDate(timing: Pick<ScheduleTiming, "frequency" | "startDate">, index: number): string {
-  const anchor = Number(timing.startDate.slice(8, 10));
-  return addMonths(timing.startDate, MONTHS[timing.frequency] * index, anchor);
+/** Date of the occurrence at `index` (0 = the start date), moved off a weekend or bank holiday when the schedule asks. */
+export function occurrenceDate(timing: Pick<ScheduleTiming, "frequency" | "startDate" | "businessDay">, index: number): string {
+  const days = DAYS[timing.frequency];
+  const nominal = days
+    ? addDaysIso(timing.startDate, days * index)
+    : addMonths(timing.startDate, (MONTHS[timing.frequency] ?? 1) * index, Number(timing.startDate.slice(8, 10)));
+  return timing.businessDay === "next_business_day" ? nextBusinessDay(nominal) : nominal;
 }
 
 /** Whether occurrence `index` is inside the schedule's end. */
@@ -76,6 +90,7 @@ export function timingProblems(timing: Partial<ScheduleTiming>): string[] {
   if (!SCHEDULE_FREQUENCIES.includes(timing.frequency as ScheduleFrequency)) problems.push("Choose how often it repeats.");
   if (!isCalendarDate(timing.startDate)) problems.push("Choose the first date.");
   if (!SCHEDULE_END_KINDS.includes(timing.endKind as ScheduleEndKind)) problems.push("Choose when it ends.");
+  if (timing.businessDay !== undefined && !BUSINESS_DAY_RULES.includes(timing.businessDay)) problems.push("Choose what happens on weekends and holidays.");
   if (timing.endKind === "after_count" && !(Number.isInteger(timing.endAfterCount) && Number(timing.endAfterCount) >= 1 && Number(timing.endAfterCount) <= 600)) {
     problems.push("Enter how many times, from 1 to 600.");
   }

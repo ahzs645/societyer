@@ -26,6 +26,7 @@ import { BillApprovalsPanel, useBillsAwaitingApproval } from "../features/bills/
 import { exportClaimsCsv } from "../features/financials/approvals/claimExport";
 import { spendBudgetHref } from "../features/financials/spendBudgets/spendBudgetLinks";
 import { mileageSummary } from "../../shared/expensePolicy";
+import { hasPayeeCondition, ruleAppliesToKind } from "../../shared/expenseApprovals";
 import type { Id } from "../../convex/_generated/dataModel";
 
 const TAB_IDS: QueueTab[] = ["awaiting", "bills", "approved", "paid", "closed", "drafts", "rules", "policy"];
@@ -301,7 +302,8 @@ export function ApprovalsPage() {
       : [];
 
   const counts = queue?.counts;
-  const policyRules = queue?.policy.rules.filter((rule) => rule.enabled) ?? [];
+  // The claim queue sums up the general rules that govern expense claims.
+  const policyRules = queue?.policy.rules.filter((rule) => rule.enabled && ruleAppliesToKind(rule, "claim") && !hasPayeeCondition(rule)) ?? [];
 
   return (
     <div className="page approvals-page">
@@ -363,7 +365,7 @@ export function ApprovalsPage() {
             <div className="card__head">
               <div>
                 <h2 className="card__title">Approval rules</h2>
-                <span className="card__subtitle">The rule with the highest threshold a claim meets applies.</span>
+                <span className="card__subtitle">Expense claims, bills and payment releases (bank-file batches and manual runs of e-Transfers and cheques) follow these rules. The rule with the highest threshold an item meets applies.</span>
               </div>
             </div>
             <div className="card__body">
@@ -406,7 +408,7 @@ export function ApprovalsPage() {
                 return <Link to={spendBudgetHref(row.spendBudget._id)}>{row.spendBudget.name}</Link>;
               if (field.name === "claimantName") return <>{row.claimantName}{row.isMine ? <span className="muted"> (you)</span> : null}</>;
               if (field.name === "amountCents") return <Money cents={row.amountCents} currency={row.currency} />;
-              if (field.name === "status") return <Badge tone={CLAIM_STATUS_TONE[row.status] ?? "neutral"}>{CLAIM_STATUS_LABEL[row.status] ?? row.status}</Badge>;
+              if (field.name === "status") return <Badge tone={row.changesRequested ? "warn" : CLAIM_STATUS_TONE[row.status] ?? "neutral"}>{row.changesRequested ? "Changes requested" : CLAIM_STATUS_LABEL[row.status] ?? row.status}</Badge>;
               if (field.name === "approvals") return tab === "drafts" ? <span className="muted">Not submitted</span> : <ApprovalProgress row={row} />;
               if (field.name === "flags")
                 return record.flags.length ? (
@@ -434,7 +436,7 @@ export function ApprovalsPage() {
               return (
                 <RecordTablePhoneCard
                   title={row.title}
-                  badge={tab === "closed" ? <Badge tone={CLAIM_STATUS_TONE[row.status] ?? "neutral"}>{CLAIM_STATUS_LABEL[row.status] ?? row.status}</Badge> : tab === "drafts" || tab === "paid" ? undefined : <ApprovalProgress row={row} />}
+                  badge={tab === "closed" ? <Badge tone={row.changesRequested ? "warn" : CLAIM_STATUS_TONE[row.status] ?? "neutral"}>{row.changesRequested ? "Changes requested" : CLAIM_STATUS_LABEL[row.status] ?? row.status}</Badge> : tab === "drafts" || tab === "paid" ? undefined : <ApprovalProgress row={row} />}
                   meta={[<Money key="amount" cents={row.amountCents} currency={row.currency} />, `${row.claimantName}${row.isMine ? " (you)" : ""}`]}
                   detail={[record.category, record.spendBudget, record.date ? formatDate(record.date) : "", ...record.flags.map((flag) => FLAG_BADGE[flag].label)]}
                   onOpen={open}

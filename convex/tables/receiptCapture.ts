@@ -67,6 +67,15 @@ export const receiptReadingValidator = v.object({
     reason: v.string(),
     confidence: v.number(),
   })),
+  // For a bill: what its kept text says beyond the receipt fields (shared/billReading.ts).
+  bill: v.optional(v.object({
+    issueDate: v.optional(v.string()),
+    dueDate: v.optional(v.string()),
+    termsDays: v.optional(v.number()),
+    gstNumber: v.optional(v.string()),
+    email: v.optional(v.string()),
+    lineItems: v.optional(v.array(v.object({ description: v.string(), amountCents: v.number() }))),
+  })),
 });
 
 export const paperlessReceiptImportValidator = v.object({

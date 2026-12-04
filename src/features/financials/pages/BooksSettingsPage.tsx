@@ -20,6 +20,7 @@ import { BooksNav } from "../components/BooksNav";
 import { CloseDateSection } from "../settings/CloseDateSection";
 import { CloseReadinessList } from "../reconciliation/CloseReadinessList";
 import { booksErrorMessage, canMoveCloseDate, useBooksSettings, type BooksSettingsView } from "../settings/booksSettings";
+import { AccessReviewButton, FinanceSeatScope, InviteAccountantAction } from "../access/FinanceSeatParts";
 
 type Basis = "accrual" | "cash";
 type Draft = { booksStartDate: string; accountingBasis: Basis; closeDate: string };
@@ -217,6 +218,19 @@ export function BooksSettingsPage() {
         </section>
       )}
       <ExchangeRatesSection key={society._id} societyId={society._id} canWrite={canWrite} />
+      <section className="card settings-section books-settings__card" aria-labelledby="books-access-title">
+        <h2 className="settings-section__title" id="books-access-title">Your accountant</h2>
+        <p className="settings-section__hint">
+          Give your outside accountant their own sign-in with the Accountant role. You can set the day their access ends,
+          for example after the year-end review.
+        </p>
+        <FinanceSeatScope role="Accountant" />
+        <div className="books-access">
+          <InviteAccountantAction className="btn btn--accent btn--sm" />
+          <AccessReviewButton societyId={society._id} />
+          <Link className="btn btn--ghost btn--sm" to="/app/financials/change-log">Change log</Link>
+        </div>
+      </section>
     </div>
   );
 }

@@ -84,6 +84,8 @@ export const governanceTables = {
     }))),
     requiredApprovals: v.optional(v.number()),
     declinedReason: v.optional(v.string()),
+    // Sent back for changes (the claim reads "Changes requested", not "Declined"); cleared on resubmit.
+    changesRequested: v.optional(v.boolean()),
     declinedByUserId: v.optional(v.id("users")),
     declinedAtISO: v.optional(v.string()),
     approvalTrail: v.optional(v.array(v.object({
@@ -147,7 +149,8 @@ export const governanceTables = {
     .index("by_society", ["societyId"])
     .index("by_society_source_transaction", ["societyId", "sourceTransactionId"])
     .index("by_society_state_date", ["societyId", "state", "date"])
-    .index("by_claim", ["claimId"]),
+    .index("by_claim", ["claimId"])
+    .index("by_receipt_document", ["receiptDocumentId"]),
 
   activity: defineTable({
     societyId: v.id("societies"),
@@ -158,10 +161,21 @@ export const governanceTables = {
     action: v.string(),
     summary: v.string(),
     createdAtISO: v.string(),
+    // Filled on the server for new rows (shared/functions/activityStamp.ts);
+    // older rows have none of these and read as they always have.
+    actorUserId: v.optional(v.id("users")),
+    via: v.optional(v.string()), // app | api_token | ai_connector | automation
+    // A local "Act as" preview: the workspace's own user behind the acted-as one.
+    realActorUserId: v.optional(v.id("users")),
+    realActorName: v.optional(v.string()),
+    // Role changes: the role before and after.
+    previousRole: v.optional(v.string()),
+    newRole: v.optional(v.string()),
   })
     .index("by_society", ["societyId"])
     .index("by_entity", ["societyId", "entityType", "entityId"])
-    .index("by_subject", ["societyId", "entityType", "subjectId"]),
+    .index("by_subject", ["societyId", "entityType", "subjectId"])
+    .index("by_society_created", ["societyId", "createdAtISO"]),
 
   notes: defineTable({
     societyId: v.id("societies"),
@@ -195,6 +209,8 @@ export const governanceTables = {
     // Who a share link is meant for, shown to administrators only.
     label: v.optional(v.string()),
     targetUserId: v.optional(v.id("users")),
+    // Carried to the membership when accepted: a finance seat's last day of access.
+    accessEndsOn: v.optional(v.string()),
     emailRequestedAtMs: v.optional(v.number()),
     emailStatus: v.optional(v.union(v.literal("queued"), v.literal("accepted"), v.literal("failed"))),
     emailAcceptedAtISO: v.optional(v.string()),
