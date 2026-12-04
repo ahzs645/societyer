@@ -399,6 +399,8 @@ function accountRecord(page: Page, name: string) {
 async function accountMenu(page: Page, testInfo: TestInfo, name: string, item: string | RegExp) {
   const record = accountRecord(page, name);
   await expect(record).toBeVisible();
+  // With a mouse the row's "…" shows on hover.
+  if (!isTouch(testInfo)) await record.hover();
   const trigger = record.getByRole("button", { name: /^(Row actions for |Actions for |More actions)/ }).first();
   await press(trigger, testInfo);
   const menuItem = page.getByRole("menuitem", { name: item });
