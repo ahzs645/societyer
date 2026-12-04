@@ -63,6 +63,38 @@ export const financeWorkflowTables = {
     // Who changed a line inside the completed statement, and what they did.
     outOfBalanceByName: v.optional(v.string()),
     outOfBalanceNote: v.optional(v.string()),
+    // Book entries marked cleared on this statement without a bank line.
+    clearedBookLineIds: v.optional(v.array(v.string())),
+    // The reconciliation report kept when the statement was completed
+    // (statements completed before reports existed have none).
+    report: v.optional(v.object({
+      generatedAtISO: v.string(),
+      completedByName: v.string(),
+      beginningBalanceCents: v.number(),
+      clearedDepositsCents: v.number(),
+      clearedPaymentsCents: v.number(),
+      clearedBalanceCents: v.number(),
+      statementEndingBalanceCents: v.number(),
+      statementDifferenceCents: v.number(),
+      transactionCount: v.number(),
+      ledgerAccountId: v.optional(v.string()),
+      ledgerAccountLabel: v.optional(v.string()),
+      booksCompared: v.boolean(),
+      outstandingPaymentsCents: v.optional(v.number()),
+      depositsInTransitCents: v.optional(v.number()),
+      adjustedBankBalanceCents: v.optional(v.number()),
+      bookBalanceCents: v.optional(v.number()),
+      differenceCents: v.optional(v.number()),
+      bookFingerprint: v.optional(v.string()),
+      outstanding: v.optional(v.array(v.object({
+        journalLineId: v.string(),
+        journalEntryId: v.string(),
+        date: v.string(),
+        description: v.string(),
+        amountCents: v.number(),
+      }))),
+      outstandingCount: v.optional(v.number()),
+    })),
     notes: v.optional(v.string()),
     createdByUserId: v.optional(v.id("users")),
     createdAtISO: v.string(),

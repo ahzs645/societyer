@@ -11,6 +11,7 @@ import type { PortableMutationCtx } from "../shared/portable/ctx";
 import * as recon from "../shared/functions/reconciliation";
 import * as accounting from "../shared/functions/accounting";
 import { fiscalYearLabelForDate, fiscalYearWindowForDate, fiscalYearWindowForLabel, inFiscalYear } from "../shared/fiscalYearWindow";
+import { NOT_RECORDED_REASONS, compareStatementWithBooks, type BookLine } from "../shared/reconciliationBooks";
 import { earlierStatementBlocker, statementDateOf, statementRangeLabel, transactionsInPeriod } from "../shared/reconciliationPeriods";
 
 type Row = Record<string, unknown> & { _id: string };
@@ -200,3 +201,197 @@ await fiscalYearScenario(
   { before: "2026-06-30", after: "2026-07-01", yearOfBefore: "FY2026", yearOfAfter: "FY2027" },
 );
 console.log("reconciliation ledger: fiscal years by date ok");
+
+/* ------------------------------------------------ the statement against the books (pure) */
+
+{
+  const line = (id: string, date: string, signed: number, extra: Partial<BookLine> = {}): BookLine => ({
+    _id: id, journalEntryId: `e-${id}`, date, side: signed >= 0 ? "debit" : "credit", amountCents: Math.abs(signed), source: "financialTransactionBackfill", memo: id, ...extra,
+  });
+  const statement = { _id: "jan", startDate: "2026-01-01", endDate: "2026-01-31", endingBalanceCents: 100_000 + 5_000 - 2_000 - 7_500 };
+  const rows = [
+    { _id: "r-fee", date: "2026-01-05", amountCents: 5_000 },
+    { _id: "r-dep", date: "2026-01-10", amountCents: -2_000 },
+    { _id: "r-unbooked", date: "2026-01-20", amountCents: -7_500, description: "Bank charge" },
+    { _id: "r-feb", date: "2026-02-03", amountCents: -30_000 },
+    { _id: "r-moved", date: "2026-01-31", reconciliationDate: "2026-02-01", amountCents: -1_000 },
+  ];
+  const lines = [
+    line("opening", "2026-01-01", 100_000, { source: "opening_balance", financialTransactionId: null }),
+    line("l-fee", "2026-01-05", 5_000, { financialTransactionId: "r-fee" }),
+    line("l-dep", "2026-01-10", -2_000, { financialTransactionId: "r-dep" }),
+    // A cheque written in January that the bank cleared in February.
+    line("l-cheque", "2026-01-28", -30_000, { source: "bill_payment", financialTransactionId: "r-feb" }),
+    // A manual deposit nobody has taken to the bank yet.
+    line("l-deposit", "2026-01-30", 12_000, { source: "manual" }),
+    // The bank dated this one January 31; it's on February's statement.
+    line("l-moved", "2026-01-31", -1_000, { financialTransactionId: "r-moved" }),
+    // February's own activity is ignored for January.
+    line("l-later", "2026-02-10", -999),
+  ];
+  const result = compareStatementWithBooks({ statement, firstStatementStart: "2026-01-01", lines, rows, manualClearings: [] });
+  assert.deepEqual(result.outstanding.map((item) => item.journalLineId), ["l-cheque", "l-deposit", "l-moved"], "outstanding: the uncleared cheque, the deposit in transit and the line moved to February");
+  assert.equal(result.outstanding[0].clearingDate, "2026-02-03", "the cheque says when the bank cleared it");
+  assert.equal(result.outstandingPaymentsCents, 31_000);
+  assert.equal(result.depositsInTransitCents, 12_000);
+  assert.equal(result.bookBalanceCents, 100_000 + 5_000 - 2_000 - 30_000 + 12_000 - 1_000);
+  assert.equal(result.adjustedBankBalanceCents, statement.endingBalanceCents - 31_000 + 12_000);
+  assert.deepEqual(result.notRecorded.map((row) => [row.transactionId, row.reason, row.unrecordedCents]), [["r-unbooked", "not_recorded", -7_500]]);
+  assert.equal(result.differenceCents, -7_500, "the bank charge not in the books is the whole difference");
+  assert.equal(result.differenceCents, result.notRecordedCents);
+  assert.equal(NOT_RECORDED_REASONS[result.notRecorded[0].reason], "Not in the books yet");
+
+  // Recording the charge closes the difference.
+  const recorded = compareStatementWithBooks({ statement, firstStatementStart: "2026-01-01", lines: [...lines, line("l-charge", "2026-01-20", -7_500, { financialTransactionId: "r-unbooked" })], rows, manualClearings: [] });
+  assert.equal(recorded.differenceCents, 0);
+  assert.equal(recorded.notRecorded.length, 0);
+  assert.notEqual(recorded.fingerprint, result.fingerprint);
+
+  // February: the cheque and the moved line clear, the deposit carries forward.
+  const february = compareStatementWithBooks({
+    statement: { _id: "feb", startDate: "2026-02-01", endDate: "2026-02-28", endingBalanceCents: statement.endingBalanceCents - 30_000 - 1_000 - 7_500 },
+    firstStatementStart: "2026-01-01",
+    lines: [...lines, line("l-charge", "2026-01-20", -7_500, { financialTransactionId: "r-unbooked" })],
+    rows,
+    manualClearings: [],
+  });
+  assert.deepEqual(february.outstanding.map((item) => item.journalLineId), ["l-deposit", "l-later"], "the deposit carries forward; February's own unbanked entry joins it");
+  // Marking the deposit cleared by hand on February takes it off February and later statements, not January.
+  const marked = compareStatementWithBooks({
+    statement: { _id: "feb", startDate: "2026-02-01", endDate: "2026-02-28", endingBalanceCents: 0 },
+    firstStatementStart: "2026-01-01", lines, rows,
+    manualClearings: [{ journalLineId: "l-deposit", periodId: "feb", periodEndDate: "2026-02-28" }],
+  });
+  assert.ok(!marked.outstanding.some((item) => item.journalLineId === "l-deposit"));
+  assert.deepEqual(marked.clearedHereIds, ["l-deposit"]);
+  assert.ok(compareStatementWithBooks({ statement, firstStatementStart: "2026-01-01", lines, rows, manualClearings: [{ journalLineId: "l-deposit", periodId: "feb", periodEndDate: "2026-02-28" }] }).outstanding.some((item) => item.journalLineId === "l-deposit"));
+
+  // A bill payment that took over a bank line: the bank line's first posting, the
+  // system transfer that reverses it and the payment net to the bank amount.
+  const takeover = compareStatementWithBooks({
+    statement: { _id: "jan", startDate: "2026-01-01", endDate: "2026-01-31", endingBalanceCents: -4_000 },
+    firstStatementStart: "2026-01-01",
+    rows: [{ _id: "r-pay", date: "2026-01-12", amountCents: -4_000 }],
+    lines: [
+      line("first-posting", "2026-01-12", -4_000, { financialTransactionId: "r-pay" }),
+      line("transfer", "2026-01-15", 4_000, { source: "bill_bank_transfer" }),
+      line("payment", "2026-01-15", -4_000, { source: "bill_payment", financialTransactionId: "r-pay" }),
+    ],
+    manualClearings: [],
+  });
+  assert.equal(takeover.outstanding.length, 0, "the transfer clears with the bank line it reclassifies");
+  assert.equal(takeover.notRecorded.length, 0);
+  assert.equal(takeover.differenceCents, 0);
+  // Lines before the first statement are brought forward in its opening balance.
+  const early = compareStatementWithBooks({ statement, firstStatementStart: "2026-01-01", lines: [line("old", "2025-12-15", -3_000, { source: "manual" })], rows: [], manualClearings: [] });
+  assert.equal(early.outstanding.length, 0);
+}
+console.log("reconciliation ledger: book comparison ok");
+
+/* ------------------------------------------------ the statement against the books (demo workspace) */
+
+{
+  const { db: bookDb, seed: bookSeed } = freshDb();
+  const society = String(bookSeed.users[0].societyId);
+  const owner = { ...ctxFor(String(bookSeed.users[0]._id)), db: bookDb } as PortableMutationCtx;
+  // February first, so March can complete; then March's two unticked lines.
+  await recon.markManualPortable(owner, { txnId: feedTransactionId(R.febUnmatchedKey), note: "On the statement" });
+  for (const key of R.marUnclearedKeys) await recon.markManualPortable(owner, { txnId: feedTransactionId(key), note: "On the statement" });
+
+  let march = await recon.statementPortable(owner, { id: R.marPeriodId });
+  assert.equal(march.ledger?.isSelf, true, "the demo chequing account is its own ledger account");
+  assert.ok(march.books, "the demo books are kept for chequing, so the statement compares with them");
+  assert.equal(march.books!.bookBalanceCents, march.period.endingBalanceCents, "the demo books agree with the March statement");
+  assert.equal(march.books!.outstanding.length, 0, "the opening balance entry is brought forward, not outstanding");
+  assert.equal(march.books!.differenceCents, 0);
+  assert.ok(march.bankRows.length > 0 && march.bankRows.every((row: { recorded: boolean | null }) => row.recorded === true));
+
+  // A cheque written on March 30 that hasn't cleared: an outstanding payment, and the books still tie.
+  const expense = String(bookSeed.financialAccounts.find((row) => row.accountType === "Expense")?._id);
+  const chequeEntry = await accounting.upsertJournalEntryPortable(owner, {
+    societyId: society, date: "2026-03-30", memo: "Cheque 1042 to Harbour Printing", source: "manual", status: "posted",
+    lines: [{ accountId: expense, amountCents: 50_000, side: "debit" }, { accountId: cashId, amountCents: 50_000, side: "credit" }],
+  });
+  march = await recon.statementPortable(owner, { id: R.marPeriodId });
+  assert.deepEqual(march.books!.outstanding.map((item: { description: string; amountCents: number }) => [item.description, item.amountCents]), [["Cheque 1042 to Harbour Printing", -50_000]]);
+  assert.equal(march.books!.outstandingPaymentsCents, 50_000);
+  assert.equal(march.books!.adjustedBankBalanceCents, march.period.endingBalanceCents - 50_000);
+  assert.equal(march.books!.differenceCents, 0, "statement less the outstanding cheque equals the book balance");
+
+  // Complete March: the report keeps the figures, the outstanding cheque and who completed it.
+  await recon.completePeriodPortable(owner, { id: R.marPeriodId });
+  march = await recon.statementPortable(owner, { id: R.marPeriodId });
+  assert.equal(march.period.effectiveStatus, "completed");
+  assert.equal(march.report?.booksCompared, true);
+  assert.equal(march.report?.outstandingPaymentsCents, 50_000);
+  assert.equal(march.report?.outstanding?.[0]?.journalLineId, march.books!.outstanding[0].journalLineId);
+  assert.ok(march.report?.completedByName);
+  assert.equal(march.booksChangedSinceCompletion, false);
+  // Old completed statements keep their stored figures and have no report.
+  const january = await recon.statementPortable(owner, { id: R.janPeriodId });
+  assert.equal(january.period.effectiveStatus, "completed");
+  assert.equal(january.report, null);
+  assert.equal((await bookDb.get(R.janPeriodId))?.clearedBalanceCents, (bookSeed.reconciliationPeriods.find((row) => row._id === R.janPeriodId) as Row).clearedBalanceCents, "stored figures untouched");
+
+  // April: the cheque clears at the bank, but the bank line isn't in the books yet.
+  const chequeRow = await recon.addManualTransactionPortable(owner, { societyId: society, accountId: cashId, date: "2026-04-03", description: "Cheque 1042", amountCents: -50_000 });
+  const april = await recon.startPeriodPortable(owner, { societyId: society, accountId: cashId, endDate: "2026-04-30", endingBalanceCents: 0 });
+  let aprilView = await recon.statementPortable(owner, { id: String(april) });
+  const aprilRows = aprilView.bankRows as Array<{ _id: string; amountCents: number; recorded: boolean | null }>;
+  const bankTotal = aprilRows.reduce((sum, row) => sum + row.amountCents, 0);
+  await recon.updatePeriodPortable(owner, { id: String(april), endingBalanceCents: aprilView.period.beginningBalanceCents + bankTotal });
+  aprilView = await recon.statementPortable(owner, { id: String(april) });
+  const unrecorded = aprilView.books!.notRecorded.find((row: { transactionId: string }) => row.transactionId === String(chequeRow));
+  assert.ok(unrecorded, "the cheque's bank line is listed as not recorded in the books");
+  assert.equal(aprilView.books!.outstanding.find((item: { journalLineId: string }) => item.journalLineId === march.books!.outstanding[0].journalLineId)?.amountCents, -50_000, "and the cheque is still outstanding: the two aren't matched yet");
+  assert.notEqual(aprilView.books!.differenceCents, 0, "the unrecorded bank line leaves a difference");
+  assert.equal(aprilView.books!.differenceCents, aprilView.books!.notRecordedCents, "the unrecorded bank lines are the difference (the cheque counts once: outstanding in the books, unrecorded at the bank)");
+  for (const row of aprilRows) await recon.markManualPortable(owner, { txnId: row._id, note: "On the statement" });
+  assert.equal((await recon.statementPortable(owner, { id: String(april) })).period.differenceCents, 0, "every bank line is ticked off");
+  await assert.rejects(() => recon.completePeriodPortable(owner, { id: String(april) }), /The books don't agree with this statement yet/);
+  // Match the bank line to the cheque already in the books: no second entry, the cheque clears.
+  const entriesBefore = (await bookDb.query("journalEntries").collect()).length;
+  await recon.matchBookEntryPortable(owner, { txnId: String(chequeRow), journalLineId: march.books!.outstanding[0].journalLineId });
+  assert.equal((await bookDb.query("journalEntries").collect()).length, entriesBefore, "matching posts nothing");
+  assert.equal((await bookDb.get(String(chequeRow)))?.matchedKind, "journal");
+  aprilView = await recon.statementPortable(owner, { id: String(april) });
+  assert.ok(!aprilView.books!.notRecorded.some((row: { transactionId: string }) => row.transactionId === String(chequeRow)));
+  assert.ok(!aprilView.books!.outstanding.some((item: { journalEntryId: string }) => item.journalEntryId === String(chequeEntry)));
+  assert.equal(aprilView.books!.differenceCents, aprilView.books!.notRecordedCents, "what's left of the difference is bank lines not in the books");
+  // March is completed, so the cheque stays on March's report as outstanding at March 31.
+  march = await recon.statementPortable(owner, { id: R.marPeriodId });
+  assert.equal(march.books!.outstanding[0]?.journalEntryId, String(chequeEntry), "March still shows it outstanding at its own end date");
+  assert.equal(march.booksChangedSinceCompletion, false, "and March's books haven't changed");
+  // Unmatch and match again.
+  await recon.unmatchBookEntryPortable(owner, { txnId: String(chequeRow) });
+  assert.equal((await bookDb.get(String(chequeRow)))?.matchedKind, undefined);
+  await recon.matchBookEntryPortable(owner, { txnId: String(chequeRow), journalLineId: march.books!.outstanding[0].journalLineId });
+  await assert.rejects(() => recon.unmatchPortable(owner, { txnId: String(chequeRow) }), /Use Unmatch from the book entry/);
+
+  // A deposit recorded in the books that the bank feed never carried: mark it cleared by hand.
+  const income = String(bookSeed.financialAccounts.find((row) => row.accountType === "Income")?._id);
+  const deposit = await accounting.upsertJournalEntryPortable(owner, {
+    societyId: society, date: "2026-04-20", memo: "Cash deposit, bake sale", source: "manual", status: "posted",
+    lines: [{ accountId: cashId, amountCents: 8_000, side: "debit" }, { accountId: income, amountCents: 8_000, side: "credit" }],
+  });
+  aprilView = await recon.statementPortable(owner, { id: String(april) });
+  const depositItem = aprilView.books!.outstanding.find((item: { journalEntryId: string }) => item.journalEntryId === String(deposit));
+  assert.equal(depositItem?.kind, "deposit");
+  await recon.setBookLineClearedPortable(owner, { id: String(april), journalLineId: depositItem!.journalLineId, cleared: true });
+  aprilView = await recon.statementPortable(owner, { id: String(april) });
+  assert.ok(!aprilView.books!.outstanding.some((item: { journalEntryId: string }) => item.journalEntryId === String(deposit)));
+  assert.deepEqual(aprilView.books!.clearedHereIds, [depositItem!.journalLineId]);
+  await recon.setBookLineClearedPortable(owner, { id: String(april), journalLineId: depositItem!.journalLineId, cleared: false });
+  await assert.rejects(() => recon.setBookLineClearedPortable(owner, { id: R.marPeriodId, journalLineId: depositItem!.journalLineId, cleared: true }), /Reopen the reconciliation/);
+
+  // Move a line to the next statement (none yet) and back.
+  const lastApril = [...aprilRows].sort((a, b) => String(a._id).localeCompare(String(b._id)))[0];
+  const moved = await recon.moveTransactionPortable(owner, { txnId: lastApril._id, direction: "next" });
+  assert.equal(moved.statementDate, "2026-05-01");
+  aprilView = await recon.statementPortable(owner, { id: String(april) });
+  assert.ok(!aprilView.bankRows.some((row: { _id: string }) => row._id === lastApril._id), "the moved line leaves April");
+  await assert.rejects(() => recon.moveTransactionPortable(owner, { txnId: lastApril._id, direction: "previous" }), /isn't on a statement yet/);
+  await bookDb.patch(lastApril._id, { reconciliationDate: undefined });
+  await assert.rejects(() => recon.moveTransactionPortable(owner, { txnId: lastApril._id, direction: "previous" }), /Mar 1 – Mar 31, 2026 statement is completed. Reopen it/);
+  console.log("reconciliation ledger: statement against the books ok");
+}
