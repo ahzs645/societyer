@@ -49,6 +49,7 @@ import { assertPeriodOpen } from "./accounting";
 import { assertBooksOpen } from "./booksLock";
 import { recordLedgerChange } from "./ledgerChangeLog";
 import { requirePermissionPortable } from "./permissions";
+import { financeSourceDocumentPredicate, requireCitableDocument } from "./documents";
 import { convertExpense, expenseCurrency, type ExpenseConversion } from "../expenseCurrency";
 import { recordedDonationGifts } from "../receipting/policy";
 
@@ -535,7 +536,8 @@ export async function startPeriodPortable(
 ) {
   await requireSocietyMembership(ctx, args.societyId);
   await getOwned(ctx, "financialAccounts", args.accountId, args.societyId);
-  if (args.statementDocumentId) await getOwned(ctx, "documents", args.statementDocumentId, args.societyId);
+  // The statement becomes a citation finance seats open documents through: only one this person may open.
+  if (args.statementDocumentId) await requireCitableDocument(ctx, args.statementDocumentId, args.societyId);
   if (!isDateOnly(args.endDate)) throw new Error("Enter the statement end date.");
   if (!Number.isSafeInteger(args.endingBalanceCents)) throw new Error("Enter the statement ending balance.");
   const ordered = await accountPeriods(ctx, args.accountId);
@@ -601,7 +603,7 @@ export async function updatePeriodPortable(
 ) {
   const period = await requireOwnedRow<PeriodRow>(ctx, "reconciliationPeriods", args.id);
   if (period.status !== "in_progress") throw new Error("Reopen the reconciliation before changing it.");
-  if (args.statementDocumentId) await getOwned(ctx, "documents", args.statementDocumentId, period.societyId);
+  if (args.statementDocumentId && String(args.statementDocumentId) !== String(period.statementDocumentId ?? "")) await requireCitableDocument(ctx, args.statementDocumentId, period.societyId);
   const patch: Record<string, unknown> = { updatedAtISO: new Date().toISOString() };
   if (args.endingBalanceCents !== undefined) {
     if (!Number.isSafeInteger(args.endingBalanceCents)) throw new Error("Enter the statement ending balance.");
@@ -790,9 +792,11 @@ export async function accountMonthsPortable(
       const periodLines = transactionsInPeriod(txns, period);
       autoReconcile = autoReconcileReadiness(beginningBalanceFor(ordered, index), period.endingBalanceCents, periodLines);
     }
-    const statementDocument = period?.statementDocumentId
+    const statementCandidate = period?.statementDocumentId
       ? await ctx.db.get(String(period.statementDocumentId), "documents").catch(() => null)
       : null;
+    // A period can cite any document of the workspace: name only one this person may open.
+    const statementDocument = statementCandidate && (await financeSourceDocumentPredicate(ctx, args.societyId))(statementCandidate) ? statementCandidate : null;
     return {
       month,
       start,

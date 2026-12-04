@@ -17,7 +17,7 @@ import { holdsFinancePermission, requireFinancePermission } from "./financeAcces
 import { createLedgerChangeRecorder, loadJournalForLog, recordLedgerChange } from "./ledgerChangeLog";
 import { journalSnapshot } from "../ledgerChanges";
 import { assertValid, validateCounterpartyInput, validateFiscalPeriodInput } from "../recordValidation";
-import { getPortable as getAccessibleDocument } from "./documents";
+import { getPortable as getAccessibleDocument, requireCitableDocument } from "./documents";
 /**
  * PORTABLE FUNCTIONS: the accounting domain (chart of accounts, fiscal periods,
  * counterparties, fund restrictions, account mappings, journal entries, trial
@@ -427,8 +427,9 @@ export async function setJournalEntryAttachmentsPortable(
   await requireFinancePermission(ctx, societyId, "financials:write", args.actingUserId);
   const ids = [...new Set(args.sourceDocumentIds.map(String))];
   if (ids.length > 50) throw new Error("Attach at most 50 documents to one entry.");
-  await Promise.all(ids.map((documentId) => getOwned(ctx, "documents", documentId, societyId)));
   const before = (entry.sourceDocumentIds ?? []).map(String);
+  // An attachment is a citation finance seats open documents through: a new one must be a document this person may open.
+  await Promise.all(ids.map((documentId) => before.includes(documentId) ? getOwned(ctx, "documents", documentId, societyId) : requireCitableDocument(ctx, documentId, societyId)));
   if (before.length === ids.length && before.every((id, index) => id === ids[index])) return args.id;
   await ctx.db.patch(args.id, { sourceDocumentIds: ids.length ? ids : undefined, updatedAtISO: new Date().toISOString() });
   const added = ids.filter((id) => !before.includes(id)).length;
@@ -1724,8 +1725,9 @@ export async function createReconciliationRunPortable(
   await requireSocietyMembership(ctx, args.societyId);
   await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   await getOwned(ctx, "financialAccounts", args.financialAccountId, args.societyId);
+  // Reconciliation runs cite their statements, which finance seats open documents through.
   await Promise.all((args.sourceDocumentIds ?? []).map((documentId) =>
-    getOwned(ctx, "documents", documentId, args.societyId)));
+    requireCitableDocument(ctx, documentId, args.societyId)));
   const [entries, lines] = await Promise.all([
     ctx.db.query("journalEntries").withIndex("by_society_status", (q) => q.eq("societyId", args.societyId).eq("status", "posted")).collect(),
     ctx.db.query("journalLines").withIndex("by_account", (q) => q.eq("accountId", args.financialAccountId)).collect(),

@@ -113,7 +113,16 @@ const db = new MemoryDb({
       // Already linked to the bill made from it.
       { _id: "receiptInboxItems_linked", societyId, documentId: "documents_linkedInboxBill", fileName: "hall-may.pdf", status: "matched", matchedBillId: "bills_made", createdAtISO: now, updatedAtISO: now },
     ],
-    reconciliationPeriods: [{ _id: "reconciliationPeriods_1", societyId, accountId: "financialAccounts_cash", startDate: "2026-05-01", endDate: "2026-05-31", endingBalanceCents: 0, statementDocumentId: "documents_statement", status: "completed", createdAtISO: now, updatedAtISO: now }],
+    reconciliationPeriods: [
+      { _id: "reconciliationPeriods_1", societyId, accountId: "financialAccounts_cash", startDate: "2026-05-01", endDate: "2026-05-31", endingBalanceCents: 0, statementDocumentId: "documents_statement", status: "completed", createdAtISO: now, updatedAtISO: now },
+      // Someone cited board minutes as a bank statement: their title must not reach a finance seat.
+      { _id: "reconciliationPeriods_minutes", societyId, accountId: "financialAccounts_minutes", startDate: "2026-05-01", endDate: "2026-05-31", endingBalanceCents: 0, statementDocumentId: "documents_minutesDoc", status: "completed", createdAtISO: now, updatedAtISO: now },
+    ],
+    financialAccounts: [
+      { _id: "financialAccounts_cash", societyId, name: "Chequing", accountType: "Bank", currency: "CAD", balanceCents: 0, isRestricted: false },
+      { _id: "financialAccounts_minutes", societyId, name: "Savings", accountType: "Bank", currency: "CAD", balanceCents: 0, isRestricted: false },
+    ],
+    journalEntries: [{ _id: "journalEntries_1", societyId, date: "2026-05-15", memo: "Supplies", status: "posted", source: "manual", createdAtISO: now, updatedAtISO: now }],
     adjustingEntries: [{ _id: "adjustingEntries_1", societyId, date: "2026-05-31", memo: "Accrual", reason: "Year end", lines: [], status: "proposed", proposedByName: "Accountant", proposedAtISO: now, sourceDocumentIds: ["documents_adjustmentSupport"], createdAtISO: now, updatedAtISO: now }],
     reimbursementImportEntries: [{ _id: "reimbursementImportEntries_1", societyId, sourceTransactionId: "financialTransactions_t1", accountName: "Cash", claimantName: "Sam", date: "2026-05-01", description: "Paid back", amountCents: 1000, currency: "CAD", receiptDocumentId: "documents_reimbursementReceipt", state: "review", createdAtISO: now, updatedAtISO: now }],
     meetingMaterials: [{ _id: "meetingMaterials_1", societyId, meetingId: "meetings_board", documentId: "documents_meetingMaterial", label: "Treasurer's report", accessLevel: "board", createdAtISO: now }],
@@ -225,6 +234,43 @@ type BillRowView = { _id: string; document?: { _id: string } | null; documentSha
   for (const [label, rt] of [["Viewer", viewer], ["Member", member]] as const) {
     for (const key of ["inboxBill", "linkedInboxBill"]) assert.equal(await opens(rt, key), false, `${label} must not gain ${key}`);
   }
+}
+
+// --- A finance seat can't cite its way into the library (second-wave security review) --------------
+// Every write that stores a citation the grant reads must refuse a document the writer can't already
+// open; otherwise a Bookkeeper attaches any uncited finance document to a record and opens it.
+{
+  const uncited = "documents_uncitedReceipt";
+  await assert.rejects(
+    () => bookkeeper.runMutation("financialHub:updateTransaction", { id: "financialTransactions_t1", patch: { receiptDocumentId: uncited } }),
+    /not found/,
+    "a bank line's receipt can't be set to a document the Bookkeeper can't open",
+  );
+  await assert.rejects(
+    () => bookkeeper.runMutation("reconciliation:startPeriod", { societyId, accountId: "financialAccounts_cash", startDate: "2026-06-01", endDate: "2026-06-30", endingBalanceCents: 0, statementDocumentId: uncited }),
+    /not found/,
+    "a reconciliation can't cite a document the Bookkeeper can't open",
+  );
+  await assert.rejects(
+    () => bookkeeper.runMutation("accounting:setJournalEntryAttachments", { id: "journalEntries_1", sourceDocumentIds: [uncited] }),
+    /not found/,
+    "a journal entry can't be given an attachment the Bookkeeper can't open",
+  );
+  await assert.rejects(
+    () => bookkeeper.runMutation("accounting:createReconciliationRun", { societyId, financialAccountId: "financialAccounts_cash", statementDate: "2026-06-30", statementBalanceCents: 0, sourceDocumentIds: [uncited] }),
+    /not found/,
+    "a reconciliation run can't cite a document the Bookkeeper can't open",
+  );
+  assert.equal(await opens(bookkeeper, "uncitedReceipt"), false, "the uncited receipt stays closed");
+  // Re-citing a document the Bookkeeper may already open still works.
+  await bookkeeper.runMutation("accounting:setJournalEntryAttachments", { id: "journalEntries_1", sourceDocumentIds: ["documents_txnReceipt"] });
+
+  // A reconciliation that cites a document the reader may not open never names it.
+  const months = await bookkeeper.runQuery("reconciliation:accountMonths", { societyId, accountId: "financialAccounts_minutes", year: 2026, month: "2026-05" }) as { detail?: { statementDocument?: unknown } } & Record<string, unknown>;
+  const text = JSON.stringify(months);
+  assert.equal(text.includes("minutesDoc"), false, "the title of minutes cited as a statement doesn't reach a Bookkeeper");
+  const ownMonths = JSON.stringify(await bookkeeper.runQuery("reconciliation:accountMonths", { societyId, accountId: "financialAccounts_cash", year: 2026, month: "2026-05" }));
+  assert.ok(ownMonths.includes("documents_statement"), "a statement the Bookkeeper may open is still named");
 }
 
 // The pure eligibility rule.
