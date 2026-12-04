@@ -202,9 +202,11 @@
   margin-top: token('s-2');
   line-height: 1.4;
 }
+// Two cards side by side only where each gets ~420px: beside an open side
+// panel the page is narrow on a wide screen, and the cards' heads crushed.
 .accounting-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
   gap: token('s-4');
   margin-bottom: token('s-4');
 }
