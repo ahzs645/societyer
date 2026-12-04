@@ -492,6 +492,8 @@ export type CustomerSummary = {
   outstandingCents: number;
   overdueCents: number;
   lastIssueDate?: string;
+  /** The latest cash payment received from this customer (reversed payments, credits and write-offs don't count). */
+  lastPaidDate?: string;
 };
 
 /**
@@ -500,7 +502,7 @@ export type CustomerSummary = {
  * and their current record wins over the name printed on older invoices.
  */
 export function summarizeCustomers(
-  invoices: Array<PartyLike & { status: InvoiceStatus; totalCents: number; balanceCents: number; issueDate: string; billToAddress?: string }>,
+  invoices: Array<PartyLike & { status: InvoiceStatus; totalCents: number; balanceCents: number; issueDate: string; billToAddress?: string; payments?: ReadonlyArray<{ date: string; amountCents: number; kind?: string; reversedDate?: string }> }>,
   saved: ReadonlyArray<{ _id: string; name: string; email?: string; address?: string; kind?: string }> = [],
 ): CustomerSummary[] {
   const map = new Map<string, CustomerSummary>();
@@ -524,6 +526,10 @@ export function summarizeCustomers(
     row.billedCents += invoice.totalCents;
     row.outstandingCents += Math.max(0, invoice.balanceCents);
     if (invoice.status === "overdue") row.overdueCents += Math.max(0, invoice.balanceCents);
+    for (const payment of invoice.payments ?? []) {
+      if (payment.reversedDate || (payment.kind && payment.kind !== "payment") || payment.amountCents <= 0) continue;
+      if (!row.lastPaidDate || payment.date > row.lastPaidDate) row.lastPaidDate = payment.date;
+    }
     if (!row.lastIssueDate || invoice.issueDate > row.lastIssueDate) {
       row.lastIssueDate = invoice.issueDate;
       row.name = invoice.billToName;

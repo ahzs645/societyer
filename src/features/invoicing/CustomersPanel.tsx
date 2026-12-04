@@ -49,6 +49,7 @@ const customersTable = tablePerCurrency((currency) => {
       { name: "outstandingCents", label: "Outstanding", fieldType: FIELD_TYPES.CURRENCY, size: 150, config: money },
       { name: "overdueCents", label: "Overdue", fieldType: FIELD_TYPES.CURRENCY, size: 130, isVisible: false, config: money },
       { name: "lastIssueDate", label: "Last invoice", fieldType: FIELD_TYPES.DATE, size: 130 },
+      { name: "lastPaidDate", label: "Last paid", fieldType: FIELD_TYPES.DATE, size: 130 },
     ],
   });
 });
@@ -63,6 +64,7 @@ type CustomerRecord = {
   outstandingCents: number;
   overdueCents: number;
   lastIssueDate: string | null;
+  lastPaidDate: string | null;
   customer: CustomerSummary;
 };
 
@@ -81,6 +83,7 @@ export function CustomersPanel({ currency = "CAD", customers, organizations, soc
     outstandingCents: customer.outstandingCents,
     overdueCents: customer.overdueCents,
     lastIssueDate: customer.lastIssueDate ?? null,
+    lastPaidDate: customer.lastPaidDate ?? null,
     customer,
   })), [customers]);
 

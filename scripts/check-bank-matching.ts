@@ -7,7 +7,7 @@
 // while the other stays, a deposit the books already posted shared and then
 // released in either order, and receivables totals moving only by the payments.
 import assert from "node:assert/strict";
-import { invoiceNumberMentioned, scoreBankMatch, suggestPaymentTransactions } from "../shared/invoicing";
+import { invoiceNumberMentioned, scoreBankMatch, suggestPaymentTransactions, summarizeCustomers } from "../shared/invoicing";
 import { allocationTotals, paymentMethodForLine, rankMatchCandidates, storedAllocations, validateAllocationPlan } from "../shared/bankMatching";
 import { invoicePaymentText, defaultInvoicePayments } from "../shared/invoicePaymentMethods";
 import type { PortableDoc, PortableMutationCtx } from "../shared/portable/ctx";
@@ -36,6 +36,16 @@ import type { PortableDoc, PortableMutationCtx } from "../shared/portable/ctx";
   const partWithNumber = scoreBankMatch({ amountCents: 20000, date: "2026-04-28", description: "Payment INV-0042" }, { balanceCents: 50400, dueDate: "2026-04-30", number: "INV-0042" });
   assert.ok(partWithNumber && partWithNumber.score >= 30 && partWithNumber.numberMentioned, "a part payment quoting the number still clears the bar");
   assert.equal(scoreBankMatch({ amountCents: 99900, date: "2026-04-28", description: "DEPOSIT" }, { balanceCents: 50400, dueDate: "2026-04-30", number: "INV-0042" }), null, "a larger deposit without the number is not this invoice's payment");
+}
+
+// ---- customers: the last cash payment received
+{
+  const [customer] = summarizeCustomers([{ partyKind: "custom", billToName: "Lakeside Arts", status: "paid", totalCents: 10000, balanceCents: 0, issueDate: "2026-01-05", payments: [
+    { date: "2026-02-01", amountCents: 6000 },
+    { date: "2026-03-01", amountCents: 4000, reversedDate: "2026-03-02" },
+    { date: "2026-04-01", amountCents: 4000, kind: "credit" },
+  ] }]);
+  assert.equal(customer.lastPaidDate, "2026-02-01", "reversed payments and credits don't count as paid");
 }
 
 // ---- payment instructions ask payers to quote the number (new invoices only)
