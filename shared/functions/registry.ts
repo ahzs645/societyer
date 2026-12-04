@@ -119,6 +119,7 @@ const payrollRoeWorkflowFns = lazyHandlers(() => import("./payrollRoeWorkflow"),
 const payrollRemittanceFns = lazyHandlers(() => import("./payrollRemittance"), "payrollRemittance");
 const payrollLeaveFns = lazyHandlers(() => import("./payrollLeave"), "payrollLeave");
 const payStatementsFns = lazyHandlers(() => import("./payStatements"), "payStatements");
+const payrollSelfServiceFns = lazyHandlers(() => import("./payrollSelfService"), "payrollSelfService");
 const recordLinksFns = lazyHandlers(() => import("./recordLinks"), "recordLinks");
 const payrollProviderDrawsFns = lazyHandlers(() => import("./payrollProviderDraws"), "payrollProviderDraws");
 const financialProviderRefreshFns = lazyHandlers(() => import("./financialProviderRefresh"), "financialProviderRefresh");
@@ -251,6 +252,25 @@ const BILLING_COMMERCE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "payrollLeave:transitionRequest", handler: payrollLeaveFns.transitionRequestPortable }),
   definePortableQuery({ name: "payStatements:forPayRun", handler: payStatementsFns.forPayRunPortable }),
   definePortableQuery({ name: "payStatements:forEmployee", handler: payStatementsFns.forEmployeePortable }),
+  definePortableQuery({ name: "payrollSelfService:employeeAccess", handler: payrollSelfServiceFns.employeeAccessPortable }),
+  definePortableQuery({ name: "payrollSelfService:pendingRequests", handler: payrollSelfServiceFns.pendingRequestsPortable }),
+  definePortableQuery({ name: "payrollSelfService:pendingRequestCount", handler: payrollSelfServiceFns.pendingRequestCountPortable }),
+  definePortableMutation({ name: "payrollSelfService:invite", handler: payrollSelfServiceFns.invitePortable }),
+  definePortableMutation({ name: "payrollSelfService:renewLink", handler: payrollSelfServiceFns.renewLinkPortable }),
+  definePortableMutation({ name: "payrollSelfService:revokeLink", handler: payrollSelfServiceFns.revokeLinkPortable }),
+  definePortableMutation({ name: "payrollSelfService:approveRequest", handler: payrollSelfServiceFns.approveRequestPortable }),
+  definePortableMutation({ name: "payrollSelfService:declineRequest", handler: payrollSelfServiceFns.declineRequestPortable }),
+  definePortableQuery({ name: "payrollSelfService:runStatements", handler: payrollSelfServiceFns.runStatementsPortable }),
+  definePortableMutation({ name: "payrollSelfService:publishT4Copies", handler: payrollSelfServiceFns.publishT4CopiesPortable }),
+  definePortableQuery({ name: "payrollSelfService:publishedT4Copies", handler: payrollSelfServiceFns.publishedT4CopiesPortable }),
+  definePortableQuery({ name: "employeePay:page", access: { audience: "public" }, handler: payrollSelfServiceFns.pagePortable }),
+  definePortableMutation({ name: "employeePay:verify", access: { audience: "public" }, handler: payrollSelfServiceFns.verifyPortable }),
+  definePortableMutation({ name: "employeePay:endSession", access: { audience: "public" }, handler: payrollSelfServiceFns.endSessionPortable }),
+  definePortableQuery({ name: "employeePay:olderStatements", access: { audience: "public" }, handler: payrollSelfServiceFns.olderStatementsPortable }),
+  definePortableMutation({ name: "employeePay:openStatement", access: { audience: "public" }, handler: payrollSelfServiceFns.openStatementPortable }),
+  definePortableMutation({ name: "employeePay:openT4", access: { audience: "public" }, handler: payrollSelfServiceFns.openT4Portable }),
+  definePortableMutation({ name: "employeePay:submitTd1", access: { audience: "public" }, handler: payrollSelfServiceFns.submitTd1Portable }),
+  definePortableMutation({ name: "employeePay:submitAddress", access: { audience: "public" }, handler: payrollSelfServiceFns.submitAddressPortable }),
   definePortableQuery({ name: "recordLinks:sourceRecords", handler: recordLinksFns.sourceRecordsPortable }),
   definePortableQuery({ name: "recordLinks:transactionLinks", handler: recordLinksFns.transactionLinksPortable }),
   definePortableQuery({ name: "recordLinks:documentLinks", handler: recordLinksFns.documentLinksPortable }),

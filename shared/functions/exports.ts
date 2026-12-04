@@ -17,6 +17,7 @@ import { documentAccessPredicate, filterDocumentLinkedRows } from "./documents";
 import { requireSocietyMembership } from "./access";
 import { exportRowsForReader } from "./minutesPrivacy";
 import { employeeRowsForReader } from "./employees";
+import { canReadPayrollRecords } from "./payrollRecordAccess";
 import { createDownloadUrl } from "../storage/signedUrl";
 import { sharePointDownloadBrokerUrl } from "../storage/sharePointBrokerUrl";
 import { visibleDirectoryRows } from "./peopleDirectory";
@@ -358,6 +359,14 @@ export const EXPORTABLE_TABLES = [
   "recurringScheduleRuns",
   "assetDepreciationSchedules",
   "assetDepreciationPostings",
+  // Employee self-service: link activity, employee requests (bank details stay
+  // in the vault; rows carry a masked summary), statement deliveries and T4
+  // employee copies (no SIN). Payroll-record readers only. The links
+  // themselves are bearer credentials and are not exported.
+  "payrollEmployeeLinkEvents",
+  "payrollEmployeeRequests",
+  "payrollStatementDeliveries",
+  "payrollT4EmployeeCopies",
 ] as const;
 
 const EXPORTABLE_SET = new Set<string>(EXPORTABLE_TABLES);
@@ -373,7 +382,13 @@ const SOCIETY_INDEX_BY_TABLE: Record<string, string> = {
   stockMovements: "by_society_date",
   billingInvoiceViews: "by_society_userId",
   listViews: "by_society_table",
+  payrollEmployeeLinkEvents: "by_society_employee_at",
+  payrollEmployeeRequests: "by_society_status",
+  payrollStatementDeliveries: "by_society_calculation",
+  payrollT4EmployeeCopies: "by_society_year",
 };
+/** Employee self-service records are payroll records: Owners and Admins only. */
+const PAYROLL_SELF_SERVICE_TABLES = new Set(["payrollEmployeeLinkEvents", "payrollEmployeeRequests", "payrollStatementDeliveries", "payrollT4EmployeeCopies"]);
 
 export async function listExportableTablesPortable(
   ctx: PortableQueryCtx,
@@ -669,6 +684,7 @@ async function paginateForSociety(
   }
   visibleRows = await exportRowsForReader(ctx, societyId, table, visibleRows);
   if (table === "employees") visibleRows = await employeeRowsForReader(ctx, societyId, visibleRows);
+  if (PAYROLL_SELF_SERVICE_TABLES.has(table) && !(await canReadPayrollRecords(ctx, societyId))) visibleRows = [];
   return { ...page, page: visibleRows.map((row: Record<string, any>) => sanitizeRow(row, options)) };
 }
 

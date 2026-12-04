@@ -10,7 +10,7 @@ import { TRANSCRIPT_READ_SCOPE } from "../minutesPrivacy";
 const RESOURCE_GROUPS: Record<string, readonly string[]> = {
   society: ["society", "dashboard", "organizationDetails", "organizationHistory", "firm", "organizationSetup"],
   members: ["members", "memberHistory", "memberGovernance", "personHistory", "peopleDirectory", "roleHolderHistory", "registerHistory", "orgChartAssignments"],
-  directors: ["directors"], employees: ["employees", "remuneration"], committees: ["committees"],
+  directors: ["directors"], employees: ["employees", "remuneration", "payrollSelfService", "payrollSelfServiceActions", "employeePayBanking"], committees: ["committees"],
   meetings: ["meetings", "meetingTemplates", "meetingMaterials", "agm", "calendarSync", "transcripts", "meetingSources", "meetingSourceSpeech", "meetingTranscription", "meetingRecordings", "meetingPersonalNotes"],
   minutes: ["minutes", "minuteBook", "minutesReview"], agendas: ["agendas"], motions: ["motions", "motionBacklog", "motionTemplates", "writtenResolutions", "memberProposals"],
   proxies: ["proxies"], conflicts: ["conflicts"], attestations: ["attestations", "pipaTraining"], auditors: ["auditors"], courtOrders: ["courtOrders"],
@@ -114,7 +114,9 @@ export const WORKSPACE_IMPORT_FUNCTIONS: ReadonlySet<string> = new Set([
   "workspaceImport:completeApply", "workspaceImport:verifyPage", "workspaceImport:finalize", "workspaceImport:abort", "workspaceImport:people",
   "workspaceImportActions:restoreSecrets",
 ]);
-const PUBLIC_HANDLERS = new Set(["http:authCapabilities", "workspaceDomains:resolveOrigin", "http:deploymentCapabilities", "publicPortal:getSocietyBySlug", "publicPortal:volunteerIntakeContext", "publicPortal:grantIntakeContext", "transparency:publicCenter", "partyPortals:center", "volunteers:submitApplication","grants:submitApplication", "publicPortal:getByToken", "publicPortal:submit", "partyPortals:getByToken", "partyPortals:respond", "onlinePayments:publicPayPage", "onlinePayments:startCheckout"]);
+const PUBLIC_HANDLERS = new Set(["http:authCapabilities", "workspaceDomains:resolveOrigin", "http:deploymentCapabilities", "publicPortal:getSocietyBySlug", "publicPortal:volunteerIntakeContext", "publicPortal:grantIntakeContext", "transparency:publicCenter", "partyPortals:center", "volunteers:submitApplication","grants:submitApplication", "publicPortal:getByToken", "publicPortal:submit", "partyPortals:getByToken", "partyPortals:respond", "onlinePayments:publicPayPage", "onlinePayments:startCheckout",
+  // The employee pay page: the personal link and a date-of-birth session are checked in each handler.
+  "employeePay:page", "employeePay:verify", "employeePay:endSession", "employeePay:olderStatements", "employeePay:openStatement", "employeePay:openT4", "employeePay:submitTd1", "employeePay:submitAddress", "employeePayBanking:submit"]);
 
 // These identifiers are citation keys or provider identifiers, never local row
 // references. Keep the exceptions endpoint-specific: targetId and other row
@@ -246,6 +248,8 @@ export function actionPermission(name: string, kind: "query" | "mutation" | "act
   // Named list views are shared with the workspace: every member may choose one;
   // saving, renaming and deleting them is a settings change, as for object views.
   if (domain === "listViews") return kind === "query" ? "society:read" : "settings:write";
+  // A count for "needs you" cards: the handler answers 0 to anyone without payroll access.
+  if (name === "payrollSelfService:pendingRequestCount") return "society:read";
   const resource = RESOURCES[domain];
   if (!resource) throw new Error(`Unclassified application action: ${name}.`);
   if (Object.prototype.hasOwnProperty.call(FINANCE_ACTION_PERMISSIONS, name)) return FINANCE_ACTION_PERMISSIONS[name];

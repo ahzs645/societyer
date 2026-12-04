@@ -225,6 +225,14 @@ export const TRANSFER_POLICY: Readonly<Record<string, TablePolicy>> = {
   recurringScheduleRuns: { mode: "copy", reason: "Which occurrences of each schedule were made, so none is made twice." },
   assetDepreciationPostings: { mode: "copy", reason: "Depreciation and disposal entries posted per period." },
   invoicePayLinks: skip("Bearer link a customer opens to pay; create a new link on the destination."),
+  payrollEmployeeLinks: skip("Personal pay page links are bearer credentials for this deployment; send employees new links on the destination."),
+  payrollEmployeeLinkEvents: { mode: "copy", reason: "When each employee's pay page was opened and what was sent from it." },
+  payrollEmployeeRequests: {
+    mode: "copy",
+    reason: "Employee TD1, address and bank requests and their decisions. A pending bank request's details are a vault record (sealed backup or re-entry).",
+  },
+  payrollStatementDeliveries: { mode: "copy", reason: "When each pay statement notice was sent and to which address." },
+  payrollT4EmployeeCopies: { mode: "copy", reason: "T4 employee copies published to pay pages, without the SIN." },
   meetingTranscriptionConnections: {
     mode: "copy-disabled",
     reason: "Transcription workers authenticate with this key hash; issue a new worker key on the destination.",

@@ -11,8 +11,7 @@
 
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned } from "./access";
-import { requirePermissionPortable } from "./permissions";
-import { PAYROLL_RECORD_PERMISSION } from "./payrollRecordAccess";
+import { requirePayStatementAccess } from "./payrollRecordAccess";
 import {
   isProviderImportedStatement,
   validatePayrollStatement,
@@ -53,9 +52,7 @@ export type PayStatementListItem = {
 const LIST_LIMIT = 1000;
 
 export async function requirePayrollRead(ctx: PortableQueryCtx, societyId: string) {
-  await requirePermissionPortable(ctx, societyId, "financials:read");
-  await requirePermissionPortable(ctx, societyId, "employees:read");
-  await requirePermissionPortable(ctx, societyId, PAYROLL_RECORD_PERMISSION);
+  await requirePayStatementAccess(ctx, societyId);
 }
 
 function listItem(row: PayStatementRow): PayStatementListItem {

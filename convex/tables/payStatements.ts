@@ -171,6 +171,8 @@ export const payStatementTables = {
     .index("by_society_key", ["societyId", "providerStatementKey"])
     .index("by_society_pay_run", ["societyId", "payRunId"])
     .index("by_society_employee", ["societyId", "employeeId"])
+    // The employee pay page lists one person's statements newest first, in pages.
+    .index("by_society_employee_pay_date", ["societyId", "employeeId", "payDate"])
     // The statement a pay stub document is the original of (the document page links back).
     .index("by_original_document", ["originalDocumentId"]),
 };

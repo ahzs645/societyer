@@ -350,6 +350,14 @@ export const EXPORTABLE_TABLES = [
   "recurringScheduleRuns",
   "assetDepreciationSchedules",
   "assetDepreciationPostings",
+  // Employee self-service: link activity, employee requests (bank details stay
+  // in the vault; rows carry a masked summary), statement deliveries and T4
+  // employee copies (no SIN). Payroll-record readers only. The links
+  // themselves are bearer credentials and are not exported.
+  "payrollEmployeeLinkEvents",
+  "payrollEmployeeRequests",
+  "payrollStatementDeliveries",
+  "payrollT4EmployeeCopies",
 ] as const;
 
 export const listExportableTables = authorizedQuery("exports:listExportableTables", query)({
