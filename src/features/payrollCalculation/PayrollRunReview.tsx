@@ -23,6 +23,7 @@ import { PayrollPayTable } from "./PayrollPayTable";
 import { PayrollStatusBadge, payrollRunTypeLabel } from "./payrollStatus";
 import { PayrollEhtReconciliationPanel } from "./PayrollEhtReconciliationPanel";
 import { PayrollRunSignoff } from "./PayrollRunSignoff";
+import type { PayrollSignoff } from "../../../shared/functions/payrollSignoff";
 import { PayrollRunStatementsPanel } from "../payrollSelfService/RunStatementActions";
 import { journalEntryHref, PayrollCalculationLedgerStatus, PayrollPostingToggle, usePayrollPostingReadiness } from "./PayrollLedgerControls";
 import { PayrollIssueList, payrollFailure, usePayrollPages } from "./payrollUi";
@@ -474,6 +475,8 @@ export function PayrollSavedReview({
   const toast = useToast();
   const canReadEmployees = usePermissions().can("employees:read");
   const postingReadiness = usePayrollPostingReadiness(societyId, response?.detail?.input?.payDate);
+  // Who may approve this draft (the same query the sign-off card reads).
+  const signoff = useQuery(api.payrollCalculation.signoff, response?.detail?.status === "draft" ? { societyId, id } : "skip") as PayrollSignoff | undefined;
   const postToLedger = post ?? Boolean(postingReadiness?.ready);
   async function action(operation: () => Promise<unknown>, message: string) {
     setBusy(true);
@@ -572,9 +575,12 @@ export function PayrollSavedReview({
               <button
                 type="button"
                 className="btn btn--accent"
+                // The preparer can't approve while someone else can (the note above says who).
+                title={signoff && !signoff.viewer.canApprove ? signoff.viewer.reason ?? "Your role can't approve payroll." : undefined}
                 disabled={
                   !canWrite ||
                   busy ||
+                  (signoff !== undefined && !signoff.viewer.canApprove) ||
                   record.result.blockers.length > 0 ||
                   record.result.employees.some(
                     (employee) => employee.blockers.length > 0,

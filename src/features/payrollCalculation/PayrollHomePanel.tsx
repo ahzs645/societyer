@@ -94,6 +94,8 @@ export function PayrollHomePanel({ societyId, workspace, ledger, children }: { s
   const lastRun = today ? runs.find((run) => run.payDate < today) : undefined;
   const next = home?.nextPay ?? (scheduledRun ? { payDate: scheduledRun.payDate, periodStart: scheduledRun.periodStart, periodEnd: scheduledRun.periodEnd, frequency: null } : null);
   const days = next && today ? daysUntil(today, next.payDate) : null;
+  // A regular run already recorded for that pay date (not a reversal).
+  const nextRun = next ? runs.find((run) => run.payDate === next.payDate && !run.reversedDate && run.source !== "native_reversal" && (run.runType ?? "regular") === "regular") ?? null : null;
   return (
     <section className="payroll-home" aria-label="Payroll at a glance">
       <div className="card payroll-home__next">
@@ -109,6 +111,7 @@ export function PayrollHomePanel({ societyId, workspace, ledger, children }: { s
               <p className="muted">
                 {days === 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`}
                 {next.frequency ? ` · ${PAY_FREQUENCY_LABELS[next.frequency] ?? next.frequency}` : " · From the payroll register"}
+                {nextRun ? " · Pay run recorded" : ""}
               </p>
               <p>
                 {next.periodStart && next.periodEnd
@@ -117,7 +120,12 @@ export function PayrollHomePanel({ societyId, workspace, ledger, children }: { s
                     ? `Covers work since the last pay date, ${formatDate(home.previousPayDate)}.`
                     : "The first pay date on the schedule."}
               </p>
-              <Link className="btn btn--sm" to={scheduledPayHref(next)}>Calculate this pay run</Link>
+              {/* Already calculated and finalized for this pay date: open it rather than start another. */}
+              {nextRun ? (
+                <Link className="btn btn--sm" to={nextRun.calculationId ? `${CALCULATOR}?tab=records&calculation=${encodeURIComponent(nextRun.calculationId)}` : payRunHref(nextRun._id)}>Open this pay run</Link>
+              ) : (
+                <Link className="btn btn--sm" to={scheduledPayHref(next)}>Calculate this pay run</Link>
+              )}
             </>
           ) : (
             <>
