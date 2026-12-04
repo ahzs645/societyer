@@ -682,7 +682,7 @@ export function MeetingEvidencePage() {
 
 /** Finance imports moved into Financials › Imported data (statements to verify); old links land there. */
 export function FinanceImportsPage() {
-  return <Navigate to="/app/financials?tab=imported&view=statements" replace />;
+  return <Navigate to="/app/financials/imported?view=statements" replace />;
 }
 
 /**

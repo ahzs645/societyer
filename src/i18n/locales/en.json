@@ -192,6 +192,18 @@
     "policiesPrivacy": "Policies & privacy",
     "assetsGroup": "Assets",
     "automation": "Automation",
+    "moneyIn": "Money in",
+    "moneyOut": "Money out",
+    "banking": "Banking",
+    "books": "Books",
+    "yearEnd": "Year-end",
+    "payrollGroup": "Payroll",
+    "treasurerReport": "Treasurer's report",
+    "claimsApprovals": "Claims and approvals",
+    "transactions": "Transactions",
+    "customers": "Customers",
+    "importedData": "Imported data",
+    "subscriptions": "Subscriptions",
     "tree": {
       "overview": "Overview"
     }

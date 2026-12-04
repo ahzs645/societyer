@@ -3,9 +3,14 @@
  * default pinned sidebar items can be tuned per-tenant without touching UI code.
  */
 import {
+  ArrowDownLeft,
+  ArrowUpRight,
   BookMarked,
+  BookOpen,
   Building2,
+  CalendarCheck,
   Landmark,
+  Wallet,
   LayoutGrid,
   Calendar,
   FileCheck,
@@ -45,10 +50,17 @@ export type NavChildConfig = string | {
   label?: string;
   end?: boolean;
   /**
-   * Pages reached as tabs of this one (the Books tabs under Accounting): they
-   * get no row of their own, and this row stays highlighted on them.
+   * Pages reached as tabs of this one (Subscriptions beside Transactions):
+   * they get no row of their own, and this row stays highlighted on them.
    */
   also?: string[];
+  /**
+   * Address prefixes that are not pages of their own but belong to this row
+   * (a fiscal year's page under Year-end reports, Wave records under
+   * Imported data): the row stays highlighted there and detail pages' crumbs
+   * lead back to it.
+   */
+  match?: string[];
 };
 
 /**
@@ -249,6 +261,15 @@ export const NAV_TREE: readonly NavTreeConfigEntry[] = [
       "/app/transparency",
     ],
   },
+  // Finance, in the order a treasurer works: what needs doing, money coming
+  // in, money going out, the bank, the books, the year end and payroll. Each
+  // section is a collapsible parent (its open state is remembered) tagged
+  // with the Finance area. Every page keeps its own module, permission and
+  // organization-kind gates from ROUTE_IDENTITY, so a row shows to exactly
+  // the people who could open the page before. A finance page added later
+  // without a place here joins the first section (FINANCE_PARENT_ID).
+  // `scripts/check-finance-navigation.ts` checks the sections, their sizes
+  // and that every finance route can be reached.
   {
     kind: "parent",
     id: "finance",
@@ -256,49 +277,107 @@ export const NAV_TREE: readonly NavTreeConfigEntry[] = [
     i18nKey: "nav.finance",
     icon: PiggyBank,
     area: "finance",
+    defaultOpen: true,
     children: [
-      // Financials' tab row covers the receipt inbox, rules, tags and statement imports (FinancialsNav).
-      {
-        to: "/app/financials",
-        label: "Overview",
-        end: true,
-        also: ["/app/financials/receipts", "/app/transaction-rules", "/app/financials/tags", "/app/finance-imports"],
-      },
+      { to: "/app/financials", label: "Overview", end: true },
       "/app/treasurer",
+    ],
+  },
+  {
+    kind: "parent",
+    id: "finance-money-in",
+    label: "Money in",
+    i18nKey: "nav.moneyIn",
+    icon: ArrowDownLeft,
+    area: "finance",
+    children: [
       "/app/invoices",
+      "/app/invoices/customers",
+      "/app/financials/online-payments",
+      "/app/receipts",
+      // Grants (with their sources) and funding agreements: money the organization is given.
+      "/app/grants",
+      "/app/agreements",
+      "/app/membership",
+    ],
+  },
+  {
+    kind: "parent",
+    id: "finance-money-out",
+    label: "Money out",
+    i18nKey: "nav.moneyOut",
+    icon: ArrowUpRight,
+    area: "finance",
+    children: [
       "/app/bills",
       "/app/bills/vendors",
+      "/app/approvals",
+      "/app/financials/payment-batches",
       "/app/payouts",
-      // The calculator and payroll tools open from the Payroll page's header.
-      { to: "/app/payroll", also: ["/app/payroll/calculator"] },
+      "/app/spend-budgets",
+      "/app/financials/receipt-inbox",
+      "/app/dividends",
+    ],
+  },
+  {
+    kind: "parent",
+    id: "finance-banking",
+    label: "Banking",
+    i18nKey: "nav.banking",
+    icon: Landmark,
+    area: "finance",
+    children: [
+      // Subscriptions and tags are tabs beside Transactions and Rules (FinancialsNav).
+      { to: "/app/financials/transactions", also: ["/app/financials/subscriptions"] },
+      "/app/financials/accounts",
       "/app/corporate-cards",
       "/app/investments",
-      "/app/financials/accounts",
-      // One row for the books: its pages are the tabs across the top of each (BooksNav).
-      {
-        to: "/app/financials/accounting",
-        also: [
-          "/app/financials/budgets",
-          "/app/financials/planning",
-          "/app/financials/reports",
-          "/app/financials/journal-entries",
-          "/app/financials/chart-of-accounts",
-          "/app/financials/books-settings",
-          "/app/financials/year-end-close",
-          "/app/financials/change-log",
-          "/app/financials/sales-tax",
-        ],
-      },
       "/app/reconciliation",
-      "/app/approvals",
-      "/app/spend-budgets",
-      "/app/financials/year-end",
-      "/app/grants",
-      "/app/receipts",
-      "/app/membership",
-      "/app/dividends",
-      "/app/agreements",
+      { to: "/app/transaction-rules", also: ["/app/financials/tags"] },
+      // Wave records and the old Finance imports address open from Imported data.
+      { to: "/app/financials/imported", match: ["/app/financials/wave", "/app/finance-imports"] },
     ],
+  },
+  {
+    kind: "parent",
+    id: "finance-books",
+    label: "Books",
+    i18nKey: "nav.books",
+    icon: BookOpen,
+    area: "finance",
+    children: [
+      "/app/financials/reports",
+      // Recurring journal, bill and accrual schedules sit beside journal entries (BooksNav).
+      { to: "/app/financials/journal-entries", also: ["/app/financials/recurring-schedules"] },
+      "/app/financials/chart-of-accounts",
+      { to: "/app/financials/budgets", also: ["/app/financials/planning"] },
+      "/app/financials/sales-tax",
+      "/app/financials/accounting",
+      "/app/financials/change-log",
+      "/app/financials/books-settings",
+    ],
+  },
+  {
+    kind: "parent",
+    id: "finance-year-end",
+    label: "Year-end",
+    i18nKey: "nav.yearEnd",
+    icon: CalendarCheck,
+    area: "finance",
+    children: [
+      "/app/financials/year-end-close",
+      // A fiscal year's page (FY 2025-2026) opens from the year-end reports.
+      { to: "/app/financials/year-end", match: ["/app/financials/fy"] },
+    ],
+  },
+  {
+    kind: "parent",
+    id: "finance-payroll",
+    label: "Payroll",
+    i18nKey: "nav.payrollGroup",
+    icon: Wallet,
+    area: "finance",
+    children: ["/app/payroll", "/app/payroll/calculator"],
   },
   {
     kind: "parent",

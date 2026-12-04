@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { BooksNav } from "../components/BooksNav";
 import { useSociety } from "../../../hooks/useSociety";
 import { useUrlTab } from "../../../hooks/useUrlTab";
 import { organizationVocabulary } from "../../../lib/organizationVocabulary";
@@ -306,11 +307,14 @@ export function YearEndReportsPage() {
             : <p>Covers the annual statement, restricted funds, BC Community Gaming Grants actuals and budget, and a readiness checklist.</p>
         }
         actions={
-          <Link className="btn-action" to="/app/financials">
-            <ArrowLeft size={12} /> Financials
-          </Link>
+          fiscalYear && (financials ?? []).some((row: any) => String(row.fiscalYear) === fiscalYear) ? (
+            <Link className="btn-action" to={`/app/financials/fy/${encodeURIComponent(fiscalYear)}`}>
+              Statements for FY {fiscalYear}
+            </Link>
+          ) : undefined
         }
       />
+      <BooksNav />
 
       <div className="row year-end-controls" style={{ gap: 12, alignItems: "flex-end", flexWrap: "wrap", marginBottom: 12 }}>
         <Field label="Fiscal year">

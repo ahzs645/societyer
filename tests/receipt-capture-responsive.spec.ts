@@ -130,7 +130,7 @@ test("receipts are read, checked and confirmed, and the email drawer fits, at ea
     if (message.type() === "error") errors.push(`console: ${message.text()}`);
   });
 
-  await page.goto("/demo/app/financials/receipts");
+  await page.goto("/demo/app/financials/receipt-inbox");
   await expect(page.getByRole("heading", { name: "Receipt inbox", exact: true })).toBeVisible();
   await expect(page.locator(".receipt-inbox__list > li").first()).toBeVisible();
   await noOverflow(page, testInfo, "inbox");

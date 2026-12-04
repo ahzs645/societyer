@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
-import { ArrowLeft, BadgeDollarSign, Pencil, Save } from "lucide-react";
+import { BadgeDollarSign, Pencil, Save } from "lucide-react";
 import { PageHeader, SeedPrompt } from "../../../pages/_helpers";
 import { useCurrentUserId } from "../../../hooks/useCurrentUser";
 import { useSociety } from "../../../hooks/useSociety";
@@ -192,9 +192,6 @@ function GrantWorkspacePage({ initialEditing = false }: { initialEditing?: boole
 
   return (
     <div className="page">
-      <Link to="/app/grants" className="row muted" style={{ marginBottom: 12, fontSize: "var(--fs-sm)" }}>
-        <ArrowLeft size={12} /> All grants
-      </Link>
       <PageHeader
         title={grant.title}
         icon={<BadgeDollarSign size={16} />}

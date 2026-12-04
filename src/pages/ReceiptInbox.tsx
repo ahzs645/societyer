@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Inbox, Mail, Wand2 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Inbox, Mail, Wand2 } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useSociety } from "../hooks/useSociety";
@@ -21,7 +21,6 @@ import { ReceiptInboxItem } from "../features/financials/receipts/ReceiptInboxIt
 import { errorMessage } from "../features/financials/banking/types";
 import type { InboxItem, ReceiptCaptureSettings, ReceiptInboxData } from "../features/financials/receipts/types";
 import { ReceiptCaptureDrawer } from "../features/financials/receipts/ReceiptCaptureDrawer";
-import { FinancialsNav } from "../features/financials/components/FinancialsNav";
 import { BillDrawer } from "../features/bills/BillDrawer";
 import { draftFromWorkspace } from "../features/bills/useBillReading";
 import type { BillsWorkspace } from "../features/bills/types";
@@ -162,7 +161,6 @@ export function ReceiptInboxPage() {
         }
         actions={
           <>
-            <Link className="btn-action" to="/app/financials?tab=transactions"><ArrowLeft size={12} aria-hidden="true" /> Transactions</Link>
             <button type="button" className="btn-action" onClick={() => setSettingsOpen(true)}><Mail size={12} aria-hidden="true" /> Email and reading</button>
             <button type="button" className="btn-action btn-action--primary" disabled={!canWrite || busy || highConfidence === 0} onClick={() => void runMatchAll()}>
               <Wand2 size={12} aria-hidden="true" /> Match all high-confidence{highConfidence ? ` (${highConfidence})` : ""}
@@ -170,7 +168,6 @@ export function ReceiptInboxPage() {
           </>
         }
       />
-      <FinancialsNav current="receipts" />
 
       <ReceiptBulkUpload societyId={society._id} canWrite={canWrite} />
 

@@ -501,7 +501,7 @@ export function TreasurerPage() {
   return (
     <div className="page page--wide treasurer-page">
       <PageHeader
-        title="Treasurer dashboard"
+        title="Treasurer's report"
         icon={<PiggyBank size={16} />}
         iconColor="green"
         subtitle="The treasurer's report: income and spending for a period, where the money comes from, budget variance and restricted grants."

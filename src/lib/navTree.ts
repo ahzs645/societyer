@@ -14,6 +14,8 @@ export type NavTreeChild = {
   end?: boolean;
   /** Routes shown as this page's tabs: no row of their own, and they highlight this one. */
   also?: string[];
+  /** Address prefixes (not pages of their own) that belong to this row. */
+  match?: string[];
 };
 
 export type NavTreeParentNode = {
@@ -56,11 +58,13 @@ function resolveTree(): NavTreeNode[] {
       placed.add(config.to);
       const also = (config.also ?? []).filter((path) => assertRoute(path) && !placed.has(path));
       for (const path of also) placed.add(path);
+      const match = typeof child === "string" ? [] : child.match ?? [];
       children.push({
         to: config.to,
         ...(config.label ? { treeLabel: config.label } : {}),
         ...(config.end ? { end: true } : {}),
         ...(also.length ? { also } : {}),
+        ...(match.length ? { match } : {}),
       });
     }
     if (children.length === 0) continue;
@@ -123,11 +127,12 @@ export function navRouteForPath(pathname: string): string | null {
   let best: string | null = null;
   let bestLength = -1;
   for (const node of RESOLVED_NAV_TREE) {
-    const candidates: Array<{ to: string; also?: string[] }> = node.kind === "item" ? [node] : node.children;
+    const candidates: Array<{ to: string; also?: string[]; match?: string[] }> = node.kind === "item" ? [node] : node.children;
     for (const candidate of candidates) {
       // `end` only constrains highlighting; for ownership a detail path under
-      // Financials still belongs to it. A tab page (`also`) belongs to its row.
-      for (const path of [candidate.to, ...(candidate.also ?? [])]) {
+      // Financials still belongs to it. A tab page (`also`) and an address
+      // prefix it owns (`match`) belong to its row.
+      for (const path of [candidate.to, ...(candidate.also ?? []), ...(candidate.match ?? [])]) {
         if (!routeMatches(path, pathname, path === "/app")) continue;
         if (path.length > bestLength) {
           best = candidate.to;
@@ -200,6 +205,17 @@ export function breadcrumbTrailForPath(pathname: string): BreadcrumbTrailEntry[]
       ancestor = candidate;
       break;
     }
+  }
+  // A detail page under an address prefix a row claims (`match`: a fiscal
+  // year's page under Year-end reports) leads back to that row, not to the
+  // page its address happens to sit under.
+  const owner = navRouteForPath(clean);
+  if (owner && owner !== "/app" && owner !== ancestor && !clean.startsWith(`${owner}/`) && ROUTE_IDENTITY[owner]) {
+    const parent = navParentForRoute(owner);
+    return [
+      ...(parent ? [{ label: parent.label, parent }] : []),
+      { label: ROUTE_IDENTITY[owner].label, to: owner, routeKey: owner },
+    ];
   }
   if (!ancestor || ancestor === "/app") return null;
   const trail: BreadcrumbTrailEntry[] = [];

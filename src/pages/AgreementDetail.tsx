@@ -1,7 +1,7 @@
 import { InsuranceClausePanel } from "../features/insurance/InsuranceClausePanel";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { AlertTriangle, ArrowLeft, Ban, CheckCircle2, FileSignature, FileText, GitBranch, Pencil, RefreshCcw, Trash2 } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, FileSignature, FileText, GitBranch, Pencil, RefreshCcw, Trash2 } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../convex/_generated/dataModel";
 import { useRecordQuery } from "../hooks/useRecordQuery";
@@ -180,9 +180,6 @@ export function AgreementDetailPage() {
 
   return (
     <div className="page">
-      <Link to="/app/agreements" className="row muted" style={{ marginBottom: 12, fontSize: "var(--fs-sm)" }}>
-        <ArrowLeft size={12} /> All agreements
-      </Link>
       <PageHeader
         title={agreement.title}
         icon={<FileSignature size={16} />}

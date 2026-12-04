@@ -192,6 +192,18 @@
     "policiesPrivacy": "Politiques et confidentialité",
     "assetsGroup": "Actifs",
     "automation": "Automatisation",
+    "moneyIn": "Entrées d'argent",
+    "moneyOut": "Sorties d'argent",
+    "banking": "Banque",
+    "books": "Comptabilité",
+    "yearEnd": "Fin d'exercice",
+    "payrollGroup": "Paie",
+    "treasurerReport": "Rapport du trésorier",
+    "claimsApprovals": "Demandes et approbations",
+    "transactions": "Opérations",
+    "customers": "Clients",
+    "importedData": "Données importées",
+    "subscriptions": "Abonnements",
     "tree": {
       "overview": "Aperçu"
     }

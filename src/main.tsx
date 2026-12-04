@@ -11,10 +11,12 @@ import { WebMcpTools } from "./features/webmcp/WebMcpTools";
 import { ModuleGate } from "./components/ModuleGate";
 import { AppBootScreen } from "./components/AppBootScreen";
 import { EntityKindGate } from "./components/EntityKindGate";
+import { RedirectKeepingQuery } from "./components/RedirectKeepingQuery";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ConfirmProvider, PromptProvider } from "./components/Modal";
 import { ToastProvider } from "./components/Toast";
 import { applyThemePreference, getStoredThemePreference } from "./lib/theme";
+import { applyStoredHideAmounts } from "./lib/hideAmounts";
 import { captureInstallPrompt, isStandalonePwa, registerServiceWorker } from "./lib/pwa";
 import { installStaleBuildRecovery } from "./lib/staleBuild";
 import { appRuntimeNeedsSetup, isBrowserLocalWorkspace } from "./lib/appRuntime";
@@ -211,6 +213,7 @@ const E2ERouterBridge = import.meta.env.VITE_E2E_TEST_HARNESS === "1"
   : null;
 
 applyThemePreference(getStoredThemePreference());
+applyStoredHideAmounts();
 installStaleBuildRecovery();
 registerServiceWorker();
 captureInstallPrompt();
@@ -518,6 +521,10 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="minute-book" element={<MinuteBookPage />} />
             <Route path="conflicts" element={<ConflictsPage />} />
             <Route path="financials" element={<FinancialsPage />} />
+            {/* Financials' views at their own addresses (older ?tab= links move here). */}
+            <Route path="financials/transactions" element={<FinancialsPage />} />
+            <Route path="financials/subscriptions" element={<FinancialsPage />} />
+            <Route path="financials/imported" element={<FinancialsPage />} />
             <Route path="financials/accounting" element={<AccountingWorkbenchPage />} />
             <Route path="financials/planning" element={<CostPlanningPage />} />
             <Route path="financials/reports" element={<Navigate to="/app/financials/reports/balance-sheet" replace />} />
@@ -533,7 +540,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="financials/year-end-close" element={<YearEndClosePage />} />
             <Route path="financials/change-log" element={<ChangeLogPage />} />
             <Route path="financials/accounts" element={<BankAccountsPage />} />
-            <Route path="financials/receipts" element={<ReceiptInboxPage />} />
+            <Route path="financials/receipt-inbox" element={<ReceiptInboxPage />} />
+            <Route path="financials/receipts" element={<RedirectKeepingQuery to="/app/financials/receipt-inbox" />} />
             <Route path="financials/year-end" element={<YearEndReportsPage />} />
             <Route path="financials/budgets" element={<BudgetsPage />} />
             <Route path="financials/tags" element={<TransactionTagsPage />} />
@@ -591,6 +599,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="spend-budgets" element={<SpendBudgetsPage />} />
             <Route path="transaction-rules" element={<TransactionRulesPage />} />
             <Route path="invoices" element={<InvoicesPage />} />
+            <Route path="invoices/customers" element={<InvoicesPage />} />
             <Route path="bills" element={withModule("bills", <BillsPage />)} />
             <Route path="bills/vendors" element={withModule("bills", <BillVendorsPage />)} />
             <Route path="payouts" element={withModule("bills", <PayoutsPage />)} />

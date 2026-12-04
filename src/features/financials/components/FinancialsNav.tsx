@@ -1,47 +1,39 @@
 import { useNavigate } from "react-router-dom";
 import { Tabs } from "../../../components/primitives";
+import { BANKING_TABS, type BankingArea, type FinancialsTab } from "./financeTabs";
 
-/** The Financials page's own views (`?tab=`). */
-export type FinancialsTab = "overview" | "transactions" | "imported" | "subscriptions";
-/** Pages that work on the same transactions, shown as tabs beside them. */
-type FinancialsArea = FinancialsTab | "receipts" | "rules" | "tags";
+export { FINANCIALS_TABS, FINANCIALS_VIEW_PATHS, type FinancialsTab } from "./financeTabs";
 
-const AREAS: Array<{ id: FinancialsArea; label: string; to: string }> = [
-  { id: "overview", label: "Overview", to: "/app/financials" },
-  { id: "transactions", label: "Transactions", to: "/app/financials?tab=transactions" },
-  { id: "imported", label: "Imported data", to: "/app/financials?tab=imported" },
-  { id: "subscriptions", label: "Subscriptions", to: "/app/financials?tab=subscriptions" },
-  { id: "receipts", label: "Receipt inbox", to: "/app/financials/receipts" },
-  { id: "rules", label: "Rules", to: "/app/transaction-rules" },
-  { id: "tags", label: "Tags", to: "/app/financials/tags" },
-];
-
-const PAGE_TABS = new Set<FinancialsArea>(["overview", "transactions", "imported", "subscriptions"]);
+const PAGE_TABS = new Set<BankingArea>(["transactions", "imported", "subscriptions"]);
 
 /**
- * One row of tabs across Financials and the pages that work on its
- * transactions (receipt inbox, categorisation rules, tags), so each is a
- * click from the others and the sidebar needs one row for all of them. On
- * the Financials page its own views switch in place (`onSelectTab`).
+ * The few views that work on the same bank lines: transactions, the
+ * subscriptions found in them, the rules and tags that sort them and the
+ * imported data they came from (BANKING_TABS). The sidebar's Banking section
+ * holds the rest, so this row fits a desktop and scrolls on a phone with the
+ * current tab in view. The Financials overview has no tab row: it is its own
+ * page in the sidebar. On the Financials page its own views switch through
+ * `onSelectTab`.
  */
 export function FinancialsNav({ current, onSelectTab }: {
-  current: FinancialsArea;
+  current: FinancialsTab | "rules" | "tags";
   onSelectTab?: (tab: FinancialsTab) => void;
 }) {
   const navigate = useNavigate();
+  if (current === "overview") return null;
   return (
     <div className="financials-tabs">
-      <Tabs<FinancialsArea>
+      <Tabs<BankingArea>
         value={current}
-        ariaLabel="Financials sections"
+        ariaLabel="Bank transactions"
         onChange={(id) => {
           if (onSelectTab && PAGE_TABS.has(id)) {
             onSelectTab(id as FinancialsTab);
             return;
           }
-          navigate(AREAS.find((area) => area.id === id)?.to ?? "/app/financials");
+          navigate(BANKING_TABS.find((tab) => tab.id === id)?.to ?? "/app/financials/transactions");
         }}
-        items={AREAS.map(({ id, label }) => ({ id, label }))}
+        items={BANKING_TABS.map(({ id, label }) => ({ id, label }))}
       />
     </div>
   );

@@ -315,6 +315,8 @@
     "test:pathway-ui": "playwright test -c playwright.pathway.config.ts",
     "test:interface-route-coverage": "tsx scripts/check-interface-route-coverage.ts",
     "test:app-route-hrefs": "tsx scripts/check-app-route-hrefs.ts",
+    "test:finance-navigation": "tsx scripts/check-finance-navigation.ts",
+    "test:hide-amounts": "tsx scripts/check-hide-amounts.ts",
     "test:portable-query-cache": "tsx scripts/check-portable-query-cache.ts",
     "test:local-workspace-scale": "tsx scripts/check-local-workspace-scale.ts",
     "test:local-workspace-perf": "NODE_OPTIONS=--max-old-space-size=6144 tsx scripts/check-local-workspace-perf.mjs",

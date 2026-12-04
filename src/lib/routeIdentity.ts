@@ -18,6 +18,8 @@ import {
   AlertTriangle,
   Archive,
   ArrowDownToLine,
+  ArrowLeftRight,
+  Repeat,
   BadgeDollarSign,
   Bell,
   BookKey,
@@ -380,6 +382,11 @@ export const ROUTE_IDENTITY: Record<string, RouteIdentity> = {
 
   // ---- Finance ----
   "/app/financials": { icon: PiggyBank, group: "finance", label: "Financials" },
+  // Financials' own views, each at its own address so the sidebar shows where you are
+  // (the older ?tab= links move to these).
+  "/app/financials/transactions": { icon: ArrowLeftRight, group: "finance", label: "Transactions" },
+  "/app/financials/subscriptions": { icon: Repeat, group: "finance", label: "Subscriptions" },
+  "/app/financials/imported": { icon: ArrowDownToLine, group: "finance", label: "Imported data" },
   "/app/financials/accounting": { icon: Calculator, group: "finance", label: "Accounting" },
   "/app/financials/planning": { icon: Gauge, group: "finance", label: "Cost planning" },
   "/app/financials/reports": { icon: FileChartColumn, group: "finance", label: "Financial reports" },
@@ -394,15 +401,19 @@ export const ROUTE_IDENTITY: Record<string, RouteIdentity> = {
   "/app/financials/year-end-close": { icon: BookLock, group: "finance", label: "Year-end close" },
   "/app/financials/change-log": { icon: BookLock, group: "finance", label: "Change log" },
   "/app/financials/year-end": { icon: CalendarCheck, group: "finance", label: "Year-end reports" },
-  "/app/finance-imports": { icon: ArrowDownToLine, group: "finance", label: "Finance imports" },
-  "/app/treasurer": { icon: Landmark, group: "finance", label: "Treasurer" },
-  "/app/approvals": { icon: ClipboardCheck, group: "finance", label: "Approvals" },
+  // The treasurer's report for a period, as read to the board (Financials is the books' home).
+  "/app/treasurer": { icon: Landmark, group: "finance", label: "Treasurer's report" },
+  "/app/approvals": { icon: ClipboardCheck, group: "finance", label: "Claims and approvals" },
   "/app/financials/accounts": { icon: Landmark, group: "finance", label: "Accounts" },
-  "/app/financials/receipts": { icon: Inbox, group: "finance", label: "Receipt inbox" },
+  // Receipts waiting to be matched to bank lines. /app/financials/receipts
+  // redirects here; donation receipts are /app/receipts.
+  "/app/financials/receipt-inbox": { icon: Inbox, group: "finance", label: "Receipt inbox" },
   "/app/spend-budgets": { icon: Gauge, group: "finance", label: "Spend budgets" },
   "/app/transaction-rules": { icon: Zap, group: "finance", label: "Transaction rules" },
   "/app/financials/tags": { icon: Tags, group: "finance", label: "Tags" },
   "/app/invoices": { icon: ReceiptText, group: "finance", label: "Invoices" },
+  // The Invoices page's Customers section, at its own address.
+  "/app/invoices/customers": { icon: Contact, group: "finance", label: "Customers" },
   "/app/bills": { icon: ReceiptText, group: "finance", label: "Bills", module: "bills" },
   "/app/bills/vendors": { icon: Building2, group: "finance", label: "Vendors", module: "bills" },
   "/app/payouts": { icon: HandCoins, group: "finance", label: "Payouts", module: "bills" },
