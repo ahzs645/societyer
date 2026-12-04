@@ -91,7 +91,9 @@ export const bankingTables = {
     field: v.string(),
     previous: v.union(v.string(), v.null()),
     createdAtISO: v.string(),
-  }).index("by_merge", ["mergeId"]),
+  })
+    .index("by_merge", ["mergeId"])
+    .index("by_society", ["societyId"]),
 
   receiptInboxItems: defineTable({
     societyId: v.id("societies"),

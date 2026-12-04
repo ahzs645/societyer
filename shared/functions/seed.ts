@@ -13,6 +13,7 @@
 import type { PortableMutationCtx } from "../portable/ctx";
 import { riversideGamingProgramStatement } from "../programStatement";
 import { syncMotionsForMinutes } from "./minutes";
+import { invalidateLedgerCaches } from "./ledgerWriter";
 import { syncAgreementDeadlines } from "./agreements";
 import { addDaysIso } from "../agreements";
 import { todayDateOnly } from "../dateOnly";
@@ -2683,10 +2684,14 @@ async function wipe(ctx: PortableMutationCtx) {
     ...CORPORATION_DEMO_TABLE_ORDER.filter((table) => !CORPORATION_WIPE_ALREADY_LISTED.has(table)),
     "societies",
   ];
+  // Stored balances and change counters follow the journal (shared/functions/ledgerWriter.ts): last, after the lines.
+  tables.push("bankAccountMergeMoves", "ledgerBalances", "ledgerRollupStates", "financeRevisions");
   for (const t of tables) {
     const rows = await ctx.db.query(t).collect();
     for (const r of rows) await ctx.db.delete(r._id);
   }
+  // The writer cached counter rows deleted just now; the seed writes new ones.
+  invalidateLedgerCaches(ctx.db);
 }
 
 function inferSeedAgendaItemType(title: string) {
