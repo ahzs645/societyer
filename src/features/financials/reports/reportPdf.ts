@@ -20,6 +20,7 @@ export async function buildBrandedReportPdf(props: BrandedReportPdfProps): Promi
 }
 export async function downloadBrandedReportPdf(props: BrandedReportPdfProps, filename?: string) {
   const bytes = await buildBrandedReportPdf(props);
-  const name = (filename ?? props.report.title).replace(/[^a-z0-9 _-]/gi, "_").slice(0, 160) || "Report";
+  // Commas and dots are safe in file names ("Santos, Avery"); a name that already ends in .pdf keeps one.
+  const name = (filename ?? props.report.title).replace(/\.pdf$/i, "").replace(/[^a-z0-9 _.,-]/gi, "_").slice(0, 160) || "Report";
   triggerBlobDownload(new Blob([bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }), `${name}.pdf`);
 }

@@ -199,6 +199,26 @@
   cursor: pointer;
   input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: token(accent); }
 }
+// Date of birth as day, month and year side by side; the month takes the room.
+.employee-pay__birth {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.3fr);
+  gap: token(s-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  legend {
+    margin-bottom: token(s-1);
+    padding: 0;
+    font-weight: token(fw-medium);
+  }
+  .employee-pay__field > span {
+    font-weight: token(fw-regular);
+    color: token(text-secondary);
+    font-size: token(fs-sm);
+  }
+}
 .employee-pay__fieldset {
   display: flex;
   flex-direction: column;

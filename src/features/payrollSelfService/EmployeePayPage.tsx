@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useParams } from "react-router-dom";
 import { CalendarDays, Download, FileText, Landmark, LogOut, MapPin, Receipt, ShieldCheck } from "lucide-react";
 import { api } from "@/lib/convexApi";
+import { HIDE_AMOUNTS_ATTRIBUTE } from "../../lib/hideAmounts";
 import { isLocalDataRuntime } from "@/lib/staticRuntime";
 import { Money } from "../../components/Money";
 import { formatDate } from "../../lib/format";
@@ -58,9 +59,23 @@ async function downloadReport(report: ReturnType<typeof payrollStatementReport>,
 
 /* --------------------------------------------------------- second question */
 
+const BIRTH_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "1991-06-14" from the three fields, or "" until they make a real date. */
+function birthDateFrom(birth: { day: string; month: string; year: string }) {
+  const day = Number(birth.day), month = Number(birth.month), year = Number(birth.year);
+  if (!/^\d{4}$/.test(birth.year) || !month || !Number.isInteger(day) || day < 1) return "";
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (day > last) return "";
+  return `${birth.year}-${birth.month}-${String(day).padStart(2, "0")}`;
+}
+
 function VerifyForm({ token, onVerified, ended }: { token: string; onVerified: (session: string) => void; ended: boolean }) {
   const verify = useMutation(api.employeePay.verify);
-  const [birthDate, setBirthDate] = useState("");
+  // Day, month and year as three fields: quicker on a phone than scrolling a
+  // calendar back decades. They make the same YYYY-MM-DD the check expects.
+  const [birth, setBirth] = useState({ day: "", month: "", year: "" });
+  const birthDate = birthDateFrom(birth);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(ended ? "Your session ended. Enter your date of birth again to continue." : "");
   const [locked, setLocked] = useState(false);
@@ -88,10 +103,24 @@ function VerifyForm({ token, onVerified, ended }: { token: string; onVerified: (
         <ShieldCheck size={28} aria-hidden="true" className="employee-pay__verify-icon" />
         <h1>Your pay page</h1>
         <p>To keep your pay private, enter your date of birth.</p>
-        <label className="employee-pay__field">
-          <span>Date of birth</span>
-          <input type="date" required autoComplete="bday" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} max="2100-12-31" />
-        </label>
+        <fieldset className="employee-pay__birth">
+          <legend>Date of birth</legend>
+          <label className="employee-pay__field employee-pay__birth-day">
+            <span>Day</span>
+            <input inputMode="numeric" pattern="[0-9]*" maxLength={2} autoComplete="bday-day" placeholder="DD" value={birth.day} onChange={(event) => setBirth((old) => ({ ...old, day: event.target.value.replace(/\D/g, "") }))} required />
+          </label>
+          <label className="employee-pay__field employee-pay__birth-month">
+            <span>Month</span>
+            <select autoComplete="bday-month" value={birth.month} onChange={(event) => setBirth((old) => ({ ...old, month: event.target.value }))} required>
+              <option value="">Month</option>
+              {BIRTH_MONTHS.map((name, index) => <option key={name} value={String(index + 1).padStart(2, "0")}>{name}</option>)}
+            </select>
+          </label>
+          <label className="employee-pay__field employee-pay__birth-year">
+            <span>Year</span>
+            <input inputMode="numeric" pattern="[0-9]*" maxLength={4} autoComplete="bday-year" placeholder="YYYY" value={birth.year} onChange={(event) => setBirth((old) => ({ ...old, year: event.target.value.replace(/\D/g, "") }))} required />
+          </label>
+        </fieldset>
         {message && <p className="employee-pay__error" role="alert">{message}</p>}
         <button type="submit" className="btn btn--accent employee-pay__primary" disabled={!birthDate || busy}>{busy ? "Checking…" : "Open my pay page"}</button>
         <p className="employee-pay__fine">After five wrong tries this link locks, and your payroll administrator can send you a new one.</p>
@@ -399,7 +428,7 @@ function BankForm({ token, session, onFile, onSessionError }: { token: string; s
         {onFile ? <>On file: institution {onFile.institution}, transit {onFile.transitMasked}, account {onFile.accountMasked}.</> : "No direct deposit account on file."}
       </p>
       {local ? (
-        <p className="employee-pay__muted">Bank details can be changed only when your employer uses the hosted Societyer service. Ask your payroll administrator.</p>
+        <p className="employee-pay__muted">Bank details can’t be sent from this page yet. Give your new account details to your payroll administrator directly.</p>
       ) : (
         <>
           {field("institution", "Institution number", "Three digits, from a void cheque or your bank's app.", 3)}
@@ -439,10 +468,18 @@ function OpenPayPage({ token, session, data, onSignOut, onSessionError }: { toke
       </header>
 
       <section className="employee-pay__summary" aria-label="Summary">
-        <div className="employee-pay__tile">
+        {/* Next pay date and vacation share the first row; alone, the pay date takes it. */}
+        <div className={data.vacation ? "employee-pay__tile" : "employee-pay__tile employee-pay__tile--wide"}>
           <span className="employee-pay__tile-label"><CalendarDays size={14} aria-hidden="true" /> Next pay date</span>
-          <strong>{data.nextPayDate ? formatDate(data.nextPayDate) : "Not scheduled"}</strong>
+          <strong>{data.nextPayDate ? formatDate(data.nextPayDate) : "Not scheduled yet"}</strong>
         </div>
+        {data.vacation && (
+          <div className="employee-pay__tile">
+            <span className="employee-pay__tile-label">Vacation left</span>
+            <strong>{data.vacation.remainingHours} hours</strong>
+            <span className="employee-pay__muted">{data.vacation.phase === "before_entitlement" ? `Earned on ${formatDate(data.vacation.earnedOn)}` : `Take by ${formatDate(data.vacation.takeBy)}`}</span>
+          </div>
+        )}
         {data.yearToDate && (
           <div className="employee-pay__tile employee-pay__tile--wide">
             <span className="employee-pay__tile-label">{data.yearToDate.year} so far</span>
@@ -452,13 +489,6 @@ function OpenPayPage({ token, session, data, onSignOut, onSessionError }: { toke
               <div><dt>Net</dt><dd><Money cents={data.yearToDate.netCents} /></dd></div>
             </dl>
             <span className="employee-pay__muted">As of {formatDate(data.yearToDate.asOfPayDate)}</span>
-          </div>
-        )}
-        {data.vacation && (
-          <div className="employee-pay__tile">
-            <span className="employee-pay__tile-label">Vacation left</span>
-            <strong>{data.vacation.remainingHours} hours</strong>
-            <span className="employee-pay__muted">{data.vacation.phase === "before_entitlement" ? `Earned on ${formatDate(data.vacation.earnedOn)}` : `Take by ${formatDate(data.vacation.takeBy)}`}</span>
           </div>
         )}
       </section>
@@ -504,6 +534,16 @@ export function EmployeePayPage() {
   const [session, setSession] = useState<string | null>(null);
   const [ended, setEnded] = useState(false);
   const endSession = useMutation(api.employeePay.endSession);
+  // "Hide amounts" is the administrator's screen-sharing switch; an employee
+  // looking at their own pay always sees it, even in a browser where it's on.
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.getAttribute(HIDE_AMOUNTS_ATTRIBUTE);
+    root.removeAttribute(HIDE_AMOUNTS_ATTRIBUTE);
+    return () => {
+      if (previous !== null) root.setAttribute(HIDE_AMOUNTS_ATTRIBUTE, previous);
+    };
+  }, []);
   const data = useQuery(api.employeePay.page, valid ? { token, ...(session ? { session } : {}) } : "skip") as PageResult | undefined;
 
   useEffect(() => {
