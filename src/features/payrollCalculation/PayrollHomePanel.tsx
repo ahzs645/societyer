@@ -56,7 +56,12 @@ export function PayrollHomePanel({ societyId, workspace }: { societyId: string; 
       text: `${pluralize(home.td1.count, "employee")} without a confirmed TD1${home.td1.names.length ? ` (${home.td1.names.join(", ")}${home.td1.count > home.td1.names.length ? " and others" : ""})` : ""}`,
       to: `${CALCULATOR}?tab=profiles`,
     });
-  const next = home?.nextPay ?? null;
+  // Without a pay schedule, a run already in the register for a later date
+  // (a provider's scheduled run) still says when people are next paid.
+  const runs = workspace?.runs ?? [];
+  const scheduledRun = today ? [...runs].filter((run) => run.payDate >= today).sort((a, b) => a.payDate.localeCompare(b.payDate))[0] : undefined;
+  const lastRun = today ? runs.find((run) => run.payDate < today) : undefined;
+  const next = home?.nextPay ?? (scheduledRun ? { payDate: scheduledRun.payDate, periodStart: scheduledRun.periodStart, periodEnd: scheduledRun.periodEnd, frequency: null } : null);
   const days = next && today ? daysUntil(today, next.payDate) : null;
   return (
     <section className="payroll-home" aria-label="Payroll at a glance">
@@ -71,12 +76,13 @@ export function PayrollHomePanel({ societyId, workspace }: { societyId: string; 
             <>
               <p className="payroll-home__date">{formatDate(next.payDate)}</p>
               <p className="muted">
-                {days === 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`} · {PAY_FREQUENCY_LABELS[next.frequency] ?? next.frequency}
+                {days === 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`}
+                {next.frequency ? ` · ${PAY_FREQUENCY_LABELS[next.frequency] ?? next.frequency}` : " · From the payroll register"}
               </p>
               <p>
                 {next.periodStart && next.periodEnd
                   ? `Pays for work from ${formatDate(next.periodStart)} to ${formatDate(next.periodEnd)}.`
-                  : home.previousPayDate
+                  : home?.previousPayDate
                     ? `Covers work since the last pay date, ${formatDate(home.previousPayDate)}.`
                     : "The first pay date on the schedule."}
               </p>
@@ -85,6 +91,7 @@ export function PayrollHomePanel({ societyId, workspace }: { societyId: string; 
           ) : (
             <>
               <p>{home.scheduleMissing ? "No pay schedule is set up for this year." : "No more pay dates are scheduled."}</p>
+              {lastRun && <p className="muted">The last pay run was paid {formatDate(lastRun.payDate)}.</p>}
               <Link className="btn btn--sm" to={`${CALCULATOR}?tab=employer`}>Set up the pay schedule</Link>
             </>
           )}
