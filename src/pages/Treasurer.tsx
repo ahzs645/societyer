@@ -25,6 +25,7 @@ import { InfoPopover } from "../components/InfoPopover";
 import { budgetVariance, formatMoney } from "../lib/money";
 import { TreasurerPnlReport } from "../features/financials/components/TreasurerPnlReport";
 import { ClaimEditorDrawer, type ClaimEditorDraft } from "../features/financials/approvals/ClaimEditorDrawer";
+import { useDocumentPickerOptions } from "../features/financials/components/useDocumentPickerOptions";
 import { ReimbursementHistory } from "../features/financials/approvals/ReimbursementHistory";
 import { reimbursementBalances, type ExpenseReportLine, type ReimbursementImportEntry } from "../../shared/reimbursements";
 import { VarianceCell, VARIANCE_HELP } from "../features/financials/components/VarianceCell";
@@ -340,7 +341,8 @@ export function TreasurerPage() {
   // window holds today, so it matches the From/To period above); then the
   // latest statement's label (e.g. "2025-2026"); then the calendar end year of
   // the current fiscal year. Typing overrides it.
-  const hubSummary = useQuery(api.financialHub.summary, society ? { societyId: society._id } : "skip") as { budgetFiscalYear?: string | null } | undefined;
+  // Only the budget year (not the whole-books summary it used to come from).
+  const hubSummary = useQuery(api.financeHome.budgetYear, society ? { societyId: society._id } : "skip") as { budgetFiscalYear?: string | null } | undefined;
   const financials = useQuery(api.financials.list, society ? { societyId: society._id } : "skip") as Array<{ fiscalYear: string }> | undefined;
   const latestFinancialFy = useMemo(
     () => (financials ?? []).map((row) => row.fiscalYear).filter(Boolean).sort((a, b) => b.localeCompare(a))[0],
@@ -377,10 +379,6 @@ export function TreasurerPage() {
     api.financialHub.accounts,
     society ? { societyId: society._id } : "skip",
   );
-  const documents = useQuery(
-    api.documents.list,
-    society ? { societyId: society._id } : "skip",
-  );
   const users = useQuery(
     api.users.list,
     society ? { societyId: society._id } : "skip",
@@ -399,6 +397,10 @@ export function TreasurerPage() {
   const [sourceDraft, setSourceDraft] = useState<any>(null);
   const [eventDraft, setEventDraft] = useState<any>(null);
   const [expenseDraft, setExpenseDraft] = useState<ClaimEditorDraft | null>(null);
+  // The claim drawer's receipt picker: ids and titles, loaded only while the drawer is open.
+  const receiptOptions = useDocumentPickerOptions(society?._id, Boolean(expenseDraft), {
+    includeIds: [expenseDraft?.receiptDocumentId, ...(expenseDraft?.lines ?? []).map((line) => line.receiptDocumentId)],
+  });
   useCreateIntent("new-claim", "financials:write", () => setExpenseDraft(newExpenseDraft()));
   const [levyImportOpen, setLevyImportOpen] = useState(false);
   const [quickEntryDraft, setQuickEntryDraft] = useState<ReturnType<typeof newQuickEntryDraft> | null>(null);
@@ -502,12 +504,12 @@ export function TreasurerPage() {
         title="Treasurer dashboard"
         icon={<PiggyBank size={16} />}
         iconColor="green"
-        subtitle="P&L summary, funding sources, budget variance, and restricted-fund balances."
+        subtitle="The treasurer's report: income and spending for a period, where the money comes from, budget variance and restricted grants."
         info={
           <p>
-            Totals are based on synced bank transactions (cash basis), so they may be provisional and can differ from
-            the posted ledger until transactions are reconciled. See <Link to="/app/financials">Financials</Link> for
-            the ledger-based (accrual) total.
+            Income and spending here are summed from bank transactions for the dates you choose (cash basis), the way a
+            treasurer's report to the board usually reads. Funding sources, expense claims and restricted grants are
+            tracked here too.
           </p>
         }
         actions={
@@ -847,8 +849,15 @@ export function TreasurerPage() {
       {/* Restricted funds */}
       <div className="card treasurer-restricted-card">
         <div className="card__head">
-          <h2 className="card__title">Restricted funds</h2>
-          <span className="card__subtitle">Active grants with earmarked funds</span>
+          <h2 className="card__title">Restricted grants</h2>
+          <span className="card__subtitle">Awarded or active grants with a restricted purpose: received, spent and left.</span>
+          <InfoPopover label="About restricted grants">
+            <p>
+              Money from grants given for a set purpose, from each grant's linked transactions. Restricted bank accounts
+              are on <Link to="/app/financials">Financials</Link>; fund balances from the ledger are
+              under <Link to="/app/financials/accounting">Accounting</Link>.
+            </p>
+          </InfoPopover>
         </div>
         <div className="card__body">
           {restricted === undefined && <SkeletonRows rows={2} columns={4} />}
@@ -1135,7 +1144,7 @@ export function TreasurerPage() {
         onClose={() => setExpenseDraft(null)}
         societyId={society._id}
         users={users}
-        documents={documents}
+        documents={receiptOptions}
         claims={expenseReports}
         categories={EXPENSE_CATEGORIES}
         statuses={EXPENSE_STATUSES}
