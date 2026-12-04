@@ -31,12 +31,16 @@ export type FilterableTransaction = {
   reviewedAtISO?: string | null;
   tagIds?: readonly string[] | null;
   lines?: readonly TransactionLine[] | null;
+  /** The statement import that added the line. */
+  importId?: string | null;
 };
 
 export type TransactionFilterState = {
   review: ReviewSegment;
   method?: CategorisationMethod;
   tagId?: string;
+  /** Only the lines one statement import added (`?import=`, from the import's result). */
+  importId?: string;
 };
 
 export function reviewSegmentOf(txn: Pick<FilterableTransaction, "reviewedAtISO">): ReviewSegment {
@@ -61,6 +65,7 @@ export function matchesTransactionFilters(txn: FilterableTransaction, state: Tra
   if (!options.ignoreReview && reviewSegmentOf(txn) !== state.review) return false;
   if (state.method && !categorisationMethods(txn).includes(state.method)) return false;
   if (state.tagId && !transactionHasTag(txn, state.tagId)) return false;
+  if (state.importId && String(txn.importId ?? "") !== state.importId) return false;
   return true;
 }
 
@@ -80,10 +85,12 @@ const METHOD_VALUES = new Set<string>(CATEGORISATION_METHOD_OPTIONS.map((option)
 export function readTransactionFilters(params: URLSearchParams): TransactionFilterState {
   const method = params.get("method");
   const tagId = params.get("tag");
+  const importId = params.get("import");
   return {
     review: params.get("review") === "reviewed" ? "reviewed" : "to_review",
     ...(method && METHOD_VALUES.has(method) ? { method: method as CategorisationMethod } : {}),
     ...(tagId ? { tagId } : {}),
+    ...(importId ? { importId } : {}),
   };
 }
 
@@ -96,5 +103,14 @@ export function withTransactionFilters(params: URLSearchParams, state: Transacti
   else next.delete("method");
   if (state.tagId) next.set("tag", state.tagId);
   else next.delete("tag");
+  if (state.importId) next.set("import", state.importId);
+  else next.delete("import");
   return next;
+}
+
+/** The transactions table filtered to one import's lines ("Review the 42 new lines", "Categorise the 17 left"). */
+export function importLinesHref(importId: string, options: { uncategorisedOnly?: boolean } = {}): string {
+  const params = new URLSearchParams({ tab: "transactions", import: importId });
+  if (options.uncategorisedOnly) params.set("method", "uncategorised");
+  return `/app/financials?${params.toString()}`;
 }

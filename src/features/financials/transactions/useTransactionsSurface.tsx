@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import type { RecordTableInlineEdit } from "@/platform/record-engine";
+import { LEDGER_ACCOUNT_FIELD } from "./transactionInlineEditRules";
 import { useMutation } from "convex/react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "@/lib/convexApi";
@@ -94,8 +96,16 @@ export function useTransactionsSurface({
     [aliases],
   );
 
+  // The panel's ledger-account picker saves through the table's own category edit.
+  const inlineEditRef = useRef<RecordTableInlineEdit | undefined>(undefined);
   const handleUpdate = useCallback(
     async ({ recordId, fieldName, value }: { recordId: string; fieldName: string; value: unknown }) => {
+      if (fieldName === LEDGER_ACCOUNT_FIELD) {
+        const commit = inlineEditRef.current?.onCommit;
+        if (!commit) throw new Error("You can't change categories here.");
+        await commit({ recordId, fieldName: "category", value, previousValue: undefined });
+        return;
+      }
       const previous = (transactions ?? []).find((row) => String(row._id) === String(recordId));
       // Refuse by throwing, so the table rolls the cell back and says why
       // instead of showing a change that never happened.
@@ -115,7 +125,10 @@ export function useTransactionsSurface({
     accounts: ruleDrawer.api.workspace?.accounts ?? EMPTY_ACCOUNTS,
     funds: ruleDrawer.api.workspace?.fundRestrictions ?? EMPTY_FUNDS,
     onCategorised: promptAfterCategorise,
+    // "+ New account" in the category picker (the server checks chart edit access).
+    onCreateAccount: canWrite ? ruleDrawer.api.createAccount : undefined,
   });
+  inlineEditRef.current = inlineEdit;
 
   const fundNames = useMemo(
     () => new Map((ruleDrawer.api.workspace?.fundRestrictions ?? []).map((fund) => [fund._id, fund.name])),

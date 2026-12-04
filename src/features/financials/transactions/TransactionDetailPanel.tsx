@@ -11,6 +11,7 @@ import { formatDate, pluralize } from "../../../lib/format";
 import { normalizeRuleText, transactionPayee } from "../../../../shared/transactionRules";
 import { findPayeeAlias } from "../../../../shared/payeeAliases";
 import { CategorizationProvenance } from "../rules/CategorizationProvenance";
+import { TransactionActionsMenu } from "../rules/TransactionActionsMenu";
 import { draftFromTransaction } from "../rules/draftFromTransaction";
 import { useRuleDrawer } from "./RuleDrawerHost";
 import { PayeeRenameDialog, type PayeeRenameTarget } from "./PayeeRenameDialog";
@@ -27,6 +28,7 @@ import { useRecordTableStoreHandle } from "../../../platform/record-engine/recor
 import { isTypingTarget } from "../../../lib/shortcutsRegistry";
 import { splitLabel, type TransactionLine } from "../../../../shared/transactionLines";
 import { TransactionLinesEditor } from "./TransactionLinesEditor";
+import { LEDGER_ACCOUNT_FIELD } from "./transactionInlineEditRules";
 import { keyBelongsElsewhere } from "./transactionHotkeyTarget";
 import { useLinesDraftGuard } from "./useLinesDraftGuard";
 import { TransactionJournalView } from "./TransactionJournalView";
@@ -268,6 +270,7 @@ export function TransactionDetailPanel({
           <button type="button" className="btn btn--sm btn--icon" aria-label="Comment" title="Comment" onClick={showComments}>
             <MessageSquare size={14} aria-hidden="true" />
           </button>
+          <TransactionActionsMenu txn={record} canWrite={canWrite} onDeleted={onClose} />
           <button
             type="button"
             className="btn btn--sm btn--icon"
@@ -396,6 +399,7 @@ export function TransactionDetailPanel({
               tags={tags}
               societyId={societyId}
               onCommitCategory={(next) => void onUpdate("category", next)}
+              onCommitAccount={(accountId) => void onUpdate(LEDGER_ACCOUNT_FIELD, accountId)}
               onDraftDirtyChange={linesDraft.setDirty}
             />
             <p className="transaction-panel__meta">

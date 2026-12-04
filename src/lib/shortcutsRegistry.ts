@@ -60,6 +60,7 @@ export const TRANSACTIONS_SHORTCUT_SECTION: ShortcutSection = {
   items: [
     { keys: ["R"], label: "Mark the selected rows, or the open transaction, reviewed (the panel moves to the next one in To review)", keywords: ["review"] },
     { keys: ["U"], label: "Mark the selected rows, or the open transaction, unreviewed", keywords: ["review"] },
+    { keys: ["A"], label: "Accept the suggested category on the selected rows, or the open transaction", keywords: ["suggestion", "category"] },
     { keys: ["?"], label: "Show the transaction shortcuts (on the Transactions tab)" },
   ],
 };

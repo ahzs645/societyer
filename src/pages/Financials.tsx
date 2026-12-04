@@ -5,7 +5,7 @@ import { useSociety } from "../hooks/useSociety";
 import { useCurrentUserId } from "../hooks/useCurrentUser";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { ImportCandidatesNotice } from "../components/ImportCandidatesNotice";
-import { Badge, Drawer, EmptyState, Field, Flag } from "../components/ui";
+import { Drawer, EmptyState, Field, Flag } from "../components/ui";
 import { MoreActionsMenu } from "../components/MoreActionsMenu";
 import { useCreateIntent } from "../hooks/useCreateIntent";
 import { FinanceCreateMenu } from "../features/financials/components/FinanceCreateMenu";
@@ -21,7 +21,8 @@ import { VARIANCE_HELP } from "../features/financials/components/VarianceCell";
 import { BudgetLinesTable, type BudgetLine } from "../features/financials/components/BudgetLinesTable";
 import { isDemoMode } from "../lib/demoMode";
 import { StatementImportDrawer } from "../features/financials/dataImports/StatementImportDrawer";
-import { CategorizationProvenance, TransactionRulesBar } from "../features/financials/rules";
+import { ImportFilterChip } from "../features/financials/dataImports/ImportHistory";
+import { TransactionCategoryCell, TransactionRulesBar } from "../features/financials/rules";
 import { ImportedDataTab } from "../features/financials/imported/ImportedDataTab";
 import { FinancialsNav } from "../features/financials/components/FinancialsNav";
 import { MatchReceiptsButton } from "../features/financials/receipts/MatchReceiptsButton";
@@ -33,7 +34,6 @@ import { TransactionsFilterBar } from "../features/financials/transactions/Trans
 import { TransactionsSummary } from "../features/financials/transactions/TransactionsSummary";
 import { TransactionsExportDialog } from "../features/financials/transactions/TransactionsExportDialog";
 import { TransactionHotkeys, TransactionShortcutsSheet } from "../features/financials/transactions/TransactionShortcuts";
-import { TagChips } from "../features/financials/transactions/TagPicker";
 import { useTransactionBulkEdit } from "../features/financials/transactions/useTransactionBulkEdit";
 import {
   matchesTransactionFilters,
@@ -43,7 +43,7 @@ import {
   type FilterableTransaction,
   type TransactionFilterState,
 } from "../features/financials/transactions/transactionFilters";
-import { isSplitTransaction, splitLabel, transactionTagIds } from "../../shared/transactionLines";
+import { isSplitTransaction } from "../../shared/transactionLines";
 import { Database, Download, FileUp, Keyboard, KeyRound, Link2, PiggyBank, PlusCircle, RefreshCw, ShieldCheck, Table2, Trash2 } from "lucide-react";
 import { WaveCredentialDrawer } from "../features/financials/components/WaveCredentialDrawer";
 import { InfoPopover } from "../components/InfoPopover";
@@ -927,6 +927,7 @@ export function FinancialsPage() {
               {!focusedTransactionId && (
                 <TransactionsFilterBar state={txnFilters} onChange={setTxnFilters} counts={txnReviewCounts} tags={financeTags} />
               )}
+              <ImportFilterChip societyId={society._id} />
               <RecordTableFilterPopover open={filterOpen} onClose={() => setFilterOpen(false)} />
               <RecordTableFilterChips />
               <TransactionLinkFilters />
@@ -942,16 +943,7 @@ export function FinancialsPage() {
                   if (field.name === "counterparty") return t.payeeRenamed ? <span title={t.counterparty || t.description}>{t.payeeName}</span> : undefined;
                   if (field.name === "date") return <span title={formatDate(t.date, "EEEE, MMMM d, yyyy")}>{formatShortDate(t.date, todayISO)}</span>;
                   if (field.name === "account") return <span className="muted">{t.account || "—"}</span>;
-                  if (field.name === "category") {
-                    const split = splitLabel(t);
-                    return (
-                      <span className="category-cell">
-                        <CategorizationProvenance txn={t} />
-                        <Badge>{split ?? txnSurface.accountLabels.get(String(t.category)) ?? t.category ?? "uncategorized"}</Badge>
-                        <TagChips tagIds={transactionTagIds(t)} tags={financeTags} />
-                      </span>
-                    );
-                  }
+                  if (field.name === "category") return <TransactionCategoryCell txn={t} societyId={society._id} canWrite={canWrite} accountLabel={(value) => txnSurface.accountLabels.get(value)} tags={financeTags} />;
                   if (field.name === "amountCents") return <Money cents={t.amountCents} currency={t.currency} tone={t.amountCents > 0 ? "in" : "auto"} />;
                   if (field.name === "fundRestrictionId") {
                     if (isSplitTransaction(t)) return <span className="muted">By line</span>;

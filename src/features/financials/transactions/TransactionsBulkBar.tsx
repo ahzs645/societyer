@@ -11,7 +11,9 @@ import { pluralize } from "../../../lib/format";
 import { downloadDelimitedText, exportFileName, toDelimitedText } from "../../../lib/tableExport";
 import { draftFromSelection, selectionPayees, SELECTION_RULE_MAX_PAYEES } from "./selectionRuleDraft";
 import { useRuleDrawer } from "./RuleDrawerHost";
-import { useTransactionBulkEdit } from "./useTransactionBulkEdit";
+import { restoreInChunks, useTransactionBulkEdit } from "./useTransactionBulkEdit";
+import { runInChunks } from "./bulkChunks";
+import { SuggestionHotkeys, useAcceptSuggestionsAction } from "../rules/AcceptSuggestions";
 import type { FinanceTagsApi } from "./useFinanceTags";
 import { booksLockedNote, restoredMessage } from "./booksLockNote";
 import { useSpendBudgetOptions } from "./useSpendBudgetOptions";
@@ -56,6 +58,7 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags }: {
   const restore = useMutation(api.financialHub.restoreTransactions);
   const funds = drawer?.workspace?.fundRestrictions ?? [];
   const categories = drawer?.workspace?.categories ?? [];
+  const acceptSuggestions = useAcceptSuggestionsAction(societyId, canWrite);
 
   const close = () => {
     setPending(null);
@@ -70,7 +73,7 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags }: {
     const groupId = removing ? choice.slice(REMOVE_PREFIX.length) : undefined;
     const tag = removing ? undefined : tags.tag(choice);
     try {
-      const result = (await assignTag({ societyId, ids, tagId: removing ? null : choice, ...(groupId ? { groupId } : {}) })) as TagResult;
+      const result = await runInChunks(ids, async (chunk) => (await assignTag({ societyId, ids: chunk, tagId: removing ? null : choice, ...(groupId ? { groupId } : {}) })) as TagResult);
       const lockedNote = booksLockedNote(result.skippedLocked);
       if (result.updated === 0) {
         toast.info("Nothing changed", lockedNote ?? (removing ? "None of the selected transactions had a tag from that group." : `The selected transactions already have ${tag?.name ?? "that tag"}.`));
@@ -84,7 +87,7 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags }: {
           action: {
             label: "Undo",
             onClick: () => {
-              void restore({ societyId, rows: result.previous })
+              void restoreInChunks(restore, societyId, result.previous)
                 .then((undone) => toast.info(...restoredMessage(undone)))
                 .catch((error: unknown) => toast.error("Could not undo", error instanceof Error ? error.message : undefined));
             },
@@ -118,6 +121,7 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags }: {
   };
 
   const actions = [
+    ...acceptSuggestions,
     ...(canWrite
       ? [
           {
@@ -205,6 +209,7 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags }: {
   return (
     <>
       <RecordTableBulkBar actions={actions} />
+      <SuggestionHotkeys societyId={societyId} canWrite={canWrite} />
       <Modal
         open={pending?.kind === "category"}
         onClose={close}
