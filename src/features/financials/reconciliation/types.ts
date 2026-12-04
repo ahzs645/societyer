@@ -119,3 +119,114 @@ export type AccountMonthsData = {
   currentBalanceCents: number;
   detail: MonthDetail | null;
 };
+
+/** reconciliation.statement: one statement against the books (shared/reconciliationBooks.ts). */
+export type StatementBookItem = {
+  journalLineId: string;
+  journalEntryId: string;
+  date: string;
+  description: string;
+  amountCents: number;
+  kind: "payment" | "deposit";
+  source?: string;
+  clearingTransactionId?: string;
+  clearingDate?: string;
+};
+
+export type StatementUnrecordedRow = {
+  transactionId: string;
+  date: string;
+  statementDate: string;
+  description: string;
+  amountCents: number;
+  unrecordedCents: number;
+  reason: "not_recorded" | "recorded_later" | "amount_differs";
+  inThisStatement: boolean;
+};
+
+export type StatementBooks = {
+  statementEndingBalanceCents: number;
+  outstandingPaymentsCents: number;
+  depositsInTransitCents: number;
+  adjustedBankBalanceCents: number;
+  bookBalanceCents: number;
+  differenceCents: number;
+  notRecordedCents: number;
+  outstanding: StatementBookItem[];
+  notRecorded: StatementUnrecordedRow[];
+  clearedHereIds: string[];
+  clearedHere: StatementBookItem[];
+  fingerprint: string;
+};
+
+/** The report kept with a statement completed after reports existed. */
+export type StoredReconciliationReport = {
+  generatedAtISO: string;
+  completedByName: string;
+  beginningBalanceCents: number;
+  clearedDepositsCents: number;
+  clearedPaymentsCents: number;
+  clearedBalanceCents: number;
+  statementEndingBalanceCents: number;
+  statementDifferenceCents: number;
+  transactionCount: number;
+  ledgerAccountId?: string;
+  ledgerAccountLabel?: string;
+  booksCompared: boolean;
+  outstandingPaymentsCents?: number;
+  depositsInTransitCents?: number;
+  adjustedBankBalanceCents?: number;
+  bookBalanceCents?: number;
+  differenceCents?: number;
+  outstanding?: Array<{ journalLineId: string; journalEntryId: string; date: string; description: string; amountCents: number }>;
+  outstandingCount?: number;
+};
+
+export type StatementNeighbour = { _id: string; startDate: string; endDate: string; status: PeriodStatus } | null;
+
+export type StatementBankRow = {
+  _id: string;
+  date: string;
+  statementDate: string;
+  moved: boolean;
+  description: string;
+  counterparty?: string;
+  amountCents: number;
+  cleared: boolean;
+  /** Null when the statement isn't compared with the books. */
+  recorded: boolean | null;
+  matchedKind?: string;
+};
+
+export type StatementData = {
+  period: {
+    _id: string;
+    accountId: string;
+    startDate: string;
+    endDate: string;
+    status: string;
+    effectiveStatus: PeriodStatus;
+    beginningBalanceCents: number;
+    endingBalanceCents: number;
+    clearedDepositsCents: number;
+    clearedPaymentsCents: number;
+    clearedBalanceCents: number;
+    differenceCents: number;
+    clearedCount: number;
+    unclearedCount: number;
+    transactionCount: number;
+    completedAtISO?: string;
+    completedByName?: string;
+    statementDocumentId?: string;
+    blockedBy?: EarlierStatementBlocker;
+  };
+  account: { _id: string; name: string; code?: string; currency: string };
+  ledger: { _id: string; label: string; isSelf: boolean } | null;
+  books: StatementBooks | null;
+  booksUnavailable?: string;
+  booksChangedSinceCompletion: boolean;
+  report: StoredReconciliationReport | null;
+  bankRows: StatementBankRow[];
+  previousPeriod: StatementNeighbour;
+  nextPeriod: StatementNeighbour;
+};

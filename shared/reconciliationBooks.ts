@@ -106,6 +106,8 @@ export type BookComparison = {
   notRecorded: NotRecordedRow[];
   /** Book lines marked cleared on this statement (not on an earlier one). */
   clearedHereIds: string[];
+  /** The same lines in full, to list and undo. */
+  clearedHere: OutstandingItem[];
   /** Changes when any figure or item above would; stored at completion to notice later changes. */
   fingerprint: string;
 };
@@ -193,6 +195,16 @@ export function compareStatementWithBooks(input: {
 
   let bookBalance = 0;
   const outstanding: OutstandingItem[] = [];
+  const clearedHere: OutstandingItem[] = [];
+  const item = (line: BookLine, signed: number): OutstandingItem => ({
+    journalLineId: line._id,
+    journalEntryId: String(line.journalEntryId),
+    date: line.date,
+    description: lineDescription(line),
+    amountCents: signed,
+    kind: signed < 0 ? "payment" : "deposit",
+    ...(line.source ? { source: String(line.source) } : {}),
+  });
   const recordedByEnd = new Map<string, number>();
   const recordedLater = new Set<string>();
   for (const line of input.lines) {
@@ -207,31 +219,17 @@ export function compareStatementWithBooks(input: {
       recordedByEnd.set(rowId, (recordedByEnd.get(rowId) ?? 0) + signed);
       const row = rowById.get(rowId)!;
       if (statementDateOf(row) <= end) continue;
-      outstanding.push({
-        journalLineId: line._id,
-        journalEntryId: String(line.journalEntryId),
-        date: line.date,
-        description: lineDescription(line),
-        amountCents: signed,
-        kind: signed < 0 ? "payment" : "deposit",
-        ...(line.source ? { source: String(line.source) } : {}),
-        clearingTransactionId: rowId,
-        clearingDate: statementDateOf(row),
-      });
+      outstanding.push({ ...item(line, signed), clearingTransactionId: rowId, clearingDate: statementDateOf(row) });
       continue;
     }
-    if (clearedManually.has(line._id)) continue;
+    const manual = clearedManually.get(line._id);
+    if (manual) {
+      if (manual.periodId === statement._id) clearedHere.push(item(line, signed));
+      continue;
+    }
     const broughtForward = line.date < firstStatementStart || (String(line.source ?? "") === "opening_balance" && line.date <= firstStatementStart);
     if (broughtForward) continue;
-    outstanding.push({
-      journalLineId: line._id,
-      journalEntryId: String(line.journalEntryId),
-      date: line.date,
-      description: lineDescription(line),
-      amountCents: signed,
-      kind: signed < 0 ? "payment" : "deposit",
-      ...(line.source ? { source: String(line.source) } : {}),
-    });
+    outstanding.push(item(line, signed));
   }
 
   const notRecorded: NotRecordedRow[] = [];
@@ -262,7 +260,8 @@ export function compareStatementWithBooks(input: {
   const outstandingPayments = outstanding.filter((item) => item.amountCents < 0).reduce((sum, item) => sum - item.amountCents, 0);
   const depositsInTransit = outstanding.filter((item) => item.amountCents > 0).reduce((sum, item) => sum + item.amountCents, 0);
   const adjusted = statement.endingBalanceCents - outstandingPayments + depositsInTransit;
-  const clearedHereIds = [...clearedManually.values()].filter((row) => row.periodId === statement._id).map((row) => row.journalLineId).sort();
+  clearedHere.sort((a, b) => a.date.localeCompare(b.date) || a.journalLineId.localeCompare(b.journalLineId));
+  const clearedHereIds = clearedHere.map((row) => row.journalLineId).sort();
   const canonical = [
     statement.endingBalanceCents,
     bookBalance,
@@ -281,6 +280,7 @@ export function compareStatementWithBooks(input: {
     outstanding,
     notRecorded,
     clearedHereIds,
+    clearedHere,
     fingerprint: `${outstanding.length}-${notRecorded.length}-${fnv1a(canonical)}`,
   };
 }
