@@ -72,6 +72,12 @@ export type PortablePrincipal =
        * view is delivered. No request-derived principal ever carries it.
        */
       sessionChecksDeferred?: true;
+      /**
+       * Local runtimes only: the workspace's own user when "Act as" previews
+       * the workspace as someone else (`userId`). It never grants anything;
+       * the audit log records both people.
+       */
+      actingAsFromUserId?: string;
     }
   | {
       kind: "service";

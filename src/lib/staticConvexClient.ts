@@ -167,7 +167,10 @@ export class StaticConvexClient {
       (row) => typeof row.societyId === "string" && (!row.status || row.status === "Active"),
     );
     const selectedId = typeof window !== "undefined" ? getStoredUserId() : null;
-    const user = eligible.find((row) => row._id === selectedId) ?? eligible.find((row) => row.role === "Owner") ?? eligible[0];
+    const owner = eligible.find((row) => row.role === "Owner") ?? eligible[0];
+    const user = eligible.find((row) => row._id === selectedId) ?? owner;
+    // "Act as" previews someone else: the audit log records both people.
+    const actingAs = user && owner && user._id !== owner._id && String(user.societyId) === String(owner.societyId);
     return {
       kind: "user",
       runtime: workspace.runtime,
@@ -176,6 +179,7 @@ export class StaticConvexClient {
       ...(user
         ? { userId: user._id, societyId: String(user.societyId) }
         : {}),
+      ...(actingAs ? { actingAsFromUserId: owner._id } : {}),
     };
   }
 

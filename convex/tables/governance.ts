@@ -159,10 +159,21 @@ export const governanceTables = {
     action: v.string(),
     summary: v.string(),
     createdAtISO: v.string(),
+    // Filled on the server for new rows (shared/functions/activityStamp.ts);
+    // older rows have none of these and read as they always have.
+    actorUserId: v.optional(v.id("users")),
+    via: v.optional(v.string()), // app | api_token | ai_connector | automation
+    // A local "Act as" preview: the workspace's own user behind the acted-as one.
+    realActorUserId: v.optional(v.id("users")),
+    realActorName: v.optional(v.string()),
+    // Role changes: the role before and after.
+    previousRole: v.optional(v.string()),
+    newRole: v.optional(v.string()),
   })
     .index("by_society", ["societyId"])
     .index("by_entity", ["societyId", "entityType", "entityId"])
-    .index("by_subject", ["societyId", "entityType", "subjectId"]),
+    .index("by_subject", ["societyId", "entityType", "subjectId"])
+    .index("by_society_created", ["societyId", "createdAtISO"]),
 
   notes: defineTable({
     societyId: v.id("societies"),

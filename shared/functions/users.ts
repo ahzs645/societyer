@@ -73,13 +73,27 @@ export async function requireMembershipManager(ctx: PortableQueryCtx, societyId:
   return user;
 }
 
-async function recordMembershipChange(ctx: PortableMutationCtx, societyId: string, actorId: string, targetId: string, action: string, detail?: string) {
+async function recordMembershipChange(
+  ctx: PortableMutationCtx,
+  societyId: string,
+  actorId: string,
+  targetId: string,
+  action: string,
+  detail?: string,
+  roles?: { previousRole: string; newRole: string },
+) {
   // The audit log shows `actor` verbatim, so store the person's name, not a row id.
   const localOwner = actorId.startsWith("local-workspace-owner:");
   const actorRow: any = localOwner ? null : await ctx.db.get(actorId, "users").catch(() => null);
   const actor = String(actorRow?.displayName || actorRow?.email || (localOwner ? "Workspace owner" : actorId));
   await ctx.db.insert("activity", { societyId, actor, entityType: "user", subjectId: targetId,
-    entityId: targetId, action, summary: detail || `Workspace membership ${action}`, createdAtISO: new Date().toISOString() });
+    entityId: targetId, action, summary: detail || `Workspace membership ${action}`, createdAtISO: new Date().toISOString(),
+    ...(roles ? { previousRole: roles.previousRole, newRole: roles.newRole } : {}) });
+}
+
+/** "Changed Sam Lee's role from Director to Treasurer." */
+function roleChangeSummary(target: { _id: string; displayName?: unknown; email?: unknown }, previousRole: string, newRole: string) {
+  return `Changed ${userDisplayName(target)}'s role from ${previousRole || "no role"} to ${newRole}.`;
 }
 
 export async function setRolePortable(ctx: PortableMutationCtx, { id, role, actingUserId }: { id: string; role: string; actingUserId?: string }) {
@@ -88,7 +102,8 @@ export async function setRolePortable(ctx: PortableMutationCtx, { id, role, acti
   const actor = await requireMembershipManager(ctx, target.societyId, target.role, role, actingUserId);
   await assertActiveOwnerRemains(ctx, target, role, target.status || "Active");
   await ctx.db.patch(id, { role });
-  await recordMembershipChange(ctx, target.societyId, actor._id, id, "role-changed");
+  const previousRole = String(target.role ?? "");
+  await recordMembershipChange(ctx, target.societyId, actor._id, id, "role-changed", roleChangeSummary(target, previousRole, role), { previousRole, newRole: role });
 }
 
 export async function upsertUserPortable(ctx: PortableMutationCtx, args: {
@@ -116,7 +131,12 @@ export async function upsertUserPortable(ctx: PortableMutationCtx, args: {
   if (target) {
     await assertActiveOwnerRemains(ctx, target, args.role, args.status);
     await ctx.db.patch(target._id, fields);
-    await recordMembershipChange(ctx, args.societyId, actor._id, target._id, "updated");
+    const previousRole = String(target.role ?? "");
+    if (previousRole !== args.role) {
+      await recordMembershipChange(ctx, args.societyId, actor._id, target._id, "role-changed", roleChangeSummary(target, previousRole, args.role), { previousRole, newRole: args.role });
+    } else {
+      await recordMembershipChange(ctx, args.societyId, actor._id, target._id, "updated");
+    }
     return target._id;
   }
   const peers = await ctx.db.query("users").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).first();
