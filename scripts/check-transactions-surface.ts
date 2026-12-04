@@ -20,6 +20,7 @@ import {
   attentionReasons,
   categorizedByValue,
   RECEIPT_ATTENTION_THRESHOLD_CENTS,
+  receiptThresholdCents,
 } from "../shared/transactionAttention";
 import { draftFromSelection, selectionPayees } from "../src/features/financials/transactions/selectionRuleDraft";
 import { categoryAccountOptions, transactionRowLock } from "../src/features/financials/transactions/transactionInlineEditRules";
@@ -119,6 +120,12 @@ assert.deepEqual(validatePayeeAlias({ match: "a", matchType: "exact", displayNam
 assert.deepEqual(attentionReasons({ amountCents: -100, category: "" }), ["uncategorized"]);
 assert.deepEqual(attentionReasons({ amountCents: -RECEIPT_ATTENTION_THRESHOLD_CENTS, category: "Supplies", receiptStatus: "missing" }), ["receipt"]);
 assert.deepEqual(attentionReasons({ amountCents: -100, category: "Supplies", receiptStatus: "missing" }), [], "small purchases do not need a receipt");
+// One receipt rule: the claim policy's receipt threshold also applies to bank and card lines; $75 without one.
+assert.equal(receiptThresholdCents(null), 75_00);
+assert.equal(receiptThresholdCents({ receiptOverCents: null }), 75_00, "a policy with receipts off keeps the default for bank lines");
+assert.equal(receiptThresholdCents({ receiptOverCents: 25_00 }), 25_00);
+assert.deepEqual(attentionReasons({ amountCents: -30_00, category: "Supplies", receiptStatus: "missing" }, { receiptThresholdCents: 25_00 }), ["receipt"], "a lower threshold asks for more receipts");
+assert.deepEqual(attentionReasons({ amountCents: -80_00, category: "Supplies", receiptStatus: "missing" }, { receiptThresholdCents: 100_00 }), [], "a higher one asks for fewer");
 assert.deepEqual(attentionReasons({ amountCents: -100, category: "Fees", categorizedBy: "rule" }), ["unreviewed"]);
 assert.deepEqual(attentionReasons({ amountCents: -100, category: "Fees", categorizedBy: "rule", reviewedAtISO: "2026-01-01" }), []);
 assert.equal(categorizedByValue({ amountCents: 1, category: "Grants" }), "imported");

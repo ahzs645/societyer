@@ -17,6 +17,7 @@ import { resolutionCalendarDate, resolutionTimeZone } from "../writtenResolution
 import { isInternalTransfer } from "../transferCategories";
 import { scanTaskDueAlerts, weeklyTaskLine } from "./taskNotifications";
 import { scanSpendBudgetAlerts } from "./spendBudgets";
+import { receiptThresholdCents } from "../transactionAttention";
 import {
   NOTIFICATION_KINDS,
   NOTIFICATION_RULES,
@@ -864,9 +865,12 @@ async function weeklySummaryLines(
     let uncategorized = 0;
     let missingReceipt = 0;
     let total = 0;
+    // One receipt rule: the claim policy's receipt threshold, else $75.
+    const receiptPolicy = await ctx.db.query("expenseClaimPolicy").withIndex("by_society", (q) => q.eq("societyId", societyId)).first();
+    const receiptThreshold = receiptThresholdCents(receiptPolicy as { receiptOverCents?: number } | null);
     for (const txn of txns) {
       if (isInternalTransfer(txn)) continue;
-      const flags = transactionNeedsAttention(txn);
+      const flags = transactionNeedsAttention(txn, receiptThreshold);
       if (flags.uncategorized) uncategorized++;
       if (flags.missingReceipt) missingReceipt++;
       if (flags.uncategorized || flags.missingReceipt) total++;

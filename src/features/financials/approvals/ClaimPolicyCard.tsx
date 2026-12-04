@@ -127,9 +127,9 @@ export function ClaimPolicyCard({ queue, societyId }: { queue: ApprovalQueue; so
             onToggle={(receiptOn) => update({ receiptOn })}
             toggleLabel="Require a receipt"
           >
-            <span>Claims over</span>
+            <span>Claims and bank or card payments over</span>
             <MoneyInput value={draft.receipt} disabled={!draft.receiptOn} label="Receipt threshold" onChange={(receipt) => update({ receipt })} />
-            <span>need a receipt</span>
+            <span>need a receipt{draft.receiptOn ? "" : " (bank and card payments: over $75 until this is on)"}</span>
           </PolicyLine>
           <PolicyLine on={draft.noteOn} onToggle={(noteOn) => update({ noteOn })} toggleLabel="Require a note">
             <span>Claims over</span>

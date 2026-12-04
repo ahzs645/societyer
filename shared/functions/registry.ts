@@ -453,6 +453,7 @@ const RECEIPT_CAPTURE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "receiptCapture:paperlessTarget", handler: receiptCaptureFns.paperlessTargetPortable }),
   definePortableMutation({ name: "receiptCapture:addFromPaperless", handler: receiptCaptureFns.addFromPaperlessPortable }),
   definePortableQuery({ name: "receiptCapture:settings", handler: receiptCaptureFns.settingsPortable }),
+  definePortableQuery({ name: "receiptCapture:receiptRule", handler: receiptCaptureFns.receiptRulePortable }),
   definePortableMutation({ name: "receiptCapture:setAiReading", handler: receiptCaptureFns.setAiReadingPortable }),
   definePortableMutation({ name: "receiptCapture:setAllowedSenders", handler: receiptCaptureFns.setAllowedSendersPortable }),
   definePortableMutation({ name: "receiptCapture:turnOffEmailIn", handler: receiptCaptureFns.turnOffEmailInPortable }),

@@ -27641,6 +27641,22 @@
     ]
   },
   {
+    "key": "convex:receiptCapture:receiptRule",
+    "surface": "convex",
+    "name": "receiptCapture:receiptRule",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/receiptCapture.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:receiptCapture:recordReading",
     "surface": "convex",
     "name": "receiptCapture:recordReading",
@@ -30478,6 +30494,12 @@
         "path": "memberUserIds",
         "table": "users",
         "array": true,
+        "optional": true
+      },
+      {
+        "path": "ownerUserId",
+        "table": "users",
+        "array": false,
         "optional": true
       }
     ]
@@ -57305,6 +57327,22 @@
     ]
   },
   {
+    "key": "portable:receiptCapture:receiptRule",
+    "surface": "portable",
+    "name": "receiptCapture:receiptRule",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:receiptCapture:recordReading",
     "surface": "portable",
     "name": "receiptCapture:recordReading",
@@ -59750,6 +59788,12 @@
         "path": "memberUserIds",
         "table": "users",
         "array": true,
+        "optional": true
+      },
+      {
+        "path": "ownerUserId",
+        "table": "users",
+        "array": false,
         "optional": true
       }
     ]

@@ -19,6 +19,7 @@ import {
   setAllowedSendersPortable,
   setEmailAddressInternal,
   settingsPortable,
+  receiptRulePortable,
   turnOffEmailInPortable,
 } from "../shared/functions/receiptCapture";
 import { requirePermissionPortable } from "../shared/functions/permissions";
@@ -87,6 +88,13 @@ export const addFromPaperless = authorizedMutation("receiptCapture:addFromPaperl
 });
 
 /** Settings plus whether this deployment can receive email at all. */
+// One receipt rule: the amount at which bank and card lines (and claims) need a receipt.
+export const receiptRule = authorizedQuery("receiptCapture:receiptRule", query)({
+  args: { societyId: v.id("societies") },
+  returns: v.object({ thresholdCents: v.number(), fromClaimPolicy: v.boolean() }),
+  handler: async (ctx, args) => receiptRulePortable(await toPortableQueryCtx(ctx), args),
+});
+
 export const settings = authorizedQuery("receiptCapture:settings", query)({
   args: { societyId: v.id("societies") },
   returns: v.object({

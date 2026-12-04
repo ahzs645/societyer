@@ -38,6 +38,7 @@ import {
   type ReceiptValues,
 } from "../receiptExtraction";
 import { readBillDocument, type BillDocumentDetails } from "../billReading";
+import { receiptThresholdCents } from "../transactionAttention";
 import { suggestReceiptCategory, type ReceiptCategorySuggestion, type VendorHistoryRow } from "../receiptSuggestions";
 import { parseReceiptFilename } from "../receiptMatching";
 import { EMAIL_IN_LIMITS, normalizeAllowedSender, senderAllowed, withinRateLimit } from "../receiptEmailIn";
@@ -492,6 +493,17 @@ export async function settingsPortable(ctx: PortableQueryCtx, { societyId }: { s
       attachmentCount: message.attachmentCount,
     })),
   };
+}
+
+/**
+ * The organization's one receipt rule: bank and card lines need a receipt at
+ * the expense-claim policy's receipt threshold, or $75 when the policy has
+ * none (shared/transactionAttention.ts receiptThresholdCents).
+ */
+export async function receiptRulePortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
+  await requireSocietyMembership(ctx, societyId);
+  const policy = await ctx.db.query<PortableDoc & { receiptOverCents?: number }>("expenseClaimPolicy").withIndex("by_society", (q) => q.eq("societyId", societyId)).first();
+  return { thresholdCents: receiptThresholdCents(policy), fromClaimPolicy: typeof policy?.receiptOverCents === "number" };
 }
 
 /** Allow (or stop) sending receipt text to the workspace's AI provider. Files are never sent. */
