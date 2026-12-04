@@ -342,11 +342,15 @@ for (const runtime of ["memory", "indexed-local"] as const) {
     ),
     0,
   );
+  // Prior vacation liability is released from the vacation pay payable.
+  const vacationPayable = (await db.query("financialAccounts").collect()).find(
+    (a) => a.subtype === "payroll_vacation",
+  );
   assert.ok(
     ledgerLines.some(
       (l) =>
         l.side === "debit" &&
-        l.accountId === "benefits" &&
+        l.accountId === vacationPayable?._id &&
         l.amountCents === 50000,
     ),
   );

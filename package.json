@@ -471,6 +471,7 @@
     "test:payroll-leave-ui": "playwright test --config playwright.payroll-leave.config.ts",
     "test:payroll-eht-ui": "playwright test --config playwright.payroll-eht.config.ts",
     "test:financial-provider-refresh": "tsx scripts/check-financial-provider-refresh.ts",
+    "test:payroll-controls": "tsx scripts/check-payroll-controls.ts",
     "test:payroll-calculation": "tsx scripts/check-payroll-calculation.ts && tsx scripts/check-payroll-native-history.ts && tsx scripts/check-payroll-cost-extensions.ts && tsx scripts/check-payroll-eht-locations.ts && tsx scripts/check-payroll-calculation-exports.ts && tsx scripts/check-payroll-payment-guards.ts && tsx scripts/check-financial-provider-refresh.ts",
     "test:payroll": "npm run test:payroll-register && npm run test:payroll-earnings && npm run test:payroll-deductions && npm run test:payroll-source-fields && npm run test:payroll-leave && npm run test:payroll-calculation && npm run test:payroll-reporting",
     "test:document-advanced": "tsx scripts/check-document-advanced-template.ts",

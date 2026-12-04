@@ -435,6 +435,9 @@ export const electionsMiscTables = {
     role: v.string(),
     startDate: v.string(),
     endDate: v.optional(v.string()),
+    // Why employment ended (shared/payrollLabels.ts EMPLOYMENT_END_REASONS) and when that was recorded.
+    endReason: v.optional(v.string()),
+    endRecordedAtISO: v.optional(v.string()),
     employmentType: v.string(), // FullTime | PartTime | Casual | Contractor
     annualSalaryCents: v.optional(v.number()),
     hourlyWageCents: v.optional(v.number()),

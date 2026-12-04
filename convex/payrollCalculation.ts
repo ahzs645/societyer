@@ -4,6 +4,7 @@ import { mutation, query } from "./lib/untypedServer";
 import { toPortableMutationCtx, toPortableQueryCtx } from "./lib/portable";
 import { payrollCalculationInputValidator, payrollEarningCodeFieldsValidator, payrollEmployeeProfileFieldsValidator, payrollEmployerFieldsValidator, payrollOpeningFieldsValidator, payrollWorkDayFieldsValidator } from "./tables/payrollCalculation";
 import * as handlers from "../shared/functions/payrollCalculation";
+import * as signoffHandlers from "../shared/functions/payrollSignoff";
 
 const societyId = v.id("societies"), id = v.id("payrollCalculations"), employeeId = v.id("employees");
 export const workspace = authorizedQuery("payrollCalculation:workspace", query)({ args: { societyId, collection: v.union(v.literal("employer"), v.literal("profiles"), v.literal("codes"), v.literal("work"), v.literal("openings"), v.literal("calculations"), v.literal("calculation"), v.literal("employees"), v.literal("recorded_runs"), v.literal("accounts"), v.literal("funds"), v.literal("grants"), v.literal("transactions")), cursor: v.optional(v.union(v.string(), v.null())), employeeId: v.optional(employeeId), id: v.optional(id), year: v.optional(v.number()), from: v.optional(v.string()), to: v.optional(v.string()) }, returns: v.any(), handler: async (ctx, args) => handlers.workspacePortable(await toPortableQueryCtx(ctx), args) });
@@ -23,3 +24,5 @@ export const exportContext = authorizedQuery("payrollCalculation:exportContext",
 export const home = authorizedQuery("payrollCalculation:home", query)({ args: { societyId }, returns: v.any(), handler: async (ctx, args) => handlers.homePortable(await toPortableQueryCtx(ctx), args) });
 // A whole pay period's hours in one save (shared/functions/payrollTimesheet.ts).
 export const saveTimesheet = authorizedMutation("payrollCalculation:saveTimesheet", mutation)({ args: { societyId, entries: v.array(v.object({ employeeId, date: v.string(), minutes: v.number(), kind: v.union(v.literal("work"), v.literal("holiday"), v.literal("sick_paid"), v.literal("sick_unpaid")) })) }, returns: v.object({ saved: v.number(), unchanged: v.number() }), handler: async (ctx, args) => handlers.saveTimesheetPortable(await toPortableMutationCtx(ctx), args) });
+export const signoff = authorizedQuery("payrollCalculation:signoff", query)({ args: { societyId, id }, returns: v.any(), handler: async (ctx, args) => signoffHandlers.signoffPortable(await toPortableQueryCtx(ctx), args) });
+export const postToLedger = authorizedMutation("payrollCalculation:postToLedger", mutation)({ args: { societyId, id }, returns: v.id("journalEntries"), handler: async (ctx, args) => handlers.postToLedgerPortable(await toPortableMutationCtx(ctx), args) });

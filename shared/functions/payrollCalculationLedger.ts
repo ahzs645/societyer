@@ -12,6 +12,15 @@ import {
 } from "./payrollCalculationData";
 import { booksCurrency } from "./costPlanning";
 import { cashLedgerAccountId } from "./bankAccounts";
+import {
+  cleanPayrollLedgerMapping,
+  payrollLedgerRole,
+  type PayrollLedgerAmount,
+  type PayrollLedgerMapping,
+  type PayrollLedgerRole,
+  type PayrollLedgerRoleKey,
+  type ResolvedPayrollLedger,
+} from "../payrollLedgerAccounts";
 export type PayrollLedgerLine = {
   accountId: string;
   amountCents: number;
@@ -52,39 +61,209 @@ export async function assertPayrollBooksOpen(
     );
   return found[0];
 }
-export async function payrollLedgerMappings(
-  ctx: PortableQueryCtx,
-  societyId: string,
-  employer: EmployerSettingsFields,
-) {
+/** The workspace's chosen payroll accounts (Payroll settings), if any. */
+export async function workspacePayrollLedger(ctx: PortableQueryCtx, societyId: string): Promise<PayrollLedgerMapping> {
+  const rows = await payrollBounded(
+    ctx.db
+      .query<PayrollRow>("payrollSettings")
+      .withIndex("by_society", (q) => q.eq("societyId", societyId)),
+    10,
+    "Payroll settings",
+  );
+  const settings = rows.sort((a, b) => String(a._id).localeCompare(String(b._id)))[0];
+  return cleanPayrollLedgerMapping(settings?.ledgerAccounts);
+}
+
+/** The employer-year accounts the payroll calculator saved for a year, if any. */
+export async function employerYearPayrollLedger(ctx: PortableQueryCtx, societyId: string, year: number): Promise<PayrollLedgerMapping> {
+  const rows = await payrollBounded(
+    ctx.db
+      .query<PayrollRow>("payrollEmployerProfiles")
+      .withIndex("by_society_year", (q) => q.eq("societyId", societyId).eq("year", year)),
+    1,
+    "Employer year settings",
+  );
+  return cleanPayrollLedgerMapping(rows[0]?.ledger);
+}
+
+async function assertCadBooks(ctx: PortableQueryCtx, societyId: string) {
   const books = await booksCurrency(ctx, societyId);
   if (books.baseCurrency !== "CAD")
     throw new Error(
       `Native payroll posting requires unambiguous CAD books; ${books.baseCurrency ?? "unknown"} books require an explicitly supported FX workflow.`,
     );
-  const result = employer.ledger;
-  if (!result || Object.values(result).filter(Boolean).length !== 5)
-    throw new Error(
-      "Map all five payroll expense and liability accounts before posting to the ledger.",
-    );
-  for (const [key, id] of Object.entries(result)) {
+}
+
+export type PayrollLedgerAccountState = {
+  key: PayrollLedgerRoleKey;
+  accountId: string | null;
+  accountName: string;
+  /** chosen: picked in settings; found: an existing account with the default name; new: created when first posted. */
+  source: "chosen" | "found" | "new";
+};
+
+/**
+ * Which account each payroll role uses: the chosen one (checked to be this
+ * workspace's CAD expense or liability account), else one found by its
+ * default name, else (when `create`) a new account in the chart. Without
+ * `create`, the result says which accounts posting would add.
+ */
+export async function resolvePayrollLedger(
+  ctx: PortableQueryCtx | PortableMutationCtx,
+  societyId: string,
+  mapping: PayrollLedgerMapping,
+  needed: readonly PayrollLedgerRoleKey[],
+  create: boolean,
+): Promise<{ accounts: Partial<ResolvedPayrollLedger>; states: PayrollLedgerAccountState[] }> {
+  await assertCadBooks(ctx, societyId);
+  const chart = await payrollBounded(
+    ctx.db
+      .query<PayrollRow>("financialAccounts")
+      .withIndex("by_society", (q) => q.eq("societyId", societyId)),
+    3000,
+    "Chart of accounts",
+  );
+  const accounts: Partial<ResolvedPayrollLedger> = {};
+  const states: PayrollLedgerAccountState[] = [];
+  for (const key of [...new Set(needed)]) {
+    const role = payrollLedgerRole(key);
+    const chosen = mapping[key];
+    if (chosen) {
+      const account = await getOwned<PayrollRow>(ctx, "financialAccounts", chosen, societyId);
+      if (account.currency !== "CAD" || account.accountType !== role.accountType)
+        throw new Error(
+          `${role.name}: choose one of this workspace's CAD ${role.accountType === "Expense" ? "expense" : "liability"} accounts.`,
+        );
+      accounts[key] = account._id;
+      states.push({ key, accountId: account._id, accountName: String(account.name ?? role.name), source: "chosen" });
+      continue;
+    }
+    const found =
+      chart.find((account) => account.subtype === role.subtype && account.currency === "CAD") ??
+      chart.find(
+        (account) =>
+          account.accountType === role.accountType &&
+          account.currency === "CAD" &&
+          String(account.name ?? "").trim().toLowerCase() === role.name.toLowerCase(),
+      );
+    if (found) {
+      accounts[key] = found._id;
+      states.push({ key, accountId: found._id, accountName: String(found.name ?? role.name), source: "found" });
+      continue;
+    }
+    if (!create) {
+      states.push({ key, accountId: null, accountName: role.name, source: "new" });
+      continue;
+    }
+    const id = await createPayrollAccount(ctx as PortableMutationCtx, societyId, role, chart);
+    chart.push({ _id: id, societyId, name: role.name, accountType: role.accountType, subtype: role.subtype, currency: "CAD" });
+    accounts[key] = id;
+    states.push({ key, accountId: id, accountName: role.name, source: "new" });
+  }
+  return { accounts, states };
+}
+
+async function createPayrollAccount(ctx: PortableMutationCtx, societyId: string, role: PayrollLedgerRole, chart: PayrollRow[]): Promise<string> {
+  const connections = await payrollBounded(
+    ctx.db
+      .query<PayrollRow>("financialConnections")
+      .withIndex("by_society", (q) => q.eq("societyId", societyId)),
+    200,
+    "Financial connections",
+  );
+  const connectionId =
+    connections.find((row) => row.provider === "societyer")?._id ??
+    (await ctx.db.insert("financialConnections", {
+      societyId,
+      provider: "societyer",
+      status: "connected",
+      accountLabel: "Societyer internal ledger",
+      syncMode: "internal",
+      connectedAtISO: new Date().toISOString(),
+      demo: false,
+    }));
+  const used = new Set(chart.map((account) => account.code).filter(Boolean));
+  const code = role.codes.find((candidate) => !used.has(candidate));
+  return ctx.db.insert("financialAccounts", {
+    societyId,
+    connectionId,
+    externalId: `societyer:${role.subtype}`,
+    ...(code ? { code } : {}),
+    name: role.name,
+    currency: "CAD",
+    accountType: role.accountType,
+    subtype: role.subtype,
+    balanceCents: 0,
+    isRestricted: false,
+    sourceSystem: "societyer",
+    normalBalance: role.accountType === "Expense" ? "debit" : "credit",
+  });
+}
+
+/**
+ * Accounts recorded with a journal posted before payables were split carry
+ * only the original five. Their later entries (payment, cash recognition)
+ * use the same lumped payables, so the books stay consistent with them.
+ */
+const LEGACY_FALLBACK: Partial<Record<PayrollLedgerRoleKey, PayrollLedgerRoleKey>> = {
+  registeredPlanLiabilityAccountId: "deductionsLiabilityAccountId",
+  unionDuesLiabilityAccountId: "deductionsLiabilityAccountId",
+  garnishmentLiabilityAccountId: "deductionsLiabilityAccountId",
+  otherDeductionsLiabilityAccountId: "deductionsLiabilityAccountId",
+  vacationLiabilityAccountId: "benefitsLiabilityAccountId",
+  workSafeLiabilityAccountId: "benefitsLiabilityAccountId",
+  ehtLiabilityAccountId: "benefitsLiabilityAccountId",
+};
+export function payrollRoleAccount(m: Partial<ResolvedPayrollLedger>, role: PayrollLedgerRoleKey): string {
+  const fallback = LEGACY_FALLBACK[role];
+  const id = m[role] ?? (fallback ? m[fallback] : undefined);
+  if (!id) throw new Error(`Choose the ${payrollLedgerRole(role).name.toLowerCase()} account before posting payroll.`);
+  return id;
+}
+export function payrollLinesFromAmounts(amounts: readonly PayrollLedgerAmount[], m: Partial<ResolvedPayrollLedger>): PayrollLedgerLine[] {
+  return amounts
+    .filter((line) => line.amountCents !== 0)
+    .map(({ role, amountCents, side, ...rest }) => ({
+      ...rest,
+      accountId: payrollRoleAccount(m, role),
+      // A negative amount (a correction) posts to the other side.
+      amountCents: Math.abs(amountCents),
+      side: amountCents < 0 ? (side === "debit" ? "credit" : "debit") : side,
+    }));
+}
+
+/**
+ * The accounts recorded with an earlier journal (its ledger snapshot), checked
+ * again before a later entry uses them.
+ */
+export async function payrollLedgerMappings(
+  ctx: PortableQueryCtx,
+  societyId: string,
+  employer: EmployerSettingsFields,
+): Promise<Partial<ResolvedPayrollLedger>> {
+  await assertCadBooks(ctx, societyId);
+  const result = cleanPayrollLedgerMapping(employer.ledger);
+  for (const key of ["wagesExpenseAccountId", "netPayLiabilityAccountId", "deductionsLiabilityAccountId"] as const)
+    if (!result[key])
+      throw new Error(
+        "Map the payroll expense and liability accounts before posting to the ledger.",
+      );
+  for (const [key, id] of Object.entries(result) as Array<[PayrollLedgerRoleKey, string]>) {
     const account = await getOwned<PayrollRow>(
       ctx,
       "financialAccounts",
-      id!,
+      id,
       societyId,
     );
     if (
       account.currency !== "CAD" ||
-      (key.includes("Expense")
-        ? account.accountType !== "Expense"
-        : account.accountType !== "Liability")
+      account.accountType !== payrollLedgerRole(key).accountType
     )
       throw new Error(
         "Payroll mappings require owned CAD expense and liability accounts.",
       );
   }
-  return result as Required<NonNullable<EmployerSettingsFields["ledger"]>>;
+  return result;
 }
 export async function payrollPost(
   ctx: PortableMutationCtx,
@@ -162,11 +341,35 @@ export async function payrollPost(
     });
   return id;
 }
-export function payrollAccrualLines(
-  result: PayrollCalculationPreview,
-  m: Required<NonNullable<EmployerSettingsFields["ledger"]>>,
-): PayrollLedgerLine[] {
-  const lines: PayrollLedgerLine[] = [];
+/**
+ * What an employee's withholdings are owed to: the CRA (income tax, CPP and
+ * EI), the registered plan, the union, the court or agency (support and
+ * garnishments) and anything else. Together they equal total deductions.
+ */
+export function payrollWithholdingAmounts(e: PayrollCalculatedEmployee): Array<{ role: PayrollLedgerRoleKey; amountCents: number; description: string }> {
+  const d = e.deductions!,
+    input = d.input?.deductions ?? {};
+  const cra =
+    d.cppEmployeeCents + d.cpp2EmployeeCents + d.eiEmployeeCents + d.incomeTaxCents;
+  const registeredPlan =
+    (input.registeredPlanCents ?? 0) + (input.bonusRegisteredPlanCents ?? 0);
+  const unionDues = input.unionDuesCents ?? 0;
+  const garnishments = input.maintenanceCents ?? 0;
+  // Whatever's left is "other", so the parts always add up to the total.
+  const other =
+    d.totalDeductionsCents - cra - registeredPlan - unionDues - garnishments;
+  return [
+    { role: "deductionsLiabilityAccountId", amountCents: cra, description: `Income tax, CPP and EI withheld: ${e.employeeName}` },
+    { role: "registeredPlanLiabilityAccountId", amountCents: registeredPlan, description: `RRSP and pension contributions withheld: ${e.employeeName}` },
+    { role: "unionDuesLiabilityAccountId", amountCents: unionDues, description: `Union dues withheld: ${e.employeeName}` },
+    { role: "garnishmentLiabilityAccountId", amountCents: garnishments, description: `Support and garnishments withheld: ${e.employeeName}` },
+    { role: "otherDeductionsLiabilityAccountId", amountCents: other, description: `Other deductions withheld: ${e.employeeName}` },
+  ];
+}
+
+/** The accrual journal for a calculated run, one payable per party owed. */
+export function payrollAccrualAmounts(result: PayrollCalculationPreview): PayrollLedgerAmount[] {
+  const lines: PayrollLedgerAmount[] = [];
   for (const e of result.employees) {
     const d = e.deductions!,
       c = e.employerCosts!;
@@ -187,14 +390,14 @@ export function payrollAccrualLines(
       };
       lines.push(
         {
-          accountId: m.wagesExpenseAccountId,
+          role: "wagesExpenseAccountId",
           amountCents: cashRemunerationCents - vacationLiabilityReleasedCents,
           side: "debit",
           description: `Wages: ${e.employeeName}`,
           ...dims,
         },
         {
-          accountId: m.employerExpenseAccountId,
+          role: "employerExpenseAccountId",
           amountCents: Object.values(extras).reduce((a, b) => a + b, 0),
           side: "debit",
           description: `Employer costs: ${e.employeeName}`,
@@ -204,43 +407,49 @@ export function payrollAccrualLines(
     }
     if (e.priorVacationLiabilityReleasedCents)
       lines.push({
-        accountId: m.benefitsLiabilityAccountId,
+        role: "vacationLiabilityAccountId",
         amountCents: e.priorVacationLiabilityReleasedCents,
         side: "debit",
         description: "Previously accrued vacation liability paid",
       });
-    const employeeWithheld = d.totalDeductionsCents;
-    lines.push(
-      {
-        accountId: m.netPayLiabilityAccountId,
-        amountCents: d.netCashCents,
-        side: "credit",
-        description: `Net wages payable: ${e.employeeName}`,
-      },
-      {
-        accountId: m.deductionsLiabilityAccountId,
+    lines.push({
+      role: "netPayLiabilityAccountId",
+      amountCents: d.netCashCents,
+      side: "credit",
+      description: `Net wages payable: ${e.employeeName}`,
+    });
+    for (const withheld of payrollWithholdingAmounts(e)) {
+      if (withheld.role !== "deductionsLiabilityAccountId") {
+        lines.push({ ...withheld, side: "credit" });
+        continue;
+      }
+      lines.push({
+        role: "deductionsLiabilityAccountId",
         amountCents:
-          employeeWithheld +
+          withheld.amountCents +
           d.cppEmployerCents +
           d.cpp2EmployerCents +
           d.eiEmployerCents,
         side: "credit",
-        description: "Employee deductions and employer CPP/EI payable",
-      },
-      {
-        accountId: m.benefitsLiabilityAccountId,
-        amountCents:
-          c.vacationAccrualCents +
-          c.workSafeCents +
-          c.ehtCents +
-          c.benefitsCents +
-          c.pensionCents,
-        side: "credit",
-        description: "Vacation, WorkSafe, EHT, benefits and pension payable",
-      },
+        description: `CRA source deductions and employer CPP/EI payable: ${e.employeeName}`,
+      });
+    }
+    lines.push(
+      { role: "vacationLiabilityAccountId", amountCents: c.vacationAccrualCents, side: "credit", description: `Vacation pay earned: ${e.employeeName}` },
+      { role: "workSafeLiabilityAccountId", amountCents: c.workSafeCents, side: "credit", description: `WorkSafeBC premium: ${e.employeeName}` },
+      { role: "ehtLiabilityAccountId", amountCents: c.ehtCents, side: "credit", description: `Employer Health Tax: ${e.employeeName}` },
+      { role: "benefitsLiabilityAccountId", amountCents: c.benefitsCents + c.pensionCents, side: "credit", description: `Benefits and pension: ${e.employeeName}` },
     );
   }
-  return lines;
+  return lines.filter((line) => line.amountCents !== 0);
+}
+
+/** Accrual journal lines with accounts (an older five-account mapping lumps the payables as before). */
+export function payrollAccrualLines(
+  result: PayrollCalculationPreview,
+  m: Partial<ResolvedPayrollLedger>,
+): PayrollLedgerLine[] {
+  return payrollLinesFromAmounts(payrollAccrualAmounts(result), m);
 }
 export async function payrollMirror(
   ctx: PortableMutationCtx,
@@ -362,7 +571,7 @@ export async function payrollPaymentJournal(
     basis: "both",
     lines: [
       {
-        accountId: m.netPayLiabilityAccountId,
+        accountId: payrollRoleAccount(m, "netPayLiabilityAccountId"),
         amountCents: net,
         side: "debit",
         description: "Payroll liability settled",
@@ -380,7 +589,7 @@ export async function payrollPaymentJournal(
     const d = e.deductions!;
     for (const a of e.allocations ?? [])
       cashLines.push({
-        accountId: m.wagesExpenseAccountId,
+        accountId: payrollRoleAccount(m, "wagesExpenseAccountId"),
         amountCents: a.amounts.cashRemunerationCents,
         side: "debit",
         description: `Cash wages: ${e.employeeName}`,
@@ -390,18 +599,20 @@ export async function payrollPaymentJournal(
           : {}),
         ...(a.programCode ? { programCode: a.programCode } : {}),
       });
-    cashLines.push(
-      {
-        accountId: m.netPayLiabilityAccountId,
-        amountCents: d.netCashCents,
-        side: "credit",
-      },
-      {
-        accountId: m.deductionsLiabilityAccountId,
-        amountCents: d.totalDeductionsCents,
-        side: "credit",
-      },
-    );
+    cashLines.push({
+      accountId: payrollRoleAccount(m, "netPayLiabilityAccountId"),
+      amountCents: d.netCashCents,
+      side: "credit",
+    });
+    // The withholdings go to the same payables the accrual used.
+    const withheld = new Map<string, number>();
+    for (const part of payrollWithholdingAmounts(e)) {
+      if (!part.amountCents) continue;
+      const accountId = payrollRoleAccount(m, part.role);
+      withheld.set(accountId, (withheld.get(accountId) ?? 0) + part.amountCents);
+    }
+    for (const [accountId, amountCents] of withheld)
+      cashLines.push({ accountId, amountCents, side: "credit" });
   }
   const recognized = await payrollPost(ctx, {
     societyId: args.societyId,

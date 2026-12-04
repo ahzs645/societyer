@@ -1,6 +1,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { payrollDeductionYtdDeltaValidator } from "./businessRegisters";
+import { payrollLedgerAccountsValidator } from "./payrollLedgerFields";
 
 const frequency = v.union(
   v.literal("weekly"),
@@ -33,13 +34,7 @@ const fundingAllocation = v.object({
   fundRestrictionId: v.optional(v.id("fundRestrictions")),
   programCode: v.optional(v.string()),
 });
-const ledger = v.object({
-  wagesExpenseAccountId: v.optional(v.id("financialAccounts")),
-  employerExpenseAccountId: v.optional(v.id("financialAccounts")),
-  netPayLiabilityAccountId: v.optional(v.id("financialAccounts")),
-  deductionsLiabilityAccountId: v.optional(v.id("financialAccounts")),
-  benefitsLiabilityAccountId: v.optional(v.id("financialAccounts")),
-});
+const ledger = payrollLedgerAccountsValidator;
 const employer = {
   uniformEmployerAssumptionsConfirmed: v.optional(v.boolean()),
   ehtLocations: v.optional(
@@ -414,8 +409,14 @@ export const payrollCalculationTables = {
     resultJson: v.string(),
     sourceFingerprint: v.string(),
     resultFingerprint: v.string(),
+    // Who last saved the draft: the preparer, who may not also approve it
+    // (shared/functions/payrollSignoff.ts). Older rows fall back to updatedByUserId.
+    preparedByUserId: v.optional(v.string()),
+    preparedAtISO: v.optional(v.string()),
     approvedAtISO: v.optional(v.string()),
     approvedByUserId: v.optional(v.string()),
+    // Approved by its preparer because nobody else could, or the rule was off.
+    selfApproved: v.optional(v.boolean()),
     finalizedAtISO: v.optional(v.string()),
     finalizedByUserId: v.optional(v.string()),
     finalizeKey: v.optional(v.string()),
