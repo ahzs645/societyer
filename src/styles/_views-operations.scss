@@ -12,6 +12,15 @@
   min-width: 0;
 }
 
+// Confirm dialogs on the Users page: the change, then what it does to the approval rules.
+.confirm-text { margin: 0 0 token(s-2); }
+.confirm-text--warn {
+  padding: token(s-2);
+  border-radius: token(r-md);
+  background: token(warn-soft);
+  color: token(text-primary);
+}
+
 @media (max-width: 760px) {
   .users-invitations__head .card__title { flex: 1 1 0; }
   .users-invitations__head .card__subtitle { order: 1; flex: 1 1 100%; }

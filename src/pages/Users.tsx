@@ -33,6 +33,7 @@ import { hasErrors, validateWorkspaceUserInput, type FieldErrors } from "../../s
 import { AccessRequestsPanel } from "../features/people/AccessRequestsPanel";
 import { membershipStatusLabel } from "../../shared/membershipStatusLabel";
 import { ROLE_DESCRIPTIONS } from "../../shared/financeRoles";
+import { useApproverImpact } from "../features/financials/approvals/useApproverImpact";
 
 // Finance seats come last (shared/financeRoles.ts explains each).
 const ROLES = ["Owner", "Admin", "Director", "Member", "Viewer", "Treasurer", "Bookkeeper", "Accountant"];
@@ -137,6 +138,8 @@ export function UsersPage() {
         {permissionsLoaded && !canViewRoster && <p role="status" className="muted">Your role does not permit viewing the workspace roster. Your own access is shown above.</p>}
         {canViewRoster && (
           <UsersRoster
+            societyId={society._id}
+            canReadBooks={permissionsLoaded && can("financials:read")}
             users={users}
             myRole={myRole}
             hostedSignIn={auth.mode !== "none"}
@@ -333,11 +336,14 @@ function UserRoleSelect({
   lastOwner,
   disabled,
   assignableRoles,
+  approvalWarning,
 }: {
   user: WorkspaceUser;
   lastOwner: boolean;
   disabled: boolean;
   assignableRoles: string[];
+  /** What the change would do to the approval rules, or null. */
+  approvalWarning: (nextRole: string) => string | null;
 }) {
   const setRole = useMutation(api.users.setRole);
   const toast = useToast();
@@ -349,9 +355,10 @@ function UserRoleSelect({
         value={user.role}
         disabled={lastOwner || disabled}
         onChange={async (v) => {
+          const rules = approvalWarning(v);
           const ok = await confirm({
-            title: "Change user role?",
-            message: `${user.displayName} will change from ${user.role} to ${v}. Review whether this affects access to governance, finance, or public publishing workflows.`,
+            title: rules ? "Change role? The approval rules depend on this person" : "Change user role?",
+            message: <><p className="confirm-text">{user.displayName} will change from {user.role} to {v}. Review whether this affects access to governance, finance, or public publishing workflows.</p>{rules && <p className="confirm-text confirm-text--warn">{rules}</p>}</>,
             confirmLabel: "Change role",
             tone: "warn",
           });
@@ -372,6 +379,8 @@ function UserRoleSelect({
 
 /** The workspace roster on the shared record table: who, role (changed in place), status, last login. */
 function UsersRoster({
+  societyId,
+  canReadBooks,
   users,
   myRole,
   hostedSignIn,
@@ -384,6 +393,9 @@ function UsersRoster({
   onEdit,
   onSecurityDisable,
 }: {
+  societyId: Id<"societies">;
+  /** Whether the viewer may read the books (the approval rules are finance data). */
+  canReadBooks: boolean;
   users: WorkspaceUser[] | undefined;
   myRole: string | null;
   hostedSignIn: boolean;
@@ -399,6 +411,7 @@ function UsersRoster({
   const remove = useMutation(api.users.remove);
   const toast = useToast();
   const confirm = useConfirm();
+  const approvals = useApproverImpact(societyId, canReadBooks && canManageUsers);
   const records = useMemo<RosterRecord[]>(
     () => (users ?? []).map((user) => {
       const statusLabel = membershipStatusLabel(user, hostedSignIn);
@@ -416,9 +429,10 @@ function UsersRoster({
   const mayManage = (user: RosterRecord) => canManageUsers && (myRole === "Owner" || !["Owner", "Admin"].includes(user.role));
 
   const removeUser = async (user: RosterRecord) => {
+    const rules = approvals.warningFor(user._id, null);
     const ok = await confirm({
-      title: "Remove user access?",
-      message: `${user.displayName} will be removed from this workspace user table. This does not delete related member, director, or audit records.`,
+      title: rules ? "Remove access? The approval rules depend on this person" : "Remove user access?",
+      message: <><p className="confirm-text">{user.displayName} will be removed from this workspace user table. This does not delete related member, director, or audit records.</p>{rules && <p className="confirm-text confirm-text--warn">{rules}</p>}</>,
       confirmLabel: "Remove access",
       tone: "danger",
     });
@@ -432,7 +446,7 @@ function UsersRoster({
   };
 
   const roleSelect = (user: RosterRecord) => (
-    <UserRoleSelect user={user} lastOwner={isLastOwner(user)} disabled={!mayManage(user)} assignableRoles={assignableRoles} />
+    <UserRoleSelect user={user} lastOwner={isLastOwner(user)} disabled={!mayManage(user)} assignableRoles={assignableRoles} approvalWarning={(nextRole) => approvals.warningFor(user._id, nextRole)} />
   );
 
   const renderCell = ({ record: user, field }: { record: RosterRecord; field: FieldMetadata }) => {
@@ -445,6 +459,7 @@ function UsersRoster({
               <strong className="record-table__identifier-primary">{user.displayName}</strong>
               <span className="record-table__identifier-secondary" title={user.email}>{user.email}</span>
               {hostedSignIn && !user.authSubject && <span className="record-table__identifier-secondary">No linked sign-in</span>}
+              {approvals.namedInRules(user._id) && <span className="record-table__identifier-secondary">Named in approval rules</span>}
             </span>
           </div>
         );
@@ -512,6 +527,7 @@ function UsersRoster({
         detail={[
           status !== "Active" ? <Badge tone={status === "Invited" ? "warn" : "neutral"}>{user.mergedIntoUserId ? user.statusLabel : status}</Badge> : "",
           hostedSignIn && !user.authSubject ? "No linked sign-in" : "",
+          approvals.namedInRules(user._id) ? "Named in approval rules" : "",
         ]}
         selecting={selecting}
       />

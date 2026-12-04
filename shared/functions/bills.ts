@@ -435,6 +435,11 @@ async function entryLines(ctx: PortableQueryCtx, entryId: string): Promise<Journ
 
 type Policy = Awaited<ReturnType<typeof loadApprovalPolicy>>;
 
+/** What the approval rules see of a bill: a bill for its vendor. */
+function billApprovalSubject(bill: { vendorId?: string | null; vendorName?: string | null }) {
+  return { kind: "bill" as const, payeeIds: [bill.vendorId ?? null], payeeNames: [bill.vendorName ?? null] };
+}
+
 function approverOf(actor: Actor) {
   return { _id: String(actor.user._id), role: actor.role, status: actor.user.status as string | undefined };
 }
@@ -525,7 +530,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
 
   const rows: BillView[] = bills.map((bill) => {
     const view = decorate(bill, today, accountsById, txnById, documentsById);
-    const rule = ruleFor(policy.rules, view.totalCents);
+    const rule = ruleFor(policy.rules, view.totalCents, billApprovalSubject(bill));
     const awaiting = bill.status === "awaiting_approval";
     const required = awaiting ? rule.requiredApprovals : bill.requiredApprovals ?? rule.requiredApprovals;
     const eligibility = awaiting ? eligibilityFor(rule, actor, bill, access) : { eligible: false as const, reason: "Only bills waiting for approval can be approved." };
@@ -809,7 +814,7 @@ export async function submitPortable(ctx: PortableMutationCtx, { id }: { id: str
   const problem = billSubmitProblem(bill);
   if (problem) throw new Error(problem);
   const policy = await loadApprovalPolicy(ctx, bill.societyId);
-  const rule = ruleFor(policy.rules, billTotalCents(bill.lines));
+  const rule = ruleFor(policy.rules, billTotalCents(bill.lines), billApprovalSubject(bill));
   const at = nowISO();
   await ctx.db.patch(id, {
     status: "awaiting_approval",
@@ -840,7 +845,7 @@ export async function recallPortable(ctx: PortableMutationCtx, { id }: { id: str
 async function approveOne(ctx: PortableMutationCtx, bill: BillRow, actor: Actor, policy: Policy, access: ApproverAccessContext) {
   if (bill.status !== "awaiting_approval") throw new Error("Only bills waiting for approval can be approved.");
   const total = billTotalCents(bill.lines);
-  const rule = ruleFor(policy.rules, total);
+  const rule = ruleFor(policy.rules, total, billApprovalSubject(bill));
   const eligibility = eligibilityFor(rule, actor, bill, access);
   if (!eligibility.eligible) throw new Error(eligibility.reason);
   const me = approverOf(actor);
@@ -889,7 +894,7 @@ export async function decidePortable(ctx: PortableMutationCtx, { id, decision, r
   if (decision === "approve") return approveOne(ctx, bill, actor, policy, access);
   if (decision !== "decline") throw new Error("Choose approve or decline.");
   if (bill.status !== "awaiting_approval") throw new Error("Only bills waiting for approval can be declined.");
-  const rule = ruleFor(policy.rules, billTotalCents(bill.lines));
+  const rule = ruleFor(policy.rules, billTotalCents(bill.lines), billApprovalSubject(bill));
   // Anyone who could approve this bill may decline it.
   const eligibility = eligibilityFor(rule, actor, { ...bill, approvals: [] }, access);
   if (!eligibility.eligible) throw new Error(eligibility.reason.replace("approve", "decline").replace("Approving", "Declining"));

@@ -20,6 +20,9 @@ const approvalRuleSnapshot = v.object({
   blockSelfApproval: v.boolean(),
   enabled: v.boolean(),
   label: v.optional(v.string()),
+  appliesTo: v.optional(v.string()),
+  requiredFrom: v.optional(v.object({ roles: v.array(v.string()), officerTitles: v.array(v.string()), userIds: v.array(v.id("users")) })),
+  payee: v.optional(v.object({ ids: v.array(v.string()), names: v.array(v.string()) })),
 });
 
 export const expensePolicyTables = {

@@ -210,7 +210,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
   const batchViews = batches
     .sort((a, b) => String(b.createdAtISO).localeCompare(String(a.createdAtISO)))
     .map((batch) => {
-      const rule = ruleFor(policy.rules, batch.totalCents);
+      const rule = ruleFor(policy.rules, batch.totalCents, batchApprovalSubject(batch.items));
       const progress = approvalProgress({ requiredApprovals: batch.requiredApprovals ?? rule.requiredApprovals }, { amountCents: batch.totalCents, approvals: batch.approvals });
       const eligibility = batch.status === "awaiting_approval"
         ? approverEligibility({ ...rule, blockSelfApproval: true }, { _id: viewerId, role: viewer.role, status: viewer.status }, { amountCents: batch.totalCents, claimantUserId: batch.makerKey ?? batch.createdByUserId, approvals: batch.approvals }, access)
@@ -483,6 +483,12 @@ async function fileSettingsVersion(ctx: PortableQueryCtx, societyId: string, set
   return JSON.stringify([settings.fundingAccountId, settings.originatorId, settings.destinationDataCentre, settings.originatorShortName, settings.originatorLongName, returnVersion]);
 }
 
+/** What the approval rules see of a batch: a payment release to its payees. */
+function batchApprovalSubject(items: unknown) {
+  const live = (Array.isArray(items) ? items : []).filter((item): item is { payeeId?: string; payeeName?: string; status?: string } => !!item && typeof item === "object" && (item as { status?: string }).status !== "removed");
+  return { kind: "payment" as const, payeeIds: live.map((item) => item.payeeId ?? null), payeeNames: live.map((item) => item.payeeName ?? null) };
+}
+
 export async function submitBatchPortable(ctx: PortableMutationCtx, { id }: { id: string }) {
   const batch = await requireOwnedRow(ctx, "paymentBatches", id);
   if (batch.status !== "draft") throw new Error("Only a draft batch can be submitted.");
@@ -505,7 +511,7 @@ export async function submitBatchPortable(ctx: PortableMutationCtx, { id }: { id
   }
   const total = items.reduce((sum, item) => sum + item.amountCents, 0);
   const policy = await loadApprovalPolicy(ctx, societyId);
-  const rule = ruleFor(policy.rules, total);
+  const rule = ruleFor(policy.rules, total, batchApprovalSubject(items));
   const actor = await actorFor(ctx, societyId);
   await ctx.db.patch(id, {
     items: items.map((item, index) => ({ ...item, key: pending[index]?.key ?? item.key })),
@@ -530,7 +536,7 @@ export async function approveBatchPortable(ctx: PortableMutationCtx, { id }: { i
   const societyId = String(batch.societyId);
   const actor = await actorFor(ctx, societyId);
   const policy = await loadApprovalPolicy(ctx, societyId);
-  const rule = { ...ruleFor(policy.rules, batch.totalCents), blockSelfApproval: true, requiredApprovals: Number(batch.requiredApprovals ?? 1) };
+  const rule = { ...ruleFor(policy.rules, batch.totalCents, batchApprovalSubject(batch.items)), blockSelfApproval: true, requiredApprovals: Number(batch.requiredApprovals ?? 1) };
   const user = actor.user as { _id: string; role?: string; status?: string };
   const eligibility = approverEligibility(rule, { _id: String(actor.id ?? user._id), role: user.role, status: user.status }, { amountCents: batch.totalCents, claimantUserId: batch.makerKey ?? batch.createdByUserId, approvals: batch.approvals }, await approverAccessFor(ctx, societyId, policy.approverAccess));
   if (!eligibility.eligible) throw new Error(eligibility.reason.replace(/claim/g, "batch"));
