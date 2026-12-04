@@ -36,6 +36,7 @@ import { withheldInCameraDocument } from "../minutesPrivacy";
 import { inCameraDocumentTest, publicInCameraDocumentTest } from "./minutesPrivacy";
 import { assertReceiptEvidenceContentUnchanged, assertReceiptEvidenceDocumentMayBeDeleted } from "./receiptRetention";
 import { canReadPayrollRecordsAs, isPayrollDocument, sourceEvidenceForReader } from "./payrollRecordAccess";
+import { citationLinkExists } from "./financeCitations";
 
 // Documents are listed whatever their category (finding D-04): categories are
 // an open, normalized model (shared/documentCategories.ts). Only Societyer's
@@ -228,7 +229,8 @@ const FINANCE_SOURCE_EXCLUDED_CATEGORIES = new Set([
 ]);
 const FINANCE_SOURCE_EXCLUDED_SECTIONS = new Set(["governance", "policy", "meeting_material"]);
 const FINANCE_SOURCE_CATEGORIES = new Set(["Receipt", "Bill", "FinancialStatement"]);
-const FINANCE_SOURCE_TAGS = new Set(["receipt", "bill", "bankstatement", "statement", "invoice", "accountspayable", "expenseclaim"]);
+// "journal-entry" marks a file uploaded from the journal entry form (support for an entry).
+const FINANCE_SOURCE_TAGS = new Set(["receipt", "bill", "bankstatement", "statement", "invoice", "accountspayable", "expenseclaim", "journalentry"]);
 const FINANCE_SOURCE_EXCLUDED_TAGS = new Set(["restricted", "confidential", "incamera", "private", "board", "boardonly"]);
 
 function tagKey(value: unknown) {
@@ -280,7 +282,10 @@ const FINANCE_SOURCE_SCAN_LIMIT = 500;
  * record's id, so what it shows is that bill's file or that claim's receipt,
  * already cited by the bill and the claim. A reconciliation cites its
  * statement document (by index); its report is kept on the period, not as a
- * document. Journal entry attachments are not looked up (see `scans`).
+ * document. Journal entry attachments, journal line documents and the receipts
+ * on a claim's expense items are kept in arrays on large tables, so they are
+ * found through the citation link table (shared/functions/financeCitations.ts),
+ * which records each one with the citing record's workspace.
  */
 export async function financeRecordCitesDocument(ctx: PortableQueryCtx, societyId: string, documentId: string): Promise<boolean> {
   const sameSociety = (row: PortableDoc | null | undefined) => !!row && String(row.societyId) === societyId;
@@ -298,13 +303,11 @@ export async function financeRecordCitesDocument(ctx: PortableQueryCtx, societyI
     const rows = await ctx.db.query(table).withIndex(index, (q) => q.eq(field, documentId)).take(5);
     if (rows.some(sameSociety)) return true;
   }
+  // Journal entry attachments, journal line documents and claim item receipts.
+  if (await citationLinkExists(ctx, societyId, documentId)) return true;
   const cites = (row: PortableDoc, fields: string[], arrays: string[]) =>
     fields.some((field) => String(row[field] ?? "") === documentId)
     || arrays.some((field) => Array.isArray(row[field]) && (row[field] as unknown[]).some((id) => String(id) === documentId));
-  // Journal entries keep attachments in an array (`sourceDocumentIds`) on a
-  // table too large to scan and with no index by document, so an entry's
-  // attachment is not a citation here: a finance seat opens it only if
-  // another record cites it.
   const scans: Array<[string, string[], string[]]> = [
     ["reconciliationRuns", [], ["sourceDocumentIds"]],
     ["adjustingEntries", [], ["sourceDocumentIds"]],

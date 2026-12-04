@@ -97,6 +97,24 @@ export const financeWorkflowTables = {
     .index("by_society_status", ["societyId", "status"])
     .index("by_import", ["importId"]),
 
+  /**
+   * One row per document a finance record cites from an array the documents
+   * grant can't search by index: journal entry attachments, journal line
+   * documents and the receipts on a claim's expense items
+   * (shared/functions/financeCitations.ts). `societyId` is the citing
+   * record's workspace; the grant looks up by the document's workspace.
+   */
+  financeDocumentCitations: defineTable({
+    societyId: v.id("societies"),
+    documentId: v.id("documents"),
+    recordTable: v.string(), // journalEntries | journalLines | expenseReports
+    recordId: v.string(),
+    createdAtISO: v.string(),
+  })
+    .index("by_society_document", ["societyId", "documentId"])
+    .index("by_record", ["recordTable", "recordId"])
+    .index("by_society", ["societyId"]),
+
   reconciliationPeriods: defineTable({
     societyId: v.id("societies"),
     accountId: v.id("financialAccounts"),

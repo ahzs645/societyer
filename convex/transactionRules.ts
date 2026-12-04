@@ -12,7 +12,7 @@ import {
   undoBatchPortable,
   removeApplicationPortable,
 } from "../shared/functions/transactionRules";
-import { continueJobPortable, jobPortable, recentJobsPortable, runJobSteps, startSuggestPortable } from "../shared/functions/transactionJobs";
+import { continueJobPortable, jobPortable, recentJobsPortable, runJobSteps, startCitationBackfillPortable, startSuggestPortable } from "../shared/functions/transactionJobs";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 import { transactionRuleActionsValidator, transactionRuleConditionValidator } from "./tables/financeWorkflows";
 
@@ -89,6 +89,14 @@ export const startSuggestions = authorizedMutation("transactionRules:startSugges
   args: { societyId: v.id("societies") },
   returns: v.any(),
   handler: async (ctx, args) => continueOnServer(ctx, await startSuggestPortable(await toPortableMutationCtx(ctx), args)),
+});
+
+// Record the documents existing journal entries, journal lines and claim items cite
+// (the finance document grant reads them by index), in batches.
+export const startCitationBackfill = authorizedMutation("transactionRules:startCitationBackfill", mutation)({
+  args: { societyId: v.id("societies") },
+  returns: v.any(),
+  handler: async (ctx, args) => continueOnServer(ctx, await startCitationBackfillPortable(await toPortableMutationCtx(ctx), args)),
 });
 
 // Resume a job that stopped (or, on the local runtimes, take its next steps).

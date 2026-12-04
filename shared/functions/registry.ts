@@ -588,6 +588,7 @@ const FINANCE_IMPORT_FUNCTIONS: PortableFunctionDef[] = [
   // Batched bank-line jobs (rule runs, suggestions, undone imports): the local runtimes continue them from the screen.
   definePortableMutation({ name: "transactionRules:startSuggestions", handler: transactionJobsFns.startSuggestPortable }),
   definePortableMutation({ name: "transactionRules:continueJob", handler: transactionJobsFns.continueJobPortable }),
+  definePortableMutation({ name: "transactionRules:startCitationBackfill", handler: transactionJobsFns.startCitationBackfillPortable }),
   definePortableQuery({ name: "transactionRules:job", handler: transactionJobsFns.jobPortable }),
   definePortableQuery({ name: "transactionRules:recentJobs", handler: transactionJobsFns.recentJobsPortable }),
   definePortableQuery({ name: "booksImport:context", handler: booksImportFns.contextPortable }),

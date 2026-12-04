@@ -84,6 +84,8 @@ export function jobProgressText(job: RuleJob): string {
       return `${count(job.processed)} of ${count(job.total)} checked · ${pluralize(job.changed, "suggestion")}`;
     case "undo_import":
       return `${count(job.changed)} of ${count(job.total)} removed`;
+    case "cite_documents":
+      return `${count(job.scanned)} records checked`;
     default:
       return "";
   }
@@ -116,6 +118,8 @@ export function jobResultText(job: RuleJob): [string, string | undefined] {
         ];
       }
       return [`Removed ${pluralize(job.changed, "line")}`, undefined];
+    case "cite_documents":
+      return [`Linked documents on ${pluralize(job.changed, "record")}`, "Finance seats can open the receipts and attachments these records cite."];
     default:
       return ["Done", undefined];
   }

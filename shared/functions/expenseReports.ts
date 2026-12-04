@@ -19,7 +19,8 @@
  * budget its claimant is assigned to (shared/functions/spendBudgets.ts).
  */
 
-import { getPortable as getAccessibleDocument, requireDocumentAccess } from "./documents";
+import { getPortable as getAccessibleDocument, requireCitableDocument, requireDocumentAccess } from "./documents";
+import { claimLineReceiptIds, syncCitations } from "./financeCitations";
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireOwnedRow, principalUserId, requireSocietyMembership } from "./access";
 import { hasPermission, requirePermissionPortable } from "./permissions";
@@ -171,9 +172,15 @@ export async function upsertPortable(
   if (!Number.isSafeInteger(args.amountCents) || args.amountCents < 0) throw new Error("Enter a valid expense amount.");
   const existingReceipts = new Set(previousLines.map((line) => line.receiptDocumentId));
   const lineReceipts = new Set(lines.flatMap((line) => line.receiptDocumentId ? [line.receiptDocumentId] : []));
+  // A receipt on an expense item is a citation finance seats open documents
+  // through (shared/functions/financeCitations.ts): a new one must be a
+  // document of this workspace the person may open.
   await Promise.all([...lineReceipts].filter((id) => !existingReceipts.has(id)).map(async (id) => {
-    const document = await requireDocumentAccess(ctx, id);
-    if (document.societyId !== args.societyId) throw new Error("Choose a receipt from this workspace.");
+    try {
+      await requireCitableDocument(ctx, id, args.societyId);
+    } catch {
+      throw new Error("Choose a receipt from this workspace.");
+    }
   }));
   const history = args.historyEntryId
     ? await getOwned<ReimbursementImportEntry & { _creationTime: number }>(ctx, "reimbursementImportEntries", args.historyEntryId, args.societyId)
@@ -274,6 +281,7 @@ export async function upsertPortable(
   };
   if (args.id) {
     await ctx.db.patch(args.id, payload);
+    await syncCitations(ctx.db, { societyId: args.societyId, recordTable: "expenseReports", recordId: args.id, before: claimLineReceiptIds(existing?.lines), after: claimLineReceiptIds(payload.lines) });
     if (existing?.receiptDocumentId && existing.receiptDocumentId !== args.receiptDocumentId) await releaseClaimReceipt(ctx, args.societyId, args.id, existing.receiptDocumentId);
     await notifyClaimStatus(ctx, args.id, existing?.status);
     return args.id;
@@ -282,6 +290,7 @@ export async function upsertPortable(
     ...payload,
     createdAtISO: nowISO,
   });
+  await syncCitations(ctx.db, { societyId: args.societyId, recordTable: "expenseReports", recordId: id, before: [], after: claimLineReceiptIds(payload.lines) });
   if (history) await linkReimbursementEntry(ctx, history, id, nowISO);
   if (inbox) await ctx.db.patch(inbox._id, {
     status: "matched", matchedExpenseReportId: id, matchedAtISO: nowISO, matchedByName: actor.name, updatedAtISO: nowISO,
@@ -471,6 +480,7 @@ export async function removePortable(ctx: PortableMutationCtx, { id }: { id: str
   if (row.receiptDocumentId) await releaseClaimReceipt(ctx, String(row.societyId), id, String(row.receiptDocumentId));
   await releaseReimbursementEntries(ctx, String(row.societyId), id);
   await ctx.db.delete(id);
+  await syncCitations(ctx.db, { societyId: String(row.societyId), recordTable: "expenseReports", recordId: id, before: claimLineReceiptIds(row.lines), after: [] });
 }
 
 /* ------------------------------ approvals ------------------------------ */

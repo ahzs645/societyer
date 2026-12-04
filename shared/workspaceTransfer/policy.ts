@@ -294,6 +294,7 @@ export const TRANSFER_POLICY: Readonly<Record<string, TablePolicy>> = {
   ledgerBalances: skip("Stored monthly balances, rebuilt from the journal lines on the destination."),
   ledgerRollupStates: skip("Build and check status of the source deployment's stored balances."),
   financeRevisions: skip("Change counters for open screens on the source deployment."),
+  financeDocumentCitations: skip("Document citations of journal entries, lines and claims, rebuilt from those records by the citation backfill on the destination."),
   workspaceDeletions: skip("Deletion tombstones of the source deployment's own workspaces."),
   workspaceDeletionFiles: skip("Purge queue of the source deployment."),
 };

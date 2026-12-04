@@ -188,6 +188,7 @@ function TransactionRulesBody() {
   // The latest rule run or suggestion pass: its progress while it runs, then its result for a while.
   const shownJob = (recentJobs ?? []).find((job) =>
     job.kind !== "undo_import" &&
+    job.kind !== "cite_documents" &&
     !dismissedJobs.includes(job._id) &&
     (job.status === "running" || Date.parse(job.finishedAtISO ?? job.heartbeatAtISO) > now - RECENT_JOB_MS));
   const undoJob = async (jobId: string) => {

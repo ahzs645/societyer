@@ -472,6 +472,18 @@ export async function journalEntryPortable(ctx: PortableQueryCtx, { id }: { id: 
  * closed books: attaching changes no amount, date or account, so the books
  * lock doesn't apply. The change is logged.
  */
+/** The documents an existing entry and its lines cite (a bounded read), for telling new citations from kept ones. */
+async function journalCitedDocumentIds(ctx: PortableQueryCtx, societyId: string, entryId: string | undefined) {
+  const ids = new Set<string>();
+  if (!entryId) return ids;
+  const entry = await ctx.db.get(entryId, "journalEntries");
+  if (!entry || String(entry.societyId) !== societyId) return ids;
+  for (const id of (entry.sourceDocumentIds as string[] | undefined) ?? []) ids.add(String(id));
+  const lines = await ctx.db.query("journalLines").withIndex("by_entry", (q) => q.eq("journalEntryId", entryId)).take(2500);
+  for (const line of lines) for (const id of (line.documentIds as string[] | undefined) ?? []) ids.add(String(id));
+  return ids;
+}
+
 export async function setJournalEntryAttachmentsPortable(
   ctx: PortableMutationCtx,
   args: { id: string; sourceDocumentIds: string[]; actingUserId?: string },
@@ -1074,12 +1086,17 @@ export async function upsertJournalEntryPortable(
 ) {
   await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   await assertJournalLineTags(ctx, args.societyId, args.lines);
+  // A document the entry or its lines already cite stays; a new one must be
+  // one the person may open (a citation lets a finance seat open it).
+  const alreadyCited = await journalCitedDocumentIds(ctx, args.societyId, args.id);
+  const citable = (documentId: string) => alreadyCited.has(String(documentId))
+    ? getOwned(ctx, "documents", documentId, args.societyId)
+    : requireCitableDocument(ctx, documentId, args.societyId);
   await Promise.all([
     args.id ? getOwned(ctx, "journalEntries", args.id, args.societyId) : Promise.resolve(),
     args.connectionId ? getOwned(ctx, "financialConnections", args.connectionId, args.societyId) : Promise.resolve(),
     args.fiscalPeriodId ? getOwned(ctx, "accountingFiscalPeriods", args.fiscalPeriodId, args.societyId) : Promise.resolve(),
-    ...(args.sourceDocumentIds ?? []).map((documentId) =>
-      getOwned(ctx, "documents", documentId, args.societyId)),
+    ...(args.sourceDocumentIds ?? []).map(citable),
     ...args.lines.flatMap((line) => [
       getOwned(ctx, "financialAccounts", line.accountId, args.societyId),
       line.counterpartyId ? getOwned(ctx, "accountingCounterparties", line.counterpartyId, args.societyId) : Promise.resolve(),
@@ -1087,8 +1104,7 @@ export async function upsertJournalEntryPortable(
       line.fundRestrictionId ? getOwned(ctx, "fundRestrictions", line.fundRestrictionId, args.societyId) : Promise.resolve(),
       line.financialTransactionId ? getOwned(ctx, "financialTransactions", line.financialTransactionId, args.societyId) : Promise.resolve(),
       line.transactionCandidateId ? getOwned(ctx, "transactionCandidates", line.transactionCandidateId, args.societyId) : Promise.resolve(),
-      ...(line.documentIds ?? []).map((documentId) =>
-        getOwned(ctx, "documents", documentId, args.societyId)),
+      ...(line.documentIds ?? []).map(citable),
     ]),
   ]);
   requireOption(args.status, JOURNAL_STATUSES, "Journal entry status");
@@ -1342,8 +1358,12 @@ export async function postTransactionCandidateAllocationPortable(
       allocation.counterpartyId ? getOwned(ctx, "accountingCounterparties", allocation.counterpartyId, societyId) : Promise.resolve(),
       allocation.grantId ? getOwned(ctx, "grants", allocation.grantId, societyId) : Promise.resolve(),
       allocation.fundRestrictionId ? getOwned(ctx, "fundRestrictions", allocation.fundRestrictionId, societyId) : Promise.resolve(),
+      // The import's own evidence is the candidate's; any other document is a
+      // new citation, so it must be one this person may open.
       ...(allocation.documentIds ?? []).map((documentId) =>
-        getOwned(ctx, "documents", documentId, societyId)),
+        (Array.isArray(candidate.sourceDocumentIds) && candidate.sourceDocumentIds.map(String).includes(String(documentId)))
+          ? getOwned(ctx, "documents", documentId, societyId)
+          : requireCitableDocument(ctx, documentId, societyId)),
     ]),
   ]);
   if (String(candidate.status).toLowerCase() === "posted") {
@@ -1721,8 +1741,9 @@ export async function postOpeningBalancesPortable(
     args.fiscalPeriodId
       ? getOwned(ctx, "accountingFiscalPeriods", args.fiscalPeriodId, args.societyId)
       : Promise.resolve(),
+    // The opening entry's attachments are citations finance seats open documents through.
     ...(args.sourceDocumentIds ?? []).map((documentId) =>
-      getOwned(ctx, "documents", documentId, args.societyId)),
+      requireCitableDocument(ctx, documentId, args.societyId)),
     ...args.lines.flatMap((line) => [
       getOwned(ctx, "financialAccounts", line.accountId, args.societyId),
       line.fundRestrictionId

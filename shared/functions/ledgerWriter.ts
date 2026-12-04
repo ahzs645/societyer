@@ -18,7 +18,11 @@
  *   the lines it has not seen and leaves the ones written meanwhile;
  * - the workspace's change counters (`financeRevisions`) move, with the
  *   entries and bank lines changed, so open screens can refresh just those
- *   (src/features/financials/reports/financeSnapshotStore.ts).
+ *   (src/features/financials/reports/financeSnapshotStore.ts);
+ * - the documents an entry (`sourceDocumentIds`) or a line (`documentIds`)
+ *   cites are kept as `financeDocumentCitations` rows, added and removed with
+ *   the entry or line, so the finance document grant can find them by index
+ *   (shared/functions/financeCitations.ts).
  *
  * Caches live for one mutation. A nested mutation gets its own writer, so the
  * outer one drops its caches after a nested call (`invalidateLedgerCaches`).
@@ -41,6 +45,7 @@ import {
   type BalanceKey,
   type LineStamp,
 } from "../ledgerRollup";
+import { citedIds, syncCitations, type CitingRecordTable } from "./financeCitations";
 
 /** Ids of entries or bank lines kept per recorded change, and changes kept per workspace. */
 const CHANGE_ID_LIMIT = 100;
@@ -135,6 +140,16 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
   const apply = (societyId: string, generation: number, key: BalanceKey, delta: BalanceAmounts) =>
     applyBalanceDelta(base, balanceCache, societyId, generation, key, delta, nowISO());
 
+  /* ------------------------------------------------ document citations */
+
+  /** Keep an entry's or line's citation rows in step with the documents it cites (no reads when nothing cites or changed). */
+  const cite = async (recordTable: CitingRecordTable, recordId: string, societyId: string, before: unknown, after: unknown) => {
+    const was = citedIds(before), now = citedIds(after);
+    if (!was.length && !now.length) return;
+    if (was.length === now.length && was.every((id) => now.includes(id))) return;
+    await syncCitations(base, { societyId, recordTable, recordId, before: was, after: now });
+  };
+
   /* ------------------------------------------------ change counters */
 
   const touch = async (societyId: string, kind: "ledger" | "transaction" | "structure", ids: readonly string[]) => {
@@ -197,6 +212,7 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
     const row = { ...doc, ...stampFields(stamp), ...(generation !== null ? { rollupGeneration: generation } : {}) };
     const id = await base.insert("journalLines", row);
     await moveContribution(societyId, generation, null, { line: row as unknown as PortableDoc, stamp });
+    await cite("journalLines", id, societyId, undefined, doc.documentIds);
     await touch(societyId, "ledger", [entryId]);
     return id;
   };
@@ -211,6 +227,7 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
     const extra = { ...stampFields(stamp), ...(generation !== null ? { rollupGeneration: generation } : {}) };
     await write({ ...next, ...extra });
     await moveContribution(societyId, generation, { line: old, stamp: oldStamp, counted }, { line: { ...old, ...next } as PortableDoc, stamp });
+    await cite("journalLines", String(old._id), societyId, old.documentIds, next.documentIds);
     await touch(societyId, "ledger", [String(old.journalEntryId ?? ""), ...(entryChanged ? [String(next.journalEntryId ?? "")] : [])]);
   };
 
@@ -219,6 +236,7 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
     const generation = await generationFor(societyId);
     await base.delete(String(old._id));
     await moveContribution(societyId, generation, { line: old, stamp: storedStampOf(old), counted: generation !== null && old.rollupGeneration === generation }, null);
+    await cite("journalLines", String(old._id), societyId, old.documentIds, undefined);
     await touch(societyId, "ledger", [String(old.journalEntryId ?? "")]);
   };
 
@@ -259,6 +277,7 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
     entryCache.set(id, { ...next, _id: id } as PortableDoc);
     const societyId = String(old.societyId ?? next.societyId ?? "");
     if (entryStampChanged(old, next)) await restampEntryLines(id, societyId, stampOf(next));
+    await cite("journalEntries", id, societyId, old.sourceDocumentIds, next.sourceDocumentIds);
     await touch(societyId, "ledger", [id]);
   };
 
@@ -274,6 +293,7 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
       const id = await base.insert(table, doc);
       if (table === "journalEntries") {
         entryCache.set(id, { ...doc, _id: id } as PortableDoc);
+        await cite("journalEntries", id, String(doc.societyId ?? ""), undefined, doc.sourceDocumentIds);
         await touch(String(doc.societyId ?? ""), "ledger", [id]);
       } else if (table === "financialTransactions") {
         await touch(String(doc.societyId ?? ""), "transaction", [id]);
@@ -309,6 +329,7 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
       const societyId = String(row.societyId ?? "");
       if (table === "journalEntries") {
         entryCache.set(id, null);
+        await cite("journalEntries", id, societyId, row.sourceDocumentIds, undefined);
         // Lines left behind read as not posted, as reports treat lines without an entry.
         await restampEntryLines(id, societyId, stampOf(null));
         await touch(societyId, "ledger", [id]);
