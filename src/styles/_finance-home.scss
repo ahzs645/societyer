@@ -1,0 +1,334 @@
+@use "tokens" as *;
+
+/* Finance home: the "Needs you" card (Financials › Overview and the
+ * dashboard's finance card), the ledger year picker, and the transactions
+ * tab's single toolbar row (quick filters, Import / Add / "…"), its notices
+ * and empty states. */
+
+/* ------------------------------------------------------- Needs you */
+
+.needs-you {
+  margin-bottom: token(s-4);
+}
+
+.needs-you__body {
+  padding-top: 0;
+}
+
+.needs-you__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.needs-you__row {
+  display: flex;
+  align-items: center;
+  gap: token(s-3);
+  min-height: 44px;
+  padding: token(s-1) token(s-2);
+  border-radius: token(r-sm);
+  color: inherit;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    background: token(bg-hover);
+  }
+}
+
+.needs-you__row--loading {
+  pointer-events: none;
+}
+
+.needs-you__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: token(bg-hover);
+  color: token(text-secondary);
+}
+
+.needs-you__icon--approvals { background: token(accent-soft); color: token(accent-text); }
+.needs-you__icon--banking { background: token(info-soft); color: token(accent-text); }
+.needs-you__icon--money_in { background: token(success-soft); color: token(success-text); }
+.needs-you__icon--money_out { background: token(warn-soft); color: token(warn); }
+.needs-you__icon--payroll { background: token(bg-hover); color: token(text-secondary); }
+
+.needs-you__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.needs-you__amount {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.needs-you__chevron {
+  flex: none;
+  color: token(text-secondary);
+}
+
+.needs-you__clear {
+  display: flex;
+  align-items: center;
+  gap: token(s-2);
+  margin: 0;
+  color: token(text-secondary);
+
+  svg {
+    color: token(success);
+  }
+}
+
+.needs-you--compact {
+  margin: token(s-3) 0 0;
+  padding-top: token(s-3);
+  border-top: 1px solid token(border);
+
+  .needs-you__row {
+    padding-inline: 0;
+    font-size: token(fs-sm);
+  }
+}
+
+.needs-you__heading {
+  margin: 0 0 token(s-1);
+  color: token(text-secondary);
+  font-size: token(fs-xs);
+  font-weight: token(fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.needs-you__more {
+  display: inline-flex;
+  align-items: center;
+  gap: token(s-1);
+  min-height: 44px;
+  font-size: token(fs-sm);
+}
+
+/* ------------------------------------------------------- overview */
+
+.financials-year {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token(s-2);
+  margin-bottom: token(s-2);
+  font-size: token(fs-sm);
+
+  .select-trigger {
+    width: auto;
+    min-width: 170px;
+  }
+}
+
+.stat-tile__skeleton {
+  width: 7ch;
+  height: 1.4em;
+}
+
+/* ------------------------------------------------------- transactions toolbar */
+
+// Quick filters sit in the table toolbar's row, after the view picker.
+.record-table__quick-filters {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  align-items: center;
+}
+
+.txn-quick-filters {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: token(s-2);
+  min-width: 0;
+
+  .select-trigger {
+    width: auto;
+    min-width: 120px;
+    max-width: 200px;
+  }
+}
+
+.txn-toolbar__import,
+.txn-toolbar__add {
+  white-space: nowrap;
+}
+
+.txn-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: token(s-2);
+  margin-bottom: token(s-2);
+
+  .txn-notice__body {
+    flex: 1 1 auto;
+    min-width: 0;
+
+    > .rules-bar {
+      margin: 0;
+    }
+  }
+
+  .txn-notice__close {
+    flex: none;
+    min-width: 36px;
+    min-height: 36px;
+  }
+}
+
+.txn-empty {
+  margin-bottom: token(s-4);
+}
+
+.txn-loading__text {
+  margin: token(s-2) token(s-3);
+  font-size: token(fs-sm);
+}
+
+.txn-selection-summary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: token(s-1) token(s-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.txn-selection-summary__group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: token(s-1) token(s-3);
+}
+
+// Laptops: the quick filters give way before the search does.
+@media (max-width: 1280px) {
+  .txn-quick-filters .select-trigger {
+    min-width: 0;
+    max-width: 150px;
+  }
+}
+
+// Phones: the view picker and the table's buttons share the first row; the
+// quick filters take the second, scrolling sideways if they must.
+@media (max-width: 560px) {
+  .record-table__quick-filters {
+    order: 2;
+    flex: 1 1 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    &::-webkit-scrollbar { display: none; }
+  }
+  .record-table__toolbar-center {
+    order: 3;
+  }
+  .txn-quick-filters {
+    flex: 1 0 auto;
+    .segmented {
+      flex: none;
+    }
+    .select-trigger {
+      min-width: 112px;
+      max-width: 160px;
+    }
+  }
+}
+
+/* ------------------------------------------------------- dashboard finance card */
+
+.finance-snapshot__compare {
+  color: token(text-secondary);
+  font-size: token(fs-xs);
+  font-weight: normal;
+}
+
+.finance-snapshot__receivables {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px token(s-2);
+  min-height: 44px;
+  padding: token(s-2) token(s-3);
+  border-radius: token(r-md);
+  background: token(bg-hover-alpha);
+  color: inherit;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+
+  > .finance-snapshot__label { grid-column: 1 / -1; }
+  > svg { grid-row: 2; grid-column: 2; color: token(text-secondary); }
+
+  &:hover,
+  &:focus-visible {
+    background: token(bg-hover);
+  }
+}
+
+.finance-snapshot__overdue {
+  color: token(warn);
+}
+
+.finance-snapshot .needs-you--compact {
+  margin-top: 0;
+}
+
+/* ------------------------------------------------------- account panel history */
+
+.account-history__balance {
+  display: grid;
+  gap: token(s-1);
+  margin-bottom: token(s-3);
+}
+
+.account-history__note {
+  margin: 0 0 token(s-2);
+  font-size: token(fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.account-history__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-history__row {
+  display: flex;
+  align-items: center;
+  gap: token(s-2);
+  min-height: 44px;
+  padding: token(s-1) token(s-2);
+  border-radius: token(r-sm);
+  color: inherit;
+  text-decoration: none;
+
+  > svg { flex: none; color: token(text-secondary); }
+
+  &:not(.account-history__row--static):hover,
+  &:not(.account-history__row--static):focus-visible {
+    background: token(bg-hover);
+  }
+}
+
+.account-history__what {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  font-size: token(fs-sm);
+
+  > span { overflow-wrap: anywhere; }
+  .muted { font-size: token(fs-xs); }
+}

@@ -18,7 +18,7 @@ import { useConfirm } from "../components/Modal";
 import { useToast } from "../components/Toast";
 import { pluralize } from "../lib/format";
 import { formatMoney } from "../lib/money";
-import { BILL_TABS, billMatchesTab, type BillTab } from "../../shared/bills";
+import { BILL_TABS, billMatchesTab, isDueSoon, type BillTab } from "../../shared/bills";
 import { BillDrawer } from "../features/bills/BillDrawer";
 import { BillDetailDrawer } from "../features/bills/BillDetailDrawer";
 import { BillStatusPill } from "../features/bills/BillStatusPill";
@@ -96,9 +96,14 @@ export function BillsPage() {
       return next;
     }, { replace });
   };
-  const setTab = (next: BillTab) => setParam({ tab: next === "all" ? null : next });
+  // `?due=week` (from Financials' "Needs you"): only bills due in the next seven days; changing tab drops it.
+  const dueThisWeek = params.get("due") === "week";
+  const setTab = (next: BillTab) => setParam({ tab: next === "all" ? null : next, due: null });
 
-  const records = useMemo(() => (workspace ? workspace.bills.filter((bill) => billMatchesTab(bill.status, tab)).map(toRecord) : []), [workspace, tab]);
+  const records = useMemo(
+    () => (workspace ? workspace.bills.filter((bill) => billMatchesTab(bill.status, tab) && (!dueThisWeek || isDueSoon(bill, workspace.today))).map(toRecord) : []),
+    [workspace, tab, dueThisWeek],
+  );
   const counts = useMemo(
     () => Object.fromEntries(BILL_TABS.map((id) => [id, workspace ? workspace.bills.filter((bill) => billMatchesTab(bill.status, id)).length : null])) as Record<BillTab, number | null>,
     [workspace],

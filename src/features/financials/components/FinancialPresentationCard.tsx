@@ -9,6 +9,7 @@ import { Select } from "../../../components/Select";
 import { DatePicker } from "../../../components/DatePicker";
 import { useToast } from "../../../components/Toast";
 import { formatDate } from "../../../lib/format";
+import { useDocumentPickerOptions } from "./useDocumentPickerOptions";
 
 const MEETING_TYPE_ORDER: Record<string, number> = { AGM: 0, SGM: 1, Board: 2 };
 
@@ -30,9 +31,16 @@ export function FinancialPresentationCard({
 }) {
   const toast = useToast();
   const meetings = useQuery(api.meetings.list, { societyId });
-  const documents = useQuery(api.documents.list, { societyId });
   const update = useMutation(api.financials.update);
   const [form, setForm] = useState({ presentedAtMeetingId: "", statementsDocId: "", approvedByBoardAt: "" });
+  // The statements picker: financial statements first, then the newest documents (ids and titles only).
+  const statementDocs = useDocumentPickerOptions(societyId, true, { category: "FinancialStatement", includeIds: [form.statementsDocId, financial?.statementsDocId] });
+  const recentDocs = useDocumentPickerOptions(societyId, true);
+  const documents = useMemo(() => {
+    if (!statementDocs && !recentDocs) return undefined;
+    const seen = new Set<string>();
+    return [...(statementDocs ?? []), ...(recentDocs ?? [])].filter((doc) => (seen.has(doc._id) ? false : (seen.add(doc._id), true)));
+  }, [statementDocs, recentDocs]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -65,7 +73,7 @@ export function FinancialPresentationCard({
     ];
   }, [meetings, periodEnd]);
   const documentOptions = useMemo(() => {
-    const rows = ((documents ?? []) as any[])
+    const rows = (documents ?? [])
       .slice()
       .sort((a, b) => Number(/financ/i.test(String(b.category ?? ""))) - Number(/financ/i.test(String(a.category ?? ""))) || String(a.title).localeCompare(String(b.title)));
     return [{ value: "", label: "No statements document" }, ...rows.map((doc) => ({ value: String(doc._id), label: doc.title }))];

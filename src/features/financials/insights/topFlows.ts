@@ -8,6 +8,30 @@ import { addDays, addMonths, startOfMonth, type DateRange } from "../../../compo
 import type { FinanceTxn } from "./series";
 
 export type FlowDirection = "out" | "in";
+
+/**
+ * How a row changed against the comparison period: the fraction (0.12 for
+ * +12%), "new" when it had nothing then, or null with no comparison.
+ */
+export type FlowChange = number | "new" | null;
+
+/** Each row's change against the same grouping in `previous` (all groups there, not only its top rows). */
+export function flowChanges(rows: readonly Pick<TopFlowRow, "key" | "cents">[], previous: readonly Pick<TopFlowRow, "key" | "cents">[]): Map<string, FlowChange> {
+  const before = new Map(previous.map((row) => [row.key, row.cents]));
+  return new Map(rows.map((row) => {
+    const prior = before.get(row.key) ?? 0;
+    return [row.key, prior > 0 ? (row.cents - prior) / prior : row.cents > 0 ? "new" : null] as const;
+  }));
+}
+
+/** "+12%", "−8%", "New" or "—". */
+export function formatFlowChange(change: FlowChange): string {
+  if (change === null) return "—";
+  if (change === "new") return "New";
+  const percent = Math.round(change * 100);
+  if (percent === 0) return "0%";
+  return `${percent > 0 ? "+" : "−"}${Math.abs(percent)}%`;
+}
 export type FlowGrouping = "payee" | "category";
 
 /** Label used for transactions without a category. */

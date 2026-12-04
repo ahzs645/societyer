@@ -4315,6 +4315,28 @@
     ]
   },
   {
+    "key": "convex:bankAccounts:setGroup",
+    "surface": "convex",
+    "name": "bankAccounts:setGroup",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/bankAccounts.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountIds",
+        "table": "financialAccounts",
+        "array": true,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:bankAccounts:setParent",
     "surface": "convex",
     "name": "bankAccounts:setParent",
@@ -9062,6 +9084,22 @@
     ]
   },
   {
+    "key": "convex:documents:pickerOptions",
+    "surface": "convex",
+    "name": "documents:pickerOptions",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/documents.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:documents:rebuildPipaPolicyDraftFromSociety",
     "surface": "convex",
     "name": "documents:rebuildPipaPolicyDraftFromSociety",
@@ -10596,6 +10634,66 @@
     ]
   },
   {
+    "key": "convex:expenseReports:dismissHistoryBefore",
+    "surface": "convex",
+    "name": "expenseReports:dismissHistoryBefore",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/expenseReports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:expenseReports:history",
+    "surface": "convex",
+    "name": "expenseReports:history",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/expenseReports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:expenseReports:importHistory",
+    "surface": "convex",
+    "name": "expenseReports:importHistory",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/expenseReports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "claimantUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
     "key": "convex:expenseReports:list",
     "surface": "convex",
     "name": "expenseReports:list",
@@ -10742,6 +10840,28 @@
     ]
   },
   {
+    "key": "convex:expenseReports:updateHistory",
+    "surface": "convex",
+    "name": "expenseReports:updateHistory",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/expenseReports.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "reimbursementImportEntries",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "claimId",
+        "table": "expenseReports",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
     "key": "convex:expenseReports:upsert",
     "surface": "convex",
     "name": "expenseReports:upsert",
@@ -10776,6 +10896,12 @@
       {
         "path": "receiptInboxItemId",
         "table": "receiptInboxItems",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "historyEntryId",
+        "table": "reimbursementImportEntries",
         "array": false,
         "optional": true
       },
@@ -11509,6 +11635,98 @@
         "table": "users",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:financeHome:accountHistory",
+    "surface": "convex",
+    "name": "financeHome:accountHistory",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/financeHome.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:financeHome:budgetYear",
+    "surface": "convex",
+    "name": "financeHome:budgetYear",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/financeHome.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:financeHome:needsYou",
+    "surface": "convex",
+    "name": "financeHome:needsYou",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/financeHome.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:financeHome:referenceNames",
+    "surface": "convex",
+    "name": "financeHome:referenceNames",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/financeHome.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:financeHome:transactionsByIds",
+    "surface": "convex",
+    "name": "financeHome:transactionsByIds",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/financeHome.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "ids",
+        "table": "financialTransactions",
+        "array": true,
+        "optional": false
       }
     ]
   },
@@ -23264,6 +23482,34 @@
     ]
   },
   {
+    "key": "convex:paperless:recordPickerLink",
+    "surface": "convex",
+    "name": "paperless:recordPickerLink",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/paperless.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "fields.committeeId",
+        "table": "committees",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
     "key": "convex:paperless:recordPulledSourceDocument",
     "surface": "convex",
     "name": "paperless:recordPulledSourceDocument",
@@ -24247,6 +24493,38 @@
     "surface": "convex",
     "name": "payroll:linkProviderDraws",
     "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/payroll.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payroll:providerCatalog",
+    "surface": "convex",
+    "name": "payroll:providerCatalog",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/payroll.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payroll:readProvider",
+    "surface": "convex",
+    "name": "payroll:readProvider",
+    "kind": "action",
     "access": "authenticated",
     "source": "convex/payroll.ts",
     "idArguments": [
@@ -38073,6 +38351,28 @@
     ]
   },
   {
+    "key": "portable:bankAccounts:setGroup",
+    "surface": "portable",
+    "name": "bankAccounts:setGroup",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountIds",
+        "table": "financialAccounts",
+        "array": true,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:bankAccounts:setParent",
     "surface": "portable",
     "name": "bankAccounts:setParent",
@@ -42512,6 +42812,22 @@
     ]
   },
   {
+    "key": "portable:documents:pickerOptions",
+    "surface": "portable",
+    "name": "documents:pickerOptions",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:documents:rebuildPipaPolicyDraftFromSociety",
     "surface": "portable",
     "name": "documents:rebuildPipaPolicyDraftFromSociety",
@@ -43573,6 +43889,66 @@
     ]
   },
   {
+    "key": "portable:expenseReports:dismissHistoryBefore",
+    "surface": "portable",
+    "name": "expenseReports:dismissHistoryBefore",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:expenseReports:history",
+    "surface": "portable",
+    "name": "expenseReports:history",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:expenseReports:importHistory",
+    "surface": "portable",
+    "name": "expenseReports:importHistory",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "claimantUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
     "key": "portable:expenseReports:list",
     "surface": "portable",
     "name": "expenseReports:list",
@@ -43719,6 +44095,28 @@
     ]
   },
   {
+    "key": "portable:expenseReports:updateHistory",
+    "surface": "portable",
+    "name": "expenseReports:updateHistory",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "reimbursementImportEntries",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "claimId",
+        "table": "expenseReports",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
     "key": "portable:expenseReports:upsert",
     "surface": "portable",
     "name": "expenseReports:upsert",
@@ -43753,6 +44151,12 @@
       {
         "path": "receiptInboxItemId",
         "table": "receiptInboxItems",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "historyEntryId",
+        "table": "reimbursementImportEntries",
         "array": false,
         "optional": true
       },
@@ -44338,6 +44742,98 @@
         "table": "users",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:financeHome:accountHistory",
+    "surface": "portable",
+    "name": "financeHome:accountHistory",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:financeHome:budgetYear",
+    "surface": "portable",
+    "name": "financeHome:budgetYear",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:financeHome:needsYou",
+    "surface": "portable",
+    "name": "financeHome:needsYou",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:financeHome:referenceNames",
+    "surface": "portable",
+    "name": "financeHome:referenceNames",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:financeHome:transactionsByIds",
+    "surface": "portable",
+    "name": "financeHome:transactionsByIds",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "ids",
+        "table": "financialTransactions",
+        "array": true,
+        "optional": false
       }
     ]
   },

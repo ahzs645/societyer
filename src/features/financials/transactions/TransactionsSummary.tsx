@@ -42,3 +42,33 @@ export function TransactionsSummary() {
     })}</>
   );
 }
+
+/**
+ * The selection bar's totals: money in, money out and the net of the rows
+ * selected (per currency when they differ). The filtered total sits in the
+ * table's footer under Amount.
+ */
+export function TransactionsSelectionSummary({ rows }: { rows: ReadonlyArray<Record<string, unknown>> }) {
+  const groups = new Map<string, Array<{ amountCents: number }>>();
+  for (const row of rows) {
+    const currency = typeof row.currency === "string" && row.currency ? row.currency : "CAD";
+    const amountCents = typeof row.amountCents === "number" ? row.amountCents : 0;
+    const group = groups.get(currency);
+    if (group) group.push({ amountCents });
+    else groups.set(currency, [{ amountCents }]);
+  }
+  return (
+    <span className="txn-selection-summary">
+      {[...groups].map(([currency, group]) => {
+        const summary = moneyFlowSummary(group);
+        return (
+          <span key={currency} className="txn-selection-summary__group">
+            <span>In <Money cents={summary.inCents} currency={currency} tone="in" /></span>
+            <span>Out <Money cents={summary.outCents} currency={currency} tone="out" /></span>
+            <span>Net <Money cents={summary.netCents} currency={currency} signDisplay="exceptZero" /></span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}

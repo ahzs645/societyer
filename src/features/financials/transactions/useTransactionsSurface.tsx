@@ -13,7 +13,11 @@ import { useTransactionBulkEdit } from "./useTransactionBulkEdit";
 import { useTransactionInlineEdit } from "./useTransactionInlineEdit";
 import { isSplitTransaction } from "../../../../shared/transactionLines";
 import type { FinanceTagsApi } from "./useFinanceTags";
-import type { ReviewSegment } from "./transactionFilters";
+import type { ReviewChoice } from "./transactionFilters";
+import { trackTransactionWrite } from "./transactionSnapshotSync";
+
+type InlineEditAccountRef = { _id: string; name: string; code?: string; accountType?: string; isRestricted?: boolean };
+type InlineEditFundRef = { _id: string; name: string; purpose?: string };
 
 const EMPTY_ACCOUNTS: never[] = [];
 const EMPTY_FUNDS: never[] = [];
@@ -36,15 +40,21 @@ export function useTransactionsSurface({
   transactions,
   tags,
   reviewSegment,
+  rulesEnabled = true,
+  references,
 }: {
   societyId: string | undefined;
   canWrite: boolean;
   /** Raw rows from `financialHub.transactions`. */
   transactions: any[] | undefined;
   tags: FinanceTagsApi;
-  reviewSegment: ReviewSegment;
+  reviewSegment: ReviewChoice;
+  /** False off the Transactions tab: the rules workspace (every transaction) is not loaded. */
+  rulesEnabled?: boolean;
+  /** Chart account and fund names (financeHome.referenceNames), for labels and pick lists. */
+  references?: { accounts: InlineEditAccountRef[]; fundRestrictions: InlineEditFundRef[] };
 }) {
-  const ruleDrawer = useRuleDrawerHost(societyId, canWrite);
+  const ruleDrawer = useRuleDrawerHost(societyId, canWrite, rulesEnabled);
   const { aliases } = usePayeeAliases(societyId);
   const updateTransaction = useMutation(api.financialHub.updateTransaction);
   const runBulk = useTransactionBulkEdit(societyId);
@@ -102,25 +112,23 @@ export function useTransactionsSurface({
       if (fieldName === "category" && previous && isSplitTransaction(previous)) {
         throw new Error("This transaction is split. Change the categories on its lines in the transaction panel.");
       }
-      await updateTransaction({ id: recordId as any, patch: { [fieldName]: value } as any });
+      await trackTransactionWrite(societyId, [String(recordId)], undefined, () => updateTransaction({ id: recordId as any, patch: { [fieldName]: value } as any }));
       if (fieldName === "category" && previous) promptAfterCategorise(previous, value);
     },
-    [promptAfterCategorise, transactions, updateTransaction],
+    [promptAfterCategorise, societyId, transactions, updateTransaction],
   );
 
   const { inlineEdit, accountLabels } = useTransactionInlineEdit({
     societyId,
     canWrite,
     transactions,
-    accounts: ruleDrawer.api.workspace?.accounts ?? EMPTY_ACCOUNTS,
-    funds: ruleDrawer.api.workspace?.fundRestrictions ?? EMPTY_FUNDS,
+    accounts: references?.accounts ?? ruleDrawer.api.workspace?.accounts ?? EMPTY_ACCOUNTS,
+    funds: references?.fundRestrictions ?? ruleDrawer.api.workspace?.fundRestrictions ?? EMPTY_FUNDS,
     onCategorised: promptAfterCategorise,
   });
 
-  const fundNames = useMemo(
-    () => new Map((ruleDrawer.api.workspace?.fundRestrictions ?? []).map((fund) => [fund._id, fund.name])),
-    [ruleDrawer.api.workspace?.fundRestrictions],
-  );
+  const fundList = references?.fundRestrictions ?? ruleDrawer.api.workspace?.fundRestrictions;
+  const fundNames = useMemo(() => new Map((fundList ?? []).map((fund) => [fund._id, fund.name])), [fundList]);
 
   // The panel and the rule editor share the docked inspector; the panel steps
   // aside while a rule is edited and comes back when the editor closes.

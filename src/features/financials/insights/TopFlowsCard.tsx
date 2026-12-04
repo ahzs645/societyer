@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ChartCard, RankedBars, formatRange, type DateRange, type RankedBarRow } from "../../../components/charts";
 import { formatMoney as baseFormatMoney, type MoneyFormatOptions } from "../../../lib/money";
 import type { FinanceTxn } from "./series";
-import { topFlows, type FlowDirection, type FlowGrouping } from "./topFlows";
+import { flowChanges, formatFlowChange, topFlows, type FlowDirection, type FlowGrouping } from "./topFlows";
 import { transactionFilterHref } from "./transactionFilterLink";
 
 const DIRECTIONS: Array<{ id: FlowDirection; label: string }> = [
@@ -22,18 +22,31 @@ const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-
  * chosen above the charts. Each row opens the Transactions tab filtered to
  * it, with the same dates and direction.
  */
-export function TopFlowsCard({ grouping, txns, range, loading, currency = "CAD" }: { currency?: string; grouping: FlowGrouping; txns: FinanceTxn[]; range: DateRange; loading: boolean }) {
+export function TopFlowsCard({ grouping, txns, range, loading, currency = "CAD", comparison = null, comparisonLabel = "the comparison period" }: {
+  currency?: string;
+  grouping: FlowGrouping;
+  txns: FinanceTxn[];
+  range: DateRange;
+  loading: boolean;
+  /** With "Compare to" on: the period each row's Change is measured against. */
+  comparison?: DateRange | null;
+  comparisonLabel?: string;
+}) {
   const formatMoney = (value: number, options?: MoneyFormatOptions) => baseFormatMoney(value, { ...options, currency });
   const [direction, setDirection] = useState<FlowDirection>("out");
   const copy = COPY[grouping];
   const flows = useMemo(() => topFlows(txns, range, grouping, direction), [direction, grouping, range, txns]);
+  const changes = useMemo(
+    () => (comparison ? flowChanges(flows.rows, topFlows(txns, comparison, grouping, direction, Number.MAX_SAFE_INTEGER).rows) : null),
+    [comparison, direction, flows.rows, grouping, txns],
+  );
   const verb = direction === "out" ? "payment" : "deposit";
   const rows: RankedBarRow[] = flows.rows.map((row) => ({
     key: row.key,
     label: row.label,
     value: row.cents,
     share: row.share,
-    detail: count(row.count, verb, `${verb}s`),
+    detail: changes ? `${count(row.count, verb, `${verb}s`)} · ${formatFlowChange(changes.get(row.key) ?? null)}` : count(row.count, verb, `${verb}s`),
     href: transactionFilterHref({ field: row.filter.field, value: row.filter.value, flow: direction, from: range.start, to: range.end }),
   }));
   const directionWords = direction === "out" ? "money out" : "money in";
@@ -69,12 +82,14 @@ export function TopFlowsCard({ grouping, txns, range, loading, currency = "CAD" 
           { key: "count", label: direction === "out" ? "Payments" : "Deposits", numeric: true },
           { key: "amount", label: "Amount", numeric: true },
           { key: "share", label: "Share", numeric: true },
+          ...(changes ? [{ key: "change", label: `Change vs ${comparisonLabel}`, numeric: true }] : []),
         ],
         rows: flows.rows.map((row) => ({
           label: row.label,
           count: row.count,
           amount: formatMoney(row.cents),
           share: `${Math.round(row.share * 100)}%`,
+          ...(changes ? { change: formatFlowChange(changes.get(row.key) ?? null) } : {}),
         })),
       }}
       footer={others > 0 ? (

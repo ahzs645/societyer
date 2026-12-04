@@ -33,12 +33,26 @@ import {
   setVersionInfoPortable,
   mergeDuplicatesPortable,
 } from "../shared/functions/documentCatalog";
+import { pickerOptionsPortable } from "../shared/functions/documentPicker";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 
 export const list = authorizedQuery("documents:list", query)({
   args: { societyId: v.id("societies"), actingUserId: v.optional(v.id("users")) },
   returns: v.any(),
   handler: async (ctx, args) => listPortable(await toPortableQueryCtx(ctx), args),
+});
+
+/** Ids and titles for a document picker: the newest, title matches, and the ones already chosen. */
+export const pickerOptions = authorizedQuery("documents:pickerOptions", query)({
+  args: {
+    societyId: v.id("societies"),
+    search: v.optional(v.string()),
+    category: v.optional(v.string()),
+    includeIds: v.optional(v.array(v.string())),
+    limit: v.optional(v.number()),
+  },
+  returns: v.array(v.object({ _id: v.string(), title: v.string(), category: v.optional(v.string()), createdAtISO: v.optional(v.string()) })),
+  handler: async (ctx, args) => pickerOptionsPortable(await toPortableQueryCtx(ctx), args),
 });
 
 /** `list` without each document's heavy `content` — for tables and pickers. */

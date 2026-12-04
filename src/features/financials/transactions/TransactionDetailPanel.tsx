@@ -33,7 +33,7 @@ import { TransactionJournalView } from "./TransactionJournalView";
 import type { FinanceTagsApi } from "./useFinanceTags";
 import { useSpendBudgetOptions } from "./useSpendBudgetOptions";
 import { Select } from "../../../components/Select";
-import type { ReviewSegment } from "./transactionFilters";
+import type { ReviewChoice } from "./transactionFilters";
 import { transactionDeepLink } from "./transactionDeepLink";
 import { SourceRecordPanel } from "../../../components/SourceRecordPanel";
 import { ReconciliationSection } from "./TransactionReconciliation";
@@ -130,7 +130,7 @@ export function TransactionDetailPanel({
   onSetReviewed: (reviewed: boolean) => Promise<void>;
   tags: FinanceTagsApi;
   /** The queue the table shows; marking a row out of it moves to the next row. */
-  reviewSegment: ReviewSegment;
+  reviewSegment: ReviewChoice;
 }) {
   const toast = useToast();
   const drawer = useRuleDrawer();

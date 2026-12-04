@@ -449,7 +449,7 @@ function approvalSubject(bill: Pick<BillRow, "totalCents" | "submittedByUserId" 
  * as its author too (an edit clears the approvals, so the editor could
  * otherwise approve their own change alone).
  */
-function eligibilityFor(rule: ApprovalRule, actor: Actor, bill: BillRow, access: ApproverAccessContext) {
+export function eligibilityFor(rule: ApprovalRule, actor: Actor, bill: BillRow, access: ApproverAccessContext) {
   const result = approverEligibility(rule, approverOf(actor), approvalSubject(bill), access);
   if (!result.eligible) return { eligible: false as const, reason: billReason(result.reason) };
   if (rule.blockSelfApproval && actor.id && (bill.editedByUserIds ?? []).includes(String(actor.id))) {

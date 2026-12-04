@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useMutation, useQuery } from "convex/react";
+import { notifyTransactionsChanged } from "./transactionSnapshotSync";
 import { api } from "@/lib/convexApi";
 import type { InlineEditRecord, RecordTableCellEdit, RecordTableInlineEdit } from "@/platform/record-engine";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -86,21 +87,24 @@ export function useTransactionInlineEdit({
           const account = accounts.find((candidate) => candidate._id === text);
           if (text && !account) throw new Error("Choose a ledger account from the list.");
           await saveSingleLine(row, { category: account?.name, accountingAccountId: account?._id });
+          notifyTransactionsChanged(societyId, [String(row._id)]);
           if (account) onCategorised(row, account.name);
           return;
         }
         if (fieldName === "fundRestrictionId") {
           await saveSingleLine(row, { fundRestrictionId: text || undefined });
+          notifyTransactionsChanged(societyId, [String(row._id)]);
           return;
         }
         if (fieldName === "date" || fieldName === "description" || fieldName === "memo") {
           await updateTransaction({ id: row._id as Id<"financialTransactions">, patch: { [fieldName]: text } });
+          notifyTransactionsChanged(societyId, [String(row._id)]);
           return;
         }
         throw new Error("This column can't be edited here.");
       },
     };
-  }, [accounts, canWrite, categoryOptions, closeDate, fundOptions, onCategorised, saveLines, transactions, updateTransaction]);
+  }, [accounts, canWrite, categoryOptions, closeDate, fundOptions, onCategorised, saveLines, societyId, transactions, updateTransaction]);
 
   return { inlineEdit, closeDate, accountLabels };
 }

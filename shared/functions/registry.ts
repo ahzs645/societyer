@@ -3,6 +3,8 @@ import * as personHistoryFns from './personHistory';
 const personMergeFns = lazyHandlers(() => import("./personMerge"), "personMerge");
 const rosterPromotionFns = lazyHandlers(() => import("./rosterPromotion"), "rosterPromotion");
 const financialReviewFns = lazyHandlers(() => import("./financialReview"), "financialReview");
+const financeHomeFns = lazyHandlers(() => import("./financeHome"), "financeHome");
+const documentPickerFns = lazyHandlers(() => import("./documentPicker"), "documents");
 import * as memberGovernanceFns from "./memberGovernance";
 const minutesReviewFns = lazyHandlers(() => import("./minutesReview"), "minutesReview");
 const societyCreateFns = lazyHandlers(() => import("./societyCreate"), "societyCreate");
@@ -427,6 +429,16 @@ const BANK_ACCOUNT_PANEL_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "bankAccounts:mergePreview", handler: bankAccountsFns.mergePreviewPortable }),
   definePortableMutation({ name: "bankAccounts:mergeAccounts", handler: bankAccountsFns.mergeAccountsPortable }),
   definePortableMutation({ name: "bankAccounts:undoMerge", handler: bankAccountsFns.undoMergePortable }),
+];
+
+// Bounded reads behind the finance home screens: "Needs you", names, the account panel's history.
+const FINANCE_HOME_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "financeHome:needsYou", handler: financeHomeFns.needsYouPortable }),
+  definePortableQuery({ name: "financeHome:budgetYear", handler: financeHomeFns.budgetYearPortable }),
+  definePortableQuery({ name: "financeHome:referenceNames", handler: financeHomeFns.referenceNamesPortable }),
+  definePortableQuery({ name: "financeHome:transactionsByIds", handler: financeHomeFns.transactionsByIdsPortable }),
+  definePortableQuery({ name: "financeHome:accountHistory", handler: financeHomeFns.accountHistoryPortable }),
+  definePortableQuery({ name: "documents:pickerOptions", handler: documentPickerFns.pickerOptionsPortable }),
 ];
 
 // Grant budgets, deferred contributions and transfers between funds (own list for the union-size limit).
@@ -1046,6 +1058,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "bankAccounts:linkLedgerAccount", handler: bankAccountsFns.linkLedgerAccountPortable }),
   definePortableMutation({ name: "bankAccounts:setArchived", handler: bankAccountsFns.setArchivedPortable }),
   ...BANK_ACCOUNT_PANEL_FUNCTIONS,
+  ...FINANCE_HOME_FUNCTIONS,
   ...FINANCE_IMPORT_FUNCTIONS,
   // receiptInbox
   definePortableQuery({ name: "receiptInbox:list", handler: receiptInboxFns.listPortable }),

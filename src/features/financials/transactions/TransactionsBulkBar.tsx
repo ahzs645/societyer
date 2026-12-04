@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { CheckCheck, Download, Landmark, PiggyBank, RotateCcw, Tag, Tags, Zap } from "lucide-react";
 import { api } from "@/lib/convexApi";
@@ -15,6 +15,7 @@ import { useTransactionBulkEdit } from "./useTransactionBulkEdit";
 import type { FinanceTagsApi } from "./useFinanceTags";
 import { booksLockedNote, restoredMessage } from "./booksLockNote";
 import { useSpendBudgetOptions } from "./useSpendBudgetOptions";
+import { notifyTransactionsChanged, trackTransactionWrite } from "./transactionSnapshotSync";
 
 type BulkRow = {
   _id: string;
@@ -41,7 +42,14 @@ const REMOVE_PREFIX = "remove:";
  * reviewed or unreviewed, assign a fund or a tag, create a rule from the
  * selection, or export it. Every change shows Undo.
  */
-export function TransactionsBulkBar({ societyId, canWrite, exportName, tags }: { societyId: string; canWrite: boolean; exportName: string; tags: FinanceTagsApi }) {
+export function TransactionsBulkBar({ societyId, canWrite, exportName, tags, summary }: {
+  societyId: string;
+  canWrite: boolean;
+  exportName: string;
+  tags: FinanceTagsApi;
+  /** The selection's totals beside its count (money in, out and net). */
+  summary?: (rows: Array<Record<string, unknown>>) => ReactNode;
+}) {
   const drawer = useRuleDrawer();
   const handle = useRecordTableStoreHandle();
   const runBulk = useTransactionBulkEdit(societyId);
@@ -70,7 +78,7 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags }: {
     const groupId = removing ? choice.slice(REMOVE_PREFIX.length) : undefined;
     const tag = removing ? undefined : tags.tag(choice);
     try {
-      const result = (await assignTag({ societyId, ids, tagId: removing ? null : choice, ...(groupId ? { groupId } : {}) })) as TagResult;
+      const result = (await trackTransactionWrite(societyId, ids, undefined, () => assignTag({ societyId, ids, tagId: removing ? null : choice, ...(groupId ? { groupId } : {}) }))) as TagResult;
       const lockedNote = booksLockedNote(result.skippedLocked);
       if (result.updated === 0) {
         toast.info("Nothing changed", lockedNote ?? (removing ? "None of the selected transactions had a tag from that group." : `The selected transactions already have ${tag?.name ?? "that tag"}.`));
@@ -85,7 +93,10 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags }: {
             label: "Undo",
             onClick: () => {
               void restore({ societyId, rows: result.previous })
-                .then((undone) => toast.info(...restoredMessage(undone)))
+                .then((undone) => {
+                  notifyTransactionsChanged(societyId, result.previous.map((row) => row.id));
+                  toast.info(...restoredMessage(undone));
+                })
                 .catch((error: unknown) => toast.error("Could not undo", error instanceof Error ? error.message : undefined));
             },
           },
@@ -204,7 +215,7 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags }: {
 
   return (
     <>
-      <RecordTableBulkBar actions={actions} />
+      <RecordTableBulkBar actions={actions} summary={summary} />
       <Modal
         open={pending?.kind === "category"}
         onClose={close}
