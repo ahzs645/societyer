@@ -12,6 +12,7 @@ import { FieldRow } from "./formHelpers";
 import type { PayrollLiveUseSetup } from "../../../shared/payrollLiveUse";
 import { PayrollProviderPanel } from "./PayrollProviderPanel";
 import { PayrollLiveUseFields } from "./PayrollLiveUseFields";
+import { PayrollControlsSettings } from "../payrollCalculation/PayrollControlsSettings";
 import type { PayrollSettings } from "./types";
 import type { Id } from "../../../convex/_generated/dataModel";
 /** Account types a payroll clearing account may have (as the server checks). */
@@ -154,6 +155,7 @@ export function PayrollSettingsDrawer({ open, onClose, societyId, settings, toda
         </FieldRow>
         <p className="register-hint">The reminder goes on the Deadlines page. Completing it there brings up the next one.</p>
       </section>
+      <PayrollControlsSettings societyId={societyId} open={open} />
     </Drawer>
   );
 }

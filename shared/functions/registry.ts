@@ -121,6 +121,8 @@ const payrollLeaveFns = lazyHandlers(() => import("./payrollLeave"), "payrollLea
 const payStatementsFns = lazyHandlers(() => import("./payStatements"), "payStatements");
 const recordLinksFns = lazyHandlers(() => import("./recordLinks"), "recordLinks");
 const payrollProviderDrawsFns = lazyHandlers(() => import("./payrollProviderDraws"), "payrollProviderDraws");
+const payrollSignoffFns = lazyHandlers(() => import("./payrollSignoff"), "payrollSignoff");
+const payrollLedgerPostingFns = lazyHandlers(() => import("./payrollLedgerPosting"), "payrollLedgerPosting");
 const financialProviderRefreshFns = lazyHandlers(() => import("./financialProviderRefresh"), "financialProviderRefresh");
 import * as signaturesFns from "./signatures";
 import * as bylawRulesFns from "./bylawRules";
@@ -403,6 +405,21 @@ const PAYROLL_PROVIDER_DRAW_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "payroll:linkProviderDraws", handler: payrollProviderDrawsFns.linkProviderDrawsPortable }),
   // A bank line's grant entries (transaction panel).
   definePortableQuery({ name: "grants:linksForTransaction", handler: grantsFns.linksForTransactionPortable }),
+];
+
+// Payroll controls: ending employment, pay run sign-off and ledger posting.
+const PAYROLL_CONTROL_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "employees:payrollHistory", handler: employeesFns.employeePayrollHistory }),
+  definePortableMutation({ name: "employees:endEmployment", handler: employeesFns.employeeEndEmployment }),
+  definePortableQuery({ name: "payrollCalculation:signoff", handler: payrollSignoffFns.signoffPortable }),
+  definePortableMutation({ name: "payroll:saveSelfApproval", handler: payrollSignoffFns.saveSelfApprovalPortable }),
+  definePortableMutation({ name: "payrollCalculation:postToLedger", handler: payrollCalculationFns.postToLedgerPortable }),
+  definePortableQuery({ name: "payroll:ledgerStatus", handler: payrollLedgerPostingFns.ledgerStatusPortable }),
+  definePortableQuery({ name: "payroll:ledgerAccounts", handler: payrollLedgerPostingFns.ledgerAccountsPortable }),
+  definePortableMutation({ name: "payroll:saveLedgerAccounts", handler: payrollLedgerPostingFns.saveLedgerAccountsPortable }),
+  definePortableQuery({ name: "payroll:registerRunPosting", handler: payrollLedgerPostingFns.registerRunPostingPortable }),
+  definePortableMutation({ name: "payroll:postRegisterRun", handler: payrollLedgerPostingFns.postRegisterRunPortable }),
+  definePortableMutation({ name: "payroll:saveEhtAccount", handler: payrollLedgerPostingFns.saveEhtAccountPortable }),
 ];
 
 const INSURANCE_CLAUSE_FUNCTIONS: PortableFunctionDef[] = [
@@ -1071,6 +1088,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   ...DASHBOARD_DISMISSAL_FUNCTIONS,
   ...GOVERNING_EVIDENCE_FUNCTIONS,
   ...PAYROLL_PROVIDER_DRAW_FUNCTIONS,
+  ...PAYROLL_CONTROL_FUNCTIONS,
   ...EXPORT_MANIFEST_FUNCTIONS,
   ...BOOKS_CLOSE_FUNCTIONS,
   // invoices

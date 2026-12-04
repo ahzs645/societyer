@@ -1,5 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import { payrollLedgerAccountsValidator } from "./payrollLedgerFields";
 
 export const payrollDeductionYtdDeltaValidator = v.object({
   regularTaxableCents: v.number(), regularPensionableCents: v.number(), regularInsurableCents: v.number(), bonusTaxableCents: v.number(), bonusPensionableCents: v.number(), bonusInsurableCents: v.number(),
@@ -81,6 +82,14 @@ export const businessRegisterTables = {
     workersCompAccount: v.optional(v.string()),
     workersCompCadence: v.optional(v.string()), // annual | quarterly | monthly
     workersCompFirstDueDate: v.optional(v.string()),
+    // Owners may let the person who prepared a pay run approve it too; off
+    // (unset) means someone else must (shared/functions/payrollSignoff.ts).
+    allowPayrollSelfApproval: v.optional(v.boolean()),
+    // The accounts payroll journals post to, one payable per party owed
+    // (shared/payrollLedgerAccounts.ts); unchosen ones are created when needed.
+    ledgerAccounts: v.optional(payrollLedgerAccountsValidator),
+    // B.C. Employer Health Tax account number, kept with the CRA and WorkSafeBC accounts.
+    ehtAccountNumber: v.optional(v.string()),
     updatedAtISO: v.string(),
   }).index("by_society", ["societyId"]),
 
@@ -117,6 +126,8 @@ export const businessRegisterTables = {
     reversedDate: v.optional(v.string()),
     reversalId: v.optional(v.id("payRuns")),
     transactionId: v.optional(v.id("financialTransactions")),
+    // Net pay recorded as paid from the bank for a calculated run (payrollCalculation:recordPayment).
+    paidNetCents: v.optional(v.number()),
     notes: v.optional(v.string()),
     registerNote: v.optional(v.string()), // Local annotation on a provider-owned run.
     createdAtISO: v.string(),

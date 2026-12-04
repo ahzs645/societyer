@@ -24,13 +24,22 @@ import {
 } from "./payrollCalculationData";
 import {
   assertPayrollBooksOpen,
-  payrollAccrualLines,
-  payrollLedgerMappings,
+  payrollAccrualAmounts,
+  payrollLinesFromAmounts,
   payrollMirror,
   payrollPaymentJournal,
   payrollPost,
+  resolvePayrollLedger,
+  workspacePayrollLedger,
 } from "./payrollCalculationLedger";
+import {
+  mergePayrollLedgerMappings,
+  PAYROLL_LEDGER_ROLES,
+  type ResolvedPayrollLedger,
+} from "../payrollLedgerAccounts";
+import type { PayrollCalculationPreview } from "../payrollCalculation";
 import { refreshPayrollRegister } from "./businessRegisters";
+import { payrollApprovalCheck } from "./payrollSignoff";
 const AMOUNTS = [
   "grossCents",
   "nonCashTaxableCents",
@@ -66,6 +75,78 @@ async function employerFor(
   if (!rows[0]) throw new Error("Employer year settings are missing.");
   return rows[0] as PayrollRow & EmployerSettingsFields;
 }
+/** The accounts every payroll journal needs, whatever the run contains. */
+const CORE_ROLES = PAYROLL_LEDGER_ROLES.filter((role) => role.core).map((role) => role.key);
+
+/**
+ * Post a finalized calculation's accrual: one payable per party owed, using
+ * the workspace's payroll accounts, then the employer year's, then accounts
+ * found or created by their default names. Returns the accounts used, which
+ * are kept with the run so its payment entries use the same ones.
+ */
+async function postCalculationAccrual(
+  ctx: PortableMutationCtx,
+  societyId: string,
+  row: PayrollRow,
+  result: PayrollCalculationPreview,
+  employer: EmployerSettingsFields,
+) {
+  const amounts = payrollAccrualAmounts(result);
+  const mapping = mergePayrollLedgerMappings(
+    await workspacePayrollLedger(ctx, societyId),
+    employer.ledger,
+  );
+  const { accounts } = await resolvePayrollLedger(
+    ctx,
+    societyId,
+    mapping,
+    [...CORE_ROLES, ...amounts.map((line) => line.role)],
+    true,
+  );
+  const id = await payrollPost(ctx, {
+    societyId,
+    date: row.payDate,
+    source: "payroll_accrual",
+    key: `payroll:${row._id}:accrual`,
+    memo: `Payroll accrued ${row.periodStart}–${row.periodEnd}`,
+    basis: "accrual-only",
+    lines: payrollLinesFromAmounts(amounts, accounts),
+  });
+  return { id, accounts };
+}
+
+/**
+ * Put a finalized run into the books after the fact, when it was finalized
+ * without its accrual journal. Same journal and accounts as posting at
+ * finalization; refused for a reversed run or one already posted.
+ */
+export async function postToLedgerPortable(
+  ctx: PortableMutationCtx,
+  args: { societyId: string; id: string },
+) {
+  await payrollWrite(ctx, args.societyId);
+  const row = await getOwned<PayrollRow>(
+    ctx,
+    "payrollCalculations",
+    args.id,
+    args.societyId,
+  );
+  if (row.status !== "finalized" || !row.payRunId)
+    throw new Error("Only a finalized pay run that hasn't been reversed can be posted to the ledger.");
+  if (row.journalEntryIds?.length) return row.journalEntryIds[0];
+  await assertPayrollBooksOpen(ctx, args.societyId, row.payDate);
+  const { result } = payrollHydrate(row);
+  const employer = await employerFor(ctx, args.societyId, row.year);
+  const posted = await postCalculationAccrual(ctx, args.societyId, row, result, employer);
+  if (!posted.id) throw new Error("This pay run has no amounts to post.");
+  await ctx.db.patch(row._id, {
+    journalEntryIds: [posted.id],
+    ledgerSnapshot: posted.accounts,
+    updatedAtISO: at(),
+  });
+  return posted.id;
+}
+
 function assertPayable(row: PayrollRow) {
   const result = JSON.parse(row.resultJson);
   if (
@@ -134,6 +215,9 @@ export async function saveDraftPortable(
     createdByUserId: old?.createdByUserId ?? actor,
     updatedAtISO: stamp,
     updatedByUserId: actor,
+    // Whoever saves the draft prepared the figures that get approved.
+    preparedByUserId: actor,
+    preparedAtISO: stamp,
     ...(result.input.correctionOfId
       ? { correctionOfId: result.input.correctionOfId }
       : {}),
@@ -166,10 +250,14 @@ export async function approvePortable(
   if (row.status !== "draft") throw new Error("Only a draft can be approved.");
   assertPayable(row);
   await current(ctx, row);
+  const actor = await payrollActor(ctx, args.societyId);
+  const check = await payrollApprovalCheck(ctx, args.societyId, row, actor);
+  if (!check.allowed) throw new Error(check.reason);
   await ctx.db.patch(row._id, {
     status: "approved",
     approvedAtISO: at(),
-    approvedByUserId: await payrollActor(ctx, args.societyId),
+    approvedByUserId: actor,
+    ...(check.selfApproved ? { selfApproved: true } : {}),
     updatedAtISO: at(),
   });
   return row._id;
@@ -330,18 +418,11 @@ export async function finalizePortable(
     updatedAtISO: stamp,
   });
   const journalEntryIds: string[] = [];
+  let ledgerSnapshot: Partial<ResolvedPayrollLedger> | undefined;
   if (args.postToLedger) {
-    const mappings = await payrollLedgerMappings(ctx, args.societyId, employer);
-    const id = await payrollPost(ctx, {
-      societyId: args.societyId,
-      date: row.payDate,
-      source: "payroll_accrual",
-      key: `payroll:${row._id}:accrual`,
-      memo: `Payroll accrued ${row.periodStart}–${row.periodEnd}`,
-      basis: "accrual-only",
-      lines: payrollAccrualLines(result, mappings),
-    });
-    if (id) journalEntryIds.push(id);
+    const posted = await postCalculationAccrual(ctx, args.societyId, row, result, employer);
+    if (posted.id) journalEntryIds.push(posted.id);
+    ledgerSnapshot = posted.accounts;
   }
   for (const e of result.employees)
     for (const id of e.workDayIds) {
@@ -377,7 +458,7 @@ export async function finalizePortable(
     finalizeKey: key,
     payRunId,
     journalEntryIds,
-    ...(args.postToLedger ? { ledgerSnapshot: employer.ledger } : {}),
+    ...(ledgerSnapshot ? { ledgerSnapshot } : {}),
     finalizedAtISO: stamp,
     finalizedByUserId: await payrollActor(ctx, args.societyId),
     updatedAtISO: stamp,
@@ -735,6 +816,11 @@ export async function recordPaymentPortable(
   };
   await ctx.db.patch(row._id, {
     payments: [...payments, payment],
+    updatedAtISO: at(),
+  });
+  // The pay runs list shows paid and partly paid runs from this total.
+  await ctx.db.patch(row.payRunId, {
+    paidNetCents: [...payments, payment].reduce((sum: number, item: { amountCents: number }) => sum + item.amountCents, 0),
     updatedAtISO: at(),
   });
   await ctx.db.patch(transaction._id, {

@@ -64,6 +64,8 @@ export type PayRunRow = Omit<PayRunLineRow, "employeeId" | "employeeName" | "pro
   sourceMissingFields?: string[];
   missingValuesConfirmed?: boolean;
   transactionId?: string;
+  /** Net pay recorded as paid for a calculated run. */
+  paidNetCents?: number;
   notes?: string;
   registerNote?: string;
 };

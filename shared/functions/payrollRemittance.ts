@@ -484,6 +484,8 @@ export async function workspacePortable(
             name: row.name,
             currency: row.currency,
             accountType: row.accountType,
+            // Lets the plan form suggest the CRA payable payroll journals credit.
+            subtype: row.subtype,
           }
         : args.collection === "credentials"
           ? {

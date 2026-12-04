@@ -24,6 +24,7 @@ import { useOnceWhen } from "../features/businessRegisters/formHelpers";
 import type { PayrollWorkspace } from "../features/businessRegisters/types";
 import { PayrollSetupPanel } from "../features/financials/planning/PayrollSetupPanel";
 import { PAY_RUN_PARAM, REMITTANCE_PARAM } from "../features/businessRegisters/payrollLinks";
+import { PAY_RUN_STATUS_LABELS, PAY_RUN_STATUS_TONES, payRunSourceLabel, payRunStatus, payRunTypeLabel } from "../../shared/payrollLabels";
 
 const TABS = ["runs", "remittances", "slips", "roes"] as const;
 type PayrollTab = (typeof TABS)[number];
@@ -52,6 +53,8 @@ export function PayrollPage() {
   const isMobile = useIsMobile();
   const { canWrite } = useFinancePermissions();
   const workspace = useQuery(api.payroll.workspace, society ? { societyId: society._id } : "skip") as PayrollWorkspace | undefined;
+  // Which runs have their payroll journal in the books.
+  const ledger = useQuery(api.payroll.ledgerStatus, society ? { societyId: society._id } : "skip") as { runs: Record<string, string>; calculations: Record<string, string> } | undefined;
   const generateSlips = usePermissionedMutation(api.payroll.generateSlips, canWrite);
   const linkProviderDraws = usePermissionedMutation(api.payroll.linkProviderDraws, canWrite);
   // Imported provider runs, paid by now, whose bank draw isn't linked yet.
@@ -120,7 +123,11 @@ export function PayrollPage() {
     deductionsCents: run.cppEmployeeCents + (run.cpp2EmployeeCents ?? 0) + run.eiEmployeeCents + run.incomeTaxCents + (run.otherDeductionsCents ?? 0),
     employerCents: run.cppEmployerCents + (run.cpp2EmployerCents ?? 0) + run.eiEmployerCents,
     balanced: run.differenceCents === 0,
-  })), [workspace?.runs]);
+    status: payRunStatus(run, workspace?.today ?? ""),
+    runType: run.runType || "regular",
+    // Unknown (null) until the ledger status loads.
+    posted: ledger ? Boolean(run.calculationId ? ledger.calculations[run.calculationId] : ledger.runs[run._id]) : null,
+  })), [workspace?.runs, workspace?.today, ledger]);
   const slipRecords = workspace?.slips ?? [];
   const roeRecords = useMemo(() => (workspace?.roes ?? []).map((roe) => ({
     ...roe,
@@ -303,7 +310,15 @@ export function PayrollPage() {
           renderCell={({ record, field }) => {
             if (field.name === "payDate") return <span className="num">{formatDate(record.payDate)}{workspace && isScheduledPayRun(record, workspace.today) && <> <Badge tone="info">Scheduled</Badge></>}</span>;
             if (field.name === "balanced") return record.balanced ? <Badge tone="success">Adds up</Badge> : <Badge tone="warn">Check amounts</Badge>;
-            if (field.name === "source") return <Badge tone={record.source === "import" ? "info" : "neutral"}>{record.source === "import" ? (record.providerName ? record.providerName : "Imported") : "Entered"}</Badge>;
+            if (field.name === "status") return <Badge tone={PAY_RUN_STATUS_TONES[record.status]}>{PAY_RUN_STATUS_LABELS[record.status]}</Badge>;
+            if (field.name === "runType") return <span>{payRunTypeLabel(record.runType)}</span>;
+            if (field.name === "posted") {
+              if (record.posted === null) return <span className="muted">…</span>;
+              if (record.posted) return <Badge tone="success">Posted</Badge>;
+              // A scheduled run isn't due in the books yet; a reversal follows its original.
+              return record.status === "scheduled" || record.status === "reversal" ? <span className="muted">—</span> : <Badge tone="warn">Not posted</Badge>;
+            }
+            if (field.name === "source") return <Badge tone={record.source === "import" ? "info" : "neutral"}>{payRunSourceLabel(record)}</Badge>;
             if (field.name === "remittableCents" && record.providerHandles?.remittances) return <span className="muted">Remitted by {record.providerName ?? "provider"}</span>;
             return undefined;
           }}

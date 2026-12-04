@@ -21,6 +21,8 @@ import { PayrollCalculationResult } from "./PayrollCalculationResult";
 import { PayrollRuleSnapshot } from "./PayrollRuleSnapshot";
 import { PayrollStatementActions } from "./PayrollStatementActions";
 import { PayrollEhtReconciliationPanel } from "./PayrollEhtReconciliationPanel";
+import { PayrollRunSignoff } from "./PayrollRunSignoff";
+import { PayrollCalculationLedgerStatus, PayrollPostingToggle, usePayrollPostingReadiness } from "./PayrollLedgerControls";
 import { payrollFailure, usePayrollPages } from "./payrollUi";
 import {
   formCheck,
@@ -684,11 +686,14 @@ export function PayrollSavedReview({
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [post, setPost] = useState(false),
+    // null: not chosen, so it follows whether the payroll accounts are set up.
+    [post, setPost] = useState<boolean | null>(null),
     [reversing, setReversing] = useState(false),
     [payment, setPayment] = useState(false);
   const navigate = useNavigate();
   const canReadEmployees = usePermissions().can("employees:read");
+  const postingReadiness = usePayrollPostingReadiness(societyId, response?.detail?.input?.payDate);
+  const postToLedger = post ?? Boolean(postingReadiness?.ready);
   async function action(operation: () => Promise<unknown>, message: string) {
     setBusy(true);
     setError("");
@@ -772,6 +777,7 @@ export function PayrollSavedReview({
             creates the payroll register record and optional accrual journal.
             Payments and external filings are separate actions.
           </p>
+          <PayrollRunSignoff societyId={societyId} calculationId={id} />
           <div className="payroll-calculator__actions">
             {mutable && (
               <button
@@ -798,15 +804,7 @@ export function PayrollSavedReview({
             )}
             {approved && (
               <>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={post}
-                    onChange={(e) => setPost(e.target.checked)}
-                    disabled={!canWrite || busy}
-                  />{" "}
-                  Post balanced accrual journal
-                </label>
+                <PayrollPostingToggle checked={postToLedger} onChange={setPost} readiness={postingReadiness} disabled={!canWrite || busy} />
                 <button
                   type="button"
                   className="btn btn--accent"
@@ -818,9 +816,11 @@ export function PayrollSavedReview({
                           societyId,
                           id,
                           idempotencyKey: `payroll-finalize:${id}:v${record.version}`,
-                          postToLedger: post,
+                          postToLedger,
                         }),
-                      "Payroll finalized. No deposit or external filing was initiated.",
+                      postToLedger
+                        ? "Payroll finalized and posted to the ledger. No deposit or external filing was initiated."
+                        : "Payroll finalized. It isn't in the books yet; post it to the ledger when you're ready. No deposit or external filing was initiated.",
                     )
                   }
                 >
@@ -875,6 +875,7 @@ export function PayrollSavedReview({
               <Link to={payRunHref(record.payRunId)}>Open in payroll register</Link>
             </p>
           )}
+          <PayrollCalculationLedgerStatus societyId={societyId} calculationId={id} status={record.status} journalEntryIds={record.journalEntryIds} hasPayments={linkedPayments.length > 0} canWrite={canWrite} />
           {record.journalEntryIds?.length ? (
             <details>
               <summary>Retained journal references</summary>

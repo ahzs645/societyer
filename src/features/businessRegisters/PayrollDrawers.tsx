@@ -29,6 +29,8 @@ import { centsToInput, FieldRow, inputToCents, MoneyField } from "./formHelpers"
 import type { PayRunRow, PayrollEmployee, RemittanceRow, RoeRow, SlipRow } from "./types";
 import { ImportedPayStatements } from "./ImportedPayStatements";
 import { ImportedPayRunDetails, isProviderImportedRun } from "./ImportedPayRun";
+import { PayRunLedgerPanel } from "../payrollCalculation/PayrollLedgerControls";
+import { payRunTypeLabel } from "../../../shared/payrollLabels";
 
 const AMOUNT_FIELDS = [
   ["grossCents", "Taxable gross pay"],
@@ -135,6 +137,7 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
   };
   if (isProviderImportedRun(run)) return <Drawer open={open} onClose={onClose} title="Pay run" size="wide" footer={<><span className="register-drawer__spacer" /><button className="btn" onClick={onClose}>Close</button>{canWrite && <button className="btn btn--accent" onClick={submit} disabled={busy || notes === (run.registerNote || "")}>Save register note</button>}</>}>
     <ImportedPayRunDetails societyId={societyId} run={run} today={today} clearingAccount={clearingAccount} />
+    <PayRunLedgerPanel societyId={societyId} run={run} canWrite={canWrite} />
     {(canWrite || run.registerNote) && <Field label="Register note" hint="Recorded in Societyer alongside the provider’s original figures."><textarea className="textarea" rows={2} maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} readOnly={!canWrite} /></Field>}
   </Drawer>;
   return <Drawer open={open} onClose={onClose} title={run ? "Pay run" : "New pay run"} size="wide" footer={<>
@@ -142,7 +145,7 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
   </>}>
     <InspectorNote title={frozen ? "Finalized calculation" : "Payroll register"}>{frozen ? "Financial fields are frozen. Notes can be updated; corrections use a new calculation linked to this run." : "Enter the dates, gross pay, deductions and net pay from your records. A payroll provider is optional."}</InspectorNote>
     <FieldRow>{([['periodStart', 'Period start'], ['periodEnd', 'Period end'], ['payDate', 'Pay date']] as const).map(([key, label]) => <Field key={key} label={label} required><DatePicker value={period[key]} onChange={(value) => setPeriod({ ...period, [key]: value })} disabled={!editable} /></Field>)}</FieldRow>
-    <FieldRow><Field label="Payroll provider"><input className="input" value={identity.providerName} onChange={(event) => setIdentity({ ...identity, providerName: event.target.value })} disabled={!editable} /></Field><Field label="Provider run ID"><input className="input" value={identity.providerRunId} onChange={(event) => setIdentity({ ...identity, providerRunId: event.target.value })} disabled={!editable} /></Field><Field label="Run type"><Select value={identity.runType} onChange={(runType) => setIdentity({ ...identity, runType })} options={PAY_RUN_TYPES.map((value) => ({ value, label: value.replace(/_/g, ' ') }))} disabled={!editable} /></Field></FieldRow>
+    <FieldRow><Field label="Payroll provider"><input className="input" value={identity.providerName} onChange={(event) => setIdentity({ ...identity, providerName: event.target.value })} disabled={!editable} /></Field><Field label="Provider run ID"><input className="input" value={identity.providerRunId} onChange={(event) => setIdentity({ ...identity, providerRunId: event.target.value })} disabled={!editable} /></Field><Field label="Run type"><Select value={identity.runType} onChange={(runType) => setIdentity({ ...identity, runType })} options={PAY_RUN_TYPES.map((value) => ({ value, label: payRunTypeLabel(value) }))} disabled={!editable} /></Field></FieldRow>
     {!frozen && (identity.providerName.trim() || handles.remittances || handles.slips) ? <FieldRow>
       <Checkbox checked={handles.remittances} onChange={(remittances) => setHandles({ ...handles, remittances })} label={`${identity.providerName.trim() || "The provider"} remitted the source deductions`} hint="No CRA remittance or deadline is created for this run." disabled={!editable} />
       <Checkbox checked={handles.slips} onChange={(slips) => setHandles({ ...handles, slips })} label={`${identity.providerName.trim() || "The provider"} filed the year-end slips`} hint="No draft T4 or slip deadline is created for this run." disabled={!editable} />
@@ -161,6 +164,7 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
     {payRunDifferenceCents(totals) !== 0 && <InspectorNote tone="warn" title="The amounts don't add up">Taxable gross, less non-cash benefits, plus non-taxable cash, less employee deductions differs from the recorded net cash by <Money cents={payRunDifferenceCents(totals)} />.</InspectorNote>}
     {run?.sourceMissingFields?.length ? <p className="register-hint">Import fields explicitly confirmed as zero: {run.sourceMissingFields.join(', ')}.</p> : null}
     {run?.source === "import" && <ImportedPayStatements societyId={societyId} payRunId={run._id} />}
+    {run && <PayRunLedgerPanel societyId={societyId} run={run} canWrite={canWrite} />}
     <Field label="Notes"><textarea className="textarea" rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} disabled={!canWrite} /></Field>
     {run?.transactionId && <p className="register-hint">Matched to the net-pay line in the bank feed.</p>}
   </Drawer>;

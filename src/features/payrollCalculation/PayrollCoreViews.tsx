@@ -8,6 +8,7 @@ import { PayrollRunForm, type PayrollRecordSummary } from "./PayrollRunForm";
 import { PayrollPreview, PayrollSavedReview } from "./PayrollRunReview";
 import { PayrollQueryBoundary, type PayrollRow } from "./payrollUi";
 import type { PayrollPickerRow } from "./PayrollSourceForms";
+import { payRunTypeLabel, payrollCalculationStatusLabel } from "../../../shared/payrollLabels";
 
 export function PayrollCalculateView({
   societyId,
@@ -136,8 +137,8 @@ export function PayrollRecordsView({
           <article key={record._id} className="payroll-calculator__record">
             <div>
               <strong>
-                {formatDate(record.payDate)} · {record.runType} ·{" "}
-                {record.status}
+                {formatDate(record.payDate)} · {payRunTypeLabel(record.runType)} ·{" "}
+                {payrollCalculationStatusLabel(record.status)}
               </strong>
               <p>
                 {formatDate(record.periodStart)}–{formatDate(record.periodEnd)}{" "}

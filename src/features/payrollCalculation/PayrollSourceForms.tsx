@@ -21,6 +21,7 @@ import {
   type PayrollRow,
 } from "./payrollUi";
 import { PayrollEhtLocationsFields, readPayrollEhtLocations } from "./PayrollEhtLocationsFields";
+import { payFrequencyLabel } from "../../../shared/payrollLabels";
 
 export type PayrollPickerRow = {
   _id: string;
@@ -390,7 +391,7 @@ export function PayrollEmployerForm({
           label="Pay frequency"
           name="payFrequency"
           value={current?.payFrequency ?? "biweekly"}
-          choices={["weekly", "biweekly", "semimonthly", "monthly"]}
+          choices={["weekly", "biweekly", "semimonthly", "monthly"].map((value) => ({ value, label: payFrequencyLabel(value) }))}
         />
         <Field
           label="Actual pay dates"
@@ -563,15 +564,20 @@ export function PayrollEmployerForm({
           />
         ))}
       </details>
-      <h3>Optional accrual ledger mappings</h3>
+      <h3>Ledger accounts for this year</h3>
+      <p className="muted">
+        Optional. The payroll accounts chosen in Payroll settings come first; these
+        fill in any they leave open. Union dues, RRSP, garnishments, vacation pay,
+        WorkSafeBC and Employer Health Tax each have their own payable there.
+      </p>
       <div className="payroll-calculator__form-grid">
         {(
           [
-            ["wagesExpenseAccountId", "Wages expense account"],
-            ["employerExpenseAccountId", "Employer cost expense account"],
-            ["netPayLiabilityAccountId", "Net pay liability account"],
-            ["deductionsLiabilityAccountId", "Deductions liability account"],
-            ["benefitsLiabilityAccountId", "Benefits liability account"],
+            ["wagesExpenseAccountId", "Wages and salaries expense"],
+            ["employerExpenseAccountId", "Employer payroll costs expense"],
+            ["netPayLiabilityAccountId", "Net wages payable"],
+            ["deductionsLiabilityAccountId", "CRA source deductions payable"],
+            ["benefitsLiabilityAccountId", "Benefits and pension payable"],
           ] as const
         ).map(([key, label]) => (
           <SelectInput
