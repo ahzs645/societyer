@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { AccountingBasis, ReportFrequency } from "../../../../shared/booksReports";
 import { todayDateOnly } from "../../../../shared/dateOnly";
+import type { FiscalYearBasis } from "../../../../shared/fiscalYearWindow";
 import { DIMENSION_PARAMS, dimensionParamValue, isBasis, isFrequency, readFilterState, type DimensionKind, type ReportFilterState } from "./reportFilters";
 import { compareParam, isRangePreset, presetRange, readCompareMode, type CompareMode, type DateRange, type RangePreset } from "./reportPeriods";
 
@@ -47,7 +48,7 @@ export type ReportStateActions = {
  * A preset resolves against today and the fiscal year; any explicit `from` /
  * `to` with `preset=custom` (or no preset) wins.
  */
-export function useReportState(family: ReportFamily, fiscalStartMonth: number, defaultBasis: AccountingBasis, organizationToday?: string): [ReportState, ReportStateActions] {
+export function useReportState(family: ReportFamily, fiscal: FiscalYearBasis, defaultBasis: AccountingBasis, organizationToday?: string): [ReportState, ReportStateActions] {
   const [params, setParams] = useSearchParams();
   const today = organizationToday ?? todayDateOnly();
 
@@ -57,7 +58,7 @@ export function useReportState(family: ReportFamily, fiscalStartMonth: number, d
     const to = params.get("to") ?? "";
     const explicit = (rawPreset === "custom" || !rawPreset) && Boolean(from || to);
     const preset: RangePreset = explicit ? "custom" : isRangePreset(rawPreset) && rawPreset !== "custom" ? rawPreset : DEFAULT_PRESET[family];
-    const range = preset === "custom" ? { from, to } : presetRange(preset, today, fiscalStartMonth);
+    const range = preset === "custom" ? { from, to } : presetRange(preset, today, fiscal);
     const rawFrequency = params.get("freq");
     const rawBasis = params.get("basis");
     const accountIds = [...new Set((params.get("account") ?? "").split(",").map((part) => part.trim()).filter(Boolean))];
@@ -74,7 +75,7 @@ export function useReportState(family: ReportFamily, fiscalStartMonth: number, d
       accountIds,
       compare: readCompareMode(params.get("compare")),
     };
-  }, [defaultBasis, family, fiscalStartMonth, params, today]);
+  }, [defaultBasis, family, fiscal, params, today]);
 
   const update = useCallback(
     (patch: Record<string, string | null>) => {

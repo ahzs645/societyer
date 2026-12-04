@@ -1,9 +1,11 @@
 /**
  * Client-side date presets for the financial reports toolbar. Fiscal presets
- * follow the books' fiscal year (`booksSettings.fiscalStartMonth`); the server
- * builds the actual columns (shared/booksReports.ts `buildReportPeriods`).
+ * follow the books' fiscal year (`booksSettings.fiscalPeriods` and
+ * `fiscalYearEnd`, read by shared/fiscalYearWindow.ts); the columns come from
+ * shared/booksReports.ts `buildReportPeriods`.
  */
-import { addIsoDays, buildReportPeriods, fiscalYearOf, isIsoDate, type ReportFrequency } from "../../../../shared/booksReports";
+import { addIsoDays, buildReportPeriods, isIsoDate, type ReportFrequency } from "../../../../shared/booksReports";
+import { fiscalCalendar, fiscalQuarterOfDate, fiscalYearOfDate, type FiscalCalendar, type FiscalYearBasis } from "../../../../shared/fiscalYearWindow";
 import { formatDate } from "../../../lib/format";
 
 export const RANGE_PRESETS = [
@@ -57,15 +59,25 @@ function monthEnd(iso: string, offset = 0) {
   return addIsoDays(monthStart(iso, offset + 1), -1);
 }
 
-/** The date range a preset stands for on `today`. `custom` has no range of its own. */
-export function presetRange(preset: Exclude<RangePreset, "custom">, today: string, fiscalStartMonth: number): DateRange {
-  const fiscal = fiscalYearOf(today, fiscalStartMonth);
+/** The fiscal calendar the reports read from Books settings: the fiscal-period records, else the year end. */
+export function booksFiscalCalendar(settings: { fiscalPeriods?: FiscalCalendar["periods"]; fiscalYearEnd?: string | null }): FiscalCalendar {
+  return { periods: settings.fiscalPeriods ?? [], fiscalYearEnd: settings.fiscalYearEnd ?? null };
+}
+
+/**
+ * The date range a preset stands for on `today`. `custom` has no range of its
+ * own. Fiscal years and quarters come from `fiscal` (the books' fiscal-period
+ * records and year end, or a start month), through the same function the
+ * server uses to pick a fiscal year's entries.
+ */
+export function presetRange(preset: Exclude<RangePreset, "custom">, today: string, fiscal: FiscalYearBasis): DateRange {
+  const year = fiscalYearOfDate(today, fiscal);
   switch (preset) {
     case "this-fy":
-      return { from: fiscal.start, to: fiscal.end };
+      return { from: year.startDate, to: year.endDate };
     case "last-fy": {
-      const last = fiscalYearOf(addIsoDays(fiscal.start, -1), fiscalStartMonth);
-      return { from: last.start, to: last.end };
+      const last = fiscalYearOfDate(addIsoDays(year.startDate, -1), fiscal);
+      return { from: last.startDate, to: last.endDate };
     }
     case "last-12":
       return { from: monthStart(today, -11), to: today };
@@ -77,12 +89,12 @@ export function presetRange(preset: Exclude<RangePreset, "custom">, today: strin
       return { from: monthStart(today, -1), to: monthEnd(today, -1) };
     case "this-quarter":
     case "last-quarter": {
-      const offset = (Number(today.slice(5, 7)) - fiscalStartMonth + 12) % 12;
-      const start = monthStart(today, -(offset % 3) - (preset === "last-quarter" ? 3 : 0));
-      return { from: start, to: monthEnd(start, 2) };
+      const current = fiscalQuarterOfDate(today, fiscal);
+      const quarter = preset === "last-quarter" ? fiscalQuarterOfDate(addIsoDays(current.startDate, -1), fiscal) : current;
+      return { from: quarter.startDate, to: quarter.endDate };
     }
     case "fiscal-ytd":
-      return { from: fiscal.start, to: today };
+      return { from: year.startDate, to: today };
   }
 }
 
@@ -109,11 +121,11 @@ export function rangeProblem(range: DateRange) {
  * Check a statement range client-side (same rules as the server) so a range
  * with too many columns shows a message instead of a failed query.
  */
-export function statementRangeProblem(range: DateRange, frequency: ReportFrequency, today: string, fiscalStartMonth: number) {
+export function statementRangeProblem(range: DateRange, frequency: ReportFrequency, today: string, fiscal: FiscalYearBasis) {
   const basic = rangeProblem(range);
   if (basic) return basic;
   try {
-    buildReportPeriods({ ...range, frequency, today, fiscalStartMonth });
+    buildReportPeriods({ ...range, frequency, today, fiscalCalendar: fiscalCalendar(fiscal) });
     return null;
   } catch (error) {
     return error instanceof Error ? error.message : "Choose a shorter range.";

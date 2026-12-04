@@ -13,7 +13,7 @@ import { ReportPdfDownload } from "./ReportPdfDownload";
 import { comparisonPdfData, statementPdfData } from "./brandedReportData";
 import { ReportDrilldown, type DrillTarget } from "./ReportDrilldown";
 import { BASIS_LABELS, REPORT_TITLES, STATEMENT_KINDS, describeFilter, isFiltered, toReportFilter, type StatementSlug } from "./reportFilters";
-import { REPORT_PRESETS, comparisonRange, compareParam, formatPeriodRange, shownRange, statementRangeProblem, type CompareMode } from "./reportPeriods";
+import { REPORT_PRESETS, booksFiscalCalendar, comparisonRange, compareParam, formatPeriodRange, shownRange, statementRangeProblem, type CompareMode } from "./reportPeriods";
 import { ComparisonControl, FrequencyControl, PeriodControl, ReportFilterControls, ReportToolbar } from "./ReportToolbar";
 import type { ReportState, ReportStateActions } from "./useReportState";
 import type { BooksSettingsView, ReportContext } from "./types";
@@ -107,9 +107,10 @@ export function MultiPeriodReport({
     () => describeFilter(state.filter, context.fundNames, { tagName: context.tags.tagName, groupName: (id) => context.tags.group(context.tags.groupOf(id) ?? "")?.name }),
     [state.filter, context.fundNames, context.tags],
   );
+  const fiscal = useMemo(() => booksFiscalCalendar(settings), [settings]);
   const problem = useMemo(
-    () => statementRangeProblem(state.range, state.frequency, state.today, settings.fiscalStartMonth),
-    [settings.fiscalStartMonth, state.frequency, state.range, state.today],
+    () => statementRangeProblem(state.range, state.frequency, state.today, fiscal),
+    [fiscal, state.frequency, state.range, state.today],
   );
 
   const complete = useCompleteBooks(context.societyId);
@@ -152,8 +153,8 @@ export function MultiPeriodReport({
     singlePeriod(COMPARISON_PRIOR, formatPeriodRange(ranges.prior.from, ranges.prior.to), ranges.prior.from, ranges.prior.to),
   ) : undefined, [comparing, ranges, complete.books, kind, state.basis, state.currency, filter]);
   const report = useMemo(() => complete.books && !problem && !comparing ? buildBooksReport(kind, {
-    ...complete.books, periods: buildReportPeriods({ from: state.range.from, to: state.range.to, frequency: state.frequency, today: state.today, fiscalStartMonth: settings.fiscalStartMonth }), basis: state.basis, currency: state.currency, filter,
-  }) : undefined, [complete.books, problem, comparing, kind, state.range.from, state.range.to, state.frequency, state.today, settings.fiscalStartMonth, state.basis, state.currency, filter]);
+    ...complete.books, periods: buildReportPeriods({ from: state.range.from, to: state.range.to, frequency: state.frequency, today: state.today, fiscalCalendar: fiscal }), basis: state.basis, currency: state.currency, filter,
+  }) : undefined, [complete.books, problem, comparing, kind, state.range.from, state.range.to, state.frequency, state.today, fiscal, state.basis, state.currency, filter]);
 
   // Keep the last report's program and currency options while the next one loads.
   const [options, setOptions] = useState<ToolbarOptions>({ programs: [], currencies: [] });

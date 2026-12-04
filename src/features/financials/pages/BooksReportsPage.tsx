@@ -19,6 +19,7 @@ import { TrialBalanceTab } from "../reports/TrialBalanceTab";
 import { organizationTodayISO } from "../../../lib/dateRanges";
 import { REPORT_SLUGS, REPORT_TITLES, isReportSlug, type ReportSlug } from "../reports/reportFilters";
 import { useReportState } from "../reports/useReportState";
+import { booksFiscalCalendar } from "../reports/reportPeriods";
 import { useFinanceTags } from "../transactions/useFinanceTags";
 import type { BooksSettingsView, ChartAccountOption, FundOption, ReportContext } from "../reports/types";
 
@@ -48,7 +49,9 @@ function BooksReportsView({ societyId, societyName, today, slug }: { societyId: 
   const accounts = useQuery(api.accounting.chartAccounts, slug === "general-ledger" ? { societyId } : "skip") as ChartAccountOption[] | undefined;
   const tags = useFinanceTags(societyId);
   const loadedSettings = settings ?? FALLBACK_SETTINGS;
-  const [state, actions] = useReportState(slug === "general-ledger" ? "ledger" : "statement", loadedSettings.fiscalStartMonth, loadedSettings.accountingBasis, today);
+  // Fiscal years and quarters resolve by date from the fiscal-period records, else the year end (shared/fiscalYearWindow.ts).
+  const fiscal = useMemo(() => booksFiscalCalendar(loadedSettings), [loadedSettings]);
+  const [state, actions] = useReportState(slug === "general-ledger" ? "ledger" : "statement", fiscal, loadedSettings.accountingBasis, today);
 
   const context = useMemo<ReportContext>(
     () => ({

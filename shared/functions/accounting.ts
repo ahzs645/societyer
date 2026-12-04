@@ -2198,6 +2198,8 @@ export async function booksSettingsPortable(ctx: PortableQueryCtx, { societyId }
     closeDateSetByName: setBy ? String(setBy.displayName ?? setBy.email ?? "") || null : null,
     fiscalYearEnd,
     fiscalStartMonth: fiscalYearStartMonth(fiscalYearEnd),
+    // Where fiscal-period records exist they decide a fiscal year's dates (shared/fiscalYearWindow.ts).
+    fiscalPeriods: periods.map((period) => ({ fiscalYear: typeof period.fiscalYear === "string" ? period.fiscalYear : undefined, startDate: String(period.startDate), endDate: String(period.endDate) })),
     firstEntryDate,
     lastClosedPeriod: closedPeriods[0] ? { _id: closedPeriods[0]._id, periodLabel: closedPeriods[0].periodLabel, startDate: closedPeriods[0].startDate, endDate: closedPeriods[0].endDate } : null,
     closedPeriodCount: closedPeriods.length,
@@ -2274,13 +2276,13 @@ export async function booksReportPortable(
   await requireSocietyMembership(ctx, args.societyId);
   if (!(BOOKS_REPORT_KINDS as readonly string[]).includes(args.report)) throw new Error("Unsupported report.");
   if (!(REPORT_FREQUENCIES as readonly string[]).includes(args.frequency)) throw new Error("Choose monthly, quarterly or yearly columns.");
-  const [books, society, defaultBasis] = await Promise.all([loadBooks(ctx, args.societyId), ctx.db.get(args.societyId), booksAccountingBasis(ctx, args.societyId)]);
+  const [books, fiscalCalendar, defaultBasis] = await Promise.all([loadBooks(ctx, args.societyId), fiscalYearContext(ctx, args.societyId), booksAccountingBasis(ctx, args.societyId)]);
   const periods = buildReportPeriods({
     from: args.from,
     to: args.to,
     frequency: args.frequency as ReportFrequency,
     today: requireDate(args.asOf, "Report date") ?? todayDateOnly(),
-    fiscalStartMonth: fiscalYearStartMonth(typeof society?.fiscalYearEnd === "string" ? society.fiscalYearEnd : null),
+    fiscalCalendar,
   });
   return buildBooksReport(args.report as BooksReportKind, {
     ...books,

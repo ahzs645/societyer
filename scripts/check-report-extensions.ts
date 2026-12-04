@@ -37,7 +37,8 @@ import {
 import { nextPeriodStart as nextPeriodStartOf } from "../src/features/financials/reports/reportPeriods";
 import { portableTestPrincipal, seedPortableTestMembership } from "./portable-test-fixture";
 import { accountSubtype, legacyBalanceSheetGroup, resolveAccountSubtype, subtypesForType, systemAccountReason } from "../shared/accountSubtypes";
-import { balanceSheetGroup, buildBalanceSheet, cashFlowActivity, isCashAccount } from "../shared/booksReports";
+import { balanceSheetGroup, buildBalanceSheet, buildReportPeriods, cashFlowActivity, fiscalYearOf, isCashAccount } from "../shared/booksReports";
+import { currentFiscalYearLabel, fiscalYearOfDate, fiscalYearWindowForDate, type FiscalCalendar } from "../shared/fiscalYearWindow";
 import { PRESET_LABELS, REPORT_PRESETS, compareParam, comparisonRange, presetRange, readCompareMode, shiftIsoMonths, shownRange } from "../src/features/financials/reports/reportPeriods";
 
 let passed = 0;
@@ -192,6 +193,36 @@ check("every report offers the same presets, including last month and last quart
   assert.deepEqual(presetRange("last-quarter", "2026-05-20", 4), { from: "2026-01-01", to: "2026-03-31" });
   assert.deepEqual(presetRange("last-quarter", "2026-08-01", 4), { from: "2026-04-01", to: "2026-06-30" });
   assert.equal(PRESET_LABELS["last-quarter"], "Last quarter");
+});
+
+check("fiscal presets, statement columns and the server's fiscal-year selection agree for a March 31 year end", () => {
+  const march: FiscalCalendar = { periods: [], fiscalYearEnd: "03-31" };
+  const today = "2026-12-04";
+  const year = fiscalYearWindowForDate(today, [], "03-31");
+  assert.deepEqual(year, { label: "2026-2027", startDate: "2026-04-01", endDate: "2027-03-31" });
+  assert.deepEqual(presetRange("this-fy", today, march), { from: year.startDate, to: year.endDate });
+  assert.deepEqual(presetRange("last-fy", today, march), { from: "2025-04-01", to: "2026-03-31" });
+  assert.deepEqual(presetRange("fiscal-ytd", today, march), { from: "2026-04-01", to: today });
+  // Q3 of the April year is October to December; last quarter is July to September.
+  assert.deepEqual(presetRange("this-quarter", today, march), { from: "2026-10-01", to: "2026-12-31" });
+  assert.deepEqual(presetRange("last-quarter", today, march), { from: "2026-07-01", to: "2026-09-30" });
+  assert.deepEqual(presetRange("last-quarter", "2026-05-20", march), { from: "2026-01-01", to: "2026-03-31" });
+  // A start month and the matching year end are the same calendar.
+  assert.deepEqual(presetRange("last-quarter", today, 4), presetRange("last-quarter", today, march));
+  assert.equal(currentFiscalYearLabel(today, march), "2026-2027");
+  // Columns use the same years and quarters.
+  const quarters = buildReportPeriods({ from: "2026-04-01", to: "2026-12-04", frequency: "quarter", today, fiscalCalendar: march });
+  assert.deepEqual(quarters.map((period) => [period.label, period.start, period.end]), [
+    ["Q1 FY2026-27", "2026-04-01", "2026-06-30"],
+    ["Q2 FY2026-27", "2026-07-01", "2026-09-30"],
+    ["Q3 QTD", "2026-10-01", "2026-12-04"],
+  ]);
+  assert.deepEqual(fiscalYearOf(today, march), { start: "2026-04-01", end: "2027-03-31", label: "FY2026-27" });
+  // Fiscal-period records win over the year end, here and on the server.
+  const records: FiscalCalendar = { periods: [{ fiscalYear: "2026", startDate: "2025-07-01", endDate: "2026-06-30" }], fiscalYearEnd: "03-31" };
+  assert.deepEqual(presetRange("this-fy", "2026-02-10", records), { from: "2025-07-01", to: "2026-06-30" });
+  assert.deepEqual(presetRange("this-quarter", "2026-02-10", records), { from: "2026-01-01", to: "2026-03-31" });
+  assert.equal(fiscalYearOfDate("2026-02-10", records).label, fiscalYearWindowForDate("2026-02-10", records.periods ?? [], "03-31").label);
 });
 
 check("comparison ranges: previous period by whole months or days, same period last year, stopped at today like the shown range", () => {

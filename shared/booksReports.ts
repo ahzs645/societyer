@@ -25,6 +25,7 @@
  *    tag ids.
  */
 import { accountSection, compareAccounts } from "./accountHierarchy";
+import { fiscalQuarterOfDate, fiscalYearOfDate, type FiscalCalendar, type FiscalYearBasis } from "./fiscalYearWindow";
 import { accountSubtype, isSubtypeForType, resolveAccountSubtype, subtypeBalanceSheetGroup, subtypeCashFlowActivity, systemAccountReason, type BalanceSheetGroup, type CashFlowActivity } from "./accountSubtypes";
 
 export type ReportFrequency = "month" | "quarter" | "year";
@@ -213,36 +214,41 @@ export function fiscalYearStartMonth(fiscalYearEnd: string | null | undefined) {
   return endsAtMonthEnd ? (month % 12) + 1 : month;
 }
 
-/** Fiscal year containing `iso`, as its start date, plus a label ("2026" or "FY2025-26"). */
-export function fiscalYearOf(iso: string, startMonth: number) {
-  const year = Number(iso.slice(0, 4));
-  const month = Number(iso.slice(5, 7));
-  const startYear = month >= startMonth ? year : year - 1;
-  const start = ymd(startYear, startMonth, 1);
-  const end = addIsoDays(monthAt(startYear, startMonth, 12).start, -1);
-  const label = startMonth === 1 ? String(startYear) : `FY${startYear}-${String(startYear + 1).slice(2)}`;
-  return { start, end, label };
+/** A fiscal year's column label: "2026" for a calendar year, "FY2025-26" for one spanning two. */
+function fiscalYearColumnLabel(start: string, end: string) {
+  const startYear = start.slice(0, 4);
+  const endYear = end.slice(0, 4);
+  return startYear === endYear ? endYear : `FY${startYear}-${endYear.slice(2)}`;
+}
+
+/**
+ * Fiscal year containing `iso`, as its start and end dates, plus a column label
+ * ("2026" or "FY2025-26"). The year itself comes from shared/fiscalYearWindow.ts
+ * (fiscal-period records, else the year end), so the reports agree with every
+ * other place a date picks a fiscal year. A bare number is the month the year
+ * starts in.
+ */
+export function fiscalYearOf(iso: string, basis: FiscalYearBasis = 1) {
+  const window = fiscalYearOfDate(iso, basis);
+  return { start: window.startDate, end: window.endDate, label: fiscalYearColumnLabel(window.startDate, window.endDate) };
 }
 
 type Bucket = { start: string; end: string; label: string; toDateLabel: string; kind: "MTD" | "QTD" | "YTD" };
 
-function bucketFor(iso: string, frequency: ReportFrequency, startMonth: number): Bucket {
+function bucketFor(iso: string, frequency: ReportFrequency, basis: FiscalYearBasis): Bucket {
   const year = Number(iso.slice(0, 4));
   const month = Number(iso.slice(5, 7));
   if (frequency === "month") {
     const m = monthAt(year, month, 0);
     return { start: m.start, end: m.end, label: `${MONTHS[month - 1]} ${year}`, toDateLabel: `${MONTHS[month - 1]} MTD`, kind: "MTD" };
   }
-  const fiscal = fiscalYearOf(iso, startMonth);
+  const fiscal = fiscalYearOf(iso, basis);
   if (frequency === "year") {
     return { start: fiscal.start, end: fiscal.end, label: fiscal.label, toDateLabel: `${fiscal.label} YTD`, kind: "YTD" };
   }
-  const offset = (month - startMonth + 12) % 12;
-  const quarter = Math.floor(offset / 3);
-  const first = monthAt(Number(fiscal.start.slice(0, 4)), startMonth, quarter * 3);
-  const last = monthAt(first.year, first.month, 2);
-  const label = `Q${quarter + 1} ${fiscal.label}`;
-  return { start: first.start, end: last.end, label, toDateLabel: `Q${quarter + 1} QTD`, kind: "QTD" };
+  const quarter = fiscalQuarterOfDate(iso, basis);
+  const label = `Q${quarter.index + 1} ${fiscal.label}`;
+  return { start: quarter.startDate, end: quarter.endDate, label, toDateLabel: `Q${quarter.index + 1} QTD`, kind: "QTD" };
 }
 
 export type ReportPeriod = {
@@ -263,7 +269,8 @@ export const MAX_REPORT_PERIODS = 60;
 /**
  * Columns for a report from `from` to `to`. Ranges never run past `today`: the
  * period containing today ends today and is labelled MTD, QTD or YTD. Quarters
- * and years follow the fiscal year (`fiscalStartMonth`).
+ * and years follow the fiscal year: `fiscalCalendar` (fiscal-period records and
+ * the year end) when given, else `fiscalStartMonth`.
  */
 export function buildReportPeriods({
   from,
@@ -271,20 +278,23 @@ export function buildReportPeriods({
   frequency,
   today,
   fiscalStartMonth = 1,
+  fiscalCalendar,
 }: {
   from: string;
   to: string;
   frequency: ReportFrequency;
   today: string;
   fiscalStartMonth?: number;
+  fiscalCalendar?: FiscalCalendar;
 }): ReportPeriod[] {
+  const basis: FiscalYearBasis = fiscalCalendar ?? fiscalStartMonth;
   if (!isIsoDate(from) || !isIsoDate(to) || from > to) throw new Error("Choose a valid report date range.");
   if (!REPORT_FREQUENCIES.includes(frequency)) throw new Error("Choose monthly, quarterly or yearly columns.");
   const end = from <= today && to > today ? today : to;
   const periods: ReportPeriod[] = [];
   let cursor = from;
   while (cursor <= end) {
-    const bucket = bucketFor(cursor, frequency, fiscalStartMonth);
+    const bucket = bucketFor(cursor, frequency, basis);
     const periodEnd = bucket.end < end ? bucket.end : end;
     const cutShort = periodEnd < bucket.end;
     const running = cutShort && periodEnd === today;

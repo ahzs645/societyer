@@ -180,3 +180,67 @@ export function priorFiscalYearWindow(window: FiscalYearWindow, periods: readonl
   if (!isIsoDateOnly(window.startDate)) return null;
   return fiscalYearWindowForDate(addDays(window.startDate, -1), periods, fiscalYearEnd);
 }
+
+/* ------------------------------------------------------------ calendar */
+
+/**
+ * Everything that decides where an organization's fiscal years fall: its
+ * fiscal-period records and its "MM-DD" year end. The reports, the journal
+ * editor and the workbench all resolve a fiscal year through this, so a date
+ * lands in the same year everywhere.
+ */
+export type FiscalCalendar = { periods?: readonly FiscalPeriodLike[] | null; fiscalYearEnd?: string | null };
+
+/** A calendar, or (older callers) the month the fiscal year starts in. */
+export type FiscalYearBasis = FiscalCalendar | number;
+
+/** The year-end setting for a fiscal year that starts on the first of `startMonth` ("03-31" for April). */
+export function yearEndForStartMonth(startMonth: number): string {
+  const month = Number.isInteger(startMonth) && startMonth >= 1 && startMonth <= 12 ? startMonth : 1;
+  // Day 31 is clamped to the month's last day by `yearEnd` readers.
+  return `${pad(month === 1 ? 12 : month - 1)}-31`;
+}
+
+export function fiscalCalendar(basis: FiscalYearBasis | null | undefined): FiscalCalendar {
+  if (typeof basis === "number") return { periods: [], fiscalYearEnd: yearEndForStartMonth(basis) };
+  return basis ?? {};
+}
+
+/** Which fiscal year `date` is in, with its start and end. The one answer to that question. */
+export function fiscalYearOfDate(date: string, basis: FiscalYearBasis | null | undefined): FiscalYearWindow {
+  const calendar = fiscalCalendar(basis);
+  return fiscalYearWindowForDate(date, calendar.periods ?? [], calendar.fiscalYearEnd);
+}
+
+/** The current fiscal year's label ("2025-2026" for a March year end in December 2026). */
+export function currentFiscalYearLabel(today: string, basis: FiscalYearBasis | null | undefined): string {
+  return fiscalYearOfDate(today, basis).label;
+}
+
+function monthIndex(iso: string) {
+  return Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1;
+}
+
+function monthFromIndex(index: number) {
+  const year = Math.floor(index / 12);
+  const month = (index % 12) + 1;
+  return { start: `${pad(year, 4)}-${pad(month)}-01`, end: `${pad(year, 4)}-${pad(month)}-${pad(daysInMonth(year, month))}` };
+}
+
+/**
+ * The fiscal quarter `date` is in: three months counted from the start of its
+ * fiscal year (`index` 0-3), never running outside that year.
+ */
+export function fiscalQuarterOfDate(date: string, basis: FiscalYearBasis | null | undefined): { index: number; startDate: string; endDate: string; year: FiscalYearWindow } {
+  const year = fiscalYearOfDate(date, basis);
+  const first = monthIndex(year.startDate);
+  const index = Math.max(0, Math.floor((monthIndex(date) - first) / 3));
+  const start = monthFromIndex(first + index * 3).start;
+  const end = monthFromIndex(first + index * 3 + 2).end;
+  return {
+    index,
+    startDate: start < year.startDate ? year.startDate : start,
+    endDate: end > year.endDate ? year.endDate : end,
+    year,
+  };
+}
