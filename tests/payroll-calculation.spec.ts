@@ -258,7 +258,7 @@ test("reviewed employer and employee setup produces a persisted, approved, froze
     const { localDataClient: client } = await import("/src/lib/localDataClient.ts");
     for (const day of [1, 4, 5, 6, 7, 8, 11, 12, 13, 14]) await client.mutation("payrollCalculation:saveWorkDay", { societyId, employeeId, fields: { date: `2026-05-${String(day).padStart(2, "0")}`, minutes: 480 } });
   }, seeded);
-  await tab("Work & leave").click(); await page.getByRole("button", { name: "Add work day", exact: true }).click();
+  await tab("Work & leave").click(); await page.getByRole("button", { name: "One day", exact: true }).click(); await page.getByRole("button", { name: "Add work day", exact: true }).click();
   form = page.getByRole("form", { name: "Work day", exact: true });
   await pick(form, "Employee", "Avery Payroll browser");
   await form.getByLabel("Work date", { exact: true }).fill("2026-05-15");

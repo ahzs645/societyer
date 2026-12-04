@@ -433,3 +433,153 @@
     max-width: 100%;
   }
 }
+
+// Work & leave: the whole-period timesheet (PayrollTimesheet).
+.payroll-timesheet {
+  display: grid;
+  gap: token(s-3);
+  min-width: 0;
+  &__controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: token(s-2) token(s-3);
+  }
+  &__import {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: token(s-1);
+    cursor: pointer;
+  }
+  &__help {
+    margin: 0;
+  }
+  &__scroll,
+  &__csv-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  &__scroll {
+    border: 1px solid token(border);
+    border-radius: token(r-card);
+  }
+  &__csv-bad td,
+  &__csv-bad th {
+    color: token(text-secondary);
+  }
+  &__grid {
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+    th,
+    td {
+      padding: 2px;
+      border-bottom: 1px solid token(border);
+      text-align: center;
+    }
+    thead th {
+      padding: token(s-1) 2px;
+      font-weight: 500;
+      font-size: token(fs-xs);
+      span {
+        display: block;
+      }
+    }
+    .num {
+      padding: 0 token(s-2);
+      text-align: right;
+      white-space: nowrap;
+    }
+    tfoot th,
+    tfoot td {
+      font-weight: 600;
+    }
+    .is-holiday {
+      background: token(bg-subtle);
+    }
+    .payroll-timesheet__name {
+      padding: 0 token(s-2);
+      text-align: left;
+    }
+  }
+  &__name {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-width: 160px;
+    max-width: 220px;
+    background: token(bg-panel);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+  &__cell {
+    width: 3.25rem;
+    min-height: 36px;
+    padding: 0 4px;
+    border: 1px solid transparent;
+    border-radius: token(r-xs);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: right;
+    &:hover {
+      border-color: token(border);
+    }
+    &:focus {
+      border-color: token(focus-ring-color);
+      background: token(bg-panel);
+      outline: none;
+    }
+    &[aria-invalid="true"] {
+      border-color: token(danger);
+    }
+    &:disabled {
+      opacity: token(opacity-disabled);
+    }
+  }
+  &__phone {
+    display: grid;
+    gap: token(s-2);
+  }
+  &__days {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    li {
+      border-bottom: 1px solid token(border);
+      &.is-holiday {
+        background: token(bg-subtle);
+      }
+    }
+    label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: token(s-2);
+      min-height: 48px;
+      padding: token(s-1) 0;
+    }
+    .input {
+      width: 6rem;
+      text-align: right;
+    }
+  }
+  &__phone-total {
+    display: flex;
+    justify-content: space-between;
+    padding: token(s-2) 0;
+  }
+  &__footer {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: token(s-2);
+    padding: token(s-2) 0;
+    background: token(bg-panel);
+  }
+}
