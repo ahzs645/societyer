@@ -28,6 +28,7 @@ import {
   requireSocietyMembership,
 } from "../shared/functions/access";
 import { isDeletionPending } from "../shared/workspaceDeletionLock";
+import { financeAccessEnded } from "../shared/financeAccessWindow";
 
 const idString = v.string();
 
@@ -357,6 +358,8 @@ export const verifyToken = authorizedMutation("apiPlatform:verifyToken", mutatio
       return invalidToken("principal_disabled_or_removed");
     }
     if (!owner.authSubject || !owner.authIssuer) return invalidToken("principal_unbound");
+    // A finance seat's "access ends on" date stops its API tokens too, from the next day in the organization's time zone.
+    if (financeAccessEnded(owner, await ctx.db.get(token.societyId))) return invalidToken("principal_access_ended");
     if (owner.externalIdentityId) {
       const identity = await ctx.db.get(owner.externalIdentityId);
       if (!identity || identity.status !== "Active" || identity.issuer !== owner.authIssuer || identity.subject !== owner.authSubject) return invalidToken("principal_disabled_or_removed");
