@@ -187,6 +187,12 @@ const users = [
     email: "avery@riverside.example",
     role: "Admin",
   },
+  // One person per finance role, so the demo's "Viewing as" menu can preview
+  // the books as a Treasurer, Bookkeeper, outside Accountant and Viewer.
+  { _id: "static_user_finance_treasurer", societyId: SOCIETY_ID, displayName: "Priya Desai", email: "priya@riverside.example", role: "Treasurer" },
+  { _id: "static_user_bookkeeper", societyId: SOCIETY_ID, displayName: "Lena Okafor", email: "lena@riverside.example", role: "Bookkeeper" },
+  { _id: "static_user_accountant", societyId: SOCIETY_ID, displayName: "Marcus Bell", email: "marcus@cedarpine.example", role: "Accountant" },
+  { _id: "static_user_viewer", societyId: SOCIETY_ID, displayName: "Robin Chen", email: "robin@riverside.example", role: "Viewer" },
   {
     key: "unbc_key_access_request",
     label: "UNBC Key & Access Request",
