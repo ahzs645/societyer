@@ -150,11 +150,11 @@ export function reconciliationReportDocument(view: ReconciliationReportView): Br
   if (view.books) {
     sections.push({
       title: "Outstanding items",
-      description: view.outstanding.length
-        ? "In the books, not yet through the bank at the statement end. They carry forward to the next statement."
-        : "None: every book entry up to the statement end has cleared the bank.",
+      ...(view.outstanding.length ? { description: "In the books, not yet through the bank at the statement end. They carry forward to the next statement." } : {}),
       columns: [{ key: "date", label: "Date", width: 18 }, { key: "description", label: "Description", width: 52 }, { key: "amount", label: "Amount", align: "right" }],
       rows: [
+        // An empty table would print the renderer's "No matching rows for these filters".
+        ...(view.outstanding.length ? [] : [{ key: "none", cells: ["", "None: every book entry up to the statement end has cleared the bank.", ""], kind: "note" as const }]),
         ...view.outstanding.map((item, index) => ({ key: `item-${index}`, cells: [item.date, item.description, money(item.amountCents)] })),
         ...(view.outstandingCount > view.outstanding.length
           ? [{ key: "more", cells: ["", `${view.outstandingCount - view.outstanding.length} more items, listed on the statement in Societyer`, ""], kind: "note" as const }]
@@ -209,6 +209,7 @@ export function reconciliationReportSheet(view: ReconciliationReportView): XlsxS
   const rows: XlsxRowInput[] = reportFigures(view).map((row) => ({ cells: [null, row.label, row.cents], ...(row.kind ? { style: "subtotal" as const } : {}) }));
   if (view.books) {
     rows.push({ cells: [null, "Outstanding items", null], style: "section" });
+    if (view.outstanding.length === 0) rows.push([null, "None: every book entry up to the statement end has cleared the bank.", null]);
     for (const item of view.outstanding) rows.push([item.date || null, item.description, item.amountCents]);
     if (view.outstandingCount > view.outstanding.length) rows.push([null, `${view.outstandingCount - view.outstanding.length} more items`, null]);
   }
