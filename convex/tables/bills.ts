@@ -72,6 +72,8 @@ export const billPaymentValidator = v.object({
   voidedTransactionEntryId: v.optional(v.id("journalEntries")),
   replacedTransactionEntryId: v.optional(v.id("journalEntries")),
   bankTransferJournalEntryId: v.optional(v.id("journalEntries")),
+  // Bills sharing one withdrawal: the payment a handed-over bank transfer entry was recorded under.
+  claimFrom: v.optional(v.object({ billId: v.string(), paymentKey: v.string() })),
   note: v.optional(v.string()),
   recordedAtISO: v.string(),
   recordedByName: v.optional(v.string()),

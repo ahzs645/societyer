@@ -234,20 +234,25 @@ export async function bankMatchPortable(ctx: PortableQueryCtx, { id, search }: {
   const direction: "in" | "out" = Number(txn.amountCents) > 0 ? "in" : "out";
   // A line matched to something the panel can't share (a grant, a filing, a statement) offers nothing.
   const matchedOther = Boolean(txn.matchedKind && txn.matchedKind !== "manual" && txn.matchedKind !== "invoice" && !applications.length);
-  const shareable = direction === "in" ? applications.every((row) => row.kind === "invoice") : applications.length === 0;
+  // Invoices share a deposit, and bills share a withdrawal; anything else takes the whole line.
+  const shareable = direction === "in" ? applications.every((row) => row.kind === "invoice") : applications.every((row) => row.kind === "bill");
   const open = !matchedOther && shareable && totals.remainingCents > 0;
   let candidates: MatchCandidateInput[] = [];
   if (open) {
     if (direction === "in") candidates = await invoiceCandidates(ctx, societyId, currency, today, new Set(applications.map((row) => row.id)));
-    else {
+    else if (applications.length) {
+      // Part of the withdrawal already pays a bill: what is left can go to other bills.
+      const applied = new Set(applications.map((row) => row.id));
+      candidates = (await billCandidates(ctx, societyId, today)).filter((row) => !applied.has(row.id) && (search || row.balanceCents <= totals.remainingCents));
+    } else {
       const [billRows, claimRows, batchRows, payrollRows] = await Promise.all([
         billCandidates(ctx, societyId, today),
         claimCandidates(ctx, societyId, currency),
         batchCandidates(ctx, societyId, currency),
         canSeePayroll ? payrollCandidates(ctx, societyId, String(txn.date)) : Promise.resolve([]),
       ]);
-      // A withdrawal settles a record of exactly its amount.
-      candidates = [...billRows, ...claimRows, ...batchRows, ...payrollRows].filter((row) => search || row.balanceCents === totals.remainingCents);
+      // A withdrawal settles a record of exactly its amount, or pays bills that together come to it.
+      candidates = [...billRows, ...claimRows, ...batchRows, ...payrollRows].filter((row) => search || row.balanceCents === totals.remainingCents || (row.kind === "bill" && row.matchable && row.balanceCents < totals.remainingCents));
     }
   }
   const line = { amountCents: Number(txn.amountCents), date: String(txn.date), description: txn.description, counterparty: txn.counterparty, memo: txn.memo };
@@ -262,7 +267,7 @@ export async function bankMatchPortable(ctx: PortableQueryCtx, { id, search }: {
     canWrite,
     open,
     /** Why nothing can be matched here, in plain words. */
-    closedReason: open ? null : matchedOther ? (txn.matchedKind === "categorized" ? "This line was reconciled by its category. Undo that in Reconciliation to match it to a record." : `This line is already matched to ${String(txn.matchedKind).replaceAll("_", " ")} records elsewhere.`) : totals.remainingCents <= 0 ? null : direction === "out" ? "A withdrawal can be matched to one record. Unmatch it first to choose another." : null,
+    closedReason: open ? null : matchedOther ? (txn.matchedKind === "categorized" ? "This line was reconciled by its category. Undo that in Reconciliation to match it to a record." : `This line is already matched to ${String(txn.matchedKind).replaceAll("_", " ")} records elsewhere.`) : totals.remainingCents <= 0 ? null : direction === "out" ? "This withdrawal pays a payment batch or a claim, which takes the whole line. Unmatch it first to choose bills." : null,
     candidates: ranked.map((row) => ({ ...row, kindLabel: BANK_MATCH_KIND_LABEL[row.kind] })),
   };
 }
@@ -279,7 +284,8 @@ export async function matchBankLinePortable(ctx: PortableMutationCtx, { id, allo
   const applications = await applicationsOf(ctx, txn, false);
   const totals = allocationTotals(Number(txn.amountCents), applications);
   if (Number(txn.amountCents) > 0 && applications.some((row) => row.kind !== "invoice")) throw new Error("This line is matched to another kind of record. Unmatch it first.");
-  validateAllocationPlan({ lineCents: Number(txn.amountCents), allocatedCents: totals.allocatedCents, plan: allocations });
+  if (Number(txn.amountCents) < 0 && applications.some((row) => row.kind !== "bill")) throw new Error("This line is matched to another kind of record. Unmatch it first.");
+  validateAllocationPlan({ lineCents: Number(txn.amountCents), allocatedCents: totals.allocatedCents, plan: allocations, appliedKinds: applications.map((row) => row.kind) });
   const releasedDate = [txn.billPaymentRelease?.date, txn.invoicePaymentRelease?.date].filter(Boolean).sort().at(-1) as string | undefined;
   const date = releasedDate && releasedDate > String(txn.date) ? releasedDate : String(txn.date);
   const reference = String(txn.description ?? "").trim().slice(0, 100) || undefined;
@@ -292,10 +298,16 @@ export async function matchBankLinePortable(ctx: PortableMutationCtx, { id, allo
       recorded.push({ kind: "invoice", id: allocation.id, paymentKey });
     } else if (allocation.kind === "bill") {
       const bill = await getOwned<Row>(ctx, "bills", allocation.id, societyId);
-      if (allocation.amountCents !== Math.abs(Number(txn.amountCents))) throw new Error("A bill takes a payment of exactly the withdrawal's amount.");
-      if (isUnpostedImportedBill({ provider: bill.provider, journalEntryId: bill.journalEntryId })) await bills.linkBankPaymentPortable(ctx, { id: bill._id, financialTransactionId: txn._id, reference });
-      else await bills.recordPaymentPortable(ctx, { id: bill._id, date: String(txn.date), amountCents: allocation.amountCents, method: method === "e_transfer" ? "e_transfer" : method === "cheque" ? "cheque" : "eft", reference, financialTransactionId: txn._id });
-      recorded.push({ kind: "bill", id: bill._id });
+      if (isUnpostedImportedBill({ provider: bill.provider, journalEntryId: bill.journalEntryId })) {
+        // Never posted: it is only linked to the line, so it takes the whole withdrawal on its own.
+        if (allocations.length > 1 || applications.length || allocation.amountCents !== Math.abs(Number(txn.amountCents))) throw new Error("An imported bill that was never posted takes the whole withdrawal on its own.");
+        await bills.linkBankPaymentPortable(ctx, { id: bill._id, financialTransactionId: txn._id, reference });
+        recorded.push({ kind: "bill", id: bill._id });
+      } else {
+        // The same bill payment as "Record payment": several bills can share the withdrawal, each for its amount.
+        const paid = await bills.recordPaymentPortable(ctx, { id: bill._id, date, amountCents: allocation.amountCents, method: method === "e_transfer" ? "e_transfer" : method === "cheque" ? "cheque" : "eft", reference, financialTransactionId: txn._id, shareBankLine: true });
+        recorded.push({ kind: "bill", id: bill._id, paymentKey: paid.key });
+      }
     } else if (allocation.kind === "payment_batch") {
       await paymentBatches.matchBankDebitPortable(ctx, { id: allocation.id, financialTransactionId: txn._id });
       recorded.push({ kind: "payment_batch", id: allocation.id });

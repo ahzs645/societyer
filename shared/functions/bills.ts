@@ -148,6 +148,12 @@ type StoredPayment = {
   /** Earlier bank posting retained, then offset on this payment's date. */
   replacedTransactionEntryId?: string;
   bankTransferJournalEntryId?: string;
+  /**
+   * Several bills sharing one withdrawal: when the payment holding the line
+   * is removed, the next bill's payment takes over the line's posting and
+   * names the payment the bank transfer entry was recorded under.
+   */
+  claimFrom?: { billId: string; paymentKey: string };
   note?: string;
   recordedAtISO: string;
   recordedByName?: string;
@@ -266,6 +272,8 @@ type TransactionRow = {
   reconciledByName?: string;
   matchedKind?: string;
   matchedId?: string;
+  /** Every record the line is applied to (several bills sharing a withdrawal). */
+  matchAllocations?: Array<{ kind: string; id: string; paymentKey?: string; amountCents: number }>;
   reconciliationNote?: string;
   billPaymentRelease?: { date: string; journalEntryIds: string[] };
   invoicePaymentRelease?: { date: string; journalEntryIds: string[] };
@@ -1087,7 +1095,37 @@ type PaymentArgs = {
   note?: string;
   financialTransactionId?: string;
   cashAccountId?: string;
+  /**
+   * From the bank line's "Match to…": the withdrawal may be shared among
+   * several bills, each payment for its own amount, never more than is left
+   * on the line. Without it a linked payment must be the whole line.
+   */
+  shareBankLine?: boolean;
 };
+
+/** Active bill payments linked to one bank line (the bills sharing a withdrawal), from the line's applications. */
+async function bankLineShares(ctx: PortableQueryCtx, societyId: string, txn: TransactionRow): Promise<Array<{ bill: BillRow; payment: StoredPayment }>> {
+  const ids = [...new Set([
+    ...((txn.matchAllocations ?? []) as Array<{ kind: string; id: string }>).filter((row) => row.kind === "bill").map((row) => String(row.id)),
+    ...(txn.matchedKind === "bill" && txn.matchedId ? [String(txn.matchedId)] : []),
+  ])].slice(0, 20);
+  const out: Array<{ bill: BillRow; payment: StoredPayment }> = [];
+  for (const id of ids) {
+    const bill = (await ctx.db.get(id, "bills")) as BillRow | null;
+    if (!bill || bill.societyId !== societyId) continue;
+    for (const payment of bill.payments ?? []) if (!payment.reversedDate && payment.financialTransactionId === txn._id) out.push({ bill, payment });
+  }
+  return out;
+}
+
+/** The line's applications after a change: one per bill payment still linked to it. */
+function bankLineAllocations(shares: ReadonlyArray<{ bill: BillRow; payment: StoredPayment }>) {
+  return shares.map(({ bill, payment }) => ({ kind: "bill", id: bill._id, paymentKey: payment.key, amountCents: payment.amountCents }));
+}
+
+function sharedBankLineNote(shares: ReadonlyArray<{ bill: BillRow }>) {
+  return shares.length === 1 ? `Paid ${billLabel(shares[0].bill)}` : `Paid ${shares.length} bills: ${shares.map(({ bill }) => billLabel(bill)).join(", ")}`.slice(0, 300);
+}
 
 async function payOne(ctx: PortableMutationCtx, bill: BillRow, actor: Actor, args: Omit<PaymentArgs, "id">, today: string) {
   // Never posted: a payment would debit Accounts payable with no credit to clear (and the stand-in line has no account).
@@ -1104,17 +1142,26 @@ async function payOne(ctx: PortableMutationCtx, bill: BillRow, actor: Actor, arg
   if (amountCents > balance) throw new Error(`That's more than the ${money(balance)} balance.`);
 
   let txn: TransactionRow | null = null;
+  // Other bills already paid from the same withdrawal (only when sharing it).
+  let lineShares: Array<{ bill: BillRow; payment: StoredPayment }> = [];
   if (args.financialTransactionId) {
     txn = await getOwned<TransactionRow>(ctx, "financialTransactions", args.financialTransactionId, bill.societyId);
     if (!(txn.amountCents < 0)) throw new Error("Only money-out bank transactions can be linked to a bill payment.");
-    if (-txn.amountCents !== amountCents) throw new Error(`The payment must match the bank transaction (${money(-txn.amountCents)}).`);
     const all = await loadBills(ctx, bill.societyId);
-    if (all.some((other) => (other.payments ?? []).some((payment) => !payment.reversedDate && payment.financialTransactionId === txn!._id))) {
-      throw new Error("That bank transaction is already linked to a bill payment.");
+    const linked = all.flatMap((other) => (other.payments ?? []).filter((payment) => !payment.reversedDate && payment.financialTransactionId === txn!._id).map((payment) => ({ bill: other, payment })));
+    if (args.shareBankLine) {
+      if (linked.some((share) => share.bill._id === bill._id)) throw new Error("This bill already has a payment from that bank transaction.");
+      const left = -txn.amountCents - linked.reduce((sum, share) => sum + share.payment.amountCents, 0);
+      if (amountCents > left) throw new Error(left > 0 ? `Only ${money(left)} of that bank transaction is left to apply.` : "That bank transaction is already fully applied to other bills.");
+      lineShares = linked;
+    } else {
+      if (-txn.amountCents !== amountCents) throw new Error(`The payment must match the bank transaction (${money(-txn.amountCents)}).`);
+      if (linked.length) throw new Error("That bank transaction is already linked to a bill payment.");
     }
     const previousReversal = [...all.flatMap((other) => other.payments ?? []).filter((payment) => payment.financialTransactionId === txn!._id && payment.reversedDate).map((payment) => payment.reversedDate!), txn.billPaymentRelease?.date, txn.invoicePaymentRelease?.date].filter((date): date is string => Boolean(date)).sort().at(-1);
     if (previousReversal && args.date < previousReversal) throw new Error(`Relinking this bank transaction requires a payment date on or after its previous reversal (${previousReversal}).`);
     if (!MATCHABLE_KINDS.has(txn.matchedKind)) throw new Error(`That bank transaction is already matched to a ${txn.matchedKind} record.`);
+    if (lineShares.length && txn.matchedKind !== "bill") throw new Error("That bank transaction's match changed; review it before adding another bill.");
   }
   const settlementDates = new Set([args.date, ...(bill.payments ?? []).flatMap((payment) => [payment.date, ...(payment.reversedDate ? [payment.reversedDate] : [])]).filter((date) => date >= args.date)]);
   if ([...settlementDates].some((date) => billPaidCentsAsOf(bill.payments, date) + amountCents > total)) {
@@ -1127,8 +1174,10 @@ async function payOne(ctx: PortableMutationCtx, bill: BillRow, actor: Actor, arg
   if (!txn && !MONEY_ACCOUNT_TYPES.has(cashAccount.accountType) && !CASH_SUBTYPES.has(String(cashAccount.subtype))) {
     throw new Error(`${cashAccount.name} isn't a bank, cash or card account.`);
   }
-  // Checked before anything is posted, so a refusal changes nothing.
-  const claimed = txn ? await claimableBankEntries(ctx, bill.societyId, txn._id, args.date) : [];
+  // Checked before anything is posted, so a refusal changes nothing. The first
+  // bill paid from a line takes over the line's own bank posting; a bill
+  // sharing the line afterwards posts only its own payment.
+  const claimed = txn && !lineShares.length ? await claimableBankEntries(ctx, bill.societyId, txn._id, args.date) : [];
   const bankTransfers: Array<{ entry: JournalEntryRow; lines: PostingLine[]; basis: JournalBasis }> = [];
   for (const entry of claimed) if (entry.date < args.date) {
     const original = await entryLines(ctx, entry._id);
@@ -1171,7 +1220,14 @@ async function payOne(ctx: PortableMutationCtx, bill: BillRow, actor: Actor, arg
   if (reference) payment.reference = reference;
   const note = cleanText(args.note, 500);
   if (note) payment.note = note;
-  if (txn) {
+  if (txn && lineShares.length) {
+    // Another bill already holds the line (its posting and the line's own
+    // accounting from before): this payment only joins it.
+    payment.financialTransactionId = txn._id;
+    const all = [...lineShares, { bill, payment }];
+    await ctx.db.patch(txn._id, { matchAllocations: bankLineAllocations(all), reconciliationNote: sharedBankLineNote(all) });
+    await flagChangedPeriods(ctx, txn.accountId, txn.date);
+  } else if (txn) {
     // Transfer an earlier bank posting on this payment's date. Its original
     // history remains posted, including periods now closed. Same-day entries
     // can still use the original void-and-replace path without changing cutoffs.
@@ -1200,6 +1256,8 @@ async function payOne(ctx: PortableMutationCtx, bill: BillRow, actor: Actor, arg
       matchedKind: "bill",
       matchedId: bill._id,
       reconciliationNote: `Paid ${billLabel(bill)}`,
+      // Matched from the line: how much of it this bill takes (the rest can go to other bills).
+      ...(args.shareBankLine ? { matchAllocations: bankLineAllocations([{ bill, payment }]) } : {}),
       ...(bankTransfers.length ? { billPaymentRelease: { date: args.date, journalEntryIds: [...new Set([...(txn.billPaymentRelease?.journalEntryIds ?? []), ...bankTransfers.map((row) => row.entry._id)])] } } : {}),
     });
     await flagChangedPeriods(ctx, txn.accountId, txn.date);
@@ -1308,12 +1366,19 @@ export async function removePaymentPortable(ctx: PortableMutationCtx, args: { id
     prepared.push({ cash, lines, basis: cash ? "cash-only" : "both" });
   }
   let transaction: TransactionRow | null = null;
+  // Other bills paid from the same withdrawal stay linked: the line keeps its
+  // posting (handed to the next of them) and only this payment is reversed.
+  let sharing: Array<{ bill: BillRow; payment: StoredPayment }> = [];
   if (payment.financialTransactionId) {
     transaction = await getOwned<TransactionRow>(ctx, "financialTransactions", payment.financialTransactionId, bill.societyId);
-    if (transaction.matchedKind !== "bill" || transaction.matchedId !== bill._id) throw new Error("The linked bank match changed; review it before reversing this payment.");
+    sharing = (await bankLineShares(ctx, bill.societyId, transaction)).filter((share) => !(share.bill._id === bill._id && share.payment.key === payment.key));
+    if (transaction.matchedKind !== "bill" || (!sharing.length && transaction.matchedId !== bill._id)) throw new Error("The linked bank match changed; review it before reversing this payment.");
   }
+  const holdsLine = Boolean(payment.transactionBefore || payment.voidedTransactionEntryId || payment.replacedTransactionEntryId);
   let restore: { lines: PostingLine[]; basis: JournalBasis } | undefined;
-  if (payment.voidedTransactionEntryId) {
+  if (sharing.length) {
+    // Nothing to restore while other bills share the line.
+  } else if (payment.voidedTransactionEntryId) {
     const entry = await getOwned<JournalEntryRow & { basis?: JournalBasis }>(ctx, "journalEntries", payment.voidedTransactionEntryId, bill.societyId);
     if (![TRANSACTION_BACKFILL_SOURCE, BANK_RESTORATION_SOURCE, INVOICE_BANK_RESTORATION_SOURCE].includes(entry.source)) throw new Error("The bank restoration reference does not belong to a supported transaction entry.");
     if (entry.status === "void") {
@@ -1323,11 +1388,13 @@ export async function removePaymentPortable(ctx: PortableMutationCtx, args: { id
       restore = { lines, basis: entry.basis ?? "both" };
     } else throw new Error("The replaced bank journal changed; review it before reversing this payment.");
   }
-  if (payment.replacedTransactionEntryId || payment.bankTransferJournalEntryId) {
+  if (!sharing.length && (payment.replacedTransactionEntryId || payment.bankTransferJournalEntryId)) {
     if (!payment.replacedTransactionEntryId || !payment.bankTransferJournalEntryId || payment.voidedTransactionEntryId) throw new Error("The retained bank transfer references are incomplete.");
     const original = await getOwned<JournalEntryRow & { basis?: JournalBasis }>(ctx, "journalEntries", payment.replacedTransactionEntryId, bill.societyId);
     const transfer = await getOwned<JournalEntryRow & { basis?: JournalBasis }>(ctx, "journalEntries", payment.bankTransferJournalEntryId, bill.societyId);
-    if (original.status !== "posted" || original.date >= payment.date || ![TRANSACTION_BACKFILL_SOURCE, BANK_RESTORATION_SOURCE, INVOICE_BANK_RESTORATION_SOURCE].includes(original.source) || transfer.status !== "posted" || transfer.source !== "bill_bank_transfer" || transfer.sourceExternalId !== `bill:${bill._id}:payment:${payment.key}:bank-transfer` || transfer.date !== payment.date || (transfer.basis ?? "both") !== (original.basis ?? "both")) throw new Error("The retained bank transfer journals changed; review them before reversing this payment.");
+    // A transfer handed over from another bill sharing the line keeps that payment's key and date.
+    const transferOwner = payment.claimFrom ?? { billId: bill._id, paymentKey: payment.key };
+    if (original.status !== "posted" || original.date > transfer.date || ![TRANSACTION_BACKFILL_SOURCE, BANK_RESTORATION_SOURCE, INVOICE_BANK_RESTORATION_SOURCE].includes(original.source) || transfer.status !== "posted" || transfer.source !== "bill_bank_transfer" || transfer.sourceExternalId !== `bill:${transferOwner.billId}:payment:${transferOwner.paymentKey}:bank-transfer` || (!payment.claimFrom && (original.date >= payment.date || transfer.date !== payment.date)) || (transfer.basis ?? "both") !== (original.basis ?? "both")) throw new Error("The retained bank transfer journals changed; review them before reversing this payment.");
     const lines = (await entryLines(ctx, original._id)).map((line): PostingLine => ({ ...line, side: line.side as "debit" | "credit" }));
     if (!transaction || !lines.some((line) => line.financialTransactionId === transaction!._id)) throw new Error("The retained bank journal does not belong to this linked transaction.");
     validateBalancedJournalLines(lines);
@@ -1344,15 +1411,41 @@ export async function removePaymentPortable(ctx: PortableMutationCtx, args: { id
   }
   // Re-post the bank's previous accounting at the correction date rather than changing a closed historical entry.
   const restoredTransactionJournalEntryId = restore ? await postEntry(ctx, { societyId: bill.societyId, date, memo: `Restore bank transaction after payment reversal: ${billLabel(bill)}`, source: BANK_RESTORATION_SOURCE, sourceExternalId: `bill:${bill._id}:payment:${payment.key}:bank-restored`, basis: restore.basis, lines: restore.lines, createdByUserId: actor.id }) : undefined;
-  if (transaction) {
+  if (transaction && sharing.length) {
+    // Other bills still share the line. If this payment held it, the next one
+    // takes over what removing the last of them restores.
+    let holder = sharing.find((share) => share.bill._id === transaction!.matchedId) ?? sharing[0];
+    if (holdsLine) {
+      holder = sharing[0];
+      const heir = holder;
+      const handedOver: Partial<StoredPayment> = {
+        ...(payment.transactionBefore ? { transactionBefore: payment.transactionBefore } : {}),
+        ...(payment.voidedTransactionEntryId ? { voidedTransactionEntryId: payment.voidedTransactionEntryId } : {}),
+        ...(payment.replacedTransactionEntryId ? { replacedTransactionEntryId: payment.replacedTransactionEntryId } : {}),
+        ...(payment.bankTransferJournalEntryId ? { bankTransferJournalEntryId: payment.bankTransferJournalEntryId, claimFrom: payment.claimFrom ?? { billId: bill._id, paymentKey: payment.key } } : {}),
+      };
+      const fresh = (await ctx.db.get(heir.bill._id, "bills")) as BillRow | null;
+      if (!fresh) throw new Error("A bill sharing this bank line is gone; review the line before reversing this payment.");
+      await ctx.db.patch(heir.bill._id, { payments: (fresh.payments ?? []).map((row) => (row.key === heir.payment.key ? { ...row, ...handedOver } : row)), updatedAtISO: nowISO() });
+    }
+    const previousRelease = transaction.billPaymentRelease;
+    await ctx.db.patch(transaction._id, {
+      matchedId: holder.bill._id,
+      matchAllocations: bankLineAllocations(sharing),
+      reconciliationNote: sharedBankLineNote(sharing),
+      // A bill matched to what is now left on the line is paid on or after this reversal.
+      billPaymentRelease: { date: previousRelease && previousRelease.date > date ? previousRelease.date : date, journalEntryIds: previousRelease?.journalEntryIds ?? [] },
+    });
+    await flagChangedPeriods(ctx, transaction.accountId, transaction.date);
+  } else if (transaction) {
     const before = payment.transactionBefore ?? {};
     const previousRelease = transaction.billPaymentRelease;
     const billPaymentRelease = { date: previousRelease && previousRelease.date > date ? previousRelease.date : date, journalEntryIds: [...new Set([...(previousRelease?.journalEntryIds ?? []), ...(payment.journalEntryId ? [payment.journalEntryId] : [])])] };
-    await ctx.db.patch(transaction._id, { category: before.category, accountingAccountId: before.accountingAccountId, categorizedBy: before.categorizedBy, ruleId: before.ruleId, ruleApplication: before.ruleApplication, reconciledAtISO: before.reconciledAtISO, reconciledByName: before.reconciledByName, matchedKind: before.matchedKind, matchedId: before.matchedId, reconciliationNote: before.reconciliationNote, billPaymentRelease });
+    await ctx.db.patch(transaction._id, { category: before.category, accountingAccountId: before.accountingAccountId, categorizedBy: before.categorizedBy, ruleId: before.ruleId, ruleApplication: before.ruleApplication, reconciledAtISO: before.reconciledAtISO, reconciledByName: before.reconciledByName, matchedKind: before.matchedKind, matchedId: before.matchedId, matchAllocations: undefined, reconciliationNote: before.reconciliationNote, billPaymentRelease });
     await flagChangedPeriods(ctx, transaction.accountId, transaction.date);
   }
   const payments = bill.payments.map((row) => row.key === payment.key ? { ...row, reversedDate: date, reversedAtISO: nowISO(), reversalReason: reason, reversalJournalEntryId, cashBasisReversalJournalEntryId, restoredTransactionJournalEntryId } : row);
-  await ctx.db.patch(id, { payments, paidCents: billPaidCents(payments), updatedAtISO: nowISO(), timeline: withEvents(bill, event("payment_reversed", `Payment reversed effective ${date}${transaction ? " and bank transaction unlinked" : ""} · ${reason}`, actor, -payment.amountCents)) });
+  await ctx.db.patch(id, { payments, paidCents: billPaidCents(payments), updatedAtISO: nowISO(), timeline: withEvents(bill, event("payment_reversed", `Payment reversed effective ${date}${transaction ? sharing.length ? " and taken off the shared bank transaction" : " and bank transaction unlinked" : ""} · ${reason}`, actor, -payment.amountCents)) });
   return id;
 }
 
