@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { api } from "@/lib/convexApi";
 import { usePermissionedMutation } from "@/hooks/usePermissionedMutation";
-import { Badge, Drawer, Field, InspectorNote, type ToneVariant } from "@/components/ui";
+import { Badge, Field, InspectorNote, type ToneVariant } from "@/components/ui";
+import { RecordPanel } from "@/platform/record-engine";
+import { Ban } from "lucide-react";
 import { Select } from "@/components/Select";
 import { STATUS_MEANING_TONE, StatusPill, type StatusMeaning } from "@/components/StatusPill";
 import { Money } from "@/components/Money";
@@ -167,61 +169,76 @@ export function PaymentBatchPanel({
     if (reason) await run("mark the payment returned", () => returned({ id: batch._id, itemKey: item.key, reason }), "Marked returned");
   };
 
-  return (
-    <Drawer
-      open
-      onClose={onClose}
-      title={`Payment batch ${batch.number}`}
-      size="wide"
-      className="batch-panel"
-      footer={
-        <>
-          {canWrite && ["draft", "awaiting_approval", "approved"].includes(batch.status) && (
-            <button type="button" className="btn btn--ghost btn--danger-text" disabled={busy} onClick={() => void (async () => {
-              if (await confirm({ title: `Cancel ${batch.number}?`, message: batch.isManual ? "Cancel only if none of these payments was sent." : "Cancel only if the bank has not received a file for this batch.", confirmLabel: "Cancel batch", tone: "danger" })) {
-                await run("cancel the batch", () => cancel({ id: batch._id }), "Batch canceled");
-              }
-            })()}>Cancel batch</button>
-          )}
-          <span className="register-drawer__spacer" />
-          {canWrite && batch.status === "draft" && (
-            <>
-              <button type="button" className="btn" disabled={busy || batch.items.length !== batch.itemCount} onClick={onEdit}>Edit</button>
-              <button type="button" className="btn btn--accent" disabled={busy} onClick={() => void run("submit the batch", () => submit({ id: batch._id }), "Sent for approval")}>Submit for approval</button>
-            </>
-          )}
-          {canWrite && reviewing && <button type="button" className="btn" disabled={busy} onClick={() => void returnToDraft()}>Return to draft</button>}
-          {batch.status === "awaiting_approval" && batch.canApprove && (
-            <button type="button" className="btn btn--accent" disabled={busy} onClick={() => void run("approve the batch", () => approve({ id: batch._id }), "Approval recorded")}>Approve</button>
-          )}
-          {batch.status === "approved" && !batch.isManual && canDownload && (
-            <button type="button" className="btn" disabled={busy} onClick={() => void run("make the bank file", async () => {
-              const file = await generate({ id: batch._id });
-              downloadText(file.fileName, file.content, file.mimeType);
-            }, "Bank file downloaded")}>Download bank file</button>
-          )}
-          {batch.status === "approved" && canWrite && (
-            <button type="button" className="btn btn--accent" disabled={busy || (!batch.isManual && !hasFile)} title={!batch.isManual && !hasFile ? "Download the bank file first." : undefined} onClick={() => {
-              if (batch.isManual) setSending(true);
-              else void (async () => {
-                if (await confirm({ title: "Confirm the bank has the file", message: "Confirm only after uploading this batch's file to the bank. This records the payments and uses the file number.", confirmLabel: "Confirm sent" })) {
-                  await run("confirm the batch was sent", () => sent({ id: batch._id }), "Payments recorded");
-                }
-              })();
-            }}>Confirm sent</button>
-          )}
-          {batch.status === "matched" && batch.financialTransactionId && (
-            <Link className="btn" to={`/app/financials/transactions?transaction=${encodeURIComponent(batch.financialTransactionId)}`}>Open the bank debit</Link>
-          )}
-          {canWrite && batch.status === "matched" && (
-            <button type="button" className="btn" disabled={busy} onClick={() => void run("unmatch the bank debit", () => unmatch({ id: batch._id }), "Bank debit unmatched")}>Unmatch bank debit</button>
-          )}
-        </>
+  const cancelBatch = async () => {
+    if (await confirm({ title: `Cancel ${batch.number}?`, message: batch.isManual ? "Cancel only if none of these payments was sent." : "Cancel only if the bank has not received a file for this batch.", confirmLabel: "Cancel batch", tone: "danger" })) {
+      await run("cancel the batch", () => cancel({ id: batch._id }), "Batch canceled");
+    }
+  };
+  const confirmSent = () => {
+    if (batch.isManual) setSending(true);
+    else void (async () => {
+      if (await confirm({ title: "Confirm the bank has the file", message: "Confirm only after uploading this batch's file to the bank. This records the payments and uses the file number.", confirmLabel: "Confirm sent" })) {
+        await run("confirm the batch was sent", () => sent({ id: batch._id }), "Payments recorded");
       }
+    })();
+  };
+
+  // The footer's one primary action follows the batch's stage: submit a
+  // draft, approve it, confirm it sent. Canceling sits in the "…" menu.
+  const primaryAction = canWrite && batch.status === "draft" ? (
+    <button type="button" className="btn btn--accent" disabled={busy} onClick={() => void run("submit the batch", () => submit({ id: batch._id }), "Sent for approval")}>Submit for approval</button>
+  ) : batch.status === "awaiting_approval" && batch.canApprove ? (
+    <button type="button" className="btn btn--accent" disabled={busy} onClick={() => void run("approve the batch", () => approve({ id: batch._id }), "Approval recorded")}>Approve</button>
+  ) : batch.status === "approved" && canWrite ? (
+    <button type="button" className="btn btn--accent" disabled={busy || (!batch.isManual && !hasFile)} title={!batch.isManual && !hasFile ? "Download the bank file first." : undefined} onClick={confirmSent}>Confirm sent</button>
+  ) : null;
+  const secondaryActions = (
+    <>
+      {canWrite && batch.status === "draft" && (
+        <button type="button" className="btn" disabled={busy || batch.items.length !== batch.itemCount} onClick={onEdit}>Edit</button>
+      )}
+      {canWrite && reviewing && <button type="button" className="btn" disabled={busy} onClick={() => void returnToDraft()}>Return to draft</button>}
+      {batch.status === "approved" && !batch.isManual && canDownload && (
+        <button type="button" className="btn" disabled={busy} onClick={() => void run("make the bank file", async () => {
+          const file = await generate({ id: batch._id });
+          downloadText(file.fileName, file.content, file.mimeType);
+        }, "Bank file downloaded")}>Download bank file</button>
+      )}
+      {batch.status === "matched" && batch.financialTransactionId && (
+        <Link className="btn" to={`/app/financials/transactions?transaction=${encodeURIComponent(batch.financialTransactionId)}`}>Open the bank debit</Link>
+      )}
+      {canWrite && batch.status === "matched" && (
+        <button type="button" className="btn" disabled={busy} onClick={() => void run("unmatch the bank debit", () => unmatch({ id: batch._id }), "Bank debit unmatched")}>Unmatch bank debit</button>
+      )}
+    </>
+  );
+  const menu = canWrite && ["draft", "awaiting_approval", "approved"].includes(batch.status)
+    ? [{ id: "cancel", label: "Cancel batch…", icon: <Ban size={14} />, destructive: true, disabled: busy, onSelect: () => void cancelBatch() }]
+    : [];
+
+  return (
+    <RecordPanel
+      recordId={batch._id}
+      kind="Payment batch"
+      noun="batch"
+      title={batch.number}
+      titleText={`Payment batch ${batch.number}`}
+      status={<StatusPill meaning={STAGE_MEANING[stage]}>{STAGE_LABEL[stage]}</StatusPill>}
+      meta={`${formatLabel} · ${formatDate(batch.paymentDate)}`}
+      onClose={onClose}
+      // Payments being confirmed keep the panel on this batch.
+      beforeStep={() => {
+        if (!sending) return false;
+        toast.warn("Finish or cancel confirming the payments first", { dedupeKey: "batch-panel-unsaved" });
+        return true;
+      }}
+      menu={menu}
+      primaryAction={primaryAction}
+      secondaryActions={secondaryActions}
+      className="batch-panel"
     >
       <div className="claim-drawer__hero">
         <Money cents={batch.totalCents} currency={batch.currency} variant="hero" />
-        <StatusPill meaning={STAGE_MEANING[stage]}>{STAGE_LABEL[stage]}</StatusPill>
       </div>
       <dl className="claim-drawer__facts">
         <div><dt>Payment date</dt><dd>{formatDate(batch.paymentDate)}</dd></div>
@@ -254,7 +271,7 @@ export function PaymentBatchPanel({
                 </div>
                 <div className="batch-items__meta muted">
                   <span>{batchItemHref(item) ? <Link to={batchItemHref(item)!}>{KIND_LABEL[item.kind]}</Link> : KIND_LABEL[item.kind]} · {item.reference}</span>
-                  {batch.isManual && item.method && batch.status !== "draft" && <span>{MANUAL_PAYMENT_METHOD_LABELS[item.method as ManualPaymentMethod] ?? item.method}{item.paymentReference ? ` ${item.paymentReference}` : ""}</span>}
+                  {batch.isManual && item.method && !(canWrite && ["draft", "awaiting_approval", "approved"].includes(batch.status)) && <span>{MANUAL_PAYMENT_METHOD_LABELS[item.method as ManualPaymentMethod] ?? item.method}{item.paymentReference ? ` ${item.paymentReference}` : ""}</span>}
                   {!batch.isManual && (item.banking ? <span>Account {item.banking.accountMasked}</span> : <span>Bank details needed</span>)}
                   {!batch.isManual && item.bankingUpdatedAtISO && <span className={changed ? "batch-items__warn" : undefined}>Bank details changed {formatDate(item.bankingUpdatedAtISO)}{changed ? (item.lastPaidAtISO ? ", after the last payment" : ", never paid before") : ""}</span>}
                   {item.bankingNeedsCheck && item.status !== "returned" && <span className="batch-items__warn">A payment came back: check the bank details</span>}
@@ -351,7 +368,7 @@ export function PaymentBatchPanel({
         const ok = await run("record the payments", () => sent({ id: batch._id, payments }), "Payments recorded");
         if (ok) setSending(false);
       }} />}
-    </Drawer>
+    </RecordPanel>
   );
 }
 

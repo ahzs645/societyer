@@ -6,7 +6,8 @@ import { Link } from "react-router-dom";
 import { BellRing, Check, CircleDollarSign, Link2, Send, Undo2, X } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { optimisticClaimDecision } from "./optimisticDecisions";
-import { Badge, Banner, Drawer, Field } from "../../../components/ui";
+import { Badge, Banner, Field } from "../../../components/ui";
+import { RecordPanel } from "@/platform/record-engine";
 import { Select } from "../../../components/Select";
 import { Money } from "../../../components/Money";
 import { usePrompt } from "../../../components/Modal";
@@ -28,6 +29,7 @@ import {
 } from "../../../../shared/expensePolicy";
 import { todayDateOnly } from "../../../../shared/dateOnly";
 import type { QueueRow } from "./types";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { spendBudgetHref } from "../spendBudgets/spendBudgetLinks";
 
 /** Reasons that come from the matching rule (who it names, self-approval) rather than workspace access. */
@@ -37,6 +39,7 @@ const TRAIL_LABEL: Record<string, string> = {
   submitted: "Submitted",
   approved: "Approved",
   declined: "Declined",
+  changes_requested: "Changes requested",
   paid: "Marked paid",
   recalled: "Recalled",
   reset: "Approvals reset",
@@ -192,52 +195,59 @@ export function ClaimDetailDrawer({
   const expenseAccounts = pickableAccounts(accounts ?? [], payment.expenseAccountId).filter((account) => account.accountType === "Expense" && account.currency === row.currency);
   const bankAccounts = (accounts ?? []).filter((account) => (account.accountType === "Bank" || account.accountType === "Credit" || account.accountType === "Cash") && account.currency === row.currency);
 
-  const footer = (
+  // The footer's one primary action follows the claim's status; Decline and
+  // Ask for changes sit beside Approve, Recall beside nothing.
+  const deciding = row.status === "Submitted" && !row.isMine;
+  const canDecide = !busy && (row.canApprove || row.cannotApproveReason === "You've already approved this claim.");
+  const primaryAction = row.status === "Draft" ? (
+    <button className="btn btn--accent" type="button" disabled={!canWrite || busy} onClick={() => void submit("submit", "Claim submitted for approval")}>
+      <Send size={12} aria-hidden="true" /> Submit for approval
+    </button>
+  ) : deciding ? (
+    <button className="btn btn--accent" type="button" disabled={busy || !row.canApprove} title={row.cannotApproveReason} onClick={() => void approve()}>
+      <Check size={12} aria-hidden="true" /> Approve
+    </button>
+  ) : row.status === "Approved" ? (
+    <button className="btn btn--accent" type="button" disabled={!canWrite || busy || Boolean(row.taxCode && (!payment.expenseAccountId || !payment.bankAccountId))} onClick={() => void markPaid()}>
+      <CircleDollarSign size={12} aria-hidden="true" /> Mark paid
+    </button>
+  ) : row.status === "Rejected" || row.status === "Recalled" ? (
+    <button className="btn btn--accent" type="button" disabled={!canWrite || busy} onClick={() => void submit("resubmit", "Claim resubmitted")}>
+      <Undo2 size={12} aria-hidden="true" /> {row.changesRequested ? "Resubmit with changes" : "Resubmit"}
+    </button>
+  ) : null;
+  const secondaryActions = deciding ? (
     <>
-      <button className="btn drawer-footer-close" type="button" onClick={onClose}>Close</button>
-      {row.status === "Draft" && (
-        <button className="btn btn--accent" type="button" disabled={!canWrite || busy} onClick={() => void submit("submit", "Claim submitted for approval")}>
-          <Send size={12} aria-hidden="true" /> Submit for approval
-        </button>
-      )}
-      {row.status === "Submitted" && row.isMine && (
-        <button className="btn" type="button" disabled={!canWrite || busy} onClick={() => void run("recall", () => setStatus({ id: row._id as any, status: "Recalled" }), "Claim recalled")}>
-          <Undo2 size={12} aria-hidden="true" /> Recall
-        </button>
-      )}
-      {row.status === "Submitted" && !row.isMine && (
-        <>
-          <button className="btn btn--danger" type="button" disabled={busy || (!row.canApprove && row.cannotApproveReason !== "You've already approved this claim.")} onClick={() => void decline()}>
-            <X size={12} aria-hidden="true" /> Decline
-          </button>
-          <button className="btn" type="button" disabled={busy || (!row.canApprove && row.cannotApproveReason !== "You've already approved this claim.")} onClick={() => void requestChanges()}>
-            Ask for changes
-          </button>
-          <button className="btn btn--accent" type="button" disabled={busy || !row.canApprove} title={row.cannotApproveReason} onClick={() => void approve()}>
-            <Check size={12} aria-hidden="true" /> Approve
-          </button>
-        </>
-      )}
-      {row.status === "Approved" && (
-        <button className="btn btn--accent" type="button" disabled={!canWrite || busy || Boolean(row.taxCode && (!payment.expenseAccountId || !payment.bankAccountId))} onClick={() => void markPaid()}>
-          <CircleDollarSign size={12} aria-hidden="true" /> Mark paid
-        </button>
-      )}
-      {(row.status === "Rejected" || row.status === "Recalled") && (
-        <button className="btn" type="button" disabled={!canWrite || busy} onClick={() => void submit("resubmit", "Claim resubmitted")}>
-          <Undo2 size={12} aria-hidden="true" /> {row.changesRequested ? "Resubmit with changes" : "Resubmit"}
-        </button>
-      )}
+      <button className="btn btn--danger" type="button" disabled={!canDecide} onClick={() => void decline()}>
+        <X size={12} aria-hidden="true" /> Decline
+      </button>
+      <button className="btn" type="button" disabled={!canDecide} onClick={() => void requestChanges()}>
+        Ask for changes
+      </button>
     </>
-  );
+  ) : row.status === "Submitted" && row.isMine ? (
+    <button className="btn" type="button" disabled={!canWrite || busy} onClick={() => void run("recall", () => setStatus({ id: row._id as Id<"expenseReports">, status: "Recalled" }), "Claim recalled")}>
+      <Undo2 size={12} aria-hidden="true" /> Recall
+    </button>
+  ) : null;
 
   return (
-    <Drawer open onClose={onClose} title={row.title} footer={footer} className="claim-drawer">
+    <RecordPanel
+      recordId={row._id}
+      kind={row.claimType === "mileage" ? "Mileage claim" : "Expense claim"}
+      noun="claim"
+      title={row.title}
+      status={<ClaimStatusPill status={row.status} changesRequested={row.changesRequested} />}
+      meta={`${row.claimantName}${row.isMine ? " (you)" : ""} · ${formatDate(row.incurredAtISO)}`}
+      onClose={onClose}
+      primaryAction={primaryAction}
+      secondaryActions={secondaryActions}
+      className="claim-drawer"
+    >
       <div className="claim-drawer__hero">
         <Money cents={row.amountCents} currency={row.currency} variant="hero" />
         {row.originalExpense && <span className="muted">Original: <Money cents={row.originalExpense.amountCents} currency={row.originalExpense.currency} /> · 1 {row.originalExpense.currency} = {row.originalExpense.rate} {row.currency}</span>}
         <span className="claim-drawer__badges">
-          <ClaimStatusPill status={row.status} changesRequested={row.changesRequested} />
           {row.policyException && <Badge tone="warn">Policy exception</Badge>}
           {!row.policyException && row.policyIssues.length > 0 && row.status === "Submitted" && <Badge tone="warn">Misses policy</Badge>}
           {row.possibleDuplicate && <Badge tone="orange">Possible duplicate</Badge>}
@@ -326,7 +336,7 @@ export function ClaimDetailDrawer({
           <h3 id="claim-approvals" className="claim-drawer__section-title">Approvals</h3>
           <ApprovalProgress row={row} />
           <p className="claim-drawer__rule muted">
-            Claims of {formatMoney(row.ruleThresholdCents)} or more need {row.requiredApprovals} approval{row.requiredApprovals === 1 ? "" : "s"}
+            {row.ruleThresholdCents > 0 ? `Claims of ${formatMoney(row.ruleThresholdCents)} or more need` : "Every claim needs"} {row.requiredApprovals} approval{row.requiredApprovals === 1 ? "" : "s"}
             {row.ruleBlocksSelfApproval ? "; the requester can't approve their own claim." : "."}
           </p>
           {row.approvals.length > 0 && (
@@ -392,7 +402,7 @@ export function ClaimDetailDrawer({
               <li key={`${entry.atISO}-${index}`} className={`claim-trail__item claim-trail__item--${entry.action}`}>
                 <span className="claim-trail__dot" aria-hidden="true" />
                 <div>
-                  <div><strong>{TRAIL_LABEL[entry.action] ?? entry.action}</strong> by {entry.actorName}</div>
+                  <div><strong>{TRAIL_LABEL[entry.action] ?? entry.action.replace(/_/g, " ").replace(/^./, (first) => first.toUpperCase())}</strong> by {entry.actorName}</div>
                   {entry.note && <div className="claim-trail__note">{entry.note}</div>}
                   <div className="muted claim-trail__time">{formatDateTime(entry.atISO)}</div>
                 </div>
@@ -401,6 +411,6 @@ export function ClaimDetailDrawer({
           </ol>
         )}
       </section>
-    </Drawer>
+    </RecordPanel>
   );
 }

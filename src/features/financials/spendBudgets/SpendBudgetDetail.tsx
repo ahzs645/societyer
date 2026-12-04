@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Pencil } from "lucide-react";
-import { Badge, Drawer } from "../../../components/ui";
+import { Badge } from "../../../components/ui";
+import { RecordPanel } from "@/platform/record-engine";
 import { Progress } from "../../../components/primitives";
 import { Money } from "../../../components/Money";
 import { formatDate } from "../../../lib/format";
@@ -24,23 +25,21 @@ export function windowLabel(row: Pick<SpendBudgetRow, "cycle" | "spend">): strin
 export function SpendBudgetDetail({ budget, canWrite, onClose, onEdit }: { budget: SpendBudgetRow; canWrite: boolean; onClose: () => void; onEdit: () => void }) {
   const tone = spendTone(budget);
   return (
-    <Drawer
-      open
-      onClose={onClose}
+    <RecordPanel
+      recordId={budget._id}
+      kind="Spend budget"
+      noun="budget"
       title={budget.name}
+      status={<Badge tone={BUDGET_STATUS_TONE[budget.status]}>{budget.archived ? "Archived" : budget.statusLabel}</Badge>}
+      meta={budget.cycleLabel}
+      onClose={onClose}
+      primaryAction={<button className="btn btn--accent" type="button" disabled={!canWrite} onClick={onEdit}><Pencil size={12} aria-hidden="true" /> Edit</button>}
       className="spend-budget-detail"
-      footer={
-        <>
-          <button className="btn drawer-footer-close" type="button" onClick={onClose}>Close</button>
-          <button className="btn btn--accent" type="button" disabled={!canWrite} onClick={onEdit}><Pencil size={12} aria-hidden="true" /> Edit</button>
-        </>
-      }
     >
       <div className="spend-budget-detail__hero">
         <div>
           <Money cents={budget.spend.spentCents} variant="hero" /> <span className="muted">of <Money cents={budget.limitCents} /></span>
         </div>
-        <Badge tone={BUDGET_STATUS_TONE[budget.status]}>{budget.archived ? "Archived" : budget.statusLabel}</Badge>
       </div>
       <Progress value={budget.spend.percentSpent} tone={tone} />
       <p className="muted spend-budget-detail__window">
@@ -109,6 +108,6 @@ export function SpendBudgetDetail({ budget, canWrite, onClose, onEdit }: { budge
         )}
         <p className="muted spend-budget-detail__note">A bank line that pays a claim already charged to this budget is not counted again.</p>
       </section>
-    </Drawer>
+    </RecordPanel>
   );
 }

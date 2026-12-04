@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "convex/react";
-import { CalendarClock, Plus, Repeat } from "lucide-react";
+import { CalendarClock, Plus, Repeat, Trash2 } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { usePermissionedMutation } from "@/hooks/usePermissionedMutation";
@@ -10,7 +10,8 @@ import { isLocalDataRuntime } from "@/lib/staticRuntime";
 import { useConfirm } from "@/components/Modal";
 import { useToast } from "@/components/Toast";
 import { Badge, Drawer, EmptyState, InspectorNote, type ToneVariant } from "@/components/ui";
-import { Tabs } from "@/components/primitives";
+import { RecordPanel } from "@/platform/record-engine";
+import { StatusQuickFilter } from "../components/StatusQuickFilter";
 import { Money } from "@/components/Money";
 import { FIELD_TYPES, RecordListTable, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
 import { formatDate, pluralize } from "@/lib/format";
@@ -102,16 +103,17 @@ export function RecurringSchedulesPage() {
       actions={canWrite && <button className="btn-action btn-action--primary" disabled={!data} onClick={() => setEditing("new")}><Plus size={12} aria-hidden="true" /> New schedule</button>}
     />
     <BooksNav />
-    {isLocalDataRuntime() && <p className="notice notice--info">Run due schedules from each schedule's panel in this workspace. Hosted workspaces also run them daily.</p>}
-    <Tabs<ScheduleTab> value={tab} onChange={(next) => setParam({ tab: next === "active" ? null : next })} tabRoles ariaLabel="Schedule status" items={TABS.map((id) => ({ id, label: TAB_LABEL[id], count: counts[id] }))} />
     <RecordListTable<ScheduleRecord>
       table={SCHEDULE_TABLE}
       tableId={`recurring-schedules-${tab}`}
       label={`${TAB_LABEL[tab]} schedules`}
       icon={<CalendarClock size={14} />}
+      // The schedule's state is a choice inside the toolbar.
+      quickFilters={<StatusQuickFilter<ScheduleTab> label="Schedule status" value={tab} onChange={(next) => setParam({ tab: next === "active" ? null : next })} items={TABS.map((id) => ({ id, label: TAB_LABEL[id], count: counts[id] }))} />}
       records={visible}
       loading={data === undefined}
       onOpen={(record) => setParam({ schedule: record._id }, false)}
+      openRecordId={open && !editorKey ? open._id : null}
       renderCell={({ record, field }) => {
         if (field.name === "status") return <Badge tone={STATUS_TONE[record.status]}>{STATUS_LABEL[record.status]}</Badge>;
         if (field.name === "nextDate") return record.nextDate ? <span className="schedule-next">{formatDate(record.nextDate)}{record.row.dueNow ? <Badge tone="warn">Due</Badge> : null}</span> : <span className="muted">None</span>;
@@ -158,22 +160,47 @@ function SchedulePanel({ row, currency, canWrite, onClose, onEdit }: { row: Sche
       setBusy(false);
     }
   };
-  return <Drawer open onClose={onClose} title={row.name} className="schedule-panel" footer={canWrite ? <>
-    {!row.madeCount && <button type="button" className="btn btn--ghost btn--danger-text" disabled={busy} onClick={() => void act("remove the schedule", async () => {
+  const runDue = () => void act("make the due entries", async () => {
+    const result = await runNow({ id: row._id }) as { made: number };
+    toast.success(`${pluralize(result.made, "entry", "entries")} made`);
+  });
+  const menu = canWrite && !row.madeCount ? [{
+    id: "remove",
+    label: "Remove schedule…",
+    icon: <Trash2 size={14} />,
+    destructive: true,
+    disabled: busy,
+    onSelect: () => void act("remove the schedule", async () => {
       if (await confirm({ title: "Remove this schedule?", confirmLabel: "Remove schedule", tone: "danger" })) { await remove({ id: row._id }); onClose(); }
-    })}>Remove</button>}
-    <span className="register-drawer__spacer" />
+    }),
+  }] : [];
+  // The footer's one primary action: make what is due, else edit.
+  const primaryAction = !canWrite ? null : row.dueNow ? (
+    <button type="button" className="btn btn--accent" disabled={busy} onClick={runDue}>Run due entries</button>
+  ) : row.status !== "ended" ? (
+    <button type="button" className="btn btn--accent" disabled={busy} onClick={onEdit}>Edit</button>
+  ) : null;
+  const secondaryActions = canWrite ? <>
     {row.status === "active" && <button type="button" className="btn" disabled={busy} onClick={() => void act("pause the schedule", () => status({ id: row._id, status: "paused" }), "Schedule paused")}>Pause</button>}
     {row.status === "paused" && <button type="button" className="btn" disabled={busy} onClick={() => void act("resume the schedule", () => status({ id: row._id, status: "active" }), "Schedule resumed")}>Resume</button>}
-    {row.status !== "ended" && <button type="button" className="btn" disabled={busy} onClick={onEdit}>Edit</button>}
-    {row.dueNow && <button type="button" className="btn btn--accent" disabled={busy} onClick={() => void act("make the due entries", async () => {
-      const result = await runNow({ id: row._id }) as { made: number };
-      toast.success(`${pluralize(result.made, "entry", "entries")} made`);
-    })}>Run due entries</button>}
-  </> : undefined}>
+    {row.dueNow && row.status !== "ended" && <button type="button" className="btn" disabled={busy} onClick={onEdit}>Edit</button>}
+  </> : null;
+  return <RecordPanel
+    recordId={row._id}
+    kind="Recurring schedule"
+    noun="schedule"
+    title={row.name}
+    status={<Badge tone={STATUS_TONE[row.status]}>{STATUS_LABEL[row.status]}</Badge>}
+    meta={`${KINDS[row.kind]} · ${row.frequencyLabel}`}
+    onClose={onClose}
+    menu={menu}
+    primaryAction={primaryAction}
+    secondaryActions={secondaryActions}
+    className="schedule-panel"
+  >
+    {row.dueNow && isLocalDataRuntime() && <InspectorNote title="Due now">In this workspace, run due entries from here. Hosted workspaces also run them each day.</InspectorNote>}
     <div className="claim-drawer__hero">
       <Money cents={row.amountCents} currency={row.reimbursement?.currency ?? currency} variant="hero" />
-      <Badge tone={STATUS_TONE[row.status]}>{STATUS_LABEL[row.status]}</Badge>
     </div>
     <dl className="claim-drawer__facts">
       <div><dt>Makes</dt><dd>{KINDS[row.kind]}{row.mode === "post" ? ", finished" : ", as a draft"}</dd></div>
@@ -207,7 +234,7 @@ function SchedulePanel({ row, currency, canWrite, onClose, onEdit }: { row: Sche
     {canWrite && row.status !== "ended" && <p><button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void act("end the schedule", async () => {
       if (await confirm({ title: "End this schedule?", message: "Nothing more is made. Entries already made stay.", confirmLabel: "End schedule" })) await status({ id: row._id, status: "ended" });
     })}>End this schedule</button></p>}
-  </Drawer>;
+  </RecordPanel>;
 }
 
 type Line = { key: number; accountId: string; amount: string; side: "debit" | "credit"; description: string };

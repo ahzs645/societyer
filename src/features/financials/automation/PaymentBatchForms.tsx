@@ -5,6 +5,7 @@ import { MANUAL_PAYMENT_METHODS, MANUAL_PAYMENT_METHOD_LABELS, PAYMENT_BATCH_FOR
 import type { ItemInput, workspacePortable } from "../../../../shared/functions/paymentBatches";
 import { AccountSelect, FinancePanel, money, readCents, useFinanceOperation } from "./financeWorkflow";
 import { formatDate } from "@/lib/format";
+import { isLocalDataRuntime } from "@/lib/staticRuntime";
 
 export type BatchWorkspace = Awaited<ReturnType<typeof workspacePortable>>;
 export type Batch = BatchWorkspace["batches"][number];
@@ -141,8 +142,9 @@ export function BatchEditor({ societyId, data, batch, onClose, onSaved }: { soci
   const update = useMutation(api.paymentBatches.updateBatch);
   const [selection, setSelection] = useState<Record<string, boolean>>({});
   const [payroll, setPayroll] = useState("");
-  const [format, setFormat] = useState<string>(batch?.format ?? data.settings.defaultFormat);
-  const [fundingAccountId, setFundingAccountId] = useState(batch?.fundingAccountId ?? data.settings.fundingAccountId ?? "");
+  // Without a hosted workspace a bank file can't be made, so a new batch starts as a run of e-Transfers and cheques.
+  const [format, setFormat] = useState<string>(batch?.format ?? (isLocalDataRuntime() ? "manual" : data.settings.defaultFormat));
+  const [fundingAccountId, setFundingAccountId] = useState(batch?.fundingAccountId ?? data.settings.fundingAccountId ?? data.bankAccounts[0]?._id ?? "");
   const manual = format === "manual";
   const { busy, run, feedback } = useFinanceOperation();
   const candidates = [...data.candidates.bills, ...data.candidates.claims];
@@ -193,6 +195,8 @@ export function BatchEditor({ societyId, data, batch, onClose, onSaved }: { soci
           {data.candidates.payroll.map((run) => <option key={run.payrollCalculationId} value={run.payrollCalculationId}>{run.label}</option>)}
         </select></label>}
       </div>
+      {/* Said here, where the way of paying is chosen, rather than as a permanent notice on the page. */}
+      {!manual && isLocalDataRuntime() && <p className="notice notice--info">Bank files need a hosted workspace, where bank details are kept encrypted. Here, pay by a run of e-Transfers and cheques.</p>}
       {rows.length === 0 && <p>No approved payments are available for this batch.</p>}
       <ul className="finance-workflow__list">
         {rows.map(({ item, key, title, amountCents }) => {

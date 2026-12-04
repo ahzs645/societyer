@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link, useSearchParams } from "react-router-dom";
-import { BellRing, Check, ClipboardCheck, Download, Landmark, Link2 } from "lucide-react";
+import { BellRing, Check, ClipboardCheck, Download, Link2 } from "lucide-react";
 import { FIELD_TYPES, RecordListTable, RecordTableBulkBar, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
 import { api } from "@/lib/convexApi";
 import { optimisticClaimDecision } from "../features/financials/approvals/optimisticDecisions";
@@ -10,6 +10,7 @@ import { useSociety } from "../hooks/useSociety";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { Badge, EmptyState } from "../components/ui";
 import { Tabs } from "../components/primitives";
+import { StatusQuickFilter } from "../features/financials/components/StatusQuickFilter";
 import type { MenuSection } from "../components/Menu";
 import { Money } from "../components/Money";
 import { useConfirm } from "../components/Modal";
@@ -34,6 +35,13 @@ const TAB_IDS: QueueTab[] = ["awaiting", "bills", "approved", "paid", "closed", 
 
 /** The tabs that list expense claims. */
 type ClaimTab = Exclude<QueueTab, "bills" | "rules" | "policy">;
+
+/**
+ * The page's sections. Claims shows one claim state at a time, chosen in the
+ * table's toolbar; the URL keeps the state as `?tab=` so links stay put.
+ */
+type Section = "claims" | "bills" | "rules" | "policy";
+const sectionOf = (tab: QueueTab): Section => (tab === "bills" || tab === "rules" || tab === "policy" ? tab : "claims");
 
 const CLAIM_FLAG_OPTIONS = [
   { value: "policy_exception", label: "Policy exception", color: "amber" },
@@ -327,25 +335,18 @@ export function ApprovalsPage() {
             <button type="button" className="btn-action" disabled={!queue?.rows.length} onClick={() => queue && toast.success("Claims exported", exportClaimsCsv(queue.rows))}>
               <Download size={12} aria-hidden="true" /> Export all
             </button>
-            <Link className="btn-action" to="/app/treasurer">
-              <Landmark size={12} aria-hidden="true" /> Treasurer's report
-            </Link>
           </>
         }
       />
 
-      <Tabs<QueueTab>
-        value={tab}
-        onChange={setTab}
+      <Tabs<Section>
+        value={sectionOf(tab)}
+        onChange={(next) => setTab(next === "claims" ? "awaiting" : next)}
         tabRoles
-        ariaLabel="Approval queues"
+        ariaLabel="Approval sections"
         items={[
-          { id: "awaiting", label: "Awaiting approval", count: counts?.awaiting ?? null },
+          { id: "claims", label: "Claims", count: counts?.awaiting ?? null },
           { id: "bills", label: "Bills", count: billApprovals.workspace ? billApprovals.rows.length : null },
-          { id: "approved", label: "Approved, to pay", count: counts?.approved ?? null },
-          { id: "paid", label: "Paid", count: counts?.paid ?? null },
-          { id: "closed", label: "Declined & recalled", count: counts?.closed ?? null },
-          { id: "drafts", label: "My drafts", count: counts?.drafts ?? null },
           { id: "rules", label: "Approval rules" },
           { id: "policy", label: "Claim policy" },
         ]}
@@ -402,9 +403,24 @@ export function ApprovalsPage() {
             tableId={`approvals-${tab}`}
             label="Claims"
             icon={<ClipboardCheck size={14} />}
+            quickFilters={
+              <StatusQuickFilter<ClaimTab>
+                label="Claim status"
+                value={claimTab ?? "awaiting"}
+                onChange={setTab}
+                items={[
+                  { id: "awaiting", label: "Awaiting approval", count: counts?.awaiting ?? null },
+                  { id: "approved", label: "Approved, to pay", count: counts?.approved ?? null },
+                  { id: "paid", label: "Paid", count: counts?.paid ?? null },
+                  { id: "closed", label: "Declined & recalled", count: counts?.closed ?? null },
+                  { id: "drafts", label: "My drafts", count: counts?.drafts ?? null },
+                ]}
+              />
+            }
             records={records}
             selectable={tab === "awaiting" && approvable.length > 0}
             onOpen={(record) => setOpenId(record._id)}
+            openRecordId={openRow ? openRow._id : null}
             renderCell={({ record, field }) => {
               const { row } = record;
               if (field.name === "spendBudget" && row.spendBudget)
@@ -438,9 +454,11 @@ export function ApprovalsPage() {
               const { row } = record;
               return (
                 <RecordTablePhoneCard
-                  title={row.title}
-                  badge={tab === "closed" ? <ClaimStatusPill status={row.status} changesRequested={row.changesRequested} /> : tab === "drafts" || tab === "paid" ? undefined : <ApprovalProgress row={row} />}
-                  meta={[<Money key="amount" cents={row.amountCents} currency={row.currency} />, `${row.claimantName}${row.isMine ? " (you)" : ""}`]}
+                  title={<span className="bill-card__head"><span className="bill-card__vendor">{row.title}</span><Money cents={row.amountCents} currency={row.currency} /></span>}
+                  recordName={row.title}
+                  // The name and amount have the first line to themselves; the approvals follow the requester.
+                  badge={tab === "closed" ? <ClaimStatusPill status={row.status} changesRequested={row.changesRequested} /> : undefined}
+                  meta={[`${row.claimantName}${row.isMine ? " (you)" : ""}`, tab === "awaiting" || tab === "approved" ? <ApprovalProgress key="approvals" row={row} /> : ""]}
                   detail={[record.category, record.spendBudget, record.date ? formatDate(record.date) : "", ...record.flags.map((flag) => FLAG_BADGE[flag].label)]}
                   onOpen={open}
                   selecting={selecting}

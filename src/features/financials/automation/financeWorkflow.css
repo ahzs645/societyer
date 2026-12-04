@@ -139,3 +139,7 @@
 @media (max-width: 560px) {
   .batch-confirm__fields { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* The batch editor and the Payees and Bank file settings panels are titled by their drawer. */
+.batch-editor .finance-workflow > .card__title,
+.batch-side .finance-workflow > .card__title { display: none; }
