@@ -39,7 +39,7 @@ import {
 } from "../payrollLedgerAccounts";
 import type { PayrollCalculationPreview } from "../payrollCalculation";
 import { refreshPayrollRegister } from "./businessRegisters";
-import { payrollApprovalCheck } from "./payrollSignoff";
+import { payrollApprovalCheck, payrollPreparer } from "./payrollSignoff";
 const AMOUNTS = [
   "grossCents",
   "nonCashTaxableCents",
@@ -197,6 +197,18 @@ export async function saveDraftPortable(
   const result = await buildPayrollPreview(ctx, args, old?._id),
     stamp = at(),
     actor = await payrollActor(ctx, args.societyId);
+  const inputJson = payrollJson(result.input, 100000),
+    resultFingerprint = await payrollFingerprint(result);
+  // Saving a draft without changing its figures doesn't make the saver its
+  // preparer: otherwise a colleague who only opened and saved the draft would
+  // let the person who prepared the figures approve them.
+  const unchanged = Boolean(old)
+    && old!.inputJson === inputJson
+    && old!.resultFingerprint === resultFingerprint
+    && old!.sourceFingerprint === result.sourceFingerprint;
+  const preparer = unchanged
+    ? { userId: payrollPreparer(old!).userId ?? actor, atISO: old!.preparedAtISO ?? stamp }
+    : { userId: actor, atISO: stamp };
   const data = {
     societyId: args.societyId,
     year: Number(result.input.payDate.slice(0, 4)),
@@ -206,18 +218,18 @@ export async function saveDraftPortable(
     runType: result.input.runType,
     employeeIds: result.input.employeeIds,
     status: "draft",
-    inputJson: payrollJson(result.input, 100000),
+    inputJson,
     resultJson: payrollJson(result, 750000),
     sourceFingerprint: result.sourceFingerprint,
-    resultFingerprint: await payrollFingerprint(result),
+    resultFingerprint,
     version: (old?.version ?? 0) + 1,
     createdAtISO: old?.createdAtISO ?? stamp,
     createdByUserId: old?.createdByUserId ?? actor,
     updatedAtISO: stamp,
     updatedByUserId: actor,
-    // Whoever saves the draft prepared the figures that get approved.
-    preparedByUserId: actor,
-    preparedAtISO: stamp,
+    // Whoever saves changed figures prepared what gets approved.
+    preparedByUserId: preparer.userId,
+    preparedAtISO: preparer.atISO,
     ...(result.input.correctionOfId
       ? { correctionOfId: result.input.correctionOfId }
       : {}),

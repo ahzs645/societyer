@@ -263,6 +263,15 @@ for (const runtime of ["memory", "indexed-local"] as const) {
   assert.equal(ownerView.viewer.canApprove, false);
   assert.match(String(ownerView.viewer.reason), /can't approve your own pay run/);
   assert.equal(ownerView.preparedBy?.name, "Olive Owner");
+  // A colleague who only opens and saves the draft (figures unchanged) doesn't become its preparer,
+  // so the person who prepared the figures still can't approve them (security review).
+  await asTreasurer((ctx) => payroll.saveDraftPortable(ctx, { societyId, id, input }));
+  assert.equal((await db.get(id, "payrollCalculations"))?.preparedByUserId, owner._id, `${runtime}: an unchanged re-save keeps the preparer`);
+  await assert.rejects(
+    () => asOwner((ctx) => payroll.approvePortable(ctx, { societyId, id })),
+    /You can't approve your own pay run/,
+    `${runtime}: the preparer still can't approve after someone else re-saves the same figures`,
+  );
   const treasurerView = await signoff.signoffPortable(contextFor(db, treasurer), { societyId, id });
   assert.equal(treasurerView.viewer.canApprove, true);
   assert.equal(treasurerView.rule.approverCount, 2, "owners, admins and treasurers approve payroll; bookkeepers don't");
@@ -341,6 +350,9 @@ for (const runtime of ["memory", "indexed-local"] as const) {
   await asOwner((ctx) => payroll.approvePortable(ctx, { societyId, id: secondId }));
   assert.equal((await db.get(secondId, "payrollCalculations"))?.selfApproved, true);
   await asOwner((ctx) => signoff.saveSelfApprovalPortable(ctx, { societyId, allowPayrollSelfApproval: false }));
+  // The owner the rule constrains can turn it off, so each change is in the audit log.
+  const ruleChanges = (await db.query("activity").collect()).filter((row) => row.entityType === "payrollSettings").map((row) => row.action);
+  assert.deepEqual(ruleChanges, ["payroll-self-approval-allowed", "payroll-self-approval-blocked"], `${runtime}: turning the separate-approver rule off and on is audited`);
 
   // Finalized without posting, then posted afterwards.
   await asOwner((ctx) => payroll.finalizePortable(ctx, { societyId, id: secondId, idempotencyKey: "controls-second" }));
