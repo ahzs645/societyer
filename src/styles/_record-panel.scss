@@ -176,6 +176,11 @@
     justify-content: center;
   }
 
+  // An icon-only action (Comment) keeps its square; the worded ones share the rest.
+  .record-panel__actions > .btn.btn--icon {
+    flex: none;
+  }
+
   .record-panel__position {
     display: none;
   }

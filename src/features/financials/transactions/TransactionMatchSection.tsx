@@ -224,9 +224,9 @@ export function TransactionMatchSection({ transactionId, societyId }: { transact
                     <span className="bank-match__candidate-text">
                       <span className="bank-match__candidate-label">
                         <span className="muted">{candidate.kindLabel}</span>{" "}
-                        <Link to={bankMatchHref(candidate.kind, candidate.id)}>{candidate.label}</Link>
+                        <Link to={bankMatchHref(candidate.kind, candidate.id)}>{readableDates(candidate.label)}</Link>
                       </span>
-                      {candidate.detail && <span className="muted">{candidate.detail}</span>}
+                      {candidate.detail && <span className="muted">{readableDates(candidate.detail)}</span>}
                       {candidate.reasons.length > 0 && (
                         <span className="bank-match__reasons">{candidate.reasons.map((reason) => <span key={reason} className="bank-match__reason">{reason}</span>)}</span>
                       )}
@@ -273,4 +273,9 @@ export function TransactionMatchSection({ transactionId, societyId }: { transact
       {!view.open && error && <p className="field__error" role="alert">{error}</p>}
     </div>
   );
+}
+
+/** The server names dates as 2026-12-19 ("Due 2026-12-19"); show them as the rest of the app does. */
+function readableDates(text: string): string {
+  return text.replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (iso) => formatDate(iso));
 }
