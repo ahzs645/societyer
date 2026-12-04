@@ -99,17 +99,16 @@ export const BUSINESS_REGISTER_RECORD_TABLE_OBJECTS: SeedObject[] = [
       name: "All pay runs",
       sorts: [{ fieldName: "payDate", direction: "desc" }],
       columns: [
+        // Sized to fit beside the sidebar at 1440px without sideways scrolling, so the pinned row menu never
+        // covers Net pay. Employees, CRA remittance and Source stay available under Options.
         { fieldName: "period", size: 170 },
-        { fieldName: "payDate", size: 130 },
-        { fieldName: "status", size: 120 },
-        { fieldName: "runType", size: 120 },
-        { fieldName: "headcount", size: 110 },
-        { fieldName: "grossCents", size: 140 },
-        { fieldName: "deductionsCents", size: 170 },
-        { fieldName: "netCents", size: 140 },
-        { fieldName: "remittableCents", size: 160 },
+        { fieldName: "payDate", size: 120 },
+        { fieldName: "status", size: 110 },
+        { fieldName: "runType", size: 110 },
+        { fieldName: "grossCents", size: 130 },
+        { fieldName: "deductionsCents", size: 160 },
+        { fieldName: "netCents", size: 130 },
         { fieldName: "posted", size: 130 },
-        { fieldName: "source", size: 180 },
       ],
     },
     extraViews: [
