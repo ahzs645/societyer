@@ -38,7 +38,7 @@ const TABLE = staticRecordTable({
     { name: "billCents", label: "Bill payments", fieldType: FIELD_TYPES.CURRENCY, size: 140, config: { isCents: true } },
     { name: "payoutCents", label: "Payouts", fieldType: FIELD_TYPES.CURRENCY, size: 120, config: { isCents: true } },
     { name: "claimCents", label: "Reimbursements (not counted)", fieldType: FIELD_TYPES.CURRENCY, size: 150, isVisible: false, config: { isCents: true } },
-    { name: "flags", label: "Check", fieldType: FIELD_TYPES.TEXT, size: 260, config: { groupable: false } },
+    { name: "flags", label: "Check", fieldType: FIELD_TYPES.TEXT, size: 300, config: { groupable: false } },
     { name: "paymentCount", label: "Payments", fieldType: FIELD_TYPES.NUMBER, size: 100, isVisible: false },
   ],
 });
@@ -159,7 +159,7 @@ export function VendorT4aYear({ societyId, today, onOpenVendor }: { societyId: s
           <summary>Every payment counted</summary>
           <ul className="batch-files">
             {records.flatMap((record) => record.row.payments.map((payment, index) => (
-              <li key={`${record._id}-${index}`}>{record.name} · {formatDate(payment.date)} · {payment.source === "bill" ? payment.label : payment.source === "payout" ? `Payout: ${payment.label}` : `Reimbursement (not counted): ${payment.label}`} · {formatMoney(payment.amountCents)}</li>
+              <li key={`${record._id}-${index}`}>{record.name} · {formatDate(payment.date)} · {payment.source === "bill" ? payment.label : payment.source === "payout" ? `Payout: ${payment.label}` : `Reimbursement (not counted): ${payment.label}`} · <Money cents={payment.amountCents} /></li>
             )))}
           </ul>
         </details>

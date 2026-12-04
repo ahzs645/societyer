@@ -90,7 +90,7 @@ export function RecordTableBulkBar({
     <div className="record-table__bulk-bar" role="region" aria-label="Bulk actions">
       <div className="record-table__bulk-bar-count" aria-live="polite">
         <strong>{selectedRecords.length}</strong> selected
-        {summary ? <> · {summary(selectedRecords)}</> : selectionTotal ? <> · {selectionTotal}</> : null}
+        {summary ? <> · {summary(selectedRecords)}</> : selectionTotal ? <> · <span className="record-table__aggregate-value--money">{selectionTotal}</span></> : null}
       </div>
       <div className="record-table__bulk-bar-actions">
         {actions.map((action) => (

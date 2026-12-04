@@ -86,7 +86,7 @@ export function VendorT4aImport({ societyId, year, existing, onImport }: { socie
       setState({
         busy: false,
         message: rows.length
-          ? `Added ${rows.length} vendor${rows.length === 1 ? "" : "s"} paid in ${year}. Enter each SIN or business number, check the amounts and confirm each recipient.${missing ? ` ${missing} still need an address or tax number on the vendor.` : ""}`
+          ? `Added ${rows.length} vendor${rows.length === 1 ? "" : "s"} paid in ${year}. Enter each SIN or business number, check the amounts and confirm each recipient.${missing ? ` ${missing === 1 ? "1 still needs" : `${missing} still need`} an address or tax number on the vendor.` : ""}`
           : `No vendor flagged for a T4A was paid more than $500 in ${year}, or they're already listed.`,
       });
     } catch (error) {

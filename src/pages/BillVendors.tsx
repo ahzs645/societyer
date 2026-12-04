@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "convex/react";
-import { Link, useSearchParams } from "react-router-dom";
-import { AlertTriangle, Building2, CheckCircle2, Plus, ReceiptText, Wallet } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { AlertTriangle, Building2, CheckCircle2, Plus, Wallet } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { ObjectRecordTable, RecordTableEmpty } from "@/platform/record-engine";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
@@ -24,6 +24,11 @@ type VendorRecord = BillVendor & { paymentMethodLabel: string };
  * and the details bills use. Vendors are the accounting counterparties of
  * kind "vendor".
  */
+/** Beside the vendor panel the list keeps who, what is owed and what is overdue. */
+const VENDOR_KEEP_COLUMNS = ["name", "outstandingCents", "overdueCents"] as const;
+/** The footer totals what the shown vendors are owed, overdue and paid. */
+const VENDOR_SUM_COLUMNS = ["outstandingCents", "overdueCents", "paidCents"] as const;
+
 export function BillVendorsPage() {
   const society = useSociety();
   const { canWrite } = useFinancePermissions();
@@ -67,9 +72,6 @@ export function BillVendorsPage() {
         info={<p>Vendors keep the default account and terms new bills start from, and how to pay them. They're shared with the chart of accounts as counterparties.</p>}
         actions={
           <>
-            <Link className="btn-action" to="/app/bills">
-              <ReceiptText size={12} aria-hidden="true" /> Bills
-            </Link>
             <button type="button" className="btn-action btn-action--primary" disabled={!canWrite || !workspace} onClick={() => setOpen("new")}>
               <Plus size={12} aria-hidden="true" /> New vendor
             </button>
@@ -106,6 +108,10 @@ export function BillVendorsPage() {
         records={records}
         loading={workspace === undefined}
         onRecordClick={(id) => setOpen(id)}
+        // A row opens the vendor's own panel straight away, not the generic preview first.
+        openRecordId={active ? active._id : null}
+        keepColumns={VENDOR_KEEP_COLUMNS}
+        sumColumns={VENDOR_SUM_COLUMNS}
         renderCell={({ record, field }) => {
           const vendor = record as VendorRecord;
           if (field.name === "overdueCents") return <Money cents={vendor.overdueCents} tone={vendor.overdueCents ? "out" : "auto"} />;
