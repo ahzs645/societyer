@@ -6,8 +6,10 @@
  *
  * - Waiting for your approval: the people who can approve the item now under
  *   the approval rules, never the person who submitted it.
- * - What you submitted: the submitter, when it is approved, sent back or paid
- *   (not when they did it themselves).
+ * - What you submitted: the submitter, when it is approved, declined, sent
+ *   back for changes, paid, or its payment came back (not when they did it
+ *   themselves).
+ * - Payments that came back: the treasurer and owners.
  * - Payee bank details changed, changes after close and approval-rule changes
  *   waiting for a second approver: the treasurer and owners.
  * - Finance role granted or changed: owners.
@@ -28,6 +30,8 @@ type Severity = "info" | "warn" | "success" | "err";
 type Message = { kind: NotificationKindId; title: string; body?: string; linkHref: string; severity?: Severity };
 
 const ITEM_NOUN: Record<ApprovalItemKind, string> = { claim: "Expense claim", bill: "Bill", payment: "Payment batch" };
+/** A manual payment run (e-Transfers and cheques) is a payment release like a bank-file batch, named for what it is. */
+const MANUAL_RUN_NOUN = "Payment run";
 
 const money = (cents: number) => `$${(Math.abs(Math.round(cents)) / 100).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -98,6 +102,8 @@ export type ApprovalItemNotice = {
   payeeIds?: readonly (string | null | undefined)[];
   payeeNames?: readonly (string | null | undefined)[];
   approvals?: readonly ApprovalVote[] | null;
+  /** Overrides the kind's noun ("Payment run" for a manual run of e-Transfers and cheques). */
+  noun?: string;
 };
 
 export function approvalItemLink(kind: ApprovalItemKind, id: string): string {
@@ -130,16 +136,37 @@ export async function notifyApprovalWaiting(ctx: PortableMutationCtx, item: Appr
     const wanted = new Set(ids);
     return send(ctx, item.societyId, users.filter((user) => wanted.has(String(user._id))), {
       kind: "approval_waiting",
-      title: `${ITEM_NOUN[item.kind]} waiting for your approval: ${item.title}`,
+      title: `${item.noun ?? ITEM_NOUN[item.kind]} waiting for your approval: ${item.title}`,
       body: `${money(item.amountCents)} is waiting for approval.`,
       linkHref: approvalItemLink(item.kind, item.id),
     }, [item.submittedByUserId, actor]);
   });
 }
 
-export type ApprovalOutcome = "approved" | "declined" | "paid";
+/**
+ * "declined" is final for a claim; a declined bill or payment batch goes back
+ * to draft, so it reads "sent back". "changes_requested" is a claim sent back
+ * for changes ("Ask for changes"). "returned" is a payment that came back.
+ */
+export type ApprovalOutcome = "approved" | "declined" | "changes_requested" | "paid" | "returned";
 
-/** "Your item was approved, sent back or paid", to whoever submitted it. */
+function outcomeVerb(kind: ApprovalItemKind, outcome: ApprovalOutcome): string {
+  if (outcome === "approved") return "approved";
+  if (outcome === "paid") return "paid";
+  if (outcome === "changes_requested") return "sent back for changes";
+  if (outcome === "returned") return "payment came back";
+  return kind === "claim" ? "declined" : "sent back";
+}
+
+function outcomeBody(item: ApprovalItemNotice & { outcome: ApprovalOutcome; reason?: string | null }): string {
+  const reason = item.reason?.trim();
+  if (item.outcome === "changes_requested") return reason ? `What to change: ${reason} Edit it and submit it again.` : "Edit it and submit it again.";
+  if (item.outcome === "returned") return `${money(item.amountCents)} came back${reason ? `: ${reason}` : ""}. It can be paid again.`;
+  if (item.outcome === "declined" && reason) return `Reason: ${reason}`;
+  return `${money(item.amountCents)}.`;
+}
+
+/** "Your item was approved, declined, sent back for changes, paid, or its payment came back", to whoever submitted it. */
 export async function notifyApprovalOutcome(
   ctx: PortableMutationCtx,
   item: ApprovalItemNotice & { outcome: ApprovalOutcome; reason?: string | null },
@@ -148,12 +175,12 @@ export async function notifyApprovalOutcome(
     if (!item.submittedByUserId) return 0;
     const [submitter, actor] = await Promise.all([ctx.db.get(String(item.submittedByUserId), "users"), actingUserId(ctx, item.societyId)]);
     if (!submitter || String(submitter.societyId) !== item.societyId) return 0;
-    const verb = item.outcome === "approved" ? "approved" : item.outcome === "paid" ? "paid" : "sent back";
+    const warn = item.outcome === "declined" || item.outcome === "changes_requested" || item.outcome === "returned";
     return send(ctx, item.societyId, [submitter], {
       kind: "approval_outcome",
-      severity: item.outcome === "declined" ? "warn" : "success",
-      title: `${ITEM_NOUN[item.kind]} ${verb}: ${item.title}`,
-      body: item.outcome === "declined" && item.reason ? `Reason: ${item.reason}` : `${money(item.amountCents)}.`,
+      severity: warn ? "warn" : "success",
+      title: `${item.noun ?? ITEM_NOUN[item.kind]} ${outcomeVerb(item.kind, item.outcome)}: ${item.title}`,
+      body: outcomeBody(item),
       linkHref: approvalItemLink(item.kind, item.id),
     }, [actor]);
   });
@@ -161,9 +188,13 @@ export async function notifyApprovalOutcome(
 
 /* --------------------------------------------- claims, bills and batches */
 
-type ClaimRow = PortableDoc & { title?: string; amountCents?: number; claimantUserId?: string; claimantName?: string; approvals?: ApprovalVote[]; declinedReason?: string };
+type ClaimRow = PortableDoc & { title?: string; amountCents?: number; claimantUserId?: string; claimantName?: string; approvals?: ApprovalVote[]; declinedReason?: string; changesRequested?: boolean };
 
-/** After a claim's status changes: approvers when submitted, the claimant when approved, declined or paid. */
+/**
+ * After a claim's status changes: approvers when submitted (a claim sent back
+ * for changes and resubmitted is waiting again, judged by the rules from
+ * scratch), the claimant when approved, declined, sent back for changes or paid.
+ */
 export async function notifyClaimStatus(ctx: PortableMutationCtx, claimId: string, previousStatus: string | null | undefined): Promise<number> {
   return safely(async () => {
     const claim = await ctx.db.get<ClaimRow>(claimId, "expenseReports");
@@ -176,7 +207,7 @@ export async function notifyClaimStatus(ctx: PortableMutationCtx, claimId: strin
     };
     if (claim.status === "Submitted") return notifyApprovalWaiting(ctx, item);
     if (claim.status === "Approved") return notifyApprovalOutcome(ctx, { ...item, outcome: "approved" });
-    if (claim.status === "Rejected") return notifyApprovalOutcome(ctx, { ...item, outcome: "declined", reason: claim.declinedReason });
+    if (claim.status === "Rejected") return notifyApprovalOutcome(ctx, { ...item, outcome: claim.changesRequested ? "changes_requested" : "declined", reason: claim.declinedReason });
     if (claim.status === "Paid") return notifyApprovalOutcome(ctx, { ...item, outcome: "paid" });
     return 0;
   });
@@ -213,9 +244,20 @@ export async function notifyBillChange(ctx: PortableMutationCtx, billId: string,
   });
 }
 
-type BatchRow = PortableDoc & { number?: string | number; totalCents?: number; makerKey?: string; createdByUserId?: string; approvals?: ApprovalVote[]; declinedReason?: string; items?: Array<{ payeeId?: string; payeeName?: string; status?: string }> };
+type BatchRow = PortableDoc & { number?: string | number; format?: string; totalCents?: number; makerKey?: string; createdByUserId?: string; approvals?: ApprovalVote[]; declinedReason?: string; items?: Array<{ payeeId?: string; payeeName?: string; status?: string }> };
 
-/** After a payment batch changes: approvers when submitted, its maker when approved, sent back or sent to the bank. */
+/** A bank-file batch, or a manual run of e-Transfers and cheques: both are payment releases. */
+function batchNaming(batch: { number?: string | number; format?: string }): { noun?: string; title: string } {
+  const number = batch.number === undefined ? "" : ` ${batch.number}`;
+  if (batch.format === "manual") return { noun: MANUAL_RUN_NOUN, title: `Run${number} (e-Transfers and cheques)` };
+  return { title: `Payment batch${number}` };
+}
+
+/**
+ * After a payment batch or manual payment run changes: approvers when
+ * submitted, its maker when approved, sent back or sent (to the bank, or the
+ * e-Transfers and cheques confirmed sent).
+ */
 export async function notifyBatchChange(ctx: PortableMutationCtx, batchId: string, previousStatus: string | null | undefined): Promise<number> {
   return safely(async () => {
     const batch = await ctx.db.get<BatchRow>(batchId, "paymentBatches");
@@ -223,7 +265,7 @@ export async function notifyBatchChange(ctx: PortableMutationCtx, batchId: strin
     const live = (batch.items ?? []).filter((entry) => entry.status !== "removed");
     const maker = String(batch.makerKey ?? batch.createdByUserId ?? "");
     const item: ApprovalItemNotice = {
-      societyId: String(batch.societyId), kind: "payment", id: String(batch._id), title: `Payment batch ${batch.number ?? ""}`.trim(),
+      societyId: String(batch.societyId), kind: "payment", id: String(batch._id), ...batchNaming(batch),
       amountCents: Number(batch.totalCents ?? 0), submittedByUserId: maker && (await ctx.db.get(maker, "users")) ? maker : null,
       payeeIds: live.map((entry) => entry.payeeId ?? null), payeeNames: live.map((entry) => entry.payeeName ?? null), approvals: batch.approvals ?? [],
     };
@@ -250,6 +292,56 @@ export async function notifyPayeeBankChanged(ctx: PortableMutationCtx, args: { s
     body: `${args.changedByName ?? "Someone"} changed the bank account used to pay ${args.payeeName}. If you didn't expect this, check it before the next payment.`,
     linkHref: "/app/financials/payment-batches",
   }, [await actingUserId(ctx, args.societyId)]));
+}
+
+export type ReturnedPaymentNotice = {
+  societyId: string;
+  batch: { _id: string; number?: string | number; format?: string };
+  item: { kind: string; billId?: string; expenseReportId?: string; payeeName: string; amountCents: number };
+  reason: string;
+  /** The payee's bank details were flagged for checking (a payee with bank details on file). */
+  bankDetailsFlagged: boolean;
+};
+
+/**
+ * A paid item's money came back (shared/functions/paymentBatches.ts
+ * markItemReturnedPortable): whoever submitted the bill or claim hears that
+ * it can be paid again, and the treasurer and owners hear that the payee's
+ * bank details are flagged for checking.
+ */
+export async function notifyPaymentReturned(ctx: PortableMutationCtx, notice: ReturnedPaymentNotice): Promise<number> {
+  return safely(async () => {
+    const { societyId, item } = notice;
+    const reason = notice.reason.trim().replace(/[.!?\s]+$/, "");
+    const actor = await actingUserId(ctx, societyId);
+    let sent = 0;
+    if (item.kind === "bill" && item.billId) {
+      const bill = await ctx.db.get<BillRow>(item.billId, "bills");
+      if (bill && String(bill.societyId) === societyId) {
+        sent += await notifyApprovalOutcome(ctx, {
+          societyId, kind: "bill", id: String(bill._id), title: billTitle(bill), amountCents: item.amountCents,
+          submittedByUserId: bill.submittedByUserId ? String(bill.submittedByUserId) : null, outcome: "returned", reason,
+        });
+      }
+    } else if (item.kind === "expense_claim" && item.expenseReportId) {
+      const claim = await ctx.db.get<ClaimRow>(item.expenseReportId, "expenseReports");
+      if (claim && String(claim.societyId) === societyId) {
+        sent += await notifyApprovalOutcome(ctx, {
+          societyId, kind: "claim", id: String(claim._id), title: String(claim.title ?? "Expense claim"), amountCents: item.amountCents,
+          submittedByUserId: claim.claimantUserId ? String(claim.claimantUserId) : null, outcome: "returned", reason,
+        });
+      }
+    }
+    const from = batchNaming(notice.batch);
+    sent += await send(ctx, societyId, await treasurerAndOwners(ctx, societyId), {
+      kind: "payment_returned",
+      severity: "warn",
+      title: `Payment came back: ${money(item.amountCents)} to ${item.payeeName}`,
+      body: `${from.title}: ${reason}.${notice.bankDetailsFlagged ? ` ${item.payeeName}'s bank details are flagged for checking until they are saved again.` : " The bill or claim can be paid again."}`,
+      linkHref: approvalItemLink("payment", String(notice.batch._id)),
+    }, [actor]);
+    return sent;
+  });
 }
 
 const AFTER_CLOSE_DEDUPE_MS = 6 * 60 * 60 * 1000;

@@ -11,7 +11,7 @@ import { PORTABLE_FUNCTIONS } from "../shared/functions/registry";
 import { buildDigestPlan, scanSocietyAlerts } from "../shared/functions/notifications";
 import { preferenceKindFor, prefAllows, resolveNotificationRules } from "../shared/notificationCatalog";
 import type { PortableMutationCtx } from "../shared/portable/ctx";
-import { notifyApprovalRuleChangePending, notifyBatchChange, notifyClaimStatus, notifyEditAfterClose, notifyPayeeBankChanged } from "../shared/functions/financeNotifications";
+import { notifyApprovalRuleChangePending, notifyBatchChange, notifyClaimStatus, notifyEditAfterClose, notifyPayeeBankChanged, notifyPaymentReturned } from "../shared/functions/financeNotifications";
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = Date.now();
@@ -190,9 +190,30 @@ console.log("✓ digests: daily honours switches and opt-in texts; weekly is opt
   await as(fOwner, fin).runMutation("expenseReports:decide", { id: claimId, decision: "decline", reason: "Missing receipt" });
   const outcome = await rowsFor(fMember, "approval_outcome");
   assert.equal(outcome.length, 1);
-  assert.match(String((outcome[0] as any).title), /sent back: Paint/);
+  assert.match(String((outcome[0] as any).title), /Expense claim declined: Paint/, "a declined claim reads declined, not sent back for changes");
   assert.match(String((outcome[0] as any).body), /Missing receipt/);
   assert.equal((await rowsFor(fOwner, "approval_outcome")).length, 0);
+  await clear();
+
+  // "Ask for changes" is a third decision: the claimant reads "sent back for changes" with what to change.
+  const changesId = await db.insert("expenseReports", { societyId: fin, claimantName: "Mia Member", claimantUserId: fMember, title: "Mileage", category: "Travel", amountCents: 8_000, currency: "CAD", incurredAtISO: iso(-2), submittedAtISO: iso(0), status: "Submitted", approvals: [], createdAtISO: iso(-2), updatedAtISO: iso(0) });
+  await as(fOwner, fin).runMutation("expenseReports:decide", { id: changesId, decision: "request_changes", reason: "Add the trip's start and end" });
+  const sentBack = await rowsFor(fMember, "approval_outcome");
+  assert.equal(sentBack.length, 1);
+  assert.match(String((sentBack[0] as any).title), /Expense claim sent back for changes: Mileage/);
+  assert.doesNotMatch(String((sentBack[0] as any).title), /declined/);
+  assert.match(String((sentBack[0] as any).body), /What to change: Add the trip's start and end/);
+  await clear();
+  // Resubmitted: waiting again for everyone who can approve it now, from scratch (the claimant never, earlier marks cleared).
+  await as(fBookkeeper, fin).runMutation("expenseReports:setStatus", { id: changesId, status: "Submitted" });
+  assert.deepEqual([...await recipients("approval_waiting")].sort(), [fAdmin, fOwner, fTreasurer].sort(), "a claim sent back and resubmitted goes to the approvers again");
+  const resubmitted: any = await db.get(changesId, "expenseReports");
+  assert.equal(resubmitted.changesRequested, undefined);
+  assert.equal(resubmitted.declinedReason, undefined);
+  assert.deepEqual(resubmitted.approvals, []);
+  // Approving it needs a fresh round: the owner who sent it back approves under the rules like anyone else.
+  await as(fOwner, fin).runMutation("expenseReports:decide", { id: changesId, decision: "approve" });
+  assert.equal(((await db.get(changesId, "expenseReports")) as any).status, "Approved");
   await clear();
 
   // Payment release needs two signatures, one from the Treasurer: approvers are told; once a non-Treasurer approved, only the Treasurer can finish, so only they are told again.
@@ -201,8 +222,30 @@ console.log("✓ digests: daily honours switches and opt-in texts; weekly is opt
   const batchId = await db.insert("paymentBatches", { societyId: fin, number: "7", status: "awaiting_approval", totalCents: 90_000, makerKey: fAdmin, approvals: [{ userId: fOwner, name: "Fay Owner", role: "Owner", atISO: iso(0) }], items: [{ payeeName: "Printer", status: "pending" }], createdAtISO: iso(0), updatedAtISO: iso(0) });
   await notifyBatchChange(ctxAs(fAdmin), batchId, "draft");
   assert.deepEqual([...await recipients("approval_waiting")], [fTreasurer], "the maker never approves; the owner already voted; the last approval must be the treasurer's");
+  // A manual run of e-Transfers and cheques is a payment release too: the same rule, the same people, named as a run.
+  const runId = await db.insert("paymentBatches", { societyId: fin, number: "8", format: "manual", status: "awaiting_approval", totalCents: 40_000, makerKey: fAdmin, approvals: [{ userId: fOwner, name: "Fay Owner", role: "Owner", atISO: iso(0) }], items: [{ payeeName: "Printer", status: "pending" }], createdAtISO: iso(0), updatedAtISO: iso(0) });
+  await clear();
+  await notifyBatchChange(ctxAs(fAdmin), runId, "draft");
+  assert.deepEqual([...await recipients("approval_waiting")], [fTreasurer], "a manual run follows the payment-release rule exactly like a bank-file batch");
+  assert.match(String((await rowsFor(fTreasurer, "approval_waiting"))[0]?.title), /Payment run waiting for your approval: Run 8 \(e-Transfers and cheques\)/);
+  assert.equal((await as(fTreasurer, fin).runQuery<{ payments: number }>("expenseReports:waitingForMe", { societyId: fin })).payments, 2, "the needs-you count includes the manual run");
+  await db.patch(runId, { status: "approved" });
+  await notifyBatchChange(ctxAs(fTreasurer), runId, "awaiting_approval");
+  assert.match(String((await rowsFor(fAdmin, "approval_outcome"))[0]?.title), /Payment run approved: Run 8/, "the run's maker hears it was approved");
+  await db.delete(runId);
   const waiting = await as(fTreasurer, fin).runQuery<{ payments: number; total: number }>("expenseReports:waitingForMe", { societyId: fin });
   assert.equal(waiting.payments, 1, "the needs-you count matches who was told");
+  await clear();
+
+  // A paid bill's money came back: the person who submitted it, and the treasurer and owners, are told.
+  const billId = await db.insert("bills", { societyId: fin, vendorName: "Printer", billNumber: "P-9", billDate: date(-10), dueDate: date(10), status: "approved", terms: "net_30", currency: "CAD", lines: [], totalCents: 25_000, paidCents: 0, payments: [], approvals: [], timeline: [], submittedByUserId: fBookkeeper, createdAtISO: iso(-10), updatedAtISO: iso(0) });
+  await notifyPaymentReturned(ctxAs(fAdmin), { societyId: fin, batch: { _id: runId, number: "8", format: "manual" }, item: { kind: "bill", billId, payeeName: "Printer", amountCents: 25_000 }, reason: "Cheque cancelled.", bankDetailsFlagged: false });
+  const back = await rowsFor(fBookkeeper, "approval_outcome");
+  assert.equal(back.length, 1);
+  assert.match(String((back[0] as any).title), /Bill payment came back: Printer bill P-9/);
+  assert.match(String((back[0] as any).body), /Cheque cancelled\. It can be paid again/);
+  assert.deepEqual([...await recipients("payment_returned")].sort(), [fOwner, fTreasurer].sort(), "the treasurer and owners, never the person who marked it");
+  assert.match(String((await rowsFor(fTreasurer, "payment_returned"))[0]?.body), /Run 8 \(e-Transfers and cheques\): Cheque cancelled\./);
   assert.equal((await as(fOwner, fin).runQuery<{ total: number }>("expenseReports:waitingForMe", { societyId: fin })).total, 0);
   assert.equal((await as(fDirector, fin).runQuery<{ total: number }>("expenseReports:waitingForMe", { societyId: fin })).total, 0, "a director without finance approval access has nothing waiting");
   await clear();
@@ -231,7 +274,8 @@ console.log("✓ digests: daily honours switches and opt-in texts; weekly is opt
   const memberSettingsFin: any = await memberFin.runQuery("notifications:settings", { societyId: fin });
   assert.ok(memberSettingsFin.kinds.includes("approval_outcome") && !memberSettingsFin.kinds.includes("approval_waiting") && !memberSettingsFin.kinds.includes("finance_role"), "a member hears outcomes of what they submitted, never approval or access notices");
   const ownerSettingsFin: any = await as(fOwner, fin).runQuery("notifications:settings", { societyId: fin });
-  for (const kind of ["approval_waiting", "approval_outcome", "payee_bank_changed", "edit_after_close", "approval_rule_change", "finance_role"]) assert.ok(ownerSettingsFin.kinds.includes(kind), `the owner can switch ${kind}`);
+  for (const kind of ["approval_waiting", "approval_outcome", "payee_bank_changed", "payment_returned", "edit_after_close", "approval_rule_change", "finance_role", "budget"]) assert.ok(ownerSettingsFin.kinds.includes(kind), `the owner can switch ${kind}`);
+  assert.ok(!memberSettingsFin.kinds.includes("payment_returned"), "a member never hears about returned payments to others");
   await assert.rejects(memberFin.runMutation("notifications:setMyPref", { societyId: fin, channel: "inApp", kind: "approval_waiting", enabled: true }), /don't receive/);
   const ownerFin = as(fOwner, fin);
   assert.ok((await ownerFin.runQuery<any[]>("notifications:list", { societyId: fin, limit: 200 })).some((row) => row.kind === "payee_bank_changed"));

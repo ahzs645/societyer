@@ -227,6 +227,15 @@ export async function upsertPortable(
     const policy = await loadClaimPolicy(ctx, args.societyId);
     const exception = policyExceptionFor(policy.policy, args, args.policyExceptionReason, actor);
     workflow.approvals = [];
+    // A declined claim, or one sent back for changes, starts over: no earlier decision or approvals carry into the new round.
+    if (existing) {
+      workflow.declinedReason = undefined;
+      workflow.declinedByUserId = undefined;
+      workflow.declinedAtISO = undefined;
+      workflow.changesRequested = undefined;
+      workflow.approverUserId = undefined;
+      workflow.approvedAtISO = undefined;
+    }
     workflow.approvalTrail = withTrail(
       { approvalTrail: (workflow.approvalTrail as any[]) ?? existing?.approvalTrail },
       trailEntry(actor, "submitted", exception ? `Policy exception: ${exception.reason}` : undefined),
