@@ -78,11 +78,17 @@ export const bankingTables = {
     status: v.string(), // unmatched | matched | discarded
     matchedTransactionId: v.optional(v.id("financialTransactions")),
     matchedExpenseReportId: v.optional(v.id("expenseReports")),
+    // A bill made from this document ("Make a bill").
+    matchedBillId: v.optional(v.id("bills")),
     matchedAtISO: v.optional(v.string()),
     matchedByName: v.optional(v.string()),
     matchScore: v.optional(v.number()),
     uploadedByUserId: v.optional(v.id("users")),
     uploadedByName: v.optional(v.string()),
+    // Forwarded by email: the sender's address and whether the provider
+    // verified it (DMARC, or SPF/DKIM), for "Do you know this sender?".
+    senderEmail: v.optional(v.string()),
+    senderVerified: v.optional(v.boolean()),
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
   })
@@ -96,7 +102,9 @@ export const bankingTables = {
     name: v.string(),
     limitCents: v.number(),
     currency: v.string(),
-    cycle: v.string(), // weekly | monthly | quarterly | once
+    cycle: v.string(), // weekly | monthly | quarterly | yearly | once
+    // Warned at 80% and 100% of the limit (shared/functions/spendBudgets.ts scanSpendBudgetAlerts).
+    ownerUserId: v.optional(v.id("users")),
     startDate: v.string(),
     endDate: v.optional(v.string()),
     committeeId: v.optional(v.id("committees")),

@@ -254,7 +254,7 @@
     "test:branded-reports": "tsx scripts/check-year-end-report-scope.ts && tsx scripts/check-branded-reports.tsx && tsx scripts/check-financial-report-documents.tsx",
     "test:document-designer-ui": "playwright test --config playwright.document-designer.config.ts",
     "test:document-design": "npm run test:document-templates && npm run test:template-gallery && npm run test:invoices && npm run test:billing-documents && npm run test:books-reports && npm run test:cash-flow-sankey && npm run test:branded-reports",
-    "test:bills": "tsx scripts/check-bills.ts && tsx scripts/check-imported-bills.ts",
+    "test:bills": "tsx scripts/check-bills.ts && tsx scripts/check-imported-bills.ts && tsx scripts/check-bill-drafts.ts && tsx scripts/check-t4a-slips.ts",
     "test:seed-parity": "tsx scripts/check-seed-parity.ts",
     "test:account-hierarchy": "tsx scripts/check-account-hierarchy.ts",
     "test:finance-automation": "tsx scripts/check-finance-automation.ts",

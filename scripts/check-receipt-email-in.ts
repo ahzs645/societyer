@@ -161,17 +161,17 @@ assert.ok(withinRateLimit(Array.from({ length: 500 }, () => minutesAgo(60 * 25))
 assert.equal(receiptTaxNote({ subtotalCents: 4800, gstCents: 240, pstCents: 336, totalCents: 5376 }, "CAD"), "From the receipt: Subtotal $48.00, GST $2.40, PST $3.36.");
 assert.equal(receiptTaxNote({ totalCents: 100 }), "", "nothing to note without tax lines");
 const vendors = [{ _id: "v1", name: "Coastal Hydro", defaultAccountId: "acct-utilities" }, { _id: "v2", name: "Other Co" }];
-const draft = billDraftFromReading({ vendor: "COASTAL HYDRO", date: "2026-10-12", totalCents: 16138, gstCents: 768, invoiceNumber: "INV-2231", currency: "CAD" }, null, vendors, new Set(["acct-utilities"]), "2026-11-20");
+const draft = billDraftFromReading({ values: { vendor: "COASTAL HYDRO", date: "2026-10-12", totalCents: 16138, gstCents: 768, invoiceNumber: "INV-2231", currency: "CAD" }, suggestion: null, vendors, lineAccountIds: new Set(["acct-utilities"]), today: "2026-11-20" });
 assert.equal(draft.vendorId, "v1", "the vendor on file");
 assert.equal(draft.billNumber, "INV-2231");
 assert.equal(draft.billDate, "2026-10-12");
-assert.deepEqual(draft.lines.map((line) => [line.amountCents, line.accountId]), [[16138, "acct-utilities"]]);
-assert.match(draft.notes ?? "", /GST \$7\.68/);
-const unknownVendor = billDraftFromReading({ vendor: "Brand New Supply" }, { source: "history", reason: "", confidence: 0.6, accountingAccountId: "acct-not-allowed" }, vendors, new Set(["acct-utilities"]), "2026-11-20");
+assert.deepEqual(draft.lines.map((line) => [line.amountCents, line.accountId, line.taxCode, line.taxIncluded]), [[16138, "acct-utilities", "GST", true]], "the GST read becomes the line's tax code, not a note");
+assert.deepEqual(draft.checks, [], "5% of the total's pre-tax amount is the GST printed");
+const unknownVendor = billDraftFromReading({ values: { vendor: "Brand New Supply" }, suggestion: { source: "history", reason: "", confidence: 0.6, accountingAccountId: "acct-not-allowed" }, vendors, lineAccountIds: new Set(["acct-utilities"]), today: "2026-11-20" });
 assert.equal(unknownVendor.vendorId, undefined);
 assert.equal(unknownVendor.billDate, "2026-11-20", "no date read: today");
 assert.deepEqual(unknownVendor.lines, [], "no total: no line");
-assert.match(unknownVendor.notes ?? "", /Vendor on the bill: Brand New Supply/);
+assert.equal(unknownVendor.vendorNameOnBill, "Brand New Supply", "offered as a new vendor");
 
 /* ------------------------------------------------ end to end on the demo */
 

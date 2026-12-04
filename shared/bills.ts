@@ -80,6 +80,8 @@ export type BillLine = {
   taxIncluded?: boolean;
   /** GST/HST on this line can't be claimed back (the purchase is for exempt activities). */
   noItc?: boolean;
+  /** The spend budget this cost is charged to (shared/spendBudgets.ts). */
+  spendBudgetId?: string;
 };
 
 /** The paid share of one bill line recognised by a payment's cash-only entry. */
@@ -287,6 +289,61 @@ export function findDuplicateBill<T extends DuplicateCandidate>(
       other.vendorId === bill.vendorId &&
       normalizeBillNumber(other.billNumber) === number) ?? null
   );
+}
+
+/** Same vendor and total within this many days of each other looks like the same bill entered twice. */
+export const DUPLICATE_WINDOW_DAYS = 14;
+
+export type BillDuplicateReason = "file" | "number" | "amount";
+
+export type BillDuplicateCandidate = DuplicateCandidate & {
+  billDate?: string | null;
+  totalCents?: number | null;
+  /** SHA-256 of the bill's file, when it has one. */
+  documentSha256?: string | null;
+};
+
+export type BillDuplicateWarning<T> = { bill: T; reason: BillDuplicateReason };
+
+/**
+ * Other live bills that may be this one: the same file (by content hash, any
+ * vendor), the same vendor and bill number, or the same vendor and total
+ * within 14 days of the bill date (which catches bills without a number).
+ * Each other bill is listed once, under its strongest reason. These are
+ * warnings to show; saving anyway is always allowed.
+ */
+export function billDuplicateWarnings<T extends BillDuplicateCandidate>(
+  bill: { _id?: string | null; vendorId?: string | null; billNumber?: string | null; billDate?: string | null; totalCents?: number | null; documentSha256?: string | null },
+  others: ReadonlyArray<T>,
+): Array<BillDuplicateWarning<T>> {
+  const number = normalizeBillNumber(bill.billNumber);
+  const out: Array<BillDuplicateWarning<T>> = [];
+  for (const other of others) {
+    if (other._id === bill._id || other.lifecycle === "canceled") continue;
+    if (bill.documentSha256 && other.documentSha256 === bill.documentSha256) {
+      out.push({ bill: other, reason: "file" });
+      continue;
+    }
+    if (!bill.vendorId || other.vendorId !== bill.vendorId) continue;
+    if (number && normalizeBillNumber(other.billNumber) === number) {
+      out.push({ bill: other, reason: "number" });
+      continue;
+    }
+    if (
+      bill.totalCents && bill.totalCents > 0 && other.totalCents === bill.totalCents &&
+      isCalendarDate(bill.billDate) && isCalendarDate(other.billDate) &&
+      Math.abs(daysBetween(bill.billDate, other.billDate)) <= DUPLICATE_WINDOW_DAYS
+    ) {
+      out.push({ bill: other, reason: "amount" });
+    }
+  }
+  const rank: Record<BillDuplicateReason, number> = { file: 0, number: 1, amount: 2 };
+  return out.sort((a, b) => rank[a.reason] - rank[b.reason]);
+}
+
+/** Plain words for why a bill looks like a duplicate. */
+export function billDuplicateReasonLabel(reason: BillDuplicateReason): string {
+  return reason === "file" ? "the same file" : reason === "number" ? "the same bill number" : `the same vendor and amount within ${DUPLICATE_WINDOW_DAYS} days`;
 }
 
 /* --------------------------------------------------------------- posting */

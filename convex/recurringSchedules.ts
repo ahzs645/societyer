@@ -48,6 +48,7 @@ export const save = authorizedMutation("recurringSchedules:save", mutation)({
     frequency: v.optional(v.string()),
     startDate: v.optional(v.string()),
     endKind: v.optional(v.string()),
+    businessDay: v.optional(v.string()),
     endAfterCount: v.optional(v.number()),
     endDate: v.optional(v.string()),
     memo: v.optional(v.string()),

@@ -406,7 +406,7 @@ export function ApprovalsPage() {
                 return <Link to={spendBudgetHref(row.spendBudget._id)}>{row.spendBudget.name}</Link>;
               if (field.name === "claimantName") return <>{row.claimantName}{row.isMine ? <span className="muted"> (you)</span> : null}</>;
               if (field.name === "amountCents") return <Money cents={row.amountCents} currency={row.currency} />;
-              if (field.name === "status") return <Badge tone={CLAIM_STATUS_TONE[row.status] ?? "neutral"}>{CLAIM_STATUS_LABEL[row.status] ?? row.status}</Badge>;
+              if (field.name === "status") return <Badge tone={row.changesRequested ? "warn" : CLAIM_STATUS_TONE[row.status] ?? "neutral"}>{row.changesRequested ? "Changes requested" : CLAIM_STATUS_LABEL[row.status] ?? row.status}</Badge>;
               if (field.name === "approvals") return tab === "drafts" ? <span className="muted">Not submitted</span> : <ApprovalProgress row={row} />;
               if (field.name === "flags")
                 return record.flags.length ? (
@@ -434,7 +434,7 @@ export function ApprovalsPage() {
               return (
                 <RecordTablePhoneCard
                   title={row.title}
-                  badge={tab === "closed" ? <Badge tone={CLAIM_STATUS_TONE[row.status] ?? "neutral"}>{CLAIM_STATUS_LABEL[row.status] ?? row.status}</Badge> : tab === "drafts" || tab === "paid" ? undefined : <ApprovalProgress row={row} />}
+                  badge={tab === "closed" ? <Badge tone={row.changesRequested ? "warn" : CLAIM_STATUS_TONE[row.status] ?? "neutral"}>{row.changesRequested ? "Changes requested" : CLAIM_STATUS_LABEL[row.status] ?? row.status}</Badge> : tab === "drafts" || tab === "paid" ? undefined : <ApprovalProgress row={row} />}
                   meta={[<Money key="amount" cents={row.amountCents} currency={row.currency} />, `${row.claimantName}${row.isMine ? " (you)" : ""}`]}
                   detail={[record.category, record.spendBudget, record.date ? formatDate(record.date) : "", ...record.flags.map((flag) => FLAG_BADGE[flag].label)]}
                   onOpen={open}

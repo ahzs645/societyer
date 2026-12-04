@@ -1,103 +1,243 @@
-import { useState } from "react";
-import { useMutation, useQuery } from "convex/react";
-import { Link } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { useQuery } from "convex/react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Landmark, Plus, Send, Settings2, Users } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { isLocalDataRuntime } from "@/lib/staticRuntime";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useSociety } from "@/hooks/useSociety";
-import { useConfirm } from "@/components/Modal";
+import { FIELD_TYPES, RecordListTable, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
+import { Badge, Drawer, EmptyState } from "@/components/ui";
+import { Tabs } from "@/components/primitives";
+import { Money } from "@/components/Money";
 import { PageHeader, PageLoading, SeedPrompt } from "@/pages/_helpers";
-import { downloadText } from "../../assets/assetUtils";
-import { PAYMENT_FILE_FORMAT_LABELS } from "../../../../shared/paymentFiles";
+import { formatDate, pluralize } from "@/lib/format";
+import { PAYMENT_BATCH_FORMAT_LABELS } from "../../../../shared/paymentFiles";
 import { BatchEditor, BatchSettings, PayeeSetup, type Batch, type BatchWorkspace } from "./PaymentBatchForms";
-import { FinancePanel, money, useFinanceOperation } from "./financeWorkflow";
+import { PaymentBatchPanel, STAGE_LABEL, STAGE_TONE, batchStage, type BatchStage } from "./PaymentBatchPanel";
 
-const STATUS: Record<Batch["status"], string> = { draft: "Draft", awaiting_approval: "Awaiting approval", approved: "Approved", sent: "Sent", matched: "Matched", canceled: "Canceled" };
+const TABS = ["all", "draft", "approval", "ready", "sent", "completed", "canceled"] as const;
+type BatchTab = (typeof TABS)[number];
 
+const TAB_LABEL: Record<BatchTab, string> = {
+  all: "All",
+  draft: "Drafts",
+  approval: "Needs approval",
+  ready: "Ready to send",
+  sent: "Waiting for the bank",
+  completed: "Paid",
+  canceled: "Canceled",
+};
+
+const EMPTY: Record<BatchTab, { title: string; description: string }> = {
+  all: { title: "No payment batches yet", description: "Pay several approved bills and reimbursements at once: by a bank file, or as a run of e-Transfers and cheques. Each batch is approved before it's sent." },
+  draft: { title: "No drafts", description: "Batches you're still putting together stay here until you submit them for approval." },
+  approval: { title: "Nothing needs approval", description: "Submitted batches wait here for the approvals your rules require." },
+  ready: { title: "Nothing ready to send", description: "Approved batches wait here until you upload the bank file or send the e-Transfers and cheques." },
+  sent: { title: "Nothing waiting for the bank", description: "Bank file batches wait here until the bank's debit is matched." },
+  completed: { title: "No paid batches yet", description: "Batches move here once they're paid." },
+  canceled: { title: "Nothing canceled", description: "Canceled batches stay here for the record." },
+};
+
+const BATCH_TABLE = staticRecordTable({
+  id: "payment-batches",
+  nameSingular: "paymentBatch",
+  namePlural: "paymentBatches",
+  labelSingular: "Payment batch",
+  labelPlural: "Payment batches",
+  labelIdentifierFieldName: "number",
+  fields: [
+    { name: "number", label: "Batch", fieldType: FIELD_TYPES.TEXT, size: 120, config: { groupable: false } },
+    { name: "paymentDate", label: "Payment date", fieldType: FIELD_TYPES.DATE, size: 130 },
+    {
+      name: "stage",
+      label: "Status",
+      fieldType: FIELD_TYPES.SELECT,
+      size: 190,
+      config: { options: (Object.keys(STAGE_LABEL) as BatchStage[]).map((stage) => ({ value: stage, label: STAGE_LABEL[stage], color: "gray" })) },
+    },
+    { name: "method", label: "Paid by", fieldType: FIELD_TYPES.TEXT, size: 220 },
+    { name: "payees", label: "Payees", fieldType: FIELD_TYPES.TEXT, size: 240, config: { groupable: false } },
+    { name: "itemCount", label: "Payments", fieldType: FIELD_TYPES.NUMBER, size: 100 },
+    { name: "totalCents", label: "Total", fieldType: FIELD_TYPES.CURRENCY, size: 140, config: { isCents: true } },
+    { name: "approvalSummary", label: "Approvals", fieldType: FIELD_TYPES.TEXT, size: 110 },
+    { name: "createdOn", label: "Created", fieldType: FIELD_TYPES.DATE, size: 120, isVisible: false },
+  ],
+});
+
+type BatchRecord = {
+  _id: string;
+  number: string;
+  paymentDate: string;
+  stage: BatchStage;
+  method: string;
+  payees: string;
+  itemCount: number;
+  totalCents: number;
+  approvalSummary: string;
+  createdOn: string;
+  batch: Batch;
+};
+
+function batchRecord(batch: Batch): BatchRecord {
+  const names = [...new Set(batch.items.map((item) => item.payeeName))];
+  return {
+    _id: batch._id,
+    number: batch.number,
+    paymentDate: batch.paymentDate,
+    stage: batchStage(batch),
+    method: PAYMENT_BATCH_FORMAT_LABELS[batch.format] ?? batch.format,
+    payees: names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(", "),
+    itemCount: batch.itemCount,
+    totalCents: batch.totalCents,
+    approvalSummary: batch.status === "draft" || batch.status === "canceled" ? "" : `${batch.approvals.length} of ${batch.approvalsRequired}`,
+    createdOn: batch.createdAtISO.slice(0, 10),
+    batch,
+  };
+}
+
+/**
+ * Payment batches: approved bills and reimbursements paid together, by a
+ * bank file (EFT) or as a run of e-Transfers and cheques. Tabs by stage, a
+ * searchable, sortable list (cards on phones), and a side panel for one
+ * batch with its payments, totals, approvals, bank file and history. Payees
+ * and the bank file settings open in their own panels.
+ */
 export function PaymentBatchesPage() {
   const society = useSociety();
   const hosted = !isLocalDataRuntime();
   const { canManageIntegration, canWrite, canExport } = useFinancePermissions();
   const data = useQuery(api.paymentBatches.workspace, society ? { societyId: society._id } : "skip") as BatchWorkspace | undefined;
-  const [editing, setEditing] = useState<string>();
-  if (society === undefined || (society && !data)) return <PageLoading />;
-  if (!society || !data) return <SeedPrompt />;
-  return <div className="page finance-workflow__stack">
-    <PageHeader title="Payment batches" actions={<>
-      <Link className="btn-action" to="/app/bills">Bills</Link>
-      {canWrite && <button className="btn-action btn-action--primary" onClick={() => setEditing("new")}>New batch</button>}
-    </>} />
-    {!hosted && <p className="notice notice--info">A hosted workspace is required to save encrypted bank details and download bank files.</p>}
-    {editing && <BatchEditor key={editing} societyId={society._id} data={data} batch={data.batches.find((batch) => batch._id === editing)} onClose={() => setEditing(undefined)} />}
-    {data.batches.length ? data.batches.map((batch) => <BatchReview key={batch._id} batch={batch} candidates={data.debitCandidates[batch._id] ?? []} canWrite={canWrite} canDownload={hosted && canManageIntegration && canExport} onEdit={() => setEditing(batch._id)} />)
-      : <FinancePanel title="Batches"><p className="muted">No payment batches yet.</p></FinancePanel>}
-    {hosted && canManageIntegration && <BatchSettings societyId={society._id} data={data} />}
-    <PayeeSetup societyId={society._id} data={data} canManage={hosted && canManageIntegration} />
-  </div>;
-}
+  const [params, setParams] = useSearchParams();
+  const rawTab = params.get("tab") as BatchTab | null;
+  const tab: BatchTab = rawTab && TABS.includes(rawTab) ? rawTab : "all";
+  const openId = params.get("batch");
+  const [editing, setEditing] = useState<string | null>(null);
+  const [side, setSide] = useState<"payees" | "settings" | null>(null);
 
-function BatchReview({ batch, candidates, canWrite, canDownload, onEdit }: {
-  batch: Batch;
-  candidates: BatchWorkspace["debitCandidates"][string];
-  canWrite: boolean;
-  canDownload: boolean;
-  onEdit: () => void;
-}) {
-  const submit = useMutation(api.paymentBatches.submit);
-  const approve = useMutation(api.paymentBatches.approve);
-  const decline = useMutation(api.paymentBatches.decline);
-  const cancel = useMutation(api.paymentBatches.cancel);
-  const generate = useMutation(api.paymentBatches.generateFile);
-  const sent = useMutation(api.paymentBatches.confirmSent);
-  const match = useMutation(api.paymentBatches.matchBankDebit);
-  const unmatch = useMutation(api.paymentBatches.unmatchBankDebit);
-  const confirm = useConfirm();
-  const { busy, run, feedback } = useFinanceOperation();
-  const format = PAYMENT_FILE_FORMAT_LABELS[batch.format];
-  const hasFile = (batch.files as { format: string }[]).some((file) => file.format === batch.format);
-  const waiting = batch.status === "awaiting_approval";
-  const approved = batch.status === "approved";
-  return <FinancePanel title={batch.number}>
-    <p><strong>{STATUS[batch.status]}</strong> · {money(batch.totalCents, batch.currency)} · {batch.paymentDate} · {format}</p>
-    <p>{batch.itemCount} {batch.itemCount === 1 ? "payment" : "payments"} · {batch.approvals.length} of {batch.approvalsRequired} approvals</p>
-    <details>
-      <summary>Review payments and approvals</summary>
-      <ul>{batch.items.map((item) => <li key={item.key}>{item.payeeName} · {money(item.amountCents, batch.currency)} · {item.banking ? `Account ${item.banking.accountMasked}` : "Bank details needed"}</li>)}</ul>
-      <ul>{(batch.approvals as { name: string; userId: string; atISO: string }[]).map((approval) => <li key={approval.userId}>{approval.name} approved on {approval.atISO.slice(0, 10)}</li>)}</ul>
-    </details>
-    {batch.declinedReason && <p>Returned to draft · {batch.declinedReason}</p>}
-    {waiting && !batch.canApprove && batch.cannotApproveReason && <p className="muted">{batch.cannotApproveReason}</p>}
-    <div className="finance-workflow__actions">
-      {canWrite && batch.status === "draft" && <>
-        <button className="btn" disabled={busy || batch.items.length !== batch.itemCount} onClick={onEdit}>Edit draft</button>
-        <button className="btn btn--primary" disabled={busy} onClick={() => void run(() => submit({ id: batch._id }), "Batch submitted for independent review.")}>Submit for approval</button>
-      </>}
-      {waiting && batch.canApprove && <button className="btn btn--primary" disabled={busy} onClick={() => void run(() => approve({ id: batch._id }), "Approval recorded.")}>Approve batch</button>}
-      {approved && canDownload && <button className="btn" disabled={busy} onClick={() => void run(async () => {
-        const file = await generate({ id: batch._id });
-        downloadText(file.fileName, file.content, file.mimeType);
-      }, "Bank file downloaded.")}>Download {format}</button>}
-      {approved && canWrite && <button className="btn btn--primary" disabled={busy || !hasFile} onClick={() => void run(async () => {
-        if (await confirm({ title: "Confirm bank submission", message: "Confirm only after uploading this batch’s file to the bank. This records the payments and uses the file number.", confirmLabel: "Confirm sent" })) await sent({ id: batch._id });
-      })}>Confirm sent</button>}
-      {canWrite && ["draft", "awaiting_approval", "approved"].includes(batch.status) && <button className="btn" disabled={busy} onClick={() => void run(async () => {
-        if (await confirm({ title: "Cancel this batch?", message: "Cancel only if the bank has not received a file for this batch.", confirmLabel: "Cancel batch" })) await cancel({ id: batch._id });
-      })}>Cancel batch</button>}
-      {canWrite && batch.status === "sent" && candidates.map((candidate) => <button className="btn" key={candidate._id} disabled={busy} onClick={() => void run(() => match({ id: batch._id, financialTransactionId: candidate._id }), "Bank debit matched.")}>Match {candidate.date} · {candidate.description || "bank debit"}</button>)}
-      {canWrite && batch.status === "matched" && <button className="btn" disabled={busy} onClick={() => void run(() => unmatch({ id: batch._id }), "Bank debit match removed.")}>Unmatch bank debit</button>}
+  const setParam = (changes: Record<string, string | null>, replace = true) => setParams((prev) => {
+    const next = new URLSearchParams(prev);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value == null) next.delete(key);
+      else next.set(key, value);
+    }
+    return next;
+  }, { replace });
+
+  const records = useMemo(() => (data?.batches ?? []).map(batchRecord), [data]);
+  const visible = useMemo(() => (tab === "all" ? records : records.filter((record) => record.stage === tab)), [records, tab]);
+  const counts = useMemo(() => Object.fromEntries(TABS.map((id) => [id, data ? (id === "all" ? records.length : records.filter((record) => record.stage === id).length) : null])) as Record<BatchTab, number | null>, [records, data]);
+
+  if (society === undefined) return <PageLoading />;
+  if (society === null) return <SeedPrompt />;
+
+  const openBatch = openId ? data?.batches.find((batch) => batch._id === openId) ?? null : null;
+  const editBatch = editing && editing !== "new" ? data?.batches.find((batch) => batch._id === editing) : undefined;
+  const canDownload = hosted && canManageIntegration && canExport;
+  const awaitingMe = (data?.batches ?? []).filter((batch) => batch.canApprove).length;
+
+  return (
+    <div className="page payment-batches-page">
+      <PageHeader
+        title="Payment batches"
+        icon={<Send size={16} />}
+        iconColor="green"
+        subtitle="Pay approved bills and reimbursements together, after approval."
+        info={
+          <p>
+            A batch pays several approved bills and reimbursements at once. Pay by a bank file (CPA-005 or a spreadsheet) that
+            you upload to your bank, or as a run of e-Transfers and cheques you send yourself. Every batch is approved under your
+            approval rules before it's sent, and confirming it sent records each payment on its bill or claim.
+          </p>
+        }
+        actions={
+          <>
+            <Link className="btn-action" to="/app/bills">Bills</Link>
+            <button type="button" className="btn-action" onClick={() => setSide("payees")}><Users size={12} aria-hidden="true" /> Payees</button>
+            {hosted && canManageIntegration && <button type="button" className="btn-action" onClick={() => setSide("settings")}><Settings2 size={12} aria-hidden="true" /> Bank file settings</button>}
+            {canWrite && <button type="button" className="btn-action btn-action--primary" disabled={!data} onClick={() => setEditing("new")}><Plus size={12} aria-hidden="true" /> New batch</button>}
+          </>
+        }
+      />
+      {!hosted && <p className="notice notice--info">Bank files need a hosted workspace to keep bank details encrypted. Runs of e-Transfers and cheques work here.</p>}
+      {awaitingMe > 0 && tab !== "approval" && (
+        <p className="notice notice--info">{pluralize(awaitingMe, "batch")} {awaitingMe === 1 ? "is" : "are"} waiting for your approval. <button type="button" className="link-button" onClick={() => setParam({ tab: "approval" })}>Show {awaitingMe === 1 ? "it" : "them"}</button></p>
+      )}
+
+      <Tabs<BatchTab>
+        value={tab}
+        onChange={(next) => setParam({ tab: next === "all" ? null : next })}
+        tabRoles
+        ariaLabel="Batch stages"
+        items={TABS.map((id) => ({ id, label: TAB_LABEL[id], count: counts[id] }))}
+      />
+
+      <RecordListTable<BatchRecord>
+        table={BATCH_TABLE}
+        tableId={`payment-batches-${tab}`}
+        label={tab === "all" ? "All batches" : TAB_LABEL[tab]}
+        icon={<Landmark size={14} />}
+        records={visible}
+        loading={data === undefined}
+        onOpen={(record) => setParam({ batch: record._id }, false)}
+        renderCell={({ record, field }) => {
+          if (field.name === "stage") return <Badge tone={STAGE_TONE[record.stage]}>{STAGE_LABEL[record.stage]}</Badge>;
+          if (field.name === "totalCents") return <Money cents={record.totalCents} currency={record.batch.currency} />;
+          if (field.name === "number") return <span className="num">{record.number}{record.batch.returnedCount ? <span className="muted"> · {record.batch.returnedCount} returned</span> : null}</span>;
+          return undefined;
+        }}
+        renderPhoneCard={(record, { open, selecting }) => (
+          <RecordTablePhoneCard
+            title={
+              <span className="bill-card__head">
+                <span className="bill-card__vendor">{record.number}</span>
+                <Money cents={record.totalCents} currency={record.batch.currency} />
+                <Badge tone={STAGE_TONE[record.stage]}>{STAGE_LABEL[record.stage]}</Badge>
+              </span>
+            }
+            recordName={`Payment batch ${record.number}`}
+            meta={[formatDate(record.paymentDate), pluralize(record.itemCount, "payment"), record.approvalSummary ? `${record.approvalSummary} approvals` : ""]}
+            detail={[record.payees, record.method]}
+            onOpen={open}
+            selecting={selecting}
+          />
+        )}
+        emptyState={
+          <EmptyState
+            icon={<Send size={20} />}
+            title={EMPTY[tab].title}
+            description={EMPTY[tab].description}
+            action={canWrite && (tab === "all" || tab === "draft") ? <button type="button" className="btn btn--sm btn--accent" onClick={() => setEditing("new")}><Plus size={12} aria-hidden="true" /> New batch</button> : undefined}
+          />
+        }
+      />
+
+      {data && openBatch && !editing && (
+        <PaymentBatchPanel
+          batch={openBatch}
+          data={data}
+          canWrite={canWrite}
+          canDownload={canDownload}
+          onClose={() => setParam({ batch: null })}
+          onEdit={() => setEditing(openBatch._id)}
+        />
+      )}
+      {data && editing && (
+        <Drawer open onClose={() => setEditing(null)} title={editBatch ? `Edit ${editBatch.number}` : "New payment batch"} size="wide" className="batch-editor">
+          <BatchEditor key={editing} societyId={society._id} data={data} batch={editBatch} onClose={() => setEditing(null)} onSaved={(id) => setParam({ batch: id, tab: null })} />
+        </Drawer>
+      )}
+      {data && side === "payees" && (
+        <Drawer open onClose={() => setSide(null)} title="Payees" className="batch-side">
+          <p className="muted">Who batches pay, linked to a vendor, a claimant or an employee. Bank file batches need each payee's bank details, kept encrypted.</p>
+          <PayeeSetup societyId={society._id} data={data} canManage={hosted && canManageIntegration} />
+        </Drawer>
+      )}
+      {data && side === "settings" && (
+        <Drawer open onClose={() => setSide(null)} title="Bank file settings" className="batch-side">
+          <BatchSettings societyId={society._id} data={data} />
+        </Drawer>
+      )}
     </div>
-    {canWrite && (waiting || approved) && <details>
-      <summary>Return to draft</summary>
-      <form className="finance-workflow__stack" onSubmit={(event) => {
-        event.preventDefault();
-        const reason = String(new FormData(event.currentTarget).get("reason"));
-        void run(() => decline({ id: batch._id, reason }), "Batch returned to draft.");
-      }}>
-        <label>Reason<input name="reason" maxLength={500} required /></label>
-        {hasFile && <p>Discard earlier downloads and verify that the bank has received no file for this batch.</p>}
-        <div className="finance-workflow__actions"><button className="btn" disabled={busy}>Return batch to draft</button></div>
-      </form>
-    </details>}
-    {feedback}
-  </FinancePanel>;
+  );
 }

@@ -453,6 +453,7 @@ const RECEIPT_CAPTURE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "receiptCapture:paperlessTarget", handler: receiptCaptureFns.paperlessTargetPortable }),
   definePortableMutation({ name: "receiptCapture:addFromPaperless", handler: receiptCaptureFns.addFromPaperlessPortable }),
   definePortableQuery({ name: "receiptCapture:settings", handler: receiptCaptureFns.settingsPortable }),
+  definePortableQuery({ name: "receiptCapture:receiptRule", handler: receiptCaptureFns.receiptRulePortable }),
   definePortableMutation({ name: "receiptCapture:setAiReading", handler: receiptCaptureFns.setAiReadingPortable }),
   definePortableMutation({ name: "receiptCapture:setAllowedSenders", handler: receiptCaptureFns.setAllowedSendersPortable }),
   definePortableMutation({ name: "receiptCapture:turnOffEmailIn", handler: receiptCaptureFns.turnOffEmailInPortable }),
@@ -538,11 +539,13 @@ const PAYMENT_BATCH_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "paymentBatches:saveSettings", handler: paymentBatchesFns.saveSettingsPortable }),
   definePortableMutation({ name: "paymentBatches:createBatch", handler: paymentBatchesFns.createBatchPortable }),
   definePortableMutation({ name: "paymentBatches:updateBatch", handler: paymentBatchesFns.updateBatchPortable }),
+  definePortableMutation({ name: "paymentBatches:setItemMethod", handler: paymentBatchesFns.setItemMethodPortable }),
   definePortableMutation({ name: "paymentBatches:submit", handler: paymentBatchesFns.submitBatchPortable }),
   definePortableMutation({ name: "paymentBatches:approve", handler: paymentBatchesFns.approveBatchPortable }),
   definePortableMutation({ name: "paymentBatches:decline", handler: paymentBatchesFns.declineBatchPortable }),
   definePortableMutation({ name: "paymentBatches:cancel", handler: paymentBatchesFns.cancelBatchPortable }),
   definePortableMutation({ name: "paymentBatches:confirmSent", handler: paymentBatchesFns.confirmSentPortable }),
+  definePortableMutation({ name: "paymentBatches:markItemReturned", handler: paymentBatchesFns.markItemReturnedPortable }),
   definePortableMutation({ name: "paymentBatches:matchBankDebit", handler: paymentBatchesFns.matchBankDebitPortable }),
   definePortableMutation({ name: "paymentBatches:unmatchBankDebit", handler: paymentBatchesFns.unmatchBankDebitPortable }),
 ];
@@ -1130,6 +1133,8 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "bills:remove", handler: billsFns.removePortable }),
   definePortableMutation({ name: "bills:attachDocument", handler: billsFns.attachDocumentPortable }),
   definePortableMutation({ name: "bills:upsertVendor", handler: billsFns.upsertVendorPortable }),
+  definePortableMutation({ name: "bills:saveVendorT4a", handler: billsFns.saveVendorT4aPortable }),
+  definePortableQuery({ name: "bills:t4aYear", handler: billsFns.t4aYearPortable }),
 
   // business registers: payroll records, corporate cards, invested reserves
   definePortableQuery({ name: "payroll:workspace", handler: businessRegistersFns.payrollWorkspacePortable }),

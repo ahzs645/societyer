@@ -218,7 +218,11 @@ export function BillDetailDrawer({
       {bill.notes && <p className="claim-drawer__notes">{bill.notes}</p>}
       {bill.possibleDuplicate && bill.status !== "canceled" && (
         <InspectorNote tone="warn" title="Possible duplicate">
-          Another bill from {bill.vendorName} has number {bill.possibleDuplicate.billNumber}.{" "}
+          {bill.possibleDuplicate.reason === "file"
+            ? "Another bill has the same file attached."
+            : bill.possibleDuplicate.reason === "amount"
+              ? `Another bill from ${bill.vendorName} has the same amount within 14 days${bill.possibleDuplicate.billNumber ? ` (${bill.possibleDuplicate.billNumber})` : ""}.`
+              : `Another bill from ${bill.vendorName} has number ${bill.possibleDuplicate.billNumber}.`}{" "}
           <button type="button" className="link-button" onClick={() => onOpenBill(bill.possibleDuplicate!._id)}>Open it</button>
         </InspectorNote>
       )}

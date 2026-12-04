@@ -33,7 +33,9 @@
 .bill-lines__row--funds { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(96px, 0.7fr) 32px; }
 // Tags sit under the line's fields, left of the remove column.
 .bill-lines__tags,
-.bill-lines__tax { grid-column: 1 / -2; min-width: 0; }
+.bill-lines__tax,
+.bill-lines__budget { grid-column: 1 / -2; min-width: 0; }
+.bill-lines__budget { max-width: 360px; }
 .bill-lines__row--head {
   color: token(text-tertiary);
   font-size: token(fs-xs);
@@ -130,3 +132,124 @@
   max-width: 100%;
   white-space: nowrap;
 }
+
+/* ------------------------------------------------------- list filters, cards */
+
+.bills-page__filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token(s-2);
+  margin: 0 0 token(s-2);
+  color: token(text-secondary);
+  font-size: token(fs-sm);
+}
+
+// Phone card: vendor, amount and status share the first line; the vendor shrinks.
+.bill-card__head {
+  display: flex;
+  align-items: center;
+  gap: token(s-2);
+  min-width: 0;
+  white-space: nowrap;
+  > .money { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+  > .bill-pill { flex: 0 0 auto; }
+}
+.bill-card__vendor { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ------------------------------------------------- bill from a document */
+
+// Wide panels: the bill's file on the left, the form on the right. The panel
+// can be narrower than the screen (the side inspector), so the split follows
+// the panel's own width.
+.bill-editor--with-document.drawer--wide { width: min(1320px, calc(100vw - 32px)); }
+.bill-editor--with-document.inspector-panel--wide { width: min(1320px, 100%); }
+.bill-editor__host { container: bill-split / inline-size; min-width: 0; }
+.bill-editor__split { display: flex; flex-direction: column; gap: token(s-3); min-width: 0; }
+.bill-editor__form { min-width: 0; }
+aside.bill-editor__doc {
+  height: min(60vh, 560px);
+  overflow: hidden;
+  border: 1px solid token(border);
+  border-radius: token(r-md);
+  background: token(bg-subtle);
+}
+@container bill-split (min-width: 900px) {
+  .bill-editor__split {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    align-items: start;
+    gap: token(s-4);
+  }
+  aside.bill-editor__doc {
+    position: sticky;
+    top: 0;
+    height: min(78vh, 900px);
+  }
+}
+.bill-editor__doc-status { margin: 0; padding: token(s-3); font-size: token(fs-sm); }
+.bill-editor__doc--folded {
+  border: 1px solid token(border);
+  border-radius: token(r-md);
+  background: token(bg-panel);
+}
+.bill-editor__doc-summary {
+  display: flex;
+  align-items: center;
+  gap: token(s-2);
+  min-height: 44px;
+  padding: 0 token(s-3);
+  cursor: pointer;
+  font-size: token(fs-sm);
+  font-weight: token(fw-medium);
+  > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.bill-editor__doc-body {
+  height: min(60vh, 520px);
+  overflow: hidden;
+  border-top: 1px solid token(border);
+}
+
+.bill-reading { display: flex; flex-direction: column; gap: token(s-1); }
+.bill-reading__line { margin: 0; font-size: token(fs-sm); overflow-wrap: anywhere; }
+.bill-reading__checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: token(s-1);
+  font-size: token(fs-sm);
+  li { overflow-wrap: anywhere; }
+}
+
+/* ---------------------------------------------------------------- T4A slips */
+
+.vendor-t4a__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token(s-2);
+  margin: token(s-2) 0;
+}
+.vendor-t4a__form { display: flex; flex-direction: column; gap: token(s-1); }
+.vendor-t4a-year { display: flex; flex-direction: column; gap: token(s-3); min-width: 0; }
+.vendor-t4a-year__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: token(s-3);
+  p { margin: token(s-1) 0 0; max-width: 70ch; font-size: token(fs-sm); }
+}
+.vendor-t4a-year__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token(s-2);
+  .select { min-width: 110px; }
+}
+.vendor-t4a-year__flags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.vendor-t4a-year__detail summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-size: token(fs-sm); }
+.vendor-t4a-import { display: flex; flex-direction: column; align-items: flex-start; gap: token(s-1); margin: token(s-2) 0; }
+.vendor-t4a-import p { margin: 0; }

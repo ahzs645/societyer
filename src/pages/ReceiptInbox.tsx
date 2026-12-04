@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Inbox, Mail, Wand2 } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
@@ -22,6 +22,9 @@ import { errorMessage } from "../features/financials/banking/types";
 import type { InboxItem, ReceiptCaptureSettings, ReceiptInboxData } from "../features/financials/receipts/types";
 import { ReceiptCaptureDrawer } from "../features/financials/receipts/ReceiptCaptureDrawer";
 import { FinancialsNav } from "../features/financials/components/FinancialsNav";
+import { BillDrawer } from "../features/bills/BillDrawer";
+import { draftFromWorkspace } from "../features/bills/useBillReading";
+import type { BillsWorkspace } from "../features/bills/types";
 import { isLocalDataRuntime } from "../lib/staticRuntime";
 
 const INBOX_TABS = ["unmatched", "matched", "discarded"] as const;
@@ -57,6 +60,8 @@ export function ReceiptInboxPage() {
   const { canWrite } = useFinancePermissions();
   const data = useQuery(api.receiptInbox.list, society ? { societyId: society._id } : "skip") as ReceiptInboxData | undefined;
   const matchAll = useMutation(api.receiptInbox.matchAllHighConfidence);
+  const setAllowedSenders = useMutation(api.receiptCapture.setAllowedSenders);
+  const navigate = useNavigate();
   const captureSettings = useQuery(api.receiptCapture.settings, society ? { societyId: society._id } : "skip") as ReceiptCaptureSettings | undefined;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const confirm = useConfirm();
@@ -65,6 +70,8 @@ export function ReceiptInboxPage() {
   const [busy, setBusy] = useState(false);
   const [claim, setClaim] = useState<ClaimEditorDraft | null>(null);
   const [cardReceipt, setCardReceipt] = useState<InboxItem | null>(null);
+  const [billFrom, setBillFrom] = useState<InboxItem | null>(null);
+  const billsWorkspace = useQuery(api.bills.workspace, billFrom && society ? { societyId: society._id } : "skip") as BillsWorkspace | undefined;
   const users = useQuery(api.users.list, claim && society ? { societyId: society._id } : "skip");
   const claims = useQuery(api.expenseReports.list, claim && society ? { societyId: society._id } : "skip");
 
@@ -72,6 +79,49 @@ export function ReceiptInboxPage() {
   if (society === null) return <SeedPrompt />;
 
   const rows: InboxItem[] = (data?.rows ?? []).filter((row) => row.status === tab);
+  const canTrustSenders = Boolean(captureSettings?.canManage) && !isLocalDataRuntime();
+
+  const trustSender = async (email: string) => {
+    const current = captureSettings?.allowedSenders ?? [];
+    if (current.includes(email)) return;
+    if (!current.length) {
+      const ok = await confirm({
+        title: `Trust ${email}?`,
+        message: "This starts your trusted senders list. Once the list has a sender, email from anyone not on it is turned away instead of landing in the inbox. You can change the list under Email and reading.",
+        confirmLabel: "Trust this sender",
+      });
+      if (!ok) return;
+    }
+    await setAllowedSenders({ societyId: society._id, senders: [...current, email] });
+    toast.success(`${email} is now a trusted sender`);
+  };
+
+  // "Make a bill": an emailed document from someone not on the trusted list asks first whether to trust them for next time.
+  const makeBill = async (item: InboxItem) => {
+    if (item.sender && !item.sender.trusted && canTrustSenders) {
+      const trust = await confirm({
+        title: "Do you know this sender?",
+        message: (
+          <p>
+            This bill came from {item.sender.email}, which isn't on your trusted senders list.
+            {!item.sender.verified ? " The email couldn't be verified, so it may not be from who it claims to be." : ""} Trust this
+            address for bills and receipts sent from now on? Either way, you check the bill before saving it.
+          </p>
+        ),
+        confirmLabel: "Trust and continue",
+        cancelLabel: "Not now",
+        tone: item.sender.verified ? undefined : "warn",
+      });
+      if (trust) {
+        try {
+          await trustSender(item.sender.email);
+        } catch (error: unknown) {
+          toast.error("Could not trust the sender", errorMessage(error));
+        }
+      }
+    }
+    setBillFrom(item);
+  };
   const highConfidence = data?.highConfidenceCount ?? 0;
 
   const runMatchAll = async () => {
@@ -142,7 +192,8 @@ export function ReceiptInboxPage() {
         <div className="card"><div className="card__body"><EmptyState icon={<Inbox size={20} />} title={EMPTY[tab].title} description={EMPTY[tab].description} /></div></div>
       ) : (
         <ul className="receipt-inbox__list">
-          {rows.map((item) => <ReceiptInboxItem key={item._id} item={item} societyId={society._id} canWrite={canWrite} aiReadingEnabled={Boolean(captureSettings?.aiReadingEnabled) && !society.demoMode && !isLocalDataRuntime()} onCard={() => setCardReceipt(item)} onClaim={() => setClaim({
+          {rows.map((item) => <ReceiptInboxItem key={item._id} item={item} societyId={society._id} canWrite={canWrite} aiReadingEnabled={Boolean(captureSettings?.aiReadingEnabled) && !society.demoMode && !isLocalDataRuntime()}
+            canTrustSenders={canTrustSenders} onTrustSender={trustSender} onBill={() => void makeBill(item)} onCard={() => setCardReceipt(item)} onClaim={() => setClaim({
             claimantName: me?.displayName ?? "", claimantUserId: me?._id ?? "", title: item.merchant ? `${item.merchant} expense` : "", category: claimCategoryFor(item),
             amountDollars: centsToDollarInput(item.amountCents), currency: item.currency ?? "CAD", incurredAtISO: item.date ?? "",
             submittedAtISO: "", status: "Draft", receiptDocumentId: item.documentId, receiptInboxItemId: item._id, paymentReference: "", notes: claimReceiptNote(item),
@@ -152,6 +203,29 @@ export function ReceiptInboxPage() {
       {claim && <ClaimEditorDrawer draft={claim} onChange={setClaim} onClose={() => setClaim(null)} onSaved={() => setTab("matched")} societyId={society._id}
         users={users} claims={claims} documents={undefined} categories={CLAIM_CATEGORIES} statuses={["Draft", "Submitted"]} />}
       {settingsOpen && <ReceiptCaptureDrawer societyId={society._id} canWrite={canWrite} settings={captureSettings} demo={Boolean(society.demoMode)} onClose={() => setSettingsOpen(false)} />}
+      {billFrom && billsWorkspace && (
+        <BillDrawer
+          open
+          onClose={() => setBillFrom(null)}
+          societyId={society._id}
+          workspace={billsWorkspace}
+          bill={null}
+          canWrite={canWrite}
+          source={{
+            documentId: billFrom.documentId,
+            documentTitle: billFrom.document?.title ?? billFrom.fileName,
+            receiptInboxItemId: billFrom._id,
+            draft: draftFromWorkspace(
+              billFrom.reading && billFrom.reading.status !== "no_text"
+                ? billFrom.reading
+                : { values: { vendor: billFrom.merchant, totalCents: billFrom.amountCents, date: billFrom.date, currency: billFrom.currency }, suggestion: null, taxIncluded: false },
+              billsWorkspace,
+            ),
+          }}
+          onSaved={() => setTab("matched")}
+          onOpenBill={(id) => { setBillFrom(null); navigate(`/app/bills?bill=${encodeURIComponent(id)}`); }}
+        />
+      )}
       {cardReceipt && <AddBankTransactionDrawer open expense receipt={cardReceipt} canWrite={canWrite} societyId={society._id} onClose={() => setCardReceipt(null)} onSaved={() => setTab("matched")} />}
     </div>
   );

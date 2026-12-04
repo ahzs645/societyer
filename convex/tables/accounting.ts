@@ -92,6 +92,26 @@ export const accountingTables = {
     defaultTerms: v.optional(v.string()),
     paymentMethod: v.optional(v.string()),
     paymentDetails: v.optional(v.string()),
+    // T4A slips (shared/t4aSlips.ts): whether the vendor gets one, for what
+    // kind of payment, and the name and address printed on it. The SIN or
+    // business number lives in the access vault; only a masked form is here.
+    t4aIssue: v.optional(v.boolean()),
+    t4aPaymentKind: v.optional(v.string()), // fees_for_services | honorarium | other_income | commissions
+    t4aRecipientType: v.optional(v.string()), // individual | business
+    t4aLegalName: v.optional(v.string()),
+    t4aGivenName: v.optional(v.string()),
+    t4aSurname: v.optional(v.string()),
+    t4aAddress: v.optional(v.object({
+      line1: v.string(),
+      line2: v.optional(v.string()),
+      city: v.string(),
+      province: v.string(),
+      country: v.string(),
+      postalCode: v.string(),
+    })),
+    t4aTaxNumberVaultItemId: v.optional(v.id("secretVaultItems")),
+    t4aTaxNumberMasked: v.optional(v.string()),
+    t4aTaxNumberUpdatedAtISO: v.optional(v.string()),
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
   })

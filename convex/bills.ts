@@ -19,8 +19,15 @@ import {
   removePortable,
   attachDocumentPortable,
   upsertVendorPortable,
+  saveVendorT4aPortable,
+  t4aYearPortable,
 } from "../shared/functions/bills";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
+import type { MutationCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { writeIntegrationCredentialToVault } from "./secrets";
+import { requirePermissionPortable } from "../shared/functions/permissions";
+import { maskTaxNumber, taxNumberProblem, type T4aRecipientType } from "../shared/t4aSlips";
 
 // Lines arrive from the bill drawer; the handler normalises and validates them.
 const clientLineValidator = v.object({
@@ -33,6 +40,7 @@ const clientLineValidator = v.object({
   taxCode: v.optional(v.string()),
   taxIncluded: v.optional(v.boolean()),
   noItc: v.optional(v.boolean()),
+  spendBudgetId: v.optional(v.id("spendBudgets")),
 });
 
 export const workspace = authorizedQuery("bills:workspace", query)({
@@ -57,6 +65,7 @@ export const upsert = authorizedMutation("bills:upsert", mutation)({
     source: v.optional(v.string()),
     provider: v.optional(v.string()),
     externalId: v.optional(v.string()),
+    receiptInboxItemId: v.optional(v.id("receiptInboxItems")),
   },
   returns: v.any(),
   handler: async (ctx, args) => upsertPortable(await toPortableMutationCtx(ctx), args),
@@ -170,6 +179,70 @@ export const upsertVendor = authorizedMutation("bills:upsertVendor", mutation)({
   },
   returns: v.any(),
   handler: async (ctx, args) => upsertVendorPortable(await toPortableMutationCtx(ctx), args),
+});
+
+const t4aAddressValidator = v.object({
+  line1: v.string(),
+  line2: v.optional(v.string()),
+  city: v.string(),
+  province: v.string(),
+  country: v.string(),
+  postalCode: v.string(),
+});
+
+export const saveVendorT4a = authorizedMutation("bills:saveVendorT4a", mutation)({
+  args: {
+    societyId: v.id("societies"),
+    id: v.id("accountingCounterparties"),
+    issue: v.boolean(),
+    paymentKind: v.optional(v.string()),
+    recipientType: v.optional(v.string()),
+    legalName: v.optional(v.string()),
+    givenName: v.optional(v.string()),
+    surname: v.optional(v.string()),
+    address: v.optional(t4aAddressValidator),
+  },
+  returns: v.any(),
+  handler: async (ctx, args) => saveVendorT4aPortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const t4aYear = authorizedQuery("bills:t4aYear", query)({
+  args: { societyId: v.id("societies"), year: v.number() },
+  returns: v.any(),
+  handler: async (ctx, args) => t4aYearPortable(await toPortableQueryCtx(ctx), args),
+});
+
+/**
+ * A vendor's SIN or business number for its T4A slip, saved into the access
+ * vault (Admin). Only a masked form ("SIN ••• ••• 789") is kept on the
+ * vendor; the number itself is never returned to the page.
+ */
+export const saveVendorTaxNumber = authorizedMutation("bills:saveVendorTaxNumber", mutation)({
+  args: { id: v.id("accountingCounterparties"), recipientType: v.string(), value: v.string(), actingUserId: v.optional(v.id("users")) },
+  returns: v.object({ masked: v.string() }),
+  handler: async (ctx: MutationCtx, args: { id: Id<"accountingCounterparties">; recipientType: string; value: string; actingUserId?: Id<"users"> }) => {
+    const vendor = await ctx.db.get(args.id);
+    if (!vendor || vendor.kind !== "vendor") throw new Error("Vendor not found.");
+    await requirePermissionPortable(await toPortableQueryCtx(ctx), String(vendor.societyId), "financials:write");
+    const kind: T4aRecipientType = args.recipientType === "business" ? "business" : "individual";
+    const clean = args.value.replace(/[\s-]/g, "").toUpperCase();
+    const problem = taxNumberProblem(kind, clean);
+    if (problem) throw new Error(problem);
+    const masked = maskTaxNumber(kind, clean);
+    const vaultItemId = await writeIntegrationCredentialToVault(ctx, {
+      societyId: vendor.societyId,
+      actingUserId: args.actingUserId,
+      existingVaultItemId: vendor.t4aTaxNumberVaultItemId,
+      name: `T4A ${kind === "individual" ? "SIN" : "business number"}: ${vendor.name}`.slice(0, 120),
+      service: "T4A slip",
+      value: clean,
+      preview: masked,
+      credentialType: kind === "individual" ? "sin" : "business_number",
+    });
+    const now = new Date().toISOString();
+    await ctx.db.patch(vendor._id, { t4aTaxNumberVaultItemId: vaultItemId, t4aTaxNumberMasked: masked, t4aRecipientType: kind, t4aTaxNumberUpdatedAtISO: now, updatedAtISO: now });
+    return { masked };
+  },
 });
 
 export const recordAdjustment = authorizedMutation("bills:recordAdjustment", mutation)({args:{id:v.id("bills"),kind:v.union(v.literal("credit"),v.literal("write_off"),v.literal("refund")),date:v.string(),amountCents:v.number(),reason:v.string(),idempotencyKey:v.string(),adjustmentAccountId:v.optional(v.id("financialAccounts")),sourcePaymentKey:v.optional(v.string()),cashAccountId:v.optional(v.id("financialAccounts")),reference:v.optional(v.string())},returns:v.string(),handler:async(ctx,args)=>recordAdjustmentPortable(await toPortableMutationCtx(ctx),args)});

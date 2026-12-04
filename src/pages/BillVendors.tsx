@@ -12,6 +12,8 @@ import { Money } from "../components/Money";
 import { pluralize } from "../lib/format";
 import { BILL_PAYMENT_METHOD_LABEL, isBillPaymentMethod } from "../../shared/bills";
 import { VendorDrawer } from "../features/bills/VendorDrawer";
+import { VendorT4aYear } from "../features/bills/VendorT4aYear";
+import { Tabs } from "../components/primitives";
 import type { BillsWorkspace, BillVendor } from "../features/bills/types";
 
 type VendorRecord = BillVendor & { paymentMethodLabel: string };
@@ -28,6 +30,13 @@ export function BillVendorsPage() {
   const workspace = useQuery(api.bills.workspace, society ? { societyId: society._id } : "skip") as BillsWorkspace | undefined;
   const [params, setParams] = useSearchParams();
   const openId = params.get("vendor");
+  const tab: "vendors" | "t4a" = params.get("tab") === "t4a" ? "t4a" : "vendors";
+  const setTab = (next: "vendors" | "t4a") => setParams((prev) => {
+    const out = new URLSearchParams(prev);
+    if (next === "t4a") out.set("tab", "t4a");
+    else out.delete("tab");
+    return out;
+  }, { replace: true });
   const setOpen = (id: string | null) => {
     setParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -74,6 +83,20 @@ export function BillVendorsPage() {
         <StatTile label="Total paid" icon={<CheckCircle2 size={14} />} value={<Money variant="hero" cents={workspace ? totals.paid : null} />} sub="Across every bill" href="/app/bills?tab=paid" actionLabel="Show paid bills" />
       </StatStrip>
 
+      <Tabs<"vendors" | "t4a">
+        value={tab}
+        onChange={setTab}
+        tabRoles
+        ariaLabel="Vendor views"
+        items={[
+          { id: "vendors", label: "All vendors", count: workspace ? records.length : null },
+          { id: "t4a", label: "Year-end T4A", count: workspace ? records.filter((vendor) => vendor.t4a).length : null },
+        ]}
+      />
+
+      {tab === "t4a" && workspace ? (
+        <VendorT4aYear societyId={society._id} today={workspace.today} onOpenVendor={(id) => setOpen(id)} />
+      ) : (
       <ObjectRecordTable
         societyId={society._id}
         nameSingular="billVendor"
@@ -97,6 +120,7 @@ export function BillVendorsPage() {
           />
         }
       />
+      )}
 
       {workspace && (openId === "new" || active) && (
         <VendorDrawer open onClose={() => setOpen(null)} societyId={society._id} workspace={workspace} vendor={active} canWrite={canWrite} />

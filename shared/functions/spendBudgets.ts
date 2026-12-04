@@ -2,22 +2,30 @@
  * PORTABLE FUNCTIONS: committee spend budgets.
  *
  * A spend budget caps what a committee and/or named people may spend per
- * cycle (weekly, monthly, quarterly) or once. "% spent" comes from spend
- * entries (shared/spendBudgets.ts); `loadSpendSources` is the one place that
- * decides which records count: expense claims and money-out bank
- * transactions assigned to a budget (a claim's matched payout line is not
- * counted twice; see shared/spendBudgets.ts). Each handler runs unchanged on hosted Convex, the local
- * Dexie runtime, and the convex-test oracle.
+ * cycle (weekly, monthly, quarterly, yearly) or once. "% spent" comes from
+ * spend entries (shared/spendBudgets.ts); `loadSpendSources` is the one place
+ * that decides which records count: expense claims, approved bills' lines and
+ * money-out bank transactions assigned to a budget (a claim's matched payout
+ * line is not counted twice; see shared/spendBudgets.ts). A budget's owner is
+ * warned at 80% and 100% of the limit (`scanSpendBudgetAlerts`, run with the
+ * workspace alert scan). Each handler runs unchanged on hosted Convex, the
+ * local Dexie runtime, and the convex-test oracle.
  */
 
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireOwnedRow, requireSocietyMembership } from "./access";
 import { requirePermissionPortable } from "./permissions";
 import { todayDateOnly } from "../dateOnly";
+import { billPaidCents, billTotalCents } from "../bills";
+import { resolutionCalendarDate, resolutionTimeZone } from "../writtenResolutionEvidence";
+import { lineGrossCents } from "../salesTax/taxCodes";
 import {
   SPEND_BUDGET_CYCLE_LABELS,
   SPEND_BUDGET_STATUS_LABELS,
+  billSpendEntries,
   budgetSpend,
+  spendAlertLevel,
+  type BillForSpend,
   claimBudgetImpact,
   claimSpendEntries,
   cycleWindow,
@@ -40,8 +48,34 @@ export type SpendBudgetRow = PortableDoc & SpendBudgetLike & {
   name: string;
   currency: string;
   notes?: string;
+  /** Warned at 80% and 100% of the limit. */
+  ownerUserId?: string;
   createdAtISO: string;
 };
+
+type BillRow = PortableDoc & {
+  societyId: string;
+  status: string;
+  billDate: string;
+  vendorName?: string;
+  billNumber?: string;
+  lines: Array<{ key: string; amountCents: number; taxCode?: string; taxIncluded?: boolean; spendBudgetId?: string }>;
+  payments?: Array<{ amountCents: number; kind?: string; reversedDate?: string }>;
+};
+
+/** Bills as spend: each line's amount with tax, the bill's paid share. */
+function billsForSpend(bills: readonly BillRow[]): BillForSpend[] {
+  return bills
+    .filter((bill) => bill.lines?.some((line) => line.spendBudgetId))
+    .map((bill) => ({
+      _id: String(bill._id),
+      status: bill.status,
+      billDate: bill.billDate,
+      totalCents: billTotalCents(bill.lines),
+      paidCents: billPaidCents(bill.payments ?? []),
+      lines: bill.lines.map((line) => ({ key: line.key, amountCents: line.amountCents, spendBudgetId: line.spendBudgetId, grossCents: lineGrossCents(line) })),
+    }));
+}
 
 type ClaimRow = PortableDoc & ClaimForSpend & { title: string; claimantName: string; claimantUserId?: string; claimType?: string };
 type MemberRow = PortableDoc & CommitteeMemberLike;
@@ -52,15 +86,18 @@ type UserRow = PortableDoc & UserLike;
  * Where spend comes from: claims and money-out bank transactions assigned to
  * a budget. Add a source here (card spend) and every budget figure picks it up.
  */
-export async function loadSpendSources(ctx: PortableQueryCtx, societyId: string): Promise<{ sources: SpendSource[]; claims: ClaimRow[]; transactions: TransactionRow[] }> {
-  const [claims, allTransactions] = await Promise.all([
+export async function loadSpendSources(ctx: PortableQueryCtx, societyId: string): Promise<{ sources: SpendSource[]; claims: ClaimRow[]; transactions: TransactionRow[]; bills: BillRow[] }> {
+  const [claims, allTransactions, allBills] = await Promise.all([
     ctx.db.query<ClaimRow>("expenseReports").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query<TransactionRow>("financialTransactions").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
+    ctx.db.query<BillRow>("bills").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(5000),
   ]);
   const claimEntries = claimSpendEntries(claims);
   const transactionEntries = transactionSpendEntries(allTransactions, claims);
+  const bills = allBills.filter((bill) => bill.lines?.some((line) => line.spendBudgetId));
+  const billEntries = billSpendEntries(billsForSpend(bills));
   const counted = new Set(transactionEntries.map((entry) => entry.sourceId));
-  return { sources: [() => claimEntries, () => transactionEntries], claims, transactions: allTransactions.filter((txn) => counted.has(String(txn._id))) };
+  return { sources: [() => claimEntries, () => transactionEntries, () => billEntries], claims, transactions: allTransactions.filter((txn) => counted.has(String(txn._id))), bills };
 }
 
 /**
@@ -98,11 +135,13 @@ const userName = (user: UserLike) => String(user.displayName ?? user.name ?? use
 export async function listPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   const viewer = await requireSocietyMembership(ctx, societyId);
   const today = todayDateOnly();
-  const [budgets, { sources, claims, transactions }, people] = await Promise.all([
+  const [budgets, { sources, claims, transactions, bills }, people] = await Promise.all([
     ctx.db.query<SpendBudgetRow>("spendBudgets").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     loadSpendSources(ctx, societyId),
     loadPeople(ctx, societyId),
   ]);
+  const billSpend = billSpendEntries(billsForSpend(bills));
+  const billById = new Map(bills.map((bill) => [String(bill._id), bill]));
   const userById = new Map(people.users.map((row) => [String(row._id), row]));
   const committeeById = new Map(people.committees.map((row) => [String(row._id), row]));
   const rows = budgets.map((budget) => {
@@ -119,6 +158,18 @@ export async function listPortable(ctx: PortableQueryCtx, { societyId }: { socie
       .sort((a, b) => String(b.date).localeCompare(String(a.date)))
       .map((txn) => ({ _id: String(txn._id), date: String(txn.date), description: String(txn.counterparty || txn.description || "Bank transaction"), amountCents: Math.abs(Number(txn.amountCents) || 0) }));
     const committee = budget.committeeId ? committeeById.get(String(budget.committeeId)) : undefined;
+    // Bill lines charged here in this window, one row per bill.
+    const windowBills = new Map<string, { _id: string; billDate: string; description: string; committedCents: number; paidCents: number }>();
+    for (const entry of billSpend) {
+      if (entry.budgetId !== String(budget._id) || entry.date < spend.window.start || entry.date > spend.window.end) continue;
+      const billId = entry.sourceId.split(":")[0];
+      const bill = billById.get(billId);
+      const row = windowBills.get(billId) ?? { _id: billId, billDate: entry.date, description: [bill?.vendorName ?? "Bill", bill?.billNumber].filter(Boolean).join(" · "), committedCents: 0, paidCents: 0 };
+      if (entry.stage === "committed") row.committedCents += entry.amountCents;
+      else row.paidCents += entry.amountCents;
+      windowBills.set(billId, row);
+    }
+    const owner = budget.ownerUserId ? userById.get(String(budget.ownerUserId)) : undefined;
     return {
       _id: String(budget._id),
       name: budget.name,
@@ -139,6 +190,9 @@ export async function listPortable(ctx: PortableQueryCtx, { societyId }: { socie
       spend,
       claims: windowClaims,
       transactions: windowTransactions,
+      bills: [...windowBills.values()].sort((a, b) => b.billDate.localeCompare(a.billDate)),
+      ownerUserId: budget.ownerUserId ? String(budget.ownerUserId) : undefined,
+      ownerName: owner ? userName(owner) : undefined,
       canCharge: status !== "ended" && isAssignedToBudget(budget, userById.get(String(viewer._id)) ?? null, people.members, today),
     };
   });
@@ -220,7 +274,7 @@ export async function requireBudgetForClaimant(ctx: PortableQueryCtx, societyId:
 /** Create or edit a spend budget. */
 export async function upsertPortable(
   ctx: PortableMutationCtx,
-  args: { id?: string; societyId: string; name: string; limitCents: number; cycle: string; startDate: string; endDate?: string; committeeId?: string; memberUserIds?: string[]; notes?: string },
+  args: { id?: string; societyId: string; name: string; limitCents: number; cycle: string; startDate: string; endDate?: string; committeeId?: string; memberUserIds?: string[]; notes?: string; ownerUserId?: string },
 ) {
   const user = await requirePermissionPortable(ctx, args.societyId, "financials:write");
   const memberUserIds = [...new Set((args.memberUserIds ?? []).map(String))];
@@ -229,6 +283,7 @@ export async function upsertPortable(
     args.id ? getOwned(ctx, "spendBudgets", args.id, args.societyId) : Promise.resolve(),
     args.committeeId ? getOwned(ctx, "committees", args.committeeId, args.societyId) : Promise.resolve(),
     ...memberUserIds.map((id) => getOwned(ctx, "users", id, args.societyId)),
+    args.ownerUserId ? getOwned(ctx, "users", args.ownerUserId, args.societyId) : Promise.resolve(),
   ]);
   const errors = validateSpendBudget({ ...args, memberUserIds });
   if (errors.length) throw new Error(errors[0]);
@@ -242,6 +297,7 @@ export async function upsertPortable(
     committeeId: args.committeeId || undefined,
     memberUserIds,
     notes: args.notes?.trim() || undefined,
+    ownerUserId: args.ownerUserId || undefined,
     updatedAtISO: nowISO,
   };
   if (args.id) {
@@ -256,6 +312,48 @@ export async function upsertPortable(
     ...(userId.startsWith("local-workspace-owner:") ? {} : { createdByUserId: userId }),
     createdAtISO: nowISO,
   });
+}
+
+/**
+ * Warn each active budget's owner when its current cycle reaches 80% and
+ * again at 100% of the limit: one "Budget alerts" notification per level per
+ * cycle, addressed to the owner. Run with the workspace alert scan.
+ */
+export async function scanSpendBudgetAlerts(ctx: PortableMutationCtx, societyId: string, onDate?: string): Promise<number> {
+  const organization = await ctx.db.get(societyId, "societies");
+  const today = onDate ?? resolutionCalendarDate(new Date().toISOString(), resolutionTimeZone(organization as Parameters<typeof resolutionTimeZone>[0])) ?? todayDateOnly();
+  const budgets = (await ctx.db.query<SpendBudgetRow>("spendBudgets").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(500))
+    .filter((budget) => budget.ownerUserId && !budget.archivedAtISO && spendBudgetStatus(budget, today) === "active");
+  if (!budgets.length) return 0;
+  const { sources } = await loadSpendSources(ctx, societyId);
+  const recent = await ctx.db.query<PortableDoc & { title?: string; userId?: string }>("notifications").withIndex("by_society", (q) => q.eq("societyId", societyId)).order("desc").take(500);
+  const raised = new Set(recent.map((row) => `${row.userId ?? ""}:${row.title ?? ""}`));
+  let created = 0;
+  for (const budget of budgets) {
+    const spend = budgetSpend(budget, sources, today);
+    const level = spendAlertLevel(spend);
+    if (!level) continue;
+    const owner = await ctx.db.get<PortableDoc & { societyId: string; status?: string }>(String(budget.ownerUserId), "users");
+    if (!owner || String(owner.societyId) !== String(societyId) || (owner.status && owner.status !== "Active")) continue;
+    const cycle = budget.cycle === "once" ? "" : ` (${spend.window.start} to ${spend.window.end})`;
+    const title = level >= 100 ? `${budget.name} is at its limit${cycle}` : `${budget.name} has used ${level}% of its limit${cycle}`;
+    const key = `${owner._id}:${title}`;
+    if (raised.has(key)) continue;
+    const dollars = (cents: number) => `$${(cents / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
+    await ctx.db.insert("notifications", {
+      societyId,
+      userId: owner._id,
+      kind: "budget",
+      severity: level >= 100 ? "err" : "warn",
+      title,
+      body: `${dollars(spend.spentCents)} of ${dollars(budget.limitCents)} used: ${dollars(spend.paidCents)} paid and ${dollars(spend.committedCents)} committed.`,
+      linkHref: `/app/spend-budgets?budget=${encodeURIComponent(String(budget._id))}`,
+      createdAtISO: new Date().toISOString(),
+    });
+    raised.add(key);
+    created += 1;
+  }
+  return created;
 }
 
 /** Archive (no new claims; history kept) or restore a budget. */

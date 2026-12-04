@@ -24,6 +24,8 @@ export const billLineValidator = v.object({
   taxCode: v.optional(v.string()),
   taxIncluded: v.optional(v.boolean()),
   noItc: v.optional(v.boolean()),
+  // The spend budget this cost is charged to (shared/spendBudgets.ts).
+  spendBudgetId: v.optional(v.id("spendBudgets")),
 });
 
 // What linking a bank line changed on it, so removing the payment puts it back.
@@ -106,6 +108,8 @@ export const billTables = {
     lines: v.array(billLineValidator),
     notes: v.optional(v.string()),
     documentId: v.optional(v.id("documents")),
+    // SHA-256 of the bill file when it was attached, for the duplicate-file warning.
+    documentSha256: v.optional(v.string()),
     status: v.string(), // draft | awaiting_approval | approved | scheduled | canceled (open / partially paid / paid / overdue are derived)
     // Denormalised from lines/payments for exports and sorting.
     totalCents: v.number(),

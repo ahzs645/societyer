@@ -10,7 +10,7 @@ import { Select } from "../../../components/Select";
 import { useToast } from "../../../components/Toast";
 import { useCreateReceiptDocument } from "../receipts/useCreateReceiptDocument";
 import { useWorkspaceStoragePolicy } from "../../../hooks/useWorkspaceStoragePolicy";
-import { RECEIPT_ATTENTION_THRESHOLD_CENTS } from "../../../../shared/transactionAttention";
+import { useReceiptThreshold } from "../receipts/useReceiptThreshold";
 import { formatMoney } from "../../../lib/money";
 
 /** Receipts kept as documents follow the usual seven-year finance retention. */
@@ -47,6 +47,7 @@ export function TransactionReceipt({
   const canUpload = canWrite && loaded && can("documents:write");
   const toast = useToast();
   const createReceipt = useCreateReceiptDocument(societyId);
+  const receiptThreshold = useReceiptThreshold(societyId);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const attached = useQuery(api.documents.get, txn.receiptDocumentId ? { id: txn.receiptDocumentId as any } : "skip") as { _id: string; title?: string; fileName?: string } | null | undefined;
@@ -94,7 +95,7 @@ export function TransactionReceipt({
     );
   }
 
-  const needed = txn.amountCents <= -RECEIPT_ATTENTION_THRESHOLD_CENTS;
+  const needed = txn.amountCents <= -receiptThreshold;
   return (
     <div className="txn-receipt">
       {canUpload && storage ? (
@@ -113,7 +114,7 @@ export function TransactionReceipt({
             txn.receiptStatus === "attached"
               ? "Marked as received in the bank feed. Add the file to keep it with this transaction."
               : needed
-                ? `Payments over ${formatMoney(RECEIPT_ATTENTION_THRESHOLD_CENTS, { trimWholeCents: true })} need a receipt.`
+                ? `Payments over ${formatMoney(receiptThreshold, { trimWholeCents: true })} need a receipt.`
                 : "Saved to Documents as a receipt."
           }
           onPaperlessLinks={async ([item]) => {

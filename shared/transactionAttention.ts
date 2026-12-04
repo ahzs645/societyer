@@ -2,9 +2,22 @@ import { isUncategorized } from "./transactionRules";
 
 /**
  * Money out at or above this needs a receipt before the line stops asking for
- * attention. Smaller purchases (bank fees, transit fares) are left alone.
+ * attention, when the organization hasn't set its own receipt threshold.
+ * Smaller purchases (bank fees, transit fares) are left alone.
  */
-export const RECEIPT_ATTENTION_THRESHOLD_CENTS = 75_00;
+export const DEFAULT_RECEIPT_THRESHOLD_CENTS = 75_00;
+/** The default threshold, kept under its old name for callers that don't know the workspace's own. */
+export const RECEIPT_ATTENTION_THRESHOLD_CENTS = DEFAULT_RECEIPT_THRESHOLD_CENTS;
+
+/**
+ * One receipt rule for the organization: the expense-claim policy's receipt
+ * threshold ("claims over this need a receipt") also decides which bank and
+ * card lines need one. With no threshold set on the claim policy, $75.
+ */
+export function receiptThresholdCents(policy: { receiptOverCents?: number | null } | null | undefined): number {
+  const value = policy?.receiptOverCents;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.round(value) : DEFAULT_RECEIPT_THRESHOLD_CENTS;
+}
 
 export type AttentionReason = "uncategorized" | "receipt" | "unreviewed" | "flagged";
 
@@ -28,9 +41,9 @@ export function categorizedByValue(txn: AttentionTransaction): CategorizedByValu
   return isUncategorized(txn) ? undefined : "imported";
 }
 
-export function needsReceipt(txn: AttentionTransaction): boolean {
+export function needsReceipt(txn: AttentionTransaction, thresholdCents = DEFAULT_RECEIPT_THRESHOLD_CENTS): boolean {
   if (txn.receiptDocumentId || txn.receiptStatus !== "missing") return false;
-  return txn.amountCents <= -RECEIPT_ATTENTION_THRESHOLD_CENTS;
+  return txn.amountCents <= -thresholdCents;
 }
 
 /**
@@ -47,10 +60,10 @@ export function needsStatementReview(txn: Pick<AttentionTransaction, "reconcilia
  * has reviewed and that isn't reconciled yet, or a statement import that
  * flagged it for review and nobody has reviewed it since.
  */
-export function attentionReasons(txn: AttentionTransaction): AttentionReason[] {
+export function attentionReasons(txn: AttentionTransaction, options: { receiptThresholdCents?: number } = {}): AttentionReason[] {
   const reasons: AttentionReason[] = [];
   if (isUncategorized(txn)) reasons.push("uncategorized");
-  if (needsReceipt(txn)) reasons.push("receipt");
+  if (needsReceipt(txn, options.receiptThresholdCents)) reasons.push("receipt");
   const automatic = txn.categorizedBy === "rule" || txn.categorizedBy === "suggestion";
   if (automatic && !txn.reviewedAtISO && !txn.reconciledAtISO) reasons.push("unreviewed");
   if (needsStatementReview(txn) && !txn.reviewedAtISO) reasons.push("flagged");

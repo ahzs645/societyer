@@ -216,7 +216,7 @@ export function clampRuleValue(def: NotificationRuleDef, value: number): number 
  * as the transactions table's "Needs attention" view. Internal transfers are
  * skipped by the caller.
  */
-export function transactionNeedsAttention(txn: Record<string, any>): { uncategorized: boolean; missingReceipt: boolean } {
-  const reasons = attentionReasons({ ...txn, amountCents: Number(txn.amountCents ?? 0) });
+export function transactionNeedsAttention(txn: Record<string, any>, receiptThresholdCents?: number): { uncategorized: boolean; missingReceipt: boolean } {
+  const reasons = attentionReasons({ ...txn, amountCents: Number(txn.amountCents ?? 0) }, { receiptThresholdCents });
   return { uncategorized: reasons.includes("uncategorized"), missingReceipt: reasons.includes("receipt") };
 }

@@ -25,6 +25,14 @@ import { highConfidencePairs, parseReceiptFilename, rankReceiptCandidates, score
 import { addDaysToDateOnly, isDateOnly, todayDateOnly } from "../dateOnly";
 import { expenseCurrency } from "../expenseCurrency";
 import { loadSuggestionContext, readingsForDocuments } from "./receiptCapture";
+import { senderAllowed } from "../receiptEmailIn";
+
+/** The address an emailed receipt came from (older items only say "Email from …"). */
+function senderOf(item: Pick<InboxRow, "senderEmail" | "uploadedByName">): string | undefined {
+  if (item.senderEmail) return item.senderEmail;
+  const named = /^Email from (\S+@\S+)$/.exec(String(item.uploadedByName ?? ""));
+  return named ? named[1].toLowerCase() : undefined;
+}
 
 type InboxRow = PortableDoc & ReceiptPrefill & {
   societyId: string;
@@ -33,6 +41,9 @@ type InboxRow = PortableDoc & ReceiptPrefill & {
   status: string;
   matchedTransactionId?: string;
   matchedExpenseReportId?: string;
+  matchedBillId?: string;
+  senderEmail?: string;
+  senderVerified?: boolean;
   matchedAtISO?: string;
   matchedByName?: string;
   matchScore?: number;
@@ -67,11 +78,13 @@ async function receiptAccounts(ctx: PortableQueryCtx, societyId: string) {
  */
 export async function listPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   await requireSocietyMembership(ctx, societyId);
-  const [items, accounts, allowsDocument] = await Promise.all([
+  const [items, accounts, allowsDocument, captureSettings] = await Promise.all([
     ctx.db.query<InboxRow>("receiptInboxItems").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     receiptAccounts(ctx, societyId),
     documentAccessPredicate(ctx, societyId),
+    ctx.db.query<PortableDoc & { allowedSenders?: string[] }>("receiptCaptureSettings").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(1),
   ]);
+  const allowedSenders = captureSettings[0]?.allowedSenders ?? [];
   const accountName = new Map(accounts.map((row) => [String(row._id), String(row.name)]));
   const accountCurrencies = new Map(accounts.map((row) => [String(row._id), String(row.currency)]));
   const [open, documents, suggestionContext] = await Promise.all([
@@ -95,6 +108,8 @@ export async function listPortable(ctx: PortableQueryCtx, { societyId }: { socie
     visible.map(async ({ item, document }) => {
       const matched = item.matchedTransactionId ? await ctx.db.get<TxnRow>(String(item.matchedTransactionId), "financialTransactions") : undefined;
       const claim = item.matchedExpenseReportId ? await ctx.db.get(item.matchedExpenseReportId, "expenseReports") : null;
+      const bill = item.matchedBillId ? await ctx.db.get(item.matchedBillId, "bills") : null;
+      const senderEmail = senderOf(item);
       const candidates = item.status === "unmatched"
         ? rankReceiptCandidates(item, open).map((candidate) => {
             const txn = txnById.get(candidate.transactionId);
@@ -124,6 +139,9 @@ export async function listPortable(ctx: PortableQueryCtx, { societyId }: { socie
         matchedByName: item.matchedByName,
         matchedTransaction: matched && String(matched.societyId) === societyId ? describeTxn(matched) : null,
         matchedClaim: claim && String(claim.societyId) === societyId ? { _id: String(claim._id), title: String(claim.title), status: String(claim.status) } : null,
+        matchedBill: bill && String(bill.societyId) === societyId ? { _id: String(bill._id), label: [bill.vendorName ?? "Bill", bill.billNumber].filter(Boolean).join(" · "), lifecycle: String(bill.status) } : null,
+        // Emailed in: who sent it, whether the provider verified the address, and whether it is on the trusted list.
+        sender: senderEmail ? { email: senderEmail, verified: item.senderVerified === true, trusted: allowedSenders.length > 0 && senderAllowed(senderEmail, allowedSenders) } : null,
         candidates,
         reading: readings.get(String(item.documentId)) ?? null,
       };
@@ -287,6 +305,7 @@ export async function unmatchPortable(ctx: PortableMutationCtx, { id }: { id: st
   await requirePermissionPortable(ctx, item.societyId, "financials:write");
   if (item.status !== "matched") throw new Error("This receipt isn't matched.");
   if (item.matchedExpenseReportId) throw new Error("Edit the reimbursement claim to remove its receipt.");
+  // A bill made from the document keeps it; unlinking only puts the item back in the inbox.
   if (item.matchedTransactionId) {
     const txn = await ctx.db.get<TxnRow>(String(item.matchedTransactionId), "financialTransactions");
     // Only clear the receipt if it is still this document.
@@ -297,6 +316,7 @@ export async function unmatchPortable(ctx: PortableMutationCtx, { id }: { id: st
   await ctx.db.patch(id, {
     status: "unmatched",
     matchedTransactionId: undefined,
+    matchedBillId: undefined,
     matchedAtISO: undefined,
     matchedByName: undefined,
     matchScore: undefined,

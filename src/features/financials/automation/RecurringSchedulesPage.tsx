@@ -1,101 +1,221 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
+import { CalendarClock, Plus, Repeat } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
+import { usePermissionedMutation } from "@/hooks/usePermissionedMutation";
 import { useSociety } from "@/hooks/useSociety";
 import { isLocalDataRuntime } from "@/lib/staticRuntime";
 import { useConfirm } from "@/components/Modal";
+import { useToast } from "@/components/Toast";
+import { Badge, Drawer, EmptyState, InspectorNote, type ToneVariant } from "@/components/ui";
+import { Tabs } from "@/components/primitives";
+import { Money } from "@/components/Money";
+import { FIELD_TYPES, RecordListTable, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
+import { formatDate, pluralize } from "@/lib/format";
 import { PageHeader, PageLoading, SeedPrompt } from "@/pages/_helpers";
-import { FREQUENCY_LABELS, SCHEDULE_FREQUENCIES, spreadCents } from "../../../../shared/recurrence";
+import { BUSINESS_DAY_RULES, FREQUENCY_LABELS, SCHEDULE_FREQUENCIES, spreadCents, type BusinessDayRule } from "../../../../shared/recurrence";
 import type { listPortable, SaveScheduleArgs, ScheduleKind } from "../../../../shared/functions/recurringSchedules";
-import { AccountSelect, FinancePanel, money, readCents, useFinanceOperation } from "./financeWorkflow";
+import { AccountSelect, money, readCents, useFinanceOperation } from "./financeWorkflow";
 import { BooksNav } from "../components/BooksNav";
 
 const KINDS: Record<ScheduleKind, string> = { journal: "Journal entry", bill: "Bill", invoice: "Invoice series", prepaid: "Prepaid expense", accrual: "Accrued expense", reimbursement: "Reimbursement" };
+const BUSINESS_DAY_LABELS: Record<BusinessDayRule, string> = { none: "Keep the date", next_business_day: "Move to the next business day" };
 type Data = Awaited<ReturnType<typeof listPortable>>;
 type Schedule = Data["schedules"][number];
 
+const TABS = ["active", "paused", "ended", "all"] as const;
+type ScheduleTab = (typeof TABS)[number];
+const TAB_LABEL: Record<ScheduleTab, string> = { active: "Active", paused: "Paused", ended: "Ended", all: "All" };
+const STATUS_LABEL: Record<Schedule["status"], string> = { active: "Active", paused: "Paused", ended: "Ended" };
+const STATUS_TONE: Record<Schedule["status"], ToneVariant> = { active: "success", paused: "warn", ended: "gray" };
+
+const SCHEDULE_TABLE = staticRecordTable({
+  id: "recurring-schedules",
+  nameSingular: "recurringSchedule",
+  namePlural: "recurringSchedules",
+  labelSingular: "Recurring schedule",
+  labelPlural: "Recurring schedules",
+  labelIdentifierFieldName: "name",
+  fields: [
+    { name: "name", label: "Schedule", fieldType: FIELD_TYPES.TEXT, size: 240, config: { groupable: false } },
+    { name: "kindLabel", label: "Makes", fieldType: FIELD_TYPES.TEXT, size: 150 },
+    { name: "frequencyLabel", label: "Repeats", fieldType: FIELD_TYPES.TEXT, size: 150 },
+    { name: "nextDate", label: "Next date", fieldType: FIELD_TYPES.DATE, size: 140 },
+    { name: "amountCents", label: "Amount", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true } },
+    { name: "status", label: "Status", fieldType: FIELD_TYPES.SELECT, size: 110, config: { options: [{ value: "active", label: "Active", color: "green" }, { value: "paused", label: "Paused", color: "orange" }, { value: "ended", label: "Ended", color: "gray" }] } },
+    { name: "madeCount", label: "Made so far", fieldType: FIELD_TYPES.NUMBER, size: 110 },
+    { name: "startDate", label: "First date", fieldType: FIELD_TYPES.DATE, size: 120, isVisible: false },
+  ],
+});
+
+type ScheduleRecord = { _id: string; name: string; kindLabel: string; frequencyLabel: string; nextDate: string | null; amountCents: number; status: Schedule["status"]; madeCount: number; startDate: string; row: Schedule };
+
+function scheduleRecord(row: Schedule): ScheduleRecord {
+  return { _id: row._id, name: row.name, kindLabel: KINDS[row.kind], frequencyLabel: row.frequencyLabel, nextDate: row.nextDate ?? null, amountCents: row.amountCents, status: row.status, madeCount: row.madeCount, startDate: row.startDate, row };
+}
+
+/**
+ * Recurring schedules: journal entries, bills, invoices, prepaid and accrued
+ * spreads and reimbursements made on a schedule (weekly, every two weeks,
+ * monthly, every 3 months or yearly, optionally moved off weekends and bank
+ * holidays). Tabs by status, a searchable list (cards on phones) and a side
+ * panel for one schedule with its next dates, recent entries and actions.
+ */
 export function RecurringSchedulesPage() {
   const society = useSociety();
   const { canWrite } = useFinancePermissions();
   const data = useQuery(api.recurringSchedules.list, society ? { societyId: society._id } : "skip") as Data | undefined;
   const [editing, setEditing] = useState<string>();
   const [params, setParams] = useSearchParams();
+  const rawTab = params.get("tab") as ScheduleTab | null;
+  const tab: ScheduleTab = rawTab && TABS.includes(rawTab) ? rawTab : "active";
+  const openId = params.get("schedule");
   const newReimbursement = canWrite && params.get("new") === "reimbursement";
   const editorKey = editing ?? (newReimbursement ? "new-reimbursement" : undefined);
+  const setParam = (changes: Record<string, string | null>, replace = true) => setParams((current) => {
+    const next = new URLSearchParams(current);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value == null) next.delete(key);
+      else next.set(key, value);
+    }
+    return next;
+  }, { replace });
   const closeEditor = () => {
     setEditing(undefined);
-    if (newReimbursement) setParams((current) => {
-      const next = new URLSearchParams(current);
-      next.delete("new");
-      return next;
-    }, { replace: true });
+    if (newReimbursement) setParam({ new: null });
   };
-  if (society === undefined || (society && !data)) return <PageLoading />;
-  if (!society || !data) return <SeedPrompt />;
-  return <div className="page finance-workflow__stack">
-    <PageHeader title="Recurring schedules" actions={canWrite && <button className="btn-action btn-action--primary" onClick={() => setEditing("new")}>New schedule</button>} />
+  const records = useMemo(() => (data?.schedules ?? []).map(scheduleRecord), [data]);
+  const visible = useMemo(() => (tab === "all" ? records : records.filter((record) => record.status === tab)), [records, tab]);
+  if (society === undefined) return <PageLoading />;
+  if (society === null) return <SeedPrompt />;
+  const counts = Object.fromEntries(TABS.map((id) => [id, data ? (id === "all" ? records.length : records.filter((record) => record.status === id).length) : null])) as Record<ScheduleTab, number | null>;
+  const open = openId ? data?.schedules.find((row) => row._id === openId) : undefined;
+  const editSchedule = editorKey ? data?.schedules.find((row) => row._id === editorKey) : undefined;
+  return <div className="page recurring-schedules-page">
+    <PageHeader
+      title="Recurring schedules"
+      icon={<Repeat size={16} />}
+      iconColor="green"
+      subtitle="Entries, bills and reimbursements made on a schedule."
+      actions={canWrite && <button className="btn-action btn-action--primary" disabled={!data} onClick={() => setEditing("new")}><Plus size={12} aria-hidden="true" /> New schedule</button>}
+    />
     <BooksNav />
-    {isLocalDataRuntime() && <p className="notice notice--info">Run due schedules manually in this workspace. Hosted workspaces also run them daily.</p>}
-    {editorKey && <ScheduleEditor key={editorKey} societyId={society._id} currency={data.currency} data={data}
-      initialKind={editorKey === "new-reimbursement" ? "reimbursement" : "journal"}
-      schedule={data.schedules.find((row) => row._id === editorKey)} onClose={closeEditor} />}
-    {data.schedules.length ? data.schedules.map((row) => <ScheduleCard key={row._id} row={row} currency={data.currency} canWrite={canWrite} onEdit={() => setEditing(row._id)} />)
-      : <FinancePanel title="Schedules"><p className="muted">No recurring schedules yet.</p></FinancePanel>}
+    {isLocalDataRuntime() && <p className="notice notice--info">Run due schedules from each schedule's panel in this workspace. Hosted workspaces also run them daily.</p>}
+    <Tabs<ScheduleTab> value={tab} onChange={(next) => setParam({ tab: next === "active" ? null : next })} tabRoles ariaLabel="Schedule status" items={TABS.map((id) => ({ id, label: TAB_LABEL[id], count: counts[id] }))} />
+    <RecordListTable<ScheduleRecord>
+      table={SCHEDULE_TABLE}
+      tableId={`recurring-schedules-${tab}`}
+      label={`${TAB_LABEL[tab]} schedules`}
+      icon={<CalendarClock size={14} />}
+      records={visible}
+      loading={data === undefined}
+      onOpen={(record) => setParam({ schedule: record._id }, false)}
+      renderCell={({ record, field }) => {
+        if (field.name === "status") return <Badge tone={STATUS_TONE[record.status]}>{STATUS_LABEL[record.status]}</Badge>;
+        if (field.name === "nextDate") return record.nextDate ? <span className="schedule-next">{formatDate(record.nextDate)}{record.row.dueNow ? <Badge tone="warn">Due</Badge> : null}</span> : <span className="muted">None</span>;
+        if (field.name === "amountCents") return <Money cents={record.amountCents} currency={record.row.reimbursement?.currency ?? data?.currency} />;
+        if (field.name === "name" && record.row.lastError) return <span>{record.name} <Badge tone="danger">Failed</Badge></span>;
+        return undefined;
+      }}
+      renderPhoneCard={(record, { open: openCard, selecting }) => (
+        <RecordTablePhoneCard
+          title={<span className="bill-card__head"><span className="bill-card__vendor">{record.name}</span><Money cents={record.amountCents} currency={record.row.reimbursement?.currency ?? data?.currency} /><Badge tone={STATUS_TONE[record.status]}>{STATUS_LABEL[record.status]}</Badge></span>}
+          recordName={record.name}
+          meta={[record.kindLabel, record.frequencyLabel, record.nextDate ? `Next ${formatDate(record.nextDate)}` : ""]}
+          onOpen={openCard}
+          selecting={selecting}
+        />
+      )}
+      emptyState={<EmptyState icon={<Repeat size={20} />} title={tab === "all" ? "No schedules yet" : `No ${TAB_LABEL[tab].toLowerCase()} schedules`} description="Repeat a journal entry, a bill, a reimbursement or a prepaid spread weekly, every two weeks, monthly, every 3 months or yearly." action={canWrite && tab !== "ended" ? <button type="button" className="btn btn--sm btn--accent" onClick={() => setEditing("new")}><Plus size={12} aria-hidden="true" /> New schedule</button> : undefined} />}
+    />
+    {open && !editorKey && <SchedulePanel row={open} currency={data?.currency ?? "CAD"} canWrite={canWrite} onClose={() => setParam({ schedule: null })} onEdit={() => setEditing(open._id)} />}
+    {data && editorKey && <Drawer open onClose={closeEditor} title={editSchedule ? `Edit ${editSchedule.name}` : "New recurring schedule"} size="wide" className="schedule-editor">
+      <ScheduleEditor key={editorKey} societyId={society._id} currency={data.currency} data={data}
+        initialKind={editorKey === "new-reimbursement" ? "reimbursement" : "journal"}
+        schedule={editSchedule} onClose={closeEditor} />
+    </Drawer>}
   </div>;
 }
 
-function ScheduleCard({ row, currency, canWrite, onEdit }: { row: Schedule; currency: string; canWrite: boolean; onEdit: () => void }) {
-  const status = useMutation(api.recurringSchedules.setStatus);
-  const remove = useMutation(api.recurringSchedules.remove);
-  const skip = useMutation(api.recurringSchedules.skipNext);
-  const runNow = useMutation(api.recurringSchedules.runNow);
+function SchedulePanel({ row, currency, canWrite, onClose, onEdit }: { row: Schedule; currency: string; canWrite: boolean; onClose: () => void; onEdit: () => void }) {
+  const status = usePermissionedMutation(api.recurringSchedules.setStatus, canWrite);
+  const remove = usePermissionedMutation(api.recurringSchedules.remove, canWrite);
+  const skip = usePermissionedMutation(api.recurringSchedules.skipNext, canWrite);
+  const runNow = usePermissionedMutation(api.recurringSchedules.runNow, canWrite);
   const confirm = useConfirm();
-  const { busy, run, feedback } = useFinanceOperation();
-  const [runResult, setRunResult] = useState("");
-  return <FinancePanel title={row.name}>
-    <p>{KINDS[row.kind]} · {row.frequencyLabel} · {row.status === "active" ? "Active" : row.status === "paused" ? "Paused" : "Ended"}</p>
-    {row.nextDate && <p>Next date {row.nextDate}{row.dueNow ? " · Due" : ""}</p>}
-    {row.reimbursement && <p>{row.reimbursement.claimantName} · {money(row.reimbursement.amountCents, row.reimbursement.currency)} per charge</p>}
-    {row.spread && <p>{money(row.spread.totalCents, currency)} total · {money(row.spread.perPeriodCents, currency)} per period · {money(row.spread.lastPeriodCents, currency)} final period</p>}
-    {row.lastError && <p className="notice notice--error" role="status">{row.lastError}</p>}
-    {row.kind === "invoice" && <Link to="/app/invoices?tab=recurring">Recurring invoices</Link>}
-    {row.recentRuns.length > 0 && <details><summary>Recent entries</summary><ul>{row.recentRuns.map((entry) => <li key={entry._id}>
-      {entry.occurrenceDate} · {entry.journalEntryId ? <Link to={`/app/financials/journal-entries?entry=${entry.journalEntryId}`}>Journal entry</Link>
-        : entry.billId ? <Link to={`/app/bills?${row.mode === "draft" ? "edit" : "bill"}=${entry.billId}`}>Bill</Link>
-          : entry.invoiceId ? <Link to={`/app/invoices?invoice=${entry.invoiceId}`}>Invoice</Link>
-            : entry.expenseReportId ? <Link to={`/app/approvals?claim=${encodeURIComponent(entry.expenseReportId)}`}>Expense claim</Link> : entry.status}
-    </li>)}</ul></details>}
-    {canWrite && <div className="finance-workflow__actions">
-      <button className="btn" disabled={busy} onClick={onEdit}>Edit schedule</button>
-      {row.dueNow && <button className="btn btn--primary" disabled={busy} onClick={() => void run(async () => {
-        setRunResult("");
-        const result = await runNow({ id: row._id });
-        setRunResult(`${result.made} ${result.made === 1 ? "entry" : "entries"} made.`);
-      })}>Run due entries</button>}
-      {row.status === "active" && <button className="btn" disabled={busy} onClick={() => void run(() => status({ id: row._id, status: "paused" }), "Schedule paused.")}>Pause</button>}
-      {row.status === "paused" && <button className="btn" disabled={busy} onClick={() => void run(() => status({ id: row._id, status: "active" }), "Schedule resumed.")}>Resume</button>}
-      {row.nextDate && ["journal", "bill", "reimbursement"].includes(row.kind) && <button className="btn" disabled={busy} onClick={() => void run(async () => {
-        if (await confirm({ title: "Skip this occurrence?", message: `No entry will be made for ${row.nextDate}.`, confirmLabel: "Skip occurrence" })) await skip({ id: row._id });
-      })}>Skip next date</button>}
-      {row.status !== "ended" && <button className="btn" disabled={busy} onClick={() => void run(async () => {
-        if (await confirm({ title: "End this schedule?", confirmLabel: "End schedule" })) await status({ id: row._id, status: "ended" });
-      })}>End schedule</button>}
-      {!row.madeCount && <button className="btn" disabled={busy} onClick={() => void run(async () => {
-        if (await confirm({ title: "Remove this schedule?", confirmLabel: "Remove schedule", tone: "danger" })) await remove({ id: row._id });
-      })}>Remove schedule</button>}
-    </div>}
-    {runResult && <p role="status">{runResult}</p>}
-    {feedback}
-  </FinancePanel>;
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const act = async (label: string, work: () => Promise<unknown>, success?: string) => {
+    setBusy(true);
+    try {
+      await work();
+      if (success) toast.success(success);
+    } catch (error) {
+      toast.error(`Couldn't ${label}`, error instanceof Error ? error.message : "Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <Drawer open onClose={onClose} title={row.name} className="schedule-panel" footer={canWrite ? <>
+    {!row.madeCount && <button type="button" className="btn btn--ghost btn--danger-text" disabled={busy} onClick={() => void act("remove the schedule", async () => {
+      if (await confirm({ title: "Remove this schedule?", confirmLabel: "Remove schedule", tone: "danger" })) { await remove({ id: row._id }); onClose(); }
+    })}>Remove</button>}
+    <span className="register-drawer__spacer" />
+    {row.status === "active" && <button type="button" className="btn" disabled={busy} onClick={() => void act("pause the schedule", () => status({ id: row._id, status: "paused" }), "Schedule paused")}>Pause</button>}
+    {row.status === "paused" && <button type="button" className="btn" disabled={busy} onClick={() => void act("resume the schedule", () => status({ id: row._id, status: "active" }), "Schedule resumed")}>Resume</button>}
+    {row.status !== "ended" && <button type="button" className="btn" disabled={busy} onClick={onEdit}>Edit</button>}
+    {row.dueNow && <button type="button" className="btn btn--accent" disabled={busy} onClick={() => void act("make the due entries", async () => {
+      const result = await runNow({ id: row._id }) as { made: number };
+      toast.success(`${pluralize(result.made, "entry", "entries")} made`);
+    })}>Run due entries</button>}
+  </> : undefined}>
+    <div className="claim-drawer__hero">
+      <Money cents={row.amountCents} currency={row.reimbursement?.currency ?? currency} variant="hero" />
+      <Badge tone={STATUS_TONE[row.status]}>{STATUS_LABEL[row.status]}</Badge>
+    </div>
+    <dl className="claim-drawer__facts">
+      <div><dt>Makes</dt><dd>{KINDS[row.kind]}{row.mode === "post" ? ", finished" : ", as a draft"}</dd></div>
+      <div><dt>Repeats</dt><dd>{row.frequencyLabel}</dd></div>
+      <div><dt>Weekends and holidays</dt><dd>{BUSINESS_DAY_LABELS[(row.businessDay ?? "none") as BusinessDayRule] ?? BUSINESS_DAY_LABELS.none}</dd></div>
+      <div><dt>First date</dt><dd>{formatDate(row.startDate)}</dd></div>
+      <div><dt>Ends</dt><dd>{row.endKind === "never" ? "No end date" : row.endKind === "after_count" ? `After ${pluralize(row.endAfterCount ?? 0, "time")}` : row.endDate ? formatDate(row.endDate) : ""}</dd></div>
+      <div><dt>Made so far</dt><dd>{row.madeCount}</dd></div>
+      {row.vendorName && <div><dt>Vendor</dt><dd>{row.vendorName}</dd></div>}
+      {row.reimbursement && <div><dt>Who paid</dt><dd>{row.reimbursement.claimantName}</dd></div>}
+    </dl>
+    {row.lastError && <InspectorNote tone="danger" title="The last run failed">{row.lastError}</InspectorNote>}
+    {row.spread && <p className="muted">{money(row.spread.totalCents, currency)} in total: {money(row.spread.perPeriodCents, currency)} a period, {money(row.spread.lastPeriodCents, currency)} in the last.</p>}
+    {row.kind === "invoice" && <p><Link to="/app/invoices?tab=recurring">Manage this series in Recurring invoices</Link></p>}
+    <section className="claim-drawer__section" aria-labelledby="schedule-next-title">
+      <h3 id="schedule-next-title" className="claim-drawer__section-title">Next dates</h3>
+      {row.upcoming.length ? <ul className="batch-files">{row.upcoming.map((date) => <li key={date}>{formatDate(date)}</li>)}</ul> : <p className="muted">No more dates.</p>}
+      {canWrite && row.nextDate && ["journal", "bill", "reimbursement"].includes(row.kind) && <p><button type="button" className="btn btn--sm" disabled={busy} onClick={() => void act("skip the next date", async () => {
+        if (await confirm({ title: "Skip this occurrence?", message: `Nothing is made for ${formatDate(row.nextDate)}.`, confirmLabel: "Skip occurrence" })) await skip({ id: row._id });
+      })}>Skip {formatDate(row.nextDate)}</button></p>}
+    </section>
+    <section className="claim-drawer__section" aria-labelledby="schedule-recent-title">
+      <h3 id="schedule-recent-title" className="claim-drawer__section-title">Recent entries</h3>
+      {row.recentRuns.length ? <ul className="batch-files">{row.recentRuns.map((entry) => <li key={entry._id}>
+        {formatDate(entry.occurrenceDate)} · {entry.journalEntryId ? <Link to={`/app/financials/journal-entries?entry=${entry.journalEntryId}`}>Journal entry</Link>
+          : entry.billId ? <Link to={`/app/bills?${row.mode === "draft" ? "edit" : "bill"}=${entry.billId}`}>Bill</Link>
+            : entry.invoiceId ? <Link to={`/app/invoices?invoice=${entry.invoiceId}`}>Invoice</Link>
+              : entry.expenseReportId ? <Link to={`/app/approvals?claim=${encodeURIComponent(entry.expenseReportId)}`}>Expense claim</Link> : entry.status === "failed" ? "Failed" : "Made"}
+      </li>)}</ul> : <p className="muted">Nothing made yet.</p>}
+    </section>
+    {canWrite && row.status !== "ended" && <p><button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void act("end the schedule", async () => {
+      if (await confirm({ title: "End this schedule?", message: "Nothing more is made. Entries already made stay.", confirmLabel: "End schedule" })) await status({ id: row._id, status: "ended" });
+    })}>End this schedule</button></p>}
+  </Drawer>;
 }
 
 type Line = { key: number; accountId: string; amount: string; side: "debit" | "credit"; description: string };
 const blankLine = (key: number, side: Line["side"] = "debit"): Line => ({ key, accountId: "", amount: "", side, description: "" });
 
 function ScheduleEditor({ societyId, currency, data, schedule, initialKind, onClose }: { societyId: string; currency: string; data: Data; schedule?: Schedule; initialKind: ScheduleKind; onClose: () => void }) {
-  const save = useMutation(api.recurringSchedules.save);
+  const { canWrite } = useFinancePermissions();
+  const save = usePermissionedMutation(api.recurringSchedules.save, canWrite);
   const { busy, run, feedback } = useFinanceOperation();
   const [kind, setKind] = useState<ScheduleKind>(schedule?.kind ?? initialKind);
   const [claimant, setClaimant] = useState({ name: schedule?.reimbursement?.claimantName ?? "", userId: schedule?.reimbursement?.claimantUserId ?? "" });
@@ -117,7 +237,7 @@ function ScheduleEditor({ societyId, currency, data, schedule, initialKind, onCl
     try { preview = spreadCents(readCents(total), count); } catch { /* Incomplete amount. */ }
   }
   const accounts = data.accounts.filter((account) => account.currency === currency);
-  return <FinancePanel title={schedule ? `Edit ${schedule.name}` : "New recurring schedule"}>
+  return <div className="finance-workflow">
     <form className="finance-workflow__stack" onSubmit={(event) => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
@@ -128,6 +248,7 @@ function ScheduleEditor({ societyId, currency, data, schedule, initialKind, onCl
         else {
           args.frequency = schedule?.madeCount ? schedule.frequency : value("frequency");
           args.startDate = value("start");
+          args.businessDay = value("businessDay") || "none";
           args.endKind = isSpread ? "after_count" : end;
           if (args.endKind === "after_count") args.endAfterCount = count;
           if (args.endKind === "on_date") args.endDate = value("endDate");
@@ -169,6 +290,7 @@ function ScheduleEditor({ societyId, currency, data, schedule, initialKind, onCl
         </select></label> : <>
           <label>Frequency<select name="frequency" disabled={Boolean(schedule?.madeCount)} defaultValue={schedule?.frequency ?? "monthly"}>{SCHEDULE_FREQUENCIES.map((value) => <option key={value} value={value}>{FREQUENCY_LABELS[value]}</option>)}</select></label>
           <label>First date<input type="date" name="start" required defaultValue={schedule?.startDate ?? data.today} readOnly={Boolean(schedule?.madeCount)} /></label>
+          <label>On weekends and holidays<select name="businessDay" defaultValue={schedule?.businessDay ?? "none"}>{BUSINESS_DAY_RULES.map((value) => <option key={value} value={value}>{BUSINESS_DAY_LABELS[value]}</option>)}</select></label>
           {!isSpread && <label>End<select value={end} onChange={(event) => setEnd(event.target.value as Schedule["endKind"])}>
             <option value="never">No end date</option><option value="after_count">After a set number</option><option value="on_date">On a date</option>
           </select></label>}
@@ -226,5 +348,5 @@ function ScheduleEditor({ societyId, currency, data, schedule, initialKind, onCl
       </div>
       {feedback}
     </form>
-  </FinancePanel>;
+  </div>;
 }
