@@ -33,6 +33,7 @@ const clientLineValidator = v.object({
   taxCode: v.optional(v.string()),
   taxIncluded: v.optional(v.boolean()),
   noItc: v.optional(v.boolean()),
+  spendBudgetId: v.optional(v.id("spendBudgets")),
 });
 
 export const workspace = authorizedQuery("bills:workspace", query)({
@@ -57,6 +58,7 @@ export const upsert = authorizedMutation("bills:upsert", mutation)({
     source: v.optional(v.string()),
     provider: v.optional(v.string()),
     externalId: v.optional(v.string()),
+    receiptInboxItemId: v.optional(v.id("receiptInboxItems")),
   },
   returns: v.any(),
   handler: async (ctx, args) => upsertPortable(await toPortableMutationCtx(ctx), args),

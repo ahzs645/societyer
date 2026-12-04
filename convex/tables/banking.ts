@@ -78,11 +78,17 @@ export const bankingTables = {
     status: v.string(), // unmatched | matched | discarded
     matchedTransactionId: v.optional(v.id("financialTransactions")),
     matchedExpenseReportId: v.optional(v.id("expenseReports")),
+    // A bill made from this document ("Make a bill").
+    matchedBillId: v.optional(v.id("bills")),
     matchedAtISO: v.optional(v.string()),
     matchedByName: v.optional(v.string()),
     matchScore: v.optional(v.number()),
     uploadedByUserId: v.optional(v.id("users")),
     uploadedByName: v.optional(v.string()),
+    // Forwarded by email: the sender's address and whether the provider
+    // verified it (DMARC, or SPF/DKIM), for "Do you know this sender?".
+    senderEmail: v.optional(v.string()),
+    senderVerified: v.optional(v.boolean()),
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
   })

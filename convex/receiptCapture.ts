@@ -185,6 +185,7 @@ export const _recordInboundFile = internalMutation({
     sizeBytes: v.number(),
     bodyText: v.string(),
     subject: v.string(),
+    senderVerified: v.optional(v.boolean()),
   },
   returns: v.object({ documentId: v.id("documents") }),
   handler: async (ctx, args) => {

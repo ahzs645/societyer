@@ -73,7 +73,8 @@ import {
   daysPastDue,
   deriveBillStatus,
   dueDateForTerms,
-  findDuplicateBill,
+  billDuplicateWarnings,
+  BILL_PAYMENT_METHOD_LABEL,
   isBillPaymentMethod,
   isCalendarDate,
   isDueSoon,
@@ -153,6 +154,8 @@ type BillRow = {
   lines: BillLine[];
   notes?: string;
   documentId?: string;
+  /** SHA-256 of the bill file when it was attached (duplicate-file warning). */
+  documentSha256?: string;
   status: BillLifecycle;
   totalCents: number;
   paidCents: number;
@@ -244,7 +247,7 @@ type TransactionRow = {
 type JournalEntryRow = { _id: string; societyId: string; source: string; sourceExternalId?: string; status: string; date: string; fiscalPeriodId?: string };
 type JournalLineRow = { _id: string; societyId: string; journalEntryId: string; accountId: string; amountCents: number; side: string; description?: string; fundRestrictionId?: string; financialTransactionId?: string; counterpartyId?: string; tagIds?: string[]; programCode?: string; grantId?: string; documentIds?: string[]; lineOrder: number };
 type FundRow = { _id: string; societyId: string; name: string; status: string };
-type DocumentRow = { _id: string; societyId: string; title?: string; fileName?: string };
+type DocumentRow = { _id: string; societyId: string; title?: string; fileName?: string; category?: string };
 
 type Actor = Awaited<ReturnType<typeof actorFor>>;
 
@@ -477,7 +480,7 @@ function decorate(bill: BillRow, today: string, accountsById: Map<string, Accoun
     balanceCents,
     daysOverdue: status === "overdue" ? daysPastDue(bill.dueDate, today) : 0,
     dueSoon: isDueSoon({ status, dueDate: bill.dueDate }, today),
-    document: document ? { _id: document._id, title: document.title ?? document.fileName ?? "Bill document" } : null,
+    document: document ? { _id: document._id, title: document.title ?? document.fileName ?? "Bill document", category: document.category } : null,
     lines: bill.lines.map((line) => ({ ...line, accountLabel: line.accountId ? accountLabel(accountsById.get(line.accountId)) : undefined })),
     payments: (bill.payments ?? []).map((payment) => {
       const { transactionBefore: _before, ...rest } = payment;
@@ -499,20 +502,26 @@ export type BillView = ReturnType<typeof decorate> & {
   /** May decline: anyone who could approve it, even after approving it themselves. */
   canDecline: boolean;
   isMine: boolean;
-  possibleDuplicate: { _id: string; billNumber?: string } | null;
+  possibleDuplicate: { _id: string; billNumber?: string; reason: "file" | "number" | "amount" } | null;
+  submittedByName?: string;
+  /** The organization's calendar date the bill was added. */
+  addedOn: string;
+  /** How the vendor is paid (from the vendor record). */
+  payMethodLabel?: string;
 };
 
 /** Everything the Bills, Vendors and approvals screens need in one read. */
 export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   const actor = await actorFor(ctx, societyId);
   const today = await organizationToday(ctx, societyId);
-  const [bills, accounts, counterparties, transactions, funds, policy] = await Promise.all([
+  const [bills, accounts, counterparties, transactions, funds, policy, spendBudgets] = await Promise.all([
     loadBills(ctx, societyId),
     loadAccounts(ctx, societyId),
     ctx.db.query<VendorRow>("accountingCounterparties").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query<TransactionRow>("financialTransactions").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query<FundRow>("fundRestrictions").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     loadApprovalPolicy(ctx, societyId),
+    ctx.db.query<{ _id: string; name: string; archivedAtISO?: string }>("spendBudgets").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(500),
   ]);
   const access = await approverAccessFor(ctx, societyId, policy.approverAccess);
   const opens = await documentAccessPredicate(ctx, societyId);
@@ -522,6 +531,9 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
   const documentsById = new Map(documents.filter((doc): doc is DocumentRow => Boolean(doc && doc.societyId === societyId && opens(doc))).map((doc) => [doc._id, doc]));
   const accountsById = new Map(accounts.map((account) => [account._id, account]));
   const txnById = new Map(transactions.map((txn) => [txn._id, txn]));
+  const duplicatePool = bills.map((other) => ({ ...other, lifecycle: other.status, totalCents: billTotalCents(other.lines) }));
+  const timeZone = resolutionTimeZone((await ctx.db.get(societyId, "societies")) as Parameters<typeof resolutionTimeZone>[0]);
+  const vendorMethod = new Map(counterparties.map((row) => [row._id, row.paymentMethod]));
 
   const rows: BillView[] = bills.map((bill) => {
     const view = decorate(bill, today, accountsById, txnById, documentsById);
@@ -530,7 +542,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
     const required = awaiting ? rule.requiredApprovals : bill.requiredApprovals ?? rule.requiredApprovals;
     const eligibility = awaiting ? eligibilityFor(rule, actor, bill, access) : { eligible: false as const, reason: "Only bills waiting for approval can be approved." };
     const canDecline = awaiting && eligibilityFor(rule, actor, { ...bill, approvals: [] }, access).eligible;
-    const duplicate = findDuplicateBill({ _id: bill._id, vendorId: bill.vendorId, billNumber: bill.billNumber }, bills.map((other) => ({ ...other, lifecycle: other.status })));
+    const [duplicate] = billDuplicateWarnings({ _id: bill._id, vendorId: bill.vendorId, billNumber: bill.billNumber, billDate: bill.billDate, totalCents: view.totalCents, documentSha256: bill.documentSha256 }, duplicatePool);
     return {
       ...view,
       requiredApprovals: required,
@@ -540,7 +552,15 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
       cannotApproveReason: eligibility.eligible ? undefined : eligibility.reason,
       canDecline,
       isMine: Boolean(actor.id && bill.submittedByUserId === actor.id),
-      possibleDuplicate: duplicate ? { _id: duplicate._id, billNumber: duplicate.billNumber } : null,
+      // Who sent it for approval (or entered it, before then), when it was added, and how the vendor is paid.
+      submittedByName: [...(bill.timeline ?? [])].reverse().find((entry) => entry.kind === "submitted")?.actorName
+        ?? (bill.timeline ?? []).find((entry) => entry.kind === "created" || entry.kind === "uploaded")?.actorName,
+      addedOn: resolutionCalendarDate(bill.createdAtISO, timeZone) ?? bill.createdAtISO.slice(0, 10),
+      payMethodLabel: (() => {
+        const method = bill.vendorId ? vendorMethod.get(bill.vendorId) : undefined;
+        return method && isBillPaymentMethod(method) ? BILL_PAYMENT_METHOD_LABEL[method] : undefined;
+      })(),
+      possibleDuplicate: duplicate ? { _id: duplicate.bill._id, billNumber: duplicate.bill.billNumber, reason: duplicate.reason } : null,
     };
   });
   rows.sort((a, b) => b.billDate.localeCompare(a.billDate) || b.createdAtISO.localeCompare(a.createdAtISO));
@@ -627,6 +647,8 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
       payables: payables ? { _id: payables._id, label: accountLabel(payables)! } : null,
     },
     funds: funds.filter((fund) => fund.status === "active").map((fund) => ({ _id: fund._id, name: fund.name })),
+    // Spend budgets a bill line can be charged to (archived ones stay on the lines already charged).
+    spendBudgets: spendBudgets.map((budget) => ({ _id: String(budget._id), name: budget.name, archived: Boolean(budget.archivedAtISO) })).sort((a, b) => a.name.localeCompare(b.name)),
     summary: { ...summary, awaitingMeCount: rows.filter((row) => row.canApprove).length },
     approval: {
       rules: policy.rules.filter((rule) => rule.enabled).map((rule) => ({ minAmountCents: rule.minAmountCents, requiredApprovals: rule.requiredApprovals, label: rule.label })),
@@ -639,7 +661,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
 
 /* ------------------------------------------------------------------ edits */
 
-type ClientLine = { key?: string; accountId?: string; amountCents: number; memo?: string; fundRestrictionId?: string; tagIds?: string[]; taxCode?: string; taxIncluded?: boolean; noItc?: boolean };
+type ClientLine = { key?: string; accountId?: string; amountCents: number; memo?: string; fundRestrictionId?: string; tagIds?: string[]; taxCode?: string; taxIncluded?: boolean; noItc?: boolean; spendBudgetId?: string };
 
 function cleanLines(lines: readonly ClientLine[] | undefined): BillLine[] {
   return (lines ?? []).slice(0, 100).map((raw, index) => {
@@ -651,6 +673,7 @@ function cleanLines(lines: readonly ClientLine[] | undefined): BillLine[] {
     const memo = cleanText(raw.memo, 500);
     if (memo) line.memo = memo;
     if (raw.fundRestrictionId) line.fundRestrictionId = String(raw.fundRestrictionId);
+    if (raw.spendBudgetId) line.spendBudgetId = String(raw.spendBudgetId);
     const tagIds = [...new Set((raw.tagIds ?? []).map(String).filter(Boolean))];
     if (tagIds.length) line.tagIds = tagIds;
     const taxCode = cleanTaxCode(raw.taxCode, "purchase");
@@ -674,6 +697,17 @@ async function assertLineRefs(ctx: PortableQueryCtx, societyId: string, lines: r
   for (const id of new Set(lines.map((line) => line.fundRestrictionId).filter((value): value is string => Boolean(value)))) {
     await getOwned(ctx, "fundRestrictions", id, societyId);
   }
+  for (const id of new Set(lines.map((line) => line.spendBudgetId).filter((value): value is string => Boolean(value)))) {
+    const budget = await getOwned<{ _id: string; societyId: string; archivedAtISO?: string; name?: string }>(ctx, "spendBudgets", id, societyId);
+    if (budget.archivedAtISO) throw new Error(`${budget.name ?? "That spend budget"} is archived. Choose an active budget.`);
+  }
+}
+
+/** SHA-256 of a document's current file, when it has a stored version. */
+async function documentSha256(ctx: PortableQueryCtx, documentId: string): Promise<string | undefined> {
+  const versions = await ctx.db.query<{ _id: string; isCurrent?: boolean; sha256?: string; version?: number }>("documentVersions").withIndex("by_document", (q) => q.eq("documentId", documentId)).take(50);
+  const current = versions.find((row) => row.isCurrent) ?? versions.sort((a, b) => Number(b.version ?? 0) - Number(a.version ?? 0))[0];
+  return current?.sha256 || undefined;
 }
 
 type UpsertArgs = {
@@ -692,6 +726,8 @@ type UpsertArgs = {
   /** Accounting provider the bill came from (e.g. "wave"), with its bill id. */
   provider?: string;
   externalId?: string;
+  /** A receipt inbox item this new bill is made from ("Make a bill"); it is marked as linked to the bill. */
+  receiptInboxItemId?: string;
 };
 
 /**
@@ -744,6 +780,8 @@ export async function upsertPortable(ctx: PortableMutationCtx, args: UpsertArgs)
   }
   await assertLineRefs(ctx, args.societyId, lines);
   if (args.documentId) await requireDocumentAccess(ctx, args.documentId);
+  const inbox = args.receiptInboxItemId ? await getOwned<{ _id: string; societyId: string; status: string; documentId: string }>(ctx, "receiptInboxItems", args.receiptInboxItemId, args.societyId) : null;
+  if (inbox && (args.id || inbox.status !== "unmatched" || String(inbox.documentId) !== String(args.documentId ?? ""))) throw new Error("This document is no longer waiting in the inbox. Open the inbox again.");
   const fields = {
     billNumber: cleanText(args.billNumber, 60),
     vendorId: vendor?._id,
@@ -758,9 +796,13 @@ export async function upsertPortable(ctx: PortableMutationCtx, args: UpsertArgs)
   };
   const at = nowISO();
   const bills = await loadBills(ctx, args.societyId);
-  const duplicateOf = (id: string | undefined) => {
-    const duplicate = findDuplicateBill({ _id: id, vendorId: fields.vendorId, billNumber: fields.billNumber }, bills.map((bill) => ({ ...bill, lifecycle: bill.status })));
-    return duplicate ? { _id: duplicate._id, billNumber: duplicate.billNumber } : null;
+  const sha = args.documentId ? await documentSha256(ctx, args.documentId) : undefined;
+  const duplicateOf = (id: string | undefined, existingSha?: string) => {
+    const [duplicate] = billDuplicateWarnings(
+      { _id: id, vendorId: fields.vendorId, billNumber: fields.billNumber, billDate: fields.billDate, totalCents: fields.totalCents, documentSha256: sha ?? existingSha },
+      bills.map((bill) => ({ ...bill, lifecycle: bill.status, totalCents: billTotalCents(bill.lines) })),
+    );
+    return duplicate ? { _id: duplicate.bill._id, billNumber: duplicate.bill.billNumber, reason: duplicate.reason } : null;
   };
   if (args.id) {
     const existing = await getOwned<BillRow>(ctx, "bills", args.id, args.societyId);
@@ -768,7 +810,7 @@ export async function upsertPortable(ctx: PortableMutationCtx, args: UpsertArgs)
     if (existing.status === "approved" || existing.status === "scheduled") {
       throw new Error("Approved bills are already in the books and can't be edited. Cancel the bill and enter it again, or attach the document from the bill panel.");
     }
-    const patch: Record<string, unknown> = { ...fields, updatedAtISO: at, ...(args.documentId ? { documentId: args.documentId } : {}), ...(await providerIdentity(ctx, args, existing)) };
+    const patch: Record<string, unknown> = { ...fields, updatedAtISO: at, ...(args.documentId ? { documentId: args.documentId, documentSha256: sha } : {}), ...(await providerIdentity(ctx, args, existing)) };
     const events = [event("edited", "Details edited", actor)];
     if (existing.status === "awaiting_approval") {
       if (actor.id && !(existing.editedByUserIds ?? []).includes(String(actor.id))) patch.editedByUserIds = [...(existing.editedByUserIds ?? []), String(actor.id)];
@@ -779,7 +821,7 @@ export async function upsertPortable(ctx: PortableMutationCtx, args: UpsertArgs)
     }
     patch.timeline = withEvents(existing, ...events);
     await ctx.db.patch(args.id, patch);
-    return { id: args.id, duplicateOf: duplicateOf(args.id) };
+    return { id: args.id, duplicateOf: duplicateOf(args.id, args.documentId ? undefined : existing.documentSha256) };
   }
   const source = args.source === "upload" ? "upload" : "manual";
   const external = await providerIdentity(ctx, args);
@@ -788,16 +830,17 @@ export async function upsertPortable(ctx: PortableMutationCtx, args: UpsertArgs)
     societyId: args.societyId,
     status: "draft",
     ...fields,
-    ...(args.documentId ? { documentId: args.documentId } : {}),
+    ...(args.documentId ? { documentId: args.documentId, ...(sha ? { documentSha256: sha } : {}) } : {}),
     paidCents: 0,
     payments: [],
     approvals: [],
-    timeline: [event(source === "upload" ? "uploaded" : "created", source === "upload" ? "Draft created from an uploaded bill" : "Draft created", actor)],
+    timeline: [event(source === "upload" ? "uploaded" : "created", inbox ? "Draft made from a document in the inbox" : source === "upload" ? "Draft created from an uploaded bill" : "Draft created", actor)],
     source,
     ...(actor.id ? { createdByUserId: actor.id } : {}),
     createdAtISO: at,
     updatedAtISO: at,
   });
+  if (inbox) await ctx.db.patch(inbox._id, { status: "matched", matchedBillId: id, matchedAtISO: at, matchedByName: actor.name, updatedAtISO: at });
   return { id, duplicateOf: duplicateOf(id) };
 }
 
@@ -1428,6 +1471,7 @@ export async function attachDocumentPortable(ctx: PortableMutationCtx, { id, doc
   }
   await ctx.db.patch(id, {
     documentId: documentId || undefined,
+    documentSha256: documentId ? await documentSha256(ctx, documentId) : undefined,
     updatedAtISO: nowISO(),
     timeline: withEvents(bill, event("document", documentId ? `Document attached: ${title}` : "Document removed", actor)),
   });

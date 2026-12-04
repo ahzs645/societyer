@@ -37,6 +37,7 @@ import {
   type ReceiptTextSource,
   type ReceiptValues,
 } from "../receiptExtraction";
+import { readBillDocument, type BillDocumentDetails } from "../billReading";
 import { suggestReceiptCategory, type ReceiptCategorySuggestion, type VendorHistoryRow } from "../receiptSuggestions";
 import { parseReceiptFilename } from "../receiptMatching";
 import { EMAIL_IN_LIMITS, normalizeAllowedSender, senderAllowed, withinRateLimit } from "../receiptEmailIn";
@@ -122,6 +123,8 @@ export type ReceiptReadingView = {
   confirmedAtISO?: string;
   confirmedByName?: string;
   suggestion: ReceiptCategorySuggestion | null;
+  /** For a bill: due date, terms, GST/HST number, email and line items read from the kept text. */
+  bill?: BillDocumentDetails;
 };
 
 function nowISO() {
@@ -182,6 +185,7 @@ export function readingView(row: ExtractionRow, context: SuggestionContext | nul
     confirmedAtISO: row.confirmedAtISO,
     confirmedByName: row.confirmedByName,
     suggestion: context ? suggestReceiptCategory({ vendor: values.vendor, totalCents: values.totalCents }, context.rules, context.history) : null,
+    ...(row.text ? { bill: readBillDocument(row.text, { subtotalCents: values.subtotalCents, totalCents: values.totalCents, hasTax: Boolean(values.gstCents || values.hstCents || values.pstCents) }) } : {}),
   };
 }
 
@@ -592,7 +596,7 @@ export async function beginInboundInternal(
  */
 export async function recordInboundFileInternal(
   ctx: PortableMutationCtx,
-  args: { messageId: string; tokenHash: string; storageId: string; fileName: string; mimeType: string; sizeBytes: number; bodyText: string; subject: string },
+  args: { messageId: string; tokenHash: string; storageId: string; fileName: string; mimeType: string; sizeBytes: number; bodyText: string; subject: string; senderVerified?: boolean },
 ) {
   const message = await ctx.db.get<MessageRow>(args.messageId, "receiptEmailMessages");
   if (!message || message.status !== "receiving") throw new Error("This message is no longer being received.");
@@ -624,6 +628,7 @@ export async function recordInboundFileInternal(
     fileName: args.fileName,
     status: "unmatched",
     uploadedByName: message.fromAddress ? `Email from ${message.fromAddress}` : "Email",
+    ...(message.fromAddress ? { senderEmail: message.fromAddress.toLowerCase().slice(0, 320), senderVerified: args.senderVerified === true } : {}),
     createdAtISO: at,
     updatedAtISO: at,
   });

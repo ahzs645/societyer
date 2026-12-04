@@ -58,6 +58,9 @@ export const BILL_RECORD_TABLE_OBJECTS: SeedObject[] = [
       { name: "approvalSummary", label: "Approvals", fieldType: "TEXT", icon: "ClipboardCheck", isReadOnly: true },
       { name: "scheduledDate", label: "Planned payment", fieldType: "DATE", icon: "CalendarCheck", isReadOnly: true },
       { name: "hasDocument", label: "Bill attached", fieldType: "BOOLEAN", icon: "Paperclip", isReadOnly: true, config: { trueLabel: "Attached", falseLabel: "Missing" } },
+      { name: "submittedByName", label: "Submitted by", fieldType: "TEXT", icon: "User", isReadOnly: true, description: "Who sent the bill for approval, or who entered it before then." },
+      { name: "addedOn", label: "Added on", fieldType: "DATE", icon: "Calendar", isReadOnly: true },
+      { name: "payMethodLabel", label: "Pays by", fieldType: "TEXT", icon: "Landmark", isReadOnly: true, description: "How the vendor is paid, from the vendor's record." },
       { name: "notes", label: "Notes", fieldType: "TEXT", icon: "StickyNote", isReadOnly: true },
     ],
     defaultView: {

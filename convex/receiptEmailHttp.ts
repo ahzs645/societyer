@@ -90,7 +90,7 @@ async function begin(ctx: ActionCtx, email: InboundEmail): Promise<(BeginInbound
 
 async function storeFile(
   ctx: ActionCtx,
-  args: { messageId: Id<"receiptEmailMessages">; tokenHash: string; fileName: string; mimeType: string; bytes: Uint8Array; bodyText: string; subject: string },
+  args: { messageId: Id<"receiptEmailMessages">; tokenHash: string; fileName: string; mimeType: string; bytes: Uint8Array; bodyText: string; subject: string; senderVerified: boolean },
 ) {
   const { bytes, ...metadata } = args;
   const storageId = await ctx.storage.store(new Blob([Uint8Array.from(bytes)], { type: args.mimeType }));
@@ -108,7 +108,7 @@ async function storeFile(
  * email whose body reads like a receipt (it has a total) is kept as a text
  * receipt instead.
  */
-async function storeFiles(ctx: ActionCtx, messageId: Id<"receiptEmailMessages">, tokenHash: string, email: InboundEmail, files: PendingFile[], bodyText: string) {
+async function storeFiles(ctx: ActionCtx, messageId: Id<"receiptEmailMessages">, tokenHash: string, email: InboundEmail, files: PendingFile[], bodyText: string, senderVerified: boolean) {
   const fileReading = files.length === 1 ? bodyText : "";
   let accepted = 0;
   let totalBytes = 0;
@@ -141,6 +141,7 @@ async function storeFiles(ctx: ActionCtx, messageId: Id<"receiptEmailMessages">,
       mimeType: type.mimeType,
       bodyText: fileReading,
       subject: email.subject,
+      senderVerified,
     });
     accepted += 1;
   }
@@ -154,6 +155,7 @@ async function storeFiles(ctx: ActionCtx, messageId: Id<"receiptEmailMessages">,
       mimeType: "text/plain",
       bodyText,
       subject: email.subject,
+      senderVerified,
     });
     accepted += 1;
   }
@@ -224,7 +226,8 @@ export function registerReceiptEmailRoutes(http: HttpRouter) {
           await ctx.runMutation(internal.receiptCapture._finishInbound, { messageId, reason: "Couldn't fetch the message from Resend" });
           return ok("Not accepted.");
         }
-        if (started.senderListed && !senderAuthenticated(details)) {
+        const verified = senderAuthenticated(details);
+        if (started.senderListed && !verified) {
           await ctx.runMutation(internal.receiptCapture._finishInbound, { messageId, reason: "The sender couldn't be verified" });
           return ok("Not accepted.");
         }
@@ -245,7 +248,7 @@ export function registerReceiptEmailRoutes(http: HttpRouter) {
             },
           }));
         const bodyText = emailBodyText(typeof details.text === "string" ? details.text : undefined, typeof details.html === "string" ? details.html : undefined);
-        await storeFiles(ctx, messageId, started.tokenHash, email, files, bodyText);
+        await storeFiles(ctx, messageId, started.tokenHash, email, files, bodyText, verified);
         return ok("Received.");
       } catch (error) {
         console.error("[receipts-email-in] resend message failed", error instanceof Error ? error.name : "unknown");
@@ -297,7 +300,7 @@ export function registerReceiptEmailRoutes(http: HttpRouter) {
             }
           },
         }));
-        await storeFiles(ctx, messageId, started.tokenHash, email, files, emailBodyText(email.text, email.html));
+        await storeFiles(ctx, messageId, started.tokenHash, email, files, emailBodyText(email.text, email.html), email.senderVerified === true);
         return ok("Received.");
       } catch (error) {
         console.error("[receipts-email-in] generic message failed", error instanceof Error ? error.name : "unknown");
