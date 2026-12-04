@@ -1,4 +1,4 @@
-import type { PeriodStatus } from "../../../../shared/reconciliationPeriods";
+import type { EarlierStatementBlocker, PeriodStatus } from "../../../../shared/reconciliationPeriods";
 
 export type ReconAccount = {
   _id: string;
@@ -34,6 +34,10 @@ export type ReconPeriod = {
   completedAtISO?: string;
   completedByName?: string;
   outOfBalanceAtISO?: string;
+  outOfBalanceByName?: string;
+  outOfBalanceNote?: string;
+  /** Set on an open statement when an earlier one must be finished or fixed first. */
+  blockedBy?: EarlierStatementBlocker;
   notes?: string;
   beginningBalanceCents: number;
   clearedDepositsCents: number;
@@ -101,6 +105,7 @@ export type MonthDetail = {
     unclearedCount: number;
     completedAtISO?: string;
     completedByName?: string;
+    blockedBy?: EarlierStatementBlocker;
   } | null;
   statementDocument: { _id: string; title: string; fileName?: string } | null;
   autoReconcile: { ready: boolean; projectedDifferenceCents: number; toClearIds: string[]; blockingCount: number; reason?: string } | null;

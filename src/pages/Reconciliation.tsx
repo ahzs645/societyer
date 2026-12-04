@@ -32,6 +32,7 @@ import { ReconciliationMonthView } from "../features/financials/reconciliation/R
 import { MonthTransactionsTable } from "../features/financials/reconciliation/MonthTransactionsTable";
 import { useReconciliationMonthView } from "../features/financials/reconciliation/useReconciliationMonthView";
 import { AddBankTransactionDrawer } from "../features/financials/reconciliation/AddBankTransactionDrawer";
+import { formatPeriodRange } from "../features/financials/reconciliation/PeriodStatusPill";
 import type { ReconPeriodsData } from "../features/financials/reconciliation/types";
 import { isPaymentLinkKind } from "../../shared/reconciliationPeriods";
 
@@ -223,6 +224,31 @@ export function ReconciliationPage() {
     toast.success(`Auto-matched ${count} transaction${count === 1 ? "" : "s"}`);
   };
 
+  /**
+   * Unmatching a line inside a completed statement puts that statement out of
+   * balance, so it asks first and names the statement; the server records who did it.
+   */
+  const unmatchSelected = async () => {
+    if (!selectedRow) return;
+    const txnId = String(selectedRow.txn._id);
+    const holding = periodsData?.periods.find((period) => period.status !== "in_progress" && period.transactionIds.includes(txnId));
+    if (holding) {
+      const ok = await confirm({
+        title: "Unmatch a line in a completed statement?",
+        message: `This line is part of the ${formatPeriodRange(holding.startDate, holding.endDate)} statement for ${holding.accountName}, which is already completed. Unmatching it puts that statement out of balance: you will need to reopen it and complete it again, or match the line again. Your name is recorded against the change.`,
+        confirmLabel: "Unmatch",
+        tone: "warn",
+      });
+      if (!ok) return;
+    }
+    try {
+      await unmatchM({ txnId: selectedRow.txn._id, acknowledgeCompletedStatement: Boolean(holding) });
+      toast.info("Reconciliation removed", holding ? `The ${formatPeriodRange(holding.startDate, holding.endDate)} statement is now out of balance.` : undefined);
+    } catch (error) {
+      toast.error("Could not unmatch", error instanceof Error ? error.message : undefined);
+    }
+  };
+
   const percent = summary.total ? Math.round((summary.reconciled / summary.total) * 100) : 0;
   const showMetadataWarning = !tableData.loading && !tableData.objectMetadata;
 
@@ -402,10 +428,7 @@ export function ReconciliationPage() {
                     ) : (
                       <button
                         className="btn-action"
-                        onClick={async () => {
-                          await unmatchM({ txnId: selectedRow.txn._id });
-                          toast.info("Reconciliation removed");
-                        }} disabled={!canWrite}
+                        onClick={() => void unmatchSelected()} disabled={!canWrite}
                       >
                         <Undo2 size={12} /> Unmatch
                       </button>

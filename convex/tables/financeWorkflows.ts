@@ -60,6 +60,9 @@ export const financeWorkflowTables = {
     clearedCount: v.optional(v.number()),
     clearedBalanceCents: v.optional(v.number()),
     outOfBalanceAtISO: v.optional(v.string()),
+    // Who changed a line inside the completed statement, and what they did.
+    outOfBalanceByName: v.optional(v.string()),
+    outOfBalanceNote: v.optional(v.string()),
     notes: v.optional(v.string()),
     createdByUserId: v.optional(v.id("users")),
     createdAtISO: v.string(),

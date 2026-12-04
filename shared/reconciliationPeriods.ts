@@ -35,7 +35,18 @@ export type PeriodTransaction = {
   date: string;
   amountCents: number;
   reconciledAtISO?: string | null;
+  /**
+   * The date the row is reconciled under when the bank put it on a different
+   * statement than its own date suggests ("move to the next statement").
+   * Unset means the row's own date.
+   */
+  reconciliationDate?: string | null;
 };
+
+/** The date that decides which statement a bank row belongs to. */
+export function statementDateOf(txn: Pick<PeriodTransaction, "date" | "reconciliationDate">): string {
+  return typeof txn.reconciliationDate === "string" && txn.reconciliationDate ? txn.reconciliationDate : txn.date;
+}
 
 export type PeriodLike = {
   _id: string;
@@ -58,7 +69,11 @@ export function transactionsInPeriod<T extends PeriodTransaction>(
   period: Pick<PeriodLike, "accountId" | "startDate" | "endDate">,
 ): T[] {
   return transactions
-    .filter((txn) => String(txn.accountId ?? "") === String(period.accountId) && txn.date >= period.startDate && txn.date <= period.endDate)
+    .filter((txn) => {
+      if (String(txn.accountId ?? "") !== String(period.accountId)) return false;
+      const date = statementDateOf(txn);
+      return date >= period.startDate && date <= period.endDate;
+    })
     .sort((a, b) => a.date.localeCompare(b.date) || String(a._id).localeCompare(String(b._id)));
 }
 
@@ -159,3 +174,40 @@ export const PERIOD_STATUS_LABELS: Record<PeriodStatus, string> = {
   auto_reconciled: "Auto-reconciled",
   out_of_balance: "Balances no longer match",
 };
+
+const MONTH_ABBREVIATIONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+/** "Mar 1 – Mar 31, 2026" (or "Dec 1, 2025 – Jan 31, 2026"); the same text on the server and in the app. */
+export function statementRangeLabel(startDate: string, endDate: string): string {
+  const part = (value: string, withYear: boolean) => {
+    const [year, month, day] = value.split("-").map(Number);
+    const text = `${MONTH_ABBREVIATIONS[(month || 1) - 1] ?? ""} ${day || 1}`;
+    return withYear ? `${text}, ${year}` : text;
+  };
+  const sameYear = startDate.slice(0, 4) === endDate.slice(0, 4);
+  return `${part(startDate, !sameYear)} – ${part(endDate, true)}`;
+}
+
+/** An earlier statement that has to be finished before a later one can be completed. */
+export type EarlierStatementBlocker = { periodId: string; startDate: string; endDate: string; status: "in_progress" | "out_of_balance"; message: string };
+
+/**
+ * The oldest statement before `index` (in statement order) that is still in
+ * progress or whose balances no longer match. A later statement starts from
+ * its ending balance, so completing past it would carry the problem forward.
+ */
+export function earlierStatementBlocker<T extends Pick<PeriodLike, "_id" | "startDate" | "endDate">>(
+  described: ReadonlyArray<{ period: T; status: PeriodStatus }>,
+  index: number,
+): EarlierStatementBlocker | null {
+  for (let i = 0; i < Math.min(index, described.length); i += 1) {
+    const { period, status } = described[i];
+    if (status !== "in_progress" && status !== "out_of_balance") continue;
+    const label = statementRangeLabel(period.startDate, period.endDate);
+    const message = status === "in_progress"
+      ? `Finish the ${label} statement first. It is still in progress, and this statement starts from its ending balance.`
+      : `Fix the ${label} statement first. Its balances no longer match, and this statement starts from its ending balance. Reopen it, review its lines and complete it again.`;
+    return { periodId: String(period._id), startDate: period.startDate, endDate: period.endDate, status, message };
+  }
+  return null;
+}

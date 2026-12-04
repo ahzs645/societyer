@@ -15,12 +15,15 @@ import { getOwned, principalUserId, requireOwnedRow, requireSocietyMembership } 
 import { addDaysToDateOnly, isDateOnly, todayDateOnly } from "../dateOnly";
 import {
   beginningBalanceFor,
+  earlierStatementBlocker,
   effectivePeriodStatus,
   isClosedStatus,
   isPaymentLinkKind,
   orderPeriods,
   paymentLinkRefusal,
   periodFingerprint,
+  statementDateOf,
+  statementRangeLabel,
   summarizePeriod,
   transactionsInPeriod,
   type PeriodLike,
@@ -37,6 +40,8 @@ import {
 import { bankAccountBalanceCents } from "../bankAccounts";
 import { assertNativePayrollBankPatch } from "./payrollPaymentGuard";
 import { assertPeriodOpen } from "./accounting";
+import { assertBooksOpen } from "./booksLock";
+import { recordLedgerChange } from "./ledgerChangeLog";
 import { requirePermissionPortable } from "./permissions";
 import { convertExpense, expenseCurrency, type ExpenseConversion } from "../expenseCurrency";
 import { recordedDonationGifts } from "../receipting/policy";
@@ -258,6 +263,8 @@ export async function addManualTransactionPortable(
     const user = await requireSocietyMembership(ctx, args.societyId);
     actorName = String(user.displayName ?? user.name ?? "Workspace owner");
   }
+  // The same closed-books rule as every other entry point: nothing is added on or before the books close date.
+  await assertBooksOpen(ctx, args.societyId, [args.date], "added");
   await assertPeriodOpen(ctx, { societyId: args.societyId, date: args.date });
   const now = new Date().toISOString();
   let connection = await ctx.db
@@ -334,14 +341,26 @@ export async function addManualTransactionPortable(
   return id;
 }
 
-export async function unmatchPortable(ctx: PortableMutationCtx, { txnId }: { txnId: string }) {
+/**
+ * Take the match off a bank line. A line inside a completed statement is only
+ * unmatched once the person has been told that the statement will go out of
+ * balance (`acknowledgeCompletedStatement`); who did it is kept on the
+ * statement and in the books change log.
+ */
+export async function unmatchPortable(ctx: PortableMutationCtx, { txnId, acknowledgeCompletedStatement }: { txnId: string; acknowledgeCompletedStatement?: boolean }) {
   const candidate = await ctx.db.get(txnId, "financialTransactions");
   if (!candidate || typeof candidate.societyId !== "string") throw new Error("financialTransactions not found.");
   await requireSocietyMembership(ctx, candidate.societyId);
   await getOwned(ctx, "financialTransactions", txnId, candidate.societyId);
   const refusal = paymentLinkRefusal(candidate.matchedKind, "unmatch it");
   if (refusal) throw new Error(refusal);
+  if (candidate.matchedKind === "journal") throw new Error("This bank line is matched to an entry already in the books. Use Unmatch from the book entry on the statement instead.");
   await assertNativePayrollBankPatch(ctx, candidate, { matchedKind: undefined, matchedId: undefined });
+  const accountId = typeof candidate.accountId === "string" ? candidate.accountId : String(candidate.accountId ?? "");
+  const closed = candidate.reconciledAtISO ? await closedStatementsHolding(ctx, accountId, candidate as unknown as PeriodTransaction) : [];
+  if (closed.length && !acknowledgeCompletedStatement) {
+    throw new Error(`This line is in the completed ${statementRangeLabel(closed[0].startDate, closed[0].endDate)} statement. Unmatching it puts that statement out of balance until it is reopened and completed again, or the line is matched again.`);
+  }
   await ctx.db.patch(txnId, {
     reconciledAtISO: undefined,
     reconciledByName: undefined,
@@ -349,7 +368,30 @@ export async function unmatchPortable(ctx: PortableMutationCtx, { txnId }: { txn
     matchedId: undefined,
     reconciliationNote: undefined,
   });
-  await flagChangedPeriods(ctx, candidate.accountId as string | undefined, candidate.date as string | undefined);
+  const actor = await principalName(ctx, candidate.societyId);
+  const description = String(candidate.description ?? "").trim() || "a bank line";
+  await flagChangedPeriods(ctx, accountId, statementDateOf(candidate as unknown as PeriodTransaction), closed.length ? { byName: actor.name, note: `Unmatched ${description}` } : undefined);
+  for (const period of closed) {
+    await recordLedgerChange(ctx, candidate.societyId, {
+      recordTable: "financialTransactions",
+      recordId: txnId,
+      recordLabel: description.slice(0, 120),
+      action: "edited",
+      summary: `Unmatched ${description} inside the completed ${statementRangeLabel(period.startDate, period.endDate)} statement`,
+      reason: "The statement now needs to be reopened and completed again.",
+      ledgerDates: [String(candidate.date)],
+      before: { matchedKind: candidate.matchedKind ?? null, reconciledAtISO: candidate.reconciledAtISO ?? null },
+      after: { matchedKind: null, reconciledAtISO: null },
+    });
+  }
+}
+
+/** Closed (completed, auto-reconciled or already out of balance) statements a bank row sits in. */
+async function closedStatementsHolding(ctx: PortableQueryCtx, accountId: string, txn: PeriodTransaction): Promise<PeriodRow[]> {
+  if (!accountId) return [];
+  const date = statementDateOf(txn);
+  const ordered = await accountPeriods(ctx, accountId);
+  return ordered.filter((p) => isClosedStatus(p.status) && p.startDate <= date && p.endDate >= date);
 }
 
 /* ---------------------- statement reconciliation periods ---------------------- */
@@ -418,13 +460,15 @@ export async function periodsPortable(ctx: PortableQueryCtx, { societyId }: { so
     const accountId = String(account._id);
     const ordered = orderPeriods(periods.filter((p) => String(p.accountId) === accountId));
     const described = ordered.map((_, index) => describePeriod(ordered, index, txnRows));
-    for (const entry of described) {
+    for (const [index, entry] of described.entries()) {
       outPeriods.push({
         ...entry.period,
         accountName: account.name,
         effectiveStatus: entry.status,
         ...entry.summary,
         transactionIds: entry.lines.map((line) => String(line._id)),
+        // An open statement can't be completed past an unfinished or unbalanced earlier one.
+        blockedBy: entry.period.status === "in_progress" ? earlierStatementBlocker(described, index) ?? undefined : undefined,
       });
     }
     const last = ordered[ordered.length - 1];
@@ -566,12 +610,20 @@ export async function updatePeriodPortable(
   return args.id;
 }
 
+/** Refuses while an earlier statement for the same account is in progress or out of balance. */
+function assertEarlierStatementsSettled(ordered: PeriodRow[], index: number, txns: PeriodTransaction[]) {
+  const described = ordered.slice(0, index).map((_, i) => describePeriod(ordered, i, txns));
+  const blocker = earlierStatementBlocker(described, index);
+  if (blocker) throw new Error(blocker.message);
+}
+
 export async function completePeriodPortable(ctx: PortableMutationCtx, { id }: { id: string }) {
   const period = await requireOwnedRow<PeriodRow>(ctx, "reconciliationPeriods", id);
   if (period.status !== "in_progress") throw new Error("This reconciliation is already closed.");
   const ordered = await accountPeriods(ctx, period.accountId);
   const index = ordered.findIndex((p) => p._id === id);
   const txns = await accountTransactions(ctx, period.accountId);
+  assertEarlierStatementsSettled(ordered, index, txns);
   const { summary, fingerprint } = describePeriod(ordered, index, txns);
   if (summary.differenceCents !== 0) {
     throw new Error("The difference must be $0.00 before you can complete this reconciliation.");
@@ -587,6 +639,8 @@ export async function completePeriodPortable(ctx: PortableMutationCtx, { id }: {
     clearedCount: summary.clearedCount,
     clearedBalanceCents: summary.clearedBalanceCents,
     outOfBalanceAtISO: undefined,
+    outOfBalanceByName: undefined,
+    outOfBalanceNote: undefined,
     updatedAtISO: nowISO,
   });
   return id;
@@ -625,7 +679,12 @@ export async function removePeriodPortable(ctx: PortableMutationCtx, { id }: { i
  * The periods query derives the same state for changes made elsewhere (CSV
  * import, sync, edits); this stamps when it was first detected.
  */
-export async function flagChangedPeriods(ctx: PortableMutationCtx, accountId: string | undefined, date: string | undefined) {
+export async function flagChangedPeriods(
+  ctx: PortableMutationCtx,
+  accountId: string | undefined,
+  date: string | undefined,
+  change?: { byName: string; note: string },
+) {
   if (!accountId || !date) return;
   const ordered = await accountPeriods(ctx, accountId);
   const covering = ordered.filter((p) => isClosedStatus(p.status) && p.startDate <= date && p.endDate >= date);
@@ -634,7 +693,11 @@ export async function flagChangedPeriods(ctx: PortableMutationCtx, accountId: st
   for (const period of covering) {
     const { status } = describePeriod(ordered, ordered.indexOf(period), txns);
     if (status === "out_of_balance" && period.status !== "out_of_balance") {
-      await ctx.db.patch(period._id, { status: "out_of_balance", outOfBalanceAtISO: new Date().toISOString() });
+      await ctx.db.patch(period._id, {
+        status: "out_of_balance",
+        outOfBalanceAtISO: new Date().toISOString(),
+        ...(change ? { outOfBalanceByName: change.byName, outOfBalanceNote: change.note.slice(0, 200) } : {}),
+      });
     }
   }
 }
@@ -739,6 +802,7 @@ export async function accountMonthsPortable(
             unclearedCount: period.unclearedCount,
             completedAtISO: period.completedAtISO,
             completedByName: period.completedByName,
+            blockedBy: period.blockedBy,
           }
         : null,
       statementDocument: statementDocument && String(statementDocument.societyId) === String(args.societyId)
@@ -769,6 +833,7 @@ export async function autoReconcilePeriodPortable(ctx: PortableMutationCtx, { id
   const ordered = await accountPeriods(ctx, period.accountId);
   const index = ordered.findIndex((p) => p._id === id);
   const txns = await accountTransactions(ctx, period.accountId);
+  assertEarlierStatementsSettled(ordered, index, txns);
   const lines = transactionsInPeriod(txns, period) as Array<PeriodTransaction & { category?: string; accountingAccountId?: string }>;
   const readiness = autoReconcileReadiness(beginningBalanceFor(ordered, index), period.endingBalanceCents, lines);
   if (!readiness.ready) throw new Error(readiness.reason ?? "This statement can't be auto-reconciled yet.");
@@ -796,6 +861,8 @@ export async function autoReconcilePeriodPortable(ctx: PortableMutationCtx, { id
     clearedCount: summary.clearedCount,
     clearedBalanceCents: summary.clearedBalanceCents,
     outOfBalanceAtISO: undefined,
+    outOfBalanceByName: undefined,
+    outOfBalanceNote: undefined,
     updatedAtISO: nowISO,
   });
   return { cleared: readiness.toClearIds.length };

@@ -107,9 +107,12 @@ export function ReconciliationBanner({
     }
   };
 
-  const completeBlockedReason = !balanced
-    ? `The difference must be ${formatMoney(0)} to complete.${period.unclearedCount ? ` Match or mark the ${pluralize(period.unclearedCount, "uncleared transaction")} below, or check the ending balance.` : " Check the ending balance against the statement."}`
-    : undefined;
+  const blockedBy = open ? period.blockedBy : undefined;
+  const completeBlockedReason = blockedBy
+    ? blockedBy.message
+    : !balanced
+      ? `The difference must be ${formatMoney(0)} to complete.${period.unclearedCount ? ` Match or mark the ${pluralize(period.unclearedCount, "uncleared transaction")} below, or check the ending balance.` : " Check the ending balance against the statement."}`
+      : undefined;
 
   return (
     <section className={`recon-banner recon-banner--${status.replace(/_/g, "-")}`} aria-labelledby="recon-banner-title">
@@ -131,7 +134,7 @@ export function ReconciliationBanner({
               <button
                 type="button"
                 className="btn btn--sm btn--accent"
-                disabled={!canWrite || !balanced}
+                disabled={!canWrite || !balanced || Boolean(blockedBy)}
                 aria-describedby={completeBlockedReason ? "recon-complete-reason" : undefined}
                 onClick={() => void complete()}
               >
@@ -160,7 +163,8 @@ export function ReconciliationBanner({
       {status === "out_of_balance" && (
         <Banner tone="danger" title="Balances no longer match">
           A transaction dated in this statement period was added, changed or unmatched after the reconciliation was
-          completed{period.outOfBalanceAtISO ? ` (noticed ${formatDate(period.outOfBalanceAtISO)})` : ""}. Reopen it to review
+          completed{period.outOfBalanceAtISO ? ` (noticed ${formatDate(period.outOfBalanceAtISO)})` : ""}.
+          {period.outOfBalanceByName ? ` ${period.outOfBalanceNote ?? "A line was changed"} by ${period.outOfBalanceByName}.` : ""} Reopen it to review
           the lines below and complete it again.
         </Banner>
       )}
@@ -203,7 +207,17 @@ export function ReconciliationBanner({
           </Link></>
         )}
         {open && completeBlockedReason && (
-          <span id="recon-complete-reason" className="recon-banner__reason">{completeBlockedReason}</span>
+          <span id="recon-complete-reason" className="recon-banner__reason">
+            {completeBlockedReason}
+            {blockedBy && (
+              <>
+                {" "}
+                <Link to={`/app/reconciliation?account=${encodeURIComponent(period.accountId)}&period=${encodeURIComponent(blockedBy.periodId)}`}>
+                  Open the {formatPeriodRange(blockedBy.startDate, blockedBy.endDate)} statement
+                </Link>
+              </>
+            )}
+          </span>
         )}
       </div>
     </section>

@@ -76,7 +76,7 @@ export const addManualTransaction = authorizedMutation("reconciliation:addManual
 });
 
 export const unmatch = authorizedMutation("reconciliation:unmatch", mutation)({
-  args: { txnId: v.id("financialTransactions") },
+  args: { txnId: v.id("financialTransactions"), acknowledgeCompletedStatement: v.optional(v.boolean()) },
   returns: v.any(),
   handler: async (ctx, args) => unmatchPortable(await toPortableMutationCtx(ctx), args),
 });
