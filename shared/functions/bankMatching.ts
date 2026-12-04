@@ -233,7 +233,7 @@ export async function bankMatchPortable(ctx: PortableQueryCtx, { id, search }: {
   const totals = allocationTotals(Number(txn.amountCents), applications);
   const direction: "in" | "out" = Number(txn.amountCents) > 0 ? "in" : "out";
   // A line matched to something the panel can't share (a grant, a filing, a statement) offers nothing.
-  const matchedOther = Boolean(txn.matchedKind && txn.matchedKind !== "manual" && txn.matchedKind !== "invoice" && !applications.length && txn.matchedKind !== "categorized");
+  const matchedOther = Boolean(txn.matchedKind && txn.matchedKind !== "manual" && txn.matchedKind !== "invoice" && !applications.length);
   const shareable = direction === "in" ? applications.every((row) => row.kind === "invoice") : applications.length === 0;
   const open = !matchedOther && shareable && totals.remainingCents > 0;
   let candidates: MatchCandidateInput[] = [];
@@ -262,7 +262,7 @@ export async function bankMatchPortable(ctx: PortableQueryCtx, { id, search }: {
     canWrite,
     open,
     /** Why nothing can be matched here, in plain words. */
-    closedReason: open ? null : matchedOther ? `This line is matched to ${String(txn.matchedKind).replaceAll("_", " ")} records elsewhere.` : totals.remainingCents <= 0 ? null : direction === "out" ? "A withdrawal can be matched to one record. Unmatch it first to choose another." : null,
+    closedReason: open ? null : matchedOther ? (txn.matchedKind === "categorized" ? "This line was reconciled by its category. Undo that in Reconciliation to match it to a record." : `This line is already matched to ${String(txn.matchedKind).replaceAll("_", " ")} records elsewhere.`) : totals.remainingCents <= 0 ? null : direction === "out" ? "A withdrawal can be matched to one record. Unmatch it first to choose another." : null,
     candidates: ranked.map((row) => ({ ...row, kindLabel: BANK_MATCH_KIND_LABEL[row.kind] })),
   };
 }
