@@ -1,8 +1,9 @@
-import { Children, useRef, type ReactNode } from "react";
+import { Children, isValidElement, useRef, type ComponentProps, type ReactNode } from "react";
 import { useScrollOverflow } from "../hooks/useScrollOverflow";
 import { Link } from "react-router-dom";
 import { ArrowDownRight, ArrowRight, ArrowUpRight } from "lucide-react";
 import { InfoPopover } from "./InfoPopover";
+import { Money } from "./Money";
 
 export type StatTileTone = "neutral" | "ok" | "danger" | "warn" | "info";
 
@@ -121,13 +122,26 @@ export function StatTile({
           <InfoPopover label={infoLabel ?? (labelText ? `About ${labelText}` : "About this figure")}>{info}</InfoPopover>
         </span>
       )}
-      <div className="stat__value">{value}</div>
+      <div className="stat__value">{tileValue(value)}</div>
       {trend && <StatTileTrendLine trend={trend} />}
       {sub != null && sub !== false && sub !== "" && (
         <div className={subTone ? `stat__sub stat__sub--${subTone}` : "stat__sub"}>{sub}</div>
       )}
     </div>
   );
+}
+
+/**
+ * Every amount in a tile reads the same way (design-system.md, StatTile): a
+ * whole amount without ".00" ("$630"), anything else with its cents set
+ * small ("$2,549.12"). A <Money> passed as the value is drawn by that rule,
+ * whatever variant or trimWholeCents the page gave it.
+ */
+function tileValue(value: ReactNode): ReactNode {
+  if (!isValidElement<ComponentProps<typeof Money>>(value) || value.type !== Money) return value;
+  const { cents } = value.props;
+  const whole = typeof cents === "number" && Number.isFinite(cents) && Math.round(cents) % 100 === 0;
+  return <Money {...value.props} variant="hero" trimWholeCents={whole} />;
 }
 
 function StatTileTrendLine({ trend }: { trend: StatTileTrend }) {

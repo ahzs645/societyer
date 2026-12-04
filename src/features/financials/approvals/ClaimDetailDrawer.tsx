@@ -11,7 +11,7 @@ import { usePrompt } from "../../../components/Modal";
 import { useToast } from "../../../components/Toast";
 import { formatDate, formatDateTime } from "../../../lib/format";
 import { formatMoney } from "../../../lib/money";
-import { ApprovalProgress, CLAIM_STATUS_LABEL, CLAIM_STATUS_TONE } from "./ApprovalProgress";
+import { ApprovalProgress, ClaimStatusPill } from "./ApprovalProgress";
 import { DuplicateNotice, ExceptionRequest, PolicyNotice, ReminderMeta, useClaimShareActions } from "./ClaimChecks";
 import { ReceiptDropZone } from "./ReceiptDropZone";
 import { FINANCE_EDIT_REQUIRED_REASON } from "../../../../shared/expenseApprovals";
@@ -233,7 +233,7 @@ export function ClaimDetailDrawer({
         <Money cents={row.amountCents} currency={row.currency} variant="hero" />
         {row.originalExpense && <span className="muted">Original: <Money cents={row.originalExpense.amountCents} currency={row.originalExpense.currency} /> · 1 {row.originalExpense.currency} = {row.originalExpense.rate} {row.currency}</span>}
         <span className="claim-drawer__badges">
-          <Badge tone={row.changesRequested ? "warn" : CLAIM_STATUS_TONE[row.status] ?? "neutral"}>{row.changesRequested ? "Changes requested" : CLAIM_STATUS_LABEL[row.status] ?? row.status}</Badge>
+          <ClaimStatusPill status={row.status} changesRequested={row.changesRequested} />
           {row.policyException && <Badge tone="warn">Policy exception</Badge>}
           {!row.policyException && row.policyIssues.length > 0 && row.status === "Submitted" && <Badge tone="warn">Misses policy</Badge>}
           {row.possibleDuplicate && <Badge tone="orange">Possible duplicate</Badge>}

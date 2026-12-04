@@ -3,6 +3,7 @@ import { api } from "@/lib/convexApi";
 import { usePermissionedMutation } from "@/hooks/usePermissionedMutation";
 import { Badge, Drawer, Field, InspectorNote, type ToneVariant } from "@/components/ui";
 import { Select } from "@/components/Select";
+import { STATUS_MEANING_TONE, StatusPill, type StatusMeaning } from "@/components/StatusPill";
 import { Money } from "@/components/Money";
 import { Modal, useConfirm, usePrompt } from "@/components/Modal";
 import { useToast } from "@/components/Toast";
@@ -38,14 +39,19 @@ export const STAGE_LABEL: Record<BatchStage, string> = {
   canceled: "Canceled",
 };
 
-export const STAGE_TONE: Record<BatchStage, ToneVariant> = {
-  draft: "neutral",
-  approval: "warn",
-  ready: "info",
-  sent: "blue",
-  completed: "success",
-  canceled: "gray",
+/** What each stage means; its colour comes from StatusPill's one map. */
+export const STAGE_MEANING: Record<BatchStage, StatusMeaning> = {
+  draft: "draft",
+  approval: "waiting",
+  ready: "open",
+  sent: "waiting",
+  completed: "paid",
+  canceled: "void",
 };
+
+export const STAGE_TONE: Record<BatchStage, ToneVariant> = Object.fromEntries(
+  Object.entries(STAGE_MEANING).map(([stage, meaning]) => [stage, STATUS_MEANING_TONE[meaning]]),
+) as Record<BatchStage, ToneVariant>;
 
 const KIND_LABEL = { bill: "Bill", expense_claim: "Reimbursement", payroll: "Net pay" } as const;
 
@@ -200,7 +206,7 @@ export function PaymentBatchPanel({
     >
       <div className="claim-drawer__hero">
         <Money cents={batch.totalCents} currency={batch.currency} variant="hero" />
-        <Badge tone={STAGE_TONE[stage]}>{STAGE_LABEL[stage]}</Badge>
+        <StatusPill meaning={STAGE_MEANING[stage]}>{STAGE_LABEL[stage]}</StatusPill>
       </div>
       <dl className="claim-drawer__facts">
         <div><dt>Payment date</dt><dd>{formatDate(batch.paymentDate)}</dd></div>

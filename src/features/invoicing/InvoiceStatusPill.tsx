@@ -1,5 +1,6 @@
 import { AlertTriangle, Ban, CheckCircle2, CircleDashed, Clock3, FileCheck2, PieChart } from "lucide-react";
 import { INVOICE_STATUS_LABEL, type InvoiceStatus } from "../../../shared/invoicing";
+import { StatusPill, type StatusMeaning } from "../../components/StatusPill";
 
 const ICONS = {
   draft: CircleDashed,
@@ -11,21 +12,32 @@ const ICONS = {
   void: Ban,
 } as const;
 
-/** Status pill. Overdue reads in the warning tone with the days past due. */
+/** What each invoice status means (its colour comes from StatusPill's one map). */
+export const INVOICE_STATUS_MEANING: Record<InvoiceStatus, StatusMeaning> = {
+  draft: "draft",
+  issued: "open",
+  sent: "open",
+  partially_paid: "partial",
+  paid: "paid",
+  overdue: "overdue",
+  void: "void",
+};
+
+/** Status pill. Overdue reads with the days past due. */
 export function InvoiceStatusPill({ status, daysOverdue, partial }: { status: InvoiceStatus; daysOverdue?: number; partial?: boolean }) {
   const Icon = ICONS[status] ?? CircleDashed;
   const label = status === "overdue" && daysOverdue
     ? `Overdue ${daysOverdue}d`
     : INVOICE_STATUS_LABEL[status] ?? status;
   return (
-    <span
-      className={`invoice-pill invoice-pill--${status.replace(/_/g, "-")}`}
+    <StatusPill
+      meaning={INVOICE_STATUS_MEANING[status] ?? "draft"}
+      icon={<Icon size={12} aria-hidden="true" />}
       title={status === "overdue" && daysOverdue ? `${daysOverdue} days past due${partial ? ", partially paid" : ""}` : undefined}
     >
-      <Icon size={12} aria-hidden="true" />
       {label}
       {status === "overdue" && partial ? <span className="sr-only">, partially paid</span> : null}
-    </span>
+    </StatusPill>
   );
 }
 
