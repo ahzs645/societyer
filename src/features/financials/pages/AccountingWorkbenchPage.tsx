@@ -37,7 +37,8 @@ import {
   type FieldErrors,
 } from "../../../../shared/recordValidation";
 import { addDaysToDateOnly, todayDateOnly } from "../../../../shared/dateOnly";
-import { fiscalYearWindowForDate } from "../../../../shared/fiscalYearWindow";
+import { organizationTodayISO } from "../../../lib/dateRanges";
+import { currentFiscalYearLabel, fiscalYearOfDate, fiscalYearWindowForDate, type FiscalCalendar, type FiscalPeriodLike } from "../../../../shared/fiscalYearWindow";
 import { FUND_CLASS_LABELS, RESTRICTED_FUND_CLASSES, fundClassOf } from "../../../../shared/fundStatements";
 import { Segmented } from "../../../components/primitives";
 import { downloadXlsx } from "@/lib/xlsx";
@@ -200,7 +201,6 @@ export function AccountingWorkbenchPage() {
   const [journalForm, setJournalForm] = useState({
     date: today(),
     memo: "",
-    fiscalYear: currentYear(),
     allowClosed: false,
   });
   const [candidateForm, setCandidateForm] = useState({
@@ -244,7 +244,15 @@ export function AccountingWorkbenchPage() {
   const trialCsv = useQuery(api.accounting.exportCsv, society && canExport ? { societyId: society._id, kind: "trial_balance" } : "skip");
   const journalCsv = useQuery(api.accounting.exportCsv, society && canExport ? { societyId: society._id, kind: "journal_entries" } : "skip");
   const ledgerCsv = useQuery(api.accounting.exportCsv, society && canExport ? { societyId: society._id, kind: "general_ledger" } : "skip");
-  const boardAuditorPackage = useQuery(api.accounting.boardAuditorPackage, society && canExport ? { societyId: society._id, fiscalYear: currentYear(), packageKind: "board_auditor" } : "skip");
+  // Fiscal years by date: the fiscal-period records, else the organization's year end (shared/fiscalYearWindow.ts).
+  const fiscalCalendar = useMemo<FiscalCalendar | null>(
+    () => (society && periods !== undefined ? { periods: periods as FiscalPeriodLike[], fiscalYearEnd: typeof society.fiscalYearEnd === "string" ? society.fiscalYearEnd : null } : null),
+    [society, periods],
+  );
+  // The auditor package covers the fiscal year today is in (with a March year end, December 2026 is in 2026-2027).
+  const auditorFiscalYear = fiscalCalendar && society ? currentFiscalYearLabel(organizationTodayISO(society), fiscalCalendar) : null;
+  const journalFiscalYear = fiscalCalendar && journalForm.date ? fiscalYearOfDate(journalForm.date, fiscalCalendar).label : null;
+  const boardAuditorPackage = useQuery(api.accounting.boardAuditorPackage, society && canExport && auditorFiscalYear ? { societyId: society._id, fiscalYear: auditorFiscalYear, packageKind: "board_auditor" } : "skip");
 
   const counterpartyOptions = useMemo(() => (counterparties ?? []).map((row: any) => ({ value: String(row._id), label: row.name })), [counterparties]);
   const fundOptions = useMemo(() => (fundRestrictions ?? []).map((row: any) => ({ value: String(row._id), label: row.name })), [fundRestrictions]);
@@ -385,7 +393,6 @@ export function AccountingWorkbenchPage() {
         memo: journalForm.memo || "Manual journal entry",
         source: journalForm.allowClosed ? "adjustment" : "manual",
         status: "posted",
-        fiscalYear: journalForm.fiscalYear,
         allowClosedPeriodAdjustment: journalForm.allowClosed,
         lines: journalGrid.toLines().map((line) => ({
           accountId: line.accountId as any,
@@ -894,7 +901,9 @@ export function AccountingWorkbenchPage() {
         {journalLockedReason && <Banner tone="warn" title="This date is inside the books close date">{journalLockedReason}</Banner>}
         <FormGrid>
           <Field label="Date"><DatePicker value={journalForm.date} onChange={(value) => setJournalForm({ ...journalForm, date: value })} /></Field>
-          <Field label="Fiscal year"><input className="input" value={journalForm.fiscalYear} onChange={(e) => setJournalForm({ ...journalForm, fiscalYear: e.target.value })} /></Field>
+          <Field label="Fiscal year" hint="Set by the date">
+            <input className="input" value={journalFiscalYear ?? ""} placeholder={journalForm.date ? "Loading…" : "Choose a date"} readOnly aria-readonly="true" tabIndex={-1} />
+          </Field>
           <Field label="Memo"><input className="input" value={journalForm.memo} onChange={(e) => setJournalForm({ ...journalForm, memo: e.target.value })} /></Field>
           <label className="checkbox"><input type="checkbox" checked={journalForm.allowClosed} onChange={(e) => setJournalForm({ ...journalForm, allowClosed: e.target.checked })} /> Closed-period adjustment</label>
         </FormGrid>

@@ -10,7 +10,9 @@ import { useToast } from "../../../components/Toast";
 import { GridDrawer, isBlankRow, newRowKey, useBeforeUnloadGuard } from "../../../components/EditableGrid";
 import { todayDateOnly } from "../../../../shared/dateOnly";
 import { isJournalBasis, type JournalBasis } from "../../../../shared/booksReports";
-import { booksErrorMessage } from "../settings/booksSettings";
+import { fiscalYearOfDate } from "../../../../shared/fiscalYearWindow";
+import { booksErrorMessage, useBooksSettings } from "../settings/booksSettings";
+import { formatPeriodRange } from "../reports/reportPeriods";
 import { JournalLinesGrid, blankJournalRow, tagColumnKey, useJournalLinesGrid, type JournalGridRow } from "../components/JournalLinesGrid";
 import { JournalAttachmentsField } from "./JournalAttachmentsField";
 import type { JournalEntryDetail, JournalLineDetail } from "./JournalEntryDrawer";
@@ -19,7 +21,7 @@ import type { JournalLinkOptions } from "./useJournalLinkOptions";
 /** The account fields the lines grid reads for its account picker. */
 export type GridAccount = { _id: string; code?: string | null; name: string; accountType: string; archivedAtISO?: string | null };
 
-type EntryForm = { date: string; fiscalYear: string; memo: string; allowClosed: boolean; basis: JournalBasis; sourceDocumentIds: string[] };
+type EntryForm = { date: string; memo: string; allowClosed: boolean; basis: JournalBasis; sourceDocumentIds: string[] };
 
 /** Line fields the grid doesn't show, carried through an edit so saving keeps them. */
 type LineExtras = Pick<JournalLineDetail, "documentIds" | "financialTransactionId" | "transactionCandidateId">;
@@ -37,7 +39,6 @@ function formFor(entry: JournalEntryDetail | null, copyOf: JournalEntryDetail | 
   const basis = source?.basis;
   return {
     date,
-    fiscalYear: entry?.fiscalYear ?? date.slice(0, 4),
     memo: source?.memo ?? "",
     allowClosed: entry?.source === "adjustment",
     basis: isJournalBasis(basis) ? basis : "both",
@@ -67,12 +68,12 @@ function rowFor(line: JournalLineDetail, groupOfTag: (tagId: string) => string |
 }
 
 function sameForm(a: EntryForm, b: EntryForm) {
-  return a.date === b.date && a.fiscalYear === b.fiscalYear && a.memo === b.memo && a.allowClosed === b.allowClosed && a.basis === b.basis && a.sourceDocumentIds.join() === b.sourceDocumentIds.join();
+  return a.date === b.date && a.memo === b.memo && a.allowClosed === b.allowClosed && a.basis === b.basis && a.sourceDocumentIds.join() === b.sourceDocumentIds.join();
 }
 
 /**
  * Post a new journal entry, edit a manual one, or post a copy of one, in the
- * spreadsheet lines grid: date, fiscal year, memo, the accounting basis, the
+ * spreadsheet lines grid: date (which sets the fiscal year), memo, the accounting basis, the
  * closed-period adjustment switch, attachments and balanced lines with their
  * tags. Stays mounted so the grid keeps one changeset; `open`, `entry` and
  * `copyOf` choose what it shows.
@@ -92,6 +93,7 @@ export function JournalEntryEditor({ open, entry, copyOf = null, societyId, acco
   onClose: () => void;
 }) {
   const upsert = useMutation(api.accounting.upsertJournalEntry);
+  const books = useBooksSettings(open ? societyId : undefined);
   const confirm = useConfirm();
   const toast = useToast();
   // Archived accounts leave the picker, unless a line of this entry already uses one.
@@ -187,7 +189,6 @@ export function JournalEntryEditor({ open, entry, copyOf = null, societyId, acco
         memo: form.memo.trim() || "Manual journal entry",
         source: form.allowClosed ? "adjustment" : "manual",
         status: entry?.status === "draft" ? "draft" : "posted",
-        fiscalYear: form.fiscalYear.trim() || undefined,
         basis: form.basis,
         sourceDocumentIds: form.sourceDocumentIds as Id<"documents">[],
         allowClosedPeriodAdjustment: form.allowClosed,
@@ -202,6 +203,11 @@ export function JournalEntryEditor({ open, entry, copyOf = null, societyId, acco
     }
   };
 
+  // The server files the entry in the fiscal year its date falls in; show that year, read-only.
+  const fiscalYear = useMemo(
+    () => (books && form.date ? fiscalYearOfDate(form.date, { periods: books.fiscalPeriods, fiscalYearEnd: books.fiscalYearEnd }) : null),
+    [books, form.date],
+  );
   const set = <K extends keyof EntryForm>(key: K, value: EntryForm[K]) => setForm((current) => ({ ...current, [key]: value }));
   const showBlocked = dirty ? blockedReason : null;
   const basisHint = BASIS_OPTIONS.find((option) => option.value === form.basis)?.hint;
@@ -224,7 +230,9 @@ export function JournalEntryEditor({ open, entry, copyOf = null, societyId, acco
     >
       <div className="accounting-form-grid">
         <Field label="Date" required><DatePicker value={form.date} onChange={(value) => set("date", value)} disabled={!canWrite} clearable={false} /></Field>
-        <Field label="Fiscal year"><input className="input" value={form.fiscalYear} disabled={!canWrite} onChange={(event) => set("fiscalYear", event.target.value)} /></Field>
+        <Field label="Fiscal year" hint={fiscalYear ? `Set by the date: ${formatPeriodRange(fiscalYear.startDate, fiscalYear.endDate)}` : "Set by the date"}>
+          <input className="input" value={fiscalYear?.label ?? ""} placeholder={form.date ? "Loading…" : "Choose a date"} readOnly aria-readonly="true" tabIndex={-1} />
+        </Field>
         <Field label="Memo"><input className="input" value={form.memo} placeholder="Manual journal entry" disabled={!canWrite} onChange={(event) => set("memo", event.target.value)} /></Field>
         <Field label="Basis" hint={basisHint}>
           <Select<JournalBasis> value={form.basis} disabled={!canWrite} onChange={(value) => set("basis", value)} options={BASIS_OPTIONS.map(({ value, label }) => ({ value, label }))} />
