@@ -211,36 +211,103 @@
   gap: token(s-1) token(s-3);
 }
 
-// Laptops: the quick filters give way before the search does.
-@media (max-width: 1280px) {
-  .txn-quick-filters .select-trigger {
-    min-width: 0;
-    max-width: 150px;
+// The review choice matches the toolbar's 28px controls on desktop.
+@media (min-width: 561px) {
+  .txn-quick-filters__review.segmented {
+    padding: 2px;
+    gap: 2px;
+  }
+  .txn-quick-filters__review .segmented__btn {
+    min-height: 22px;
+    padding: 1px 10px;
   }
 }
 
-// Phones: the view picker and the table's buttons share the first row; the
-// quick filters take the second, scrolling sideways if they must.
+// Method and tag pick lists only where the row has room for them beside the
+// search and the actions; elsewhere the Filter button offers both fields and
+// a chosen one shows as a chip.
+@media (max-width: 1679px) {
+  .txn-quick-filters__select {
+    display: none;
+  }
+}
+
+// The rules notice in the tab row's right end: one short line.
+.rules-bar--compact {
+  flex-wrap: nowrap;
+  gap: token(s-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  white-space: nowrap;
+
+  .rules-bar__text {
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: token(text-secondary);
+    text-decoration: none;
+    &:hover { color: token(text-primary); text-decoration: underline; }
+  }
+  .rules-bar__dismiss {
+    flex: none;
+  }
+  .rules-bar__count {
+    display: none;
+  }
+}
+
+// Beside an open side panel the tab row is narrow: the notice keeps its
+// button, which then carries the count.
+.financials-tabs > .tabs {
+  container-type: inline-size;
+}
+@container (max-width: 860px) {
+  .rules-bar--compact {
+    .rules-bar__text { display: none; }
+    .rules-bar__count { display: inline; }
+  }
+}
+// Narrower still, the tabs need the row; "Apply rules" stays in the toolbar's "…" menu.
+@container (max-width: 700px) {
+  .rules-bar--compact { display: none; }
+}
+
+// The phone row's icon "Add" is the page's primary action.
+.txn-toolbar__add-icon {
+  background: token(accent);
+  color: token(accent-on);
+  &:hover { background: token(accent-hover); }
+}
+
+// Phones: the view picker and the table's buttons (Filter, View options, Add,
+// "…") share the first row; the review choice takes the second, full width.
 @media (max-width: 560px) {
   .record-table__quick-filters {
     order: 2;
     flex: 1 1 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
-    &::-webkit-scrollbar { display: none; }
   }
   .record-table__toolbar-center {
     order: 3;
   }
   .txn-quick-filters {
-    flex: 1 0 auto;
-    .segmented {
-      flex: none;
+    flex: 1 1 auto;
+    .txn-quick-filters__review.segmented {
+      display: flex;
+      flex: 1 1 auto;
+      overflow: visible;
     }
-    .select-trigger {
-      min-width: 112px;
-      max-width: 160px;
+    .segmented__btn {
+      flex: 1 1 0;
+      justify-content: center;
+      min-width: 0;
+      padding-inline: 6px;
     }
+  }
+  .financials-tabs__aside {
+    margin-top: token(s-2);
+    .rules-bar--compact .rules-bar__text { flex: 1 1 auto; min-width: 0; }
   }
 }
 
@@ -331,4 +398,94 @@
 
   > span { overflow-wrap: anywhere; }
   .muted { font-size: token(fs-xs); }
+}
+
+/* ------------------------------------------------------- transaction phone card */
+
+// Payee, date and amount on the first line; category · account and a status
+// or attention mark on the second (TransactionPhoneCard).
+.txn-card {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto;
+  column-gap: token(s-2);
+  row-gap: 3px;
+  padding-right: token(s-3);
+}
+
+.txn-card__payee {
+  grid-row: 1;
+  grid-column: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: token(text-primary);
+  font-size: token(fs-md);
+  font-weight: token(fw-semibold);
+  line-height: 1.3;
+}
+
+.txn-card__date {
+  grid-row: 1;
+  grid-column: 2;
+  color: token(text-secondary);
+  font-size: token(fs-xs);
+  white-space: nowrap;
+}
+
+.txn-card__amount {
+  grid-row: 1;
+  grid-column: 3;
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+  font-weight: token(fw-medium);
+  white-space: nowrap;
+}
+
+.txn-card__meta {
+  grid-row: 2;
+  grid-column: 1 / span 2;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: token(text-secondary);
+  font-size: token(fs-xs);
+  line-height: 1.35;
+}
+
+.txn-card__category {
+  color: token(text-primary);
+  svg { vertical-align: -1px; }
+}
+
+.txn-card__category--suggested {
+  color: token(accent-text);
+}
+
+.txn-card__category--missing {
+  color: token(warn);
+  font-weight: token(fw-medium);
+}
+
+.txn-card__mark {
+  grid-row: 2;
+  grid-column: 3;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: token(fs-xs);
+  white-space: nowrap;
+}
+
+.txn-card__mark--pending { color: token(warn); }
+.txn-card__mark--warn { color: token(danger); }
+.txn-card__mark--done { color: token(success-text); }
+
+// Desktop: the selection island floats above the table's footer total, not over it.
+@media (min-width: 981px) {
+  .txn-table .record-table__bulk-bar {
+    bottom: 48px;
+  }
 }

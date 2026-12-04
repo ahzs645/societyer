@@ -22,7 +22,7 @@ import { BudgetLinesTable, type BudgetLine } from "../features/financials/compon
 import { isDemoMode } from "../lib/demoMode";
 import { StatementImportDrawer } from "../features/financials/dataImports/StatementImportDrawer";
 import { useImportFilterChips } from "../features/financials/dataImports/ImportHistory";
-import { RuleJobsProvider, TransactionCategoryCell, TransactionRulesBar } from "../features/financials/rules";
+import { RuleJobsProvider, TransactionCategoryCell } from "../features/financials/rules";
 import { ImportedDataTab } from "../features/financials/imported/ImportedDataTab";
 import { FINANCIALS_TABS, FINANCIALS_VIEW_PATHS, FinancialsNav } from "../features/financials/components/FinancialsNav";
 import { RuleDrawerProvider } from "../features/financials/transactions/RuleDrawerHost";
@@ -31,13 +31,13 @@ import { useTransactionsSurface } from "../features/financials/transactions/useT
 import { useFinanceTags } from "../features/financials/transactions/useFinanceTags";
 import { TransactionsSelectionSummary } from "../features/financials/transactions/TransactionsSummary";
 import {
-  DismissibleNotice,
   TransactionQuickFilterLink,
   TransactionsFirstRun,
   TransactionsQuickFilters,
   TransactionsTableEmptyGate,
 } from "../features/financials/transactions/TransactionsToolbar";
-import { TransactionsToolbarMenus } from "../features/financials/transactions/TransactionsToolbarMenus";
+import { TransactionPhoneCard, type TransactionCardRow } from "../features/financials/transactions/TransactionPhoneCard";
+import { RulesPendingNotice, TransactionsToolbarMenus } from "../features/financials/transactions/TransactionsToolbarMenus";
 import { notifyTransactionsChanged } from "../features/financials/transactions/transactionSnapshotSync";
 import { AddBankTransactionDrawer } from "../features/financials/reconciliation/AddBankTransactionDrawer";
 import { NeedsYouCard, useNeedsYou } from "../features/financials/insights/NeedsYouCard";
@@ -109,6 +109,7 @@ import {
 import { useRecordTableState } from "@/platform/record-engine/record-table/state/recordTableStore";
 import { withColumnDefaults } from "@/platform/record-engine/record-table/hooks/useRecordTableColumns";
 import type { Id } from "../../convex/_generated/dataModel";
+import type { FieldMetadata } from "@/platform/record-engine";
 import { openGlobalAssetCreate } from "@/features/assets/GlobalAssetCreate";
 import { assetCategoryFromTransaction, isAssetPurchaseTransaction } from "../features/assets/assetUtils";
 import { useCompleteFinanceSummary, useFinanceSources } from "../features/financials/reports/useCompleteFinanceSummary";
@@ -123,6 +124,19 @@ const FinanceImportsRegisters = lazy(() => import("./EvidenceRegisters").then((m
 
 /** Beside the open transaction the table keeps these; the other columns fold (useRecordTableColumns). */
 const TRANSACTION_KEEP_COLUMNS = ["date", "description", "amountCents", "status"];
+/**
+ * The built-in view's columns as first seeded (name and width). While a
+ * workspace's view still has exactly these, nobody has chosen columns, and
+ * the page shows the set that fits a laptop (TRANSACTION_DEFAULT_HIDDEN
+ * left off, through Options › Columns) instead of eleven cut-off columns.
+ */
+const SEEDED_TRANSACTION_COLUMNS: Record<string, number> = {
+  description: 272, date: 102, amountCents: 130, account: 180, method: 170, category: 200,
+  fundRestrictionId: 150, memo: 300, receiptStatus: 104, status: 104, items: 150,
+};
+const TRANSACTION_DEFAULT_HIDDEN = new Set(["method", "fundRestrictionId", "memo", "items"]);
+/** Widths for the default set: description gives way first, category keeps room for "Uncategorized" and a suggestion. */
+const TRANSACTION_DEFAULT_SIZES: Record<string, number> = { description: 240, date: 104, amountCents: 124, account: 160, category: 220, receiptStatus: 108, status: 96 };
 /** The page title for each view (the sidebar names the views the same way). */
 const VIEW_TITLES: Record<(typeof FINANCIALS_TABS)[number], string> = {
   overview: "Financials",
@@ -277,6 +291,8 @@ export function FinancialsPage() {
   // from before those fields is topped up (by someone who may change settings);
   // until then the quick filters narrow the rows before the table, as before.
   const quickIds = useMemo(() => (tableData.objectMetadata ? quickFilterFieldIds(tableData.objectMetadata.fields) : null), [tableData.objectMetadata]);
+  // The review choice shows in its own segmented control, so it needs no chip or Filter count.
+  const quietQuickFields = useMemo(() => (quickIds ? [quickIds.review] : undefined), [quickIds]);
   const { loaded: permissionsLoaded, can } = usePermissions();
   const ensureMetadata = useMutation(api.seedRecordTableMetadata.ensureForSociety);
   const [metadataTopUp, setMetadataTopUp] = useState(false);
@@ -290,10 +306,23 @@ export function FinancialsPage() {
   const isMobile = useIsMobile();
   const financialHydratedView = useMemo(() => {
     if (!tableData.hydratedView) return null;
-    let columns = tableData.hydratedView.columns.map((column) => column.field.name === "items" ? {
-      ...column,
-      field: { ...column.field, label: "Purchase links" },
-    } : column);
+    const visibleNow = tableData.hydratedView.columns.filter((column) => column.isVisible);
+    const untouchedSeed = tableData.hydratedView.view.isSystem
+      && visibleNow.length === Object.keys(SEEDED_TRANSACTION_COLUMNS).length
+      && visibleNow.every((column) => SEEDED_TRANSACTION_COLUMNS[column.field.name] === column.size);
+    let columns = tableData.hydratedView.columns.map((column) => {
+      const name = column.field.name;
+      let next = name === "items" ? { ...column, field: { ...column.field, label: "Purchase links" } } : column;
+      if (untouchedSeed) {
+        next = TRANSACTION_DEFAULT_HIDDEN.has(name)
+          ? { ...next, isVisible: false }
+          : { ...next, size: TRANSACTION_DEFAULT_SIZES[name] ?? next.size };
+      }
+      if (name === "categorisationMethods" || name === "categorizedBy") next = { ...next, field: canadianSpelling(next.field) };
+      // The category (its badge or suggestion with Accept) never gives up width to fit the row.
+      if (name === "category") next = { ...next, field: { ...next.field, config: { ...(next.field.config ?? {}), shrinkToFit: false } } };
+      return next;
+    });
     // The amount column totals what is shown (the filtered net) in the table's footer.
     columns = columns.map((column) => column.field.name === "amountCents" && !column.aggregateOperation ? { ...column, aggregateOperation: "sum" as const } : column);
     // Beside the open transaction the table keeps the date, description, amount and status; the rest fold.
@@ -370,7 +399,15 @@ export function FinancialsPage() {
     const metadata = tableData.objectMetadata;
     if (!metadata) return null;
     const tagOptions = financeTags.options.map((option) => ({ value: option.value, label: option.label, color: option.color }));
-    return { ...metadata, fields: metadata.fields.map((field) => field.name === "tagIds" ? { ...field, config: { ...(field.config ?? {}), options: tagOptions } } : field) };
+    return {
+      ...metadata,
+      fields: metadata.fields.map((field) => {
+        if (field.name === "tagIds") return { ...field, config: { ...(field.config ?? {}), options: tagOptions } };
+        // Stored labels predate the Canadian spelling the rest of the page uses ("categorize").
+        if (field.name === "categorisationMethods" || field.name === "categorizedBy") return canadianSpelling(field);
+        return field;
+      }),
+    };
   }, [financeTags.options, tableData.objectMetadata]);
   const rulesWorkspace = txnSurface.ruleDrawer.api.workspace;
   const exportLookups = useMemo(
@@ -701,19 +738,18 @@ export function FinancialsPage() {
       />
       <ImportCandidatesNotice noun="financial statement" targets={["financials", "financialStatements", "financialStatementImports"]} kinds={["financialStatement", "financialStatementImport", "budgetSnapshot", "treasurerReport"]} documentCategory="FinancialStatement" emptyRegister={!(items ?? []).length} also={{ to: "/app/financials/imported?view=statements", label: "Imported statements and budget snapshots awaiting verification are in Imported data" }} />
 
-      <FinancialsNav current={tab} onSelectTab={setTab} />
+      {/* Rules that would categorize waiting lines: a short notice in the tab row that can be put away, not a standing row. */}
+      <FinancialsNav
+        current={tab}
+        onSelectTab={setTab}
+        aside={tab === "transactions" && rulesPending > 0 ? <RulesPendingNotice societyId={society._id} pending={rulesPending} /> : undefined}
+      />
 
       {statementImportOpen && (
         <StatementImportDrawer societyId={society._id} onClose={() => setStatementImportOpen(false)} onImported={sources.refresh} />
       )}
       {addTransactionOpen && (
         <AddBankTransactionDrawer open societyId={society._id} canWrite={canWrite} onClose={() => setAddTransactionOpen(false)} onSaved={onTransactionAdded} />
-      )}
-      {/* Rules that would categorise waiting lines: a notice that can be put away, not a standing row. */}
-      {tab === "transactions" && rulesPending > 0 && (
-        <DismissibleNotice id={`rules-pending:${society._id}`} signature={String(rulesPending)}>
-          <TransactionRulesBar societyId={society._id} onlyWhenActionable />
-        </DismissibleNotice>
       )}
       {(tab === "overview" && (currencies.length > 1 || sources.error)) || (tab === "transactions" && sources.error) ? (
         <div className={`financials-snapshot financials-snapshot--${tab}`} role="status">
@@ -1023,7 +1059,25 @@ export function FinancialsPage() {
                 currentViewId={currentViewId ?? tableData.views[0]?._id ?? null}
                 onChangeView={(viewId) => setCurrentViewId(viewId as Id<"views">)}
                 onOpenFilter={() => setFilterOpen((x) => !x)}
-                // One row: saved view, review queue and quick filters, search, then Import, Add and "…".
+                // One row: saved view, review queue (and, on wide screens, method and tag), search,
+                // the table's tools as icons, then Import, Add and "…". Phones: Add and "…" in the row.
+                compactTools
+                collapsibleSearch
+                searchPlaceholder="Search payee, description, notes…"
+                quietFilterFieldIds={quietQuickFields}
+                phoneActions={
+                  <TransactionsToolbarMenus
+                    compact
+                    societyId={society._id}
+                    canWrite={canWrite}
+                    receiptsWaiting={receiptsWaiting && receiptsWaiting.count > 0 ? formatNeedsYouCount(receiptsWaiting) : undefined}
+                    onImportStatement={() => setStatementImportOpen(true)}
+                    onAddTransaction={() => setAddTransactionOpen(true)}
+                    onExport={() => setExportOpen(true)}
+                    onShortcuts={() => setShortcutsOpen(true)}
+                    exportDisabled={records.length === 0}
+                  />
+                }
                 quickFilters={focusedTransactionId ? undefined : (
                   <TransactionsQuickFilters ids={quickIds} urlState={txnFilters} onUrlChange={setTxnFilters} rows={importScopedRecords as FilterableTransaction[]} tags={financeTags} />
                 )}
@@ -1041,15 +1095,22 @@ export function FinancialsPage() {
                 }
               />
               <RecordTableFilterPopover open={filterOpen} onClose={() => setFilterOpen(false)} />
-              <RecordTableFilterChips extraChips={importFilter.chips} onClearExtra={importFilter.clear} />
+              <RecordTableFilterChips extraChips={importFilter.chips} onClearExtra={importFilter.clear} quietFieldIds={quietQuickFields} />
               <TransactionLinkFilters />
               {quickIds && !focusedTransactionId && <TransactionQuickFilterLink ids={quickIds} />}
               <TransactionTableWatch ids={quickIds} onPanel={setPanelTransactionId} onReview={setTableReview} />
-              <TransactionsTableEmptyGate ids={quickIds} loading={tableData.loading || transactions === undefined}>
+              <TransactionsTableEmptyGate
+                ids={quickIds}
+                loading={tableData.loading || transactions === undefined}
+                scope={txnFilters.importId && !focusedTransactionId && allRecords.length > 0 ? { description: "None of this import's lines are in the books any more: the import was undone or its lines were deleted.", onClear: importFilter.clear } : undefined}
+              >
               <RecordTable
                 selectable={canWrite}
                 loading={tableData.loading || transactions === undefined}
                 inlineEdit={txnSurface.inlineEdit}
+                renderPhoneCard={(record, { open, selecting }) => (
+                  <TransactionPhoneCard txn={record as unknown as TransactionCardRow} accountLabel={(value) => txnSurface.accountLabels.get(value)} onOpen={open} selecting={selecting} />
+                )}
                 renderCell={({ record: t, field }) => {
                   if (field.name === "description" && t.payeeRenamed) return <span title={t.description}>{t.payeeName}</span>;
                   // Phones show one text column: the payee reads better than "e-Transfer debit Ref 20…".
@@ -1410,6 +1471,15 @@ function accountPath(accountsById: ReadonlyMap<string, AccountNameRow>, accountI
   if (!account) return "";
   const parent = account.parentAccountId ? accountsById.get(String(account.parentAccountId)) : undefined;
   return parent?.name ? `${parent.name} › ${account.name ?? ""}` : account.name ?? "";
+}
+
+/** "Categorisation method" and its "Uncategorised" option, as stored by older seeds, in Canadian spelling. */
+function canadianSpelling(field: FieldMetadata): FieldMetadata {
+  const spell = (text: string) => text.replace(/([Cc])ategoris/g, "$1ategoriz");
+  const options = Array.isArray(field.config?.options)
+    ? (field.config.options as Array<{ label?: unknown }>).map((option) => (typeof option.label === "string" ? { ...option, label: spell(option.label) } : option))
+    : undefined;
+  return { ...field, label: spell(field.label), ...(options ? { config: { ...field.config, options } } : {}) };
 }
 
 function providerLabel(provider: string | undefined) {

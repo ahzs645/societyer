@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronDown, CheckCircle2, FileUp, Inbox, Keyboard, Plus, Download, Tags, Zap, X, SearchX, PiggyBank } from "lucide-react";
+import { ChevronDown, CheckCircle2, FileUp, Inbox, Keyboard, MoreHorizontal, Plus, Download, Tags, Zap, X, SearchX, PiggyBank } from "lucide-react";
 import { Segmented } from "../../../components/primitives";
 import { Select } from "../../../components/Select";
 import { Menu, type MenuItem } from "../../../components/Menu";
@@ -66,12 +66,15 @@ export function TransactionsQuickFilters({
         className="txn-quick-filters__review"
         value={state.review}
         onChange={(review) => set({ ...state, review })}
+        // The queue keeps its count; All and Reviewed name theirs to screen readers (the view picker counts what shows).
         items={[
-          { id: "all", label: "All", count: counts.all },
+          { id: "all", label: "All", ariaLabel: `All, ${counts.all.toLocaleString("en-CA")}` },
           { id: "to_review", label: "To review", count: counts.to_review },
-          { id: "reviewed", label: "Reviewed", count: counts.reviewed },
+          { id: "reviewed", label: "Reviewed", ariaLabel: `Reviewed, ${counts.reviewed.toLocaleString("en-CA")}` },
         ]}
       />
+      {/* Method and tag pick lists show where the row has room (wide screens); elsewhere the
+          Filter button offers both fields, and a chosen one shows as a chip. */}
       <Select<CategorisationMethod>
         size="sm"
         className="txn-quick-filters__select"
@@ -132,7 +135,8 @@ export function TransactionQuickFilterLink({ ids }: { ids: QuickFilterFieldIds }
  * The toolbar's actions: "Import" (statements, receipts), "Add transaction",
  * and a "…" menu for rules, tags, export and shortcuts. Neighbouring features
  * add their own entries through `importItems` (e.g. "Undo an import") and
- * `moreItems`.
+ * `moreItems`. `compact` is the phone row's form: an icon "Add" and one "…"
+ * menu that leads with the import items.
  */
 export function TransactionsToolbarActions({
   canWrite,
@@ -146,6 +150,7 @@ export function TransactionsToolbarActions({
   exportDisabled,
   importItems = [],
   moreItems = [],
+  compact = false,
 }: {
   canWrite: boolean;
   /** Receipts in the inbox waiting for a transaction (for the menu's count). */
@@ -160,6 +165,7 @@ export function TransactionsToolbarActions({
   exportDisabled?: boolean;
   importItems?: MenuItem[];
   moreItems?: MenuItem[];
+  compact?: boolean;
 }) {
   const navigate = useNavigate();
   const importMenu: MenuItem[] = [
@@ -167,6 +173,38 @@ export function TransactionsToolbarActions({
     { id: "receipts", label: "Match receipts", hint: "The receipt inbox", icon: <Inbox size={14} />, right: receiptsWaiting, onSelect: () => navigate("/app/financials/receipt-inbox") },
     ...importItems,
   ];
+  const otherItems: MenuItem[] = [
+    ...(onApplyRules && rulesPending ? [{ id: "apply-rules", label: "Apply rules", hint: `${rulesPending} uncategorized ${rulesPending === 1 ? "line matches" : "lines match"}`, icon: <Zap size={14} />, disabled: !canWrite, onSelect: onApplyRules }] : []),
+    { id: "rules", label: "Manage rules", icon: <Zap size={14} />, onSelect: () => navigate("/app/transaction-rules") },
+    { id: "tags", label: "Manage tags", icon: <Tags size={14} />, onSelect: () => navigate("/app/financials/tags") },
+    { id: "export", label: "Export", icon: <Download size={14} />, disabled: exportDisabled, onSelect: onExport },
+    ...(compact ? [] : [{ id: "shortcuts", label: "Keyboard shortcuts", icon: <Keyboard size={14} />, onSelect: onShortcuts }]),
+    ...moreItems,
+  ];
+  if (compact) {
+    return (
+      <>
+        {canWrite && (
+          <button type="button" className="record-table__toolbar-button txn-toolbar__add-icon" aria-label="Add transaction" title="Add transaction" onClick={onAddTransaction}>
+            <Plus size={16} aria-hidden="true" />
+          </button>
+        )}
+        <Menu
+          align="right"
+          sheetTitle="Transactions"
+          trigger={
+            <button type="button" className="record-table__toolbar-button txn-toolbar__more" aria-label="Import and more actions" title="Import and more actions">
+              <MoreHorizontal size={16} aria-hidden="true" />
+            </button>
+          }
+          sections={[
+            { id: "import", label: "Import", items: importMenu },
+            { id: "more", label: "More", items: otherItems },
+          ]}
+        />
+      </>
+    );
+  }
   return (
     <>
       <Menu
@@ -184,18 +222,7 @@ export function TransactionsToolbarActions({
           <Plus size={12} aria-hidden="true" /> <span>Add<span className="finance-label-wide"> transaction</span></span>
         </button>
       )}
-      <MoreActionsMenu
-        align="right"
-        label=""
-        items={[
-          ...(onApplyRules && rulesPending ? [{ id: "apply-rules", label: "Apply rules", hint: `${rulesPending} uncategorized ${rulesPending === 1 ? "line matches" : "lines match"}`, icon: <Zap size={14} />, disabled: !canWrite, onSelect: onApplyRules }] : []),
-          { id: "rules", label: "Manage rules", icon: <Zap size={14} />, onSelect: () => navigate("/app/transaction-rules") },
-          { id: "tags", label: "Manage tags", icon: <Tags size={14} />, onSelect: () => navigate("/app/financials/tags") },
-          { id: "export", label: "Export", icon: <Download size={14} />, disabled: exportDisabled, onSelect: onExport },
-          { id: "shortcuts", label: "Keyboard shortcuts", icon: <Keyboard size={14} />, onSelect: onShortcuts },
-          ...moreItems,
-        ]}
-      />
+      <MoreActionsMenu align="right" label="" items={otherItems} />
     </>
   );
 }
@@ -208,10 +235,13 @@ export function TransactionsToolbarActions({
 export function TransactionsTableEmptyGate({
   ids,
   loading,
+  scope,
   children,
 }: {
   ids: QuickFilterFieldIds | null;
   loading: boolean;
+  /** A filter the page applies before the table (one import's lines): with no rows left, say so and offer to clear it. */
+  scope?: { description: string; onClear: () => void };
   children: ReactNode;
 }) {
   const records = useRecordTableState((state) => state.records);
@@ -219,6 +249,18 @@ export function TransactionsTableEmptyGate({
   const searchTerm = useRecordTableState((state) => state.searchTerm);
   const handle = useRecordTableStoreHandle();
   const filtered = useFilteredRecords();
+  if (!loading && records.length === 0 && scope) {
+    return (
+      <div className="card txn-empty">
+        <EmptyState
+          icon={<SearchX size={18} />}
+          title="No lines left here"
+          description={scope.description}
+          action={<button type="button" className="btn btn--sm" onClick={scope.onClear}><X size={12} aria-hidden="true" /> Show all transactions</button>}
+        />
+      </div>
+    );
+  }
   if (loading || records.length === 0 || filtered.length > 0) return <>{children}</>;
   const kind = transactionsEmptyKind(filters, ids, searchTerm);
   const showAll = () => handle.set(ids ? { filters: withQuickState(filters, ids, { review: "all" }) } : { filters: [] });
@@ -295,6 +337,22 @@ export function TransactionsFirstRun({
       />
     </div>
   );
+}
+
+/**
+ * Whether a notice was put away for this session (until what it says, its
+ * `signature`, changes), and the function that puts it away.
+ */
+export function useDismissedNotice(id: string, signature: string): [boolean, () => void] {
+  const storageKey = `societyer:dismissed-notice:${id}`;
+  const [dismissed, setDismissed] = useState<string | null>(() => readSession(storageKey));
+  return [
+    dismissed === signature,
+    () => {
+      writeSession(storageKey, signature);
+      setDismissed(signature);
+    },
+  ];
 }
 
 /** A notice that can be put away for this session (until what it says changes). */

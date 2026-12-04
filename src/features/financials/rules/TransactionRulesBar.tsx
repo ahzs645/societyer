@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link } from "react-router-dom";
-import { Zap } from "lucide-react";
+import { X, Zap } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { useConfirm } from "../../../components/Modal";
 import { useToast } from "../../../components/Toast";
@@ -22,6 +22,9 @@ export function TransactionRulesBar(props: {
   societyId: string;
   /** Show only when uncategorised transactions match a rule (Transactions tab): no standing "no rules yet" prompt. */
   onlyWhenActionable?: boolean;
+  /** One short line for the tab row ("11 match your rules · Apply"), with `onDismiss` putting it away. */
+  compact?: boolean;
+  onDismiss?: () => void;
 }) {
   // The run's progress and Undo show in a toast that follows its batches.
   return (
@@ -88,11 +91,36 @@ export function useApplyRules(societyId: string | undefined) {
   return { workspace, pending, activeRules, apply, busy };
 }
 
-function RulesBar({ societyId, onlyWhenActionable = false }: { societyId: string; onlyWhenActionable?: boolean }) {
+function RulesBar({ societyId, onlyWhenActionable = false, compact = false, onDismiss }: { societyId: string; onlyWhenActionable?: boolean; compact?: boolean; onDismiss?: () => void }) {
   const { workspace, pending, activeRules, apply, busy } = useApplyRules(societyId);
   const { canWrite } = useFinancePermissions();
   if (!workspace) return null;
   if (onlyWhenActionable && (activeRules === 0 || pending === 0)) return null;
+  if (compact) {
+    if (activeRules === 0 || pending === 0) return null;
+    return (
+      <div className="rules-bar rules-bar--compact" role="region" aria-label="Categorization rules">
+        <Zap size={13} aria-hidden="true" className="rules-bar__icon" />
+        <Link className="rules-bar__text" to="/app/transaction-rules" title="Manage rules">
+          <strong>{pending.toLocaleString("en-CA")}</strong><span className="finance-label-wide"> uncategorized</span> {pending === 1 ? "matches" : "match"} your rules
+        </Link>
+        <button
+          type="button"
+          className="btn btn--sm btn--accent"
+          disabled={!canWrite || busy}
+          title={`${pluralize(pending, "uncategorized transaction")} ${pending === 1 ? "matches" : "match"} your rules`}
+          onClick={() => void apply()}
+        >
+          Apply rules<span className="rules-bar__count" aria-hidden="true"> · {pending.toLocaleString("en-CA")}</span>
+        </button>
+        {onDismiss && (
+          <button type="button" className="btn btn--ghost btn--sm btn--icon rules-bar__dismiss" aria-label="Dismiss" title="Dismiss" onClick={onDismiss}>
+            <X size={13} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="rules-bar" role="region" aria-label="Categorization rules">
