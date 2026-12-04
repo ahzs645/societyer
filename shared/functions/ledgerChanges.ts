@@ -6,6 +6,7 @@
 import type { PortableDoc, PortableQueryCtx } from "../portable/ctx";
 import { describeClosedContext, LEDGER_RECORD_TABLES, type ClosedContext } from "../ledgerChanges";
 import { requireFinancePermission } from "./financeAccess";
+import { AUDIT_EXPORT_PAGE_SIZE, AUDIT_LIST_PAGE_SIZE, LEDGER_CHANGE_CSV_HEADER, LEDGER_RECORD_LABELS, assertDateFilter, auditCsvLines, ledgerChangeCsvRow, rangeEndISO, rangeStartISO } from "../auditExport";
 
 type ChangeRow = PortableDoc & {
   recordTable: string;
@@ -15,6 +16,7 @@ type ChangeRow = PortableDoc & {
   subjectId?: string;
   action: string;
   actorName: string;
+  actorUserId?: string;
   atISO: string;
   reason?: string;
   summary: string;
@@ -125,6 +127,102 @@ export async function recentPortable(ctx: PortableQueryCtx, { societyId, limit }
     .order("desc")
     .take(take);
   return rows.map((row) => view(row, false));
+}
+
+/* ------------------------------------------- the change log page and export */
+
+export type LedgerChangeFilters = {
+  societyId: string;
+  /** When the change was made, inclusive dates (YYYY-MM-DD). */
+  from?: string;
+  to?: string;
+  /** The kind of record (a ledgerChanges.recordTable value). */
+  recordTable?: string;
+  /** Who made the change. */
+  actorUserId?: string;
+  /** Only changes that touched a period already closed, locked or reported. */
+  afterCloseOnly?: boolean;
+};
+
+/** One bounded, filtered page of the change log, newest first, on an index range by date. */
+async function changeLogPage(ctx: PortableQueryCtx, filters: LedgerChangeFilters, cursor: string | null, numItems: number) {
+  assertDateFilter(filters.from, "From");
+  assertDateFilter(filters.to, "To");
+  const start = rangeStartISO(filters.from);
+  const end = rangeEndISO(filters.to);
+  const base = filters.afterCloseOnly
+    ? ctx.db.query<ChangeRow>("ledgerChanges").withIndex("by_society_after_close", (q) => {
+        const scoped = q.eq("societyId", filters.societyId).eq("afterClose", true);
+        if (start && end) return scoped.gte("atISO", start).lte("atISO", end);
+        if (start) return scoped.gte("atISO", start);
+        if (end) return scoped.lte("atISO", end);
+        return scoped;
+      })
+    : ctx.db.query<ChangeRow>("ledgerChanges").withIndex("by_society_at", (q) => {
+        const scoped = q.eq("societyId", filters.societyId);
+        if (start && end) return scoped.gte("atISO", start).lte("atISO", end);
+        if (start) return scoped.gte("atISO", start);
+        if (end) return scoped.lte("atISO", end);
+        return scoped;
+      });
+  const recordTable = filters.recordTable?.trim();
+  const actorUserId = filters.actorUserId?.trim();
+  const filtered = recordTable || actorUserId
+    ? base.filter((row) =>
+        (!recordTable || row.recordTable === recordTable || row.subjectTable === recordTable)
+        && (!actorUserId || String(row.actorUserId ?? "") === actorUserId))
+    : base;
+  return filtered.order("desc").paginate({ cursor, numItems });
+}
+
+/**
+ * The books change log page: filters by date, kind of record, person and
+ * after-close, paged on the server. Rows carry their before and after values
+ * for the detail view. `people` names everyone who can appear as "who".
+ */
+export async function logPortable(
+  ctx: PortableQueryCtx,
+  args: LedgerChangeFilters & { cursor?: string | null; pageSize?: number },
+) {
+  await requireFinancePermission(ctx, args.societyId, "financials:read");
+  const pageSize = Math.max(10, Math.min(100, Math.floor(args.pageSize ?? AUDIT_LIST_PAGE_SIZE)));
+  const [page, users] = await Promise.all([
+    changeLogPage(ctx, args, args.cursor ?? null, pageSize),
+    ctx.db.query("users").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect(),
+  ]);
+  return {
+    rows: page.page.map((row) => view(row, true)),
+    nextCursor: page.isDone ? null : page.continueCursor,
+    people: users
+      .map((user) => ({ _id: String(user._id), name: String(user.displayName ?? user.email ?? "Member") }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    recordTables: Object.entries(LEDGER_RECORD_LABELS).map(([value, label]) => ({ value, label })),
+  };
+}
+
+/**
+ * One page of the change log as CSV, for a full export on the server: who,
+ * when, what record, the reason and the before and after values. The first
+ * page carries the header. Call again with `nextCursor` until it is null.
+ */
+export async function exportPagePortable(
+  ctx: PortableQueryCtx,
+  args: LedgerChangeFilters & { cursor?: string | null },
+) {
+  await requireFinancePermission(ctx, args.societyId, "financials:read");
+  await requireFinancePermission(ctx, args.societyId, "financials:export");
+  const page = await changeLogPage(ctx, args, args.cursor ?? null, AUDIT_EXPORT_PAGE_SIZE);
+  const rows = page.page.map((row) => ledgerChangeCsvRow({
+    ...row,
+    recordId: String(row.recordId),
+    subjectId: row.subjectId ? String(row.subjectId) : null,
+    closedContext: (row.closedContext ?? []).map(describeClosedContext),
+  }));
+  return {
+    csv: (args.cursor ? "" : auditCsvLines([[...LEDGER_CHANGE_CSV_HEADER]])) + auditCsvLines(rows),
+    rowCount: rows.length,
+    nextCursor: page.isDone ? null : page.continueCursor,
+  };
 }
 
 /**

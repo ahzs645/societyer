@@ -43,6 +43,7 @@ import {
 } from "../shared/functions/paymentBatches";
 import { bankingIssues, buildCpa005File, CPA_TRANSACTION_CODES, maskBanking, normalizeBanking, type Cpa005Banking } from "../shared/cpa005";
 import { buildPaymentCsv } from "../shared/paymentFiles";
+import { notifyPayeeBankChanged } from "../shared/functions/financeNotifications";
 
 const itemInput = v.object({
   kind: v.union(v.literal("bill"), v.literal("expense_claim"), v.literal("payroll")),
@@ -199,6 +200,7 @@ export const savePayeeBanking = authorizedMutation("paymentBatches:savePayeeBank
     });
     const now = new Date().toISOString();
     await ctx.db.patch(payee._id, { bankingVaultItemId: vaultItemId, bankingMasked: masked, bankingUpdatedAtISO: now, bankingNeedsCheckAtISO: undefined, updatedAtISO: now });
+    await notifyPayeeBankChanged(await toPortableMutationCtx(ctx), { societyId: String(payee.societyId), payeeName: payee.name });
     return null;
   },
 });

@@ -30,6 +30,7 @@ type ReadTrackingDb = TransactionalDb & {
 export type TrackedQueryResult<Result> = { result: Result; tables: ReadonlySet<string> | null };
 
 import { requireFunctionAction } from "../functions/actionPolicy";
+import { stampedActivityWriter } from "../functions/activityStamp";
 
 export type PortableAccess =
   | { audience: "public" }
@@ -270,7 +271,8 @@ export class PortableRuntime {
 
   private mutationCtx(principal: PortablePrincipal): PortableMutationCtx {
     return {
-      db: this.db,
+      // Audit-log rows get who acted and how from this principal (functions/activityStamp.ts).
+      db: stampedActivityWriter(this.db, principal, this.capabilities),
       capabilities: this.capabilities,
       principal,
       runQuery: (name, args) => this.runQueryNested(name, args, principal),

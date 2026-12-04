@@ -11,6 +11,9 @@ assert.equal(hasPermission("Treasurer", "settings:manage"), false);
 assert.equal(hasPermission("Bookkeeper", "financials:write"), true);
 assert.equal(hasPermission("Bookkeeper", "financials:approve"), false);
 assert.equal(hasPermission("Accountant", "financials:adjust"), true);
+// Finance seats never hold library-wide document access. They open only the
+// finance source documents a finance record cites (link-based, checked at read
+// time): scripts/check-finance-document-access.ts proves what opens and what stays refused.
 for (const role of ["Bookkeeper", "Accountant"]) {
   assert.equal(hasPermission(role, "members:read"), false);
   assert.equal(hasPermission(role, "documents:read"), false);

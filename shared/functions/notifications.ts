@@ -18,6 +18,7 @@ import { isInternalTransfer } from "../transferCategories";
 import { scanTaskDueAlerts, weeklyTaskLine } from "./taskNotifications";
 import { scanSpendBudgetAlerts } from "./spendBudgets";
 import { receiptThresholdCents } from "../transactionAttention";
+import { scanFinanceAccessEnding } from "./financeNotifications";
 import {
   NOTIFICATION_KINDS,
   NOTIFICATION_RULES,
@@ -736,7 +737,9 @@ export async function scanSocietyAlerts(ctx: PortableMutationCtx, societyId: str
   const tasks = await scanTaskDueAlerts(ctx, societyId, nowMs, rules.deadline_lead.enabled ? rules.deadline_lead.value : 0);
   // Spend budget owners are warned at 80% and 100% of the limit.
   const spendAlerts = await scanSpendBudgetAlerts(ctx, societyId);
-  if (!alerts.length) return { created: tasks.created + spendAlerts };
+  // Finance seats whose access ends within a week (shared/functions/financeNotifications.ts).
+  const accessEnding = await scanFinanceAccessEnding(ctx, societyId, nowMs);
+  if (!alerts.length) return { created: tasks.created + spendAlerts + accessEnding };
   const recent = await ctx.db
     .query("notifications")
     .withIndex("by_society", (q) => q.eq("societyId", societyId))
@@ -769,7 +772,7 @@ export async function scanSocietyAlerts(ctx: PortableMutationCtx, societyId: str
     lastRaised.set(key, nowISO);
     created++;
   }
-  return { created: created + tasks.created + spendAlerts };
+  return { created: created + tasks.created + spendAlerts + accessEnding };
 }
 
 /**

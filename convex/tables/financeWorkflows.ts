@@ -79,6 +79,12 @@ export const financeWorkflowTables = {
     blockSelfApproval: v.boolean(),
     enabled: v.boolean(),
     label: v.optional(v.string()),
+    // What the rule governs: all (absent, as older rules) | claims | bills | payments (batches and payouts).
+    appliesTo: v.optional(v.string()),
+    // At least one approval must come from these roles, officer positions or people.
+    requiredFrom: v.optional(v.object({ roles: v.array(v.string()), officerTitles: v.array(v.string()), userIds: v.array(v.id("users")) })),
+    // Only items for these payees (vendor, payee or claimant ids, or names).
+    payee: v.optional(v.object({ ids: v.array(v.string()), names: v.array(v.string()) })),
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
   }).index("by_society", ["societyId"]),

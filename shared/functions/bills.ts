@@ -44,8 +44,9 @@ import { getOwned, requireOwnedRow, requireSocietyMembership } from "./access";
 import { assertPeriodOpen, BILL_BANK_RESTORATION_SOURCE, INVOICE_BANK_RESTORATION_SOURCE, postedJournalForTransaction, TRANSACTION_BACKFILL_SOURCE } from "./accounting";
 import { cashLedgerAccountId } from "./bankAccounts";
 import { assertBooksOpen } from "./booksLock";
-import { documentAccessPredicate, requireDocumentAccess } from "./documents";
+import { financeSourceDocumentPredicate, requireDocumentAccess } from "./documents";
 import { actorFor, approverAccessFor, loadApprovalPolicy, ruleFor } from "./expenseReports";
+import { notifyBillChange } from "./financeNotifications";
 import { requireFunctionAction } from "./actionPolicy";
 import { loadInvoiceLedgerContext } from "./invoiceLedger";
 import { flagChangedPeriods } from "./reconciliation";
@@ -461,6 +462,11 @@ async function entryLines(ctx: PortableQueryCtx, entryId: string): Promise<Journ
 
 type Policy = Awaited<ReturnType<typeof loadApprovalPolicy>>;
 
+/** What the approval rules see of a bill: a bill for its vendor. */
+function billApprovalSubject(bill: { vendorId?: string | null; vendorName?: string | null }) {
+  return { kind: "bill" as const, payeeIds: [bill.vendorId ?? null], payeeNames: [bill.vendorName ?? null] };
+}
+
 function approverOf(actor: Actor) {
   return { _id: String(actor.user._id), role: actor.role, status: actor.user.status as string | undefined };
 }
@@ -547,7 +553,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
     ctx.db.query<{ _id: string; name: string; archivedAtISO?: string }>("spendBudgets").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(500),
   ]);
   const access = await approverAccessFor(ctx, societyId, policy.approverAccess);
-  const opens = await documentAccessPredicate(ctx, societyId);
+  const opens = await financeSourceDocumentPredicate(ctx, societyId);
   const documentIds = [...new Set(bills.map((bill) => bill.documentId).filter((value): value is string => Boolean(value)))];
   const documents = await Promise.all(documentIds.map((id) => ctx.db.get<DocumentRow>(id, "documents")));
   // Only documents this person may open are named; the others stay unlinked in the view.
@@ -560,7 +566,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
 
   const rows: BillView[] = bills.map((bill) => {
     const view = decorate(bill, today, accountsById, txnById, documentsById);
-    const rule = ruleFor(policy.rules, view.totalCents);
+    const rule = ruleFor(policy.rules, view.totalCents, billApprovalSubject(bill));
     const awaiting = bill.status === "awaiting_approval";
     const required = awaiting ? rule.requiredApprovals : bill.requiredApprovals ?? rule.requiredApprovals;
     const eligibility = awaiting ? eligibilityFor(rule, actor, bill, access) : { eligible: false as const, reason: "Only bills waiting for approval can be approved." };
@@ -888,7 +894,7 @@ export async function submitPortable(ctx: PortableMutationCtx, { id }: { id: str
   const problem = billSubmitProblem(bill);
   if (problem) throw new Error(problem);
   const policy = await loadApprovalPolicy(ctx, bill.societyId);
-  const rule = ruleFor(policy.rules, billTotalCents(bill.lines));
+  const rule = ruleFor(policy.rules, billTotalCents(bill.lines), billApprovalSubject(bill));
   const at = nowISO();
   await ctx.db.patch(id, {
     status: "awaiting_approval",
@@ -903,6 +909,7 @@ export async function submitPortable(ctx: PortableMutationCtx, { id }: { id: str
     updatedAtISO: at,
     timeline: withEvents(bill, event("submitted", `Sent for approval (${rule.requiredApprovals} needed)`, actor)),
   });
+  await notifyBillChange(ctx, id, bill);
   return { status: "awaiting_approval", requiredApprovals: rule.requiredApprovals };
 }
 
@@ -919,7 +926,7 @@ export async function recallPortable(ctx: PortableMutationCtx, { id }: { id: str
 async function approveOne(ctx: PortableMutationCtx, bill: BillRow, actor: Actor, policy: Policy, access: ApproverAccessContext) {
   if (bill.status !== "awaiting_approval") throw new Error("Only bills waiting for approval can be approved.");
   const total = billTotalCents(bill.lines);
-  const rule = ruleFor(policy.rules, total);
+  const rule = ruleFor(policy.rules, total, billApprovalSubject(bill));
   const eligibility = eligibilityFor(rule, actor, bill, access);
   if (!eligibility.eligible) throw new Error(eligibility.reason);
   const me = approverOf(actor);
@@ -956,6 +963,7 @@ async function approveOne(ctx: PortableMutationCtx, bill: BillRow, actor: Actor,
   }
   patch.timeline = withEvents(bill, ...events);
   await ctx.db.patch(bill._id, patch);
+  await notifyBillChange(ctx, bill._id, bill);
   return { status: complete ? "approved" : "awaiting_approval", approvals: approvals.length, required: rule.requiredApprovals };
 }
 
@@ -968,7 +976,7 @@ export async function decidePortable(ctx: PortableMutationCtx, { id, decision, r
   if (decision === "approve") return approveOne(ctx, bill, actor, policy, access);
   if (decision !== "decline") throw new Error("Choose approve or decline.");
   if (bill.status !== "awaiting_approval") throw new Error("Only bills waiting for approval can be declined.");
-  const rule = ruleFor(policy.rules, billTotalCents(bill.lines));
+  const rule = ruleFor(policy.rules, billTotalCents(bill.lines), billApprovalSubject(bill));
   // Anyone who could approve this bill may decline it.
   const eligibility = eligibilityFor(rule, actor, { ...bill, approvals: [] }, access);
   if (!eligibility.eligible) throw new Error(eligibility.reason.replace("approve", "decline").replace("Approving", "Declining"));
@@ -985,6 +993,7 @@ export async function decidePortable(ctx: PortableMutationCtx, { id, decision, r
     updatedAtISO: at,
     timeline: withEvents(bill, event("declined", `Declined: ${text}`, actor)),
   });
+  await notifyBillChange(ctx, id, bill);
   return { status: "draft" };
 }
 
@@ -1172,6 +1181,7 @@ async function payOne(ctx: PortableMutationCtx, bill: BillRow, actor: Actor, arg
     updatedAtISO: nowISO(),
     timeline: withEvents(bill, event("payment", `${remaining <= 0 ? "Paid in full" : "Partial payment recorded"}${txn ? " · linked to the bank transaction" : ""}`, actor, amountCents)),
   });
+  await notifyBillChange(ctx, bill._id, bill);
   return { key, remainingCents: remaining };
 }
 

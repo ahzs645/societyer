@@ -22,6 +22,8 @@ import { todayDateOnly } from "../../../../shared/dateOnly";
 import { BooksNav } from "../components/BooksNav";
 import { LedgerChangeItem, type LedgerChangeRow } from "../components/LedgerHistory";
 import { booksErrorMessage } from "../settings/booksSettings";
+import { yearChangeLogFiles } from "../changeLog/yearChangeLog";
+import { InviteAccountantAction } from "../access/FinanceSeatParts";
 
 /* ------------------------------------------------------------- query shapes */
 
@@ -134,7 +136,8 @@ export function YearEndClosePage() {
     setPacking(true);
     try {
       const pack = (await convex.query(api.yearEndClose.handoffPack, { societyId: society._id, fiscalYear: overview.fiscalYear })) as HandoffPack;
-      downloadStoredZip({ filename: `${pack.filename}.zip`, files: Object.fromEntries(pack.files.map((file) => [file.path, file.content])) });
+      const changeLog = await yearChangeLogFiles(convex, society._id, overview.range.start);
+      downloadStoredZip({ filename: `${pack.filename}.zip`, files: { ...Object.fromEntries(pack.files.map((file) => [file.path, file.content])), ...changeLog } });
       toast.success("Hand-off pack downloaded");
     } catch (error) {
       toast.error("Hand-off pack not downloaded", booksErrorMessage(error));
@@ -156,11 +159,14 @@ export function YearEndClosePage() {
           </>
         }
         actions={
-          permissions.canExport && (
-            <button type="button" className="btn-action btn-action--primary" disabled={!overview || packing} onClick={() => void downloadPack()}>
-              <Download size={12} aria-hidden="true" /> {packing ? "Preparing…" : "Hand-off pack"}
-            </button>
-          )
+          <>
+            <InviteAccountantAction className="btn-action" hideWhenNotAllowed />
+            {permissions.canExport && (
+              <button type="button" className="btn-action btn-action--primary" disabled={!overview || packing} onClick={() => void downloadPack()}>
+                <Download size={12} aria-hidden="true" /> {packing ? "Preparing…" : "Hand-off pack"}
+              </button>
+            )}
+          </>
         }
       />
       <BooksNav />

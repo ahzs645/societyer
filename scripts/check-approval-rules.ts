@@ -1,0 +1,206 @@
+/**
+ * Approval rules that fit bylaws: what a rule applies to (claims, bills,
+ * payment releases or everything), "at least one approval must come from" a
+ * group (workspace roles, officer positions from the governance registers,
+ * named people), a payee condition, the plain-language summary, whether the
+ * people in the workspace can meet a rule, and what removing or demoting
+ * someone does to the rules. Stored rules without the new fields behave as
+ * they always have.
+ */
+import assert from "node:assert/strict";
+import { makeCapabilities } from "../shared/portable/capabilities";
+import { PortableRuntime } from "../shared/portable/define";
+import { MemoryDb } from "../shared/portable/memoryDb";
+import { PORTABLE_FUNCTIONS } from "../shared/functions/registry";
+import {
+  DEFAULT_APPROVAL_RULES,
+  approvalProgress,
+  approverEligibility,
+  approverImpact,
+  capacityAmong,
+  describeApprovalRule,
+  diffApprovalRules,
+  ruleForAmount,
+  ruleForItem,
+  validateApprovalRules,
+  type ApprovalRule,
+  type ApproverPerson,
+} from "../shared/expenseApprovals";
+
+const base = { approverRoles: [], approverUserIds: [], blockSelfApproval: true, enabled: true } satisfies Partial<ApprovalRule>;
+
+/* ---------------------------------------------- old rules read as before */
+for (const kind of ["claim", "bill", "payment"] as const) {
+  assert.equal(ruleForItem(DEFAULT_APPROVAL_RULES, { kind, amountCents: 4999_99 })?.requiredApprovals, 1, `${kind}: default below $5,000`);
+  assert.equal(ruleForItem(DEFAULT_APPROVAL_RULES, { kind, amountCents: 5000_00 })?.requiredApprovals, 2, `${kind}: default at $5,000`);
+}
+assert.equal(ruleForAmount(DEFAULT_APPROVAL_RULES, 5000_00)?.requiredApprovals, 2);
+assert.deepEqual(validateApprovalRules(DEFAULT_APPROVAL_RULES), []);
+assert.ok(validateApprovalRules([{ ...DEFAULT_APPROVAL_RULES[1] }]).some((error) => /\$0/.test(error)), "a $0 rule is still required");
+
+/* ------------------------------------------------------------ applies to */
+const twoSignaturesOnRelease: ApprovalRule[] = [
+  { ...base, minAmountCents: 0, requiredApprovals: 1 },
+  { ...base, minAmountCents: 0, requiredApprovals: 2, appliesTo: "payments" },
+];
+assert.equal(ruleForItem(twoSignaturesOnRelease, { kind: "bill", amountCents: 250_000 })?.requiredApprovals, 1, "the bill stage keeps one approval");
+assert.equal(ruleForItem(twoSignaturesOnRelease, { kind: "claim", amountCents: 250_000 })?.requiredApprovals, 1);
+assert.equal(ruleForItem(twoSignaturesOnRelease, { kind: "payment", amountCents: 250_000 })?.requiredApprovals, 2, "payment release needs two signatures");
+assert.deepEqual(validateApprovalRules(twoSignaturesOnRelease), []);
+// A bills-only rule set leaves claims and payments without a $0 rule.
+assert.match(validateApprovalRules([{ ...base, minAmountCents: 0, requiredApprovals: 1, appliesTo: "bills" }]).join(" "), /expense claims and payment releases/);
+// A kind-specific rule wins over an everything rule at the same threshold, the higher threshold still wins across them.
+const mixed: ApprovalRule[] = [
+  { ...base, minAmountCents: 0, requiredApprovals: 1 },
+  { ...base, minAmountCents: 100_000, requiredApprovals: 3 },
+  { ...base, minAmountCents: 100_000, requiredApprovals: 2, appliesTo: "bills" },
+];
+assert.equal(ruleForItem(mixed, { kind: "bill", amountCents: 150_000 })?.requiredApprovals, 2);
+assert.equal(ruleForItem(mixed, { kind: "payment", amountCents: 150_000 })?.requiredApprovals, 3);
+
+/* ------------------------------------------------------------- payee */
+const payeeRules: ApprovalRule[] = [
+  { ...base, minAmountCents: 0, requiredApprovals: 1 },
+  { ...base, minAmountCents: 0, requiredApprovals: 2, appliesTo: "bills", payee: { ids: [], names: ["Coastal Hydro Ltd."] } },
+];
+assert.equal(ruleForItem(payeeRules, { kind: "bill", amountCents: 5_00, payeeNames: ["coastal hydro ltd"] })?.requiredApprovals, 2, "names match without case or punctuation");
+assert.equal(ruleForItem(payeeRules, { kind: "bill", amountCents: 5_00, payeeNames: ["Printer Co"] })?.requiredApprovals, 1, "other payees keep the general rule");
+assert.equal(ruleForItem(payeeRules, { kind: "payment", amountCents: 5_00, payeeNames: ["Coastal Hydro Ltd."] })?.requiredApprovals, 1, "the payee rule is for bills only");
+const batchPayees = ruleForItem([...payeeRules, { ...base, minAmountCents: 0, requiredApprovals: 3, appliesTo: "payments", payee: { ids: ["paymentPayees_x"], names: [] } }], { kind: "payment", amountCents: 1, payeeIds: ["paymentPayees_a", "paymentPayees_x"] });
+assert.equal(batchPayees?.requiredApprovals, 3, "a batch that pays the payee falls under the payee's rule");
+
+/* ------------------------------- any two, one of whom is Treasurer or President */
+const bylaw: ApprovalRule = {
+  ...base, minAmountCents: 0, requiredApprovals: 2, appliesTo: "payments",
+  requiredFrom: { roles: [], officerTitles: ["Treasurer", "President"], userIds: [] },
+  requiredFromUserIds: ["users_tre", "users_pres"],
+};
+const item = (approvals: { userId: string; role?: string }[] = [], claimantUserId?: string) => ({ amountCents: 10_000, claimantUserId, approvals: approvals.map((vote) => ({ ...vote, name: vote.userId, atISO: "2026-12-01" })) });
+const dirA = { _id: "users_dirA", role: "Director" };
+const dirB = { _id: "users_dirB", role: "Director" };
+const tre = { _id: "users_tre", role: "Director" };
+const pres = { _id: "users_pres", role: "Admin" };
+assert.equal(approverEligibility(bylaw, dirA, item()).eligible, true, "a signing officer outside the group may cast the first approval");
+const afterDirA = item([{ userId: "users_dirA", role: "Director" }]);
+const refused = approverEligibility(bylaw, dirB, afterDirA);
+assert.equal(refused.eligible, false, "the second approval must come from the Treasurer or President");
+assert.match(refused.eligible ? "" : refused.reason, /Treasurer or President/);
+assert.equal(approverEligibility(bylaw, tre, afterDirA).eligible, true);
+assert.equal(approverEligibility(bylaw, pres, afterDirA).eligible, true);
+assert.deepEqual(approvalProgress(bylaw, item([{ userId: "users_dirA" }, { userId: "users_dirB" }])).complete, false, "two approvals without the group are not complete");
+assert.equal(approvalProgress(bylaw, item([{ userId: "users_dirA" }, { userId: "users_tre" }])).complete, true);
+assert.equal(approverEligibility(bylaw, dirB, item([{ userId: "users_tre", role: "Director" }])).eligible, true, "once the Treasurer approved, any signing officer completes it");
+// Self-approval: the Treasurer who prepared the payment can't approve it, so the President must.
+assert.equal(approverEligibility(bylaw, tre, item([], "users_tre")).eligible, false);
+assert.equal(approverEligibility(bylaw, dirA, item([], "users_tre")).eligible, true);
+assert.equal(approverEligibility(bylaw, dirB, item([{ userId: "users_dirA", role: "Director" }], "users_tre")).eligible, false);
+assert.equal(approverEligibility({ ...bylaw, blockSelfApproval: false }, tre, item([], "users_tre")).eligible, true, "self-approval only when the rule allows it");
+// A group member may approve even when the rule's pool leaves them out.
+assert.equal(approverEligibility({ ...bylaw, approverRoles: ["Owner"] }, tre, item()).eligible, true);
+assert.equal(approverEligibility({ ...bylaw, approverRoles: ["Owner"] }, dirA, item()).eligible, false);
+// A one-approval rule with a group: only the group can approve.
+assert.equal(approverEligibility({ ...bylaw, requiredApprovals: 1 }, dirA, item()).eligible, false);
+
+/* ------------------------------------------------------- plain language */
+assert.equal(
+  describeApprovalRule({ ...base, minAmountCents: 100_000, requiredApprovals: 2, appliesTo: "bills", requiredFrom: { roles: [], officerTitles: ["Treasurer", "President"], userIds: [] } }),
+  "Bills of $1,000 or more need 2 approvals, including the Treasurer or President; the person who entered it can't approve",
+);
+assert.equal(describeApprovalRule({ ...base, minAmountCents: 0, requiredApprovals: 1 }), "All claims, bills and payments need 1 approval; the person who entered it can't approve");
+assert.equal(describeApprovalRule({ ...base, minAmountCents: 0, requiredApprovals: 1, appliesTo: "claims", blockSelfApproval: false }), "All expense claims need 1 approval; the person who submitted it may approve");
+assert.equal(
+  describeApprovalRule({ ...base, minAmountCents: 0, requiredApprovals: 2, appliesTo: "payments", payee: { ids: [], names: ["Coastal Hydro"] }, approverRoles: ["Director"] }),
+  "Payment releases for Coastal Hydro of any amount need 2 approvals from directors; the person who prepared it can't approve",
+);
+// The change diff tells apart rules at the same threshold for different records.
+assert.deepEqual(diffApprovalRules(twoSignaturesOnRelease.slice(0, 1), twoSignaturesOnRelease).map((line) => line.kind), ["added"]);
+
+/* --------------------------------------------- can the rule be met now */
+const person = (id: string, role: string, officerTitles: string[] = []): ApproverPerson => ({ _id: id, name: id, role, status: "Active", officerTitles, canApproveFinance: ["Owner", "Admin", "Treasurer"].includes(role) });
+const people = [person("users_owner", "Owner"), person("users_tre", "Treasurer", ["Treasurer"]), person("users_dirA", "Director")];
+const groupRule: ApprovalRule = { ...base, minAmountCents: 0, requiredApprovals: 2, requiredFrom: { roles: [], officerTitles: ["Treasurer", "President"], userIds: [] } };
+assert.equal(capacityAmong(groupRule, people, "rule_roles").level, "warn", "only one group member: items they enter can't be approved");
+assert.equal(capacityAmong(groupRule, people.filter((p) => p._id !== "users_tre"), "rule_roles").level, "err", "nobody in the group");
+assert.equal(capacityAmong({ ...base, minAmountCents: 0, requiredApprovals: 3 }, people, "finance_writers").level, "err", "finance writers: only two can approve");
+assert.equal(capacityAmong({ ...base, minAmountCents: 0, requiredApprovals: 2 }, people, "finance_writers").level, "warn", "exactly two approvers with self-approval blocked");
+assert.equal(capacityAmong({ ...base, minAmountCents: 0, requiredApprovals: 2 }, people, "rule_roles").level, "ok");
+
+/* ---------------------------- removing or demoting someone the rules need */
+const named: ApprovalRule = { ...base, minAmountCents: 0, requiredApprovals: 1, approverUserIds: ["users_tre"] };
+const impact = approverImpact([named, groupRule], people, "rule_roles", "users_tre", null, { users_tre: "Pat Treasurer" });
+assert.equal(impact.namedIn.length, 1);
+assert.match(impact.namedIn[0], /Pat Treasurer/);
+assert.ok(impact.breaks.some((entry) => /can't be met|Nobody/.test(entry.message)), "removing the only Treasurer breaks the group rule");
+assert.deepEqual(approverImpact([named, groupRule], people, "rule_roles", "users_dirA", "Member").breaks.map((entry) => entry.message).length, 0, "demoting someone the rules don't need is fine");
+const demoted = approverImpact([{ ...base, minAmountCents: 0, requiredApprovals: 2 }], people, "finance_writers", "users_tre", "Director");
+assert.ok(demoted.breaks.length === 1, "demoting the Treasurer leaves one finance approver for a two-approval rule");
+
+/* ----------------------- the server: stored rules, officer positions, votes */
+const societyId = "societies_bylaw";
+const now = "2026-12-01T00:00:00.000Z";
+const users = [
+  { _id: "users_owner", societyId, role: "Owner", status: "Active", displayName: "Olive Owner", email: "o@x" },
+  { _id: "users_tre", societyId, role: "Director", status: "Active", displayName: "Pat Treasurer", email: "t@x", directorId: "directors_tre" },
+  { _id: "users_pres", societyId, role: "Director", status: "Active", displayName: "Rae President", email: "p@x", directorId: "directors_pres" },
+  { _id: "users_dirA", societyId, role: "Director", status: "Active", displayName: "Dana Director", email: "d@x", directorId: "directors_dirA" },
+  { _id: "users_dirB", societyId, role: "Director", status: "Active", displayName: "Bo Director", email: "b@x" },
+  { _id: "users_member", societyId, role: "Member", status: "Active", displayName: "Mo Member", email: "m@x" },
+];
+const director = (id: string, position: string) => ({ _id: `directors_${id}`, societyId, firstName: id, lastName: "X", position, isBCResident: true, termStart: "2026-01-01", consentOnFile: true, status: "Active" });
+const db = new MemoryDb({
+  seed: {
+    societies: [{ _id: societyId, name: "Bylaw society", fiscalYearEnd: "12-31" }],
+    users,
+    directors: [director("tre", "Treasurer"), director("pres", "President"), director("dirA", "Director")],
+    // An old stored rule: no appliesTo, no group, no payee.
+    expenseApprovalRules: [{ _id: "expenseApprovalRules_old", societyId, order: 0, minAmountCents: 0, requiredApprovals: 1, approverRoles: [], approverUserIds: [], blockSelfApproval: true, enabled: true, createdAtISO: now, updatedAtISO: now }],
+    expenseApprovalSettings: [{ _id: "expenseApprovalSettings_1", societyId, approverAccess: "rule_roles", createdAtISO: now, updatedAtISO: now }],
+    expenseReports: [{ _id: "expenseReports_1", societyId, claimantName: "Mo Member", claimantUserId: "users_member", title: "Printer ink", category: "Office", amountCents: 12_000, currency: "CAD", incurredAtISO: "2026-11-20", submittedAtISO: now, status: "Submitted", approvals: [], createdAtISO: now, updatedAtISO: now }],
+  },
+});
+const runtime = (userId: string) => new PortableRuntime({
+  db, capabilities: makeCapabilities({}),
+  principalProvider: () => ({ kind: "user", runtime: "test", assurance: "trusted-workspace", subject: userId, userId, societyId }),
+}).registerAll(PORTABLE_FUNCTIONS);
+const owner = runtime("users_owner");
+
+type Queue = { policy: { rules: ApprovalRule[]; officerTitles: string[] }; approvers: ApproverPerson[]; ruleCapacity: { level: string }[] };
+let queue = await owner.runQuery("expenseReports:approvalQueue", { societyId }) as Queue;
+assert.equal(queue.policy.rules.length, 1);
+assert.equal(queue.policy.rules[0].appliesTo, undefined, "an old rule reads with no scope (applies to everything)");
+assert.equal(queue.policy.rules[0].requiredFrom, undefined);
+assert.equal(queue.policy.rules[0].payee, undefined);
+assert.deepEqual(queue.policy.officerTitles, ["President", "Treasurer"], "officer positions come from the director register");
+assert.deepEqual(queue.approvers.find((p) => p._id === "users_tre")?.officerTitles, ["Treasurer"]);
+
+await owner.runMutation("expenseReports:saveApprovalRules", {
+  societyId,
+  rules: [
+    { minAmountCents: 0, requiredApprovals: 1, appliesTo: "all" },
+    { minAmountCents: 10_000, requiredApprovals: 2, appliesTo: "claims", requiredFrom: { roles: [], officerTitles: ["Treasurer", "President"], userIds: [] } },
+    { minAmountCents: 0, requiredApprovals: 2, appliesTo: "bills", payee: { ids: [], names: ["Coastal Hydro"] } },
+  ],
+});
+const stored = db.dump("expenseApprovalRules") as Array<Record<string, unknown>>;
+assert.equal(stored.length, 3);
+assert.equal(stored.find((row) => row.appliesTo === "claims")?.minAmountCents, 10_000);
+assert.equal(stored.some((row) => "appliesTo" in row && row.appliesTo === "all"), false, "\"all\" is stored as no scope, like older rules");
+queue = await owner.runQuery("expenseReports:approvalQueue", { societyId }) as Queue;
+const claimRule = queue.policy.rules.find((rule) => rule.appliesTo === "claims")!;
+assert.deepEqual([...(claimRule.requiredFromUserIds ?? [])].sort(), ["users_pres", "users_tre"], "the group resolves to the people holding those officer positions");
+assert.equal(queue.ruleCapacity.length, 3);
+
+// End to end on a claim: Dana (a director, not an officer) approves first; Bo can't complete it; Pat (Treasurer) can.
+await runtime("users_dirA").runMutation("expenseReports:decide", { id: "expenseReports_1", decision: "approve" });
+await assert.rejects(() => runtime("users_dirB").runMutation("expenseReports:decide", { id: "expenseReports_1", decision: "approve" }), /Treasurer or President/);
+await runtime("users_tre").runMutation("expenseReports:decide", { id: "expenseReports_1", decision: "approve" });
+assert.equal((db.dump("expenseReports") as Array<{ status: string }>)[0].status, "Approved");
+
+// The Users page sees who the rules depend on.
+const rulePeople = await owner.runQuery("expenseReports:approvalRulePeople", { societyId }) as { rules: ApprovalRule[]; people: ApproverPerson[]; approverAccess: "finance_writers" | "rule_roles"; names: Record<string, string> };
+const loseTreasurer = approverImpact(rulePeople.rules, rulePeople.people, rulePeople.approverAccess, "users_tre", null, rulePeople.names);
+const losePresident = approverImpact(rulePeople.rules, rulePeople.people.filter((p) => p._id !== "users_tre"), rulePeople.approverAccess, "users_pres", null, rulePeople.names);
+assert.equal(loseTreasurer.breaks.length, 1, "losing the Treasurer leaves only the President: newly fragile");
+assert.ok(losePresident.breaks.some((entry) => /can't be met/.test(entry.message)), "losing both officers makes the rule impossible");
+
+console.log("Approval rules: applies-to, required group, payee, plain language, capacity and people impact checks passed.");

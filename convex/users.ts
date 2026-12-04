@@ -18,6 +18,7 @@ import {
 import { internalMutation } from "./lib/untypedServer";
 import { ROLES, canActAs, requireRolePortable, type Role } from "../shared/functions/access";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
+import { accessReviewPortable } from "../shared/functions/accessReview";
 
 export { ROLES, canActAs };
 export type { Role };
@@ -77,10 +78,19 @@ export const upsert = authorizedMutation("users:upsert", mutation)({
     directorId: v.optional(v.id("directors")),
     status: v.string(),
     avatarColor: v.optional(v.string()),
+    // A finance seat's last day of access (YYYY-MM-DD); "" clears it.
+    accessEndsOn: v.optional(v.string()),
     actingUserId: v.optional(v.id("users")),
   },
   returns: v.any(),
   handler: async (ctx, args) => upsertUserPortable(await toPortableMutationCtx(ctx), args),
+});
+
+// Who holds finance access, since when, granted by whom, until when and last active (CSV for an access review).
+export const accessReview = authorizedQuery("users:accessReview", query)({
+  args: { societyId: v.id("societies") },
+  returns: v.any(),
+  handler: async (ctx, args) => accessReviewPortable(await toPortableQueryCtx(ctx), args),
 });
 
 export const setRole = authorizedMutation("users:setRole", mutation)({

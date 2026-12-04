@@ -171,6 +171,7 @@ const ROUTE_KEYWORDS: Record<string, string[]> = {
   "/app/financials/sales-tax": ["GST", "GST34", "PST", "FIN 400", "GST66", "rebate", "input tax credits"],
   "/app/financials/books-settings": ["close books", "lock date", "close date", "cash basis", "accrual basis", "books start date"],
   "/app/financials/year-end-close": ["closing entry", "accountant", "adjustments", "GIFI", "T1044", "T3010"],
+  "/app/financials/change-log": ["audit trail", "books history", "who changed", "changes after close", "auditor export"],
   "/app/financials/year-end": ["year end", "annual report", "actuals", "budget", "gaming grant", "restricted funds", "financial statement"],
   "/app/members": ["people", "contacts", "roster"],
   // Sidebar shows this route as "Membership classes" (society) / "Share

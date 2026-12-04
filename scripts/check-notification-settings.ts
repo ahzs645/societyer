@@ -10,6 +10,8 @@ import { MemoryDb, PortableRuntime, makeCapabilities } from "../shared/portable/
 import { PORTABLE_FUNCTIONS } from "../shared/functions/registry";
 import { buildDigestPlan, scanSocietyAlerts } from "../shared/functions/notifications";
 import { preferenceKindFor, prefAllows, resolveNotificationRules } from "../shared/notificationCatalog";
+import type { PortableMutationCtx } from "../shared/portable/ctx";
+import { notifyApprovalRuleChangePending, notifyBatchChange, notifyClaimStatus, notifyEditAfterClose, notifyPayeeBankChanged } from "../shared/functions/financeNotifications";
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = Date.now();
@@ -157,5 +159,85 @@ assert.match(lines, /2 transactions need attention this fiscal year: 1 uncategor
 await owner.runMutation("notifications:setMyPref", { societyId, channel: "email", kind: "digest:daily", enabled: false });
 assert.ok(!(await buildDigestPlan({ db } as any, societyId, "daily", now)).some((row) => row.userId === ownerId && row.email), "the daily digest can be turned off");
 console.log("✓ digests: daily honours switches and opt-in texts; weekly is opt-in with deadlines, claims and transactions needing attention");
+
+// --- Finance: who hears about approvals, bank details, changes after close and access ----------
+{
+  const fin = await db.insert("societies", { name: "Finance Notices Society", fiscalYearEnd: "12-31" });
+  const user = (role: string, displayName: string) => db.insert("users", { societyId: fin, role, status: "Active", displayName, email: `${displayName.split(" ")[0].toLowerCase()}@example.org` });
+  const fOwner = await user("Owner", "Fay Owner");
+  const fAdmin = await user("Admin", "Abe Admin");
+  const fTreasurer = await user("Treasurer", "Tess Treasurer");
+  const fDirector = await user("Director", "Dov Director");
+  const fBookkeeper = await user("Bookkeeper", "Ben Bookkeeper");
+  const fMember = await user("Member", "Mia Member");
+  const ctxAs = (userId: string): PortableMutationCtx => ({
+    db, capabilities: caps,
+    principal: { kind: "user", runtime: "test", assurance: "trusted-workspace", subject: `user:${userId}`, userId, societyId: fin },
+    runQuery: async () => { throw new Error("not used"); },
+    runMutation: async () => { throw new Error("not used"); },
+  });
+  const rowsFor = async (userId: string, kind?: string) =>
+    (await db.query("notifications").collect()).filter((row: any) => row.societyId === fin && row.userId === userId && (!kind || row.kind === kind));
+  const recipients = async (kind: string) =>
+    new Set((await db.query("notifications").collect()).filter((row: any) => row.societyId === fin && row.kind === kind).map((row: any) => row.userId));
+  const clear = async () => { for (const row of await db.query("notifications").collect()) if ((row as any).societyId === fin) await db.delete((row as any)._id); };
+
+  // A member's claim is submitted: the people who can approve it now hear, the member doesn't.
+  const claimId = await db.insert("expenseReports", { societyId: fin, claimantName: "Mia Member", claimantUserId: fMember, title: "Paint", category: "Supplies", amountCents: 12_000, currency: "CAD", incurredAtISO: iso(-2), submittedAtISO: iso(0), status: "Submitted", approvals: [], createdAtISO: iso(-2), updatedAtISO: iso(0) });
+  assert.equal(await notifyClaimStatus(ctxAs(fMember), claimId, "Draft"), 3);
+  assert.deepEqual([...await recipients("approval_waiting")].sort(), [fAdmin, fOwner, fTreasurer].sort(), "owner, admin and treasurer (finance approval access); not the director, the bookkeeper or the claimant");
+  // Declined through the real mutation: the claimant hears the outcome and the reason; the decider doesn't.
+  await as(fOwner, fin).runMutation("expenseReports:decide", { id: claimId, decision: "decline", reason: "Missing receipt" });
+  const outcome = await rowsFor(fMember, "approval_outcome");
+  assert.equal(outcome.length, 1);
+  assert.match(String((outcome[0] as any).title), /sent back: Paint/);
+  assert.match(String((outcome[0] as any).body), /Missing receipt/);
+  assert.equal((await rowsFor(fOwner, "approval_outcome")).length, 0);
+  await clear();
+
+  // Payment release needs two signatures, one from the Treasurer: approvers are told; once a non-Treasurer approved, only the Treasurer can finish, so only they are told again.
+  await db.insert("expenseApprovalRules", { societyId: fin, order: 0, minAmountCents: 0, requiredApprovals: 1, approverRoles: [], approverUserIds: [], blockSelfApproval: true, enabled: true, createdAtISO: iso(0), updatedAtISO: iso(0) });
+  await db.insert("expenseApprovalRules", { societyId: fin, order: 1, minAmountCents: 0, requiredApprovals: 2, approverRoles: [], approverUserIds: [], blockSelfApproval: true, enabled: true, appliesTo: "payments", requiredFrom: { roles: ["Treasurer"], officerTitles: [], userIds: [] }, createdAtISO: iso(0), updatedAtISO: iso(0) });
+  const batchId = await db.insert("paymentBatches", { societyId: fin, number: "7", status: "awaiting_approval", totalCents: 90_000, makerKey: fAdmin, approvals: [{ userId: fOwner, name: "Fay Owner", role: "Owner", atISO: iso(0) }], items: [{ payeeName: "Printer", status: "pending" }], createdAtISO: iso(0), updatedAtISO: iso(0) });
+  await notifyBatchChange(ctxAs(fAdmin), batchId, "draft");
+  assert.deepEqual([...await recipients("approval_waiting")], [fTreasurer], "the maker never approves; the owner already voted; the last approval must be the treasurer's");
+  const waiting = await as(fTreasurer, fin).runQuery<{ payments: number; total: number }>("expenseReports:waitingForMe", { societyId: fin });
+  assert.equal(waiting.payments, 1, "the needs-you count matches who was told");
+  assert.equal((await as(fOwner, fin).runQuery<{ total: number }>("expenseReports:waitingForMe", { societyId: fin })).total, 0);
+  assert.equal((await as(fDirector, fin).runQuery<{ total: number }>("expenseReports:waitingForMe", { societyId: fin })).total, 0, "a director without finance approval access has nothing waiting");
+  await clear();
+
+  // The treasurer and owners: payee bank details, a change after close (once per six hours), a pending rule change (not to the proposer).
+  assert.equal(await notifyPayeeBankChanged(ctxAs(fAdmin), { societyId: fin, payeeName: "Printer" }), 2);
+  assert.deepEqual([...await recipients("payee_bank_changed")].sort(), [fOwner, fTreasurer].sort());
+  assert.equal(await notifyEditAfterClose(ctxAs(fBookkeeper), { societyId: fin, summary: "Edited a journal entry dated in a closed period", actorName: "Ben Bookkeeper" }), 2);
+  assert.equal(await notifyEditAfterClose(ctxAs(fBookkeeper), { societyId: fin, summary: "Another edit", actorName: "Ben Bookkeeper" }), 0, "a second change in the same hours doesn't flood the bell");
+  assert.equal(await notifyApprovalRuleChangePending(ctxAs(fTreasurer), { societyId: fin, proposedByName: "Tess Treasurer", proposedByUserId: fTreasurer }), 1);
+  assert.deepEqual([...await recipients("approval_rule_change")], [fOwner]);
+
+  // Finance access: owners only, and only for finance roles.
+  await as(fOwner, fin).runMutation("users:setRole", { id: fDirector, role: "Accountant" });
+  assert.deepEqual([...await recipients("finance_role")], [], "the owner made the change, so no owner is told about their own action");
+  await as(fAdmin, fin).runMutation("users:setRole", { id: fMember, role: "Bookkeeper" });
+  assert.deepEqual([...await recipients("finance_role")], [fOwner], "an admin granting a finance role tells the owners");
+  assert.match(String((await rowsFor(fOwner, "finance_role"))[0]?.title), /changed from Member to Bookkeeper/);
+  const before = (await recipients("finance_role")).size;
+  await as(fAdmin, fin).runMutation("users:setRole", { id: fBookkeeper, role: "Viewer" });
+  assert.equal((await rowsFor(fOwner, "finance_role")).length, 2, "losing a finance role is reported too");
+  assert.equal(before, 1);
+
+  // Role gating and personal switches apply to the new kinds.
+  const memberFin = as(await user("Member", "Moe Member"), fin);
+  const memberSettingsFin: any = await memberFin.runQuery("notifications:settings", { societyId: fin });
+  assert.ok(memberSettingsFin.kinds.includes("approval_outcome") && !memberSettingsFin.kinds.includes("approval_waiting") && !memberSettingsFin.kinds.includes("finance_role"), "a member hears outcomes of what they submitted, never approval or access notices");
+  const ownerSettingsFin: any = await as(fOwner, fin).runQuery("notifications:settings", { societyId: fin });
+  for (const kind of ["approval_waiting", "approval_outcome", "payee_bank_changed", "edit_after_close", "approval_rule_change", "finance_role"]) assert.ok(ownerSettingsFin.kinds.includes(kind), `the owner can switch ${kind}`);
+  await assert.rejects(memberFin.runMutation("notifications:setMyPref", { societyId: fin, channel: "inApp", kind: "approval_waiting", enabled: true }), /don't receive/);
+  const ownerFin = as(fOwner, fin);
+  assert.ok((await ownerFin.runQuery<any[]>("notifications:list", { societyId: fin, limit: 200 })).some((row) => row.kind === "payee_bank_changed"));
+  await ownerFin.runMutation("notifications:setMyPref", { societyId: fin, channel: "inApp", kind: "payee_bank_changed", enabled: false });
+  assert.ok(!(await ownerFin.runQuery<any[]>("notifications:list", { societyId: fin, limit: 200 })).some((row) => row.kind === "payee_bank_changed"), "the switch hides it");
+  console.log("✓ finance: approvers, outcomes, treasurer and owner notices, finance access, needs-you count, gating and switches");
+}
 
 console.log("\nNotification settings checks passed.");

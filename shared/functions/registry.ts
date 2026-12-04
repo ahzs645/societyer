@@ -181,6 +181,7 @@ import * as governingDocumentEvidenceFns from "./governingDocumentEvidence";
 import * as subscriptionsFns from "./subscriptions";
 import * as transparencyFns from "./transparency";
 import * as usersFns from "./users";
+import * as accessReviewFns from "./accessReview";
 import * as volunteersFns from "./volunteers";
 
 const aiAgentsFns = lazyHandlers(() => import("./aiAgents"), "aiAgents");
@@ -466,6 +467,8 @@ const BOOKS_CLOSE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "ledgerChanges:forRecord", handler: ledgerChangesFns.forRecordPortable }),
   definePortableQuery({ name: "ledgerChanges:afterClose", handler: ledgerChangesFns.afterClosePortable }),
   definePortableQuery({ name: "ledgerChanges:recent", handler: ledgerChangesFns.recentPortable }),
+  definePortableQuery({ name: "ledgerChanges:log", handler: ledgerChangesFns.logPortable }),
+  definePortableQuery({ name: "ledgerChanges:exportPage", handler: ledgerChangesFns.exportPagePortable }),
   // yearEndClose
   definePortableQuery({ name: "yearEndClose:overview", handler: yearEndCloseFns.overviewPortable }),
   definePortableQuery({ name: "yearEndClose:adjustments", handler: yearEndCloseFns.adjustmentsPortable }),
@@ -565,7 +568,16 @@ const SCHEDULE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "depreciation:dispose", handler: depreciationFns.disposePortable }),
 ];
 
+// Approvals, access and the audit trail (kept in their own typed list so the registry's element union stays small).
+const APPROVALS_ACCESS_AUDIT_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "activity:exportPage", handler: activityFns.exportPagePortable }),
+  definePortableQuery({ name: "expenseReports:approvalRulePeople", handler: expenseReportsFns.approvalRulePeoplePortable }),
+  definePortableQuery({ name: "expenseReports:waitingForMe", handler: expenseReportsFns.waitingForMePortable }),
+  definePortableQuery({ name: "users:accessReview", handler: accessReviewFns.accessReviewPortable }),
+];
+
 export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
+  ...APPROVALS_ACCESS_AUDIT_FUNCTIONS,
   ...PAYMENTS_AND_SCHEDULES_FUNCTIONS,
   ...PAYMENT_BATCH_FUNCTIONS,
   ...SCHEDULE_FUNCTIONS,

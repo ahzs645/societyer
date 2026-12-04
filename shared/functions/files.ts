@@ -9,7 +9,7 @@
  */
 
 import type { PortableDoc, PortableQueryCtx, PortableMutationCtx } from "../portable/ctx";
-import { documentAccessPredicate } from "./documents";
+import { documentAccessPredicate, financeSourceGrantAllows } from "./documents";
 import { requireSocietyMembership } from "./access";
 import { requirePermissionPortable } from "./permissions";
 import { uploadPermission, type UploadPurpose } from "./uploadPolicy";
@@ -52,7 +52,11 @@ export async function getUrlPortable(ctx: PortableQueryCtx, { storageId }: { sto
       }
       if (linked.length) {
         const allows = await documentAccessPredicate(ctx, societyId);
-        if (!linked.some((document) => allows(document))) throw new Error("storageOwnership not found.");
+        if (!linked.some((document) => allows(document))) {
+          // A finance seat may download the file of a document a finance record cites.
+          const granted = await Promise.all(linked.slice(0, 5).map((document) => financeSourceGrantAllows(ctx, document)));
+          if (!granted.some(Boolean)) throw new Error("storageOwnership not found.");
+        }
       }
       // Unattached and unretained document blobs are not downloadable. Branding is a separate,
       // society-wide presentation resource and has an explicit parent reference.
