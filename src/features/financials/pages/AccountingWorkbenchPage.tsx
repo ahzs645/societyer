@@ -14,7 +14,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { useSociety } from "../../../hooks/useSociety";
 import { useCurrentUserId } from "../../../hooks/useCurrentUser";
 import { useToast } from "../../../components/Toast";
-import { Badge, Banner, Drawer, Field } from "../../../components/ui";
+import { Badge, Banner, Drawer, Field, Skeleton } from "../../../components/ui";
 import { InfoPopover } from "../../../components/InfoPopover";
 import { Select } from "../../../components/Select";
 import { DatePicker } from "../../../components/DatePicker";
@@ -23,6 +23,7 @@ import { formatDate } from "../../../lib/format";
 import { Money } from "../../../components/Money";
 import { StatTile } from "../../../components/StatTile";
 import { TrialBalanceReport } from "../components/TrialBalanceReport";
+import { usePostedLedgerLines } from "../lib/usePostedLedgerLines";
 import { ChartOfAccountsCard } from "../components/ChartOfAccountsCard";
 import { BackfillReviewDrawer } from "../components/BackfillReviewDrawer";
 import { BooksNav } from "../components/BooksNav";
@@ -226,8 +227,9 @@ export function AccountingWorkbenchPage() {
   const booksSettings = useBooksSettings(society?._id);
   const closeDate = booksSettings?.closeDate ?? null;
   const journalEntries = useQuery(api.accounting.journalEntries, society ? { societyId: society._id, limit: 25 } : "skip");
-  const trialBalance = useQuery(api.accounting.trialBalance, society ? { societyId: society._id } : "skip");
-  const restrictedBalances = useQuery(api.accounting.restrictedFundBalances, society ? { societyId: society._id } : "skip");
+  // The totals and fund balances come from the shared books snapshot the trial
+  // balance and statements below read anyway, not two more whole-ledger queries.
+  const { lines: postedLines } = usePostedLedgerLines(society?._id ?? "");
   const counterparties = useQuery(api.accounting.counterparties, society ? { societyId: society._id } : "skip");
   const fundRestrictions = useQuery(api.accounting.fundRestrictions, society ? { societyId: society._id } : "skip");
   const grants = useQuery(api.grants.list, society ? { societyId: society._id } : "skip");
@@ -265,8 +267,18 @@ export function AccountingWorkbenchPage() {
 
   const candidates = transactionCandidates?.transactionCandidates ?? [];
   const cashAccounts = chartAccounts.filter((account: any) => ["Asset", "Bank", "Credit"].includes(account.accountType));
-  const totalDebit = (trialBalance ?? []).reduce((sum: number, row: any) => sum + row.debitCents, 0);
-  const totalCredit = (trialBalance ?? []).reduce((sum: number, row: any) => sum + row.creditCents, 0);
+  const totalDebit = (postedLines ?? []).reduce((sum, line) => sum + (line.side === "debit" ? line.amountCents : 0), 0);
+  const totalCredit = (postedLines ?? []).reduce((sum, line) => sum + (line.side === "credit" ? line.amountCents : 0), 0);
+  const restrictedBalances = useMemo(() => {
+    if (!postedLines || !fundRestrictions) return undefined;
+    const totals = new Map<string, number>();
+    for (const line of postedLines) {
+      if (!line.fundRestrictionId) continue;
+      const key = String(line.fundRestrictionId);
+      totals.set(key, (totals.get(key) ?? 0) + (line.side === "debit" ? line.amountCents : line.side === "credit" ? -line.amountCents : 0));
+    }
+    return (fundRestrictions as Array<{ _id: string; name: string; purpose?: string }>).map((row) => ({ ...row, balanceCents: totals.get(String(row._id)) ?? 0 }));
+  }, [postedLines, fundRestrictions]);
 
   // "Open in ledger" from a report drilldown lands on ?entry=<id>: open and reveal that entry.
   useEffect(() => {
@@ -583,8 +595,8 @@ export function AccountingWorkbenchPage() {
       <div className="stat-grid">
         <StatTile label="Chart accounts" value={accounts?.length ?? 0} />
         <StatTile label="Posted entries" value={journalEntries?.filter((e: any) => e.status === "posted").length ?? 0} />
-        <StatTile label="Debit total" value={<Money variant="hero" trimWholeCents cents={totalDebit} />} />
-        <StatTile label="Credit total" value={<Money variant="hero" trimWholeCents cents={totalCredit} />} />
+        <StatTile label="Debit total" value={postedLines ? <Money variant="hero" trimWholeCents cents={totalDebit} /> : <Skeleton variant="text" width={96} />} />
+        <StatTile label="Credit total" value={postedLines ? <Money variant="hero" trimWholeCents cents={totalCredit} /> : <Skeleton variant="text" width={96} />} />
       </div>
 
       {/* Reports follow the tools and totals: the posting actions used to sit
