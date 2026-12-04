@@ -8,10 +8,11 @@ import { useSociety } from "../hooks/useSociety";
 import { organizationVocabulary } from "../lib/organizationVocabulary";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { Badge, Drawer, Field, InspectorNote, RecordChip } from "../components/ui";
+import { Segmented } from "../components/primitives";
 import { Select } from "../components/Select";
 import { DatePicker } from "../components/DatePicker";
 import { CustomFieldsPanel } from "../components/CustomFieldsPanel";
-import { Plus, Users, Trash2 } from "lucide-react";
+import { Plus, Users, Trash2, UserMinus } from "lucide-react";
 import { dollarInputToCents, formatDate, initials } from "../lib/format";
 import { StructuredAddressFields } from "../components/StructuredAddressFields";
 import { Money } from "../components/Money";
@@ -32,6 +33,13 @@ import { EMPLOYEE_PARAM } from "../features/businessRegisters/payrollLinks";
 import { EmployeePayStatements } from "../features/businessRegisters/ImportedPayStatements";
 import { SourceRecordPanel } from "../components/SourceRecordPanel";
 import { PAYROLL_RECORD_PERMISSION } from "../../shared/functions/payrollRecordAccess";
+import { organizationTodayISO } from "../lib/dateRanges";
+import { EMPLOYMENT_TYPE_LABELS, employmentEndReasonLabel, employmentState, type EmploymentState } from "../../shared/payrollLabels";
+import { EndEmploymentDrawer, type EndEmploymentEmployee } from "../features/employees/EndEmploymentDrawer";
+import { DeleteEmployeeDialog } from "../features/employees/DeleteEmployeeDialog";
+
+type EmployeeScope = "current" | "former" | "all";
+const STATE_LABEL: Record<EmploymentState, string> = { current: "Active", leaving: "Leaving", former: "Former" };
 
 /** Text fields the employee drawer edits, as stored. */
 const EMPLOYEE_TEXT_FIELDS = [
@@ -43,7 +51,7 @@ type EmployeeTextField = (typeof EMPLOYEE_TEXT_FIELDS)[number];
 type EmployeeFlags = { annualSalaryCents?: number; hourlyWageCents?: number; cppExempt?: boolean; eiExempt?: boolean };
 /** Provider identity is shown, not edited, in the drawer. */
 type EmployeeProvider = { providerName?: string; providerEmployeeId?: string };
-type EmployeeDoc = { _id: string } & EmployeeFlags & EmployeeProvider & Partial<Record<EmployeeTextField, string>>;
+type EmployeeDoc = { _id: string; endReason?: string } & EmployeeFlags & EmployeeProvider & Partial<Record<EmployeeTextField, string>>;
 type EmployeePatch = EmployeeFlags & Partial<Record<EmployeeTextField, string>>;
 
 const centsToDollarInput = (cents: number | undefined) => (typeof cents === "number" ? String(cents / 100) : "");
@@ -78,13 +86,6 @@ function employeePatch(original: EmployeeDoc, form: Record<string, unknown>): Em
   return patch;
 }
 
-const EMPLOYMENT_TYPE_LABELS: Record<string, string> = {
-  FullTime: "Full-time",
-  PartTime: "Part-time",
-  Casual: "Casual",
-  Contractor: "Contractor",
-};
-
 export function EmployeesPage() {
   const society = useSociety();
   const permissions = usePermissions();
@@ -95,8 +96,10 @@ export function EmployeesPage() {
   const items = useQuery(api.employees.list, society ? { societyId: society._id } : "skip");
   const create = usePermissionedMutation(api.employees.create, canWrite);
   const update = usePermissionedMutation(api.employees.update, canWrite);
-  const remove = usePermissionedMutation(api.employees.remove, canWrite);
   const [open, setOpen] = useState(false);
+  const [scope, setScope] = useState<EmployeeScope>("current");
+  const [ending, setEnding] = useState<EndEmploymentEmployee | null>(null);
+  const [deleting, setDeleting] = useState<{ _id: string; name: string } | null>(null);
   const [form, setForm] = useState<any>(null);
   const [currentViewId, setCurrentViewId] = useState<Id<"views"> | undefined>(undefined);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -149,14 +152,27 @@ export function EmployeesPage() {
     viewId: currentViewId,
   });
   const showMetadataWarning = !tableData.loading && !tableData.objectMetadata;
-  const records = useMemo(() => (items ?? []).map((e: any) => ({
-    ...e,
-    name: `${e.firstName} ${e.lastName}`,
-    status: e.endDate ? formatDate(e.endDate) : "Active",
-    // Numeric (cents) so the currency column sorts, filters and totals; hourly
-    // wages render per hour below and stay out of the annual figure.
-    compensation: e.annualSalaryCents ?? null,
-  })), [items]);
+  const today = organizationTodayISO(society ?? null);
+  const allRecords = useMemo(() => (employees ?? []).map((e) => {
+    const state = employmentState(e, today);
+    return {
+      ...e,
+      name: `${e.firstName ?? ""} ${e.lastName ?? ""}`.trim(),
+      state,
+      // Text the Status column filters and sorts on; the cell renders a badge.
+      status: STATE_LABEL[state],
+      // Numeric (cents) so the currency column sorts, filters and totals; hourly
+      // wages render per hour below and stay out of the annual figure.
+      compensation: e.annualSalaryCents ?? null,
+    };
+  }), [employees, today]);
+  // Former employees stay on file (payroll records are kept for six years);
+  // the list shows current staff unless asked for the others.
+  const formerCount = allRecords.filter((record) => record.state === "former").length;
+  const records = useMemo(
+    () => allRecords.filter((record) => scope === "all" || (scope === "former" ? record.state === "former" : record.state !== "former")),
+    [allRecords, scope],
+  );
 
   if (society === undefined) return <PageLoading />;
   if (society === null) return <SeedPrompt />;
@@ -238,6 +254,18 @@ export function EmployeesPage() {
           />
           <RecordTableFilterPopover open={filterOpen} onClose={() => setFilterOpen(false)} />
           <RecordTableFilterChips />
+          <div className="employees-scope">
+            <Segmented<EmployeeScope>
+              aria-label="Which employees"
+              value={scope}
+              onChange={setScope}
+              items={[
+                { id: "current", label: "Current", count: allRecords.length - formerCount },
+                { id: "former", label: "Former", count: formerCount },
+                { id: "all", label: "All", count: allRecords.length },
+              ]}
+            />
+          </div>
           <RecordTable
             loading={tableData.loading || items === undefined}
             renderCell={({ record, field }) => {
@@ -246,7 +274,9 @@ export function EmployeesPage() {
               }
               if (field.name === "startDate") return <span className="num">{formatDate(record.startDate)}</span>;
               if (field.name === "status") {
-                return record.endDate ? <span className="num">{formatDate(record.endDate)}</span> : <Badge tone="success">Active</Badge>;
+                if (record.state === "former") return <span title={record.endReason ? employmentEndReasonLabel(record.endReason) : undefined}><Badge>Former</Badge> <span className="muted num">last day {formatDate(record.endDate)}</span></span>;
+                if (record.state === "leaving") return <span><Badge tone="warn">Leaving</Badge> <span className="muted num">{formatDate(record.endDate)}</span></span>;
+                return <Badge tone="success">Active</Badge>;
               }
               if (field.name === "compensation" && (record.annualSalaryCents || record.hourlyWageCents)) {
                 return record.annualSalaryCents
@@ -258,11 +288,20 @@ export function EmployeesPage() {
               }
               return undefined;
             }}
-            renderRowActions={(r) => (
-              <button className="btn btn--ghost btn--sm btn--icon" aria-label={`Delete employee ${r.name}`} disabled={!canWrite} onClick={() => remove({ id: r._id })}>
-                <Trash2 size={12} />
-              </button>
-            )}
+            rowMenuSections={(r) => canWrite ? [
+              {
+                id: "employment",
+                items: [
+                  {
+                    id: "end",
+                    label: r.endDate ? "Change last day" : "End employment",
+                    icon: <UserMinus size={14} />,
+                    onSelect: () => setEnding({ _id: r._id, name: r.name, startDate: r.startDate, endDate: r.endDate, endReason: r.endReason, employmentType: r.employmentType }),
+                  },
+                  { id: "delete", label: "Delete…", icon: <Trash2 size={14} />, destructive: true, onSelect: () => setDeleting({ _id: r._id, name: r.name }) },
+                ],
+              },
+            ] : []}
           />
         </RecordTableScope>
       ) : null}
@@ -320,17 +359,17 @@ export function EmployeesPage() {
                 <Select
                   value={form.employmentType}
                   onChange={(value) => setForm({ ...form, employmentType: value })}
-                  options={[
-                    { value: "FullTime", label: "FullTime" },
-                    { value: "PartTime", label: "PartTime" },
-                    { value: "Casual", label: "Casual" },
-                    { value: "Contractor", label: "Contractor" },
-                  ]}
+                  options={Object.entries(EMPLOYMENT_TYPE_LABELS).map(([value, label]) => ({ value, label }))}
                 />
               </Field>
               <Field label="Start"><DatePicker value={form.startDate} onChange={(value) => setForm({ ...form, startDate: value })} /></Field>
-              <Field label="End"><DatePicker value={form.endDate ?? ""} onChange={(value) => setForm({ ...form, endDate: value })} /></Field>
+              <Field label="Last day"><DatePicker value={form.endDate ?? ""} onChange={(value) => setForm({ ...form, endDate: value })} /></Field>
             </div>
+            {editing && linkedEmployee?.endDate && (
+              <InspectorNote title={employmentState(linkedEmployee, today) === "former" ? "Former employee" : "Leaving"}>
+                Last day {formatDate(linkedEmployee.endDate)}{linkedEmployee.endReason ? ` · ${employmentEndReasonLabel(linkedEmployee.endReason)}` : ""}. Their payroll records are kept for six years.
+              </InspectorNote>
+            )}
             <div className="row" style={{ gap: 12 }}>
               <Field label="Annual salary" hint="Dollars"><input className="input" type="number" inputMode="decimal" min="0" step="0.01" value={form.annualSalaryDollars ?? ""} onChange={(e) => setForm({ ...form, annualSalaryDollars: e.target.value })} /></Field>
               <Field label="Hourly wage" hint="Dollars"><input className="input" type="number" inputMode="decimal" min="0" step="0.01" value={form.hourlyWageDollars ?? ""} onChange={(e) => setForm({ ...form, hourlyWageDollars: e.target.value })} /></Field>
@@ -356,6 +395,16 @@ export function EmployeesPage() {
           </div>
         )}
       </Drawer>
+      <EndEmploymentDrawer open={Boolean(ending)} onClose={() => setEnding(null)} employee={ending} today={today} canWrite={canWrite} />
+      <DeleteEmployeeDialog
+        employee={deleting}
+        onClose={() => setDeleting(null)}
+        canWrite={canWrite}
+        onEndEmployment={() => {
+          const row = allRecords.find((record) => record._id === deleting?._id);
+          if (row) setEnding({ _id: row._id, name: row.name, startDate: row.startDate, endDate: row.endDate, endReason: row.endReason, employmentType: row.employmentType });
+        }}
+      />
     </div>
   );
 }
