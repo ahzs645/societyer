@@ -310,26 +310,34 @@ function decoratePayRun(run: Row) {
 
 export async function payrollWorkspacePortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   await requireSocietyMembership(ctx, societyId);
-  const today = await organizationToday(ctx, societyId);
-  const settings = await loadSettings(ctx, societyId);
+  // The independent reads run together rather than one after another.
+  const [today, settings, runRows, remittanceRows, slipRows, roeRows, employeeRows] = await Promise.all([
+    organizationToday(ctx, societyId),
+    loadSettings(ctx, societyId),
+    rows(ctx, "payRuns", societyId),
+    rows(ctx, "payrollRemittances", societyId),
+    rows(ctx, "payrollSlips", societyId),
+    rows(ctx, "recordsOfEmployment", societyId),
+    canRead(ctx, societyId, "employees:read").then((allowed) => (allowed ? rows(ctx, "employees", societyId) : null)),
+  ]);
   const schedule = scheduleOf(settings);
   const clearing = await clearingEntriesByRun(ctx, societyId, settings?.clearingAccountId);
-  const runs = (await rows(ctx, "payRuns", societyId)).map(decoratePayRun)
+  const runs = runRows.map(decoratePayRun)
     .map((run) => ({ ...run, drawCents: payRunDrawCents(run), clearingEntryCount: clearing.counts.get(String(run._id)) ?? 0 }))
     .sort((a, b) => b.payDate.localeCompare(a.payDate));
-  const remittances = (await rows(ctx, "payrollRemittances", societyId))
+  const remittances = remittanceRows
     .map((row) => {
       const status = remittanceStatus(row as any, today);
       const periodRuns = runs.filter((run) => !providerHandlesRemittances(run) && run.payDate >= row.periodStart && run.payDate <= row.periodEnd);
       return { ...row, status, period: periodLabel(row.periodStart, row.periodEnd), payRunCount: periodRuns.length, outstandingCents: Math.max(0, row.amountDueCents - (row.paidCents ?? 0)) };
     })
     .sort((a, b) => b.periodStart.localeCompare(a.periodStart));
-  const slips = (await rows(ctx, "payrollSlips", societyId))
+  const slips = slipRows
     .map((row) => ({ ...row, cpp2Cents: row.cpp2Cents || 0, filingDeadline: slipFilingDeadline(row.year, settings?.province || "BC") }))
     .sort((a, b) => b.year - a.year || a.slipType.localeCompare(b.slipType) || a.recipientName.localeCompare(b.recipientName));
-  const roes = (await rows(ctx, "recordsOfEmployment", societyId)).sort((a, b) => String(b.lastDayPaid).localeCompare(String(a.lastDayPaid)));
-  const employees = (await canRead(ctx, societyId, "employees:read"))
-    ? (await rows(ctx, "employees", societyId))
+  const roes = roeRows.sort((a, b) => String(b.lastDayPaid).localeCompare(String(a.lastDayPaid)));
+  const employees = employeeRows
+    ? employeeRows
         .map((row) => ({ _id: row._id, name: `${row.firstName ?? ""} ${row.lastName ?? ""}`.trim(), providerEmployeeId: row.providerEmployeeId, employeeNumber: row.employeeNumber, role: row.role, active: !row.endDate || row.endDate >= today, annualSalaryCents: row.annualSalaryCents, province: row.province }))
         .sort((a, b) => a.name.localeCompare(b.name))
     : null;

@@ -348,7 +348,11 @@ export const accountingTables = {
     // The To review queue (no reviewedAtISO), counted for "Needs you" (shared/functions/financeHome.ts).
     .index("by_society_reviewed", ["societyId", "reviewedAtISO"])
     // The transactions a receipt document is attached to (the document page links back).
-    .index("by_receipt_document", ["receiptDocumentId"]),
+    .index("by_receipt_document", ["receiptDocumentId"])
+    // One account's lines by date, and lines moved to another statement by
+    // their statement date: a statement reads only its own lines.
+    .index("by_account_date", ["accountId", "date"])
+    .index("by_account_reconciliation_date", ["accountId", "reconciliationDate"]),
 
   reconciliationRuns: defineTable({
     societyId: v.id("societies"),

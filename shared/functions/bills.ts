@@ -274,6 +274,9 @@ type JournalLineRow = { _id: string; societyId: string; journalEntryId: string; 
 type FundRow = { _id: string; societyId: string; name: string; status: string };
 type DocumentRow = { _id: string; societyId: string; title?: string; fileName?: string; category?: string };
 
+/** Bank lines the bills workspace reads for matching, newest window first (one index range). */
+const BILL_MATCH_LINE_LIMIT = 4000;
+
 type Actor = Awaited<ReturnType<typeof actorFor>>;
 
 const MONEY_ACCOUNT_TYPES = new Set(["Bank", "Credit"]);
@@ -546,15 +549,26 @@ export type BillView = ReturnType<typeof decorate> & {
 export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   const actor = await actorFor(ctx, societyId);
   const today = await organizationToday(ctx, societyId);
-  const [bills, accounts, counterparties, transactions, funds, policy, spendBudgets] = await Promise.all([
+  const [bills, accounts, counterparties, funds, policy, spendBudgets] = await Promise.all([
     loadBills(ctx, societyId),
     loadAccounts(ctx, societyId),
     ctx.db.query<VendorRow>("accountingCounterparties").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
-    ctx.db.query<TransactionRow>("financialTransactions").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query<FundRow>("fundRestrictions").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     loadApprovalPolicy(ctx, societyId),
     ctx.db.query<{ _id: string; name: string; archivedAtISO?: string }>("spendBudgets").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(500),
   ]);
+  // Bank lines: only the matching window (400 days, or back to an imported bill
+  // still open) by date, plus the lines bill payments point at. Not every line.
+  const importedOpenSince = bills
+    .filter((bill) => isUnpostedImportedBill(bill) && bill.status !== "canceled")
+    .map((bill) => addDays(bill.billDate, -7))
+    .sort()[0];
+  const windowStart = [addDays(today, -400), importedOpenSince].filter((date): date is string => Boolean(date)).sort()[0];
+  const recent = await ctx.db.query<TransactionRow>("financialTransactions").withIndex("by_society_date", (q) => q.eq("societyId", societyId).gte("date", windowStart)).take(BILL_MATCH_LINE_LIMIT);
+  const recentIds = new Set(recent.map((txn) => String(txn._id)));
+  const paymentLineIds = [...new Set(bills.flatMap((bill) => (bill.payments ?? []).map((payment) => payment.financialTransactionId)).filter((id): id is string => Boolean(id) && !recentIds.has(String(id))))];
+  const paymentLines = (await Promise.all(paymentLineIds.map((id) => ctx.db.get<TransactionRow>(id, "financialTransactions")))).filter((txn): txn is TransactionRow => Boolean(txn && String(txn.societyId) === societyId));
+  const transactions = [...recent, ...paymentLines];
   const access = await approverAccessFor(ctx, societyId, policy.approverAccess);
   const opens = await financeSourceDocumentPredicate(ctx, societyId);
   const documentIds = [...new Set(bills.map((bill) => bill.documentId).filter((value): value is string => Boolean(value)))];

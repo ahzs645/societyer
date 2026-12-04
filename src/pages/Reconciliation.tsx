@@ -50,16 +50,17 @@ import { isPaymentLinkKind } from "../../shared/reconciliationPeriods";
 export function ReconciliationPage() {
   const { canWrite, canManage, canExport } = useFinancePermissions();
   const society = useSociety();
-  const overview = useQuery(
-    api.reconciliation.overview,
-    society ? { societyId: society._id } : "skip",
-  );
   // Statement periods (account -> statements -> reconciliation detail), driven by ?account= and ?period=.
   const periodsData = useQuery(api.reconciliation.periods, society ? { societyId: society._id } : "skip") as ReconPeriodsData | undefined;
   const [searchParams, setSearchParams] = useSearchParams();
   const periodId = searchParams.get("period") ?? undefined;
   const accountParam = searchParams.get("account") ?? undefined;
   const activePeriod = periodsData?.periods.find((period) => period._id === periodId);
+  // The list reads a chosen statement's lines, or the newest 1,000 lines: never every bank line.
+  const overview = useQuery(
+    api.reconciliation.overview,
+    society && (!periodId || periodsData) ? { societyId: society._id, ...(activePeriod ? { transactionIds: activePeriod.transactionIds as Id<"financialTransactions">[] } : {}) } : "skip",
+  );
   // The open statement against the books: outstanding items, lines not in the books, neighbours and its report.
   const statement = useQuery(api.reconciliation.statement, activePeriod ? { id: activePeriod._id as Id<"reconciliationPeriods"> } : "skip") as StatementData | undefined;
   const [reportOpen, setReportOpen] = useState(false);
@@ -371,7 +372,7 @@ export function ReconciliationPage() {
       )}
 
       {!activePeriod && view === "statements" && <StatStrip className="stat-strip--fit" ariaLabel="Reconciliation summary">
-        <StatTile label="Transactions" value={summary.total} />
+        <StatTile label="Transactions" value={overview?.truncated ? `${summary.total.toLocaleString("en-CA")}+` : summary.total} sub={overview?.truncated ? "Newest shown; open a statement for its lines" : undefined} />
         <StatTile label="Reconciled" value={summary.reconciled} tone={summary.reconciled ? "ok" : "neutral"} sub={`${percent}% of total`} />
         <StatTile label="With suggestion" value={summary.withSuggestions} tone={summary.withSuggestions ? "info" : "neutral"} sub="One click to apply" />
         <StatTile label="Unmatched" value={summary.unmatched} tone={summary.unmatched ? "danger" : "neutral"} sub="Need a manual note" />

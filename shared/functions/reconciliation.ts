@@ -49,6 +49,7 @@ import { assertPeriodOpen } from "./accounting";
 import { assertBooksOpen } from "./booksLock";
 import { recordLedgerChange } from "./ledgerChangeLog";
 import { requirePermissionPortable } from "./permissions";
+import { takeInIndexOrder } from "./indexOrder";
 import { convertExpense, expenseCurrency, type ExpenseConversion } from "../expenseCurrency";
 import { recordedDonationGifts } from "../receipting/policy";
 
@@ -58,13 +59,20 @@ import { recordedDonationGifts } from "../receipting/policy";
  * could match each unreconciled line. Matching is heuristic — exact amount
  * within ±7 days for cash records, then string-similarity on counterparty.
  */
-export async function overviewPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
+/** Bank lines the reconciliation list shows without a statement chosen (newest first), and with one. */
+export const OVERVIEW_LINE_LIMIT = 1000;
+const OVERVIEW_ID_LIMIT = 4000;
+
+export async function overviewPortable(ctx: PortableQueryCtx, { societyId, transactionIds }: { societyId: string; transactionIds?: string[] }) {
   await requireSocietyMembership(ctx, societyId);
-  const [txns, filings, receipts, employees] = await Promise.all([
-    ctx.db
-      .query("financialTransactions")
-      .withIndex("by_society", (q) => q.eq("societyId", societyId))
-      .collect(),
+  // A chosen statement's lines by id; otherwise the newest lines by date. Never
+  // every line of the workspace.
+  const ids = transactionIds ? [...new Set(transactionIds.map(String))].slice(0, OVERVIEW_ID_LIMIT) : null;
+  const lineRead = ids
+    ? Promise.all(ids.map((id) => ctx.db.get(id, "financialTransactions"))).then((rows) => rows.filter((row): row is PortableDoc => Boolean(row && String(row.societyId) === societyId)))
+    : takeInIndexOrder(ctx, () => ctx.db.query("financialTransactions").withIndex("by_society_date", (q) => q.eq("societyId", societyId)), ["date"], "desc", OVERVIEW_LINE_LIMIT + 1);
+  const [lineRows, filings, receipts, employees] = await Promise.all([
+    lineRead,
     ctx.db
       .query("filings")
       .withIndex("by_society", (q) => q.eq("societyId", societyId))
@@ -79,6 +87,8 @@ export async function overviewPortable(ctx: PortableQueryCtx, { societyId }: { s
       .collect(),
   ]);
 
+  const truncated = !ids && lineRows.length > OVERVIEW_LINE_LIMIT;
+  const txns = truncated ? lineRows.slice(0, OVERVIEW_LINE_LIMIT) : lineRows;
   const days = (a: string, b: string) =>
     Math.abs(new Date(a).getTime() - new Date(b).getTime()) / 86_400_000;
 
@@ -148,7 +158,8 @@ export async function overviewPortable(ctx: PortableQueryCtx, { societyId }: { s
     unmatched: enriched.filter((x: any) => !x.txn.reconciledAtISO && x.candidates.length === 0).length,
   };
 
-  return { rows: enriched, summary };
+  // `truncated`: more lines exist than the newest OVERVIEW_LINE_LIMIT shown; choose a statement to see its lines.
+  return { rows: enriched, summary, truncated };
 }
 
 export async function matchPortable(
@@ -430,6 +441,40 @@ async function accountTransactions(ctx: PortableQueryCtx, accountId: string): Pr
   return rows.map((row: any) => ({ ...row, _id: String(row._id), accountId: String(row.accountId) }));
 }
 
+/** Bank lines read for one statement (by date, and by the statement date of lines moved into it). */
+const PERIOD_LINE_LIMIT = 4000;
+
+/**
+ * The lines one statement covers, read by index: the account's lines dated in
+ * the statement, plus lines moved into it from a neighbour (their
+ * `reconciliationDate` is in range). transactionsInPeriod then keeps exactly
+ * those whose statement date falls in the period, as with every line read.
+ */
+async function periodTransactions(ctx: PortableQueryCtx, period: Pick<PeriodLike, "accountId" | "startDate" | "endDate">): Promise<PeriodTransaction[]> {
+  const accountId = String(period.accountId);
+  const [dated, moved] = await Promise.all([
+    ctx.db.query("financialTransactions").withIndex("by_account_date", (q) => q.eq("accountId", accountId).gte("date", period.startDate).lte("date", period.endDate)).take(PERIOD_LINE_LIMIT),
+    ctx.db.query("financialTransactions").withIndex("by_account_reconciliation_date", (q) => q.eq("accountId", accountId).gte("reconciliationDate", period.startDate).lte("reconciliationDate", period.endDate)).take(PERIOD_LINE_LIMIT),
+  ]);
+  const byId = new Map<string, PeriodTransaction>();
+  for (const row of [...dated, ...moved]) byId.set(String(row._id), { ...(row as PeriodTransaction), _id: String(row._id), accountId: String(row.accountId) });
+  return transactionsInPeriod([...byId.values()], period);
+}
+
+/** What the statements list says of an account without reading all its lines: whether it has any, its earliest date and a capped count. */
+const ACCOUNT_COUNT_LIMIT = 1000;
+async function accountActivity(ctx: PortableQueryCtx, accountId: string) {
+  const [earliest, counted] = await Promise.all([
+    takeInIndexOrder(ctx, () => ctx.db.query("financialTransactions").withIndex("by_account_date", (q) => q.eq("accountId", accountId)), ["date"], "asc", 1).then((rows) => rows[0] ?? null),
+    ctx.db.query("financialTransactions").withIndex("by_account", (q) => q.eq("accountId", accountId)).take(ACCOUNT_COUNT_LIMIT + 1),
+  ]);
+  return {
+    earliest: earliest ? String(earliest.date) : undefined,
+    count: Math.min(counted.length, ACCOUNT_COUNT_LIMIT),
+    countMore: counted.length > ACCOUNT_COUNT_LIMIT,
+  };
+}
+
 function describePeriod(ordered: PeriodRow[], index: number, txns: PeriodTransaction[]) {
   const period = ordered[index];
   const lines = transactionsInPeriod(txns, period);
@@ -447,17 +492,21 @@ function describePeriod(ordered: PeriodRow[], index: number, txns: PeriodTransac
  */
 export async function periodsPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   await requireSocietyMembership(ctx, societyId);
-  const [accounts, periods, txns, profiles] = await Promise.all([
+  const [accounts, periods, profiles] = await Promise.all([
     ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query<PeriodRow>("reconciliationPeriods").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
-    ctx.db.query("financialTransactions").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("bankAccountProfiles").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
   ]);
   // Accounts page details: archived accounts drop out unless they have statements;
   // an opening balance entered there seeds the first statement.
   const profileByAccount = new Map(profiles.map((row) => [String(row.accountId), row]));
-  const txnRows: PeriodTransaction[] = txns.map((row: any) => ({ ...row, _id: String(row._id), accountId: String(row.accountId) }));
-  const accountsWithActivity = new Set([...txnRows.map((t) => String(t.accountId)), ...periods.map((p) => String(p.accountId))]);
+  // Bank lines are read per account and per statement by index, not every line
+  // of the workspace: an account's earliest line and a capped count, and each
+  // statement's own lines.
+  const bankAccounts = accounts.filter((account: any) => RECONCILABLE_ACCOUNT_TYPES.has(String(account.accountType ?? "").toLowerCase()) || periods.some((p) => String(p.accountId) === String(account._id)));
+  const activity = new Map(await Promise.all(bankAccounts.map(async (account: any) => [String(account._id), await accountActivity(ctx, String(account._id))] as const)));
+  const periodLines = new Map(await Promise.all(periods.map(async (period) => [String(period._id), await periodTransactions(ctx, period)] as const)));
+  const accountsWithActivity = new Set([...[...activity.entries()].filter(([, value]) => value.count > 0).map(([id]) => id), ...periods.map((p) => String(p.accountId))]);
   // An account archived in the chart of accounts (archivedAtISO) stays only while it has bank lines or statements.
   const reconcilable = accounts.filter((account: any) =>
     (RECONCILABLE_ACCOUNT_TYPES.has(String(account.accountType ?? "").toLowerCase()) && !profileByAccount.get(String(account._id))?.archivedAtISO &&
@@ -467,7 +516,7 @@ export async function periodsPortable(ctx: PortableQueryCtx, { societyId }: { so
   const outAccounts = reconcilable.map((account: any) => {
     const accountId = String(account._id);
     const ordered = orderPeriods(periods.filter((p) => String(p.accountId) === accountId));
-    const described = ordered.map((_, index) => describePeriod(ordered, index, txnRows));
+    const described = ordered.map((period, index) => describePeriod(ordered, index, periodLines.get(String(period._id)) ?? []));
     for (const [index, entry] of described.entries()) {
       const { report: _report, clearedBookLineIds: _cleared, ...periodFields } = entry.period;
       outPeriods.push({
@@ -482,8 +531,8 @@ export async function periodsPortable(ctx: PortableQueryCtx, { societyId }: { so
       });
     }
     const last = ordered[ordered.length - 1];
-    const accountTxns = txnRows.filter((t) => String(t.accountId) === accountId);
-    const earliest = accountTxns.reduce<string | undefined>((min, t) => (!min || t.date < min ? t.date : min), undefined);
+    const seen = activity.get(accountId) ?? { earliest: undefined, count: 0, countMore: false };
+    const earliest = seen.earliest;
     const latestDescribed = described[described.length - 1];
     return {
       _id: accountId,
@@ -493,7 +542,9 @@ export async function periodsPortable(ctx: PortableQueryCtx, { societyId }: { so
       currency: account.currency ?? "CAD",
       balanceCents: account.balanceCents ?? 0,
       hasActivity: accountsWithActivity.has(accountId),
-      transactionCount: accountTxns.length,
+      // Counted up to 1,000 (`transactionCountMore` past that).
+      transactionCount: seen.count,
+      transactionCountMore: seen.countMore,
       periodCount: ordered.length,
       latestStatus: latestDescribed?.status,
       latestEndDate: last?.endDate,
@@ -703,9 +754,8 @@ export async function flagChangedPeriods(
   const ordered = await accountPeriods(ctx, accountId);
   const covering = ordered.filter((p) => isClosedStatus(p.status) && p.startDate <= date && p.endDate >= date);
   if (!covering.length) return;
-  const txns = await accountTransactions(ctx, accountId);
   for (const period of covering) {
-    const { status } = describePeriod(ordered, ordered.indexOf(period), txns);
+    const { status } = describePeriod(ordered, ordered.indexOf(period), await periodTransactions(ctx, period));
     if (status === "out_of_balance" && period.status !== "out_of_balance") {
       await ctx.db.patch(period._id, {
         status: "out_of_balance",

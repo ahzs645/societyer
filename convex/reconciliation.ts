@@ -32,7 +32,8 @@ import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
  * within ±7 days for cash records, then string-similarity on counterparty.
  */
 export const overview = authorizedQuery("reconciliation:overview", query)({
-  args: { societyId: v.id("societies") },
+  // A chosen statement's lines by id; without them, the newest 1,000 lines.
+  args: { societyId: v.id("societies"), transactionIds: v.optional(v.array(v.id("financialTransactions"))) },
   returns: v.any(),
   handler: async (ctx, args) => overviewPortable(await toPortableQueryCtx(ctx), args),
 });

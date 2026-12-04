@@ -568,11 +568,14 @@ export async function documentTemplatesPortable(ctx: PortableQueryCtx, { society
   };
 }
 
+/** Bank lines the invoices workspace reads for matching (one index range, newest window). */
+const INVOICE_MATCH_LINE_LIMIT = 4000;
+
 /** Everything the Invoices page needs in one read. */
 export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   await requireSocietyMembership(ctx, societyId);
   const today = await organizationToday(ctx, societyId);
-  const [organization, invoices, settings, catalog, series, members, counterparties, transactions, subscriptions, plans, feePeriods, identifiers, lctx, postedEntries, templates, priceLists, repairJobs, taxContext, senderRow] = await Promise.all([
+  const [organization, invoices, settings, catalog, series, members, counterparties, recentLines, subscriptions, plans, feePeriods, identifiers, lctx, postedEntries, templates, priceLists, repairJobs, taxContext, senderRow] = await Promise.all([
     ctx.db.get(societyId, "societies"),
     loadInvoices(ctx, societyId),
     loadSettings(ctx, societyId),
@@ -580,7 +583,8 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
     ctx.db.query("invoiceSeries").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("members").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("accountingCounterparties").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
-    ctx.db.query("financialTransactions").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
+    // Matching offers deposits from the last 400 days: read that window by date, not every bank line.
+    ctx.db.query("financialTransactions").withIndex("by_society_date", (q) => q.eq("societyId", societyId).gte("date", addDays(today, -400))).take(INVOICE_MATCH_LINE_LIMIT),
     ctx.db.query("memberSubscriptions").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("subscriptionPlans").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("membershipFeePeriods").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
@@ -596,7 +600,12 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
     ctx.db.query("billingAutomationSettings").withIndex("by_society", (q) => q.eq("societyId", societyId)).first(),
   ]);
   const seriesById = new Map((series as Row[]).map((row) => [row._id, row]));
-  const txnById = new Map((transactions as Row[]).map((row) => [row._id, row]));
+  // Older lines that invoice payments point at are read by id.
+  const recentIds = new Set((recentLines as Row[]).map((row) => String(row._id)));
+  const paymentLineIds = [...new Set(invoices.flatMap((row) => ((row.payments ?? []) as StoredInvoicePayment[]).map((payment) => payment.financialTransactionId)).filter((id): id is string => Boolean(id) && !recentIds.has(String(id))))];
+  const paymentLines = (await Promise.all(paymentLineIds.map((id) => ctx.db.get(id, "financialTransactions")))).filter((row): row is Row => Boolean(row && String(row.societyId) === societyId)) as Row[];
+  const transactions = [...(recentLines as Row[]), ...paymentLines];
+  const txnById = new Map(transactions.map((row) => [row._id, row]));
   const postedIds = new Set([...postedEntries.values()].map((entry) => entry._id));
   const logoIds = [...new Set(invoices.map(row => row.issuerSnapshot?.logoStorageId).filter((id): id is string => Boolean(id)))];
   const snapshotLogos = new Map(await Promise.all(logoIds.map(async storageKey => [storageKey, (await ctx.capabilities.storage.getDownloadUrl({ storageKey })).url ?? undefined] as const)));

@@ -28992,6 +28992,22 @@
     ]
   },
   {
+    "key": "convex:receiptInbox:unmatchedCount",
+    "surface": "convex",
+    "name": "receiptInbox:unmatchedCount",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/receiptInbox.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:receiptInbox:update",
     "surface": "convex",
     "name": "receiptInbox:update",
@@ -29358,6 +29374,12 @@
         "table": "societies",
         "array": false,
         "optional": false
+      },
+      {
+        "path": "transactionIds",
+        "table": "financialTransactions",
+        "array": true,
+        "optional": true
       }
     ]
   },
@@ -59750,6 +59772,22 @@
     ]
   },
   {
+    "key": "portable:receiptInbox:unmatchedCount",
+    "surface": "portable",
+    "name": "receiptInbox:unmatchedCount",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:receiptInbox:update",
     "surface": "portable",
     "name": "receiptInbox:update",
@@ -60116,6 +60154,12 @@
         "table": "societies",
         "array": false,
         "optional": false
+      },
+      {
+        "path": "transactionIds",
+        "table": "financialTransactions",
+        "array": true,
+        "optional": true
       }
     ]
   },

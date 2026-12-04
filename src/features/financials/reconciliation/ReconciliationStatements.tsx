@@ -77,7 +77,7 @@ export function ReconciliationStatements({
                 {row.lastReconciledThrough ? `Reconciled through ${formatDate(row.lastReconciledThrough)}` : row.periodCount ? "Not completed yet" : "Never reconciled"}
               </span>
               <span className="recon-account__status">
-                {row.latestStatus ? <PeriodStatusPill status={row.latestStatus} /> : <span className="muted">{pluralize(row.transactionCount, "transaction")}</span>}
+                {row.latestStatus ? <PeriodStatusPill status={row.latestStatus} /> : <span className="muted">{row.transactionCountMore ? `${row.transactionCount.toLocaleString("en-CA")}+ transactions` : pluralize(row.transactionCount, "transaction")}</span>}
                 {row.outOfBalanceCount > 0 && row.latestStatus !== "out_of_balance" && (
                   <span className="recon-account__warn"><AlertTriangle size={12} aria-hidden="true" /> {row.outOfBalanceCount} no longer match</span>
                 )}
