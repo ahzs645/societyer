@@ -483,6 +483,8 @@
     "test:invoice-money": "tsx scripts/check-invoice-money.ts",
     "test:zoho-completion": "npm run test:document-advanced && npm run test:invoice-preferences && npm run test:invoice-money && npm run test:invoice-corrections && npm run test:billing-operations && npm run test:bill-adjustments && npm run test:commerce-reports && npm run test:billing-automation && npm run test:advanced-document-pdf && npm run test:document-kind-financials && npm run test:document-design",
     "test:invoice-corrections": "tsx scripts/check-invoice-corrections.ts",
+    "test:bank-matching": "tsx scripts/check-bank-matching.ts",
+    "test:invoice-reminders": "tsx scripts/check-invoice-reminders.ts",
     "test:document-kind-financials": "tsx scripts/check-document-kind-financials.tsx",
     "test:advanced-document-pdf": "tsx scripts/check-advanced-document-pdf.tsx",
     "test:billing-operations-ui": "playwright test --config playwright.billing-operations.config.ts",

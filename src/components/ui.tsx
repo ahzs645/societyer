@@ -611,6 +611,7 @@ export function Drawer({
   onClose,
   title,
   header,
+  headerActions,
   children,
   footer,
   size = "default",
@@ -622,6 +623,8 @@ export function Drawer({
   onClose: () => void;
   title: string;
   header?: ReactNode;
+  /** Controls beside the close button (a record's "…" menu); not part of the dialog's name. */
+  headerActions?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   size?: "default" | "wide";
@@ -667,6 +670,7 @@ export function Drawer({
         <div className="drawer__head inspector-panel__head">
           {header ? <div id={titleId}>{header}</div> : <h2 className="drawer__title" id={titleId}>{title}</h2>}
           <div style={{ flex: 1 }} />
+          {headerActions}
           <button className="btn btn--ghost btn--icon drawer__close" onClick={onClose} aria-label="Close drawer">
             <X />
           </button>
@@ -693,6 +697,7 @@ export function Drawer({
         <div className="drawer__head">
           {header ? <div id={titleId}>{header}</div> : <h2 className="drawer__title" id={titleId}>{title}</h2>}
           <div style={{ flex: 1 }} />
+          {headerActions}
           <button className="btn btn--ghost btn--icon drawer__close" onClick={onClose} aria-label="Close drawer">
             <X />
           </button>

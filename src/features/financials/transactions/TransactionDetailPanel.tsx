@@ -253,6 +253,7 @@ export function TransactionDetailPanel({
       className={`record-side-panel transaction-panel${expanded ? " transaction-panel--expanded" : ""}`}
       bodyClassName="transaction-panel__body"
       footerClassName="transaction-panel__footer"
+      headerActions={<TransactionActionsMenu txn={record} societyId={societyId} canWrite={canWrite} onDeleted={onClose} />}
       header={
         <div className="record-side-panel__identity">
           <span className="record-side-panel__avatar" aria-hidden="true">{displayPayee.trim().charAt(0).toUpperCase() || "T"}</span>
@@ -270,7 +271,6 @@ export function TransactionDetailPanel({
           <button type="button" className="btn btn--sm btn--icon" aria-label="Comment" title="Comment" onClick={showComments}>
             <MessageSquare size={14} aria-hidden="true" />
           </button>
-          <TransactionActionsMenu txn={record} societyId={societyId} canWrite={canWrite} onDeleted={onClose} />
           <button
             type="button"
             className="btn btn--sm btn--icon"
@@ -437,21 +437,10 @@ export function TransactionDetailPanel({
             )}
           </section>
 
-          <section className="transaction-panel__section" aria-labelledby="txn-panel-notes">
-            <h3 className="transaction-panel__heading" id="txn-panel-notes">Notes</h3>
-            <textarea
-              className="input transaction-panel__notes"
-              aria-labelledby="txn-panel-notes"
-              rows={3}
-              value={memo}
-              placeholder={canWrite ? "Add a note, e.g. what this was for" : "No notes"}
-              disabled={!canWrite}
-              onChange={(event) => setMemo(event.target.value)}
-              onBlur={commitMemo}
-            />
-          </section>
-
+          {/* After the category: what the line is for, what it settles, its evidence and notes; history last. */}
           <TransactionGrantSection societyId={societyId} transaction={record} canWrite={canWrite} />
+
+          <ReconciliationSection record={record} societyId={societyId} />
 
           <section className="transaction-panel__section" aria-labelledby="txn-panel-receipt">
             <h3 className="transaction-panel__heading" id="txn-panel-receipt">
@@ -471,6 +460,20 @@ export function TransactionDetailPanel({
             />
           </section>
 
+          <section className="transaction-panel__section" aria-labelledby="txn-panel-notes">
+            <h3 className="transaction-panel__heading" id="txn-panel-notes">Notes</h3>
+            <textarea
+              className="input transaction-panel__notes"
+              aria-labelledby="txn-panel-notes"
+              rows={3}
+              value={memo}
+              placeholder={canWrite ? "Add a note, e.g. what this was for" : "No notes"}
+              disabled={!canWrite}
+              onChange={(event) => setMemo(event.target.value)}
+              onBlur={commitMemo}
+            />
+          </section>
+
           <section className="transaction-panel__section" aria-labelledby="txn-panel-comments" ref={commentsRef}>
             <h3 className="transaction-panel__heading" id="txn-panel-comments">Comments</h3>
             <NotesPanel
@@ -481,7 +484,6 @@ export function TransactionDetailPanel({
             />
           </section>
 
-          <ReconciliationSection record={record} />
           <SourceRecordPanel societyId={societyId} targetTable="financialTransactions" targetId={record._id} variant="panel" />
           <OtherTransactionsSection payee={displayPayee} others={others} onNavigate={navigateTo} />
         </>

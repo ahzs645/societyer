@@ -256,6 +256,13 @@
 
 @media (pointer: coarse) {
   .transaction-panel__other { min-height: 44px; }
+  /* The header's "…" menu sits beside the close button at the same touch size. */
+  .transaction-panel .drawer__head .btn.btn--icon {
+    width: token('control-h-lg');
+    min-width: token('control-h-lg');
+    height: token('control-h-lg');
+    min-height: token('control-h-lg');
+  }
 }
 
 /* ---------------------------------------------------------------- receipt */

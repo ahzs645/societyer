@@ -6,8 +6,9 @@ import { useToast } from "../../components/Toast";
 import { Drawer, Field } from "../../components/ui";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { cleanCcEmails } from "../../../shared/invoiceReminders";
 
-export type CustomerDetails = { id?: string; name: string; contactName?: string; email?: string; phone?: string; address?: string; notes?: string; oneOffName?: string };
+export type CustomerDetails = { id?: string; name: string; contactName?: string; email?: string; ccEmails?: string[]; phone?: string; address?: string; notes?: string; oneOffName?: string };
 export type SavedCustomer = { id: string; name: string; email?: string; address?: string };
 
 type Props = {
@@ -31,6 +32,7 @@ function CustomerForm({ customer, societyId, canWrite, asModal, onClose, onSaved
   const toast = useToast();
   const [draft, setDraft] = useState(customer);
   const [updateSentInvoices, setUpdateSentInvoices] = useState(false);
+  const [ccText, setCcText] = useState((customer.ccEmails ?? []).join(", "));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const update = (patch: Partial<CustomerDetails>) => setDraft((current) => ({ ...current, ...patch }));
@@ -41,9 +43,15 @@ function CustomerForm({ customer, societyId, canWrite, asModal, onClose, onSaved
     const name = draft.name.trim();
     if (!name) return setError("Enter the customer's name.");
     const details = { name, contactName: draft.contactName?.trim() || undefined, email: draft.email?.trim() || undefined, phone: draft.phone?.trim() || undefined, address: draft.address?.trim() || undefined, notes: draft.notes?.trim() || undefined };
+    let ccEmails: string[];
+    try {
+      ccEmails = cleanCcEmails(ccText);
+    } catch (err) {
+      return setError(err instanceof Error ? err.message : "Check the CC addresses.");
+    }
     setBusy(true);
     try {
-      const id: string = await upsert({ ...details, id: customer.id as Id<"accountingCounterparties"> | undefined, societyId: societyId as Id<"societies">, oneOffName: customer.oneOffName, updateSentInvoices: showSentChoice && updateSentInvoices ? true : undefined });
+      const id: string = await upsert({ ...details, ccEmails, id: customer.id as Id<"accountingCounterparties"> | undefined, societyId: societyId as Id<"societies">, oneOffName: customer.oneOffName, updateSentInvoices: showSentChoice && updateSentInvoices ? true : undefined });
       toast.success(customer.id ? "Customer saved" : `${name} added as a customer`);
       onSaved?.({ id, name, email: details.email, address: details.address });
       onClose();
@@ -75,6 +83,7 @@ function CustomerForm({ customer, societyId, canWrite, asModal, onClose, onSaved
       )}
       <Field label="Contact person"><input className="input" value={draft.contactName ?? ""} onChange={(e) => update({ contactName: e.target.value })} /></Field>
       <Field label="Email"><input className="input" type="email" value={draft.email ?? ""} placeholder="billing@example.org" onChange={(e) => update({ email: e.target.value })} /></Field>
+      <Field label="CC on invoices" hint="Copied onto this customer's new invoices; they also get reminders. Separate addresses with commas."><input className="input" inputMode="email" value={ccText} placeholder="Optional" onChange={(e) => setCcText(e.target.value)} /></Field>
       <Field label="Phone"><input className="input" type="tel" value={draft.phone ?? ""} onChange={(e) => update({ phone: e.target.value })} /></Field>
       <Field label="Billing address"><textarea className="input textarea" rows={3} value={draft.address ?? ""} placeholder="Street, city, province, postal code" onChange={(e) => update({ address: e.target.value })} /></Field>
       <Field label="Notes" hint="For your records. Not printed on invoices."><textarea className="input textarea" rows={2} value={draft.notes ?? ""} onChange={(e) => update({ notes: e.target.value })} /></Field>

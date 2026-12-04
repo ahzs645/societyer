@@ -82,6 +82,8 @@ export const accountingTables = {
     provider: v.optional(v.string()), // ledgersmb | wave | societyer
     externalId: v.optional(v.string()),
     email: v.optional(v.string()),
+    // Customers: extra addresses copied onto new invoices as CC.
+    ccEmails: v.optional(v.array(v.string())),
     taxIdentifier: v.optional(v.string()),
     notes: v.optional(v.string()),
     // Vendor details used by bills (all optional, so existing rows stay valid).
@@ -252,6 +254,10 @@ export const accountingTables = {
     // Retained historical invoice receipts released by a dated AR correction.
     invoicePaymentRelease: v.optional(v.object({ date: v.string(), journalEntryIds: v.array(v.id("journalEntries")) })),
     matchedId: v.optional(v.string()),
+    // One bank line applied to several documents (invoices): each with the
+    // amount applied. matchedKind/matchedId still name the first; a line with
+    // only those reads as an allocation of one (shared/bankMatching.ts).
+    matchAllocations: v.optional(v.array(v.object({ kind: v.string(), id: v.string(), paymentKey: v.optional(v.string()), amountCents: v.number() }))),
     reconciliationNote: v.optional(v.string()),
     // Categorisation provenance: how the category was set (rule | suggestion |
     // manual) and, for rules, which rule and what it replaced (for undo).

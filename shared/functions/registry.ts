@@ -101,6 +101,8 @@ const commerceReportsFns = lazyHandlers(() => import("./commerceReports"), "comm
 const invoicePreferencesFns = lazyHandlers(() => import("./invoicePreferences"), "invoicePreferences");
 const billingDocumentsFns = lazyHandlers(() => import("./billingDocuments"), "billingDocuments");
 const invoicesFns = lazyHandlers(() => import("./invoices"), "invoices");
+const bankMatchingFns = lazyHandlers(() => import("./bankMatching"), "bankMatching");
+const invoiceRemindersFns = lazyHandlers(() => import("./invoiceReminders"), "invoiceReminders");
 const billsFns = lazyHandlers(() => import("./bills"), "bills");
 const onlinePaymentsFns = lazyHandlers(() => import("./onlinePayments"), "onlinePayments");
 const paymentBatchesFns = lazyHandlers(() => import("./paymentBatches"), "paymentBatches");
@@ -586,7 +588,21 @@ const SCHEDULE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "depreciation:dispose", handler: depreciationFns.disposePortable }),
 ];
 
+// Matching bank lines from the transaction panel, automatic invoice reminders and "Finalize and send".
+const MONEY_IN_MATCHING_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "invoices:bankMatch", handler: bankMatchingFns.bankMatchPortable }),
+  definePortableMutation({ name: "invoices:matchBankLine", handler: bankMatchingFns.matchBankLinePortable }),
+  definePortableMutation({ name: "invoices:unmatchBankLine", handler: bankMatchingFns.unmatchBankLinePortable }),
+  definePortableMutation({ name: "invoices:setAutoReminders", handler: invoiceRemindersFns.setAutoRemindersPortable }),
+  definePortableQuery({ name: "invoices:reminderPlan", handler: invoiceRemindersFns.reminderPlanPortable }),
+  definePortableQuery({ name: "invoices:sendDraft", handler: invoiceRemindersFns.sendDraftPortable }),
+  definePortableMutation({ name: "invoices:send", handler: invoiceRemindersFns.sendInvoicePortable }),
+  definePortableMutation({ name: "invoices:cancelScheduledSend", handler: invoiceRemindersFns.cancelScheduledSendPortable }),
+  definePortableMutation({ name: "invoices:skipSeriesOccurrence", handler: invoicesFns.skipSeriesOccurrencePortable }),
+];
+
 export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
+  ...MONEY_IN_MATCHING_FUNCTIONS,
   ...PAYMENTS_AND_SCHEDULES_FUNCTIONS,
   ...PAYMENT_BATCH_FUNCTIONS,
   ...SCHEDULE_FUNCTIONS,

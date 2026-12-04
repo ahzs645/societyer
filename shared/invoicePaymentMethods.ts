@@ -7,6 +7,13 @@ export type InvoiceReceivingMethod = {
   id: string; name: string; type: keyof typeof INVOICE_PAYMENT_METHOD_TYPES; details: string;
 };
 export type InvoicePaymentSnapshot = { paymentMethods?: InvoiceReceivingMethod[]; paymentInstructions?: string };
+/** The invoice fields the payment block reads: the snapshot, plus the number payers are asked to quote. */
+export type InvoicePaymentBlock = InvoicePaymentSnapshot & { number?: string; askPaymentReference?: boolean };
+
+/** The line asking payers to quote the invoice number, so a deposit can be matched to it. */
+export function paymentReferenceRequest(number: string | undefined): string | undefined {
+  return number ? `Please include ${number} in your e-Transfer message or payment reference so we can match your payment.` : undefined;
+}
 
 export function cleanInvoicePaymentMethods(value: unknown): InvoiceReceivingMethod[] {
   if (!Array.isArray(value) || value.length > 20) throw new Error("Save up to 20 payment methods.");
@@ -30,14 +37,23 @@ export function selectInvoicePaymentMethods(methods: InvoiceReceivingMethod[], i
   });
 }
 
-export function invoicePaymentText(invoice: InvoicePaymentSnapshot, legacyInstructions?: string): string {
-  return [invoice.paymentInstructions ?? legacyInstructions, ...(invoice.paymentMethods ?? []).map((method) => `${method.name}\n${method.details}`)].filter(Boolean).join("\n\n");
+/**
+ * The invoice's "how to pay" text. Invoices created since the payment
+ * reference request was added carry `askPaymentReference` and end with a line
+ * asking payers to quote the number; older invoices render as they were sent.
+ */
+export function invoicePaymentText(invoice: InvoicePaymentBlock, legacyInstructions?: string): string {
+  const parts = [invoice.paymentInstructions ?? legacyInstructions, ...(invoice.paymentMethods ?? []).map((method) => `${method.name}\n${method.details}`)].filter(Boolean);
+  const request = invoice.askPaymentReference && parts.length ? paymentReferenceRequest(invoice.number) : undefined;
+  return [...parts, ...(request ? [request] : [])].join("\n\n");
 }
 
-export function defaultInvoicePayments(settings: InvoicePaymentSnapshot & { defaultPaymentMethodIds?: string[] } | null): Required<InvoicePaymentSnapshot> {
+export function defaultInvoicePayments(settings: InvoicePaymentSnapshot & { defaultPaymentMethodIds?: string[]; askPaymentReference?: boolean } | null): Required<InvoicePaymentSnapshot> & { askPaymentReference: boolean } {
   return {
     paymentMethods: selectInvoicePaymentMethods(settings?.paymentMethods ?? [], settings?.defaultPaymentMethodIds ?? []),
     // An empty snapshot deliberately prevents later settings edits appearing on saved invoices.
     paymentInstructions: settings?.paymentInstructions ?? "",
+    // On unless the workspace turned it off in Invoice settings.
+    askPaymentReference: settings?.askPaymentReference !== false,
   };
 }

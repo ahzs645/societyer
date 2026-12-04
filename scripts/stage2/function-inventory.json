@@ -16506,6 +16506,22 @@
     ]
   },
   {
+    "key": "convex:invoices:bankMatch",
+    "surface": "convex",
+    "name": "invoices:bankMatch",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:invoices:billMemberDues",
     "surface": "convex",
     "name": "invoices:billMemberDues",
@@ -16522,6 +16538,22 @@
       {
         "path": "memberId",
         "table": "members",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:invoices:cancelScheduledSend",
+    "surface": "convex",
+    "name": "invoices:cancelScheduledSend",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoices",
         "array": false,
         "optional": false
       }
@@ -16708,6 +16740,22 @@
     ]
   },
   {
+    "key": "convex:invoices:matchBankLine",
+    "surface": "convex",
+    "name": "invoices:matchBankLine",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:invoices:postExisting",
     "surface": "convex",
     "name": "invoices:postExisting",
@@ -16836,6 +16884,22 @@
         "table": "financialAccounts",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:invoices:reminderPlan",
+    "surface": "convex",
+    "name": "invoices:reminderPlan",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoices",
+        "array": false,
+        "optional": false
       }
     ]
   },
@@ -17024,6 +17088,38 @@
     ]
   },
   {
+    "key": "convex:invoices:send",
+    "surface": "convex",
+    "name": "invoices:send",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoices",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:invoices:sendDraft",
+    "surface": "convex",
+    "name": "invoices:sendDraft",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoices",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:invoices:sendReminders",
     "surface": "convex",
     "name": "invoices:sendReminders",
@@ -17041,6 +17137,22 @@
         "path": "ids",
         "table": "invoices",
         "array": true,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:invoices:setAutoReminders",
+    "surface": "convex",
+    "name": "invoices:setAutoReminders",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoices",
+        "array": false,
         "optional": false
       }
     ]
@@ -17094,6 +17206,22 @@
     ]
   },
   {
+    "key": "convex:invoices:skipSeriesOccurrence",
+    "surface": "convex",
+    "name": "invoices:skipSeriesOccurrence",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoiceSeries",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:invoices:undoDuesBatch",
     "surface": "convex",
     "name": "invoices:undoDuesBatch",
@@ -17104,6 +17232,22 @@
       {
         "path": "societyId",
         "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:invoices:unmatchBankLine",
+    "surface": "convex",
+    "name": "invoices:unmatchBankLine",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialTransactions",
         "array": false,
         "optional": false
       }
@@ -49408,6 +49552,22 @@
     ]
   },
   {
+    "key": "portable:invoices:bankMatch",
+    "surface": "portable",
+    "name": "invoices:bankMatch",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:invoices:billMemberDues",
     "surface": "portable",
     "name": "invoices:billMemberDues",
@@ -49424,6 +49584,22 @@
       {
         "path": "memberId",
         "table": "members",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:invoices:cancelScheduledSend",
+    "surface": "portable",
+    "name": "invoices:cancelScheduledSend",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoices",
         "array": false,
         "optional": false
       }
@@ -49610,6 +49786,22 @@
     ]
   },
   {
+    "key": "portable:invoices:matchBankLine",
+    "surface": "portable",
+    "name": "invoices:matchBankLine",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:invoices:postExisting",
     "surface": "portable",
     "name": "invoices:postExisting",
@@ -49738,6 +49930,22 @@
         "table": "financialAccounts",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:invoices:reminderPlan",
+    "surface": "portable",
+    "name": "invoices:reminderPlan",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoices",
+        "array": false,
+        "optional": false
       }
     ]
   },
@@ -49926,6 +50134,38 @@
     ]
   },
   {
+    "key": "portable:invoices:send",
+    "surface": "portable",
+    "name": "invoices:send",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoices",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:invoices:sendDraft",
+    "surface": "portable",
+    "name": "invoices:sendDraft",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoices",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:invoices:sendReminders",
     "surface": "portable",
     "name": "invoices:sendReminders",
@@ -49943,6 +50183,22 @@
         "path": "ids",
         "table": "invoices",
         "array": true,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:invoices:setAutoReminders",
+    "surface": "portable",
+    "name": "invoices:setAutoReminders",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoices",
+        "array": false,
         "optional": false
       }
     ]
@@ -49996,6 +50252,22 @@
     ]
   },
   {
+    "key": "portable:invoices:skipSeriesOccurrence",
+    "surface": "portable",
+    "name": "invoices:skipSeriesOccurrence",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoiceSeries",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:invoices:undoDuesBatch",
     "surface": "portable",
     "name": "invoices:undoDuesBatch",
@@ -50006,6 +50278,22 @@
       {
         "path": "societyId",
         "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:invoices:unmatchBankLine",
+    "surface": "portable",
+    "name": "invoices:unmatchBankLine",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialTransactions",
         "array": false,
         "optional": false
       }

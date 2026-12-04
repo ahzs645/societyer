@@ -1,0 +1,354 @@
+/**
+ * PORTABLE FUNCTIONS: matching a bank line from the transaction panel.
+ *
+ * bankMatch (query) lists what a line is applied to, what is left, and the
+ * open records it could settle, ranked with reasons (shared/bankMatching.ts).
+ * matchBankLine records the match on each chosen record through that
+ * record's own payment path, so the books post exactly as when the payment
+ * is recorded from the invoice, bill, batch or claim:
+ *   invoice        invoices:recordPayment with the bank line (one line may pay several invoices)
+ *   bill           bills:recordPayment (posted bill) or bills:linkBankPayment (imported, never posted)
+ *   payment_batch  paymentBatches:matchBankDebit
+ *   claim          expenseReports:setStatus "Paid" (nothing posted; the line keeps its own category)
+ * Pay runs and payroll remittances are offered but open their own page, where
+ * the payroll payment is recorded with its own checks and evidence.
+ * unmatchBankLine reverses one application the same way the record's own
+ * "remove payment" does, leaving any other applications of the line intact.
+ */
+import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
+import { getOwned, requireOwnedRow } from "./access";
+import { requireFinancePermission, holdsFinancePermission } from "./financeAccess";
+import { principalHasPermission } from "./permissions";
+import { requireSocietyMembership } from "./access";
+import { resolutionCalendarDate, resolutionTimeZone } from "../writtenResolutionEvidence";
+import { computeInvoiceTotals, paidCents as invoicePaidCents, deriveInvoiceStatus, isOpenStatus, addDays } from "../invoicing";
+import { billPaidCents, billTotalCents, deriveBillStatus, canPayStatus, isUnpostedImportedBill } from "../bills";
+import {
+  allocationTotals,
+  paymentMethodForLine,
+  rankMatchCandidates,
+  storedAllocations,
+  validateAllocationPlan,
+  BANK_MATCH_KIND_LABEL,
+  isBankMatchKind,
+  type AllocationRequest,
+  type BankMatchKind,
+  type MatchCandidateInput,
+} from "../bankMatching";
+import * as invoices from "./invoices";
+import * as bills from "./bills";
+import * as paymentBatches from "./paymentBatches";
+import * as expenseReports from "./expenseReports";
+import { payrollHydrate } from "./payrollCalculationData";
+import type { StoredInvoicePayment } from "./invoiceLedger";
+
+type Row = { _id: string; societyId: string; [key: string]: any };
+
+/** One record the line is applied to, as the panel shows it. */
+export type BankMatchApplication = {
+  kind: BankMatchKind;
+  id: string;
+  /** Opens the record: an invoice or bill id, a pay run id, a remittance id. */
+  openId: string;
+  label: string;
+  amountCents: number;
+  paymentKey?: string;
+  /** Whether "Unmatch" works from the panel. */
+  canUnmatch: boolean;
+};
+
+async function organizationToday(ctx: PortableQueryCtx, societyId: string) {
+  const organization = await ctx.db.get(societyId, "societies");
+  const iso = new Date().toISOString();
+  return resolutionCalendarDate(iso, resolutionTimeZone(organization as Parameters<typeof resolutionTimeZone>[0])) ?? iso.slice(0, 10);
+}
+
+function invoiceLabel(invoice: Row) {
+  return `${invoice.number} · ${invoice.billToName}`;
+}
+
+function billName(bill: Row) {
+  return [bill.vendorName, bill.billNumber ? `bill ${bill.billNumber}` : null].filter(Boolean).join(" · ") || "Bill";
+}
+
+async function holdsPermission(ctx: PortableQueryCtx, societyId: string, permission: "employees:read") {
+  try {
+    const user = await requireSocietyMembership(ctx, societyId);
+    return principalHasPermission(ctx, user, permission);
+  } catch {
+    return false;
+  }
+}
+
+/** What the line is applied to now, read from each record (bounded: at most 20 records). */
+async function applicationsOf(ctx: PortableQueryCtx, txn: Row, canSeePayroll: boolean): Promise<BankMatchApplication[]> {
+  const stored = storedAllocations({ amountCents: Number(txn.amountCents), matchedKind: txn.matchedKind, matchedId: txn.matchedId, matchAllocations: txn.matchAllocations }).slice(0, 20);
+  const out: BankMatchApplication[] = [];
+  const seen = new Set<string>();
+  for (const allocation of stored) {
+    if (!isBankMatchKind(allocation.kind) || seen.has(`${allocation.kind}:${allocation.id}`)) continue;
+    seen.add(`${allocation.kind}:${allocation.id}`);
+    if (allocation.kind === "invoice") {
+      const invoice = (await ctx.db.get(allocation.id, "invoices")) as Row | null;
+      if (!invoice || invoice.societyId !== txn.societyId) continue;
+      for (const payment of (invoice.payments ?? []) as StoredInvoicePayment[]) {
+        if (payment.reversedDate || payment.financialTransactionId !== txn._id) continue;
+        out.push({ kind: "invoice", id: invoice._id, openId: invoice._id, label: invoiceLabel(invoice), amountCents: payment.baseAmountCents ?? payment.amountCents, paymentKey: payment.key, canUnmatch: (payment.kind ?? "payment") === "payment" });
+      }
+    } else if (allocation.kind === "bill") {
+      const bill = (await ctx.db.get(allocation.id, "bills")) as Row | null;
+      if (!bill || bill.societyId !== txn.societyId) continue;
+      for (const payment of (bill.payments ?? []) as Array<{ key: string; amountCents: number; reversedDate?: string; financialTransactionId?: string; kind?: string }>) {
+        if (payment.reversedDate || payment.financialTransactionId !== txn._id) continue;
+        out.push({ kind: "bill", id: bill._id, openId: bill._id, label: billName(bill), amountCents: payment.amountCents, paymentKey: payment.key, canUnmatch: !payment.kind || payment.kind === "payment" });
+      }
+    } else if (allocation.kind === "payment_batch") {
+      const batch = (await ctx.db.get(allocation.id, "paymentBatches")) as Row | null;
+      if (!batch || batch.societyId !== txn.societyId) continue;
+      const payroll = ((batch.items ?? []) as Array<{ kind: string }>).some((item) => item.kind === "payroll");
+      out.push({ kind: "payment_batch", id: batch._id, openId: batch._id, label: `Payment batch ${batch.number}`, amountCents: Number(batch.totalCents), canUnmatch: !payroll });
+    } else if (allocation.kind === "claim") {
+      const claim = (await ctx.db.get(allocation.id, "expenseReports")) as Row | null;
+      if (!claim || claim.societyId !== txn.societyId) continue;
+      out.push({ kind: "claim", id: claim._id, openId: claim._id, label: `${claim.title} · ${claim.claimantName}`, amountCents: Math.abs(Number(claim.amountCents)), canUnmatch: !claim.journalEntryId });
+    } else if (allocation.kind === "payroll") {
+      // The pay run is named without any pay detail unless the viewer may see payroll.
+      out.push({ kind: "payroll", id: allocation.id, openId: allocation.id, label: canSeePayroll ? "Pay run" : "A pay run", amountCents: Math.abs(Number(txn.amountCents)), canUnmatch: false });
+    } else if (allocation.kind === "payroll_remittance") {
+      out.push({ kind: "payroll_remittance", id: allocation.id, openId: allocation.id, label: "Payroll remittance to the CRA", amountCents: Math.abs(Number(txn.amountCents)), canUnmatch: false });
+    }
+  }
+  return out;
+}
+
+/** Open invoices in the line's currency (money in). Bounded: the newest 300 issued and 300 sent. */
+async function invoiceCandidates(ctx: PortableQueryCtx, societyId: string, currency: string, today: string, excludeIds: ReadonlySet<string>): Promise<MatchCandidateInput[]> {
+  const groups = await Promise.all(["sent", "issued"].map((status) => ctx.db.query("invoices").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", status)).order("desc").take(300)));
+  const out: MatchCandidateInput[] = [];
+  for (const invoice of groups.flat() as Row[]) {
+    if (excludeIds.has(invoice._id) || invoice.currency !== currency || invoice.money?.fx) continue;
+    const totals = computeInvoiceTotals(invoice.lines ?? [], invoice.discount, invoice.money);
+    const balanceCents = totals.totalCents - invoicePaidCents(invoice.payments);
+    const status = deriveInvoiceStatus({ status: invoice.status, dueDate: invoice.dueDate, totalCents: totals.totalCents, payments: invoice.payments }, today);
+    if (balanceCents <= 0 || !isOpenStatus(status)) continue;
+    out.push({
+      kind: "invoice", id: invoice._id, label: invoiceLabel(invoice),
+      detail: `Due ${invoice.dueDate}${status === "overdue" ? " · overdue" : ""}`,
+      balanceCents, totalCents: totals.totalCents, dueDate: invoice.dueDate, earliestDate: invoice.issueDate,
+      name: invoice.billToName, number: invoice.number, matchable: true,
+    });
+  }
+  return out;
+}
+
+/** Approved, unpaid bills (money out). A bill takes a payment of exactly the line's amount. */
+async function billCandidates(ctx: PortableQueryCtx, societyId: string, today: string): Promise<MatchCandidateInput[]> {
+  const groups = await Promise.all(["approved", "scheduled"].map((status) => ctx.db.query("bills").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", status)).order("desc").take(300)));
+  const out: MatchCandidateInput[] = [];
+  for (const bill of groups.flat() as Row[]) {
+    const totalCents = billTotalCents(bill.lines);
+    const balanceCents = totalCents - billPaidCents(bill.payments);
+    const status = deriveBillStatus({ lifecycle: bill.status, dueDate: bill.dueDate, totalCents, payments: bill.payments }, today);
+    if (balanceCents <= 0 || !canPayStatus(status)) continue;
+    out.push({
+      kind: "bill", id: bill._id, label: billName(bill), detail: `Due ${bill.dueDate}${isUnpostedImportedBill({ provider: bill.provider, journalEntryId: bill.journalEntryId }) ? " · imported, not in these books" : ""}`,
+      balanceCents, totalCents, dueDate: bill.dueDate, earliestDate: bill.billDate, name: bill.vendorName, number: bill.billNumber,
+      matchable: true,
+    });
+  }
+  return out;
+}
+
+/** Approved expense claims not yet paid or posted (money out). */
+async function claimCandidates(ctx: PortableQueryCtx, societyId: string, currency: string): Promise<MatchCandidateInput[]> {
+  const rows = (await ctx.db.query("expenseReports").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "Approved")).order("desc").take(200)) as Row[];
+  return rows
+    .filter((claim) => claim.currency === currency && !claim.journalEntryId && Math.abs(Number(claim.amountCents)) > 0)
+    .map((claim) => ({
+      kind: "claim" as const, id: claim._id, label: `${claim.title} · ${claim.claimantName}`,
+      detail: `Approved${claim.approvedAtISO ? ` ${String(claim.approvedAtISO).slice(0, 10)}` : ""}`,
+      balanceCents: Math.abs(Number(claim.amountCents)), dueDate: String(claim.approvedAtISO ?? claim.incurredAtISO ?? "").slice(0, 10) || String(claim.incurredAtISO).slice(0, 10),
+      name: claim.claimantName, matchable: true,
+    }));
+}
+
+/** Sent payment batches waiting for their bank debit (money out). */
+async function batchCandidates(ctx: PortableQueryCtx, societyId: string, currency: string): Promise<MatchCandidateInput[]> {
+  const rows = (await ctx.db.query("paymentBatches").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "sent")).order("desc").take(100)) as Row[];
+  return rows
+    .filter((batch) => batch.currency === currency)
+    .map((batch) => ({
+      kind: "payment_batch" as const, id: batch._id, label: `Payment batch ${batch.number}`,
+      detail: `${((batch.items ?? []) as unknown[]).length} payments · paid ${batch.paymentDate}`,
+      balanceCents: Number(batch.totalCents), dueDate: String(batch.paymentDate), number: String(batch.number), matchable: true,
+    }));
+}
+
+/**
+ * Finished pay runs near the withdrawal's date with no net-pay payment yet,
+ * and unpaid payroll remittances. Only for people who may see payroll; they
+ * open their own page to record the payment.
+ */
+async function payrollCandidates(ctx: PortableQueryCtx, societyId: string, lineDate: string): Promise<MatchCandidateInput[]> {
+  const out: MatchCandidateInput[] = [];
+  const runs = (await ctx.db.query("payrollCalculations").withIndex("by_society_pay_date", (q) => q.eq("societyId", societyId).gte("payDate", addDays(lineDate, -21)).lte("payDate", addDays(lineDate, 7))).take(40)) as Row[];
+  for (const run of runs) {
+    if (run.status !== "finalized" || (run.payments ?? []).length || !run.payRunId) continue;
+    let net = 0;
+    try {
+      net = payrollHydrate(run).result.employees.reduce((sum, employee) => sum + (employee.deductions?.netCashCents ?? 0), 0);
+    } catch {
+      continue;
+    }
+    if (net <= 0) continue;
+    out.push({ kind: "payroll", id: String(run.payRunId), label: `Pay run paid ${run.payDate}`, detail: "Net pay", balanceCents: net, dueDate: String(run.payDate), matchable: false, note: "Record the net pay on the pay run" });
+  }
+  const remittances = (await ctx.db.query("payrollRemittances").withIndex("by_society", (q) => q.eq("societyId", societyId)).order("desc").take(60)) as Row[];
+  for (const remittance of remittances) {
+    const owing = Number(remittance.amountDueCents) - Number(remittance.paidCents ?? 0);
+    if (owing <= 0) continue;
+    out.push({ kind: "payroll_remittance", id: remittance._id, label: `CRA remittance ${remittance.periodStart} to ${remittance.periodEnd}`, detail: remittance.dueDate ? `Due ${remittance.dueDate}` : undefined, balanceCents: owing, dueDate: String(remittance.dueDate ?? remittance.periodEnd), name: "Receiver General", matchable: false, note: "Record it on the remittance with the CRA confirmation" });
+  }
+  return out;
+}
+
+/**
+ * The transaction panel's "Match to…" section: what the line is applied to,
+ * what is left, and the open records it could settle, ranked with the
+ * reasons each is suggested. `search` lists every open record of the right
+ * direction instead of only the likely ones.
+ */
+export async function bankMatchPortable(ctx: PortableQueryCtx, { id, search }: { id: string; search?: boolean }) {
+  const txn = await requireOwnedRow<Row>(ctx, "financialTransactions", id);
+  const societyId = txn.societyId;
+  await requireFinancePermission(ctx, societyId, "financials:read");
+  const [canWrite, canSeePayroll, today] = await Promise.all([
+    holdsFinancePermission(ctx, societyId, "financials:write"),
+    holdsPermission(ctx, societyId, "employees:read"),
+    organizationToday(ctx, societyId),
+  ]);
+  const account = txn.accountId ? ((await ctx.db.get(txn.accountId, "financialAccounts")) as Row | null) : null;
+  const currency = String(txn.currency ?? account?.currency ?? "CAD");
+  const applications = await applicationsOf(ctx, txn, canSeePayroll);
+  const totals = allocationTotals(Number(txn.amountCents), applications);
+  const direction: "in" | "out" = Number(txn.amountCents) > 0 ? "in" : "out";
+  // A line matched to something the panel can't share (a grant, a filing, a statement) offers nothing.
+  const matchedOther = Boolean(txn.matchedKind && txn.matchedKind !== "manual" && txn.matchedKind !== "invoice" && !applications.length);
+  const shareable = direction === "in" ? applications.every((row) => row.kind === "invoice") : applications.length === 0;
+  const open = !matchedOther && shareable && totals.remainingCents > 0;
+  let candidates: MatchCandidateInput[] = [];
+  if (open) {
+    if (direction === "in") candidates = await invoiceCandidates(ctx, societyId, currency, today, new Set(applications.map((row) => row.id)));
+    else {
+      const [billRows, claimRows, batchRows, payrollRows] = await Promise.all([
+        billCandidates(ctx, societyId, today),
+        claimCandidates(ctx, societyId, currency),
+        batchCandidates(ctx, societyId, currency),
+        canSeePayroll ? payrollCandidates(ctx, societyId, String(txn.date)) : Promise.resolve([]),
+      ]);
+      // A withdrawal settles a record of exactly its amount.
+      candidates = [...billRows, ...claimRows, ...batchRows, ...payrollRows].filter((row) => search || row.balanceCents === totals.remainingCents);
+    }
+  }
+  const line = { amountCents: Number(txn.amountCents), date: String(txn.date), description: txn.description, counterparty: txn.counterparty, memo: txn.memo };
+  const ranked = rankMatchCandidates(line, totals.remainingCents, candidates, { limit: search ? 60 : 8, includeWeak: Boolean(search) });
+  const releasedDate = [txn.billPaymentRelease?.date, txn.invoicePaymentRelease?.date].filter(Boolean).sort().at(-1) as string | undefined;
+  return {
+    transaction: { _id: txn._id, date: String(txn.date), amountCents: Number(txn.amountCents), description: txn.description, counterparty: txn.counterparty, currency, direction },
+    applications,
+    ...totals,
+    /** The date payments recorded from this line take (after any earlier reversal on it). */
+    paymentDate: releasedDate && releasedDate > String(txn.date) ? releasedDate : String(txn.date),
+    canWrite,
+    open,
+    /** Why nothing can be matched here, in plain words. */
+    closedReason: open ? null : matchedOther ? (txn.matchedKind === "categorized" ? "This line was reconciled by its category. Undo that in Reconciliation to match it to a record." : `This line is already matched to ${String(txn.matchedKind).replaceAll("_", " ")} records elsewhere.`) : totals.remainingCents <= 0 ? null : direction === "out" ? "A withdrawal can be matched to one record. Unmatch it first to choose another." : null,
+    candidates: ranked.map((row) => ({ ...row, kindLabel: BANK_MATCH_KIND_LABEL[row.kind] })),
+  };
+}
+
+/**
+ * Apply a bank line to one or more records. Each application goes through
+ * the record's own payment path; everything is in one transaction, so a
+ * refusal on any record leaves nothing recorded.
+ */
+export async function matchBankLinePortable(ctx: PortableMutationCtx, { id, allocations }: { id: string; allocations: AllocationRequest[] }) {
+  const txn = await requireOwnedRow<Row>(ctx, "financialTransactions", id);
+  const societyId = txn.societyId;
+  await requireFinancePermission(ctx, societyId, "financials:write");
+  const applications = await applicationsOf(ctx, txn, false);
+  const totals = allocationTotals(Number(txn.amountCents), applications);
+  if (Number(txn.amountCents) > 0 && applications.some((row) => row.kind !== "invoice")) throw new Error("This line is matched to another kind of record. Unmatch it first.");
+  validateAllocationPlan({ lineCents: Number(txn.amountCents), allocatedCents: totals.allocatedCents, plan: allocations });
+  const releasedDate = [txn.billPaymentRelease?.date, txn.invoicePaymentRelease?.date].filter(Boolean).sort().at(-1) as string | undefined;
+  const date = releasedDate && releasedDate > String(txn.date) ? releasedDate : String(txn.date);
+  const reference = String(txn.description ?? "").trim().slice(0, 100) || undefined;
+  const method = paymentMethodForLine({ method: txn.method, description: txn.description });
+  const recorded: Array<{ kind: string; id: string; paymentKey?: string }> = [];
+  for (const allocation of allocations) {
+    if (allocation.kind === "invoice") {
+      await getOwned(ctx, "invoices", allocation.id, societyId);
+      const paymentKey = await invoices.recordPaymentPortable(ctx, { id: allocation.id, date, amountCents: allocation.amountCents, method, reference, financialTransactionId: txn._id });
+      recorded.push({ kind: "invoice", id: allocation.id, paymentKey });
+    } else if (allocation.kind === "bill") {
+      const bill = await getOwned<Row>(ctx, "bills", allocation.id, societyId);
+      if (allocation.amountCents !== Math.abs(Number(txn.amountCents))) throw new Error("A bill takes a payment of exactly the withdrawal's amount.");
+      if (isUnpostedImportedBill({ provider: bill.provider, journalEntryId: bill.journalEntryId })) await bills.linkBankPaymentPortable(ctx, { id: bill._id, financialTransactionId: txn._id, reference });
+      else await bills.recordPaymentPortable(ctx, { id: bill._id, date: String(txn.date), amountCents: allocation.amountCents, method: method === "e_transfer" ? "e_transfer" : method === "cheque" ? "cheque" : "eft", reference, financialTransactionId: txn._id });
+      recorded.push({ kind: "bill", id: bill._id });
+    } else if (allocation.kind === "payment_batch") {
+      await paymentBatches.matchBankDebitPortable(ctx, { id: allocation.id, financialTransactionId: txn._id });
+      recorded.push({ kind: "payment_batch", id: allocation.id });
+    } else if (allocation.kind === "claim") {
+      const claim = await getOwned<Row>(ctx, "expenseReports", allocation.id, societyId);
+      if (claim.status !== "Approved" || claim.journalEntryId) throw new Error("Only an approved claim that isn't paid yet can be matched.");
+      if (allocation.amountCents !== Math.abs(Number(claim.amountCents)) || allocation.amountCents !== Math.abs(Number(txn.amountCents))) throw new Error("The withdrawal must be the claim's full amount.");
+      // Marked paid with the bank line as the reference; nothing is posted, the line keeps its own category.
+      await expenseReports.setStatusPortable(ctx, { id: claim._id, status: "Paid", paymentReference: reference ?? `Bank ${txn.date}` });
+      await ctx.db.patch(txn._id, { matchedKind: "claim", matchedId: claim._id, matchAllocations: [{ kind: "claim", id: claim._id, amountCents: allocation.amountCents }] });
+      recorded.push({ kind: "claim", id: claim._id });
+    } else {
+      throw new Error("Record payroll payments on the pay run or remittance.");
+    }
+  }
+  return { recorded, remainingCents: Math.max(0, totals.remainingCents - allocations.reduce((sum, row) => sum + row.amountCents, 0)) };
+}
+
+/**
+ * Take one application off a bank line, the way the record's own "remove
+ * payment" does: an invoice or bill payment is reversed (dated today, the
+ * original kept for audit) and the line goes back to what it was, unless
+ * other invoices still share it; a batch is unmatched; a claim returns to
+ * approved. Other applications of the same line stay as they are.
+ */
+export async function unmatchBankLinePortable(ctx: PortableMutationCtx, { id, kind, documentId, paymentKey }: { id: string; kind: string; documentId: string; paymentKey?: string }) {
+  const txn = await requireOwnedRow<Row>(ctx, "financialTransactions", id);
+  const societyId = txn.societyId;
+  await requireFinancePermission(ctx, societyId, "financials:write");
+  const reason = "Unmatched from the bank transaction";
+  if (kind === "invoice") {
+    const invoice = await getOwned<Row>(ctx, "invoices", documentId, societyId);
+    const payment = ((invoice.payments ?? []) as StoredInvoicePayment[]).find((row) => row.key === paymentKey && row.financialTransactionId === txn._id && !row.reversedDate);
+    if (!payment) throw new Error("That payment is no longer linked to this bank line.");
+    await invoices.removePaymentPortable(ctx, { id: invoice._id, paymentKey: payment.key, reason });
+  } else if (kind === "bill") {
+    const bill = await getOwned<Row>(ctx, "bills", documentId, societyId);
+    const payment = ((bill.payments ?? []) as Array<{ key: string; reversedDate?: string; financialTransactionId?: string }>).find((row) => (!paymentKey || row.key === paymentKey) && row.financialTransactionId === txn._id && !row.reversedDate);
+    if (!payment) throw new Error("That payment is no longer linked to this bank line.");
+    await bills.removePaymentPortable(ctx, { id: bill._id, paymentKey: payment.key, reason });
+  } else if (kind === "payment_batch") {
+    await paymentBatches.unmatchBankDebitPortable(ctx, { id: documentId });
+  } else if (kind === "claim") {
+    const claim = await getOwned<Row>(ctx, "expenseReports", documentId, societyId);
+    if (claim.status !== "Paid" || claim.journalEntryId) throw new Error("This claim's payment was posted to the books; correct it from the claim.");
+    if (txn.matchedKind !== "claim" || txn.matchedId !== claim._id) throw new Error("This claim is no longer matched to this bank line.");
+    const at = new Date().toISOString();
+    const actor = await expenseReports.actorFor(ctx, societyId);
+    const entry = { atISO: at, action: "payment unmatched", actorName: actor.name, ...(actor.id ? { actorUserId: actor.id } : {}), note: reason };
+    await ctx.db.patch(claim._id, { status: "Approved", paidAtISO: undefined, paymentReference: undefined, updatedAtISO: at, approvalTrail: [...((claim.approvalTrail ?? []) as unknown[]), entry].slice(-100) });
+    await ctx.db.patch(txn._id, { matchedKind: undefined, matchedId: undefined, matchAllocations: undefined });
+  } else {
+    throw new Error("Correct payroll payments on the pay run or remittance.");
+  }
+  return null;
+}

@@ -36,6 +36,12 @@ export type InvoiceRow = {
   counterpartyId?: string;
   billToName: string;
   billToEmail?: string;
+  /** More addresses that get the invoice and its reminders. */
+  ccEmails?: string[];
+  /** "Send reminders automatically". */
+  autoReminders?: boolean;
+  /** The payment block asks payers to quote the number. */
+  askPaymentReference?: boolean;
   billToAddress?: string;
   shipToName?: string;
   shipToAddress?: string;
@@ -153,6 +159,10 @@ export type MoneyInTransaction = {
   matchedElsewhere?: boolean;
   linkedInvoiceId?: string;
   linkedInvoiceNumber?: string;
+  /** Applied to invoices so far, and what is left to apply (one deposit can pay several invoices). */
+  appliedCents?: number;
+  remainingCents?: number;
+  linkedInvoiceIds?: string[];
 };
 
 export type DuesCandidate = {
@@ -180,6 +190,9 @@ export type InvoiceSettings = {
   defaultPaymentMethodIds?: string[];
   defaultMemo?: string;
   replyToEmail?: string;
+  askPaymentReference?: boolean;
+  autoRemindersDefault?: boolean;
+  reminderOffsets?: number[];
   receivableAccountId?: string;
   taxPayableAccountId?: string;
   defaultRevenueAccountId?: string;
@@ -229,9 +242,11 @@ export type InvoiceOrganization = {
   gstHstStatus?: string;
 };
 
-export type PartyOption = { _id: string; name: string; email?: string; address?: string; phone?: string; contactName?: string; notes?: string; membershipClass?: string; status?: string; kind?: string };
+export type PartyOption = { _id: string; name: string; email?: string; ccEmails?: string[]; address?: string; phone?: string; contactName?: string; notes?: string; membershipClass?: string; status?: string; kind?: string };
 
 export type InvoiceWorkspace = {
+  /** Whether invoices and reminders can be emailed (a sender is set up and turned on). */
+  delivery?: { ready: boolean; hint: string | null; fromEmail?: string };
   today: string;
   settings: InvoiceSettings;
   organization: InvoiceOrganization;
