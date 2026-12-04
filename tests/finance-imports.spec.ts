@@ -59,7 +59,9 @@ test("imports bank formats and reuses a custom CSV layout", async ({ page }) => 
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await createWorkspace(page, "Synthetic statement import", true);
-  await activate(page.getByRole("button", { name: "Import statement", exact: true }));
+  // Accounts keeps one header button (Add account); importing sits under More.
+  await activate(page.getByRole("button", { name: "More actions", exact: true }));
+  await activate(page.getByRole("menuitem", { name: /Import statement/ }));
   const dialog = page.getByRole("dialog", { name: "Import bank statement" });
   await dialog.getByLabel("Bank or card account").selectOption({ label: "Synthetic chequing (CAD)" });
   await upload(dialog, "other-bank.csv");

@@ -164,7 +164,7 @@ export function AddBankTransactionDrawer({
         <Field label={form.convert ? "Original amount" : "Amount"} required error={amountError}><input className="input" inputMode="decimal" value={form.amount} onChange={(event) => set({ amount: event.target.value })} placeholder="0.00" aria-invalid={amountError ? true : undefined} /></Field>
         <Field label={form.convert ? "Original currency" : "Currency"} hint="Three-letter code" required><input className="input" maxLength={3} autoCapitalize="characters" value={form.currency} onChange={(event) => set({ currency: event.target.value.toUpperCase(), accountId: "" })} /></Field>
       </div>
-      <label className="field__label">
+      <label className="field__label bank-line-form__convert">
         <input type="checkbox" checked={form.convert} onChange={(event) => set({ convert: event.target.checked, accountId: "" })} /> Convert to another currency
       </label>
       {form.convert && (

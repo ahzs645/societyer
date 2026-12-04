@@ -507,3 +507,12 @@
     bottom: 48px;
   }
 }
+
+// Add bank transaction: the currency checkbox is a full-height row of its own, apart from the account below.
+.bank-line-form__convert {
+  display: flex;
+  align-items: center;
+  gap: token(s-2);
+  min-height: 44px;
+  margin-bottom: token(s-2);
+}

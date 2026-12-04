@@ -447,7 +447,7 @@ test("group bank accounts and cards, then archive and restore an account", async
     await sort.click();
     await sort.click();
     await last.getByText(names[2], { exact: true }).click({ modifiers: ["Shift"] });
-    await expect(page.getByRole("dialog", { name: names[2], exact: true })).toBeHidden();
+    await expect(page.getByRole("dialog", { name: new RegExp(`^Account ${names[2]}\\b`) })).toBeHidden();
   }
   await expect(bulk).toContainText("3 selected");
   await press(bulk.getByRole("button", { name: "Group accounts", exact: true }), testInfo);
@@ -465,9 +465,11 @@ test("group bank accounts and cards, then archive and restore an account", async
   await page.reload();
   await expect(group).toBeVisible();
   await press(last.getByText(names[2], { exact: true }), testInfo);
-  const accountDetails = page.getByRole("dialog", { name: names[2], exact: true });
+  // The account opens on the shared record panel ("Account TD Visa Manual"); Archive sits in its "…" menu.
+  const accountDetails = page.getByRole("dialog", { name: new RegExp(`^Account ${names[2]}\\b`) });
   await expect(accountDetails).toContainText("TD accounts");
-  await press(accountDetails.getByRole("button", { name: "Archive account…", exact: true }), testInfo);
+  await press(accountDetails.getByRole("button", { name: `More actions for ${names[2]}`, exact: true }), testInfo);
+  await press(page.getByRole("menuitem", { name: "Archive account…", exact: true }), testInfo);
   const archive = page.getByRole("dialog", { name: `Archive ${names[2]}?`, exact: true });
   await press(archive.getByRole("button", { name: "Archive", exact: true }), testInfo);
   await expect(accountDetails.getByText("Archived on")).toBeVisible();

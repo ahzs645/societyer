@@ -192,6 +192,8 @@ export function TransactionsToolbarActions({
         <Menu
           align="right"
           sheetTitle="Transactions"
+          // Hints under their labels: side by side, a phone squeezes "Suggest categories" into a column.
+          described
           trigger={
             <button type="button" className="record-table__toolbar-button txn-toolbar__more" aria-label="Import and more actions" title="Import and more actions">
               <MoreHorizontal size={16} aria-hidden="true" />
