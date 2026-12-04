@@ -41,7 +41,7 @@ import { DEMO_PROCUREMENT_REVIEW_FOLDER } from "../../shared/procurementReview/d
 import { MODULE_OPT_IN_PREFIX } from "./modules";
 import { buildDemoBankFeed, type DemoFeedAccountKey } from "../../shared/demoData/bankFeed";
 import { demoSubAccountRows } from "../../shared/demoData/chartOfAccounts";
-import { DEMO_LEDGER_ACCOUNTS, buildDemoJournal, demoBalancesAt, demoBooksSettings, demoFiscalPeriods, type DemoLedgerKey } from "../../shared/demoData/journals";
+import { DEMO_CATEGORY_ACCOUNTS, DEMO_LEDGER_ACCOUNTS, buildDemoJournal, demoBalancesAt, demoBooksSettings, demoFiscalPeriods, type DemoLedgerKey } from "../../shared/demoData/journals";
 import { buildDemoDuesPayments, buildDemoMembers, demoRenewalState } from "../../shared/demoData/members";
 import { addDays, demoAsOfDate } from "../../shared/demoData/prng";
 import { DEMO_BUDGET_PLAN, DEMO_DEADLINES, DEMO_DOCUMENTS, DEMO_TASKS, fiscalYearEndLabel, type DemoOwnerRole } from "../../shared/demoData/work";
@@ -2704,7 +2704,12 @@ const reconciliationRunLines: any[] = [];
 
 // Budget lines for the approved prior year (labelled like the statements) and
 // the current fiscal year (labelled like the Treasurer page, by its end year).
-// Categories match the bank feed, so budget vs actuals has real actuals.
+// Categories match the bank feed, so budget vs actuals has real actuals; each
+// line is tied to the ledger account its bank-feed category posts to.
+const budgetAccount = (category: string) => {
+  const key = DEMO_CATEGORY_ACCOUNTS[category];
+  return key ? { accountId: ledgerAccountId(key) } : {};
+};
 const budgets = [
   ...DEMO_BUDGET_PLAN.map(([category, plannedCents, , notes]) => ({
     _id: `static_budget_2025_2026_${category.toLowerCase().replace(/[^a-z]+/g, "_")}`,
@@ -2712,6 +2717,7 @@ const budgets = [
     fiscalYear: "2025-2026",
     category,
     plannedCents,
+    ...budgetAccount(category),
     ...(notes ? { notes } : {}),
   })),
   ...DEMO_BUDGET_PLAN.map(([category, , plannedCents, notes]) => ({
@@ -2720,6 +2726,7 @@ const budgets = [
     fiscalYear: fiscalYearEndLabel(DEMO_AS_OF),
     category,
     plannedCents,
+    ...budgetAccount(category),
     ...(notes ? { notes } : {}),
   })),
 ];

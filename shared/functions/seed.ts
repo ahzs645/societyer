@@ -19,7 +19,7 @@ import { addDaysIso } from "../agreements";
 import { todayDateOnly } from "../dateOnly";
 import { buildDemoBankFeed, type DemoFeedAccountKey } from "../demoData/bankFeed";
 import { demoSubAccountRows } from "../demoData/chartOfAccounts";
-import { DEMO_LEDGER_ACCOUNTS, buildDemoJournal, demoBalancesAt, demoBooksSettings, demoFiscalPeriods, type DemoLedgerKey } from "../demoData/journals";
+import { DEMO_CATEGORY_ACCOUNTS, DEMO_LEDGER_ACCOUNTS, buildDemoJournal, demoBalancesAt, demoBooksSettings, demoFiscalPeriods, type DemoLedgerKey } from "../demoData/journals";
 import { buildDemoDuesPayments, buildDemoMembers, demoRenewalState } from "../demoData/members";
 import { addDays, createRng, demoAsOfDate } from "../demoData/prng";
 import { DEMO_BUDGET_PLAN, DEMO_DEADLINES, DEMO_DOCUMENTS, DEMO_TASKS, fiscalYearEndLabel } from "../demoData/work";
@@ -2316,6 +2316,11 @@ async function seedDemoLedger(ctx: PortableMutationCtx, args: {
     idByCode.set(account.code, id);
   }
   const ledgerIds = Object.fromEntries(DEMO_LEDGER_ACCOUNTS.map((account) => [account.key, idByCode.get(account.code) as string])) as Record<DemoLedgerKey, string>;
+  // Tie each demo budget line to the account its bank-feed category posts to (as the in-browser demo does).
+  for (const line of await ctx.db.query("budgets").withIndex("by_society_fy", (q) => q.eq("societyId", args.societyId)).take(200)) {
+    const key = DEMO_CATEGORY_ACCOUNTS[String(line.category)];
+    if (!line.accountId && key && ledgerIds[key]) await ctx.db.patch(line._id, { accountId: ledgerIds[key] });
+  }
   const periodIds = new Map<string, string>();
   for (const period of demoFiscalPeriods(booksStart, args.asOf)) {
     const { key: _key, ...doc } = period;
