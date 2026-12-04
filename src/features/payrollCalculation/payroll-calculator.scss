@@ -379,3 +379,57 @@
   gap: token(s-3);
   min-width: 0;
 }
+
+// Employer year: generated pay schedule and its preview (PayrollScheduleFields).
+.payroll-schedule {
+  display: grid;
+  gap: token(s-2);
+  min-width: 0;
+  margin: 0 0 token(s-3);
+  padding: token(s-3);
+  border: 1px solid token(border);
+  border-radius: token(r-card);
+  legend {
+    padding: 0 token(s-1);
+    font-weight: 600;
+  }
+  > .btn {
+    justify-self: start;
+  }
+  &__preview h3 {
+    margin: token(s-2) 0 token(s-1);
+    font-size: token(fs-md);
+  }
+  &__preview > p {
+    margin: 0 0 token(s-2);
+  }
+  &__list {
+    display: grid;
+    gap: token(s-1);
+    margin: 0 0 token(s-2);
+    padding: 0;
+    list-style: none;
+  }
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: token(s-1) token(s-3);
+    padding: token(s-1) 0;
+    border-bottom: 1px solid token(border);
+  }
+  &__period {
+    display: grid;
+    min-width: 0;
+    flex: 1 1 220px;
+  }
+  &__moved {
+    color: token(text-secondary);
+  }
+  &__date .input {
+    min-height: 40px;
+    width: 11rem;
+    max-width: 100%;
+  }
+}

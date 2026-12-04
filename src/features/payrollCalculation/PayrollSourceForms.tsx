@@ -21,6 +21,24 @@ import {
   type PayrollRow,
 } from "./payrollUi";
 import { PayrollEhtLocationsFields, readPayrollEhtLocations } from "./PayrollEhtLocationsFields";
+import { PayrollScheduleFields } from "./PayrollScheduleFields";
+import type { PayScheduleSettings } from "../../../shared/payrollPaySchedule";
+
+/** The schedule the pay dates were generated from, or none for typed dates. */
+function readPaySchedule(raw: string): PayScheduleSettings | undefined {
+  if (!raw) return undefined;
+  const value: unknown = JSON.parse(raw);
+  if (!value || typeof value !== "object") return undefined;
+  const row = value as Record<string, unknown>;
+  return {
+    firstPayDate: String(row.firstPayDate ?? ""),
+    payLagDays: Number(row.payLagDays),
+    shiftNonBusinessDays: row.shiftNonBusinessDays === true,
+    ...(Array.isArray(row.overrides) && row.overrides.length
+      ? { overrides: row.overrides.map((entry: { scheduled?: unknown; actual?: unknown }) => ({ scheduled: String(entry.scheduled ?? ""), actual: String(entry.actual ?? "") })) }
+      : {}),
+  };
+}
 
 export type PayrollPickerRow = {
   _id: string;
@@ -288,6 +306,7 @@ export function PayrollEmployerForm({
       payDates: formText(data, "payDates")
         .split(/[\s,;]+/)
         .filter(Boolean),
+      paySchedule: readPaySchedule(formText(data, "paySchedule")),
       eiEmployerMultiplier: formNumber(data, "eiEmployerMultiplier")!,
       reducedEiRateEvidence: formOptional(data, "reducedEiRateEvidence"),
       uniformEmployerAssumptionsConfirmed: formCheck(data, "uniformEmployerAssumptionsConfirmed"),
@@ -378,32 +397,13 @@ export function PayrollEmployerForm({
         year. Registered payroll account and provider settings remain in{" "}
         <Link to="/app/payroll?setup=1">Payroll settings</Link>.
       </p>
+      <PayrollScheduleFields
+        year={current?.year ?? year}
+        frequency={current?.payFrequency}
+        payDates={current?.payDates}
+        schedule={current?.paySchedule}
+      />
       <div className="payroll-calculator__form-grid">
-        <TextInput
-          label="Payment year"
-          name="year"
-          type="number"
-          value={current?.year ?? year}
-          required
-        />
-        <SelectInput
-          label="Pay frequency"
-          name="payFrequency"
-          value={current?.payFrequency ?? "biweekly"}
-          choices={["weekly", "biweekly", "semimonthly", "monthly"]}
-        />
-        <Field
-          label="Actual pay dates"
-          hint="Enter every approved pay date, separated by commas or new lines. This determines the actual number of pays."
-        >
-          <textarea
-            className="input"
-            name="payDates"
-            rows={5}
-            defaultValue={current?.payDates.join("\n")}
-            required
-          />
-        </Field>
         <TextInput
           label="EI employer multiplier"
           name="eiEmployerMultiplier"

@@ -20,6 +20,7 @@ import {
   type PayrollPickerRow,
 } from "./PayrollSourceForms";
 import { payrollFields, usePayrollPages, type PayrollRow } from "./payrollUi";
+import { PAY_FREQUENCY_LABELS } from "../../../shared/payrollPaySchedule";
 
 export type PayrollSourceTab =
   | "employer"
@@ -246,9 +247,11 @@ export function PayrollSourcesPanel({
                       {(fields as EmployerSettingsFields).year}
                     </strong>
                     <p>
-                      {(fields as EmployerSettingsFields).payFrequency} ·{" "}
+                      {PAY_FREQUENCY_LABELS[(fields as EmployerSettingsFields).payFrequency] ?? (fields as EmployerSettingsFields).payFrequency} ·{" "}
                       {(fields as EmployerSettingsFields).payDates.length}{" "}
-                      actual pay dates · WorkSafe{" "}
+                      pay dates
+                      {(fields as EmployerSettingsFields).paySchedule ? " from the pay schedule" : ""} ·
+                      WorkSafeBC class{" "}
                       {
                         (fields as EmployerSettingsFields)
                           .workSafeClassificationCode

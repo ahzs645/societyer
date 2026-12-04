@@ -223,8 +223,9 @@ test("reviewed employer and employee setup produces a persisted, approved, froze
   await tab("Employer setup").click();
   await page.getByRole("button", { name: "Configure employer year", exact: true }).click();
   let form = page.getByRole("form", { name: "Employer setup", exact: true });
-  await pick(form, "Pay frequency", "semimonthly");
-  await form.getByLabel("Actual pay dates", { exact: true }).fill(Array.from({ length: 12 }, (_, month) => [7, 22].map(day => `2026-${String(month + 1).padStart(2, "0")}-${day.toString().padStart(2, "0")}`)).flat().join("\n"));
+  await pick(form, "How often people are paid", "Twice a month");
+  await form.getByRole("button", { name: "Enter dates by hand instead", exact: true }).click();
+  await form.getByLabel("Pay dates", { exact: true }).fill(Array.from({ length: 12 }, (_, month) => [7, 22].map(day => `2026-${String(month + 1).padStart(2, "0")}-${day.toString().padStart(2, "0")}`)).flat().join("\n"));
   for (const [label, value] of [["EI employer multiplier", "1.4"], ["Permanent establishment days in year", "365"], ["EHT opening covered through", "2025-12-31"], ["EHT opening source reference", "Reviewed synthetic opening; no earlier pay"], ["WorkSafe rate per $100", "1"], ["Annual WorkSafe assessable earnings limit", "127500.00"], ["WorkSafe classification code", "Reviewed synthetic class"], ["WorkSafe rate evidence", "Actual synthetic net-rate evidence"], ["Employer benefits per pay", "10.00"]]) await form.getByLabel(label, { exact: true }).fill(value);
   await checked(form, "EHT opening remuneration is complete and confirmed");
   await checked(form, "Default employer EI, benefits and pension assumptions reviewed for employees without overrides");
