@@ -38,18 +38,20 @@ export async function revisionPortable(ctx: PortableQueryCtx, { societyId }: { s
 }
 export type FinanceRevision = Awaited<ReturnType<typeof revisionPortable>>;
 
-/** Entries by id, with their lines, as the report source pages project them; ids no longer found are listed in `missing`. */
+/**
+ * Entries by id, with their lines, as the report source pages project them. An id that is not found, or
+ * belongs to another workspace, is simply absent: the caller drops every id it asked for and keeps what
+ * comes back. Nothing the caller sent is echoed, so an id from another workspace never appears in a result.
+ */
 export async function ledgerEntriesPortable(ctx: PortableQueryCtx, { societyId, ids }: { societyId: string; ids: string[] }) {
   await requireSocietyMembership(ctx, societyId);
   const unique = [...new Set(ids.map(String))].slice(0, LEDGER_ENTRIES_LIMIT);
   const entries = await Promise.all(unique.map((id) => ctx.db.get(id, "journalEntries", { omitFields: ["rawJson"] })));
   const found = entries.filter((row): row is PortableDoc => Boolean(row && String(row.societyId) === societyId));
   const lines = (await Promise.all(found.map((entry) => ctx.db.query("journalLines").withIndex("by_entry", (q) => q.eq("journalEntryId", String(entry._id))).omitFields("rawJson").collect()))).flat();
-  const foundIds = new Set(found.map((row) => String(row._id)));
   return {
     entries: found.map((row) => projectCommerceSourceRow("journalEntries", row)),
     lines: lines.filter((line) => String(line.societyId) === societyId).map((row) => projectCommerceSourceRow("journalLines", row)),
-    missing: unique.filter((id) => !foundIds.has(id)),
   };
 }
 

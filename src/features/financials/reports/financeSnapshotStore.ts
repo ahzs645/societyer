@@ -238,7 +238,7 @@ async function rereadEntries(entry: Entry, ids: readonly string[], revision: num
   const chunks: string[][] = [];
   for (let index = 0; index < ids.length; index += REREAD_CHUNK) chunks.push(ids.slice(index, index + REREAD_CHUNK));
   try {
-    const pages = await Promise.all(chunks.map((chunk) => entry.client.query(api.financeSnapshots.ledgerEntries, { societyId: entry.societyId, ids: chunk }) as Promise<{ entries: SourceRow[]; lines: SourceRow[]; missing: string[] }>));
+    const pages = await Promise.all(chunks.map((chunk) => entry.client.query(api.financeSnapshots.ledgerEntries, { societyId: entry.societyId, ids: chunk }) as Promise<{ entries: SourceRow[]; lines: SourceRow[] }>));
     const books = entry.books.books;
     if (!books || run !== entry.booksRun) return;
     const touched = new Set(ids.map(String));
