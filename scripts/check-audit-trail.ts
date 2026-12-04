@@ -191,4 +191,39 @@ assert.equal(stamped?.actorUserId, "users_tre", "a service records the person it
 const taskId = await stampedDb.insert("tasks", { societyId, title: "Untouched", status: "open", createdAtISO: now });
 assert.equal((await db.get(taskId))?.via, undefined);
 
+/* ------------------------------- money-out actions in the audit log, T4A numbers masked */
+{
+  const vaultItemId = "secretVaultItems_t4a";
+  await db.insert("accountingCounterparties", {
+    _id: "accountingCounterparties_pixel", societyId, kind: "vendor", name: "Pixel Studio", status: "active",
+    t4aRecipientType: "individual", t4aTaxNumberVaultItemId: vaultItemId, t4aTaxNumberMasked: "SIN ••• ••• 286", createdAtISO: now, updatedAtISO: now,
+  });
+  await db.insert("bills", {
+    _id: "bills_first", societyId, vendorId: "accountingCounterparties_pixel", vendorName: "Pixel Studio", billNumber: "INV-7", billDate: "2026-11-01", dueDate: "2026-12-01",
+    status: "draft", terms: "net_30", currency: "CAD", lines: [], totalCents: 0, paidCents: 0, payments: [], approvals: [], timeline: [], createdAtISO: now, updatedAtISO: now,
+  });
+  // Turning the T4A slip on: recorded with the acting user; nothing about the number.
+  await bookkeeper.runMutation("bills:saveVendorT4a", { societyId, id: "accountingCounterparties_pixel", issue: true, paymentKind: "fees_for_services", recipientType: "individual" });
+  await bookkeeper.runMutation("bills:saveVendorT4a", { societyId, id: "accountingCounterparties_pixel", issue: true, paymentKind: "fees_for_services", recipientType: "individual", legalName: "Pixel Studio" });
+  const t4aRows = newRows().filter((row) => row.action === "t4a-turned-on");
+  assert.equal(t4aRows.length, 1, "saving the slip details again without changing the flag adds nothing");
+  assert.equal(t4aRows[0].actorUserId, "users_book");
+  assert.equal(t4aRows[0].via, "app");
+  // "Save anyway" on a bill that looks like a duplicate: recorded with the acting user.
+  await bookkeeper.runMutation("bills:upsert", { societyId, vendorId: "accountingCounterparties_pixel", billNumber: "INV-7", billDate: "2026-11-02", lines: [], duplicateAcknowledged: true });
+  const dupRow = newRows().find((row) => row.action === "duplicate-saved-anyway");
+  assert.equal(dupRow?.actorUserId, "users_book");
+  assert.match(String(dupRow?.summary), /Saved anyway Pixel Studio bill INV-7 although it looks like a duplicate of bill INV-7 \(the same bill number\)/);
+  // A finance role never reads the T4A number in full, nor the vault item behind it: the year-end view,
+  // the vendor list, the audit log and its export carry the masked form at most.
+  const shown = JSON.stringify([
+    await bookkeeper.runQuery("bills:t4aYear", { societyId, year: 2026 }),
+    (await bookkeeper.runQuery("bills:workspace", { societyId }) as { vendors: unknown[] }).vendors,
+    newRows(),
+    await owner.runQuery("activity:exportPage", { societyId }),
+  ]);
+  assert.ok(shown.includes("SIN ••• ••• 286"), "the masked number is what shows");
+  assert.ok(!shown.includes(vaultItemId), "the vault item behind the number never reaches the page");
+}
+
 console.log("Change log paging and export, audit-log export, and audit row stamping checks passed.");

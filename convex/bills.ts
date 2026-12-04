@@ -27,6 +27,7 @@ import type { MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { writeIntegrationCredentialToVault } from "./secrets";
 import { requirePermissionPortable } from "../shared/functions/permissions";
+import { requireSocietyMembership } from "../shared/functions/access";
 import { maskTaxNumber, taxNumberProblem, type T4aRecipientType } from "../shared/t4aSlips";
 
 // Lines arrive from the bill drawer; the handler normalises and validates them.
@@ -66,6 +67,7 @@ export const upsert = authorizedMutation("bills:upsert", mutation)({
     provider: v.optional(v.string()),
     externalId: v.optional(v.string()),
     receiptInboxItemId: v.optional(v.id("receiptInboxItems")),
+    duplicateAcknowledged: v.optional(v.boolean()),
   },
   returns: v.any(),
   handler: async (ctx, args) => upsertPortable(await toPortableMutationCtx(ctx), args),
@@ -241,6 +243,20 @@ export const saveVendorTaxNumber = authorizedMutation("bills:saveVendorTaxNumber
     });
     const now = new Date().toISOString();
     await ctx.db.patch(vendor._id, { t4aTaxNumberVaultItemId: vaultItemId, t4aTaxNumberMasked: masked, t4aRecipientType: kind, t4aTaxNumberUpdatedAtISO: now, updatedAtISO: now });
+    // Audit log, through the portable writer so the row carries the acting user and channel.
+    // Only the masked form is ever recorded; the number itself stays in the vault.
+    const portable = await toPortableMutationCtx(ctx);
+    const actor = await requireSocietyMembership(portable, String(vendor.societyId));
+    await portable.db.insert("activity", {
+      societyId: String(vendor.societyId),
+      actor: String(actor.displayName ?? actor.email ?? "Workspace owner"),
+      entityType: "accountingCounterparties",
+      subjectId: String(vendor._id),
+      entityId: String(vendor._id),
+      action: vendor.t4aTaxNumberVaultItemId ? "t4a-tax-number-changed" : "t4a-tax-number-added",
+      summary: `${vendor.t4aTaxNumberVaultItemId ? "Changed" : "Added"} the T4A ${kind === "individual" ? "SIN" : "business number"} for vendor ${vendor.name} (${masked}).`.slice(0, 300),
+      createdAtISO: now,
+    });
     return { masked };
   },
 });

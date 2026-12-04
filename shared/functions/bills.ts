@@ -88,6 +88,7 @@ import {
   daysPastDue,
   deriveBillStatus,
   dueDateForTerms,
+  billDuplicateReasonLabel,
   billDuplicateWarnings,
   BILL_PAYMENT_METHOD_LABEL,
   isBillPaymentMethod,
@@ -510,6 +511,8 @@ function decorate(bill: BillRow, today: string, accountsById: Map<string, Accoun
     daysOverdue: status === "overdue" ? daysPastDue(bill.dueDate, today) : 0,
     dueSoon: isDueSoon({ status, dueDate: bill.dueDate }, today),
     document: document ? { _id: document._id, title: document.title ?? document.fileName ?? "Bill document", category: document.category } : null,
+    // The file's hash (for the duplicate-file warning) only reaches someone who may open the file.
+    documentSha256: document ? bill.documentSha256 : undefined,
     lines: bill.lines.map((line) => ({ ...line, accountLabel: line.accountId ? accountLabel(accountsById.get(line.accountId)) : undefined })),
     payments: (bill.payments ?? []).map((payment) => {
       const { transactionBefore: _before, ...rest } = payment;
@@ -770,7 +773,27 @@ type UpsertArgs = {
   externalId?: string;
   /** A receipt inbox item this new bill is made from ("Make a bill"); it is marked as linked to the bill. */
   receiptInboxItemId?: string;
+  /** The person saw the duplicate warning and chose "Save anyway" (recorded in the audit log). */
+  duplicateAcknowledged?: boolean;
 };
+
+/**
+ * A bill saved although it looks like a duplicate goes in the audit log
+ * (stamped with the acting user and channel): every "Save anyway", and any new
+ * bill saved with a match (an API caller sees no warning).
+ */
+async function recordDuplicateSaved(ctx: PortableMutationCtx, societyId: string, billId: string, actorName: string, label: string, duplicate: { billNumber?: string; reason: "file" | "number" | "amount" }, acknowledged: boolean) {
+  await ctx.db.insert("activity", {
+    societyId,
+    actor: actorName,
+    entityType: "bills",
+    subjectId: billId,
+    entityId: billId,
+    action: acknowledged ? "duplicate-saved-anyway" : "duplicate-saved",
+    summary: `${acknowledged ? "Saved anyway" : "Saved"} ${label} although it looks like a duplicate of ${duplicate.billNumber ? `bill ${duplicate.billNumber}` : "another bill"} (${billDuplicateReasonLabel(duplicate.reason)}).`.slice(0, 400),
+    createdAtISO: nowISO(),
+  });
+}
 
 /**
  * A bill's provider identity: both parts or neither, at most one bill per
@@ -821,7 +844,11 @@ export async function upsertPortable(ctx: PortableMutationCtx, args: UpsertArgs)
     if (tagProblem) throw new Error(tagProblem);
   }
   await assertLineRefs(ctx, args.societyId, lines);
-  if (args.documentId) await requireDocumentAccess(ctx, args.documentId);
+  if (args.documentId) {
+    const document = await requireDocumentAccess(ctx, args.documentId);
+    // The bill's file (and the hash kept for the duplicate warning) must be this workspace's own.
+    if (String(document.societyId) !== args.societyId) throw new Error("documents not found.");
+  }
   const inbox = args.receiptInboxItemId ? await getOwned<{ _id: string; societyId: string; status: string; documentId: string }>(ctx, "receiptInboxItems", args.receiptInboxItemId, args.societyId) : null;
   if (inbox && (args.id || inbox.status !== "unmatched" || String(inbox.documentId) !== String(args.documentId ?? ""))) throw new Error("This document is no longer waiting in the inbox. Open the inbox again.");
   const fields = {
@@ -863,7 +890,9 @@ export async function upsertPortable(ctx: PortableMutationCtx, args: UpsertArgs)
     }
     patch.timeline = withEvents(existing, ...events);
     await ctx.db.patch(args.id, patch);
-    return { id: args.id, duplicateOf: duplicateOf(args.id, args.documentId ? undefined : existing.documentSha256) };
+    const duplicate = duplicateOf(args.id, args.documentId ? undefined : existing.documentSha256);
+    if (duplicate && args.duplicateAcknowledged) await recordDuplicateSaved(ctx, args.societyId, args.id, actor.name, billLabel(fields), duplicate, true);
+    return { id: args.id, duplicateOf: duplicate };
   }
   const source = args.source === "upload" ? "upload" : "manual";
   const external = await providerIdentity(ctx, args);
@@ -883,7 +912,9 @@ export async function upsertPortable(ctx: PortableMutationCtx, args: UpsertArgs)
     updatedAtISO: at,
   });
   if (inbox) await ctx.db.patch(inbox._id, { status: "matched", matchedBillId: id, matchedAtISO: at, matchedByName: actor.name, updatedAtISO: at });
-  return { id, duplicateOf: duplicateOf(id) };
+  const duplicate = duplicateOf(id);
+  if (duplicate) await recordDuplicateSaved(ctx, args.societyId, id, actor.name, billLabel(fields), duplicate, args.duplicateAcknowledged === true);
+  return { id, duplicateOf: duplicate };
 }
 
 /** Send a complete draft for approval under the approval rules. */
@@ -1628,6 +1659,21 @@ export async function saveVendorT4aPortable(ctx: PortableMutationCtx, args: {
     t4aAddress: cleanAddress(args.address),
     updatedAtISO: nowISO(),
   });
+  // Turning the T4A slip on or off is recorded in the audit log (stamped with the acting user and channel).
+  // Only the flag is recorded: names and addresses on the slip stay on the vendor, and the tax number is never here.
+  if (Boolean(vendor.t4aIssue) !== (args.issue === true)) {
+    const actor = await actorFor(ctx, args.societyId);
+    await ctx.db.insert("activity", {
+      societyId: args.societyId,
+      actor: actor.name,
+      entityType: "accountingCounterparties",
+      subjectId: String(vendor._id),
+      entityId: String(vendor._id),
+      action: args.issue === true ? "t4a-turned-on" : "t4a-turned-off",
+      summary: `${args.issue === true ? "Turned on" : "Turned off"} T4A slips for vendor ${vendor.name}.`.slice(0, 300),
+      createdAtISO: nowISO(),
+    });
+  }
   return vendor._id;
 }
 

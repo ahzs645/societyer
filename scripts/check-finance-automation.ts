@@ -212,7 +212,18 @@ const sentRun = (await maker.query(api.paymentBatches.workspace, { societyId }))
 assert.equal(sentRun.status, "sent");
 assert.equal(sentRun.items[0].paymentReference, "1042");
 await assert.rejects(maker.mutation(api.paymentBatches.matchBankDebit, { ...run, financialTransactionId: debit }), /own bank line/i);
-console.log("PASS returned payments reopen the bill, manual cheque runs record each cheque number");
+// The audit log records both with the acting user and channel: the return (and the flagged bank details) once, the run's cheque numbers.
+const makerUserId = await t.run(async ({ db }) => (await db.query("users").collect()).find((row) => row.authSubject === "maker")?._id);
+const auditRows = await t.run(({ db }) => db.query("activity").collect());
+const returnedRows = auditRows.filter((row) => row.entityType === "paymentBatches" && row.action === "payment-returned");
+assert.equal(returnedRows.length, 1, "a second click on an already returned payment writes nothing");
+assert.equal(returnedRows[0].actorUserId, makerUserId);
+assert.equal(returnedRows[0].via, "app");
+assert.match(returnedRows[0].summary, /as returned .*Account closed.*bank details are flagged/);
+const runSent = auditRows.find((row) => row.entityType === "paymentBatches" && row.action === "payment-run-sent" && row.subjectId === runId);
+assert.equal(runSent?.actorUserId, makerUserId);
+assert.match(String(runSent?.summary), /by Cheque 1042/);
+console.log("PASS returned payments reopen the bill, manual cheque runs record each cheque number, both in the audit log");
 
 const invoiceId = await maker.mutation(api.invoices.upsert, {
   societyId, partyKind: "customer", billToName: "Synthetic customer", billToEmail: "never-send@example.test", issueDate: "2026-01-05", terms: "net_30", currency: "CAD",

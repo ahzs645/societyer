@@ -44,7 +44,7 @@ import { cashLedgerAccountId } from "./bankAccounts";
 import { claimDeposit, restoreDepositEntry } from "./invoiceLedger";
 import { ensureNamedAccount, organizationDate, postJournalOnce, postingBlock, randomKey, voidJournalEntry, workspaceCurrency } from "./ledgerOps";
 import { approvalProgress, approverEligibility } from "../expenseApprovals";
-import { notifyBatchChange } from "./financeNotifications";
+import { notifyBatchChange, notifyPaymentReturned } from "./financeNotifications";
 import { principalHasPermission, requirePermissionPortable } from "./permissions";
 import { billPaidCents, billTotalCents, canPayStatus, deriveBillStatus, isUnpostedImportedBill } from "../bills";
 import { isManualPaymentMethod, isPaymentBatchFormat, isPaymentFileFormat, manualReferenceProblem, MANUAL_PAYMENT_METHOD_LABELS, type ManualPaymentMethod, type PaymentBatchFormat, type PaymentFileFormat } from "../paymentFiles";
@@ -843,6 +843,23 @@ export async function confirmSentPortable(ctx: PortableMutationCtx, { id, paymen
     timeline: [...(batch.timeline ?? []), event("sent", manual ? "e-Transfers and cheques confirmed sent" : "Confirmed sent to the bank", actor.name)],
     updatedAtISO: nowISO(),
   });
+  // The audit log records who confirmed it (stamped with the acting user and channel) and, for a manual run, each payment's reference.
+  const paidNow = next.filter((item, index) => item.status === "paid" && items[index]?.status === "pending");
+  const references = manual
+    ? paidNow.map((item) => `${item.payeeName} ${money(item.amountCents)} by ${MANUAL_PAYMENT_METHOD_LABELS[(item.method ?? "e_transfer") as ManualPaymentMethod] ?? "payment"} ${item.paymentReference ?? ""}`.trim()).join("; ")
+    : "";
+  await ctx.db.insert("activity", {
+    societyId,
+    actor: actor.name,
+    entityType: "paymentBatches",
+    subjectId: String(batch._id),
+    entityId: String(batch._id),
+    action: manual ? "payment-run-sent" : "payment-batch-sent",
+    summary: (manual
+      ? `Confirmed payment run ${batch.number} sent (${paidNow.length} payment${paidNow.length === 1 ? "" : "s"}): ${references}`
+      : `Confirmed payment batch ${batch.number} sent to the bank (${paidNow.length} payment${paidNow.length === 1 ? "" : "s"}).`).slice(0, 1000),
+    createdAtISO: nowISO(),
+  });
   await notifyBatchChange(ctx, id, String(batch.status));
   return null;
 }
@@ -878,14 +895,36 @@ export async function markItemReturnedPortable(ctx: PortableMutationCtx, args: {
     await reopenReturnedClaim(ctx, societyId, String(item.expenseReportId), date, reason, actor);
   }
   const at = nowISO();
+  let bankDetailsFlagged = false;
   if (item.payeeId) {
     const payee = await ctx.db.get(item.payeeId, "paymentPayees");
-    if (payee && String(payee.societyId) === societyId) await ctx.db.patch(payee._id, { bankingNeedsCheckAtISO: at, updatedAtISO: at });
+    if (payee && String(payee.societyId) === societyId) {
+      await ctx.db.patch(payee._id, { bankingNeedsCheckAtISO: at, updatedAtISO: at });
+      bankDetailsFlagged = Boolean(payee.bankingVaultItemId);
+    }
   }
   await ctx.db.patch(batch._id, {
     items: items.map((row) => (row.key === item.key ? { ...row, status: "returned" as const, returnedAtISO: at, returnedDate: date, returnReason: reason, returnedByName: actor.name } : row)),
     timeline: [...(batch.timeline ?? []), event("returned", `${item.payeeName}'s ${money(item.amountCents)} came back: ${reason.slice(0, 200)}`, actor.name)],
     updatedAtISO: at,
+  });
+  // The audit log records who marked it (stamped with the acting user and channel), and that the payee's bank details were flagged.
+  await ctx.db.insert("activity", {
+    societyId,
+    actor: actor.name,
+    entityType: "paymentBatches",
+    subjectId: String(batch._id),
+    entityId: String(batch._id),
+    action: "payment-returned",
+    summary: `Marked ${item.payeeName}'s ${money(item.amountCents)} from ${batch.format === "manual" ? "payment run" : "payment batch"} ${batch.number} as returned (${date}): ${reason.slice(0, 200)}${bankDetailsFlagged ? `. ${item.payeeName}'s bank details are flagged for checking.` : ""}`.slice(0, 500),
+    createdAtISO: at,
+  });
+  await notifyPaymentReturned(ctx, {
+    societyId,
+    batch: { _id: String(batch._id), number: batch.number as string | number | undefined, format: batch.format as string | undefined },
+    item: { kind: item.kind, billId: item.billId, expenseReportId: item.expenseReportId, payeeName: item.payeeName, amountCents: item.amountCents },
+    reason,
+    bankDetailsFlagged,
   });
   return null;
 }

@@ -261,6 +261,7 @@ export function BillDrawer({
         notes: form.notes.trim() || undefined,
         documentId: (form.documentId || undefined) as Id<"documents"> | undefined,
         ...(!bill && source?.receiptInboxItemId && form.documentId === source.documentId ? { receiptInboxItemId: source.receiptInboxItemId as Id<"receiptInboxItems"> } : {}),
+        ...(duplicate ? { duplicateAcknowledged: true } : {}),
       });
       const id = String((result as { id: string }).id);
       onSaved?.(id);
