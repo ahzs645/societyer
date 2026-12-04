@@ -1152,6 +1152,9 @@ export async function matchBookEntryPortable(ctx: PortableMutationCtx, { txnId, 
   refuseClosed(period, "match a line in it");
   const actor = await principalName(ctx, societyId);
   const label = String(entry.memo ?? "").trim() || "a journal entry";
+  // Only the link between the bank line and the entry's line changes (allowed
+  // inside a locked period): never a date, account or amount. The books change
+  // log keeps who did it and when.
   await ctx.db.patch(String(line._id), { financialTransactionId: txnId, updatedAtISO: new Date().toISOString() });
   await ctx.db.patch(txnId, {
     reconciledAtISO: txn.reconciledAtISO ?? new Date().toISOString(),
@@ -1160,7 +1163,22 @@ export async function matchBookEntryPortable(ctx: PortableMutationCtx, { txnId, 
     matchedId: String(entry._id),
     reconciliationNote: `In the books: ${label}`.slice(0, 200),
   });
+  await recordLedgerChange(ctx, societyId, {
+    recordTable: "journalEntries",
+    recordId: String(entry._id),
+    recordLabel: bookEntryLabel(entry),
+    action: "edited",
+    summary: `Matched the bank line of ${String(txn.date)} to ${bookEntryLabel(entry)}`,
+    ledgerDates: [String(entry.date), String(txn.date)],
+    before: { journalLineId: String(line._id), financialTransactionId: null },
+    after: { journalLineId: String(line._id), financialTransactionId: txnId },
+  });
   return { journalEntryId: String(entry._id) };
+}
+
+function bookEntryLabel(entry: Readonly<Record<string, unknown>>) {
+  const memo = String(entry.memo ?? "").trim() || "Journal entry";
+  return `${entry.entryNumber ? `#${entry.entryNumber} ` : ""}${memo}`.slice(0, 120);
 }
 
 /** Undo matchBookEntry: the entry is outstanding again and the bank line not recorded. */
@@ -1174,10 +1192,27 @@ export async function unmatchBookEntryPortable(ctx: PortableMutationCtx, { txnId
   const { period } = await statementOfRow(ctx, { ...txn, _id: String(txn._id), accountId: String(txn.accountId) } as unknown as PeriodTransaction);
   refuseClosed(period, "unmatch a line in it");
   const lines = await ctx.db.query("journalLines").withIndex("by_financial_transaction", (q) => q.eq("financialTransactionId", txnId)).take(20);
+  const unlinked: string[] = [];
   for (const line of lines) {
-    if (String(line.journalEntryId) === String(txn.matchedId)) await ctx.db.patch(String(line._id), { financialTransactionId: undefined, updatedAtISO: new Date().toISOString() });
+    if (String(line.journalEntryId) === String(txn.matchedId)) {
+      await ctx.db.patch(String(line._id), { financialTransactionId: undefined, updatedAtISO: new Date().toISOString() });
+      unlinked.push(String(line._id));
+    }
   }
   await ctx.db.patch(txnId, { reconciledAtISO: undefined, reconciledByName: undefined, matchedKind: undefined, matchedId: undefined, reconciliationNote: undefined });
+  const entry = txn.matchedId ? await ctx.db.get(String(txn.matchedId), "journalEntries") : null;
+  if (entry && String(entry.societyId) === societyId) {
+    await recordLedgerChange(ctx, societyId, {
+      recordTable: "journalEntries",
+      recordId: String(entry._id),
+      recordLabel: bookEntryLabel(entry),
+      action: "edited",
+      summary: `Unmatched the bank line of ${String(txn.date)} from ${bookEntryLabel(entry)}`,
+      ledgerDates: [String(entry.date), String(txn.date)],
+      before: { journalLineIds: unlinked, financialTransactionId: txnId },
+      after: { journalLineIds: unlinked, financialTransactionId: null },
+    });
+  }
 }
 
 /**

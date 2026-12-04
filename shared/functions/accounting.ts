@@ -439,7 +439,8 @@ export async function setJournalEntryAttachmentsPortable(
     recordLabel: journalLabel(entry),
     action: "edited",
     summary: `${added ? `Attached ${added} ${added === 1 ? "document" : "documents"}` : ""}${added && removed ? " and " : ""}${removed ? `${added ? "removed" : "Removed"} ${removed} ${removed === 1 ? "attachment" : "attachments"}` : ""} on ${journalLabel(entry)}`,
-    ledgerDates: [],
+    // The entry's date, so a change to a locked or closed period shows as one in the log.
+    ledgerDates: [String(entry.date)],
     before: { sourceDocumentIds: before },
     after: { sourceDocumentIds: ids },
   });

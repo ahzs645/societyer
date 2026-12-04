@@ -567,6 +567,14 @@ await checkAsync("journal entries: basis, tags (one per group), who posted, reve
   assert.equal((await read((ctx) => journalEntryPortable(ctx, { id: entryId }))).sourceDocumentIds, undefined);
   await mutate((ctx) => setJournalEntryAttachmentsPortable(ctx, { id: reversalId, sourceDocumentIds: [ws.document] }));
   assert.deepEqual((await read((ctx) => journalEntryPortable(ctx, { id: reversalId }))).sourceDocumentIds, [ws.document]);
+  // Each attachment change is in the books change log with who and when, dated to the entry, and changes nothing else.
+  const attachmentLog = (await db.query("ledgerChanges").collect()).filter((row) => row.recordTable === "journalEntries" && /attach/i.test(String(row.summary)));
+  assert.equal(attachmentLog.length, 2);
+  for (const row of attachmentLog) {
+    assert.ok(row.actorName && row.atISO);
+    assert.deepEqual(row.changedFields, ["sourceDocumentIds"]);
+  }
+  assert.deepEqual(attachmentLog.find((row) => row.recordId === entryId)?.ledgerDates, ["2026-03-31"]);
 });
 
 await checkAsync("chart accounts: archive hides, keeps reports, restores; delete only the unused; system accounts protected", async () => {

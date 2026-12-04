@@ -371,6 +371,16 @@ console.log("reconciliation ledger: book comparison ok");
   assert.equal((await bookDb.get(String(chequeRow)))?.matchedKind, undefined);
   await recon.matchBookEntryPortable(owner, { txnId: String(chequeRow), journalLineId: march.books!.outstanding[0].journalLineId });
   await assert.rejects(() => recon.unmatchPortable(owner, { txnId: String(chequeRow) }), /Use Unmatch from the book entry/);
+  // Matching and unmatching are in the books change log with who and when, and move no date, account or amount.
+  const matchLog = (await bookDb.query("ledgerChanges").collect()).filter((row) => row.recordTable === "journalEntries" && row.recordId === String(chequeEntry) && /matched the bank line/i.test(String(row.summary)));
+  assert.deepEqual(matchLog.map((row) => String(row.summary).split(" the bank line")[0]), ["Matched", "Unmatched", "Matched"]);
+  for (const row of matchLog) {
+    assert.ok(row.actorName && row.atISO, "each match is logged with the person and the time");
+    assert.ok(!(row.changedFields as string[] | undefined)?.some((field) => /date|accountId|amountCents|side/.test(field)), "only the bank link changes");
+  }
+  const chequeLines = (await bookDb.query("journalLines").collect()).filter((row) => row.journalEntryId === String(chequeEntry));
+  assert.deepEqual(chequeLines.map((row) => [String(row.accountId), row.side, row.amountCents]).sort(), [[cashId, "credit", 50_000], [expense, "debit", 50_000]].sort());
+  assert.equal((await bookDb.get(String(chequeEntry)))?.date, "2026-03-30");
 
   // A deposit recorded in the books that the bank feed never carried: mark it cleared by hand.
   const income = String(bookSeed.financialAccounts.find((row) => row.accountType === "Income")?._id);
