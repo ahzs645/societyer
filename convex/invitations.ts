@@ -32,6 +32,7 @@ export const create = authorizedMutation("invitations:create", mutation)({
     kind: v.optional(v.union(v.literal("email"), v.literal("link"))),
     label: v.optional(v.string()),
     targetUserId: v.optional(v.id("users")),
+    accessEndsOn: v.optional(v.string()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {

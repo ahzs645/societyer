@@ -20,6 +20,7 @@ import { hasPermission } from "./permissions";
 import { notificationKind, type NotificationKindId } from "../notificationCatalog";
 import { approverEligibility, type ApprovalItemKind, type ApprovalVote } from "../expenseApprovals";
 import { FINANCE_ROLES } from "../financeRoles";
+import { FINANCE_ACCESS_REMINDER_DAYS, daysUntilAccessEnds } from "../financeAccessWindow";
 import { requireSocietyMembership } from "./access";
 import { claimApprovalSubject, loadApprovalPolicy, ruleFor } from "./expenseReports";
 
@@ -305,6 +306,42 @@ export async function notifyFinanceRoleChange(ctx: PortableMutationCtx, args: { 
       title: `Finance access: ${args.targetName} ${change}`,
       linkHref: "/app/users",
     }, [await actingUserId(ctx, args.societyId)]);
+  });
+}
+
+/**
+ * A week before a finance seat's access ends, remind the people who manage
+ * access (owners and admins see "finance_role" notices). One reminder per
+ * person and end date; run by the twice-daily alert scan.
+ */
+export async function scanFinanceAccessEnding(ctx: PortableMutationCtx, societyId: string, nowMs = Date.now()): Promise<number> {
+  return safely(async () => {
+    const [society, users] = await Promise.all([ctx.db.get(societyId, "societies"), workspaceUsers(ctx, societyId)]);
+    const nowISO = new Date(nowMs).toISOString();
+    const ending = users.filter((user) => {
+      const days = daysUntilAccessEnds(user, society, nowISO);
+      return active(user) && days !== null && days >= 0 && days <= FINANCE_ACCESS_REMINDER_DAYS;
+    });
+    if (!ending.length) return 0;
+    const recent = await ctx.db.query("notifications").withIndex("by_society", (q) => q.eq("societyId", societyId)).order("desc").take(300);
+    const already = new Set(recent.filter((row) => row.kind === "finance_role").map((row) => String(row.title)));
+    let created = 0;
+    for (const user of ending) {
+      const endsOn = String(user.accessEndsOn);
+      const title = `Finance access for ${String(user.displayName ?? user.email ?? "a user")} ends on ${endsOn}`;
+      if (already.has(title)) continue;
+      await ctx.db.insert("notifications", {
+        societyId,
+        kind: "finance_role",
+        severity: "warn",
+        title,
+        body: `${String(user.displayName ?? "They")} (${String(user.role)}) can sign in until the end of ${endsOn}. Extend it on the Users page if they still need access.`,
+        linkHref: "/app/users",
+        createdAtISO: nowISO,
+      });
+      created += 1;
+    }
+    return created;
   });
 }
 

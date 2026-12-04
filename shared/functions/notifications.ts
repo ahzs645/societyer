@@ -16,6 +16,7 @@ import { fiscalWindow } from "./treasury";
 import { resolutionCalendarDate, resolutionTimeZone } from "../writtenResolutionEvidence";
 import { isInternalTransfer } from "../transferCategories";
 import { scanTaskDueAlerts, weeklyTaskLine } from "./taskNotifications";
+import { scanFinanceAccessEnding } from "./financeNotifications";
 import {
   NOTIFICATION_KINDS,
   NOTIFICATION_RULES,
@@ -732,7 +733,9 @@ export async function scanSocietyAlerts(ctx: PortableMutationCtx, societyId: str
   const { alerts, rules } = await collectAlerts(ctx, societyId, nowMs);
   // Tasks use the deadline lead time; with it switched off only overdue tasks alert.
   const tasks = await scanTaskDueAlerts(ctx, societyId, nowMs, rules.deadline_lead.enabled ? rules.deadline_lead.value : 0);
-  if (!alerts.length) return { created: tasks.created };
+  // Finance seats whose access ends within a week (shared/functions/financeNotifications.ts).
+  const accessEnding = await scanFinanceAccessEnding(ctx, societyId, nowMs);
+  if (!alerts.length) return { created: tasks.created + accessEnding };
   const recent = await ctx.db
     .query("notifications")
     .withIndex("by_society", (q) => q.eq("societyId", societyId))
@@ -765,7 +768,7 @@ export async function scanSocietyAlerts(ctx: PortableMutationCtx, societyId: str
     lastRaised.set(key, nowISO);
     created++;
   }
-  return { created: created + tasks.created };
+  return { created: created + tasks.created + accessEnding };
 }
 
 /**

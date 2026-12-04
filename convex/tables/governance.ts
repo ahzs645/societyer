@@ -207,6 +207,8 @@ export const governanceTables = {
     // Who a share link is meant for, shown to administrators only.
     label: v.optional(v.string()),
     targetUserId: v.optional(v.id("users")),
+    // Carried to the membership when accepted: a finance seat's last day of access.
+    accessEndsOn: v.optional(v.string()),
     emailRequestedAtMs: v.optional(v.number()),
     emailStatus: v.optional(v.union(v.literal("queued"), v.literal("accepted"), v.literal("failed"))),
     emailAcceptedAtISO: v.optional(v.string()),

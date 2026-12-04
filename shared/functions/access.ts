@@ -36,6 +36,7 @@ import { matchesAuthBinding } from "./identity";
 import { workspaceRequiresMfa, type WorkspaceMfaPolicy } from "../workspaceMfa";
 import { evaluateWorkspaceSignIn, signInRequirementMessage, type SignInRequirement, type WorkspaceSignInPolicy } from "../workspaceSignInPolicy";
 import { isDeletionPending, WorkspaceDeletionPendingError } from "../workspaceDeletionLock";
+import { financeAccessEnded, financeAccessEndedMessage, financeAccessEndsOn } from "../financeAccessWindow";
 
 export { WorkspaceDeletionPendingError };
 
@@ -143,7 +144,12 @@ export async function resolvePrincipalUser(
   societyId: string,
 ): Promise<PortableUserRow | null> {
   const user = await resolvePrincipalMembership(ctx, societyId);
-  if (user) await assertWorkspaceNotPendingDeletion(ctx, societyId);
+  if (user) {
+    await assertWorkspaceNotPendingDeletion(ctx, societyId);
+    // A finance seat with an "access ends on" date stops working the day after (shared/financeAccessWindow.ts).
+    const endsOn = financeAccessEndsOn(user);
+    if (endsOn && financeAccessEnded(user, await ctx.db.get<PortableDoc>(societyId, "societies"))) throw new Error(financeAccessEndedMessage(endsOn));
+  }
   return user;
 }
 

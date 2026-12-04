@@ -34,14 +34,16 @@ import { AccessRequestsPanel } from "../features/people/AccessRequestsPanel";
 import { membershipStatusLabel } from "../../shared/membershipStatusLabel";
 import { ROLE_DESCRIPTIONS } from "../../shared/financeRoles";
 import { useApproverImpact } from "../features/financials/approvals/useApproverImpact";
+import { AccessEndsOnField, AccessReviewButton, FinanceSeatScope } from "../features/financials/access/FinanceSeatParts";
+import { isFinanceSeat } from "../../shared/financeAccessWindow";
 
 // Finance seats come last (shared/financeRoles.ts explains each).
 const ROLES = ["Owner", "Admin", "Director", "Member", "Viewer", "Treasurer", "Bookkeeper", "Accountant"];
 const roleOption = (role: string) => ({ value: role, label: role, hint: ROLE_DESCRIPTIONS[role] });
 // Share links admit whoever opens them, so they can't grant Owner or Admin.
 const LINK_ROLES = ["Director", "Member", "Viewer"];
-type InviteForm = { targetUserId?: string; kind: "email" | "link"; email: string; label: string; role: string; expiresInDays: number };
-const NEW_INVITE: InviteForm = { kind: "email", email: "", label: "", role: "Member", expiresInDays: 7 };
+type InviteForm = { targetUserId?: string; kind: "email" | "link"; email: string; label: string; role: string; expiresInDays: number; accessEndsOn: string };
+const NEW_INVITE: InviteForm = { kind: "email", email: "", label: "", role: "Member", expiresInDays: 7, accessEndsOn: "" };
 
 export function UsersPage() {
   const society = useSociety();
@@ -128,6 +130,7 @@ export function UsersPage() {
         <div className="card__head">
           <h2 className="card__title">Users</h2>
           {users && <Badge>{users.length}</Badge>}
+          {canManageUsers && <span className="users-card__actions"><AccessReviewButton societyId={society._id} className="btn btn--ghost btn--sm" /></span>}
           {auth.mode === "none" && (
             <InfoPopover label="About acting as a user">
               <p>Use "Act as" (or the acting-user picker in the header) to preview the workspace as another role.</p>
@@ -211,6 +214,7 @@ export function UsersPage() {
                     status: draft.status,
                     memberId: draft.memberId,
                     directorId: draft.directorId,
+                    accessEndsOn: isFinanceSeat(draft.role) ? String(draft.accessEndsOn ?? "") : "",
                   });
                   toast.success(draft._id ? "User updated" : "User added", String(draft.displayName ?? "").trim());
                   setDraft(null);
@@ -252,6 +256,8 @@ export function UsersPage() {
                 options={assignableRoles.map(roleOption)}
               />
             </Field>
+            <FinanceSeatScope role={draft.role} />
+            <AccessEndsOnField role={draft.role} value={String(draft.accessEndsOn ?? "")} onChange={(value) => setDraft({ ...draft, accessEndsOn: value })} />
             <Field label="Status">
               <Select
                 value={draft.status}
@@ -284,6 +290,8 @@ type WorkspaceUser = {
   mergedIntoUserId?: string;
   mergedIntoDisplayName?: string;
   lastLoginAtISO?: string;
+  /** A finance seat's last day of access. */
+  accessEndsOn?: string;
 };
 type RosterRecord = WorkspaceUser & {
   /** The status filter's key ("Merged" for every retired duplicate); `statusLabel` is what the row says. */
@@ -460,6 +468,7 @@ function UsersRoster({
               <span className="record-table__identifier-secondary" title={user.email}>{user.email}</span>
               {hostedSignIn && !user.authSubject && <span className="record-table__identifier-secondary">No linked sign-in</span>}
               {approvals.namedInRules(user._id) && <span className="record-table__identifier-secondary">Named in approval rules</span>}
+              {isFinanceSeat(user.role) && user.accessEndsOn && <span className="record-table__identifier-secondary">Access ends {formatDate(user.accessEndsOn)}</span>}
             </span>
           </div>
         );
@@ -528,6 +537,7 @@ function UsersRoster({
           status !== "Active" ? <Badge tone={status === "Invited" ? "warn" : "neutral"}>{user.mergedIntoUserId ? user.statusLabel : status}</Badge> : "",
           hostedSignIn && !user.authSubject ? "No linked sign-in" : "",
           approvals.namedInRules(user._id) ? "Named in approval rules" : "",
+          isFinanceSeat(user.role) && user.accessEndsOn ? `Access ends ${formatDate(user.accessEndsOn)}` : "",
         ]}
         selecting={selecting}
       />
@@ -741,7 +751,7 @@ function InvitationsPanel({
     }
     if (inviteIntentHandled.current) return;
     inviteIntentHandled.current = true;
-    setForm({ ...NEW_INVITE, email: searchParams.get("inviteEmail") ?? "", role: assignableRoles.includes(searchParams.get("inviteRole") ?? "") ? searchParams.get("inviteRole")! : "Member", targetUserId: searchParams.get("inviteUserId") ?? undefined });
+    setForm({ ...NEW_INVITE, accessEndsOn: "", email: searchParams.get("inviteEmail") ?? "", role: assignableRoles.includes(searchParams.get("inviteRole") ?? "") ? searchParams.get("inviteRole")! : "Member", targetUserId: searchParams.get("inviteUserId") ?? undefined });
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete("intent");
@@ -756,7 +766,7 @@ function InvitationsPanel({
     try {
     const issued = await create(form.kind === "link"
       ? { societyId, kind: "link", role: form.role, expiresInDays: form.expiresInDays, ...(form.label.trim() ? { label: form.label.trim() } : {}) }
-      : { societyId, email: form.email.trim(), role: form.role, expiresInDays: form.expiresInDays, ...(form.targetUserId ? { targetUserId: form.targetUserId } : {}) });
+      : { societyId, email: form.email.trim(), role: form.role, expiresInDays: form.expiresInDays, ...(form.targetUserId ? { targetUserId: form.targetUserId } : {}), ...(isFinanceSeat(form.role) && form.accessEndsOn ? { accessEndsOn: form.accessEndsOn } : {}) });
     setIssuedTokens((previous) => ({ ...previous, [issued.id]: issued.token }));
     setForm(null);
     // The secret is only available now; copy it while the click still counts as a user gesture.
@@ -973,6 +983,8 @@ function InvitationsPanel({
                 options={assignableRoles.filter((r) => form.kind === "email" || LINK_ROLES.includes(r)).map(roleOption)}
               />
             </Field>
+            <FinanceSeatScope role={form.role} />
+            {form.kind === "email" && <AccessEndsOnField role={form.role} value={form.accessEndsOn} onChange={(value) => setForm({ ...form, accessEndsOn: value })} />}
           </div>
         )}
       </Drawer>

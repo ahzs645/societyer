@@ -181,6 +181,7 @@ import * as governingDocumentEvidenceFns from "./governingDocumentEvidence";
 import * as subscriptionsFns from "./subscriptions";
 import * as transparencyFns from "./transparency";
 import * as usersFns from "./users";
+import * as accessReviewFns from "./accessReview";
 import * as volunteersFns from "./volunteers";
 
 const aiAgentsFns = lazyHandlers(() => import("./aiAgents"), "aiAgents");
@@ -564,7 +565,16 @@ const SCHEDULE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "depreciation:dispose", handler: depreciationFns.disposePortable }),
 ];
 
+// Approvals, access and the audit trail (kept in their own typed list so the registry's element union stays small).
+const APPROVALS_ACCESS_AUDIT_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "activity:exportPage", handler: activityFns.exportPagePortable }),
+  definePortableQuery({ name: "expenseReports:approvalRulePeople", handler: expenseReportsFns.approvalRulePeoplePortable }),
+  definePortableQuery({ name: "expenseReports:waitingForMe", handler: expenseReportsFns.waitingForMePortable }),
+  definePortableQuery({ name: "users:accessReview", handler: accessReviewFns.accessReviewPortable }),
+];
+
 export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
+  ...APPROVALS_ACCESS_AUDIT_FUNCTIONS,
   ...PAYMENTS_AND_SCHEDULES_FUNCTIONS,
   ...PAYMENT_BATCH_FUNCTIONS,
   ...SCHEDULE_FUNCTIONS,
@@ -812,7 +822,6 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "activity:list", handler: activityFns.listPortable }),
   definePortableQuery({ name: "activity:listForRecord", handler: activityFns.listForRecordPortable }),
   definePortableMutation({ name: "activity:log", handler: activityFns.logPortable }),
-  definePortableQuery({ name: "activity:exportPage", handler: activityFns.exportPagePortable }),
 
   // inspections
   definePortableQuery({ name: "inspections:list", handler: inspectionsFns.inspectionsList }),
@@ -942,8 +951,6 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "expenseReports:setStatus", handler: expenseReportsFns.setStatusPortable }),
   definePortableMutation({ name: "expenseReports:remove", handler: expenseReportsFns.removePortable }),
   definePortableQuery({ name: "expenseReports:approvalQueue", handler: expenseReportsFns.approvalQueuePortable }),
-  definePortableQuery({ name: "expenseReports:approvalRulePeople", handler: expenseReportsFns.approvalRulePeoplePortable }),
-  definePortableQuery({ name: "expenseReports:waitingForMe", handler: expenseReportsFns.waitingForMePortable }),
   definePortableMutation({ name: "expenseReports:decide", handler: expenseReportsFns.decidePortable }),
   definePortableMutation({ name: "expenseReports:bulkApprove", handler: expenseReportsFns.bulkApprovePortable }),
   definePortableMutation({ name: "expenseReports:saveApprovalRules", handler: expenseReportsFns.saveApprovalRulesPortable }),

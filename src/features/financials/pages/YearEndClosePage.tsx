@@ -23,6 +23,7 @@ import { BooksNav } from "../components/BooksNav";
 import { LedgerChangeItem, type LedgerChangeRow } from "../components/LedgerHistory";
 import { booksErrorMessage } from "../settings/booksSettings";
 import { yearChangeLogFiles } from "../changeLog/yearChangeLog";
+import { InviteAccountantAction } from "../access/FinanceSeatParts";
 
 /* ------------------------------------------------------------- query shapes */
 
@@ -158,11 +159,14 @@ export function YearEndClosePage() {
           </>
         }
         actions={
-          permissions.canExport && (
-            <button type="button" className="btn-action btn-action--primary" disabled={!overview || packing} onClick={() => void downloadPack()}>
-              <Download size={12} aria-hidden="true" /> {packing ? "Preparing…" : "Hand-off pack"}
-            </button>
-          )
+          <>
+            <InviteAccountantAction className="btn-action" hideWhenNotAllowed />
+            {permissions.canExport && (
+              <button type="button" className="btn-action btn-action--primary" disabled={!overview || packing} onClick={() => void downloadPack()}>
+                <Download size={12} aria-hidden="true" /> {packing ? "Preparing…" : "Hand-off pack"}
+              </button>
+            )}
+          </>
         }
       />
       <BooksNav />

@@ -7,6 +7,7 @@
  * oracle. `setRole` is role-gated through the portable `requireRolePortable`.
  */
 
+import { isFinanceSeat, organizationLocalDate, validateAccessEndsOn } from "../financeAccessWindow";
 import { notifyFinanceRoleChange } from "./financeNotifications";
 import { assertValid, validateWorkspaceUserInput } from "../recordValidation";
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
@@ -97,12 +98,27 @@ function roleChangeSummary(target: { _id: string; displayName?: unknown; email?:
   return `Changed ${userDisplayName(target)}'s role from ${previousRole || "no role"} to ${newRole}.`;
 }
 
+/**
+ * The "access ends on" field for a save: set or cleared when the caller sends
+ * it, cleared when the role is no longer a finance seat, otherwise untouched.
+ */
+async function accessEndsOnField(ctx: PortableMutationCtx, args: { societyId: string; role: string; accessEndsOn?: string }, target: Record<string, unknown> | undefined) {
+  if (!isFinanceSeat(args.role)) return target?.accessEndsOn ? { accessEndsOn: undefined } : {};
+  if (args.accessEndsOn === undefined) return {};
+  const value = args.accessEndsOn.trim();
+  if (value === String(target?.accessEndsOn ?? "")) return {};
+  const problem = validateAccessEndsOn(value, args.role, organizationLocalDate(await ctx.db.get(args.societyId, "societies")));
+  if (problem) throw new Error(problem);
+  return { accessEndsOn: value || undefined };
+}
+
 export async function setRolePortable(ctx: PortableMutationCtx, { id, role, actingUserId }: { id: string; role: string; actingUserId?: string }) {
   if (!ROLES.includes(role as Role)) throw new Error("Invalid workspace role.");
   const target = await requireOwnedRow(ctx, "users", id);
   const actor = await requireMembershipManager(ctx, target.societyId, target.role, role, actingUserId);
   await assertActiveOwnerRemains(ctx, target, role, target.status || "Active");
-  await ctx.db.patch(id, { role });
+  // An end date belongs to a finance seat; leaving one clears it.
+  await ctx.db.patch(id, { role, ...(target.accessEndsOn && !isFinanceSeat(role) ? { accessEndsOn: undefined } : {}) });
   const previousRole = String(target.role ?? "");
   await recordMembershipChange(ctx, target.societyId, actor._id, id, "role-changed", roleChangeSummary(target, previousRole, role), { previousRole, newRole: role });
   await notifyFinanceRoleChange(ctx, { societyId: target.societyId, targetName: userDisplayName(target), previousRole, newRole: role });
@@ -110,7 +126,7 @@ export async function setRolePortable(ctx: PortableMutationCtx, { id, role, acti
 
 export async function upsertUserPortable(ctx: PortableMutationCtx, args: {
   id?: string; societyId: string; email: string; displayName: string; role: string; status: string;
-  memberId?: string; directorId?: string; avatarColor?: string; actingUserId?: string;
+  memberId?: string; directorId?: string; avatarColor?: string; actingUserId?: string; accessEndsOn?: string;
 }) {
   assertRoleAndStatus(args.role, args.status);
   const target = args.id ? await getOwned(ctx, "users", args.id, args.societyId) : undefined;
@@ -129,6 +145,7 @@ export async function upsertUserPortable(ctx: PortableMutationCtx, args: {
     ...(Object.hasOwn(args, "memberId") ? { memberId: args.memberId } : {}),
     ...(Object.hasOwn(args, "directorId") ? { directorId: args.directorId } : {}),
     ...(Object.hasOwn(args, "avatarColor") ? { avatarColor: args.avatarColor } : {}),
+    ...(await accessEndsOnField(ctx, args, target)),
   };
   if (target) {
     await assertActiveOwnerRemains(ctx, target, args.role, args.status);
@@ -387,6 +404,8 @@ export async function ensureCurrentMembershipPortable(
     createdAtISO: target?.createdAtISO ?? now,
     emailVerifiedAtISO: principal.emailVerified ? now : undefined,
     lastLoginAtISO: now,
+    // A finance seat's end date set on the invitation.
+    ...(typeof invitation.accessEndsOn === "string" ? { accessEndsOn: invitation.accessEndsOn } : {}),
   };
   // Binding an existing placeholder requires this fresh, verified-email invitation;
   // matching an email alone never grants access.
