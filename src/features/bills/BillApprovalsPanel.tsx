@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Check, ReceiptText, X } from "lucide-react";
 import { FIELD_TYPES, RecordListTable, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
 import { api } from "@/lib/convexApi";
+import { optimisticBillDecision } from "../financials/approvals/optimisticDecisions";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { usePermissionedMutation } from "../../hooks/usePermissionedMutation";
 import { EmptyState } from "../../components/ui";
@@ -69,7 +70,8 @@ export function useBillsAwaitingApproval(societyId: string | undefined) {
  * to its panel on the Bills page.
  */
 export function BillApprovalsPanel({ rows, loading }: { rows: BillRow[]; loading: boolean }) {
-  const decide = usePermissionedMutation(api.bills.decide, true);
+  // Approving shows at once; Convex rolls it back if the server refuses.
+  const decide = usePermissionedMutation(api.bills.decide, true).withOptimisticUpdate(optimisticBillDecision);
   const prompt = usePrompt();
   const toast = useToast();
   const navigate = useNavigate();

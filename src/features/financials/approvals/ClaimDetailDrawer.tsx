@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import { Link } from "react-router-dom";
 import { BellRing, Check, CircleDollarSign, Link2, Send, Undo2, X } from "lucide-react";
 import { api } from "@/lib/convexApi";
+import { optimisticClaimDecision } from "./optimisticDecisions";
 import { Badge, Banner, Drawer, Field } from "../../../components/ui";
 import { Select } from "../../../components/Select";
 import { Money } from "../../../components/Money";
@@ -66,7 +67,8 @@ export function ClaimDetailDrawer({
   /** Open another claim (the duplicate's "View"). */
   onOpenClaim?: (id: string) => void;
 }) {
-  const decide = useMutation(api.expenseReports.decide);
+  // The decision shows at once in the queue; Convex rolls it back if the server refuses.
+  const decide = useMutation(api.expenseReports.decide).withOptimisticUpdate(optimisticClaimDecision);
   const setStatus = useMutation(api.expenseReports.setStatus);
   const attachReceipt = useMutation(api.expenseReports.attachReceipt);
   const accounts = useQuery(api.financialHub.accounts, row ? { societyId: societyId as any } : "skip") as any[] | undefined;
