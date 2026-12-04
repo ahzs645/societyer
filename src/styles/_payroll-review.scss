@@ -129,3 +129,76 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+// Payroll home: next pay date, to-do list and cost chart.
+.payroll-home {
+  display: grid;
+  gap: token(s-3);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  margin-bottom: token(s-4);
+  min-width: 0;
+
+  .card {
+    margin: 0;
+  }
+  .card__title {
+    display: inline-flex;
+    align-items: center;
+    gap: token(s-1);
+  }
+  &__date {
+    margin: 0;
+    font-size: token(fs-xl);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  &__next p {
+    margin: token(s-1) 0 token(s-2);
+  }
+  &__list {
+    display: grid;
+    gap: token(s-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  &__item {
+    display: flex;
+    align-items: center;
+    gap: token(s-2);
+    min-height: 44px;
+    padding: token(s-1) token(s-2);
+    border-radius: token(r-md);
+    color: inherit;
+    text-decoration: none;
+    > span {
+      flex: 1;
+      min-width: 0;
+    }
+    &:hover,
+    &:focus-visible {
+      background: token(bg-hover-alpha);
+    }
+    &--danger > svg:first-child {
+      color: token(danger);
+    }
+    &--warn > svg:first-child {
+      color: token(warn);
+    }
+  }
+  &__clear {
+    display: flex;
+    align-items: center;
+    gap: token(s-2);
+    margin: 0;
+    color: token(text-secondary);
+  }
+  &__chart {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  @media (max-width: 760px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

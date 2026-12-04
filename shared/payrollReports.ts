@@ -576,3 +576,31 @@ export function payrollReportTextRows(report: PayrollReport): string[][] {
   );
   return [[report.title], [`${report.subtitle} · ${report.range.from} to ${report.range.to}`], [], header, ...body, ...(report.notes.length ? [[], ...report.notes.map((note) => [note])] : [])];
 }
+
+/* --------------------------------------------------- payroll home chart */
+
+export type PayrollMonthCost = { month: string; date: string; grossCents: number; employerCents: number; totalCents: number; runs: number };
+
+/**
+ * Total payroll cost (gross plus employer CPP, CPP2 and EI) for each of the
+ * twelve months ending with `today`'s month, from runs paid by `today`.
+ */
+export function payrollMonthlyCost(runs: ReadonlyArray<PayRunAmounts & { payDate: string }>, today: string): PayrollMonthCost[] {
+  const year = Number(today.slice(0, 4)), month = Number(today.slice(5, 7));
+  const months: PayrollMonthCost[] = Array.from({ length: 12 }, (_, index) => {
+    const date = monthStart(year, month - 11 + index);
+    return { month: date.slice(0, 7), date, grossCents: 0, employerCents: 0, totalCents: 0, runs: 0 };
+  });
+  const byMonth = new Map(months.map((entry) => [entry.month, entry]));
+  for (const run of runs) {
+    if (run.payDate > today) continue;
+    const entry = byMonth.get(run.payDate.slice(0, 7));
+    if (!entry) continue;
+    const total = employerCostCents(run), gross = Math.round(run.grossCents || 0);
+    entry.grossCents += gross;
+    entry.employerCents += total - gross;
+    entry.totalCents += total;
+    entry.runs += 1;
+  }
+  return months;
+}

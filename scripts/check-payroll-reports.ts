@@ -17,6 +17,7 @@ import {
   buildPayrollRegister,
   buildPayrollSummary,
   buildSourceDeductionsReport,
+  payrollMonthlyCost,
   payrollReportRange,
   payrollReportTextRows,
   payrollSummaryEntries,
@@ -211,3 +212,17 @@ assert.equal(text[3][0], "Employee / pay run", "header after the title lines");
 assert.ok(text.some((cells) => cells[0] === "Total" && cells[1] === (sumRuns("grossCents") / 100).toFixed(2)), "money is written in dollars");
 
 console.log("payroll reports: register, summary/T4, source deductions, employer costs, roster and presets ok");
+
+/* payroll home chart */
+{
+  const months = payrollMonthlyCost(runs, "2026-03-25");
+  assert.equal(months.length, 12);
+  assert.equal(months[0].month, "2025-04");
+  assert.equal(months[11].month, "2026-03");
+  const feb = months.find((entry) => entry.month === "2026-02")!;
+  assert.equal(feb.runs, 2);
+  assert.equal(feb.totalCents, [february, februaryExtra].reduce((total, row) => total + row.grossCents + row.cppEmployerCents + (row.cpp2EmployerCents ?? 0) + row.eiEmployerCents, 0));
+  assert.equal(months.find((entry) => entry.month === "2025-12")!.runs, 1, "last year's December run is in the window");
+  assert.equal(payrollMonthlyCost(runs, "2026-03-19").find((entry) => entry.month === "2026-03")!.runs, 0, "a run after today isn't counted yet");
+  console.log("payroll home chart: monthly cost ok");
+}

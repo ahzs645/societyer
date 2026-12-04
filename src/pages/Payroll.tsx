@@ -25,6 +25,7 @@ import type { PayrollWorkspace } from "../features/businessRegisters/types";
 import { PayrollSetupPanel } from "../features/financials/planning/PayrollSetupPanel";
 import { PAY_RUN_PARAM, REMITTANCE_PARAM } from "../features/businessRegisters/payrollLinks";
 
+const PayrollHomePanel = lazy(() => import("../features/payrollCalculation/PayrollHomePanel").then((module) => ({ default: module.PayrollHomePanel })));
 const PayrollReportsPanel = lazy(() => import("../features/payrollCalculation/PayrollReportsPanel").then((module) => ({ default: module.PayrollReportsPanel })));
 
 const TABS = ["runs", "remittances", "slips", "roes", "reports"] as const;
@@ -217,6 +218,10 @@ export function PayrollPage() {
           </>
         }
       />
+
+      <Suspense fallback={<SkeletonRows rows={3} columns={3} />}>
+        <PayrollHomePanel societyId={society._id} workspace={workspace} />
+      </Suspense>
 
       <StatStrip className="payroll-stats" ariaLabel="Payroll summary">
         <StatTile
