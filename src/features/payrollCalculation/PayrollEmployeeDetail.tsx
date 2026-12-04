@@ -157,6 +157,7 @@ export function PayrollEmployeeDetail({
           <PayrollStatementActions
             societyId={societyId}
             statement={employee.statement}
+            showRunActions={false}
           />
         </>
       ) : (

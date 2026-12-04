@@ -22,7 +22,8 @@ import { PayrollPayTable } from "./PayrollPayTable";
 import { PayrollStatusBadge, payrollRunTypeLabel } from "./payrollStatus";
 import { PayrollEhtReconciliationPanel } from "./PayrollEhtReconciliationPanel";
 import { PayrollRunSignoff } from "./PayrollRunSignoff";
-import { PayrollCalculationLedgerStatus, PayrollPostingToggle, usePayrollPostingReadiness } from "./PayrollLedgerControls";
+import { PayrollRunStatementsPanel } from "../payrollSelfService/RunStatementActions";
+import { journalEntryHref, PayrollCalculationLedgerStatus, PayrollPostingToggle, usePayrollPostingReadiness } from "./PayrollLedgerControls";
 import { payrollFailure, usePayrollPages } from "./payrollUi";
 import {
   formCheck,
@@ -537,6 +538,7 @@ export function PayrollSavedReview({
           {notice}
         </p>
       )}
+      {finalized && <PayrollRunStatementsPanel societyId={societyId} calculationId={record._id} />}
       <PayrollResultReview
         societyId={societyId}
         result={record.result}
@@ -557,9 +559,11 @@ export function PayrollSavedReview({
         </div>
         <div className="card__body">
           <p className="muted">
-            Review this concrete saved result before approval. Finalization
-            creates the payroll register record and optional accrual journal.
-            Payments and external filings are separate actions.
+            {mutable
+              ? "Check each person's pay above. Approving locks these amounts; nothing is paid or recorded yet, and the draft can still be edited until it's approved."
+              : approved
+                ? "Finalizing records this run in the payroll register and, if you choose, posts its journal to the books. It doesn't send money or file anything with the CRA; you pay people and remit separately."
+                : "This run is finished. Link the bank payment when people have been paid, and post it to the books if it isn't there yet."}
           </p>
           <PayrollRunSignoff societyId={societyId} calculationId={id} />
           <div className="payroll-calculator__actions">
@@ -660,15 +664,17 @@ export function PayrollSavedReview({
             </p>
           )}
           <PayrollCalculationLedgerStatus societyId={societyId} calculationId={id} status={record.status} journalEntryIds={record.journalEntryIds} hasPayments={linkedPayments.length > 0} canWrite={canWrite} />
-          {record.journalEntryIds?.length ? (
-            <details>
-              <summary>Retained journal references</summary>
+          {record.journalEntryIds && record.journalEntryIds.length > 1 ? (
+            <div>
+              <p className="muted">Other journal entries for this run</p>
               <ul>
-                {record.journalEntryIds.map((entry) => (
-                  <li key={entry}>{entry}</li>
+                {record.journalEntryIds.slice(1).map((entry, index) => (
+                  <li key={entry}>
+                    <Link to={journalEntryHref(entry)}>Journal entry {index + 2}</Link>
+                  </li>
                 ))}
               </ul>
-            </details>
+            </div>
           ) : null}
         </div>
       </section>
@@ -714,7 +720,7 @@ export function PayrollSavedReview({
                     </>
                   );
                 if (field.name === "journalEntryId")
-                  return payment.journalEntryId ? <Link to={`/app/financials/journal-entries?entry=${encodeURIComponent(payment.journalEntryId)}`}>{payment.journalEntryId}</Link> : <span className="muted">—</span>;
+                  return payment.journalEntryId ? <Link to={journalEntryHref(payment.journalEntryId)}>Open journal entry</Link> : <span className="muted">—</span>;
                 return undefined;
               }}
               renderPhoneCard={(payment, { open, selecting }) => (

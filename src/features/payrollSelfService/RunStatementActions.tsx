@@ -10,6 +10,8 @@ import { Badge } from "../../components/ui";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { createStoredZip, triggerBlobDownload } from "../../lib/zip";
 import { useFinancePermissions } from "../../hooks/useFinancePermissions";
+import { usePermissions } from "../../hooks/usePermissions";
+import { PAYROLL_RECORD_PERMISSION } from "../../../shared/functions/payrollRecordAccess";
 import { payrollStatementReport, type PayrollStatement } from "../../../shared/payrollReporting";
 import { statementFileName, uniqueFileNames } from "../../../shared/payrollSelfService";
 import type { runStatementsPortable, RunDelivery } from "../../../shared/functions/payrollSelfService";
@@ -213,4 +215,18 @@ export function PayrollRunStatementActions({ societyId, calculationId, data }: {
       </div>
     </section>
   );
+}
+
+/**
+ * The run-level statement panel for a finalized calculation, loading its own
+ * data: mounted once at the top of the finished run's review. Hidden from
+ * people who can't read payroll records (Owners and Admins can).
+ */
+export function PayrollRunStatementsPanel({ societyId, calculationId }: { societyId: string; calculationId: string }) {
+  const permissions = usePermissions();
+  const payrollAdmin = permissions.loaded && permissions.can("financials:read") && permissions.can(PAYROLL_RECORD_PERMISSION);
+  const data = useQuery(api.payrollSelfService.runStatements, payrollAdmin ? { societyId, calculationId } : "skip") as RunStatements | undefined;
+  if (!payrollAdmin) return null;
+  if (data === undefined) return <p className="muted" role="status">Loading pay statements…</p>;
+  return <PayrollRunStatementActions societyId={societyId} calculationId={calculationId} data={data} />;
 }
