@@ -3,7 +3,7 @@ import type { PayrollT4AnnualRecord } from "../payrollReporting";
 import { getOwned } from "./access";
 import { payrollBounded, payrollOrganization, payrollRead, type PayrollRow } from "./payrollCalculationData";
 import { payrollYear } from "../payrollCalculationValidation";
-import { providerHandlesSlips, recordedPayRunName } from "../businessRegisters";
+import { humanDate, providerHandlesSlips, recordedPayRunName } from "../businessRegisters";
 
 type AnnualRecord = PayrollT4AnnualRecord & { sourceCount: number; complete: boolean };
 type RoeSource = { employeeId: string; employeeName: string; payFrequency: string; periods: Array<{ periodStart: string; periodEnd: string; payDate: string; insurableEarningsCents: number; insurableHours: number }>; complete: boolean };
@@ -109,7 +109,7 @@ export async function exportContextPortable(ctx: PortableQueryCtx, args: { socie
   }
   else for (const opening of page.page) {
     sourceCount++;
-    const employee = await ownedEmployee(opening.employeeId), label = `Opening balance ${opening._id}`;
+    const employee = await ownedEmployee(opening.employeeId), label = `${String(`${employee.firstName ?? ""} ${employee.lastName ?? ""}`.trim() || "This employee")}'s opening balance${typeof opening.coveredThroughDate === "string" ? ` (to ${humanDate(opening.coveredThroughDate)})` : ""}`;
     const ytd = opening.ytd;
     try {
       if (!opening.sameEmployerConfirmed || opening.legalEmployerId !== args.societyId) throw new Error(`${label} needs confirmed same-legal-employer provenance.`);
