@@ -73,3 +73,69 @@
     min-height: 44px;
   }
 }
+
+/* Payment batch panel: each payment, its payee, amount, bank details and actions. */
+.payment-batches-page > .tabs { margin-bottom: var(--s-3); }
+.batch-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.batch-items__item {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+.batch-items__item--returned { border-color: var(--danger-soft); }
+.batch-items__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.batch-items__head > .money { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.batch-items__payee {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--fw-medium);
+}
+.batch-items__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--s-3);
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
+.batch-items__warn { color: var(--warn); font-weight: var(--fw-medium); }
+.batch-items__returned { margin: var(--s-1) 0 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.batch-items__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.batch-items__actions:empty { display: none; }
+.batch-items__actions .select { min-width: 160px; }
+.batch-items__total {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: var(--s-2);
+  margin: var(--s-2) 0 0;
+  font-weight: var(--fw-semibold);
+}
+.batch-files { margin: 0; padding-left: 1.1rem; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.batch-confirm { display: flex; flex-direction: column; gap: var(--s-3); margin: var(--s-3) 0 0; padding: 0; list-style: none; }
+.batch-confirm__row { display: grid; gap: var(--s-1); }
+.batch-confirm__fields {
+  display: grid;
+  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
+  gap: var(--s-2);
+}
+@media (max-width: 560px) {
+  .batch-confirm__fields { grid-template-columns: minmax(0, 1fr); }
+}

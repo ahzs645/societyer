@@ -1,79 +1,157 @@
-import { Undo2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Undo2, Users } from "lucide-react";
+import { FIELD_TYPES, RecordListTable, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
+import { Badge, EmptyState } from "../../components/ui";
 import { Money } from "../../components/Money";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { PAYABLE_ISSUE_LABEL } from "../../../shared/payables/consolidation";
 import type { PayableItemView, PayablesWorkspace } from "./types";
 
-/** The Problems, By person and Linked tabs of the Payouts page. */
+/**
+ * The Problems, By person and Linked tabs of the Payouts page, each on the
+ * shared record table: search, sortable columns, column choice and phone
+ * cards with the amount on the first line.
+ */
 
 type ItemsById = ReadonlyMap<string, PayableItemView>;
 
+const itemNames = (ids: readonly string[], itemsById: ItemsById) => ids.map((id) => itemsById.get(id)?.description || "Untitled item").join(" · ");
+
+/* ---------------------------------------------------------------- problems */
+
+const PROBLEMS_TABLE = staticRecordTable({
+  id: "payout-problems",
+  nameSingular: "payoutProblem",
+  namePlural: "payoutProblems",
+  labelSingular: "Problem",
+  labelPlural: "Problems",
+  labelIdentifierFieldName: "payeeName",
+  fields: [
+    { name: "kindLabel", label: "Problem", fieldType: FIELD_TYPES.TEXT, size: 180 },
+    { name: "payeeName", label: "Person", fieldType: FIELD_TYPES.TEXT, size: 180 },
+    { name: "message", label: "What happened", fieldType: FIELD_TYPES.TEXT, size: 360, config: { groupable: false } },
+    { name: "items", label: "Items", fieldType: FIELD_TYPES.TEXT, size: 260, isVisible: false, config: { groupable: false } },
+    { name: "amountCents", label: "Amount", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true } },
+  ],
+});
+
+type ProblemRecord = { _id: string; kind: string; kindLabel: string; payeeName: string; message: string; items: string; amountCents: number };
+
 export function PayoutProblems({ workspace, itemsById }: { workspace: PayablesWorkspace; itemsById: ItemsById }) {
+  const records: ProblemRecord[] = workspace.issues.map((issue, index) => ({
+    _id: `${issue.kind}-${issue.itemIds.join(",")}-${index}`,
+    kind: issue.kind,
+    kindLabel: PAYABLE_ISSUE_LABEL[issue.kind],
+    payeeName: issue.payeeName,
+    message: issue.message,
+    items: itemNames(issue.itemIds, itemsById),
+    amountCents: issue.amountCents,
+  }));
   return (
-    <div className="card">
-      <div className="card__head"><h2 className="card__title">Where the app and the bank disagree</h2></div>
-      <div className="card__body">
-        {workspace.issues.length === 0 ? (
-          <p className="muted">Nothing to look at. Every paid item has a bank payment, and every linked payment matches its items.</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="table table--report">
-              <thead><tr><th>Problem</th><th>Person</th><th>What happened</th><th className="num">Amount</th></tr></thead>
-              <tbody>
-                {workspace.issues.map((issue, index) => (
-                  <tr key={`${issue.kind}-${issue.itemIds.join(",")}-${index}`}>
-                    <td><span className={`badge ${issue.kind === "long_unpaid" ? "badge--gray" : "badge--warn"}`}>{PAYABLE_ISSUE_LABEL[issue.kind]}</span></td>
-                    <td>{issue.payeeName}</td>
-                    <td>
-                      {issue.message}
-                      <div className="muted payout-items">{issue.itemIds.map((id) => itemsById.get(id)?.description || "Untitled item").join(" · ")}</div>
-                    </td>
-                    <td className="num"><Money cents={issue.amountCents} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
+    <RecordListTable<ProblemRecord>
+      table={PROBLEMS_TABLE}
+      tableId="payout-problems"
+      label="Where the app and the bank disagree"
+      icon={<AlertTriangle size={14} />}
+      records={records}
+      renderCell={({ record, field }) => {
+        if (field.name === "kindLabel") return <Badge tone={record.kind === "long_unpaid" ? "gray" : "warn"}>{record.kindLabel}</Badge>;
+        if (field.name === "message") return <span>{record.message}<span className="muted payout-items"> {record.items}</span></span>;
+        return undefined;
+      }}
+      renderPhoneCard={(record) => (
+        <RecordTablePhoneCard
+          title={<span className="bill-card__head"><span className="bill-card__vendor">{record.payeeName}</span><Money cents={record.amountCents} /><Badge tone={record.kind === "long_unpaid" ? "gray" : "warn"}>{record.kindLabel}</Badge></span>}
+          recordName={`${record.kindLabel}: ${record.payeeName}`}
+          meta={[record.message]}
+          detail={[record.items]}
+        />
+      )}
+      emptyState={<EmptyState icon={<CheckCircle2 size={20} />} title="Nothing to look at" description="Every paid item has a bank payment, and every linked payment matches its items." />}
+    />
   );
 }
 
+/* -------------------------------------------------------------- by person */
+
+const PEOPLE_TABLE = staticRecordTable({
+  id: "payout-people",
+  nameSingular: "payoutPerson",
+  namePlural: "payoutPeople",
+  labelSingular: "Person and month",
+  labelPlural: "People and months",
+  labelIdentifierFieldName: "payeeName",
+  fields: [
+    { name: "payeeName", label: "Person", fieldType: FIELD_TYPES.TEXT, size: 200 },
+    { name: "month", label: "Month", fieldType: FIELD_TYPES.DATE, size: 120 },
+    { name: "itemCount", label: "Items", fieldType: FIELD_TYPES.NUMBER, size: 90 },
+    { name: "owedCents", label: "Owed", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true } },
+    { name: "sourcePaidCents", label: "Paid (app says)", fieldType: FIELD_TYPES.CURRENCY, size: 140, config: { isCents: true } },
+    { name: "bankPaidCents", label: "Paid (bank)", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true } },
+    { name: "openCents", label: "Still open", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true } },
+    { name: "issueCount", label: "Problems", fieldType: FIELD_TYPES.NUMBER, size: 100 },
+  ],
+});
+
+type PersonRecord = { _id: string; payeeName: string; month: string | null; itemCount: number; owedCents: number; sourcePaidCents: number; bankPaidCents: number; openCents: number; issueCount: number };
+
 export function PayoutPeople({ workspace }: { workspace: PayablesWorkspace }) {
+  const records: PersonRecord[] = workspace.rows.map((row) => ({
+    _id: row.key,
+    payeeName: row.payeeName,
+    month: row.period ? `${row.period}-01` : null,
+    itemCount: row.itemCount,
+    owedCents: row.owedCents,
+    sourcePaidCents: row.sourcePaidCents,
+    bankPaidCents: row.bankPaidCents,
+    openCents: row.openCents,
+    issueCount: row.issueCount,
+  }));
   return (
-    <div className="card">
-      <div className="card__head"><h2 className="card__title">Totals by person and month</h2></div>
-      <div className="card__body">
-        {workspace.rows.length === 0 ? (
-          <p className="muted">Nothing imported yet.</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="table table--report">
-              <thead>
-                <tr><th>Person</th><th>Month</th><th className="num">Items</th><th className="num">Owed</th><th className="num">Paid (app says)</th><th className="num">Paid (bank)</th><th className="num">Still open</th><th className="num">Problems</th></tr>
-              </thead>
-              <tbody>
-                {workspace.rows.map((row) => (
-                  <tr key={row.key}>
-                    <td>{row.payeeName}</td>
-                    <td>{row.period ? formatDate(`${row.period}-01`, "MMM yyyy") : <span className="muted">No date</span>}</td>
-                    <td className="num">{row.itemCount}</td>
-                    <td className="num"><Money cents={row.owedCents} /></td>
-                    <td className="num"><Money cents={row.sourcePaidCents} /></td>
-                    <td className="num"><Money cents={row.bankPaidCents} /></td>
-                    <td className="num"><Money cents={row.openCents} /></td>
-                    <td className="num">{row.issueCount ? <span className="badge badge--warn">{row.issueCount}</span> : <span className="muted">—</span>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
+    <RecordListTable<PersonRecord>
+      table={PEOPLE_TABLE}
+      tableId="payout-people"
+      label="Totals by person and month"
+      icon={<Users size={14} />}
+      records={records}
+      renderCell={({ record, field }) => {
+        if (field.name === "month") return record.month ? formatDate(record.month, "MMM yyyy") : <span className="muted">No date</span>;
+        if (field.name === "issueCount") return record.issueCount ? <Badge tone="warn">{record.issueCount}</Badge> : <span className="muted">—</span>;
+        return undefined;
+      }}
+      renderPhoneCard={(record) => (
+        <RecordTablePhoneCard
+          title={<span className="bill-card__head"><span className="bill-card__vendor">{record.payeeName}</span><Money cents={record.openCents} />{record.issueCount ? <Badge tone="warn">{record.issueCount} to check</Badge> : null}</span>}
+          recordName={record.payeeName}
+          meta={[record.month ? formatDate(record.month, "MMM yyyy") : "No date", <span key="owed">Owed <Money cents={record.owedCents} /></span>, <span key="bank">Bank paid <Money cents={record.bankPaidCents} /></span>]}
+        />
+      )}
+      emptyState={<EmptyState icon={<Users size={20} />} title="Nothing imported yet" description="Import what's owed from a source above to see totals for each person and month." />}
+    />
   );
 }
+
+/* ------------------------------------------------------------------ linked */
+
+const LINKED_TABLE = staticRecordTable({
+  id: "payout-linked",
+  nameSingular: "payoutLink",
+  namePlural: "payoutLinks",
+  labelSingular: "Linked payment",
+  labelPlural: "Linked payments",
+  labelIdentifierFieldName: "description",
+  fields: [
+    { name: "date", label: "Paid", fieldType: FIELD_TYPES.DATE, size: 120 },
+    { name: "description", label: "Bank line", fieldType: FIELD_TYPES.TEXT, size: 240 },
+    { name: "payeeName", label: "Paid to", fieldType: FIELD_TYPES.TEXT, size: 180 },
+    { name: "items", label: "Paid for", fieldType: FIELD_TYPES.TEXT, size: 280, config: { groupable: false } },
+    { name: "paidCents", label: "Bank amount", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: { isCents: true } },
+    { name: "itemsCents", label: "Items", fieldType: FIELD_TYPES.CURRENCY, size: 120, config: { isCents: true } },
+    { name: "decidedByName", label: "Linked by", fieldType: FIELD_TYPES.TEXT, size: 160 },
+    { name: "decidedOn", label: "Linked on", fieldType: FIELD_TYPES.DATE, size: 120, isVisible: false },
+  ],
+});
+
+type LinkedRecord = { _id: string; date: string | null; description: string; payeeName: string; items: string; paidCents: number; itemsCents: number; decidedByName: string; decidedOn: string; decidedAtISO: string; removed: boolean };
 
 export function PayoutLinked({ workspace, itemsById, canWrite, busy, onUndo }: {
   workspace: PayablesWorkspace;
@@ -82,47 +160,52 @@ export function PayoutLinked({ workspace, itemsById, canWrite, busy, onUndo }: {
   busy: boolean;
   onUndo: (id: string) => void;
 }) {
+  const records: LinkedRecord[] = workspace.confirmed.map((row) => {
+    const items = row.itemIds.map((id) => itemsById.get(id)).filter((item): item is PayableItemView => Boolean(item));
+    return {
+      _id: row._id,
+      date: row.transaction?.date ?? null,
+      description: row.transaction?.description ?? "The bank line was removed",
+      payeeName: items[0]?.payeeName ?? "",
+      items: row.allocations?.length
+        ? row.allocations.map(({ itemId, amountCents }) => `${itemsById.get(itemId)?.description || "Untitled item"} ${(amountCents / 100).toFixed(2)}`).join(" · ")
+        : items.map((item) => item.description || "Untitled item").join(" · "),
+      paidCents: row.paidCents,
+      itemsCents: row.itemsCents,
+      decidedByName: row.decidedByName ?? "",
+      decidedOn: row.decidedAtISO.slice(0, 10),
+      decidedAtISO: row.decidedAtISO,
+      removed: !row.transaction,
+    };
+  });
+  const undo = (record: LinkedRecord) => canWrite ? (
+    <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={(event) => { event.stopPropagation(); onUndo(record._id); }} aria-label={`Undo the link for ${record.description}`}>
+      <Undo2 size={12} aria-hidden="true" /> Undo
+    </button>
+  ) : null;
   return (
-    <div className="card">
-      <div className="card__head"><h2 className="card__title">Linked bank payments</h2></div>
-      <div className="card__body">
-        {workspace.confirmed.length === 0 ? (
-          <p className="muted">Payments you confirm are listed here, with what they paid.</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="table table--report">
-              <thead><tr><th>Paid</th><th>Bank line</th><th>Paid for</th><th className="num">Bank amount</th><th className="num">Items</th><th>Linked by</th><th /></tr></thead>
-              <tbody>
-                {workspace.confirmed.map((row) => {
-                  const items = row.itemIds.map((id) => itemsById.get(id)).filter((item): item is PayableItemView => Boolean(item));
-                  return (
-                    <tr key={row._id}>
-                      <td>{row.transaction ? formatDate(row.transaction.date) : <span className="muted">Removed</span>}</td>
-                      <td>{row.transaction?.description ?? <span className="muted">The bank line was removed</span>}</td>
-                      <td>
-                        {items[0]?.payeeName ?? "—"}
-                        <div className="muted payout-items">{row.allocations ? row.allocations.map(({ itemId, amountCents }, index) => (
-                          <span key={itemId}>{index > 0 && " · "}{itemsById.get(itemId)?.description || "Untitled item"} <Money cents={amountCents} currency={itemsById.get(itemId)?.currency} /></span>
-                        )) : items.map((item) => item.description || "Untitled item").join(" · ")}</div>
-                      </td>
-                      <td className="num"><Money cents={row.paidCents} /></td>
-                      <td className="num"><Money cents={row.itemsCents} /></td>
-                      <td className="muted">{row.decidedByName ?? "—"}<div>{formatDateTime(row.decidedAtISO)}</div></td>
-                      <td>
-                        {canWrite && (
-                          <button type="button" className="btn-action" disabled={busy} onClick={() => onUndo(row._id)} aria-label="Undo this link">
-                            <Undo2 size={12} aria-hidden="true" /> Undo
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
+    <RecordListTable<LinkedRecord>
+      table={LINKED_TABLE}
+      tableId="payout-linked"
+      label="Linked bank payments"
+      icon={<CheckCircle2 size={14} />}
+      records={records}
+      renderCell={({ record, field }) => {
+        if (field.name === "date") return record.date ? formatDate(record.date) : <span className="muted">Removed</span>;
+        if (field.name === "description" && record.removed) return <span className="muted">{record.description}</span>;
+        if (field.name === "decidedByName") return <span>{record.decidedByName || "—"}<span className="muted"> · {formatDateTime(record.decidedAtISO)}</span></span>;
+        return undefined;
+      }}
+      renderRowActions={(record) => undo(record)}
+      renderPhoneCard={(record) => (
+        <RecordTablePhoneCard
+          title={<span className="bill-card__head"><span className="bill-card__vendor">{record.payeeName || record.description}</span><Money cents={record.paidCents} /></span>}
+          recordName={record.description}
+          meta={[record.date ? formatDate(record.date) : "Bank line removed", record.description]}
+          detail={[record.items]}
+        />
+      )}
+      emptyState={<EmptyState icon={<CheckCircle2 size={20} />} title="No linked payments yet" description="Payments you confirm on the To check tab are listed here, with what they paid." />}
+    />
   );
 }
