@@ -1,9 +1,11 @@
+// Block flow, as on other finance pages: a grid here squeezed the page header
+// to one line so the subtitle ran over its rule. The sections under the tabs
+// keep their spacing.
 .sales-tax-page {
   min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: var(--s-4);
+}
+.sales-tax-page > .sales-tax-tabs ~ * {
+  margin-top: var(--s-4);
 }
 
 .sales-tax-page .books-nav, .sales-tax-tabs, .sales-tax-period, .sales-tax-worksheet, .sales-tax-history {
