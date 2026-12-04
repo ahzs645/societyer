@@ -7,6 +7,7 @@ import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useSociety } from "../../../hooks/useSociety";
 import { PageHeader, PageLoading, SeedPrompt } from "../../../pages/_helpers";
 import { EmptyState } from "../../../components/ui";
+import { FIELD_TYPES, RecordListTable, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
 import { Select } from "../../../components/Select";
 import { Money } from "../../../components/Money";
 import { useConfirm } from "../../../components/Modal";
@@ -166,21 +167,15 @@ function BudgetsView({ societyId }: { societyId: Id<"societies"> }) {
             <div><dt>Difference</dt><dd><Money cents={totals.income - totals.expense} currency="CAD" /></dd></div>
             {totals.other !== 0 && <div><dt>Lines without an account</dt><dd><Money cents={totals.other} currency="CAD" /></dd></div>}
           </dl>
-          <ul className="budget-lines" aria-label={`FY ${year} budget lines`}>
-            {lines.map((line) => (
-              <BudgetLineItem
-                key={line._id}
-                line={line}
-                account={line.accountId ? accountById.get(line.accountId) : undefined}
-                fundName={line.fundRestrictionId ? fundById.get(line.fundRestrictionId) ?? "Fund" : null}
-                grantName={line.grantId ? grantById.get(line.grantId) ?? "Grant" : null}
-                monthLabels={data.monthLabels}
-                canWrite={canWrite}
-                onEdit={() => setEditing({ line })}
-                onDelete={() => void remove(line)}
-              />
-            ))}
-          </ul>
+          <BudgetLinesTable
+            year={year}
+            lines={lines}
+            chipsFor={(line) => budgetLineChips(line, line.accountId ? accountById.get(line.accountId) : undefined, line.fundRestrictionId ? fundById.get(line.fundRestrictionId) ?? "Fund" : null, line.grantId ? grantById.get(line.grantId) ?? "Grant" : null)}
+            monthLabels={data.monthLabels}
+            canWrite={canWrite}
+            onEdit={(line) => setEditing({ line })}
+            onDelete={(line) => void remove(line)}
+          />
         </>
       )}
       <BudgetLineDrawer open={editing !== null} line={editing?.line ?? null} fiscalYear={year} data={data} onClose={() => setEditing(null)} />
@@ -188,44 +183,100 @@ function BudgetsView({ societyId }: { societyId: Id<"societies"> }) {
   );
 }
 
-function BudgetLineItem({ line, account, fundName, grantName, monthLabels, canWrite, onEdit, onDelete }: {
-  line: BudgetPlanLine;
-  account: BudgetAccountOption | undefined;
-  fundName: string | null;
-  grantName: string | null;
-  monthLabels: string[];
-  canWrite: boolean;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
-  const months = budgetMonths(line);
-  const peak = Math.max(1, ...months.map((cents) => Math.abs(cents)));
-  const phasing = PHASING_LABELS[isBudgetPhasing(line.phasing) ? line.phasing : "even"];
-  const chips = [
+
+/** What a line is tied to: its account, program, fund and grant. */
+function budgetLineChips(line: BudgetPlanLine, account: BudgetAccountOption | undefined, fundName: string | null, grantName: string | null): string[] {
+  return [
     account ? `${account.code ? `${account.code} ` : ""}${account.name}` : null,
     line.programCode ? `Program: ${line.programCode}` : null,
     fundName ? `Fund: ${fundName}` : null,
     grantName ? `Grant: ${grantName}` : null,
   ].filter((chip): chip is string => Boolean(chip));
-  return (
-    <li className="budget-lines__item">
-      <div className="budget-lines__main">
-        <strong className="budget-lines__name">{line.category}</strong>
-        <span className="budget-lines__meta">
-          {chips.length ? chips.map((chip) => <span key={chip} className="budget-lines__chip">{chip}</span>) : <span className="budget-lines__chip budget-lines__chip--muted">No account: matched by name</span>}
-        </span>
-      </div>
-      <div className="budget-lines__spread">
+}
+
+const BUDGET_LINES_TABLE = staticRecordTable({
+  id: "budget-lines",
+  nameSingular: "budgetLine",
+  namePlural: "budgetLines",
+  labelSingular: "Budget line",
+  labelPlural: "Budget lines",
+  labelIdentifierFieldName: "category",
+  fields: [
+    { name: "category", label: "Line", fieldType: FIELD_TYPES.TEXT, size: 220 },
+    { name: "tiedTo", label: "Tied to", fieldType: FIELD_TYPES.TEXT, size: 300, config: { groupable: false, shrinkToFit: true } },
+    { name: "phasing", label: "Spread", fieldType: FIELD_TYPES.TEXT, size: 200 },
+    { name: "plannedCents", label: "Planned", fieldType: FIELD_TYPES.CURRENCY, size: 140, config: { isCents: true }, aggregate: "sum" },
+  ],
+});
+
+type BudgetLineRecord = { _id: string; category: string; tiedTo: string; chips: string[]; phasing: string; plannedCents: number; currency: string; line: BudgetPlanLine };
+
+/** A fiscal year's budget lines on the shared record table: search, sort, a total, and cards on phones. */
+function BudgetLinesTable({ year, lines, chipsFor, monthLabels, canWrite, onEdit, onDelete }: {
+  year: string;
+  lines: BudgetPlanLine[];
+  chipsFor: (line: BudgetPlanLine) => string[];
+  monthLabels: string[];
+  canWrite: boolean;
+  onEdit: (line: BudgetPlanLine) => void;
+  onDelete: (line: BudgetPlanLine) => void;
+}) {
+  const records: BudgetLineRecord[] = lines.map((line) => {
+    const chips = chipsFor(line);
+    return {
+      _id: String(line._id),
+      category: line.category,
+      tiedTo: chips.join(" · "),
+      chips,
+      phasing: PHASING_LABELS[isBudgetPhasing(line.phasing) ? line.phasing : "even"],
+      plannedCents: line.plannedCents,
+      currency: line.currency ?? "CAD",
+      line,
+    };
+  });
+  const chipList = (record: BudgetLineRecord) => record.chips.length
+    ? <span className="budget-lines__meta">{record.chips.map((chip) => <span key={chip} className="budget-lines__chip">{chip}</span>)}</span>
+    : <span className="budget-lines__chip budget-lines__chip--muted">No account: matched by name</span>;
+  const spread = (record: BudgetLineRecord) => {
+    const months = budgetMonths(record.line);
+    const peak = Math.max(1, ...months.map((cents) => Math.abs(cents)));
+    return (
+      <span className="budget-lines__spread">
         <span className="budget-lines__bars" aria-hidden="true">
           {months.map((cents, index) => <span key={index} style={{ height: `${Math.max(6, Math.round((Math.abs(cents) / peak) * 100))}%` }} title={`${monthLabels[index]}: ${formatMoney(cents, { currency: "CAD" })}`} />)}
         </span>
-        <span className="budget-lines__phasing">{phasing}</span>
-      </div>
-      <Money className="budget-lines__amount" cents={line.plannedCents} currency={line.currency ?? "CAD"} />
-      <div className="budget-lines__actions">
-        <button type="button" className="btn btn--sm" disabled={!canWrite} onClick={onEdit} aria-label={`Edit ${line.category}`}>Edit</button>
-        <button type="button" className="btn btn--sm btn--ghost" disabled={!canWrite} onClick={onDelete} aria-label={`Delete ${line.category}`}>Delete</button>
-      </div>
-    </li>
+        <span className="budget-lines__phasing">{record.phasing}</span>
+      </span>
+    );
+  };
+  return (
+    <RecordListTable<BudgetLineRecord>
+      table={BUDGET_LINES_TABLE}
+      tableId="budget-lines"
+      label={`FY ${year} budget lines`}
+      icon={<PiggyBank size={14} />}
+      records={records}
+      onOpen={canWrite ? (record) => onEdit(record.line) : undefined}
+      renderCell={({ record, field }) => {
+        if (field.name === "tiedTo") return chipList(record);
+        if (field.name === "phasing") return spread(record);
+        if (field.name === "plannedCents") return <Money cents={record.plannedCents} currency={record.currency} />;
+        return undefined;
+      }}
+      renderRowActions={(record) => canWrite ? (
+        <span className="budget-lines__actions">
+          <button type="button" className="btn btn--sm" onClick={(event) => { event.stopPropagation(); onEdit(record.line); }} aria-label={`Edit ${record.category}`}>Edit</button>
+          <button type="button" className="btn btn--sm btn--ghost" onClick={(event) => { event.stopPropagation(); onDelete(record.line); }} aria-label={`Delete ${record.category}`}>Delete</button>
+        </span>
+      ) : null}
+      renderPhoneCard={(record) => (
+        <RecordTablePhoneCard
+          title={<span className="bill-card__head"><span className="bill-card__vendor">{record.category}</span><Money cents={record.plannedCents} currency={record.currency} /></span>}
+          recordName={record.category}
+          meta={[record.phasing]}
+          detail={[chipList(record)]}
+        />
+      )}
+    />
   );
 }
