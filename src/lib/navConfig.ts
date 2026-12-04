@@ -32,6 +32,9 @@ export const DEFAULT_PINNED_ROUTES: readonly string[] = [
   "/app/annual-cycle",
   "/app/compliance-obligations",
   "/app/tasks",
+  // Finance's home, one click from the default "All" view (its sections sit at the foot of All records).
+  // After the phone bottom bar's four, so that bar is unchanged.
+  "/app/financials",
   "/app/deadlines",
   "/app/commitments",
   "/app/meetings",

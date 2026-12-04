@@ -76,7 +76,7 @@ export function TransactionCategoryCell({
   return (
     <span className="category-cell">
       <CategorizationProvenance txn={accepted ? { ...txn, categorizedBy: "suggestion", category: accepted } : txn} />
-      <Badge>{split ?? accepted ?? accountLabel(String(txn.category)) ?? txn.category ?? "uncategorized"}</Badge>
+      <Badge>{split ?? accepted ?? accountLabel(String(txn.category)) ?? txn.category ?? "Uncategorized"}</Badge>
       <TagChips tagIds={transactionTagIds(txn)} tags={tags} />
     </span>
   );

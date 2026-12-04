@@ -8,9 +8,9 @@ import { Drawer } from "../../../components/ui";
 import { useToast } from "../../../components/Toast";
 import { formatDate } from "../../../lib/format";
 import { StatementImportHistory, useUndoImport, type StatementImportRecord } from "../dataImports/ImportHistory";
-import { useApplyRules } from "../rules/TransactionRulesBar";
+import { TransactionRulesBar, useApplyRules } from "../rules/TransactionRulesBar";
 import { useReloadTransactionsAfterJobs, useTrackRuleJob } from "../rules/ruleJobs";
-import { TransactionsToolbarActions } from "./TransactionsToolbar";
+import { TransactionsToolbarActions, useDismissedNotice } from "./TransactionsToolbar";
 
 type ToolbarProps = ComponentProps<typeof TransactionsToolbarActions>;
 
@@ -85,4 +85,14 @@ export function TransactionsToolbarMenus({
       </Drawer>
     </>
   );
+}
+
+/**
+ * "11 uncategorized match your rules · Apply rules" for the tab row: put
+ * away for the session with its ×, back when the number changes.
+ */
+export function RulesPendingNotice({ societyId, pending }: { societyId: string; pending: number }) {
+  const [dismissed, dismiss] = useDismissedNotice(`rules-pending:${societyId}`, String(pending));
+  if (dismissed || pending <= 0) return null;
+  return <TransactionRulesBar societyId={societyId} compact onDismiss={dismiss} />;
 }

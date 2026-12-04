@@ -150,7 +150,8 @@ function RecordTableAggregateFooterCell({
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
         >
-          <span>{value || (isFirst ? (totalsShown ? `Total of ${pluralize(recordCount, "row")}` : pluralize(recordCount, "record")) : "Calculate")}</span>
+          {/* A money total reads as money, so "Hide amounts" masks it as it does the cells. */}
+          <span className={value && column.field.fieldType === FIELD_TYPES.CURRENCY ? "money" : undefined}>{value || (isFirst ? (totalsShown ? `Total of ${pluralize(recordCount, "row")}` : pluralize(recordCount, "record")) : "Calculate")}</span>
           <ChevronDown size={11} />
         </button>
         {open && (

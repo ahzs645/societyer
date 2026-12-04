@@ -15,7 +15,9 @@
 .recon-books__off-text { margin: 0; font-size: token(fs-sm); }
 .recon-books__figures {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  // As many columns as fit (six across a wide page, three beside an open
+  // panel), so a label never breaks inside a word.
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: token(s-2);
   margin: 0;
 }
@@ -65,9 +67,6 @@
   .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
 }
 .recon-books__cleared-text { min-width: 0; overflow-wrap: anywhere; }
-@media (max-width: 1100px) {
-  .recon-books__figures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 @media (max-width: 560px) {
   .recon-books__figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .recon-books__figure--difference { grid-column: 1 / -1; }

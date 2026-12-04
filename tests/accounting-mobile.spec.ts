@@ -9,19 +9,20 @@ test.describe("accounting responsive layout", () => {
 
     // Entries live in one "+ New" menu; setup tools sit behind "⋯ More".
     await page.getByRole("button", { name: "New", exact: true }).click();
-    for (const name of ["Journal entry", "Opening balances", "Allocate imported transaction", "Ledger reconciliation"]) {
+    // Statements are reconciled in one place now (Banking › Reconciliation), not from the workbench.
+    for (const name of ["Journal entry", "Opening balances", "Allocate imported transaction"]) {
       await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
     }
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "More actions", exact: true }).click();
-    for (const name of ["Set up standard chart of accounts", "Add fiscal period", "Opening balances", "Post bank transactions to journal", "Bank reconciliation"]) {
+    for (const name of ["Set up standard chart of accounts", "Add fiscal period", "Opening balances", "Post bank transactions to journal"]) {
       await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
     }
     await page.keyboard.press("Escape");
 
-    // The reconciliation background moved behind the header's ⓘ.
+    // The header's ⓘ says where statements are reconciled.
     await page.getByRole("button", { name: "About Accounting", exact: true }).click();
-    await expect(page.getByText("ledger reconciliation here checks the journal against a statement balance", { exact: false })).toBeVisible();
+    await expect(page.getByText("Reconcile each bank statement on Reconciliation", { exact: false })).toBeVisible();
 
     const overflows = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     expect(overflows).toBe(false);

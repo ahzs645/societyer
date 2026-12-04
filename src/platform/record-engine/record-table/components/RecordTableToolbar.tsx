@@ -117,6 +117,8 @@ export function RecordTableToolbar({
   compactTools = false,
   viewTypeNames,
   quickFilters,
+  phoneActions,
+  quietFilterFieldIds,
 }: {
   icon?: ReactNode;
   label: string;
@@ -201,6 +203,18 @@ export function RecordTableToolbar({
    * the view picker in the same row. Phones give them the row under it.
    */
   quickFilters?: ReactNode;
+  /**
+   * Phones: the page's actions in a compact form (an icon "Add" and a "…"
+   * menu) at the end of the toolbar row, in place of the copy at the foot of
+   * the "View options" sheet, so the page's main action is one tap away.
+   */
+  phoneActions?: ReactNode;
+  /**
+   * Fields whose filter a page control already shows (a queue's segmented
+   * choice): left out of the Filter button's count, as their chips are left
+   * out of the chip row (RecordTableFilterChips `quietFieldIds`).
+   */
+  quietFilterFieldIds?: readonly string[];
 }) {
   const searchTerm = useRecordTableState((s) => s.searchTerm);
   const columns = useRecordTableState((s) => s.columns);
@@ -446,7 +460,7 @@ export function RecordTableToolbar({
     return () => observer?.disconnect();
   }, [activeViewName, viewCount, viewEdited]);
 
-  const filterCount = filters.length + extraFilterCount;
+  const filterCount = (quietFilterFieldIds?.length ? filters.filter((filter) => !quietFilterFieldIds.includes(filter.fieldMetadataId)).length : filters.length) + extraFilterCount;
   const filterButton = (
     <button
       type="button"
@@ -903,9 +917,10 @@ export function RecordTableToolbar({
               setViewOptionsOpen(false);
               setExportOpen(true);
             }}
-            actions={actions}
+            actions={phoneActions ? undefined : actions}
           />
         )}
+        {isPhone && phoneActions}
 
         {!isPhone && (
         <>

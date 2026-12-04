@@ -3,6 +3,8 @@ import { useMutation } from "convex/react";
 import { CheckCheck, Download, Landmark, PiggyBank, RotateCcw, Tag, Tags, Zap } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { RecordTableBulkBar, useRecordTableStoreHandle } from "@/platform/record-engine";
+import { useRecordTableState } from "@/platform/record-engine/record-table/state/recordTableStore";
+import { useFilteredRecords } from "@/platform/record-engine/record-table/hooks/useFilteredRecords";
 import { Modal } from "../../../components/Modal";
 import { Field } from "../../../components/ui";
 import { Select } from "../../../components/Select";
@@ -13,7 +15,7 @@ import { draftFromSelection, selectionPayees, SELECTION_RULE_MAX_PAYEES } from "
 import { useRuleDrawer } from "./RuleDrawerHost";
 import { restoreInChunks, useTransactionBulkEdit } from "./useTransactionBulkEdit";
 import { chunked, mergeChunkResults } from "./bulkChunks";
-import { SuggestionHotkeys, useAcceptSuggestionsAction } from "../rules/AcceptSuggestions";
+import { shownSuggestion, SuggestionHotkeys, useAcceptSuggestionsAction, type SuggestionRow } from "../rules/AcceptSuggestions";
 import type { FinanceTagsApi } from "./useFinanceTags";
 import { booksLockedNote, restoredMessage } from "./booksLockNote";
 import { useSpendBudgetOptions } from "./useSpendBudgetOptions";
@@ -73,6 +75,21 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags, sum
     ? createdAccount
     : ledgerAccounts.find((account) => account._id === categoryAccountId);
   const acceptSuggestions = useAcceptSuggestionsAction(societyId, canWrite);
+  // Only the actions that would change something in the selection, so the island fits one line:
+  // Accept suggestions when a selected line has one, reviewed / unreviewed for the lines that are not.
+  const selectedIds = useRecordTableState((state) => state.selectedRecordIds);
+  const visibleRows = useFilteredRecords();
+  let anySuggestion = false;
+  let anyReviewed = false;
+  let anyUnreviewed = false;
+  if (selectedIds.size > 0) {
+    for (const row of visibleRows as Array<SuggestionRow & { reviewedAtISO?: string | null }>) {
+      if (!selectedIds.has(String(row._id))) continue;
+      if (shownSuggestion(row)) anySuggestion = true;
+      if (row.reviewedAtISO) anyReviewed = true;
+      else anyUnreviewed = true;
+    }
+  }
 
   const close = () => {
     setPending(null);
@@ -139,33 +156,33 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags, sum
   };
 
   const actions = [
-    ...acceptSuggestions,
+    ...(anySuggestion ? acceptSuggestions : []),
     ...(canWrite
       ? [
           {
             id: "bulk-category",
-            label: "Set category…",
+            label: "Category…",
             icon: <Tag size={12} aria-hidden="true" />,
             keepSelection: true,
             onRun: (ids: string[]) => setPending({ kind: "category", ids }),
           },
-          {
+          ...(anyUnreviewed ? [{
             id: "bulk-reviewed",
             label: "Mark reviewed",
             icon: <CheckCheck size={12} aria-hidden="true" />,
             onRun: (ids: string[]) => runBulk(ids, { reviewed: true }, (count) => `Marked ${pluralize(count, "transaction")} as reviewed`),
-          },
-          {
+          }] : []),
+          ...(anyReviewed ? [{
             id: "bulk-unreviewed",
             label: "Mark unreviewed",
             icon: <RotateCcw size={12} aria-hidden="true" />,
             onRun: (ids: string[]) => runBulk(ids, { reviewed: false }, (count) => `Moved ${pluralize(count, "transaction")} back to To review`),
-          },
+          }] : []),
           ...(tags.options.length > 0
             ? [
                 {
                   id: "bulk-tag",
-                  label: "Assign tag…",
+                  label: "Tag…",
                   icon: <Tags size={12} aria-hidden="true" />,
                   keepSelection: true,
                   onRun: (ids: string[]) => setPending({ kind: "tag", ids }),
@@ -176,7 +193,7 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags, sum
             ? [
                 {
                   id: "bulk-fund",
-                  label: "Assign fund…",
+                  label: "Fund…",
                   icon: <Landmark size={12} aria-hidden="true" />,
                   keepSelection: true,
                   onRun: (ids: string[]) => setPending({ kind: "fund", ids }),
@@ -187,7 +204,7 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags, sum
             ? [
                 {
                   id: "bulk-budget",
-                  label: "Charge to budget…",
+                  label: "Budget…",
                   icon: <PiggyBank size={12} aria-hidden="true" />,
                   keepSelection: true,
                   onRun: (ids: string[]) => setPending({ kind: "budget", ids }),

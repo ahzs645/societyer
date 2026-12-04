@@ -399,6 +399,8 @@ function accountRecord(page: Page, name: string) {
 async function accountMenu(page: Page, testInfo: TestInfo, name: string, item: string | RegExp) {
   const record = accountRecord(page, name);
   await expect(record).toBeVisible();
+  // With a mouse the row's "…" shows on hover.
+  if (!isTouch(testInfo)) await record.hover();
   const trigger = record.getByRole("button", { name: /^(Row actions for |Actions for |More actions)/ }).first();
   await press(trigger, testInfo);
   const menuItem = page.getByRole("menuitem", { name: item });
@@ -447,7 +449,7 @@ test("group bank accounts and cards, then archive and restore an account", async
     await sort.click();
     await sort.click();
     await last.getByText(names[2], { exact: true }).click({ modifiers: ["Shift"] });
-    await expect(page.getByRole("dialog", { name: names[2], exact: true })).toBeHidden();
+    await expect(page.getByRole("dialog", { name: new RegExp(`^Account ${names[2]}\\b`) })).toBeHidden();
   }
   await expect(bulk).toContainText("3 selected");
   await press(bulk.getByRole("button", { name: "Group accounts", exact: true }), testInfo);
@@ -465,9 +467,11 @@ test("group bank accounts and cards, then archive and restore an account", async
   await page.reload();
   await expect(group).toBeVisible();
   await press(last.getByText(names[2], { exact: true }), testInfo);
-  const accountDetails = page.getByRole("dialog", { name: names[2], exact: true });
+  // The account opens on the shared record panel ("Account TD Visa Manual"); Archive sits in its "…" menu.
+  const accountDetails = page.getByRole("dialog", { name: new RegExp(`^Account ${names[2]}\\b`) });
   await expect(accountDetails).toContainText("TD accounts");
-  await press(accountDetails.getByRole("button", { name: "Archive account…", exact: true }), testInfo);
+  await press(accountDetails.getByRole("button", { name: `More actions for ${names[2]}`, exact: true }), testInfo);
+  await press(page.getByRole("menuitem", { name: "Archive account…", exact: true }), testInfo);
   const archive = page.getByRole("dialog", { name: `Archive ${names[2]}?`, exact: true });
   await press(archive.getByRole("button", { name: "Archive", exact: true }), testInfo);
   await expect(accountDetails.getByText("Archived on")).toBeVisible();
@@ -516,8 +520,9 @@ test("accounts and payouts: import a bank statement and review payout matches", 
   await press(dialog.locator(".drawer__footer").getByRole("button", { name: "Add account", exact: true }), testInfo);
   await expect(dialog).toBeHidden();
 
-  // The new account opens in the side panel.
-  dialog = page.getByRole("dialog", { name: LONG_ACCOUNT, exact: true });
+  // The new account opens in the side panel (the shared record panel: "Account <name> <status>").
+  const accountPanel = page.getByRole("dialog", { name: new RegExp(`^Account ${LONG_ACCOUNT}`) });
+  dialog = accountPanel;
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("$1,234,567.89");
   await expect(dialog).toContainText("No transactions in this account yet.");
@@ -540,20 +545,13 @@ test("accounts and payouts: import a bank statement and review payout matches", 
   await expect(dialog).toBeHidden();
   await expect(accountRecord(page, LONG_ACCOUNT)).toContainText("62 transactions");
 
-  // The side panel pages through the lines, 50 at a time.
+  // The side panel counts the lines and shows the latest; "Open in Transactions" lists them all.
   await press(accountRecord(page, LONG_ACCOUNT).getByText(LONG_ACCOUNT).first(), testInfo);
-  dialog = page.getByRole("dialog", { name: LONG_ACCOUNT, exact: true });
+  dialog = accountPanel;
   await expect(dialog).toContainText("62 transactions");
-  await expect(dialog).toContainText("1–50 of 62");
-  await expect(dialog.locator(".bank-account-detail__lines li")).toHaveCount(50);
+  await expect(dialog.getByRole("link", { name: "Open in Transactions" })).toBeVisible();
   await assertDrawerUsable(page, dialog, testInfo, stage("detail-page-1"));
   await shot(page, testInfo, stage("detail-page-1"));
-  await press(dialog.getByRole("button", { name: "Older transactions", exact: true }), testInfo);
-  await expect(dialog).toContainText("51–62 of 62");
-  await expect(dialog.locator(".bank-account-detail__lines li")).toHaveCount(12);
-  await assertReachable(page, dialog.getByRole("button", { name: "Newer transactions", exact: true }), stage("pager newer"), { scroll: true });
-  await press(dialog.getByRole("button", { name: "Newer transactions", exact: true }), testInfo);
-  await expect(dialog).toContainText("1–50 of 62");
   await press(dialog.getByRole("button", { name: "Close drawer", exact: true }), testInfo);
   await expect(dialog).toBeHidden();
 
@@ -599,7 +597,8 @@ test("accounts and payouts: import a bank statement and review payout matches", 
   await expect(dialog.getByRole("checkbox", { name: /same real account/ })).toBeChecked();
   await press(dialog.getByRole("button", { name: "Merge", exact: true }), testInfo);
   await expect(dialog).toBeHidden();
-  dialog = page.getByRole("dialog", { name: WAVE_ACCOUNT, exact: true });
+  // The kept account opens on the shared record panel ("Account <name> <status>").
+  dialog = page.getByRole("dialog", { name: new RegExp(`^Account ${WAVE_ACCOUNT.replace(/[()]/g, "\\$&")}`) });
   await press(dialog.getByRole("region", { name: "Merged into this account" }).getByRole("button", { name: "Undo", exact: true }), testInfo);
   await press(page.getByRole("dialog", { name: /^Undo merging/ }).getByRole("button", { name: "Undo merge", exact: true }), testInfo);
   await press(dialog.getByRole("button", { name: "Close drawer", exact: true }), testInfo);

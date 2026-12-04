@@ -28,6 +28,7 @@ type Chip = {
 export type RecordTableChipLink = { href: string; label: string; onOpen: () => void };
 export type RecordTableExtraChip = { key: string; label: string; onRemove: () => void; link?: RecordTableChipLink };
 const NO_EXTRA_CHIPS: readonly RecordTableExtraChip[] = [];
+const NO_QUIET_FIELDS: readonly string[] = [];
 
 const MORE_BUTTON_RESERVE = 84;
 const CHIP_GAP = 6;
@@ -73,6 +74,7 @@ function groupChipLabel(group: ViewFilterGroup, filters: ViewFilter[], filterGro
 export function RecordTableFilterChips({
   extraChips = NO_EXTRA_CHIPS,
   onClearExtra,
+  quietFieldIds = NO_QUIET_FIELDS,
 }: {
   /**
    * Filters the page applies outside the table's own conditions (a source
@@ -82,6 +84,12 @@ export function RecordTableFilterChips({
   extraChips?: readonly RecordTableExtraChip[];
   /** "Clear all" clears these with the table's conditions. */
   onClearExtra?: () => void;
+  /**
+   * Fields whose filter a page control already shows (a queue's segmented
+   * choice beside the view picker): no pill of their own, and "Clear all"
+   * leaves them as they are.
+   */
+  quietFieldIds?: readonly string[];
 } = {}) {
   const filters = useRecordTableState((s) => s.filters);
   const filterGroups = useRecordTableState((s) => s.filterGroups);
@@ -101,7 +109,8 @@ export function RecordTableFilterChips({
     const update = (next: { filters: ViewFilter[]; filterGroups: ViewFilterGroup[] }) => handle.set(next);
     const topLevel = filters
       .map((filter, index) => ({ filter, index }))
-      .filter(({ filter }) => !filter.viewFilterGroupId || !root || filter.viewFilterGroupId === root.id || !filterGroups.some((group) => group.id === filter.viewFilterGroupId));
+      .filter(({ filter }) => !filter.viewFilterGroupId || !root || filter.viewFilterGroupId === root.id || !filterGroups.some((group) => group.id === filter.viewFilterGroupId))
+      .filter(({ filter }) => !quietFieldIds.includes(filter.fieldMetadataId));
     const result: Chip[] = topLevel.map(({ filter, index }) => ({
       key: filter.id ?? `${filter.fieldMetadataId}-${index}`,
       label: describeFilter(filter, columnFor(filter.fieldMetadataId)),
@@ -145,7 +154,7 @@ export function RecordTableFilterChips({
       });
     }
     return result;
-  }, [columns, extraChips, filterGroups, filters, handle, isPhone, sortEdited, sorts]);
+  }, [columns, extraChips, filterGroups, filters, handle, isPhone, quietFieldIds, sortEdited, sorts]);
   const filterChipCount = chips.filter((chip) => !chip.sort).length;
   // "Any of" describes the table's own conditions only.
   const conditionChipCount = chips.filter((chip) => !chip.sort && !chip.extra).length;
@@ -230,7 +239,9 @@ export function RecordTableFilterChips({
           type="button"
           className="record-table__chip-clear"
           onClick={() => {
-            handle.set({ filters: [], filterGroups: [] });
+            // Quiet filters (shown by a page control) stay; only top-level ones can be quiet.
+            const kept = quietFieldIds.length ? handle.get().filters.filter((filter) => quietFieldIds.includes(filter.fieldMetadataId) && !filter.viewFilterGroupId) : [];
+            handle.set({ filters: kept, filterGroups: [] });
             onClearExtra?.();
           }}
         >

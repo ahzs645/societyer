@@ -221,8 +221,18 @@ export function RecordTableScope({
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedRecordId = searchParams.get(RECORD_DEEP_LINK_PARAM);
   const requestedStack = searchParams.get(RECORD_STACK_PARAM);
+  // While the URL catches up with a `record` this scope wrote to follow the
+  // panel, the URL still holds the value from before the write. That is not a
+  // new deep link: reopening it (when the records change in between, say a
+  // page re-reads the open row) would step the panel back, the URL would
+  // follow, and the two would swap for ever. Any other value is acted on.
+  const staleUrlRecordRef = useRef<{ before: string | null } | null>(null);
   useEffect(() => {
     if (deepLinkOpensOwnView) return;
+    if (staleUrlRecordRef.current) {
+      if (requestedRecordId === staleUrlRecordRef.current.before) return;
+      staleUrlRecordRef.current = null;
+    }
     if (!requestedRecordId || handledRequestRef.current === `${scopeIdentity}:${requestedRecordId}`) return;
     const match = records.find((record) => String(record?._id) === requestedRecordId);
     if (!match) return;
@@ -244,6 +254,7 @@ export function RecordTableScope({
     if (visibleStackParam) next.set(RECORD_STACK_PARAM, visibleStackParam);
     else next.delete(RECORD_STACK_PARAM);
     handledRequestRef.current = `${scopeIdentity}:${panelRecordId}`;
+    staleUrlRecordRef.current = { before: searchParams.get(RECORD_DEEP_LINK_PARAM) };
     setSearchParams(next, { replace: true });
   }, [panelRecordId, visibleStackParam, searchParams, setSearchParams, scopeIdentity]);
 

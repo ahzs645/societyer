@@ -12,6 +12,7 @@ import { formatDate, pluralize } from "../../../lib/format";
 import { formatMoney, parseMoneyInput } from "../../../lib/money";
 import { PeriodStatusPill, formatPeriodRange } from "./PeriodStatusPill";
 import type { ReconAccount, ReconPeriod, StatementBooks } from "./types";
+import type { Id } from "../../../../convex/_generated/dataModel";
 
 /**
  * Header for one statement reconciliation: beginning balance, cleared
@@ -27,6 +28,7 @@ export function ReconciliationBanner({
   onOpenReport,
   onBack,
   onDiscarded,
+  openPeriod,
 }: {
   period: ReconPeriod;
   account?: ReconAccount;
@@ -38,6 +40,12 @@ export function ReconciliationBanner({
   onOpenReport?: () => void;
   onBack: () => void;
   onDiscarded: () => void;
+  /**
+   * Another statement of this account that is open (a later month blocked by
+   * this one). Only one may be open at a time, so reopening this one offers
+   * to discard that first.
+   */
+  openPeriod?: ReconPeriod;
 }) {
   const updatePeriod = useMutation(api.reconciliation.updatePeriod);
   const completePeriod = useMutation(api.reconciliation.completePeriod);
@@ -84,8 +92,14 @@ export function ReconciliationBanner({
     }
   };
 
+  const otherOpen = openPeriod && openPeriod._id !== period._id ? openPeriod : undefined;
   const reopen = async () => {
-    const ok = await confirm({
+    const ok = await confirm(otherOpen ? {
+      title: "Reopen this reconciliation?",
+      message: `The ${formatPeriodRange(otherOpen.startDate, otherOpen.endDate)} reconciliation is open, and only one can be open at a time. Reopening this one discards that one first: the matches on its transactions are kept, and you start it again, with its statement's ending balance (${formatMoney(otherOpen.endingBalanceCents)}), once this one is complete.`,
+      confirmLabel: `Discard ${formatPeriodRange(otherOpen.startDate, otherOpen.endDate)} and reopen`,
+      tone: "warn",
+    } : {
       title: "Reopen this reconciliation?",
       message: "You can then change its ending balance and matches. Complete it again once the difference is $0.00; a new reconciliation report is kept then.",
       confirmLabel: "Reopen",
@@ -93,6 +107,7 @@ export function ReconciliationBanner({
     });
     if (!ok) return;
     try {
+      if (otherOpen) await removePeriod({ id: otherOpen._id as Id<"reconciliationPeriods"> });
       await reopenPeriod({ id: period._id as any });
       toast.info("Reconciliation reopened");
     } catch (error: any) {

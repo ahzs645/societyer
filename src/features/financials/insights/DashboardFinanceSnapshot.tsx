@@ -1,10 +1,11 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { Sparkline, addMonths, endOfMonth, formatMonthLong, startOfMonth } from "../../../components/charts";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { todayDateOnly } from "../../../lib/format";
 import { formatMoney } from "../../../lib/money";
+import { Money } from "../../../components/Money";
 import { balanceLookup, flowTotals, type FinanceTxn } from "./series";
 import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -17,13 +18,19 @@ import { NeedsYouCompact, useNeedsYou } from "./NeedsYouCard";
 /** Months the in / out comparison averages over (whole months before this one). */
 const AVERAGE_MONTHS = 3;
 
-/** "+12% vs 3-month avg", or a plain average when there is nothing to compare. */
-function versusAverage(current: number, average: number, currency: string) {
+/**
+ * "−12% vs a usual first 4 days (avg $1,234)": this month so far
+ * against the same days of the last three months, so the 4th of the month
+ * is not compared with three whole months. Amounts go through <Money>, so
+ * "Hide amounts" masks them.
+ */
+function versusAverage(current: number, average: number, currency: string, day: number): ReactNode {
   if (average <= 0) return null;
   const change = Math.round(((current - average) / average) * 100);
-  const avg = formatMoney(average, { currency, trimWholeCents: true });
-  if (change === 0) return `Same as the ${AVERAGE_MONTHS}-month average (${avg})`;
-  return `${change > 0 ? "+" : "−"}${Math.abs(change)}% vs ${AVERAGE_MONTHS}-month average (${avg})`;
+  const span = day === 1 ? "a usual 1st of the month" : `a usual first ${day} days`;
+  const avg = <Money cents={average} currency={currency} trimWholeCents />;
+  if (change === 0) return <>Same as {span} (avg {avg})</>;
+  return <>{change > 0 ? "+" : "−"}{Math.abs(change)}% vs {span} (avg {avg})</>;
 }
 
 /**
@@ -55,9 +62,13 @@ export function DashboardFinanceSnapshot({ society }: { society: { _id: string }
     const values = months.map((m, i) => (i === 11 ? data.currentBalance : balanceAt(endOfMonth(m))));
     const firstKnown = values.findIndex((v) => v != null);
     const thisMonth = flowTotals(data.txns, { start: monthStart, end: today });
+    // The same days of each earlier month (to its last day when it is shorter).
+    const day = Number(today.slice(8, 10));
     const previous = Array.from({ length: AVERAGE_MONTHS }, (_, i) => {
       const start = addMonths(monthStart, -(i + 1));
-      return flowTotals(data.txns, { start, end: endOfMonth(start) });
+      const last = endOfMonth(start);
+      const end = `${start.slice(0, 8)}${String(Math.min(day, Number(last.slice(8, 10)))).padStart(2, "0")}`;
+      return flowTotals(data.txns, { start, end });
     });
     const average = {
       inflow: Math.round(previous.reduce((sum, row) => sum + row.inflow, 0) / AVERAGE_MONTHS),
@@ -66,7 +77,7 @@ export function DashboardFinanceSnapshot({ society }: { society: { _id: string }
     const trend = firstKnown >= 0 && firstKnown < 11
       ? `Month-end bank balance from ${formatMonthLong(months[firstKnown])} (${formatMoney(values[firstKnown]!, { currency: data.currency, trimWholeCents: true })}) to today (${formatMoney(data.currentBalance, { currency: data.currency, trimWholeCents: true })})`
       : undefined;
-    return { values, thisMonth, average, trend };
+    return { values, thisMonth, average, trend, day };
   }, [data.currency, data.currentBalance, data.txns, today]);
 
   const receivables = needsYou.result?.receivables;
@@ -96,8 +107,8 @@ export function DashboardFinanceSnapshot({ society }: { society: { _id: string }
   }
   if (!allowed || (!hasBank && !hasTodos && !(receivables && receivables.outstandingCount > 0))) return null;
 
-  const inVsAverage = versusAverage(view.thisMonth.inflow, view.average.inflow, data.currency);
-  const outVsAverage = versusAverage(view.thisMonth.outflow, view.average.outflow, data.currency);
+  const inVsAverage = versusAverage(view.thisMonth.inflow, view.average.inflow, data.currency, view.day);
+  const outVsAverage = versusAverage(view.thisMonth.outflow, view.average.outflow, data.currency, view.day);
 
   return (
     <section className="card finance-snapshot" aria-labelledby="finance-snapshot-title">
@@ -113,7 +124,7 @@ export function DashboardFinanceSnapshot({ society }: { society: { _id: string }
             <div className="finance-snapshot__balance">
               <div>
                 <div className="finance-snapshot__label">Bank balance</div>
-                <div className="finance-snapshot__value">{formatMoney(data.currentBalance, { currency: data.currency, trimWholeCents: true })}</div>
+                <div className="finance-snapshot__value"><Money cents={data.currentBalance} currency={data.currency} trimWholeCents /></div>
               </div>
               <div className="finance-snapshot__spark">
                 <Sparkline values={view.values} curve="step" ariaLabel={view.trend} />
@@ -122,12 +133,12 @@ export function DashboardFinanceSnapshot({ society }: { society: { _id: string }
             <dl className="finance-snapshot__flows" aria-label="This month">
               <div className="finance-snapshot__flow">
                 <dt><span className="chart-swatch chart-swatch--bar" style={{ "--swatch": "var(--dv-in)" } as React.CSSProperties} aria-hidden="true" />In this month</dt>
-                <dd>{formatMoney(view.thisMonth.inflow, { currency: data.currency, trimWholeCents: true })}</dd>
+                <dd><Money cents={view.thisMonth.inflow} currency={data.currency} trimWholeCents /></dd>
                 {inVsAverage && <dd className="finance-snapshot__compare">{inVsAverage}</dd>}
               </div>
               <div className="finance-snapshot__flow">
                 <dt><span className="chart-swatch chart-swatch--bar" style={{ "--swatch": "var(--dv-out)" } as React.CSSProperties} aria-hidden="true" />Out this month</dt>
-                <dd>{formatMoney(view.thisMonth.outflow, { currency: data.currency, trimWholeCents: true })}</dd>
+                <dd><Money cents={view.thisMonth.outflow} currency={data.currency} trimWholeCents /></dd>
                 {outVsAverage && <dd className="finance-snapshot__compare">{outVsAverage}</dd>}
               </div>
             </dl>
@@ -137,9 +148,9 @@ export function DashboardFinanceSnapshot({ society }: { society: { _id: string }
           <Link className="finance-snapshot__receivables" to={overdue && overdue.cents > 0 ? "/app/invoices?tab=overdue" : "/app/invoices?tab=outstanding"}>
             <span className="finance-snapshot__label">Invoices owed to you</span>
             <span>
-              <strong>{formatMoney(owed.cents, { currency: owed.currency, trimWholeCents: true })}</strong>
+              <strong><Money cents={owed.cents} currency={owed.currency} trimWholeCents /></strong>
               {" "}open{receivables.partial ? " (recent invoices)" : ""}
-              {overdue && overdue.cents > 0 ? <> · <span className="finance-snapshot__overdue">{formatMoney(overdue.cents, { currency: overdue.currency, trimWholeCents: true })} overdue</span></> : null}
+              {overdue && overdue.cents > 0 ? <> · <span className="finance-snapshot__overdue"><Money cents={overdue.cents} currency={overdue.currency} trimWholeCents /> overdue</span></> : null}
             </span>
             <ArrowRight size={12} aria-hidden="true" />
           </Link>

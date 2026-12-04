@@ -2531,6 +2531,8 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
   padding: 4px 8px;
   font-size: 12px;
   font-weight: 500;
+  // A label never breaks inside a word ("Mark reviewe/d") when the island is tight.
+  white-space: nowrap;
   background: transparent;
   color: token('text-secondary');
   border: 1px solid transparent;
@@ -2557,6 +2559,7 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
   height: 28px;
   padding: 0 10px;
   font-size: token('fs-xs');
+  white-space: nowrap;
   background: transparent;
   border: 1px solid transparent;
   border-left-color: token('border');

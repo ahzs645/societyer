@@ -496,7 +496,7 @@ function TransactionRulesBody() {
       {workspace && <PayeeNamesSection societyId={society._id} />}
       {workspace && (
         <p className="muted rule-footnote">
-          Rules apply to new bank lines on <Link to="/app/financials?tab=transactions">CSV import</Link>. Editing a category by hand
+          Rules apply to new bank lines on <Link to="/app/financials/transactions">CSV import</Link>. Editing a category by hand
           always wins over a rule.
         </p>
       )}

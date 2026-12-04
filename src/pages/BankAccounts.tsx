@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "convex/react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { MoreActionsMenu } from "../components/MoreActionsMenu";
 import { FileUp, Landmark, Plus, Scale, Unplug } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
@@ -46,6 +47,7 @@ const ACCOUNT_PARAM = "account";
  * twice, imported into from a statement, synced (live Wave only) and archived.
  */
 export function BankAccountsPage() {
+  const navigate = useNavigate();
   const society = useSociety();
   const { canWrite } = useFinancePermissions();
   const toast = useToast();
@@ -109,10 +111,13 @@ export function BankAccountsPage() {
         }
         actions={
           <>
-            <Link className="btn-action" to="/app/reconciliation"><Scale size={12} aria-hidden="true" /> Reconciliation</Link>
-            <button type="button" className="btn-action" disabled={!canWrite} onClick={() => setImporting(true)}>
-              <FileUp size={12} aria-hidden="true" /> Import statement
-            </button>
+            {/* One primary action; importing and the way to Reconciliation sit under More. */}
+            <MoreActionsMenu
+              items={[
+                { id: "import", label: "Import statement", hint: "OFX, QFX, QBO or CSV", icon: <FileUp size={14} />, disabled: !canWrite, onSelect: () => setImporting(true) },
+                { id: "reconcile", label: "Reconcile an account", icon: <Scale size={14} />, onSelect: () => navigate("/app/reconciliation") },
+              ]}
+            />
             <button type="button" className="btn-action btn-action--primary" disabled={!canWrite} onClick={() => setAdding(true)}>
               <Plus size={12} aria-hidden="true" /> Add account
             </button>

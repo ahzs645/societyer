@@ -244,6 +244,18 @@ export function TransactionDetailPanel({
           <MessageSquare size={14} aria-hidden="true" />
         </button>
       }
+      // Reviewing the line is what this panel is for: the footer's one main action.
+      primaryAction={canWrite ? (
+        record.reviewedAtISO ? (
+          <button type="button" className="btn" aria-keyshortcuts="U" onClick={() => void setReviewed(false)}>
+            <RotateCcw size={12} aria-hidden="true" /> Mark unreviewed <ShortcutHint keys={["U"]} />
+          </button>
+        ) : (
+          <button type="button" className="btn btn--accent" aria-keyshortcuts="R" onClick={() => void setReviewed(true)}>
+            <CheckCheck size={12} aria-hidden="true" /> Mark reviewed <ShortcutHint keys={["R"]} tone="inverse" />
+          </button>
+        )
+      ) : undefined}
     >
       <section className="transaction-panel__hero" aria-label="Amount">
         <span className={`transaction-panel__direction transaction-panel__direction--${isIn ? "in" : "out"}`}>
@@ -365,15 +377,6 @@ export function TransactionDetailPanel({
             </p>
             {canWrite && (
               <div className="transaction-panel__inline-actions">
-                {record.reviewedAtISO ? (
-                  <button type="button" className="btn btn--ghost btn--sm" aria-keyshortcuts="U" onClick={() => void setReviewed(false)}>
-                    <RotateCcw size={12} aria-hidden="true" /> Mark unreviewed <ShortcutHint keys={["U"]} />
-                  </button>
-                ) : (
-                  <button type="button" className="btn btn--sm" aria-keyshortcuts="R" onClick={() => void setReviewed(true)}>
-                    <CheckCheck size={12} aria-hidden="true" /> Mark reviewed <ShortcutHint keys={["R"]} />
-                  </button>
-                )}
                 {drawer && !splitLabel(record) && (
                   <button
                     type="button"

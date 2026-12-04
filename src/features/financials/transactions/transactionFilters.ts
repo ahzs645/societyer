@@ -234,18 +234,14 @@ export function transactionsEmptyKind(filters: readonly ViewFilter[], ids: Quick
 
 /**
  * The transactions table filtered to one import's lines. "Review the 42 new
- * lines" opens them in the To review queue; "Categorise the 17 left" opens
- * every one of them still uncategorised, whichever queue it sits in. The
+ * lines" opens all 42, whichever queue each is in (a rule may already have
+ * marked some reviewed), so the list holds the number the link names;
+ * "Categorize the 17 left" opens every one of them still uncategorized. The
  * review and method parameters become table filters on arrival; `import`
  * stays in the URL and narrows the rows (its chip clears it).
  */
 export function importLinesHref(importId: string, options: { uncategorisedOnly?: boolean } = {}): string {
-  const params = new URLSearchParams({ tab: "transactions", import: importId });
-  if (options.uncategorisedOnly) {
-    params.set("review", "all");
-    params.set("method", "uncategorised");
-  } else {
-    params.set("review", "to_review");
-  }
-  return `/app/financials?${params.toString()}`;
+  const params = new URLSearchParams({ import: importId, review: "all" });
+  if (options.uncategorisedOnly) params.set("method", "uncategorised");
+  return `/app/financials/transactions?${params.toString()}`;
 }
