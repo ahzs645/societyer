@@ -177,6 +177,11 @@ assert.equal((await maker.mutation(api.onlinePayments.createPayLink, { invoiceId
 const publicPage = await t.query(api.onlinePayments.publicPayPage, { token: link.token });
 assert.equal(publicPage.invoice.balanceCents, 4_900);
 assert.doesNotMatch(JSON.stringify(publicPage), /@example\.test|FixtureOnly/);
+// The pay page shows the invoice itself: lines with amounts, totals with tax, and a PDF source without payment or bookkeeping history.
+assert.ok(publicPage.invoice.lines.length > 0 && publicPage.invoice.lines.every((line: { amountCents: number }) => Number.isInteger(line.amountCents)));
+assert.equal(publicPage.invoice.subtotalCents + publicPage.invoice.taxes.reduce((sum: number, tax: { cents: number }) => sum + tax.cents, 0) - publicPage.invoice.discountCents + publicPage.invoice.shippingCents - publicPage.invoice.withholdingCents, publicPage.invoice.totalCents);
+assert.ok(publicPage.document && !("payments" in publicPage.document) && !("timeline" in publicPage.document) && !("journalEntryId" in publicPage.document));
+assert.equal(publicPage.voided, false);
 const originalFetch = globalThis.fetch;
 const requests: string[] = [];
 globalThis.fetch = async (input, init) => {
