@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Archive, FileUp, ListTree, Plus, Tags } from "lucide-react";
+import { Archive, FileUp, ListTree, Plus, Tags, X } from "lucide-react";
 import { api } from "@/lib/convexApi";
-import { ObjectRecordTable, RecordTableEmpty, type RecordTableCellRenderer } from "@/platform/record-engine";
+import { ObjectRecordTable, RecordTableEmpty, RecordTablePhoneCard, type RecordTableCardHelpers, type RecordTableCellRenderer } from "@/platform/record-engine";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useCreateIntent } from "../../../hooks/useCreateIntent";
 import { FinanceCreateMenu } from "../components/FinanceCreateMenu";
@@ -11,8 +11,9 @@ import { useUrlTab } from "../../../hooks/useUrlTab";
 import { PageHeader, SeedPrompt } from "../../../pages/_helpers";
 import { Money } from "../../../components/Money";
 import { Badge } from "../../../components/ui";
-import { todayDateOnly } from "../../../../shared/dateOnly";
-import { SheetDownloadMenu } from "../reports/SheetDownloadMenu";
+import { organizationTodayISO } from "../../../lib/dateRanges";
+import { MoreActionsMenu } from "../../../components/MoreActionsMenu";
+import { useSheetDownloadItems } from "../reports/SheetDownloadMenu";
 import { chartOfAccountsSheet } from "../registers/chartExport";
 import { SubtypeReviewDrawer } from "../registers/SubtypeReviewDrawer";
 import { useToast } from "../../../components/Toast";
@@ -37,6 +38,47 @@ function AccountNameCell({ record }: { record: ChartAccountRecord }) {
 
 /** Beside an open panel the chart keeps each account's name, code and balance. */
 const CHART_KEEP_COLUMNS = ["name", "code", "balanceCents"] as const;
+
+/**
+ * A notice dismissed at a count stays away until the count grows (a newly
+ * imported account with a suggested subtype brings it back). Per browser.
+ */
+function useDismissedCount(key: string | null) {
+  const read = () => {
+    if (!key) return 0;
+    try {
+      return Number(globalThis.localStorage?.getItem(key) ?? 0) || 0;
+    } catch {
+      return 0;
+    }
+  };
+  const [dismissedAt, setDismissedAt] = useState(read);
+  return {
+    shown: (count: number) => count > dismissedAt,
+    dismiss: (count: number) => {
+      setDismissedAt(count);
+      try {
+        if (key) globalThis.localStorage?.setItem(key, String(count));
+      } catch {
+        /* storage unavailable: dismissed for this visit only */
+      }
+    },
+  };
+}
+
+/** Phones: the account's name and balance on the first line, its code and subtype under them. */
+function renderChartPhoneCard(record: ChartAccountRecord, helpers?: RecordTableCardHelpers) {
+  return (
+    <RecordTablePhoneCard
+      title={record.name}
+      badge={<Money cents={record.balanceCents} currency={record.currency ?? undefined} />}
+      meta={[record.code ?? "", record.subtypeLabel, record.archived ? "Archived" : ""]}
+      detail={record.parentName ? [`Under ${record.parentName}`] : undefined}
+      onOpen={helpers?.open}
+      selecting={helpers?.selecting}
+    />
+  );
+}
 
 const renderChartCell: RecordTableCellRenderer = ({ record, field }) => {
   const row = record as ChartAccountRecord;
@@ -67,6 +109,7 @@ export function ChartOfAccountsPage() {
   const [reviewing, setReviewing] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
 
+  const subtypeNotice = useDismissedCount(society ? `societyer.chartSubtypeNotice.${society._id}` : null);
   const records = useMemo(() => (rows ? toChartRecords(rows) : []), [rows]);
   const archivedCount = useMemo(() => records.filter((row) => row.archived).length, [records]);
   const guessedCount = useMemo(() => records.filter((row) => row.subtypeGuessed && row.subtypeId && !row.archived).length, [records]);
@@ -78,6 +121,12 @@ export function ChartOfAccountsPage() {
   const openAccount = useCallback((id: string) => setDrawer({ id }), []);
   useCreateIntent("import-books", "financials:write", () => { if (canImportBooks) setImporting(true); }, rows !== undefined);
   useCreateIntent("new-account", "financials:write", () => setDrawer({ id: null }), rows !== undefined);
+
+  const today = society ? organizationTodayISO(society) : "";
+  const downloadItems = useSheetDownloadItems(
+    `Chart of accounts ${today}`,
+    rows && society ? () => chartOfAccountsSheet(records, [society.name, "Chart of accounts", `As of ${today}`]) : undefined,
+  );
 
   if (society === undefined) return <div className="page">Loading…</div>;
   if (society === null) return <SeedPrompt />;
@@ -129,14 +178,12 @@ export function ChartOfAccountsPage() {
         actions={
           <>
             <FinanceCreateMenu hideOnPhone />
-            <SheetDownloadMenu
-              fileName={`Chart of accounts ${todayDateOnly()}`}
-              label="Download the chart of accounts"
-              sheet={rows ? () => chartOfAccountsSheet(records, [society.name, "Chart of accounts", `As of ${todayDateOnly()}`]) : undefined}
+            <MoreActionsMenu
+              items={[
+                ...downloadItems,
+                { id: "import", label: canImportBooks ? "Import books" : "Import history", icon: <FileUp size={14} />, onSelect: () => setImporting(true) },
+              ]}
             />
-            <button type="button" className="btn-action" onClick={() => setImporting(true)}>
-              <FileUp size={12} aria-hidden="true" /> {canImportBooks ? "Import books" : "Import history"}
-            </button>
             <button type="button" className="btn-action btn-action--primary" disabled={!canWrite || rows === undefined} onClick={() => setDrawer({ id: null })}>
               <Plus size={12} aria-hidden="true" /> New account
             </button>
@@ -145,13 +192,16 @@ export function ChartOfAccountsPage() {
       />
       <BooksNav />
 
-      {guessedCount > 0 && (
+      {guessedCount > 0 && subtypeNotice.shown(guessedCount) && (
         <div className="notice notice--info books-register__notice" role="status">
           <Tags size={14} aria-hidden="true" />
           <span>
-            {guessedCount === 1 ? "1 account has" : `${guessedCount} accounts have`} a suggested subtype. The statements use it already; check and confirm it.
+            {guessedCount === 1 ? "1 account has" : `${guessedCount} accounts have`} a suggested subtype to check and confirm.
           </span>
           {canWrite && <button type="button" className="btn btn--sm" onClick={() => setReviewing(true)}>Review subtypes</button>}
+          <button type="button" className="btn btn--ghost btn--sm btn--icon books-register__notice-close" aria-label="Dismiss" title="Dismiss" onClick={() => subtypeNotice.dismiss(guessedCount)}>
+            <X size={14} aria-hidden="true" />
+          </button>
         </div>
       )}
 
@@ -175,6 +225,7 @@ export function ChartOfAccountsPage() {
         onRecordClick={openAccount}
         keepColumns={CHART_KEEP_COLUMNS}
         renderCell={renderChartCell}
+        renderPhoneCard={renderChartPhoneCard}
         emptyState={
           noAccounts ? (
             <RecordTableEmpty

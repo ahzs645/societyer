@@ -135,7 +135,9 @@ export function useJournalLinesGrid({ accounts, variant = "journal", fundRestric
     if (variant === "journal") {
       for (const group of tagGroups) {
         if (!group.tags.length) continue;
-        cols.push({ key: tagColumnKey(group.id), header: group.name, type: "select", width: 160, options: linkOptions(group.tags), placeholder: "No tag", description: `Reporting tag from the ${group.name} group. Reports filtered by tag include this line.` });
+        // "Program tag", so a tag group named like a line field (Program, Grant) is not read as that field.
+        const header = /\btags?$/i.test(group.name) ? group.name : `${group.name} tag`;
+        cols.push({ key: tagColumnKey(group.id), header, type: "select", width: 160, options: linkOptions(group.tags), placeholder: "No tag", description: `Reporting tag from the ${group.name} group. Reports filtered by tag include this line.` });
       }
     }
     return cols;

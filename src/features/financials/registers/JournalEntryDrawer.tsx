@@ -281,10 +281,8 @@ export function JournalEntryDrawer({ record, accounts, links, canWrite, closeDat
             <thead>
               <tr>
                 <th scope="col">Account</th>
-                <th scope="col">Description</th>
                 <th scope="col" className="num">Debit</th>
                 <th scope="col" className="num">Credit</th>
-                <th scope="col">Tags</th>
               </tr>
             </thead>
             <tbody>
@@ -292,21 +290,22 @@ export function JournalEntryDrawer({ record, accounts, links, canWrite, closeDat
                 const account = accounts.get(String(line.accountId));
                 return (
                   <tr key={line._id}>
-                    <td>{account ? accountRefLabel({ code: account.code ?? undefined, name: account.name }) : <span className="muted">Unknown account</span>}</td>
-                    <td>{line.description || <span className="muted">—</span>}</td>
+                    <td className="books-register__line-account">
+                      <span>{account ? accountRefLabel({ code: account.code ?? undefined, name: account.name }) : <span className="muted">Unknown account</span>}</span>
+                      {line.description && <span className="books-register__line-description muted">{line.description}</span>}
+                      <LineTags line={line} links={links} />
+                    </td>
                     <td className="num">{line.side === "debit" ? <Money cents={line.amountCents} currency={account?.currency ?? currency} /> : null}</td>
                     <td className="num">{line.side === "credit" ? <Money cents={line.amountCents} currency={account?.currency ?? currency} /> : null}</td>
-                    <td><LineTags line={line} links={links} /></td>
                   </tr>
                 );
               })}
             </tbody>
             <tfoot>
               <tr>
-                <th scope="row" colSpan={2}>Total</th>
+                <th scope="row">Total</th>
                 <td className="num"><Money cents={debitTotal} currency={currency} /></td>
                 <td className="num"><Money cents={creditTotal} currency={currency} /></td>
-                <td />
               </tr>
             </tfoot>
           </table>
@@ -341,10 +340,10 @@ function LineTags({ line, links }: { line: JournalLineDetail; links: JournalLink
     line.grantId ? `Grant: ${links.grantLabel.get(String(line.grantId)) ?? "Grant"}` : null,
     ...(line.tagIds ?? []).map((tagId) => links.tagLabel(String(tagId)) ?? "Removed tag"),
   ].filter((tag): tag is string => Boolean(tag));
-  if (tags.length === 0) return <span className="muted">—</span>;
+  if (tags.length === 0) return null;
   return (
     <span className="books-register__tags">
-      {tags.map((tag) => <Badge key={tag}>{tag}</Badge>)}
+      {tags.map((tag) => <span key={tag} className="books-register__tag" title={tag}><Badge>{tag}</Badge></span>)}
     </span>
   );
 }
