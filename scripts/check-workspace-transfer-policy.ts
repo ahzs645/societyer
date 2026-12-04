@@ -42,7 +42,24 @@ assert.deepEqual(paths("societies").find((p) => p.path === "logoStorageId"), { p
 assert.deepEqual(paths("financialTransactions").find((p) => p.path === "billPaymentRelease.journalEntryIds[]"), { path: "billPaymentRelease.journalEntryIds[]", target: "journalEntries", required: false });
 assert.deepEqual(paths("workflows").find((p) => p.path === "scheduleAuthorization.authorizerUserId"), { path: "scheduleAuthorization.authorizerUserId", target: "users", required: false });
 assert.ok(paths("meetingSourceText").some((p) => p.path === "sourceId" && p.required), "child table reference found");
-assert.equal(paths("activity").length, 1, "activity holds its subject only as a string (plus societyId)");
+// The activity subject stays a string; the actor ids added for the audit trail are typed user
+// references, so they are remapped to the destination's copied membership or dropped, never
+// carried across as a source-deployment id.
+assert.deepEqual(paths("activity").map((p) => p.path).sort(), ["actorUserId", "realActorUserId", "societyId"],
+  "activity holds its subject only as a string (plus societyId and the typed actor user ids)");
+for (const field of ["actorUserId", "realActorUserId"]) {
+  assert.deepEqual(paths("activity").find((p) => p.path === field), { path: field, target: "users", required: false });
+}
+{
+  const activityShape = validators.get("activity")!;
+  const row = { societyId: "S", actor: "Pat", entityType: "bill", action: "approved", summary: "Approved", createdAtISO: "x", actorUserId: "U1", realActorUserId: "U2" };
+  const remapped = transformValue(activityShape, row, (target, id) => target === "societies" ? `dest-${id}` : target === "users" && id === "U1" ? "dest-U1" : null, (s) => s);
+  assert.ok(remapped.ok, "an activity row with an unmapped optional actor still transfers");
+  const value = remapped.ok ? remapped.value as Record<string, unknown> : {};
+  assert.equal(value.actorUserId, "dest-U1", "a copied membership's id is rewritten to the destination id");
+  assert.ok(!("realActorUserId" in value), "a source user id with no destination membership is dropped, not carried across");
+  assert.equal(value.actor, "Pat", "the actor's display name is kept");
+}
 assert.equal(societyField(validators.get("users")!), "required");
 assert.equal(societyField(validators.get("peopleDirectory")!), "optional");
 assert.equal(societyField(validators.get("meetingSourceText")!), "none");
