@@ -125,9 +125,11 @@ assert.equal(parsed.trailer.creditTotalCents, 721);
 assert.equal(parsed.credits[0].account, bank.account);
 assert.equal(parsed.credits[6].transactionCode, "452");
 
-const bill = await maker.mutation(api.bills.upsert, { societyId, billNumber: "FIX-1", billDate: "2026-01-01", currency: "CAD", lines: [{ key: "line", accountId: expense, amountCents: 600_001 }] });
+// A bill is paid only to a payee linked to its vendor (scripts/check-finance-security.ts).
+const vendorId = await t.run(({ db }) => db.insert("accountingCounterparties", { societyId, name: "Fixture supplier", kind: "vendor", provider: "societyer", createdAtISO: at, updatedAtISO: at }));
+const bill = await maker.mutation(api.bills.upsert, { societyId, vendorId, billNumber: "FIX-1", billDate: "2026-01-01", currency: "CAD", lines: [{ key: "line", accountId: expense, amountCents: 600_001 }] });
 await t.run(({ db }) => db.patch(bill.id, { status: "approved" }));
-const payeeId = await maker.mutation(api.paymentBatches.savePayee, { societyId, name: "Fixture supplier", kind: "vendor" });
+const payeeId = await maker.mutation(api.paymentBatches.savePayee, { societyId, name: "Fixture supplier", kind: "vendor", counterpartyId: vendorId });
 await assert.rejects(viewer.mutation(api.paymentBatches.savePayeeBanking, { id: payeeId, ...bank }), /forbidden|finance|permission|admin/i);
 await maker.mutation(api.paymentBatches.savePayeeBanking, { id: payeeId, ...bank });
 await maker.mutation(api.paymentBatches.saveSettings, { societyId, originatorId: "9990001234", destinationDataCentre: "86900", originatorShortName: "FIXTURE", originatorLongName: "SYNTHETIC FIXTURE", nextFileCreationNumber: 17, fundingAccountId: bankId });
@@ -193,7 +195,8 @@ assert.ok(afterReturn.candidates.bills.some((candidate: { billId: string }) => c
 const runId = await maker.mutation(api.paymentBatches.createBatch, { societyId, format: "manual", paymentMethod: "cheque", fundingAccountId: bankId, paymentDate: batches.today, items: [{ kind: "bill", billId: bill.id }] });
 const run = { id: runId };
 const draftRun = (await maker.query(api.paymentBatches.workspace, { societyId })).batches.find((row: { _id: string }) => row._id === runId);
-assert.equal(draftRun.items[0].payeeId, undefined, "a manual run needs no payee or bank details");
+// The bill's vendor has a linked payee, which is chosen for it; a manual run would also go without one.
+assert.equal(draftRun.items[0].payeeId, payeeId, "the payee linked to the bill's vendor is chosen by default");
 assert.equal(draftRun.items[0].method, "cheque");
 await maker.mutation(api.paymentBatches.submit, run);
 await assert.rejects(maker.mutation(api.paymentBatches.approve, run), /own batch/i);

@@ -208,7 +208,8 @@ export function BatchEditor({ societyId, data, batch, onClose, onSaved }: { soci
             {selected && <div className="finance-workflow__grid">
               <label>Payee for {title}<select name={`payee-${key}`} defaultValue={item.payeeId ?? ""}>
                 <option value="">{manual ? "No payee needed" : "Choose before submitting"}</option>
-                {payees.map((payee) => <option key={payee._id} value={payee._id}>{payee.name}{payee.hasBanking ? "" : " · Bank details needed"}</option>)}
+                {/* A bill is paid only to a payee linked to its vendor (checked on the server too). */}
+                {payees.filter((payee) => item.kind !== "bill" || !("counterpartyId" in item) || !item.counterpartyId || payee.counterpartyId === item.counterpartyId).map((payee) => <option key={payee._id} value={payee._id}>{payee.name}{payee.hasBanking ? "" : " · Bank details needed"}</option>)}
               </select></label>
               {item.kind === "bill" && <label>Payment amount<input name={`amount-${key}`} inputMode="decimal" required defaultValue={(amountCents / 100).toFixed(2)} /></label>}
               {item.kind === "expense_claim" && <label>Expense account<select name={`expense-${key}`} defaultValue={"expenseAccountId" in item ? item.expenseAccountId : ""} required>

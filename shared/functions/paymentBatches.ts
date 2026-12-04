@@ -461,9 +461,13 @@ async function buildItems(ctx: PortableQueryCtx, societyId: string, inputs: read
     if (payee && payee.status === "archived") throw new Error(`${payee.name} is archived.`);
     if (input.kind === "bill") {
       const bill = await getOwned(ctx, "bills", String(input.billId), societyId);
-      if (payee?.counterpartyId && payee.counterpartyId !== bill.vendorId) throw new Error("Choose a payee linked to this bill’s vendor.");
-      // A person's or an employee's own payee never takes a vendor's bill (it would send the vendor's money to them).
-      if (payee && !payee.counterpartyId && (payee.userId || payee.employeeId)) throw new Error("Choose a payee linked to this bill’s vendor.");
+      // A bill is paid only to a payee linked to its vendor. A person's or an
+      // employee's own payee, or one linked to nothing ("Other"), would send
+      // the vendor's money somewhere else that only a second approver might
+      // notice. A bill without a vendor gets one on the bill first.
+      if (payee && (!bill.vendorId || payee.counterpartyId !== bill.vendorId)) {
+        throw new Error(bill.vendorId ? "Choose a payee linked to this bill’s vendor." : "Choose this bill’s vendor on the bill, then a payee linked to that vendor.");
+      }
       const totalCents = billTotalCents(bill.lines);
       const status = deriveBillStatus({ lifecycle: bill.status, dueDate: bill.dueDate, totalCents, payments: bill.payments ?? [] }, today);
       const balance = totalCents - billPaidCents(bill.payments);

@@ -44,13 +44,15 @@ async function fixture(page: Page) {
     for (const id of ["fixture-payee-vault", "fixture-return-vault"]) {
       client.store.upsertRow("secretVaultItems", { _id: id, societyId, status: "Active", secretEncrypted: `v1.synthetic.${id}` });
     }
-    client.store.upsertRow("paymentPayees", { _id: "fixture-payee", societyId, name: "Fixture supplier", kind: "vendor", status: "active", bankingVaultItemId: "fixture-payee-vault", bankingMasked, createdAtISO: now, updatedAtISO: now });
+    // A bill is paid only to a payee linked to its vendor.
+    client.store.upsertRow("accountingCounterparties", { _id: "fixture-vendor", societyId, name: "Fixture supplier", kind: "vendor", provider: "societyer", createdAtISO: now, updatedAtISO: now });
+    client.store.upsertRow("paymentPayees", { _id: "fixture-payee", societyId, name: "Fixture supplier", kind: "vendor", counterpartyId: "fixture-vendor", status: "active", bankingVaultItemId: "fixture-payee-vault", bankingMasked, createdAtISO: now, updatedAtISO: now });
     client.store.upsertRow("paymentBatchSettings", { _id: "fixture-batch-settings", societyId, returnBankingVaultItemId: "fixture-return-vault", returnBankingMasked: bankingMasked, nextFileCreationNumber: 1, updatedAtISO: now });
     const reviewerId = "fixture-reviewer";
     client.store.upsertRow("users", { _id: reviewerId, societyId, displayName: "Fixture reviewer", email: "fixture-reviewer@example.test", role: "Admin", status: "Active", createdAtISO: now });
     await client.store.rowStore.flushLegacyWrites();
     const bill = await client.mutation("bills:upsert", {
-      societyId, billNumber: "SYN-BILL-1", billDate: "2026-01-01", currency: "CAD",
+      societyId, vendorId: "fixture-vendor", billNumber: "SYN-BILL-1", billDate: "2026-01-01", currency: "CAD",
       lines: [{ key: "line", accountId: "fixture-expense", amountCents: 2500 }],
     });
     client.store.upsertRow("bills", { ...client.store.getRow("bills", bill.id), status: "approved" });
