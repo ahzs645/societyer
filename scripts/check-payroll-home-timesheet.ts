@@ -28,6 +28,7 @@ const seed = {
   users: [
     { _id: owner.userId, societyId, role: "Owner", status: "Active", authSubject: owner.subject, authIssuer: owner.issuer },
     { _id: accountant.userId, societyId, role: "Accountant", status: "Active", authSubject: accountant.subject, authIssuer: accountant.issuer },
+    { _id: "home_admin", societyId, role: "Admin", status: "Active", authSubject: "home-admin", authIssuer: owner.issuer },
   ],
   employees: [employee("emp_a", "Avery"), employee("emp_b", "Blake"), employee("emp_c", "Casey"), employee("emp_gone", "Gone", { endDate: "2025-06-30" })],
   financialAccounts: [
@@ -36,6 +37,7 @@ const seed = {
   payrollCalculations: [
     { _id: "calc_draft", societyId, year: 2026, payDate: "2026-05-29", status: "draft", employeeIds: ["emp_a"] },
     { _id: "calc_draft_old", societyId, year: 2026, payDate: "2026-05-15", status: "draft", employeeIds: ["emp_a"] },
+    { _id: "calc_draft_mine", societyId, year: 2026, payDate: "2026-05-01", status: "draft", employeeIds: ["emp_a"], preparedByUserId: "home_owner" },
     { _id: "calc_approved", societyId, year: 2026, payDate: "2026-04-30", status: "approved", employeeIds: ["emp_a"] },
     { _id: "calc_unposted", societyId, year: 2026, payDate: "2026-04-15", status: "finalized", employeeIds: ["emp_a"] },
     { _id: "calc_posted", societyId, year: 2026, payDate: "2026-03-31", status: "finalized", employeeIds: ["emp_a"], journalEntryIds: ["je_1"] },
@@ -116,6 +118,12 @@ for (const runtime of ["memory", "indexed-local"] as const) {
   assert.equal(home.scheduleMissing, false);
   assert.equal(home.calculations?.drafts.count, 2, "two drafts waiting for approval");
   assert.equal(home.calculations?.drafts.latestId, "calc_draft", "the link goes to the most recent draft");
+  assert.equal(home.calculations?.awaitingOthers.count, 1, "the owner prepared one draft and an administrator can approve it, so it waits for them");
+  assert.equal(home.calculations?.awaitingOthers.latestId, "calc_draft_mine");
+  const admin = { ...owner, subject: "home-admin", userId: "home_admin" } as const;
+  const adminHome = await payroll.homePortable(ctxFor(admin), { societyId });
+  assert.equal(adminHome.calculations?.drafts.count, 3, "the administrator can approve all three drafts, the owner's included");
+  assert.equal(adminHome.calculations?.awaitingOthers.count, 0);
   assert.equal(home.calculations?.approved.count, 1);
   assert.equal(home.calculations?.unposted.count, 1, "a finalized run without a journal is not posted");
   assert.equal(home.calculations?.unposted.latestId, "calc_unposted");

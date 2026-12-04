@@ -31,11 +31,20 @@ function runsLink(todo: { count: number; latestId: string | null }) {
  */
 export function PayrollHomePanel({ societyId, workspace }: { societyId: string; workspace: PayrollWorkspace | undefined }) {
   const home = useQuery(api.payrollCalculation.home, { societyId }) as PayrollHomeSummary | undefined;
+  // TD1, address and bank detail changes employees asked for on their pay page.
+  const requests = useQuery(api.payrollSelfService.pendingRequestCount, { societyId }) as { count: number; capped: boolean; href: string } | undefined;
   const today = home?.today ?? workspace?.today ?? "";
   const todos: Todo[] = [];
   if (home?.calculations) {
-    const { drafts, approved, unposted } = home.calculations;
-    if (drafts.count) todos.push({ key: "drafts", tone: "warn", text: `${pluralize(drafts.count, "draft pay run")} waiting for approval`, to: runsLink(drafts) });
+    const { drafts, awaitingOthers, approved, unposted } = home.calculations;
+    if (drafts.count) todos.push({ key: "drafts", tone: "warn", text: `${pluralize(drafts.count, "draft pay run")} waiting for your approval`, to: runsLink(drafts) });
+    if (awaitingOthers.count)
+      todos.push({
+        key: "awaiting",
+        tone: "warn",
+        text: `${pluralize(awaitingOthers.count, "draft pay run")} waiting for someone else to approve`,
+        to: runsLink(awaitingOthers),
+      });
     if (approved.count) todos.push({ key: "approved", tone: "warn", text: `${pluralize(approved.count, "approved pay run")} not finalized yet`, to: runsLink(approved) });
     if (unposted.count) todos.push({ key: "unposted", tone: "warn", text: `${pluralize(unposted.count, "finished pay run")} not posted to the books`, to: runsLink(unposted) });
   }
@@ -49,6 +58,13 @@ export function PayrollHomePanel({ societyId, workspace }: { societyId: string; 
     for (const row of dueSoon)
       todos.push({ key: `due:${row._id}`, tone: "warn", text: <>CRA remittance for {row.period} due {formatDate(row.dueDate!)}: <Money cents={row.outstandingCents} currency="CAD" /></>, to: payrollRemittanceHref(row._id) });
   }
+  if (requests?.count)
+    todos.push({
+      key: "requests",
+      tone: "warn",
+      text: `${requests.capped ? "More than 100" : requests.count} employee ${requests.count === 1 && !requests.capped ? "request" : "requests"} waiting for review`,
+      to: requests.href,
+    });
   if (home?.td1?.count)
     todos.push({
       key: "td1",
@@ -117,7 +133,7 @@ export function PayrollHomePanel({ societyId, workspace }: { societyId: string; 
               ))}
             </ul>
           ) : (
-            <p className="payroll-home__clear"><CheckCircle2 size={14} aria-hidden="true" /> Nothing to do. Pay runs, remittances and TD1s are up to date.</p>
+            <p className="payroll-home__clear"><CheckCircle2 size={14} aria-hidden="true" /> Nothing to do. Pay runs, remittances, TD1s and employee requests are up to date.</p>
           )}
         </div>
       </div>

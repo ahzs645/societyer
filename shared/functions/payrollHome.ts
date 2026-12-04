@@ -1,16 +1,21 @@
 /**
  * The payroll home summary: the next pay date and its period, and the to-do
- * counts that need the native payroll records (drafts waiting for approval,
- * approved runs not finalized, finalized runs not posted to the books,
- * employees without a confirmed TD1). Every read is by index and capped;
+ * counts that need the native payroll records (drafts the viewer can approve,
+ * drafts they prepared that wait for someone else to approve, approved runs
+ * not finalized, finalized runs not posted to the books, employees without a
+ * confirmed TD1). The approval split follows the preparer rule in
+ * payrollSignoff.ts, and "not posted" matches the run's own ledger status
+ * (payrollLedgerPosting.ts): any finalized run without its payroll journal. Every read is by index and capped;
  * remittances and the cost chart come from the payroll register query the
  * page already loads.
  */
 import type { PortableQueryCtx } from "../portable/ctx";
 import { requirePermissionPortable } from "./permissions";
-import { payrollOrganization } from "./payrollCalculationData";
+import { payrollOrganization, type PayrollRow } from "./payrollCalculationData";
 import { generatePaySchedule, type PayScheduleSettings } from "../payrollPaySchedule";
 import type { PayrollFrequency } from "../payrollCalculation";
+import { requireSocietyMembership } from "./access";
+import { canApprovePayrollRole, payrollApprovers, payrollPreparer, payrollSelfApprovalAllowed } from "./payrollSignoff";
 
 type Row = Record<string, any> & { _id: string };
 
@@ -22,7 +27,15 @@ export type PayrollHomeSummary = {
   /** No employer year saved for this or next year. */
   scheduleMissing: boolean;
   /** Null when the person can't read employee payroll records. */
-  calculations: { drafts: PayrollHomeTodo; approved: PayrollHomeTodo; unposted: PayrollHomeTodo; complete: boolean } | null;
+  calculations: {
+    /** Drafts the person looking may approve. */
+    drafts: PayrollHomeTodo;
+    /** Drafts waiting for someone else: ones they prepared while another person can approve, or any draft when they can't approve payroll. */
+    awaitingOthers: PayrollHomeTodo;
+    approved: PayrollHomeTodo;
+    unposted: PayrollHomeTodo;
+    complete: boolean;
+  } | null;
   td1: { count: number; names: string[]; complete: boolean } | null;
 };
 
@@ -87,16 +100,27 @@ export async function payrollHomePortable(ctx: PortableQueryCtx, { societyId }: 
   if (!(await canReadEmployees(ctx, societyId))) return base;
 
   const page = await ctx.db
-    .query<Row>("payrollCalculations")
+    .query<PayrollRow>("payrollCalculations")
     .withIndex("by_society_pay_date", (q) => q.eq("societyId", societyId).gte("payDate", `${year - 1}-01-01`))
     .order("desc")
     .paginate({ numItems: CALCULATION_PAGE, cursor: null, maximumBytesRead: 4_000_000 });
   const calculations = page.page;
-  const postsToBooks = Boolean(current?.ledger && Object.values(current.ledger).some(Boolean));
+  const drafts = calculations.filter((row) => row.status === "draft");
+  // The same rule approve enforces: the preparer waits for another approver
+  // unless nobody else can approve or the workspace lets preparers approve.
+  const viewer = drafts.length ? await requireSocietyMembership(ctx, societyId) : null;
+  const viewerId = viewer ? String(viewer._id) : "";
+  const viewerApproves = viewer ? canApprovePayrollRole(viewer.role) : false;
+  const otherApprovers = viewer ? (await payrollApprovers(ctx, societyId)).filter((user) => String(user._id) !== viewerId).length : 0;
+  const selfApproval = otherApprovers > 0 && (await payrollSelfApprovalAllowed(ctx, societyId));
+  const waitsForOthers = (row: PayrollRow) => !viewerApproves || (String(payrollPreparer(row).userId ?? "") === viewerId && otherApprovers > 0 && !selfApproval);
   base.calculations = {
-    drafts: todo(calculations.filter((row) => row.status === "draft")),
+    drafts: todo(drafts.filter((row) => !waitsForOthers(row))),
+    awaitingOthers: todo(drafts.filter(waitsForOthers)),
     approved: todo(calculations.filter((row) => row.status === "approved")),
-    unposted: todo(postsToBooks ? calculations.filter((row) => row.status === "finalized" && !(row.journalEntryIds?.length)) : []),
+    // Posting is on by default and a finished run without its journal says so
+    // and offers "Post to ledger", so every one of them is a to-do here.
+    unposted: todo(calculations.filter((row) => row.status === "finalized" && !(row.journalEntryIds?.length))),
     complete: page.isDone,
   };
 
