@@ -432,6 +432,27 @@ console.log("reconciliation ledger: book comparison ok");
   console.log("reconciliation ledger: statement against the books ok");
 }
 
+/* ------------------------------------------------ a ledger account too long to compare */
+
+{
+  const { db: bigDb, seed: bigSeed } = freshDb();
+  const owner = { ...ctxFor(String(bigSeed.users[0]._id)), db: bigDb } as PortableMutationCtx;
+  const society = String(bigSeed.users[0].societyId);
+  await recon.markManualPortable(owner, { txnId: feedTransactionId(R.febUnmatchedKey), note: "On the statement" });
+  for (const key of R.marUnclearedKeys) await recon.markManualPortable(owner, { txnId: feedTransactionId(key), note: "On the statement" });
+  // Lines past the comparison limit (they needn't balance: only their count matters here).
+  for (let index = 0; index <= 4000; index += 1) {
+    await bigDb.insert("journalLines", { societyId: society, journalEntryId: "static_unused_entry", accountId: cashId, side: "debit", amountCents: 1 });
+  }
+  const view = await recon.statementPortable(owner, { id: R.marPeriodId });
+  assert.equal(view.books, null, "the books aren't compared past the limit");
+  assert.match(String(view.booksUnavailable), /more than 4,000 book lines.*You can still complete it once the bank lines balance.*open the general ledger/);
+  assert.equal(view.period.differenceCents, 0);
+  await recon.completePeriodPortable(owner, { id: R.marPeriodId });
+  assert.equal((await recon.statementPortable(owner, { id: R.marPeriodId })).period.effectiveStatus, "completed", "and the statement completes on the bank lines alone");
+  console.log("reconciliation ledger: long ledger account ok");
+}
+
 /* ------------------------------------------------ ready to close */
 
 {

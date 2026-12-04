@@ -118,7 +118,16 @@ export function StatementBooks({
         </div>
         <div className="card__body">
           <p className="muted recon-books__off-text">
-            {data.booksUnavailable ?? (
+            {data.booksUnavailable ? (
+              <>
+                {data.booksUnavailable}{" "}
+                {data.ledger && (
+                  <Link to={`/app/financials/reports/general-ledger?preset=custom&from=${data.period.startDate}&to=${data.period.endDate}&account=${encodeURIComponent(data.ledger._id)}`}>
+                    Open the general ledger for these dates
+                  </Link>
+                )}
+              </>
+            ) : (
               <>
                 {data.account.name}'s transactions aren't in the books yet, so this statement checks the bank lines only.
                 Post them from <Link to="/app/financials/accounting">Accounting</Link> (Post bank transactions to journal), or link the account

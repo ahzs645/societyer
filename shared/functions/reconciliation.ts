@@ -918,7 +918,13 @@ async function bookComparisonFor(ctx: PortableQueryCtx, period: PeriodRow, order
   if (!ledger) return { ledger: null, comparison: null };
   const rawLines = await ctx.db.query("journalLines").withIndex("by_account", (q) => q.eq("accountId", ledgerId)).take(BOOK_LINE_LIMIT + 1);
   if (rawLines.length > BOOK_LINE_LIMIT) {
-    return { ledger, comparison: null, unavailable: `${ledger.label} has more than ${BOOK_LINE_LIMIT.toLocaleString("en-CA")} book entries, which is more than this screen compares at once. The bank lines still reconcile here.` };
+    // The limit counts every line on the ledger account, not just this statement's dates, so a shorter
+    // statement doesn't help and there is no setting for it: say what still works and how to check by hand.
+    return {
+      ledger,
+      comparison: null,
+      unavailable: `${ledger.label} has more than ${BOOK_LINE_LIMIT.toLocaleString("en-CA")} book lines, more than this screen compares at once, so this statement isn't compared with the books. You can still complete it once the bank lines balance (a difference of $0.00). To check the books, open the general ledger for ${ledger.label} over the statement dates and compare its closing balance with the statement's ending balance.`,
+    };
   }
   const entryIds = [...new Set(rawLines.map((line) => String(line.journalEntryId)))];
   const [entries, basis] = await Promise.all([
