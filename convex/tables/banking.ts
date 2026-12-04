@@ -57,15 +57,41 @@ export const bankingTables = {
     sourceBefore: v.any(),
     moves: v.array(v.any()),
     transactionCount: v.number(),
-    status: v.string(), // applied | undone
+    status: v.string(), // applying | applied | blocked | undoing | undone
     createdAtISO: v.string(),
     createdByName: v.string(),
     undoneAtISO: v.optional(v.string()),
     undoneByName: v.optional(v.string()),
+    // A merge or its undo runs in steps (shared/functions/bankAccounts.ts):
+    // where it is, and the journal lines and links it moved, kept in
+    // bankAccountMergeMoves ("table") rather than in `moves`.
+    stage: v.optional(v.string()),
+    step: v.optional(v.number()),
+    driver: v.optional(v.string()),
+    heartbeatAtISO: v.optional(v.string()),
+    cursor: v.optional(v.string()),
+    movesStored: v.optional(v.string()),
+    moveCount: v.optional(v.number()),
+    restoredCount: v.optional(v.number()),
+    skippedCount: v.optional(v.number()),
+    undoTransactionCount: v.optional(v.number()),
+    error: v.optional(v.string()),
   })
     .index("by_society", ["societyId"])
     .index("by_survivor", ["survivorId"])
     .index("by_source", ["sourceId"]),
+
+  // One reference a merge moved (a journal line, a statement, a sub-account…)
+  // and the account it named before, for Undo.
+  bankAccountMergeMoves: defineTable({
+    societyId: v.id("societies"),
+    mergeId: v.id("bankAccountMerges"),
+    table: v.string(),
+    recordId: v.string(),
+    field: v.string(),
+    previous: v.union(v.string(), v.null()),
+    createdAtISO: v.string(),
+  }).index("by_merge", ["mergeId"]),
 
   receiptInboxItems: defineTable({
     societyId: v.id("societies"),

@@ -677,6 +677,7 @@ const APPROVALS_ACCESS_AUDIT_FUNCTIONS: PortableFunctionDef[] = [
 
 // Bounded reads that replace whole-workspace ones (own list for the union-size limit).
 const PERFORMANCE_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableMutation({ name: "bankAccounts:continueMerge", handler: bankAccountsFns.continueMergePortable }),
   definePortableQuery({ name: "financeSnapshots:revision", handler: financeSnapshotsFns.revisionPortable }),
   definePortableQuery({ name: "financeSnapshots:ledgerEntries", handler: financeSnapshotsFns.ledgerEntriesPortable }),
   definePortableQuery({ name: "financeSnapshots:dashboard", handler: financeSnapshotsFns.dashboardPortable }),

@@ -4327,6 +4327,22 @@
     "idArguments": []
   },
   {
+    "key": "convex:bankAccounts:continueMerge",
+    "surface": "convex",
+    "name": "bankAccounts:continueMerge",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/bankAccounts.ts",
+    "idArguments": [
+      {
+        "path": "mergeId",
+        "table": "bankAccountMerges",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:bankAccounts:createManualAccount",
     "surface": "convex",
     "name": "bankAccounts:createManualAccount",
@@ -4419,6 +4435,22 @@
       {
         "path": "societyId",
         "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:bankAccounts:runMergeStep",
+    "surface": "convex",
+    "name": "bankAccounts:runMergeStep",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/bankAccounts.ts",
+    "idArguments": [
+      {
+        "path": "mergeId",
+        "table": "bankAccountMerges",
         "array": false,
         "optional": false
       }
@@ -39827,6 +39859,22 @@
         "table": "documents",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:bankAccounts:continueMerge",
+    "surface": "portable",
+    "name": "bankAccounts:continueMerge",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "mergeId",
+        "table": "bankAccountMerges",
+        "array": false,
+        "optional": false
       }
     ]
   },

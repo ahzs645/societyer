@@ -365,7 +365,9 @@ export const accountingTables = {
     // One account's lines by date, and lines moved to another statement by
     // their statement date: a statement reads only its own lines.
     .index("by_account_date", ["accountId", "date"])
-    .index("by_account_reconciliation_date", ["accountId", "reconciliationDate"]),
+    .index("by_account_reconciliation_date", ["accountId", "reconciliationDate"])
+    // Lines a merge moved from an account, for Undo.
+    .index("by_merged_from", ["mergedFromAccountId"]),
 
   reconciliationRuns: defineTable({
     societyId: v.id("societies"),

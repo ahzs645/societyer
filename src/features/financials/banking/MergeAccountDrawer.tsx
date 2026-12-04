@@ -57,7 +57,9 @@ export function MergeAccountDrawer({
     setBusy(true);
     try {
       const result = await merge({ sourceId: account._id, targetId: target._id });
-      toast.success(`Merged into ${target.name}`, `${pluralize(result.transactionCount, "transaction")} moved. You can undo this from ${target.name}'s panel.`);
+      // A large account moves in the background on the server (bankAccounts.ts runs the merge in steps).
+      if (result.done) toast.success(`Merged into ${target.name}`, `${pluralize(result.transactionCount, "transaction")} moved. You can undo this from ${target.name}'s panel.`);
+      else toast.success(`Merging into ${target.name}`, "The transactions are moving in the background. A busy account can take a minute.");
       onMerged(target._id);
     } catch (error: unknown) {
       toast.error("Could not merge the accounts", errorMessage(error));

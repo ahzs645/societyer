@@ -107,7 +107,8 @@ export function useAccountMenu({
     if (!ok) return;
     try {
       const result = await undoMergeMutation({ mergeId });
-      toast.success(`${sourceName} is its own account again`, `${pluralize(result.transactionCount, "transaction")} moved back.`);
+      if (result.done) toast.success(`${sourceName} is its own account again`, `${pluralize(result.transactionCount, "transaction")} moved back.`);
+      else toast.success(`Moving ${sourceName}'s transactions back`, "This runs in the background. A busy account can take a minute.");
     } catch (error: unknown) {
       toast.error("Could not undo the merge", errorMessage(error));
     }
