@@ -29,7 +29,7 @@ const BILL_STATUS_OPTIONS = [
   { value: "awaiting_approval", label: "Needs approval", color: "purple" },
   { value: "open", label: "Open", color: "blue" },
   { value: "scheduled", label: "Scheduled", color: "teal" },
-  { value: "partially_paid", label: "Partially paid", color: "yellow" },
+  { value: "partially_paid", label: "Partly paid", color: "yellow" },
   { value: "paid", label: "Paid", color: "green" },
   { value: "overdue", label: "Overdue", color: "red" },
   { value: "canceled", label: "Canceled", color: "gray" },

@@ -90,7 +90,7 @@ export const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = {
   draft: "Draft",
   issued: "Issued",
   sent: "Sent",
-  partially_paid: "Partially paid",
+  partially_paid: "Partly paid",
   paid: "Paid",
   overdue: "Overdue",
   void: "Void",

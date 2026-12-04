@@ -178,7 +178,7 @@ test("designer settings persist through invoice, payment receipt and repair work
   await drawer.getByLabel("Amount", { exact: true }).fill("25.00");
   await drawer.getByRole("form", { name: /^Record a payment for / }).getByLabel("Reference", { exact: true }).fill("DESIGN-PAY-001");
   await drawer.getByRole("form", { name: /^Record a payment for / }).getByRole("button", { name: "Record $25.00", exact: true }).click();
-  await expect(drawer).toContainText("Partially paid");
+  await expect(drawer).toContainText("Partly paid");
   await drawer.getByRole("button", { name: /^Preview receipt for payment / }).click();
   const receipt = page.getByRole("dialog", { name: /^Receipt / });
   await expect(receipt.locator(".document-preview")).toContainText("Payment confirmation");

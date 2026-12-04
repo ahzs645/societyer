@@ -342,7 +342,7 @@ test("public demo creates an issued Brandkit invoice with society EFT instructio
   if (await noLink.isVisible()) await noLink.click();
   await paymentForm.locator("button[type=submit]").click();
   await expect(paymentForm).not.toBeVisible();
-  await expect(invoiceDrawer).toContainText("Partially paid");
+  await expect(invoiceDrawer).toContainText("Partly paid");
   await expect(invoiceDrawer.locator(".invoice-payments__row").filter({ hasText: "DEMO-EFT-001" })).toContainText("Direct deposit");
   expect(errors).toEqual([]);
 });

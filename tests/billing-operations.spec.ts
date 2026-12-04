@@ -32,7 +32,7 @@ test("native quote acceptance converts once; payment receipt and dated statement
   drawer = page.getByRole("dialog").last(); await drawer.getByRole("button", { name: "Convert to invoice", exact: true }).click();
   drawer = page.getByRole("dialog").last(); await expect(drawer).toContainText("revision 5");
   await drawer.getByRole("button", { name: "Record payment", exact: true }).click(); await drawer.getByLabel("Amount", { exact: true }).fill("25.00"); await drawer.getByRole("button", { name: "Record $25.00", exact: true }).click();
-  await expect(drawer).toContainText("Partially paid");
+  await expect(drawer).toContainText("Partly paid");
   await drawer.getByRole("button", { name: /Preview receipt for payment/ }).click();
   preview = page.getByRole("dialog").last(); await expect(preview).toContainText("Amount received");
   await pdf(page, preview.getByRole("button", { name: "Download receipt PDF", exact: true }), "/workspace/scratch/invoice-pdf/native-receipt.pdf", [name, "Amount received", "$25.00"]);
