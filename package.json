@@ -157,6 +157,7 @@
     "test:record-table-performance": "tsx scripts/check-record-table-performance.ts",
     "test:role-holder-inline-edit": "tsx scripts/check-role-holder-inline-edit.ts",
     "test:record-table-acceptance": "tsx scripts/check-record-table-acceptance.ts",
+    "test:record-panel-columns": "tsx scripts/check-record-panel-columns.ts",
     "test:record-table-inline-edit": "tsx scripts/check-record-table-inline-edit.ts",
     "test:mobile-table-layout": "tsx scripts/check-mobile-table-layout.ts",
     "test:timed-transcript": "tsx scripts/check-timed-transcript.ts",
