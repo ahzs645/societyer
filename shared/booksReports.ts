@@ -25,6 +25,7 @@
  *    tag ids.
  */
 import { accountSection, compareAccounts } from "./accountHierarchy";
+import { accountSubtype, isSubtypeForType, resolveAccountSubtype, subtypeBalanceSheetGroup, subtypeCashFlowActivity, systemAccountReason, type BalanceSheetGroup, type CashFlowActivity } from "./accountSubtypes";
 
 export type ReportFrequency = "month" | "quarter" | "year";
 export type AccountingBasis = "accrual" | "cash";
@@ -85,6 +86,10 @@ export type BooksAccount = {
   parentAccountId?: string | null;
   /** Optional override: "operating" | "investing" | "financing". */
   cashFlowClass?: string | null;
+  /** The subtype picked from the fixed list (shared/accountSubtypes.ts); unset means the old guess applies. */
+  statementSubtype?: string | null;
+  /** Set when the account is archived: hidden from pickers, still in reports. */
+  archivedAtISO?: string | null;
 };
 
 export type BooksEntry = {
@@ -315,10 +320,16 @@ export function isCreditNormal(account: Pick<BooksAccount, "accountType" | "norm
   return CREDIT_NORMAL_TYPES.has(account.accountType);
 }
 
-/** Cash and bank accounts: what the cash-flow report counts as cash. */
-export function isCashAccount(account: Pick<BooksAccount, "accountType" | "subtype">) {
+/**
+ * Cash and bank accounts: what the cash-flow report counts as cash. Bank
+ * accounts always; an asset account when its picked subtype is Cash, or
+ * (with none picked) when its free-text subtype mentions cash.
+ */
+export function isCashAccount(account: Pick<BooksAccount, "accountType" | "subtype" | "statementSubtype">) {
   if (account.accountType === "Bank") return true;
-  return account.accountType === "Asset" && /cash/i.test(String(account.subtype ?? ""));
+  if (account.accountType !== "Asset") return false;
+  if (isSubtypeForType(account.statementSubtype, account.accountType)) return Boolean(accountSubtype(account.statementSubtype)?.cash);
+  return /cash/i.test(String(account.subtype ?? ""));
 }
 
 export type Posted = { line: BooksLine; entry: BooksEntry; account: BooksAccount; signed: number };
@@ -584,24 +595,23 @@ export function sectionBlock(
   ];
 }
 
-/** Current vs capital assets, current vs long-term liabilities (by subtype). */
-const CAPITAL_ASSET_SUBTYPE = /fixed|capital|equipment|property|vehicle|building|furniture|investment_long|long_term/i;
-const LONG_TERM_LIABILITY_SUBTYPE = /loan|mortgage|long_term|long-term|note_payable/i;
-
-export function balanceSheetGroup(account: BooksAccount): "current_assets" | "capital_assets" | "current_liabilities" | "long_term_liabilities" | "net_assets" | null {
-  switch (accountSection(account.accountType)) {
-    case "assets": return CAPITAL_ASSET_SUBTYPE.test(String(account.subtype ?? "")) ? "capital_assets" : "current_assets";
-    case "liabilities": return LONG_TERM_LIABILITY_SUBTYPE.test(String(account.subtype ?? "")) ? "long_term_liabilities" : "current_liabilities";
-    case "equity": return "net_assets";
-    default: return null;
-  }
+/**
+ * Current vs capital assets, current vs long-term liabilities: from the
+ * subtype picked for the account, else the old guess on its free-text
+ * subtype (shared/accountSubtypes.ts), so unconfirmed books classify as
+ * they always have.
+ */
+export function balanceSheetGroup(account: BooksAccount): BalanceSheetGroup | null {
+  return subtypeBalanceSheetGroup(account);
 }
 
-export type CashFlowActivity = "operating" | "investing" | "financing";
+export type { CashFlowActivity };
 
 export function cashFlowActivity(account: BooksAccount): CashFlowActivity {
   const override = String(account.cashFlowClass ?? "").toLowerCase();
   if (override === "operating" || override === "investing" || override === "financing") return override;
+  const picked = subtypeCashFlowActivity(account);
+  if (picked) return picked;
   const group = balanceSheetGroup(account);
   if (group === "capital_assets") return "investing";
   if (group === "long_term_liabilities" || group === "net_assets") return "financing";
@@ -922,6 +932,195 @@ export function buildBooksReport(kind: BooksReportKind, input: ReportInput): Boo
   throw new Error("Unsupported report.");
 }
 
+/* ------------------------------------------------------------ comparison */
+
+export const COMPARISON_CURRENT = "current";
+export const COMPARISON_PRIOR = "prior";
+
+export type ComparisonReport = {
+  kind: BooksReportKind;
+  basis: AccountingBasis;
+  currency: string;
+  currencies: string[];
+  current: ReportPeriod;
+  prior: ReportPeriod;
+  /** Values keyed COMPARISON_CURRENT and COMPARISON_PRIOR. */
+  rows: BooksReportRow[];
+  warnings: string[];
+  filtered: boolean;
+  postedLineCount: number;
+  dimensionValues: DimensionValues;
+};
+
+/** One report column covering a whole range (the comparison columns). */
+export function singlePeriod(id: string, label: string, start: string, end: string): ReportPeriod {
+  return { id, label, start, end, toDate: null, clipped: false };
+}
+
+/**
+ * Put two one-column statements side by side: every row of the current one in
+ * order, its value from the prior one by row id, then rows only the prior one
+ * has (an account with no activity this period). "Nothing posted" notes give
+ * way to real rows from the other side.
+ */
+export function mergeComparisonRows(current: BooksReportRow[], prior: BooksReportRow[], currentId: string, priorId: string): BooksReportRow[] {
+  const priorById = new Map(prior.map((row) => [row.id, row]));
+  const currentIds = new Set(current.map((row) => row.id));
+  const hasReal = (rows: BooksReportRow[]) => rows.some((row) => row.kind !== "note");
+  const merged: BooksReportRow[] = [];
+  const pick = (row: BooksReportRow | undefined, id: string) => row?.values?.[id];
+  const toValues = (a: number | undefined, b: number | undefined): ReportValues | undefined =>
+    a === undefined && b === undefined ? undefined : { [COMPARISON_CURRENT]: a ?? 0, [COMPARISON_PRIOR]: b ?? 0 };
+  for (const row of current) {
+    if (row.kind === "note" && hasReal(prior)) continue;
+    const other = priorById.get(row.id);
+    merged.push({
+      ...row,
+      values: toValues(pick(row, currentId), pick(other, priorId)),
+      children: row.children || other?.children ? mergeComparisonRows(row.children ?? [], other?.children ?? [], currentId, priorId) : undefined,
+      drill: row.drill ?? other?.drill,
+    });
+  }
+  for (const row of prior) {
+    if (currentIds.has(row.id)) continue;
+    if (row.kind === "note" && hasReal(current)) continue;
+    merged.push({
+      ...row,
+      values: toValues(undefined, pick(row, priorId)),
+      children: row.children ? mergeComparisonRows([], row.children, currentId, priorId) : undefined,
+    });
+  }
+  return merged;
+}
+
+/**
+ * A statement for `current` beside the same statement for `prior` (the
+ * previous period or the same period last year), one column each. The change
+ * columns are the table's (Δ and Δ%, blank when the prior amount is zero).
+ */
+export function buildComparisonReport(kind: BooksReportKind, input: LedgerSetInput, current: ReportPeriod, prior: ReportPeriod): ComparisonReport {
+  const now = buildBooksReport(kind, { ...input, periods: [{ ...current, id: COMPARISON_CURRENT }] });
+  const before = buildBooksReport(kind, { ...input, periods: [{ ...prior, id: COMPARISON_PRIOR }] });
+  return {
+    kind,
+    basis: now.basis,
+    currency: now.currency,
+    currencies: now.currencies,
+    current: { ...current, id: COMPARISON_CURRENT },
+    prior: { ...prior, id: COMPARISON_PRIOR },
+    rows: mergeComparisonRows(now.rows, before.rows, COMPARISON_CURRENT, COMPARISON_PRIOR),
+    warnings: [...new Set([...now.warnings, ...before.warnings])],
+    filtered: now.filtered,
+    postedLineCount: now.postedLineCount + before.postedLineCount,
+    dimensionValues: { programCode: [...new Set([...now.dimensionValues.programCode, ...before.dimensionValues.programCode])].sort() },
+  };
+}
+
+/* ---------------------------------------------------------- trial balance */
+
+export const TRIAL_DEBIT = "debit";
+export const TRIAL_CREDIT = "credit";
+
+export type TrialBalanceReport = {
+  basis: AccountingBasis;
+  currency: string;
+  currencies: string[];
+  from: string;
+  to: string;
+  /** Sections of account rows; values keyed TRIAL_DEBIT / TRIAL_CREDIT. */
+  rows: BooksReportRow[];
+  totals: { debitCents: number; creditCents: number };
+  warnings: string[];
+  filtered: boolean;
+  postedLineCount: number;
+  dimensionValues: DimensionValues;
+};
+
+const TRIAL_SECTIONS: Array<{ id: string; label: string }> = [
+  { id: "assets", label: "Assets" },
+  { id: "liabilities", label: "Liabilities" },
+  { id: "equity", label: "Net assets" },
+  { id: "income", label: "Revenue" },
+  { id: "expenses", label: "Expenses" },
+];
+
+/**
+ * Trial balance for a date range: each balance-sheet account's balance at
+ * `to` and each revenue and expense account's activity from `from` to `to`,
+ * as a debit or a credit. Revenue less expenses before `from` that is not yet
+ * closed to net assets shows as a calculated net-assets line, so debits equal
+ * credits for any range.
+ */
+export function buildTrialBalanceReport(input: LedgerSetInput & { from: string; to: string }): TrialBalanceReport {
+  if (!isIsoDate(input.from) || !isIsoDate(input.to) || input.from > input.to) throw new Error("Choose a valid date range.");
+  const set = ledgerSet(input);
+  const net = new Map<string, number>();
+  let carried = 0;
+  for (const row of set.filtered) {
+    if (row.entry.date > input.to) continue;
+    const section = accountSection(row.account.accountType);
+    const periodAccount = section === "income" || section === "expenses";
+    if (periodAccount && row.entry.date < input.from) {
+      carried += row.signed;
+      continue;
+    }
+    const id = String(row.account._id);
+    net.set(id, (net.get(id) ?? 0) + row.signed);
+  }
+  const sides = (signed: number): ReportValues => ({ [TRIAL_DEBIT]: signed > 0 ? signed : 0, [TRIAL_CREDIT]: signed < 0 ? -signed : 0 });
+  let debitCents = 0;
+  let creditCents = 0;
+  const rows: BooksReportRow[] = [];
+  for (const section of TRIAL_SECTIONS) {
+    const accounts = [...net.entries()]
+      .map(([id, signed]) => ({ account: set.accountById.get(id), signed }))
+      .filter((item): item is { account: BooksAccount; signed: number } => Boolean(item.account) && accountSection(item.account!.accountType) === section.id && item.signed !== 0)
+      .sort((a, b) => compareAccounts({ _id: a.account._id, code: a.account.code, name: a.account.name, accountType: "" }, { _id: b.account._id, code: b.account.code, name: b.account.name, accountType: "" }));
+    const children: BooksReportRow[] = accounts.map(({ account, signed }) => ({
+      id: `trial:${account._id}`,
+      kind: "row",
+      code: account.code || undefined,
+      label: account.name,
+      values: sides(signed),
+      drill: { accountIds: [String(account._id)], scope: section.id === "income" || section.id === "expenses" ? "period" : "balance" },
+    }));
+    if (section.id === "equity" && carried !== 0) {
+      children.push({
+        id: "trial:carried",
+        kind: "row",
+        label: "Revenue less expenses before this period, not yet closed",
+        calculated: true,
+        drilldown: false,
+        note: "Earlier years' revenue and expenses that no closing entry has moved to net assets yet.",
+        values: sides(carried),
+      });
+    }
+    if (!children.length) continue;
+    const debit = children.reduce((sum, row) => sum + (row.values?.[TRIAL_DEBIT] ?? 0), 0);
+    const credit = children.reduce((sum, row) => sum + (row.values?.[TRIAL_CREDIT] ?? 0), 0);
+    debitCents += debit;
+    creditCents += credit;
+    rows.push({ id: `section:${section.id}`, kind: "section", label: section.label, children });
+    rows.push({ id: `subtotal:${section.id}`, kind: "subtotal", label: `Total ${section.label.toLowerCase()}`, values: { [TRIAL_DEBIT]: debit, [TRIAL_CREDIT]: credit }, drilldown: false });
+  }
+  if (rows.length) rows.push({ id: "total", kind: "total", label: "Total", values: { [TRIAL_DEBIT]: debitCents, [TRIAL_CREDIT]: creditCents }, drilldown: false });
+  const warnings = [...set.warnings];
+  if (!isFilterActive(input.filter) && debitCents !== creditCents) warnings.push("Debits and credits differ. Check for one-sided entries before relying on the statements.");
+  return {
+    basis: input.basis,
+    currency: set.currency,
+    currencies: reportCurrencies(input.accounts),
+    from: input.from,
+    to: input.to,
+    rows,
+    totals: { debitCents, creditCents },
+    warnings,
+    filtered: isFilterActive(input.filter),
+    postedLineCount: set.filtered.length,
+    dimensionValues: set.dimensionValues,
+  };
+}
+
 /* -------------------------------------------------------------- drilldown */
 
 export type ReportLine = {
@@ -1145,6 +1344,226 @@ export function buildGeneralLedgerReport(input: LedgerSetInput & {
   };
 }
 
+/* ------------------------------------------- general ledger, by account */
+
+/** Where an entry came from, as the general ledger's source filter groups it. */
+export const LEDGER_SOURCE_KINDS = ["invoice", "bill", "payroll", "bank", "manual", "other"] as const;
+export type LedgerSourceKind = (typeof LEDGER_SOURCE_KINDS)[number];
+
+export const LEDGER_SOURCE_LABELS: Record<LedgerSourceKind, string> = {
+  invoice: "Invoices",
+  bill: "Bills and expense claims",
+  payroll: "Payroll",
+  bank: "Bank transactions",
+  manual: "Manual entries",
+  other: "Other",
+};
+
+const BANK_SOURCES = new Set(["transactionCandidate", "financialTransactionBackfill", "bank", "transaction", "stripe_fee", "stripe_payout", "payment_batch"]);
+
+export function ledgerSourceKind(source: string | null | undefined): LedgerSourceKind {
+  const value = String(source ?? "manual");
+  if (value === "manual" || value === "adjustment") return "manual";
+  if (value.startsWith("invoice")) return "invoice";
+  if (value.startsWith("bill") || value.startsWith("expense")) return "bill";
+  if (value.startsWith("payroll")) return "payroll";
+  if (BANK_SOURCES.has(value)) return "bank";
+  return "other";
+}
+
+/** Line filters the ledger applies on top of basis, currency, fund, program and tags. */
+export type LedgerLineQuery = {
+  /** Accounting counterparty ids; a line matches when it or another line of its entry names one. */
+  counterpartyIds?: string[] | null;
+  sources?: LedgerSourceKind[] | null;
+  /** Inclusive bounds on the line amount (cents, always positive). */
+  minAmountCents?: number | null;
+  maxAmountCents?: number | null;
+};
+
+export type GeneralLedgerAccountGroup = {
+  account: AccountRef & { accountType: string; creditNormal: boolean; archived: boolean };
+  /** Natural balance before `from`, from every earlier line on the basis and currency, whatever the filters. */
+  openingBalanceCents: number;
+  /** Natural balance at `to`, likewise unfiltered. */
+  closingBalanceCents: number;
+  /** Totals of the lines shown. */
+  debitCents: number;
+  creditCents: number;
+  /** Lines shown, each with the account's actual balance after it. */
+  rows: GeneralLedgerRow[];
+};
+
+export type GroupedGeneralLedger = {
+  basis: AccountingBasis;
+  currency: string;
+  currencies: string[];
+  from: string;
+  to: string;
+  groups: GeneralLedgerAccountGroup[];
+  totals: { debitCents: number; creditCents: number; lineCount: number };
+  /** Counterparties named on lines in the range, for the filter. */
+  counterparties: Array<{ id: string; name: string }>;
+  /** True when a filter hides lines (fund, program, tag, counterparty, source or amount). */
+  filtered: boolean;
+  warnings: string[];
+  dimensionValues: DimensionValues;
+};
+
+function ledgerQueryActive(query: LedgerLineQuery) {
+  return Boolean(query.counterpartyIds?.length || query.sources?.length || query.minAmountCents != null || query.maxAmountCents != null);
+}
+
+/**
+ * The general ledger grouped by account, in chart order: each account's
+ * opening balance, its lines in the range with the balance after each, its
+ * closing balance and the totals of the lines shown. Pick several accounts
+ * (each with its sub-accounts) or none for every account with lines.
+ *
+ * Filters (fund, program, tag, counterparty, source, amount) only decide
+ * which lines are shown. Opening, running and closing balances always come
+ * from every line on the account, so a filtered ledger still shows the
+ * account's true balance beside each line.
+ */
+export function buildGroupedGeneralLedger(input: LedgerSetInput & LedgerLineQuery & {
+  from: string;
+  to: string;
+  accountIds?: string[] | null;
+  counterpartyNames?: Map<string, string>;
+  transactionCounterparties?: Map<string, string>;
+  /** Archived account ids, marked on their group. */
+  archivedAccountIds?: ReadonlySet<string>;
+}): GroupedGeneralLedger {
+  if (!isIsoDate(input.from) || !isIsoDate(input.to) || input.from > input.to) throw new Error("Choose a valid ledger date range.");
+  const set = ledgerSet(input);
+  const scope = input.accountIds?.length
+    ? new Set(input.accountIds.flatMap((id) => [...accountWithDescendants(input.accounts, String(id))]))
+    : null;
+  const byEntry = new Map<string, Posted[]>();
+  for (const row of set.all) {
+    const list = byEntry.get(String(row.entry._id)) ?? [];
+    list.push(row);
+    byEntry.set(String(row.entry._id), list);
+  }
+  const shownLines = new Set(set.filtered.map((row) => row.line));
+  const counterparties = new Set((input.counterpartyIds ?? []).map(String));
+  const sources = new Set(input.sources ?? []);
+  const passes = (row: Posted) => {
+    if (!shownLines.has(row.line)) return false;
+    if (sources.size && !sources.has(ledgerSourceKind(row.entry.source))) return false;
+    if (input.minAmountCents != null && row.line.amountCents < input.minAmountCents) return false;
+    if (input.maxAmountCents != null && row.line.amountCents > input.maxAmountCents) return false;
+    if (counterparties.size) {
+      const siblings = byEntry.get(String(row.entry._id)) ?? [row];
+      if (!siblings.some((other) => other.line.counterpartyId && counterparties.has(String(other.line.counterpartyId)))) return false;
+    }
+    return true;
+  };
+  const counterpartyOf = (row: Posted, siblings: Posted[]) => {
+    for (const candidate of [row, ...siblings]) {
+      const named = candidate.line.counterpartyId ? input.counterpartyNames?.get(String(candidate.line.counterpartyId)) : undefined;
+      if (named) return named;
+      const payee = candidate.line.financialTransactionId ? input.transactionCounterparties?.get(String(candidate.line.financialTransactionId)) : undefined;
+      if (payee) return payee;
+    }
+    return undefined;
+  };
+  const ordered = [...set.all].sort((a, b) => a.entry.date.localeCompare(b.entry.date) || String(a.entry.createdAtISO ?? "").localeCompare(String(b.entry.createdAtISO ?? "")) || String(a.entry._id).localeCompare(String(b.entry._id)) || (a.line.lineOrder ?? 0) - (b.line.lineOrder ?? 0));
+  type Working = GeneralLedgerAccountGroup & { running: number; natural: (signed: number) => number };
+  const groups = new Map<string, Working>();
+  const partyOptions = new Map<string, string>();
+  const groupFor = (account: BooksAccount) => {
+    const id = String(account._id);
+    let group = groups.get(id);
+    if (!group) {
+      const creditNormal = isCreditNormal(account);
+      group = {
+        account: { ...accountRef(account), accountType: account.accountType, creditNormal, archived: Boolean(input.archivedAccountIds?.has(id)) },
+        openingBalanceCents: 0,
+        closingBalanceCents: 0,
+        debitCents: 0,
+        creditCents: 0,
+        rows: [],
+        running: 0,
+        natural: (signed: number) => (creditNormal ? -signed : signed),
+      };
+      groups.set(id, group);
+    }
+    return group;
+  };
+  for (const row of ordered) {
+    const accountId = String(row.account._id);
+    if (scope && !scope.has(accountId)) continue;
+    if (row.entry.date > input.to) continue;
+    const group = groupFor(row.account);
+    const amount = group.natural(row.signed);
+    if (row.entry.date < input.from) {
+      group.openingBalanceCents += amount;
+      group.running += amount;
+      continue;
+    }
+    group.running += amount;
+    const siblings = (byEntry.get(String(row.entry._id)) ?? []).filter((other) => other.line._id !== row.line._id);
+    for (const candidate of [row, ...siblings]) {
+      const id = candidate.line.counterpartyId ? String(candidate.line.counterpartyId) : null;
+      if (id && !partyOptions.has(id)) partyOptions.set(id, input.counterpartyNames?.get(id) ?? "Unnamed");
+    }
+    if (!passes(row)) continue;
+    const opposite = siblings.filter((other) => other.line.side !== row.line.side);
+    const contra = (opposite.length ? opposite : siblings).map((other) => other.account);
+    const debit = row.line.side === "debit" ? row.line.amountCents : 0;
+    const credit = row.line.side === "credit" ? row.line.amountCents : 0;
+    group.debitCents += debit;
+    group.creditCents += credit;
+    group.rows.push({
+      lineId: String(row.line._id),
+      entryId: String(row.entry._id),
+      date: row.entry.date,
+      entryNumber: row.entry.entryNumber ?? undefined,
+      memo: row.entry.memo ?? "",
+      description: row.line.description ?? undefined,
+      source: row.entry.source ?? undefined,
+      account: accountRef(row.account),
+      contraAccounts: [...new Map(contra.map((account) => [String(account._id), accountRef(account)])).values()],
+      counterparty: counterpartyOf(row, siblings),
+      debitCents: debit,
+      creditCents: credit,
+      balanceCents: group.running,
+      fundRestrictionId: row.line.fundRestrictionId ? String(row.line.fundRestrictionId) : undefined,
+      programCode: row.line.programCode ?? undefined,
+      financialTransactionId: row.line.financialTransactionId ? String(row.line.financialTransactionId) : undefined,
+      tagIds: row.line.tagIds?.length ? row.line.tagIds.map(String) : undefined,
+    });
+  }
+  // Explicitly chosen accounts show even without lines, with their balance.
+  if (scope) {
+    for (const id of input.accountIds ?? []) {
+      const account = set.accountById.get(String(id));
+      if (account && (account.currency ?? set.currency) === set.currency) groupFor(account);
+    }
+  }
+  const filtered = isFilterActive(input.filter) || ledgerQueryActive(input);
+  const chosen = new Set((input.accountIds ?? []).map(String));
+  const list = [...groups.values()]
+    .map((group): GeneralLedgerAccountGroup => ({ account: group.account, openingBalanceCents: group.openingBalanceCents, closingBalanceCents: group.running, debitCents: group.debitCents, creditCents: group.creditCents, rows: group.rows }))
+    .filter((group) => group.rows.length > 0 || chosen.has(group.account.accountId))
+    .sort((a, b) => compareAccounts({ _id: a.account.accountId, code: a.account.code, name: a.account.name, accountType: "" }, { _id: b.account.accountId, code: b.account.code, name: b.account.name, accountType: "" }));
+  const totals = list.reduce((sum, group) => ({ debitCents: sum.debitCents + group.debitCents, creditCents: sum.creditCents + group.creditCents, lineCount: sum.lineCount + group.rows.length }), { debitCents: 0, creditCents: 0, lineCount: 0 });
+  return {
+    basis: input.basis,
+    currency: set.currency,
+    currencies: reportCurrencies(input.accounts),
+    from: input.from,
+    to: input.to,
+    groups: list,
+    totals,
+    counterparties: [...partyOptions.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+    filtered,
+    warnings: [...set.warnings],
+    dimensionValues: set.dimensionValues,
+  };
+}
+
 /* ------------------------------------------------ journal-entry register */
 
 export type JournalRegisterRow = {
@@ -1218,6 +1637,15 @@ export type ChartRegisterRow = BooksAccount & {
   balanceCents: number;
   lineCount: number;
   depth: number;
+  /** The fixed subtype (picked, or guessed from the free-text one); null for types without subtypes. */
+  subtypeId: string | null;
+  /** True while the subtype is only a guess nobody has confirmed. */
+  subtypeGuessed: boolean;
+  /** Why the books need this account (it can't be archived, deleted or moved), or null. */
+  systemReason: string | null;
+  /** Direct sub-accounts. */
+  childCount: number;
+  archived: boolean;
 };
 
 /** Balances on the books' basis: cash-only and accrual-only entries (invoices, bills) are counted once, never both. */
@@ -1246,10 +1674,15 @@ export function buildChartRegister(input: { accounts: BooksAccount[]; entries: B
     }
     return depth;
   };
+  const children = new Map<string, number>();
+  for (const account of input.accounts) {
+    if (account.parentAccountId) children.set(String(account.parentAccountId), (children.get(String(account.parentAccountId)) ?? 0) + 1);
+  }
   return input.accounts.map((account) => {
     const creditNormal = isCreditNormal(account);
     const total = totals.get(String(account._id)) ?? { opening: 0, balance: 0, count: 0 };
     const sign = creditNormal ? -1 : 1;
+    const subtype = resolveAccountSubtype(account);
     return {
       ...account,
       section: accountSection(account.accountType),
@@ -1258,6 +1691,11 @@ export function buildChartRegister(input: { accounts: BooksAccount[]; entries: B
       balanceCents: sign * total.balance,
       lineCount: total.count,
       depth: depthOf(account),
+      subtypeId: subtype.id,
+      subtypeGuessed: subtype.guessed,
+      systemReason: systemAccountReason(account),
+      childCount: children.get(String(account._id)) ?? 0,
+      archived: Boolean(account.archivedAtISO),
     };
   });
 }

@@ -6,7 +6,8 @@ type Row = Record<string, any>;
 export type CommerceSourceData = Partial<Record<CommerceSourceTable, Row[]>>;
 const isoDate = (value: unknown) => String(value ?? "").slice(0, 10);
 const dateIn = (date: string, f: CommerceFilters) => date >= f.from && date <= f.to && date <= f.asOf;
-const activeAt = (row: Row, f: CommerceFilters, payable = false) => {
+/** Whether an invoice (or bill) counts as issued and live on `f.asOf`. Exported for shared/agingReport.ts. */
+export const documentActiveAt = (row: Row, f: Pick<CommerceFilters, "asOf" | "includeDrafts">, payable = false) => {
   const issueDate = payable ? row.billDate : row.issueDate;
   if (!issueDate || issueDate > f.asOf) return false;
   const cancelled = payable ? "canceled" : "void", when = isoDate(payable ? row.canceledAtISO : row.voidedAtISO);
@@ -19,7 +20,7 @@ function lineMatches(line: Row, f: CommerceFilters) { return (!f.programCode || 
 function documentShare(row: Row, f: CommerceFilters, payable: boolean) { if (!f.programCode && !f.fundId && !f.tagIds.length) return 1; const lines: Row[] = row.lines ?? [], weights = lines.map((line) => payable ? Number(line.amountCents) || 0 : (Number(line.quantity) || 0) * (Number(line.unitPriceCents) || 0)); const total = weights.reduce((a, b) => a + Math.max(0, b), 0); return total ? lines.reduce((sum, line, index) => sum + (lineMatches(line, f) ? Math.max(0, weights[index]) : 0), 0) / total : 0; }
 export function agingRows(records: Row[], f: CommerceFilters, payable = false): CommerceRecord[] {
   return records.flatMap((row) => {
-    if (row.currency !== f.currency || !activeAt(row, f, payable) || !partyMatches(row, f, payable)) return [];
+    if (row.currency !== f.currency || !documentActiveAt(row, f, payable) || !partyMatches(row, f, payable)) return [];
     const share = documentShare(row, f, payable); if (!share) return [];
     const total = Math.round((Number(row.totalCents) || 0) * share), settled = Math.round(historicalSettlements(row.payments, f.asOf) * share), balance = total - settled;
     if (!balance) return [];
@@ -31,7 +32,7 @@ export function agingRows(records: Row[], f: CommerceFilters, payable = false): 
 function salesRows(records: Row[], f: CommerceFilters): CommerceRecord[] {
   const rows: CommerceRecord[] = [];
   for (const invoice of records) {
-    if (invoice.currency !== f.currency || !activeAt(invoice, f) || !partyMatches(invoice, f)) continue;
+    if (invoice.currency !== f.currency || !documentActiveAt(invoice, f) || !partyMatches(invoice, f)) continue;
     const totals = computeInvoiceTotals(invoice.lines ?? [], invoice.discount, invoice.money), lines: Row[] = [...(invoice.lines ?? [])];
     const net = [...totals.lineNetCents], discounts = [...totals.lineDiscountCents], gross = [...totals.lineAmounts];
     if (totals.shippingCents) { lines.push({ item: "Shipping", quantity: 1, key: "__shipping" }); net.push(totals.shippingCents); discounts.push(0); gross.push(totals.shippingCents); }
@@ -61,7 +62,7 @@ function repairRows(data: CommerceSourceData, f: CommerceFilters): CommerceRecor
   const operations = new Map((data.repairOperations ?? []).map((row) => [row.repairJobId, row])), users = new Map((data.users ?? []).map((row) => [row._id, row.displayName ?? row.name ?? row._id]));
   const time = new Map<string, Row[]>(), invoices = new Map<string, Row[]>();
   for (const row of data.repairTimeEntries ?? []) { const list = time.get(row.repairJobId) ?? []; list.push(row); time.set(row.repairJobId, list); }
-  for (const row of data.invoices ?? []) if (row.repairJobId && activeAt(row, f)) { const list = invoices.get(row.repairJobId) ?? []; list.push(row); invoices.set(row.repairJobId, list); }
+  for (const row of data.invoices ?? []) if (row.repairJobId && documentActiveAt(row, f)) { const list = invoices.get(row.repairJobId) ?? []; list.push(row); invoices.set(row.repairJobId, list); }
   return (data.repairJobs ?? []).flatMap((job) => {
     if (job.currency !== f.currency || !dateIn(job.receivedDate, f) || !partyMatches(job, f) || (f.status && job.status !== f.status) || !documentShare(job, f, false)) return [];
     const op = operations.get(job._id), entries = (time.get(job._id) ?? []).filter((row) => isoDate(row.startAtISO) <= f.asOf && row.endAtISO && isoDate(row.endAtISO) <= f.asOf);

@@ -50,6 +50,13 @@ export const accountingTables = {
     // Schedule 6 line (T4033). Unset means "suggest from the account type".
     gifiCode: v.optional(v.string()),
     t3010Line: v.optional(v.string()),
+    // The subtype picked from the fixed list (shared/accountSubtypes.ts).
+    // Unset: statements keep guessing from the free-text `subtype`.
+    statementSubtype: v.optional(v.string()),
+    // An archived ledger account is hidden from pickers but stays in
+    // reports for the periods it has lines in; it can be restored.
+    archivedAtISO: v.optional(v.string()),
+    archivedByUserId: v.optional(v.id("users")),
   })
     .index("by_society", ["societyId"])
     .index("by_connection", ["connectionId"])
@@ -153,6 +160,8 @@ export const accountingTables = {
     fiscalYear: v.optional(v.string()),
     createdByUserId: v.optional(v.id("users")),
     postedAtISO: v.optional(v.string()),
+    // Who posted it (set from when this was added; older entries show only the date).
+    postedByUserId: v.optional(v.id("users")),
     voidedAtISO: v.optional(v.string()),
     sourceDocumentIds: v.optional(v.array(v.id("documents"))),
     rawJson: v.optional(v.string()),

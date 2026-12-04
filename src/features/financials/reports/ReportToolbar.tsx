@@ -10,7 +10,7 @@ import { useIsMobile } from "../../../lib/useIsMobile";
 import { FundFilterChips, ReportControl } from "../components/FinanceReportControls";
 import type { AccountingBasis, ReportFrequency } from "../../../../shared/booksReports";
 import { BASIS_LABELS, FREQUENCY_LABELS, type ReportFilterState } from "./reportFilters";
-import { PRESET_LABELS, type DateRange, type RangePreset } from "./reportPeriods";
+import { COMPARE_LABELS, COMPARE_MODES, PRESET_LABELS, type CompareMode, type DateRange, type RangePreset } from "./reportPeriods";
 import type { ReportStateActions } from "./useReportState";
 import type { FundOption } from "./types";
 import type { FinanceTagsApi } from "../transactions/useFinanceTags";
@@ -59,6 +59,31 @@ export function PeriodControl({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * Compare with: nothing, the previous period or the same period last year
+ * (reportPeriods.ts `comparisonRange`), plus any page-specific choice such as
+ * a budget. The value is a CompareMode or one of the `extra` values.
+ */
+export function ComparisonControl<T extends string = never>({
+  value,
+  onChange,
+  extra = [],
+}: {
+  value: CompareMode | T;
+  onChange: (value: CompareMode | T) => void;
+  extra?: ReadonlyArray<{ value: T; label: string }>;
+}) {
+  const options: SelectOption<CompareMode | T>[] = [
+    ...COMPARE_MODES.map((mode) => ({ value: mode, label: COMPARE_LABELS[mode] })),
+    ...extra.map((option) => ({ value: option.value, label: option.label })),
+  ];
+  return (
+    <ReportControl label="Compare with">
+      <Select<CompareMode | T> size="sm" value={value} onChange={onChange} options={options} />
+    </ReportControl>
   );
 }
 

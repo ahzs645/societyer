@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "convex/react";
 import { Lock, NotebookPen, Plus } from "lucide-react";
 import { api } from "@/lib/convexApi";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { ObjectRecordTable, RecordTableEmpty, type RecordTableCellRenderer } from "@/platform/record-engine";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useCreateIntent } from "@/hooks/useCreateIntent";
@@ -12,6 +13,7 @@ import { PageHeader, SeedPrompt } from "../../../pages/_helpers";
 import { Badge } from "../../../components/ui";
 import { Money } from "../../../components/Money";
 import { formatDate } from "../../../lib/format";
+import { organizationTodayISO } from "../../../lib/dateRanges";
 import { BooksNav } from "../components/BooksNav";
 import { FinanceCreateMenu } from "../components/FinanceCreateMenu";
 import { AccountRefList } from "../registers/AccountRefList";
@@ -23,7 +25,7 @@ import { toJournalRecords, type JournalRecord, type JournalRegisterView } from "
 import { useJournalLinkOptions } from "../registers/useJournalLinkOptions";
 
 type ChartAccountRow = GridAccount & { currency?: string | null };
-type EditorState = { open: boolean; entry: JournalEntryDetail | null };
+type EditorState = { open: boolean; entry: JournalEntryDetail | null; copyOf?: JournalEntryDetail | null };
 
 /** Description cell: the memo, the entry number muted, and a lock for closed periods. */
 function MemoCell({ record }: { record: JournalRecord }) {
@@ -117,11 +119,29 @@ export function JournalEntriesPage() {
     setEntryParam(null);
     setEditor({ open: true, entry });
   }, [setEntryParam]);
+  const duplicateEntry = useCallback((entry: JournalEntryDetail) => {
+    setEntryParam(null);
+    setEditor({ open: true, entry: null, copyOf: entry });
+  }, [setEntryParam]);
   const closeEditor = useCallback(() => {
     // After editing, return to the entry it came from.
     if (editor.entry) setEntryParam(editor.entry._id);
     setEditor((current) => ({ ...current, open: false }));
   }, [editor.entry, setEntryParam]);
+
+  // "Edit" from a report's side panel arrives as ?entry=<id>&edit=1: open the editor once the entry loads.
+  const editParam = searchParams.get("edit") === "1";
+  const editTarget = useQuery(api.accounting.journalEntry, editParam && selected ? { id: selected._id as Id<"journalEntries"> } : "skip") as JournalEntryDetail | null | undefined;
+  useEffect(() => {
+    if (!editParam || editTarget === undefined) return;
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.delete("edit");
+      if (editTarget) next.delete("entry");
+      return next;
+    }, { replace: true });
+    if (editTarget && canWrite) setEditor({ open: true, entry: editTarget });
+  }, [editParam, editTarget, canWrite, setSearchParams]);
 
   if (society === undefined) return <div className="page">Loading…</div>;
   if (society === null) return <SeedPrompt />;
@@ -200,6 +220,7 @@ export function JournalEntriesPage() {
           canWrite={canWrite}
           closeDate={closeDate}
           onEdit={editEntry}
+          onDuplicate={canWrite ? duplicateEntry : undefined}
           onClose={closeRecord}
         />
       )}
@@ -207,10 +228,12 @@ export function JournalEntriesPage() {
       <JournalEntryEditor
         open={editor.open}
         entry={editor.entry}
+        copyOf={editor.copyOf ?? null}
         societyId={society._id}
         accounts={accounts}
         links={links}
         canWrite={canWrite}
+        today={organizationTodayISO(society)}
         onClose={closeEditor}
       />
     </div>

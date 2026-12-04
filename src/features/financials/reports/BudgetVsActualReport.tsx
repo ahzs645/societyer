@@ -16,7 +16,7 @@ import { useCompleteBooks } from "./useCompleteBooks";
 import { ReportDrilldown, type DrillTarget } from "./ReportDrilldown";
 import { budgetTableColumns, budgetTableRows, type BudgetRowMeta } from "./budgetReportTable";
 import { BASIS_LABELS, describeFilter, isFiltered, toReportFilter } from "./reportFilters";
-import { STATEMENT_PRESETS, formatPeriodRange, rangeProblem } from "./reportPeriods";
+import { REPORT_PRESETS, formatPeriodRange, rangeProblem } from "./reportPeriods";
 import { PeriodControl, ReportFilterControls, ReportToolbar } from "./ReportToolbar";
 import type { ReportState, ReportStateActions } from "./useReportState";
 import type { BooksSettingsView, ReportContext } from "./types";
@@ -125,7 +125,7 @@ export function BudgetVsActualReport({ context, settings, state, actions }: { co
           <Segmented<BudgetMode> value={mode} onChange={(next) => setParam("bmode", next === "month" ? null : next)} items={MODES} />
         </div>
         {mode === "custom" ? (
-          <PeriodControl presets={STATEMENT_PRESETS} preset={state.preset} range={state.range} onPreset={actions.setPreset} onRange={actions.setRange} />
+          <PeriodControl presets={REPORT_PRESETS} preset={state.preset} range={state.range} onPreset={actions.setPreset} onRange={actions.setRange} />
         ) : (
           <ReportControl label={mode === "month" ? "Month" : "Through"}>
             <input

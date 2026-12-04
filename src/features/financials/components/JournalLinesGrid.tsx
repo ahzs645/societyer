@@ -32,17 +32,34 @@ export type JournalLineInput = {
   fundRestrictionId?: string;
   counterpartyId?: string;
   grantId?: string;
+  /** One tag per tag group, from the grid's tag columns. */
+  tagIds?: string[];
 };
 
 type LinkOption = { value: string; label: string };
 
+/** A tag group as a grid column: one tag per line from each group. */
+export type JournalTagGroup = { id: string; name: string; tags: LinkOption[] };
+
+/** Row field holding a line's tag from one group. */
+export const tagColumnKey = (groupId: string) => `tag_${groupId}`;
+
+/** A line's tag ids, read from its tag columns. */
+export function rowTagIds(row: GridRow): string[] {
+  return Object.entries(row)
+    .filter(([key, value]) => key.startsWith("tag_") && typeof value === "string" && value)
+    .map(([, value]) => String(value));
+}
+
 type Options = {
-  accounts: any[];
+  accounts: Array<{ _id: string; code?: string | null; name: string; accountType: string }>;
   /** "journal" shows program, counterparty and grant; "opening" keeps it to accounts, amounts and funds. */
   variant?: "journal" | "opening";
   fundRestrictions?: LinkOption[];
   counterparties?: LinkOption[];
   grants?: LinkOption[];
+  /** Tag groups with their live tags; each becomes a column. */
+  tagGroups?: JournalTagGroup[];
 };
 
 export function blankJournalRow(): JournalGridRow {
@@ -69,13 +86,15 @@ function linkOptions(rows: LinkOption[]): GridOption[] {
  * Journal-line grid state: columns, the pending lines, debit/credit totals and
  * the balance check that blocks posting.
  */
-export function useJournalLinesGrid({ accounts, variant = "journal", fundRestrictions = [], counterparties = [], grants = [] }: Options) {
+const NO_TAG_GROUPS: JournalTagGroup[] = [];
+
+export function useJournalLinesGrid({ accounts, variant = "journal", fundRestrictions = [], counterparties = [], grants = [], tagGroups = NO_TAG_GROUPS }: Options) {
   const columns = useMemo<GridColumn<JournalGridRow>[]>(() => {
     const accountOptions: GridOption[] = accounts.map((account) => ({
       value: String(account._id),
       label: account.code ? `${account.code} · ${account.name}` : account.name,
       hint: account.accountType,
-      keywords: [account.code, account.name].filter(Boolean),
+      keywords: [account.code, account.name].filter((word): word is string => Boolean(word)),
     }));
     const amountRule = (other: "debit" | "credit") => (value: unknown, row: JournalGridRow) => {
       if (typeof value === "number" && value < 0) return `Amounts are positive — enter it in the ${other === "credit" ? "Credit" : "Debit"} column instead.`;
@@ -112,8 +131,14 @@ export function useJournalLinesGrid({ accounts, variant = "journal", fundRestric
     if (variant === "journal" && grants.length > 0) {
       cols.push({ key: "grantId", header: "Grant", type: "select", width: 170, options: linkOptions(grants), placeholder: "None" });
     }
+    if (variant === "journal") {
+      for (const group of tagGroups) {
+        if (!group.tags.length) continue;
+        cols.push({ key: tagColumnKey(group.id), header: group.name, type: "select", width: 160, options: linkOptions(group.tags), placeholder: "No tag", description: `Reporting tag from the ${group.name} group. Reports filtered by tag include this line.` });
+      }
+    }
     return cols;
-  }, [accounts, variant, fundRestrictions, counterparties, grants]);
+  }, [accounts, variant, fundRestrictions, counterparties, grants, tagGroups]);
 
   const initial = useMemo(() => [blankJournalRow(), blankJournalRow()], []);
   const changeset = useGridChangeset<JournalGridRow>(initial, columns);
@@ -136,6 +161,7 @@ export function useJournalLinesGrid({ accounts, variant = "journal", fundRestric
       .filter((row) => !isBlankRow(row, columns))
       .map((row) => {
         const debit = positive(row.debit);
+        const tagIds = rowTagIds(row);
         return {
           accountId: row.accountId,
           side: debit ? "debit" : "credit",
@@ -145,6 +171,7 @@ export function useJournalLinesGrid({ accounts, variant = "journal", fundRestric
           fundRestrictionId: row.fundRestrictionId || undefined,
           counterpartyId: row.counterpartyId || undefined,
           grantId: row.grantId || undefined,
+          ...(tagIds.length ? { tagIds } : {}),
         };
       }), [rows, columns]);
 

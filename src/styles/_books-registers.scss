@@ -144,6 +144,72 @@
   margin: 0 0 token('s-3');
   font-size: token('fs-sm');
 }
+// "The books post to this account…": the lock sits on the first line.
+.books-register__system {
+  display: flex;
+  align-items: baseline;
+  gap: token('s-1');
+}
+.books-register__archived {
+  margin-left: token('s-1');
+}
+.books-register__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token('s-2');
+  margin-bottom: token('s-2');
+}
+// Subtype review: account name over its picker on phones, side by side when wide.
+.subtype-review {
+  display: flex;
+  flex-direction: column;
+  gap: token('s-2');
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.subtype-review__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: token('s-2');
+  @media (max-width: 560px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: token('s-1');
+  }
+}
+.subtype-review__account {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: token('fs-sm');
+}
+// The editor's attachments sit under the lines grid.
+.journal-editor__attachments {
+  margin-top: token('s-4');
+  max-width: 640px;
+}
+// Journal entry facts: who created and posted it, its attachments.
+.books-register__attachments {
+  display: flex;
+  flex-direction: column;
+  gap: token('s-1');
+  margin: 0 0 token('s-3');
+  padding: 0;
+  list-style: none;
+  li {
+    display: flex;
+    align-items: center;
+    gap: token('s-2');
+    min-width: 0;
+  }
+  a {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 
 .books-register__lines {
   overflow-x: auto;
