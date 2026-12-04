@@ -641,7 +641,92 @@ function money(amount: number, currency: string) {
     minimumFractionDigits: 2,
   }).format(amount / 100);
 }
+const STATEMENT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "Dec 15, 2026" on an employee's statement; anything else as it is. */
+function statementDate(date: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  return match ? `${STATEMENT_MONTHS[Number(match[2]) - 1]} ${Number(match[3])}, ${match[1]}` : date;
+}
+
+/**
+ * Who a statement is printed for. The employer's copy (the default) keeps
+ * every classification, employer cost and the calculation record for audit.
+ * The employee's copy is the B.C. wage statement a person reads: earnings
+ * (one line per kind of pay), deductions, net pay, year to date and leave,
+ * with dates written out and no internal codes, formulas or record ids.
+ */
+export type PayrollStatementAudience = "employer" | "employee";
+
 export function payrollStatementReport(
+  input: PayrollStatement,
+  options: { audience?: PayrollStatementAudience } = {},
+): BrandedReportData {
+  const report = payrollStatementReportForEmployer(input);
+  return options.audience === "employee" ? employeeStatementReport(validatePayrollStatement(input), report) : report;
+}
+
+/** The employee's copy, built from the employer's sections it keeps. */
+function employeeStatementReport(statement: PayrollStatement, employer: BrandedReportData): BrandedReportData {
+  const m = (value: number) => money(value, statement.currency);
+  // One line per kind of pay (all the salary days together), with hours and amount.
+  const grouped = new Map<string, { label: string; hours: number | null; rateCents: number | null; amountCents: number; ytd: number | null }>();
+  for (const line of statement.earnings) {
+    const key = `${line.label}|${line.rateCents ?? ""}|${line.multiplier ?? 1}`;
+    // The engine names salary by what it covers; on the statement it is salary.
+    const label = line.code === "SALARY" ? "Salary" : line.label;
+    const entry = grouped.get(key) ?? { label, hours: null, rateCents: line.rateCents ?? null, amountCents: 0, ytd: null };
+    entry.amountCents += line.amountCents;
+    if (line.hours != null) entry.hours = (entry.hours ?? 0) + line.hours;
+    if (line.yearToDateCents != null) entry.ytd = line.yearToDateCents;
+    grouped.set(key, entry);
+  }
+  const keep = new Set(["Pay and employee deductions", "Hours and leave balances"]);
+  const zero = m(0);
+  const kept = (employer.sections ?? [])
+    .filter((section) => keep.has(section.title) || /year[- ]to[- ]date/i.test(section.title))
+    // Lines that are nothing this pay are left off the employee's copy (net pay always stays).
+    .map((section) => section.title === "Pay and employee deductions" ? { ...section, rows: section.rows.filter((row) => row.kind === "total" || row.cells[1] !== zero) } : section);
+  return {
+    title: "Pay statement",
+    subtitle: `${statement.employee.name} · paid ${statementDate(statement.payDate)}`,
+    currency: statement.currency,
+    filterSummary: [
+      `Employer: ${statement.employer.name}${statement.employer.address ? ` · ${statement.employer.address}` : ""}`,
+      `Employee: ${statement.employee.name}${statement.employee.employeeNumber ? ` · employee number ${statement.employee.employeeNumber}` : ""}`,
+      `Pay period: ${statementDate(statement.periodStart)} to ${statementDate(statement.periodEnd)}`,
+      `Pay date: ${statementDate(statement.payDate)}`,
+      `Statement number: ${statement.statementNumber}`,
+    ],
+    sections: [
+      {
+        title: "Earnings",
+        columns: [
+          { key: "earning", label: "Earning" },
+          { key: "hours", label: "Hours", align: "right" },
+          { key: "rate", label: "Rate", align: "right" },
+          { key: "amount", label: "Amount", align: "right" },
+        ],
+        rows: [...grouped.values()].map((entry, index) => ({
+          key: `earning-${index}`,
+          cells: [
+            entry.label,
+            entry.hours == null ? "—" : String(Math.round(entry.hours * 100) / 100),
+            entry.rateCents == null ? "—" : m(entry.rateCents),
+            m(entry.amountCents),
+          ],
+        })),
+      },
+      ...kept.map((section) => /year[- ]to[- ]date/i.test(section.title) ? { ...section, title: section.title.replace(/same-employer year-to-date/, "year to date") } : section),
+    ],
+    warnings: [
+      ...(statement.source?.kind !== "provider_import" && statement.status !== "finalized"
+        ? [statement.status === "reversed" ? "This pay was reversed; your employer will give you a corrected statement." : "This is a draft for review, not a final statement."]
+        : []),
+    ],
+  };
+}
+
+function payrollStatementReportForEmployer(
   input: PayrollStatement,
 ): BrandedReportData {
   const statement = validatePayrollStatement(input),

@@ -18,6 +18,8 @@ export const RANGE_PRESETS = [
   "this-quarter",
   "last-quarter",
   "fiscal-ytd",
+  // Payroll reports: the calendar year T4 slips cover.
+  "last-year",
   "custom",
 ] as const;
 export type RangePreset = (typeof RANGE_PRESETS)[number];
@@ -33,6 +35,7 @@ export const PRESET_LABELS: Record<RangePreset, string> = {
   "this-quarter": "This quarter",
   "last-quarter": "Last quarter",
   "fiscal-ytd": "Fiscal year to date",
+  "last-year": "Last calendar year",
   custom: "Custom",
 };
 
@@ -95,6 +98,8 @@ export function presetRange(preset: Exclude<RangePreset, "custom">, today: strin
     }
     case "fiscal-ytd":
       return { from: year.startDate, to: today };
+    case "last-year":
+      return { from: `${Number(today.slice(0, 4)) - 1}-01-01`, to: `${Number(today.slice(0, 4)) - 1}-12-31` };
   }
 }
 

@@ -8,9 +8,6 @@ import {
   buildPayrollRegister,
   buildPayrollSummary,
   buildSourceDeductionsReport,
-  PAYROLL_REPORT_PRESET_LABELS,
-  PAYROLL_REPORT_PRESETS,
-  payrollReportRange,
   payrollReportTextRows,
   type PayrollCalculationCosts,
   type PayrollReport,
@@ -18,12 +15,10 @@ import {
   type PayrollReportColumn,
   type PayrollReportEmployee,
   type PayrollReportId,
-  type PayrollReportPreset,
   type PayrollReportRateChange,
   type PayrollReportRange,
 } from "../../../shared/payrollReports";
 import type { EmployeeProfileFields } from "../../../shared/payrollCalculation";
-import { DatePicker } from "../../components/DatePicker";
 import { Menu } from "../../components/Menu";
 import { Money } from "../../components/Money";
 import { Select } from "../../components/Select";
@@ -38,9 +33,19 @@ import type { XlsxColumn, XlsxRowInput, XlsxSheet } from "../../lib/xlsx/types";
 import type { BrandedReportData } from "../financials/reports/brandedReportTypes";
 import { ReportPdfDownload } from "../financials/reports/ReportPdfDownload";
 import { ReportControl } from "../financials/components/FinanceReportControls";
+import { PeriodControl } from "../financials/reports/ReportToolbar";
+import { presetRange, type RangePreset } from "../financials/reports/reportPeriods";
 import type { PayrollWorkspace } from "../businessRegisters/types";
 import type { PayrollRecordSummary } from "./PayrollRunForm";
 import { usePayrollPages, type PayrollRow } from "./payrollUi";
+
+/**
+ * The shared period control's presets that suit payroll. Payroll runs on the
+ * calendar year (T4 slips, CPP and EI maximums), so quarters and years here
+ * are calendar ones, whatever the books' fiscal year.
+ */
+const PAYROLL_PERIOD_PRESETS: readonly RangePreset[] = ["this-month", "last-month", "this-quarter", "last-quarter", "ytd", "last-year", "last-12", "custom"];
+const CALENDAR_YEAR = 1;
 
 const REPORTS: Array<{ id: PayrollReportId; label: string; description: string }> = [
   { id: "register", label: "Payroll register", description: "Every pay run and what each person was paid and had withheld." },
@@ -169,7 +174,8 @@ function ReportTable({ report }: { report: PayrollReport }) {
 /** Phones: each row is a card with its name and main amount; the rest open beneath it. */
 function ReportCards({ report }: { report: PayrollReport }) {
   const primary = report.columns.find((column) => column.key === report.primaryKey);
-  const rest = report.columns.slice(1).filter((column) => column.key !== report.primaryKey);
+  // Every column opens beneath the card, the headline amount too, so it is named.
+  const rest = report.columns.slice(1);
   return (
     <div className="payroll-report__cards">
       {report.rows.map((row) =>
@@ -218,13 +224,13 @@ export function PayrollReportsPanel({ societyId, workspace }: { societyId: strin
   const isMobile = useIsMobile();
   const today = workspace?.today ?? "";
   const [reportId, setReportId] = useState<PayrollReportId>("register");
-  const [preset, setPreset] = useState<PayrollReportPreset>("last-month");
+  const [preset, setPreset] = useState<RangePreset>("last-month");
   const [custom, setCustom] = useState<PayrollReportRange>({ from: "", to: "" });
   const [registerBy, setRegisterBy] = useState<"run" | "employee">("run");
   const [deductionsBy, setDeductionsBy] = useState<"period" | "run">("period");
   const range = useMemo<PayrollReportRange | null>(() => {
     if (!today) return null;
-    if (preset !== "custom") return payrollReportRange(preset, today);
+    if (preset !== "custom") return presetRange(preset, today, CALENDAR_YEAR);
     return /^\d{4}-\d{2}-\d{2}$/.test(custom.from) && /^\d{4}-\d{2}-\d{2}$/.test(custom.to) && custom.from <= custom.to ? custom : null;
   }, [custom, preset, today]);
   const years = range ? yearsIn(range) : [];
@@ -280,19 +286,17 @@ export function PayrollReportsPanel({ societyId, workspace }: { societyId: strin
         <ReportControl label="Report">
           <Select size="sm" value={reportId} onChange={(value) => setReportId(value as PayrollReportId)} options={REPORTS.map((entry) => ({ value: entry.id, label: entry.label }))} />
         </ReportControl>
-        <ReportControl label="Period">
-          <Select size="sm" value={preset} onChange={(value) => setPreset(value as PayrollReportPreset)} options={PAYROLL_REPORT_PRESETS.map((value) => ({ value, label: PAYROLL_REPORT_PRESET_LABELS[value] }))} />
-        </ReportControl>
-        {preset === "custom" && (
-          <>
-            <ReportControl label="From">
-              <DatePicker size="sm" value={custom.from} onChange={(from) => setCustom((old) => ({ ...old, from }))} clearable={false} />
-            </ReportControl>
-            <ReportControl label="To">
-              <DatePicker size="sm" value={custom.to} onChange={(to) => setCustom((old) => ({ ...old, to }))} clearable={false} />
-            </ReportControl>
-          </>
-        )}
+        <PeriodControl
+          presets={PAYROLL_PERIOD_PRESETS}
+          preset={preset}
+          range={preset === "custom" ? custom : range ?? custom}
+          onPreset={(next) => {
+            // Custom starts from the range shown, so the pickers aren't blank.
+            if (next === "custom" && range) setCustom(range);
+            setPreset(next);
+          }}
+          onRange={setCustom}
+        />
         {reportId === "register" && (
           <Segmented<"run" | "employee"> aria-label="Group the register" value={registerBy} onChange={setRegisterBy} items={[{ id: "run", label: "By pay run" }, { id: "employee", label: "By employee" }]} />
         )}

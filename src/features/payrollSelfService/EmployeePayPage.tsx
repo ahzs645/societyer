@@ -149,7 +149,7 @@ function Statements({ token, session, data, onSessionError }: { token: string; s
     setError("");
     try {
       const { statement } = (await open({ token, session, ref })) as { statement: PayrollStatement };
-      await downloadReport(payrollStatementReport(statement), { name: statement.employer.name, address: statement.employer.address }, statementFileName(statement));
+      await downloadReport(payrollStatementReport(statement, { audience: "employee" }), { name: statement.employer.name, address: statement.employer.address }, statementFileName(statement));
     } catch (caught) {
       setError(errorText(caught, "Couldn't open that statement."));
       onSessionError(caught);
