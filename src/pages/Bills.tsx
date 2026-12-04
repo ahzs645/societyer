@@ -2,8 +2,8 @@ import type { PaperlessSelection } from "../features/paperless/pickerClient";
 import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
-import { Link, useSearchParams } from "react-router-dom";
-import { AlertTriangle, Building2, CalendarClock, FileUp, Plus, ReceiptText, Trash2, Wallet, X } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { AlertTriangle, CalendarClock, FileUp, Plus, ReceiptText, Trash2, Wallet } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ObjectRecordTable, RecordTableEmpty, RecordTablePhoneCard, saveAndAddShortcutSection } from "@/platform/record-engine";
@@ -11,13 +11,12 @@ import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { useSociety } from "../hooks/useSociety";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Tabs } from "../components/primitives";
+import { StatusQuickFilter } from "../features/financials/components/StatusQuickFilter";
 import { StatStrip, StatTile } from "../components/StatTile";
 import { Money } from "../components/Money";
 import { useConfirm } from "../components/Modal";
 import { useToast } from "../components/Toast";
 import { formatDate, pluralize } from "../lib/format";
-import { formatMoney } from "../lib/money";
 import { billMatchesTab, isOutstandingStatus, type BillTab } from "../../shared/bills";
 import { BillDrawer, type BillDrawerSource } from "../features/bills/BillDrawer";
 import { BillDetailDrawer } from "../features/bills/BillDetailDrawer";
@@ -30,7 +29,7 @@ import { draftFromWorkspace } from "../features/bills/useBillReading";
 import { errorMessage, type BillRecord, type BillRow, type BillsWorkspace } from "../features/bills/types";
 
 /** The page's tabs: the shared status tabs plus Scheduled (approved bills with a planned payment date). */
-const PAGE_TABS = ["drafts", "approval", "open", "scheduled", "overdue", "paid", "all"] as const;
+const PAGE_TABS = ["all", "drafts", "approval", "open", "scheduled", "overdue", "paid"] as const;
 type PageTab = (typeof PAGE_TABS)[number];
 
 /** Quick filters the summary tiles apply on top of a tab. */
@@ -39,12 +38,12 @@ type BillFilter = (typeof FILTERS)[number];
 
 const FILTER_LABEL: Record<BillFilter, string> = {
   outstanding: "Outstanding",
-  due_soon: "Due in the next 7 days",
+  due_soon: "Due in 7 days",
 };
 
 const TAB_LABEL: Record<PageTab, string> = {
   drafts: "Drafts",
-  approval: "Needs approval",
+  approval: "Approval",
   open: "Open",
   scheduled: "Scheduled",
   overdue: "Overdue",
@@ -62,8 +61,8 @@ const EMPTY: Record<PageTab, { title: string; description: string }> = {
   all: { title: "No bills yet", description: "Enter a bill from a vendor, or upload the PDF and check the details read from it, then send it for approval and record the payment." },
 };
 
-/** Beside an open panel the list keeps who, which bill, when it's due, how much and its status. */
-const BILL_KEEP_COLUMNS = ["vendorName", "billNumber", "dueDate", "balanceCents", "status"] as const;
+/** Beside an open panel the list keeps who, when it's due, its status and what is still owed (the panel names the bill number). */
+const BILL_KEEP_COLUMNS = ["vendorName", "dueDate", "status", "balanceCents"] as const;
 /** The footer totals what the shown bills come to and still owe. */
 const BILL_SUM_COLUMNS = ["totalCents", "balanceCents"] as const;
 const BILL_FORM_SHORTCUTS = [saveAndAddShortcutSection("bill")];
@@ -174,6 +173,7 @@ export function BillsPage() {
       setSource({
         documentId,
         documentTitle: file?.name ?? linkedTitle,
+        file,
         draft: reading ? draftFromWorkspace(reading, workspace) : null,
       });
       toast.success(
@@ -218,10 +218,6 @@ export function BillsPage() {
         }
         actions={
           <>
-            <Link className="btn-action" to="/app/financials/payment-batches">Payment batches</Link>
-            <Link className="btn-action" to="/app/bills/vendors">
-              <Building2 size={12} aria-hidden="true" /> Vendors
-            </Link>
             <DocumentFileInput onPaperlessLinks={async ([item]) => { await startUpload(undefined, item); }} ref={fileInput} type="file" accept={ACCEPT} hidden onChange={(event) => void startUpload(event.target.files?.[0])} />
             <button
               type="button"
@@ -244,8 +240,8 @@ export function BillsPage() {
           label="Total outstanding"
           icon={<Wallet size={14} />}
           value={<Money variant="hero" cents={summary ? summary.outstandingCents : null} />}
-          sub={summary ? `${pluralize(summary.outstandingCount, "approved bill")}${summary.awaitingCount ? ` · ${formatMoney(summary.awaitingCents, { trimWholeCents: true })} waiting for approval` : ""}` : undefined}
-          onClick={() => showFilter("outstanding")}
+          sub={summary ? <>{pluralize(summary.outstandingCount, "approved bill")}{summary.awaitingCount ? <> · <Money cents={summary.awaitingCents} trimWholeCents /> waiting for approval</> : null}</> : undefined}
+          onClick={() => (filter === "outstanding" ? setParam({ filter: null }) : showFilter("outstanding"))}
           pressed={filter === "outstanding"}
           actionLabel="Show outstanding bills"
         />
@@ -256,7 +252,7 @@ export function BillsPage() {
           tone={summary?.overdueCount ? "danger" : "neutral"}
           sub={summary ? (summary.overdueCount ? `${pluralize(summary.overdueCount, "bill")} past due` : "Nothing past due") : undefined}
           subTone={summary?.overdueCount ? "danger" : undefined}
-          onClick={() => setTab("overdue")}
+          onClick={() => setTab(tab === "overdue" && !filter ? "all" : "overdue")}
           pressed={tab === "overdue" && !filter}
           actionLabel="Show overdue bills"
         />
@@ -266,27 +262,11 @@ export function BillsPage() {
           value={<Money variant="hero" cents={summary ? summary.dueSoonCents : null} />}
           tone={summary?.dueSoonCount ? "warn" : "neutral"}
           sub={summary ? (summary.dueSoonCount ? pluralize(summary.dueSoonCount, "bill") : "Nothing due this week") : undefined}
-          onClick={() => showFilter("due_soon")}
+          onClick={() => (filter === "due_soon" ? setParam({ filter: null }) : showFilter("due_soon"))}
           pressed={filter === "due_soon"}
           actionLabel="Show bills due in the next 7 days"
         />
       </StatStrip>
-
-      <Tabs<PageTab>
-        value={tab}
-        onChange={setTab}
-        tabRoles
-        ariaLabel="Bill views"
-        items={PAGE_TABS.map((id) => ({ id, label: TAB_LABEL[id], count: counts[id] }))}
-      />
-      {filter && (
-        <p className="bills-page__filter" role="status">
-          Showing {FILTER_LABEL[filter].toLowerCase()} ({pluralize(records.length, "bill")})
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setParam({ filter: null })}>
-            <X size={12} aria-hidden="true" /> Clear
-          </button>
-        </p>
-      )}
 
       <ObjectRecordTable
         societyId={society._id}
@@ -295,6 +275,16 @@ export function BillsPage() {
         label={listLabel}
         objectLabel="bill"
         icon={<ReceiptText size={14} />}
+        // The bill's state is a choice inside the toolbar; a summary tile's filter shows as a chip beside it.
+        quickFilters={
+          <StatusQuickFilter<PageTab>
+            label="Bill status"
+            value={tab}
+            onChange={setTab}
+            items={PAGE_TABS.map((id) => ({ id, label: TAB_LABEL[id], count: counts[id] }))}
+            chip={filter ? { label: FILTER_LABEL[filter], onClear: () => setParam({ filter: null }) } : null}
+          />
+        }
         records={records}
         loading={workspace === undefined}
         selectable={tab !== "drafts"}

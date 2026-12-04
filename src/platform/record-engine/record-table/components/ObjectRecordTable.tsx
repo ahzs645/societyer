@@ -83,6 +83,7 @@ export function ObjectRecordTable({
   selectable,
   onRecordClick,
   toolbarActions,
+  quickFilters,
   filterViews,
   transformView,
   requiredViewNames,
@@ -115,6 +116,13 @@ export function ObjectRecordTable({
    */
   onRecordClick?: (recordId: string, record: any) => void;
   toolbarActions?: ReactNode;
+  /**
+   * A status choice (a Segmented of the list's states, a filter chip) in the
+   * toolbar's row after the view picker; phones give it the row under it.
+   * The tools then show as icons and search as a button, so the row stays
+   * one row on a laptop.
+   */
+  quickFilters?: ReactNode;
   /** Narrow the saved views offered by this page (e.g. route-specific ones). */
   filterViews?: (views: ViewSummary[]) => ViewSummary[];
   /** Page-level column adjustments (e.g. hide a column that never applies). */
@@ -210,6 +218,9 @@ export function ObjectRecordTable({
         onChangeView={(next) => setViewId(next as Id<"views">)}
         onOpenFilter={() => setFilterOpen((open) => !open)}
         actions={toolbarActions}
+        quickFilters={quickFilters}
+        compactTools={Boolean(quickFilters)}
+        collapsibleSearch={Boolean(quickFilters)}
       />
       <RecordTableFilterPopover open={filterOpen} onClose={() => setFilterOpen(false)} />
       <RecordTableFilterChips />

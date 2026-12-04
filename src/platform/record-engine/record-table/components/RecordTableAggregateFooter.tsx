@@ -150,7 +150,8 @@ function RecordTableAggregateFooterCell({
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
         >
-          <span>{value || (isFirst ? (totalsShown ? `Total of ${pluralize(recordCount, "row")}` : pluralize(recordCount, "record")) : "Calculate")}</span>
+          {/* A money total is masked with every other amount while "Hide amounts" is on. */}
+          <span className={value && column.field.fieldType === FIELD_TYPES.CURRENCY ? "record-table__aggregate-value--money" : undefined}>{value || (isFirst ? (totalsShown ? `Total of ${pluralize(recordCount, "row")}` : pluralize(recordCount, "record")) : "Calculate")}</span>
           <ChevronDown size={11} />
         </button>
         {open && (

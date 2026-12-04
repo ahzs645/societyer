@@ -16,7 +16,22 @@ export function useDocumentSha256(documentId: string | undefined): string | unde
   return latest?.sha256 ?? undefined;
 }
 
-function Preview({ documentId }: { documentId: string }) {
+/** The file just uploaded, shown from memory (the stored copy may not be readable back yet, or at all in the demo). */
+function LocalPreview({ documentId, file }: { documentId: string; file: File }) {
+  const loadBytes = useCallback(() => file.arrayBuffer(), [file]);
+  return (
+    <Suspense fallback={<p className="muted bill-editor__doc-status" role="status">Loading the viewer…</p>}>
+      <PreviewPane document={{ _id: documentId, fileName: file.name, mimeType: file.type || undefined }} fallbackUrl={null} hasAnyFile loadBytes={loadBytes} />
+    </Suspense>
+  );
+}
+
+function Preview({ documentId, file }: { documentId: string; file?: File }) {
+  if (file) return <LocalPreview documentId={documentId} file={file} />;
+  return <StoredPreview documentId={documentId} />;
+}
+
+function StoredPreview({ documentId }: { documentId: string }) {
   const convex = useConvex();
   const getDownloadTarget = useAction(api.documentVersions.getDownloadTarget);
   const row = useQuery(api.documents.get, { id: documentId as Id<"documents"> }) as (PreviewDocument & { inCameraWithheld?: boolean }) | null | undefined;
@@ -43,13 +58,13 @@ function Preview({ documentId }: { documentId: string }) {
  * checked against the page; above the form on narrower screens, folded
  * away until opened so the form stays in reach.
  */
-export function BillDocumentPane({ documentId, title }: { documentId: string; title?: string }) {
+export function BillDocumentPane({ documentId, title, file }: { documentId: string; title?: string; file?: File }) {
   const wide = useMediaQuery("(min-width: 1100px)");
   const [open, setOpen] = useState(false);
   if (wide) {
     return (
       <aside className="bill-editor__doc" aria-label="Bill document">
-        <Preview documentId={documentId} />
+        <Preview documentId={documentId} file={file} />
       </aside>
     );
   }
@@ -59,7 +74,7 @@ export function BillDocumentPane({ documentId, title }: { documentId: string; ti
         <FileText size={14} aria-hidden="true" /> <span>Show the bill{title ? `: ${title}` : ""}</span>
       </summary>
       {/* Only fetched once opened, so a phone doesn't download the file to show a form. */}
-      {open && <div className="bill-editor__doc-body"><Preview documentId={documentId} /></div>}
+      {open && <div className="bill-editor__doc-body"><Preview documentId={documentId} file={file} /></div>}
     </details>
   );
 }

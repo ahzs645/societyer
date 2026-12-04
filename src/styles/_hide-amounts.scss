@@ -7,6 +7,7 @@
 @media screen {
   html[data-hide-amounts="on"] {
     .money:not(.money--empty),
+    .record-table__aggregate-value--money,
     .stat-tile--money .stat__value,
     .chart-tooltip__value,
     .budget-bar__values,

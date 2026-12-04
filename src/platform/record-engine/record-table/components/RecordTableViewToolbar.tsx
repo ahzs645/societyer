@@ -27,6 +27,8 @@ export function RecordTableViewToolbar({
   onViewPicked,
   hideViewPickerOnPhone,
   quickFilters,
+  compactTools,
+  collapsibleSearch,
 }: {
   societyId: Id<"societies">;
   objectMetadataId: Id<"objectMetadata">;
@@ -47,6 +49,10 @@ export function RecordTableViewToolbar({
   hideViewPickerOnPhone?: boolean;
   /** See RecordTableToolbar: quick filters beside the view picker. */
   quickFilters?: ReactNode;
+  /** See RecordTableToolbar: icon-only tools, so wide quick filters keep one row. */
+  compactTools?: boolean;
+  /** See RecordTableToolbar: search starts as a button. */
+  collapsibleSearch?: boolean;
 }) {
   const { saveCurrentView, saveAsNewView } = usePersistView({ societyId, objectMetadataId });
   const storageKey = `societyer:record-view:${societyId}:${objectMetadataId}`;
@@ -88,6 +94,8 @@ export function RecordTableViewToolbar({
       pageViews={pageViews}
       hideViewPickerOnPhone={hideViewPickerOnPhone}
       quickFilters={quickFilters}
+      compactTools={compactTools}
+      collapsibleSearch={collapsibleSearch}
     />
   );
 }

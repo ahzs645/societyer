@@ -64,6 +64,13 @@ type RecordListTableProps<T extends { _id: string }> = {
   emptyState?: ReactNode;
   /** Buttons at the end of the toolbar (New…, Import…). */
   toolbarActions?: ReactNode;
+  /**
+   * A status choice (a Segmented of the list's states, a filter chip) in the
+   * toolbar's row after the title or view picker; phones give it the row under it.
+   * The tools then show as icons and search as a button, so the row stays
+   * one row on a laptop.
+   */
+  quickFilters?: ReactNode;
   /** Marks one row (the signed-in user, a linked record) without opening it. */
   highlightedRecordId?: string | null;
   /**
@@ -141,6 +148,7 @@ export function RecordListTable<T extends { _id: string }>({
   renderPhoneCard,
   emptyState,
   toolbarActions,
+  quickFilters,
   highlightedRecordId = null,
   openRecordId,
   shortcuts,
@@ -173,6 +181,9 @@ export function RecordListTable<T extends { _id: string }>({
     icon,
     hideTitle: !(showTitle ?? !card),
     actions: toolbarActions,
+    quickFilters,
+    compactTools: Boolean(quickFilters),
+    collapsibleSearch: Boolean(quickFilters),
     onOpenFilter: () => setFilterOpen((open) => !open),
   };
   return (
