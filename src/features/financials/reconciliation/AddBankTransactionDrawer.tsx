@@ -51,6 +51,8 @@ export function AddBankTransactionDrawer({
   const toast = useToast();
   const [form, setForm] = useState(() => initialForm(receipt));
   const [saving, setSaving] = useState(false);
+  // Shown under the fields once a save was tried, so a mistake says where it is.
+  const [tried, setTried] = useState(false);
   const savingRef = useRef(false);
   const set = (patch: Partial<typeof form>) => setForm((current) => ({ ...current, ...patch }));
   const amount = parseExpenseAmount(form.amount);
@@ -76,8 +78,11 @@ export function AddBankTransactionDrawer({
   const close = () => {
     if (savingRef.current) return;
     setForm(initialForm(receipt));
+    setTried(false);
     onClose();
   };
+  const descriptionError = tried && !form.description.trim() ? "Enter what this line is, as the bank shows it." : undefined;
+  const amountError = tried && validation ? validation : undefined;
 
   // A typed-in bank line (not a receipt) can be followed by the next: the
   // drawer stays open with the same date, account, currency and direction.
@@ -85,7 +90,7 @@ export function AddBankTransactionDrawer({
   const saveManualTxn = async (another = false) => {
     if (!canWrite || savingRef.current) return;
     if (validation || !form.description.trim() || !form.date) {
-      toast.warn(validation ?? "Enter a date and description.");
+      setTried(true);
       return;
     }
     if (receipt && !selectedAccount) {
@@ -119,6 +124,7 @@ export function AddBankTransactionDrawer({
     }
     toast.success(expense ? "Expense recorded" : "Transaction added", another ? "Enter the next one." : undefined);
     if (another) {
+      setTried(false);
       setForm((current) => ({ ...initialForm(), date: current.date, accountId: current.accountId, currency: current.currency, direction: current.direction }));
       return;
     }
@@ -149,14 +155,14 @@ export function AddBankTransactionDrawer({
         <DocumentPreviewByIdButton documentId={receipt.documentId} label="Preview receipt" />
       </>}
       <Field label="Date" required><DatePicker value={form.date} onChange={(date) => set({ date })} /></Field>
-      <Field label="Description" required><input className="input" value={form.description} onChange={(event) => set({ description: event.target.value })} /></Field>
+      <Field label="Description" required error={descriptionError}><input className="input" value={form.description} onChange={(event) => set({ description: event.target.value })} aria-invalid={descriptionError ? true : undefined} /></Field>
       {!expense && <Field label="Direction">
         <Select value={form.direction} onChange={(direction) => set({ direction: direction as "in" | "out" })}
           options={[{ value: "out", label: "Money out" }, { value: "in", label: "Money in" }]} />
       </Field>}
       <div className="row" style={{ gap: 12 }}>
-        <Field label="Original amount" required><input className="input" inputMode="decimal" value={form.amount} onChange={(event) => set({ amount: event.target.value })} placeholder="0.00" /></Field>
-        <Field label="Original currency" hint="Three-letter code" required><input className="input" maxLength={3} autoCapitalize="characters" value={form.currency} onChange={(event) => set({ currency: event.target.value.toUpperCase(), accountId: "" })} /></Field>
+        <Field label={form.convert ? "Original amount" : "Amount"} required error={amountError}><input className="input" inputMode="decimal" value={form.amount} onChange={(event) => set({ amount: event.target.value })} placeholder="0.00" aria-invalid={amountError ? true : undefined} /></Field>
+        <Field label={form.convert ? "Original currency" : "Currency"} hint="Three-letter code" required><input className="input" maxLength={3} autoCapitalize="characters" value={form.currency} onChange={(event) => set({ currency: event.target.value.toUpperCase(), accountId: "" })} /></Field>
       </div>
       <label className="field__label">
         <input type="checkbox" checked={form.convert} onChange={(event) => set({ convert: event.target.checked, accountId: "" })} /> Convert to another currency
@@ -172,8 +178,8 @@ export function AddBankTransactionDrawer({
           {preview && <p className="muted" role="status">Recorded amount: {formatMoney(Math.abs(preview.amountCents), { currency: preview.currency })} {preview.currency}. The original amount and rate stay on the transaction.</p>}
         </>
       )}
-      <Field label={receipt ? "Company card" : "Payment account"} hint={receipt ? "Use the currency on the card statement. Enter a conversion if it differs from the receipt." : `Leave blank to use manual entries in ${recordedCurrency || "the recorded currency"}.`}>
-        <Select value={selectedAccount ? form.accountId : ""} onChange={(accountId) => set({ accountId })} options={[{ value: "", label: receipt ? "Choose a card" : "Manual entries" }, ...accountOptions]} />
+      <Field label={receipt ? "Company card" : "Bank or card account"} hint={receipt ? "Use the currency on the card statement. Enter a conversion if it differs from the receipt." : `The account this line is on. Without one it goes to manual entries in ${recordedCurrency || "the recorded currency"}.`}>
+        <Select value={selectedAccount ? form.accountId : ""} onChange={(accountId) => set({ accountId })} options={[{ value: "", label: receipt ? "Choose a card" : "No account (manual entries)" }, ...accountOptions]} />
       </Field>
       {receipt && accounts && !accountOptions.length && <p className="muted">No company credit card account in {recordedCurrency || "this currency"}. <Link to="/app/corporate-cards">Manage credit cards</Link></p>}
       <Field label={expense ? "Merchant" : "Counterparty"}><input className="input" value={form.counterparty} onChange={(event) => set({ counterparty: event.target.value })} /></Field>

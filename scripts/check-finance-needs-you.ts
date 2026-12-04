@@ -199,7 +199,7 @@ console.log("PASS a 400-line bulk edit shows at once, lands in chunks and re-rea
 {
   const review = new URL(importLinesHref("imp1"), "https://x").searchParams;
   assert.equal(review.get("import"), "imp1");
-  assert.deepEqual(quickStateFromParams(review, { review: "reviewed" }), { review: "to_review" }, "Review the new lines opens them under To review");
+  assert.deepEqual(quickStateFromParams(review, { review: "reviewed" }), { review: "all" }, "Review the new lines opens every one of them, so the list holds the number the link names");
   const left = new URL(importLinesHref("imp1", { uncategorisedOnly: true }), "https://x").searchParams;
   assert.deepEqual(quickStateFromParams(left, { review: "to_review" }), { review: "all", method: "uncategorised" }, "Categorise the rest opens every uncategorised line of the import");
   assert.equal(readTransactionFilters(left).importId, "imp1", "the import stays a filter after review and method become table filters");
