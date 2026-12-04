@@ -7,7 +7,13 @@ import { useSociety } from "@/hooks/useSociety";
 import { isLocalDataRuntime } from "@/lib/staticRuntime";
 import { PageHeader, PageLoading, SeedPrompt } from "@/pages/_helpers";
 import type { workspacePortable } from "../../../../shared/functions/onlinePayments";
-import { AccountSelect, FinancePanel, money, useFinanceOperation } from "./financeWorkflow";
+import { AccountSelect, FinancePanel, useFinanceOperation } from "./financeWorkflow";
+import { CreditCard } from "lucide-react";
+import { Money } from "@/components/Money";
+import { formatDate } from "@/lib/format";
+
+/** Stripe's payout states in plain words. */
+const PAYOUT_STATUS: Record<string, string> = { paid: "Paid out", pending: "On its way", in_transit: "On its way", failed: "Failed", canceled: "Canceled" };
 
 type Workspace = Awaited<ReturnType<typeof workspacePortable>>;
 
@@ -29,9 +35,16 @@ export function OnlinePaymentsPage() {
   const connection = data?.connection;
   const connected = connection?.status === "connected";
   const ready = connected && connection.hasSecretKey && connection.hasWebhookSecret;
-  return <div className="page finance-workflow__stack">
-    <PageHeader title="Online payments" actions={<Link className="btn-action" to="/app/invoices">Invoices</Link>} />
-    {local ? <FinancePanel title="Stripe"><p>Card payments are available in a hosted workspace.</p></FinancePanel> : <>
+  return <div className="page finance-workflow__stack online-payments-page">
+    <PageHeader
+      title="Online payments"
+      icon={<CreditCard size={16} />}
+      iconColor="green"
+      subtitle="Let customers pay invoices by card through Stripe, and match Stripe's payouts to the bank."
+    />
+    {local ? <FinancePanel title="Stripe">
+      <p>Card payments need a hosted workspace, where the Stripe keys are kept encrypted. There, connect Stripe with its secret key and webhook signing secret: each sent invoice then gets a Pay online link, card payments are recorded on the invoice, and Stripe&apos;s payouts can be matched to bank deposits.</p>
+    </FinancePanel> : <>
       <FinancePanel title="Stripe connection">
         <p role="status">{ready ? `Connected · ${connection.mode === "test" ? "Test mode" : "Live mode"}` : connected ? "Setup incomplete" : "Disconnected"}</p>
         {connection?.mode === "test" && <p>Save live-mode credentials and a live webhook signing secret to enable public payment links. Stripe test events cannot affect the books.</p>}
@@ -66,17 +79,17 @@ export function OnlinePaymentsPage() {
       {data && connection && canManageIntegration && <StripeAccounts key={connection._id} societyId={society._id} data={data} />}
       <FinancePanel title="Card payments">
         {data?.payments.length ? <ul className="finance-workflow__list">{data.payments.map((payment) => <li key={payment._id} className="finance-workflow__stack">
-          <span><Link to={`/app/invoices?invoice=${encodeURIComponent(payment.invoiceId)}`}>{payment.invoiceNumber || "Invoice"}</Link> · {money(payment.amountCents, payment.currency)} · {payment.paymentDate} · {payment.status === "needs_review" ? "Needs review" : "Recorded"}</span>
+          <span><Link to={`/app/invoices?invoice=${encodeURIComponent(payment.invoiceId)}`}>{payment.invoiceNumber || "Invoice"}</Link> · <Money cents={payment.amountCents} currency={payment.currency} /> · {formatDate(payment.paymentDate)} · {payment.status === "needs_review" ? "Needs review" : "Recorded"}</span>
           {payment.reviewNote && <small>{payment.reviewNote}</small>}
           {canWrite && payment.status === "needs_review" && <div className="finance-workflow__actions"><button className="btn" disabled={busy} onClick={() => void run(() => retry({ id: payment._id }))}>Retry recording payment</button></div>}
         </li>)}</ul> : <p className="muted">No card payments received.</p>}
       </FinancePanel>
       <FinancePanel title="Stripe payouts">
         {data?.payouts.length ? <ul className="finance-workflow__list">{data.payouts.map((payout) => <li key={payout._id} className="finance-workflow__stack">
-          <span>{money(payout.amountCents, payout.currency)} · {payout.arrivalDate} · {payout.financialTransactionId ? "Matched" : payout.status}</span>
+          <span><Money cents={payout.amountCents} currency={payout.currency} /> · {formatDate(payout.arrivalDate)} · {payout.financialTransactionId ? "Matched" : PAYOUT_STATUS[payout.status] ?? payout.status}</span>
           {canWrite && <div className="finance-workflow__actions">
             {payout.financialTransactionId ? <button className="btn" disabled={busy} onClick={() => void run(() => unmatch({ id: payout._id }), "Payout match removed.")}>Unmatch payout</button> :
-              payout.candidates.map((candidate) => <button key={candidate._id} className="btn" disabled={busy} onClick={() => void run(() => match({ id: payout._id, financialTransactionId: candidate._id }), "Payout matched.")}>Match {candidate.date} · {candidate.description || "bank deposit"}</button>)}
+              payout.candidates.map((candidate) => <button key={candidate._id} className="btn" disabled={busy} onClick={() => void run(() => match({ id: payout._id, financialTransactionId: candidate._id }), "Payout matched.")}>Match {formatDate(candidate.date)} · {candidate.description || "bank deposit"}</button>)}
           </div>}
         </li>)}</ul> : <p className="muted">No payouts received.</p>}
       </FinancePanel>
