@@ -22,6 +22,7 @@ import { todayDateOnly } from "../../../../shared/dateOnly";
 import { BooksNav } from "../components/BooksNav";
 import { LedgerChangeItem, type LedgerChangeRow } from "../components/LedgerHistory";
 import { booksErrorMessage } from "../settings/booksSettings";
+import { yearChangeLogFiles } from "../changeLog/yearChangeLog";
 
 /* ------------------------------------------------------------- query shapes */
 
@@ -134,7 +135,8 @@ export function YearEndClosePage() {
     setPacking(true);
     try {
       const pack = (await convex.query(api.yearEndClose.handoffPack, { societyId: society._id, fiscalYear: overview.fiscalYear })) as HandoffPack;
-      downloadStoredZip({ filename: `${pack.filename}.zip`, files: Object.fromEntries(pack.files.map((file) => [file.path, file.content])) });
+      const changeLog = await yearChangeLogFiles(convex, society._id, overview.range.start);
+      downloadStoredZip({ filename: `${pack.filename}.zip`, files: { ...Object.fromEntries(pack.files.map((file) => [file.path, file.content])), ...changeLog } });
       toast.success("Hand-off pack downloaded");
     } catch (error) {
       toast.error("Hand-off pack not downloaded", booksErrorMessage(error));

@@ -289,3 +289,21 @@
     background: token('bg-panel');
   }
 }
+
+// Books change log (ChangeLogPage): filters above the shared record table.
+.change-log-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  align-items: end;
+  gap: token(s-3);
+  margin-bottom: token(s-3);
+}
+.change-log-filters__toggle { display: flex; align-items: center; min-height: 36px; }
+.change-log-filters__clear { justify-self: start; }
+.change-log__when { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.change-log__reason { overflow: hidden; text-overflow: ellipsis; }
+.change-log__more { display: flex; justify-content: center; padding: token(s-3) 0; }
+@media (max-width: 560px) {
+  .change-log-filters { grid-template-columns: 1fr; }
+  .change-log-filters__toggle, .change-log__more .btn { min-height: 44px; }
+}

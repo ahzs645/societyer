@@ -430,6 +430,7 @@ export function handoffPackFiles(input: HandoffInput): Array<{ path: string; con
         "gifi-schedules.csv             GIFI Schedule 100 and 125 totals by code",
         "supporting-documents.csv       Receipts, bills and other documents attached to the year's entries",
         "changes-after-close.csv        Edits that touched a period already closed, locked or reported",
+        "change-log.csv                 Every change to the books from the start of the year until the pack was made: who, when, what, why, before and after",
         "",
         "Codes are suggestions until the treasurer or accountant confirms them on the chart of accounts.",
       ].join("\n") + "\n",

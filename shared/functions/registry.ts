@@ -465,6 +465,8 @@ const BOOKS_CLOSE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "ledgerChanges:forRecord", handler: ledgerChangesFns.forRecordPortable }),
   definePortableQuery({ name: "ledgerChanges:afterClose", handler: ledgerChangesFns.afterClosePortable }),
   definePortableQuery({ name: "ledgerChanges:recent", handler: ledgerChangesFns.recentPortable }),
+  definePortableQuery({ name: "ledgerChanges:log", handler: ledgerChangesFns.logPortable }),
+  definePortableQuery({ name: "ledgerChanges:exportPage", handler: ledgerChangesFns.exportPagePortable }),
   // yearEndClose
   definePortableQuery({ name: "yearEndClose:overview", handler: yearEndCloseFns.overviewPortable }),
   definePortableQuery({ name: "yearEndClose:adjustments", handler: yearEndCloseFns.adjustmentsPortable }),
@@ -810,6 +812,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "activity:list", handler: activityFns.listPortable }),
   definePortableQuery({ name: "activity:listForRecord", handler: activityFns.listForRecordPortable }),
   definePortableMutation({ name: "activity:log", handler: activityFns.logPortable }),
+  definePortableQuery({ name: "activity:exportPage", handler: activityFns.exportPagePortable }),
 
   // inspections
   definePortableQuery({ name: "inspections:list", handler: inspectionsFns.inspectionsList }),
