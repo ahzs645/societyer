@@ -518,8 +518,9 @@ test("accounts and payouts: import a bank statement and review payout matches", 
   await press(dialog.locator(".drawer__footer").getByRole("button", { name: "Add account", exact: true }), testInfo);
   await expect(dialog).toBeHidden();
 
-  // The new account opens in the side panel.
-  dialog = page.getByRole("dialog", { name: LONG_ACCOUNT, exact: true });
+  // The new account opens in the side panel (the shared record panel: "Account <name> <status>").
+  const accountPanel = page.getByRole("dialog", { name: new RegExp(`^Account ${LONG_ACCOUNT}`) });
+  dialog = accountPanel;
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("$1,234,567.89");
   await expect(dialog).toContainText("No transactions in this account yet.");
@@ -542,20 +543,13 @@ test("accounts and payouts: import a bank statement and review payout matches", 
   await expect(dialog).toBeHidden();
   await expect(accountRecord(page, LONG_ACCOUNT)).toContainText("62 transactions");
 
-  // The side panel pages through the lines, 50 at a time.
+  // The side panel counts the lines and shows the latest; "Open in Transactions" lists them all.
   await press(accountRecord(page, LONG_ACCOUNT).getByText(LONG_ACCOUNT).first(), testInfo);
-  dialog = page.getByRole("dialog", { name: LONG_ACCOUNT, exact: true });
+  dialog = accountPanel;
   await expect(dialog).toContainText("62 transactions");
-  await expect(dialog).toContainText("1–50 of 62");
-  await expect(dialog.locator(".bank-account-detail__lines li")).toHaveCount(50);
+  await expect(dialog.getByRole("link", { name: "Open in Transactions" })).toBeVisible();
   await assertDrawerUsable(page, dialog, testInfo, stage("detail-page-1"));
   await shot(page, testInfo, stage("detail-page-1"));
-  await press(dialog.getByRole("button", { name: "Older transactions", exact: true }), testInfo);
-  await expect(dialog).toContainText("51–62 of 62");
-  await expect(dialog.locator(".bank-account-detail__lines li")).toHaveCount(12);
-  await assertReachable(page, dialog.getByRole("button", { name: "Newer transactions", exact: true }), stage("pager newer"), { scroll: true });
-  await press(dialog.getByRole("button", { name: "Newer transactions", exact: true }), testInfo);
-  await expect(dialog).toContainText("1–50 of 62");
   await press(dialog.getByRole("button", { name: "Close drawer", exact: true }), testInfo);
   await expect(dialog).toBeHidden();
 

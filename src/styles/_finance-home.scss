@@ -238,6 +238,13 @@
   .txn-quick-filters__review .segmented__btn {
     min-height: 22px;
     padding: 1px 10px;
+    white-space: nowrap;
+  }
+  // Beside an open panel on a small laptop the row is narrow: the choice scrolls rather than breaking "Reviewed".
+  .record-table__quick-filters {
+    overflow-x: auto;
+    scrollbar-width: none;
+    &::-webkit-scrollbar { display: none; }
   }
 }
 
