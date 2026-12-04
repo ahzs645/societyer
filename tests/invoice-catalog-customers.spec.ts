@@ -126,7 +126,9 @@ test("customers can be added, edited and renamed without rewriting what was issu
   await expect(row(original)).toContainText("ap@acme.example");
 
   // Details on the record fill in when the customer is billed, and the bill-to edits the same record.
-  await row(original).getByRole("button", { name: "Invoice", exact: true }).click();
+  // The row's actions sit behind its "Row actions" menu on the shared table.
+  await row(original).getByRole("button", { name: `Row actions for ${original}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Invoice", exact: true }).click();
   const form = page.locator(".invoice-builder__form");
   await expect(form.locator(".billto__name")).toHaveText(original);
   await expect(form.locator(".billto__field--wide textarea")).toHaveValue("1 Main St");

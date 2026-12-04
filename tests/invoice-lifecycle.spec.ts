@@ -42,7 +42,7 @@ test("correct an unsent unposted invoice in place and retain its previous PDF", 
   await page.goto(`/app/invoices?invoice=${id}`);
   const issued = await invoiceDocument(page, id);
   const drawer = page.locator(".invoice-drawer");
-  await drawer.getByRole("button", { name: `More actions for ${issued.number}`, exact: true }).click();
+  await drawer.getByRole("button", { name: `More actions for Invoice ${issued.number}`, exact: true }).click();
   await page.getByRole("menuitem", { name: "Return to draft", exact: true }).click();
   const modal = page.getByRole("dialog", { name: `Return ${issued.number} to draft?`, exact: true });
   await modal.getByPlaceholder("Reason for the correction (required)").fill("Never sent; correct the service charge");
@@ -54,8 +54,8 @@ test("correct an unsent unposted invoice in place and retain its previous PDF", 
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page.getByText("Invoice saved", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Invoices", exact: true }).click();
-  // The list's number opens the invoice: its name cell on wide screens, the whole card (named from the number) on phones.
-  await page.getByRole("button", { name: new RegExp(`^${issued.number.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`) }).first().click();
+  // The list's number opens the invoice: its name cell on wide screens, the whole card (customer, balance and status first, then the number) on phones.
+  await page.getByRole("button", { name: new RegExp(`(^|\\s)${issued.number.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![0-9])`) }).first().click();
   await expect(drawer).toBeVisible();
   await expect(drawer).toContainText("Never sent; correct the service charge");
   const downloading = page.waitForEvent("download");
@@ -74,7 +74,7 @@ test("correct an unsent unposted invoice in place and retain its previous PDF", 
   expect(corrected.sentAtISO).toBeUndefined();
   expect(corrected.paymentMethods[0].name).toBe("Current synthetic EFT");
   expect(corrected.paymentInstructions).toBe("Current synthetic receiving instructions");
-  await drawer.getByRole("button", { name: `More actions for ${issued.number}`, exact: true }).click();
+  await drawer.getByRole("button", { name: `More actions for Invoice ${issued.number}`, exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Delete draft", exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("same-number-invoice-correction.png"), fullPage: true });
   expect(errors).toEqual([]);
