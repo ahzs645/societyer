@@ -204,6 +204,14 @@
     "customers": "Clients",
     "importedData": "Données importées",
     "subscriptions": "Abonnements",
+    "onlinePayments": "Paiements en ligne",
+    "paymentBatches": "Lots de paiements",
+    "recurringSchedules": "Calendriers récurrents",
+    "salesTax": "Taxes de vente",
+    "budgets": "Budgets",
+    "yearEndClose": "Clôture de l'exercice",
+    "changeLog": "Journal des modifications",
+    "payouts": "Versements",
     "tree": {
       "overview": "Aperçu"
     }

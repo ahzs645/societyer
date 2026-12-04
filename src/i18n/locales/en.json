@@ -204,6 +204,14 @@
     "customers": "Customers",
     "importedData": "Imported data",
     "subscriptions": "Subscriptions",
+    "onlinePayments": "Online payments",
+    "paymentBatches": "Payment batches",
+    "recurringSchedules": "Recurring schedules",
+    "salesTax": "Sales tax",
+    "budgets": "Budgets",
+    "yearEndClose": "Year-end close",
+    "changeLog": "Change log",
+    "payouts": "Payouts",
     "tree": {
       "overview": "Overview"
     }
