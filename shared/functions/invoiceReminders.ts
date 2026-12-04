@@ -13,6 +13,8 @@
  */
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, principalUserId, requireOwnedRow } from "./access";
+// Circular with ./invoices (each calls the other only inside functions). A dynamic import here fails on hosted Convex.
+import { issuePortable } from "./invoices";
 import { requireFinancePermission, holdsFinancePermission } from "./financeAccess";
 import { resolutionCalendarDate, resolutionTimeZone } from "../writtenResolutionEvidence";
 import { billingWallTime } from "../billingAutomation";
@@ -223,7 +225,6 @@ export async function sendInvoicePortable(ctx: PortableMutationCtx, args: { id: 
   // An earlier send that hasn't gone out yet is replaced, so the invoice is never emailed twice by mistake.
   const pending = ((await ctx.db.query("billingAutomationSchedules").withIndex("by_society_kind_source", (q) => q.eq("societyId", societyId).eq("kind", "invoice_send").eq("sourceId", invoice._id)).take(20)) as Row[]).filter((row) => row.active);
   if (invoice.status === "draft") {
-    const { issuePortable } = await import("./invoices");
     await issuePortable(ctx, { societyId, ids: [invoice._id] });
   }
   const timezone = timeZoneOf(await organizationOf(ctx, societyId));
