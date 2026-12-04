@@ -28,6 +28,7 @@
  *
  * Money is integer cents. Dates are `YYYY-MM-DD`. Pure TypeScript.
  */
+import { humanDate } from "./humanDate";
 import { isIssuedInvoice, convertInvoiceCents, allocateMoney, type InvoiceMoneyOptions, type InvoicePayment, allocateProportionally, computeInvoiceTotals, type InvoiceDiscount, type InvoiceLine } from "./invoicing";
 
 /* ---------------------------------------------------------------- sources */
@@ -501,7 +502,7 @@ export function invoiceNeedsAction(invoice: NeedsActionInput, context: { workspa
       if (payment.transactionAmountCents == null) {
         flags.push({ code: "deposit_mismatch", title: "Deposit missing", detail: `The bank deposit linked to the ${centsText(payment.amountCents)} payment on ${payment.date} is no longer in the bank feed. Link the deposit again.`, fix: "link_deposit", fixLabel: "Link deposit", paymentKey: payment.key });
       } else if (payment.transactionAmountCents !== payment.amountCents) {
-        flags.push({ code: "deposit_mismatch", title: "Deposit doesn't match", detail: `The ${centsText(payment.amountCents)} payment on ${payment.date} is linked to a ${centsText(payment.transactionAmountCents)} deposit. Split the payment to match, or link the right deposit.`, fix: "link_deposit", fixLabel: "Link deposit", paymentKey: payment.key });
+        flags.push({ code: "deposit_mismatch", title: "Deposit doesn't match", detail: `The ${centsText(payment.amountCents)} payment on ${humanDate(payment.date)} is linked to a ${centsText(payment.transactionAmountCents)} deposit. Split the payment to match, or link the right deposit.`, fix: "link_deposit", fixLabel: "Link deposit", paymentKey: payment.key });
       }
     }
   }

@@ -668,6 +668,7 @@
 }
 .invoice-payments__icon { color: token(font-color-success); display: inline-flex; }
 .invoice-payments__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: token(fs-sm); }
+.invoice-payments__link { grid-column: 1 / -1; min-width: 0; }
 .invoice-bank-chip {
   display: inline-flex;
   align-items: center;
@@ -692,6 +693,7 @@
   }
   .invoice-payments__icon { grid-column: 1; grid-row: 1; padding-top: 3px; }
   .invoice-payments__main { grid-column: 1 / -1; grid-row: 1; padding-left: 22px; }
+  .invoice-payments__link { grid-row: 3; }
   .invoice-bank-chip { min-height: 44px; border-radius: token(r-md); padding: 6px token(s-2); }
   .invoice-bank-chip > svg { flex: none; }
   .invoice-bank-chip__text { white-space: normal; overflow: visible; text-overflow: clip; }

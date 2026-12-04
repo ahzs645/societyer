@@ -434,7 +434,7 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
               <li key={payment.key} className="invoice-payments__row">
                 <span className="invoice-payments__icon" aria-hidden="true"><CheckCircle2 size={14} /></span>
                 <span className="invoice-payments__main">
-                  <span>{formatDate(payment.date)} · {payment.kind&&payment.kind!=="payment"?({credit:"Credit note",write_off:"Write-off",refund:"Refund"})[payment.kind]:PAYMENT_METHOD_LABEL[payment.method as PaymentMethod] ?? payment.method}{payment.reversedDate?` · reversed ${payment.reversedDate}`:""}{payment.reference ? ` · ${payment.reference}` : ""}</span>
+                  <span>{formatDate(payment.date)} · {payment.kind&&payment.kind!=="payment"?({credit:"Credit note",write_off:"Write-off",refund:"Refund"})[payment.kind]:PAYMENT_METHOD_LABEL[payment.method as PaymentMethod] ?? payment.method}{payment.reversedDate?` · reversed ${formatDate(payment.reversedDate)}`:""}{payment.reference ? ` · ${payment.reference}` : ""}</span>
                   {payment.transaction ? (
                     <Link className="invoice-bank-chip" to={`/app/financials?tab=transactions&transaction=${encodeURIComponent(payment.transaction._id)}`} title="Linked bank deposit">
                       <Landmark size={12} aria-hidden="true" />
@@ -442,9 +442,6 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
                     </Link>
                   ) : (
                     <span className="muted invoice-payments__deposit">{payment.kind==="credit"||payment.kind==="write_off"?"Noncash adjustment · ":"Destination: "}{payment.kind==="credit"||payment.kind==="write_off"?payment.note:depositLabel(payment.depositAccountId) ?? (payment.journalEntryId ? defaultDeposit : "Not recorded")}</span>
-                  )}
-                  {linkingKey === payment.key && (
-                    <InvoiceDepositLink invoice={invoice} payment={payment} transactions={workspace.transactions} onDone={() => setLinkingKey(null)} />
                   )}
                 </span>
                 <Money cents={payment.amountCents} currency={invoice.currency} tone="in" />
@@ -472,6 +469,12 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
                   >
                     <Trash2 size={14} />
                   </button>
+                )}
+                {/* The deposit picker takes the row's full width instead of squeezing into the description column. */}
+                {linkingKey === payment.key && (
+                  <div className="invoice-payments__link">
+                    <InvoiceDepositLink invoice={invoice} payment={payment} transactions={workspace.transactions} onDone={() => setLinkingKey(null)} />
+                  </div>
                 )}
               </li>
             ))}
