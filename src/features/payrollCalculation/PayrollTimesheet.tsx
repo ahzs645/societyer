@@ -187,7 +187,6 @@ export function PayrollTimesheet({
         const result = await save({ societyId, entries: changes.slice(index, index + TIMESHEET_MAX_ENTRIES) });
         count += result.saved;
       }
-      setLoadedFor("");
       toast.success("Hours saved", `${count} day${count === 1 ? "" : "s"} updated for ${formatDate(active.start)} to ${formatDate(active.end)}.`);
     } catch (cause) {
       setError(payrollFailure(cause));
