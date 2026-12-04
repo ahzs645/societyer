@@ -187,6 +187,23 @@ const VENDOR_LABEL = /^\s*(?:vendor|merchant|supplier|sold\s+by|billed?\s+by|fro
 const NOT_VENDOR = /\b(?:receipt|invoice|facture|reçu|tax\s+invoice|statement|order\s+confirmation|welcome|thank|merci|cashier|server|table|terminal|trans(?:action)?|auth|approval|approved|customer\s+copy|merchant\s+copy|date|time|tel|phone|fax|www\.|https?:|gst|hst|pst|qty|subject|to:|sent:|forwarded|page\s+\d)\b|@|\d{3}[-. ]\d{3}[-. ]\d{4}/i;
 const ADDRESS = /^\s*\d+[\w-]*\s+[\w .'-]+\b(?:st|street|ave|avenue|rd|road|blvd|boulevard|way|dr|drive|hwy|highway|cres|crescent|pl|place|lane|ln|ct|court)\b|\b[A-Z]\d[A-Z]\s?\d[A-Z]\d\b|^\s*(?:unit|suite|ste)\b/i;
 
+// "Terms: Net 30", "Invoice #: 118": a label and its value, never a letterhead.
+const LABELLED_LINE = /^\s*[A-Za-zÀ-ÿ][\wÀ-ÿ .#/'-]{0,30}:\s*\S/;
+
+/**
+ * The organization's name, when this line of the top of a bill is its
+ * letterhead. A PDF's text layer often runs the name and the address
+ * together ("Northshore Plumbing Co. 12 Lonsdale Ave, ... V7M 2E4"): the
+ * name is then what comes before the street number.
+ */
+function letterheadName(line: string): string | undefined {
+  if (!/[A-Za-zÀ-ÿ]{3}/.test(line) || LABELLED_LINE.test(line) || NOT_VENDOR.test(line) || moneyOnLine(line).length) return undefined;
+  if (!ADDRESS.test(line)) return line.length <= 60 ? line : undefined;
+  const lead = /^(.{3,60}?)\s+\d+[A-Za-z-]?\s+[A-Za-zÀ-ÿ]/.exec(line)?.[1];
+  if (!lead || ADDRESS.test(lead) || !/[A-Za-zÀ-ÿ]{3}/.test(lead)) return undefined;
+  return lead;
+}
+
 function cleanVendor(raw: string): string | undefined {
   let value = raw
     .replace(/<[^>]*>/g, " ")
@@ -356,7 +373,7 @@ export function readReceiptText(raw: string, options: { source?: ReceiptSource; 
     }
   }
   if (!fields.vendor) {
-    const letterhead = lines.slice(0, 6).find((line) => /[A-Za-zÀ-ÿ]{3}/.test(line) && !NOT_VENDOR.test(line) && !ADDRESS.test(line) && !moneyOnLine(line).length && line.length <= 60);
+    const letterhead = lines.slice(0, 6).map(letterheadName).find((name): name is string => Boolean(name));
     const vendor = letterhead ? cleanVendor(letterhead) : undefined;
     if (vendor) set("vendor", vendor, 0.55);
   }

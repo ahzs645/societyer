@@ -169,4 +169,15 @@ assert.equal(accountFromVendorBills("v-print", history, new Set(["acct-office"])
   assert.deepEqual(billDuplicateWarnings({ _id: "d2", vendorId: "v1", billDate: "2026-11-10", totalCents: 7500 }, others), [], "a bill is not its own duplicate");
 }
 
+// The letterhead: a PDF's text layer runs the name into the address, and a
+// "Terms: Net 30" line is a label, not a vendor.
+{
+  const joined = readReceiptText("Northshore Plumbing Co. 12 Lonsdale Ave, North Vancouver, BC V7M 2E4\nINVOICE\nInvoice number: NP-118\nTerms: Net 30\nTotal: $315.00", { source: "pdf-text" });
+  assert.equal(joined.fields.vendor?.value, "Northshore Plumbing Co.");
+  const labelsOnly = readReceiptText("INVOICE\nTerms: Net 30\nDue date: December 13, 2026\nTotal: $50.00", { source: "pdf-text" });
+  assert.equal(labelsOnly.fields.vendor, undefined, "a label and its value is not a letterhead");
+  const plain = readReceiptText("Westside Printing Co-op\n1120 Commercial Drive\nInvoice WP-1\nTotal $10.00", { source: "pdf-text" });
+  assert.equal(plain.fields.vendor?.value, "Westside Printing Co-op");
+}
+
 console.log("bill draft checks passed");
