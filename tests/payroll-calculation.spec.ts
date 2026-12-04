@@ -235,7 +235,7 @@ test("reviewed employer and employee setup produces a persisted, approved, froze
     await pick(form, label, account);
   }
   await form.getByRole("button", { name: "Save employer setup", exact: true }).click(); await expect(form).toBeHidden();
-  await expect(page.getByRole("region", { name: "Employer setup", exact: true })).toContainText("24 actual pay dates");
+  await expect(page.getByRole("region", { name: "Employer setup", exact: true })).toContainText("24 pay dates");
 
   await tab("Employee profiles").click(); await page.getByRole("button", { name: "New employee profile", exact: true }).click();
   form = page.getByRole("form", { name: "Employee profile", exact: true });

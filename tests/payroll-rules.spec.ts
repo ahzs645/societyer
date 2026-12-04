@@ -224,7 +224,7 @@ test("manual payroll edition is edited, reviewed, published, selected and frozen
       id: edition._id,
       hash: edition.contentHash,
       employeeId,
-      label: `${edition.name} · revision ${edition.revision} · ${edition.rateSet.method}`,
+      label: `${edition.name} · revision ${edition.revision} · ${edition.rateSet.method === "option2" ? "Option 2, cumulative average" : "Option 1, annualized current pay"}`,
     };
   }, societyId);
   await page.goto("/app/payroll/calculator?tab=calculate");

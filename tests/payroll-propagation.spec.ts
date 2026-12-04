@@ -142,7 +142,7 @@ test("reviewed settings propagate through native money, freshness guard, frozen 
   await form.getByLabel("Pay period start", { exact: true }).fill("2026-05-01");
   await form.getByLabel("Pay period end", { exact: true }).fill("2026-05-15");
   await form.getByLabel("Payment date", { exact: true }).fill("2026-05-15");
-  await pick(form, "Payroll rule edition", `${edition.name} · revision ${edition.revision} · ${edition.rateSet.method}`, activate);
+  await pick(form, "Payroll rule edition", `${edition.name} · revision ${edition.revision} · ${edition.rateSet.method === "option2" ? "Option 2, cumulative average" : "Option 1, annualized current pay"}`, activate);
   await form.getByRole("checkbox", { name: /Taylor Propagation QA/ }).check();
   await activate(form.getByRole("button", { name: "Preview calculation", exact: true }));
   const preview = page.getByRole("region", { name: "Live payroll preview", exact: true });
