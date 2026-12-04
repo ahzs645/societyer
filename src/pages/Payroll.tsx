@@ -24,7 +24,7 @@ import { useOnceWhen } from "../features/businessRegisters/formHelpers";
 import type { PayrollWorkspace } from "../features/businessRegisters/types";
 import { PayrollSetupPanel } from "../features/financials/planning/PayrollSetupPanel";
 import { PAY_RUN_PARAM, REMITTANCE_PARAM } from "../features/businessRegisters/payrollLinks";
-import { PAY_RUN_STATUS_LABELS, PAY_RUN_STATUS_TONES, payRunSourceLabel, payRunStatus, payRunTypeLabel } from "../../shared/payrollLabels";
+import { PAY_RUN_STATUS_LABELS, PAY_RUN_STATUS_TONES, payRunAwaitingBooks, payRunSourceLabel, payRunStatus, payRunTypeLabel } from "../../shared/payrollLabels";
 
 const PayrollHomePanel = lazy(() => import("../features/payrollCalculation/PayrollHomePanel").then((module) => ({ default: module.PayrollHomePanel })));
 const PayrollReportsPanel = lazy(() => import("../features/payrollCalculation/PayrollReportsPanel").then((module) => ({ default: module.PayrollReportsPanel })));
@@ -323,8 +323,10 @@ export function PayrollPage() {
             if (field.name === "posted") {
               if (record.posted === null) return <span className="muted">…</span>;
               if (record.posted) return <Badge tone="success">Posted</Badge>;
-              // A scheduled run isn't due in the books yet; a reversal follows its original.
-              return record.status === "scheduled" || record.status === "reversal" ? <span className="muted">—</span> : <Badge tone="warn">Not posted</Badge>;
+              // A scheduled run isn't due in the books yet; a reversal follows its
+              // original; a run reversed before posting needs nothing. The payroll
+              // home's to-do counts the same runs.
+              return payRunAwaitingBooks(record.status, false) ? <Badge tone="warn">Not posted</Badge> : <span className="muted">—</span>;
             }
             if (field.name === "source") return <Badge tone={record.source === "import" ? "info" : "neutral"}>{payRunSourceLabel(record)}</Badge>;
             if (field.name === "remittableCents" && record.providerHandles?.remittances) return <span className="muted">Remitted by {record.providerName ?? "provider"}</span>;

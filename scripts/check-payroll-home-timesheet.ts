@@ -1,7 +1,8 @@
 /**
  * Payroll home summary and period timesheets on both local runtimes:
  * - home: the next pay date and its period from a generated schedule, the
- *   to-do counts (drafts, approved, finalized but not posted), employees
+ *   to-do counts (drafts the viewer may approve, drafts waiting for someone
+ *   else under the preparer rule, approved), employees
  *   without a confirmed TD1, and a finance-only reader getting no employee
  *   detail;
  * - timesheet: one save writes many work days, keeps what a day already had,
@@ -125,8 +126,6 @@ for (const runtime of ["memory", "indexed-local"] as const) {
   assert.equal(adminHome.calculations?.drafts.count, 3, "the administrator can approve all three drafts, the owner's included");
   assert.equal(adminHome.calculations?.awaitingOthers.count, 0);
   assert.equal(home.calculations?.approved.count, 1);
-  assert.equal(home.calculations?.unposted.count, 1, "a finalized run without a journal is not posted");
-  assert.equal(home.calculations?.unposted.latestId, "calc_unposted");
   assert.equal(home.td1?.count, 2, "Blake's TD1 is unconfirmed and Casey has no payroll profile; Gone has left");
   assert.deepEqual(home.td1?.names.sort(), ["Blake Tester", "Casey Tester"]);
   const financeOnly = await payroll.homePortable(ctxFor(accountant), { societyId });

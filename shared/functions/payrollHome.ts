@@ -2,10 +2,9 @@
  * The payroll home summary: the next pay date and its period, and the to-do
  * counts that need the native payroll records (drafts the viewer can approve,
  * drafts they prepared that wait for someone else to approve, approved runs
- * not finalized, finalized runs not posted to the books, employees without a
- * confirmed TD1). The approval split follows the preparer rule in
- * payrollSignoff.ts, and "not posted" matches the run's own ledger status
- * (payrollLedgerPosting.ts): any finalized run without its payroll journal. Every read is by index and capped;
+ * not finalized, employees without a confirmed TD1). The approval split
+ * follows the preparer rule in payrollSignoff.ts. Runs not in the books are
+ * counted on the page from payroll:ledgerStatus, as the pay runs list does. Every read is by index and capped;
  * remittances and the cost chart come from the payroll register query the
  * page already loads.
  */
@@ -33,7 +32,6 @@ export type PayrollHomeSummary = {
     /** Drafts waiting for someone else: ones they prepared while another person can approve, or any draft when they can't approve payroll. */
     awaitingOthers: PayrollHomeTodo;
     approved: PayrollHomeTodo;
-    unposted: PayrollHomeTodo;
     complete: boolean;
   } | null;
   td1: { count: number; names: string[]; complete: boolean } | null;
@@ -118,9 +116,6 @@ export async function payrollHomePortable(ctx: PortableQueryCtx, { societyId }: 
     drafts: todo(drafts.filter((row) => !waitsForOthers(row))),
     awaitingOthers: todo(drafts.filter(waitsForOthers)),
     approved: todo(calculations.filter((row) => row.status === "approved")),
-    // Posting is on by default and a finished run without its journal says so
-    // and offers "Post to ledger", so every one of them is a to-do here.
-    unposted: todo(calculations.filter((row) => row.status === "finalized" && !(row.journalEntryIds?.length))),
     complete: page.isDone,
   };
 

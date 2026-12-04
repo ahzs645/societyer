@@ -101,6 +101,16 @@ export function payRunStatus(
 }
 
 /**
+ * A run that should be in the books and isn't: not posted, and neither
+ * scheduled (pay date ahead), a reversal (it follows its original) nor
+ * reversed. The pay runs list's "Not posted" badge and the payroll home's
+ * to-do both use it.
+ */
+export function payRunAwaitingBooks(status: PayRunStatus, posted: boolean): boolean {
+  return !posted && status !== "scheduled" && status !== "reversal" && status !== "reversed";
+}
+
+/**
  * Why employment ended. Each reason suggests a record of employment code
  * (Service Canada's ROE reason codes), which the treasurer can still change
  * on the record of employment itself.

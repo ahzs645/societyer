@@ -9,7 +9,8 @@ import { Money } from "../../components/Money";
 import { Skeleton } from "../../components/ui";
 import { formatDate, pluralize } from "../../lib/format";
 import type { PayrollWorkspace } from "../businessRegisters/types";
-import { payrollRemittanceHref } from "../businessRegisters/payrollLinks";
+import { payRunHref, payrollRemittanceHref } from "../businessRegisters/payrollLinks";
+import { payRunAwaitingBooks, payRunStatus } from "../../../shared/payrollLabels";
 
 const PayrollCostChart = lazy(() => import("./PayrollCostChart").then((module) => ({ default: module.PayrollCostChart })));
 
@@ -31,12 +32,14 @@ function runsLink(todo: { count: number; latestId: string | null }) {
  */
 export function PayrollHomePanel({ societyId, workspace }: { societyId: string; workspace: PayrollWorkspace | undefined }) {
   const home = useQuery(api.payrollCalculation.home, { societyId }) as PayrollHomeSummary | undefined;
+  // Which runs are in the books: the same answer the pay runs list's "In the books" column gives.
+  const ledger = useQuery(api.payroll.ledgerStatus, { societyId }) as { runs: Record<string, string>; calculations: Record<string, string> } | undefined;
   // TD1, address and bank detail changes employees asked for on their pay page.
   const requests = useQuery(api.payrollSelfService.pendingRequestCount, { societyId }) as { count: number; capped: boolean; href: string } | undefined;
   const today = home?.today ?? workspace?.today ?? "";
   const todos: Todo[] = [];
   if (home?.calculations) {
-    const { drafts, awaitingOthers, approved, unposted } = home.calculations;
+    const { drafts, awaitingOthers, approved } = home.calculations;
     if (drafts.count) todos.push({ key: "drafts", tone: "warn", text: `${pluralize(drafts.count, "draft pay run")} waiting for your approval`, to: runsLink(drafts) });
     if (awaitingOthers.count)
       todos.push({
@@ -46,7 +49,19 @@ export function PayrollHomePanel({ societyId, workspace }: { societyId: string; 
         to: runsLink(awaitingOthers),
       });
     if (approved.count) todos.push({ key: "approved", tone: "warn", text: `${pluralize(approved.count, "approved pay run")} not finalized yet`, to: runsLink(approved) });
-    if (unposted.count) todos.push({ key: "unposted", tone: "warn", text: `${pluralize(unposted.count, "finished pay run")} not posted to the books`, to: runsLink(unposted) });
+  }
+  if (workspace && ledger && today) {
+    // Calculated, entered and imported runs alike, as the pay runs list marks them "Not posted".
+    const notInBooks = workspace.runs.filter((run) => payRunAwaitingBooks(payRunStatus(run, today), Boolean(run.calculationId ? ledger.calculations[run.calculationId] : ledger.runs[run._id])));
+    if (notInBooks.length) {
+      const only = notInBooks.length === 1 ? notInBooks[0] : null;
+      todos.push({
+        key: "unposted",
+        tone: "warn",
+        text: `${pluralize(notInBooks.length, "finished pay run")} not posted to the books`,
+        to: only ? (only.calculationId ? `${CALCULATOR}?tab=records&calculation=${encodeURIComponent(only.calculationId)}` : payRunHref(only._id)) : "/app/payroll?tab=runs",
+      });
+    }
   }
   if (workspace && today) {
     const soon = plusDays(today, 14);
