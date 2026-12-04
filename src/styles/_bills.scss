@@ -222,3 +222,34 @@ aside.bill-editor__doc {
   font-size: token(fs-sm);
   li { overflow-wrap: anywhere; }
 }
+
+/* ---------------------------------------------------------------- T4A slips */
+
+.vendor-t4a__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token(s-2);
+  margin: token(s-2) 0;
+}
+.vendor-t4a__form { display: flex; flex-direction: column; gap: token(s-1); }
+.vendor-t4a-year { display: flex; flex-direction: column; gap: token(s-3); min-width: 0; }
+.vendor-t4a-year__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: token(s-3);
+  p { margin: token(s-1) 0 0; max-width: 70ch; font-size: token(fs-sm); }
+}
+.vendor-t4a-year__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token(s-2);
+  .select { min-width: 110px; }
+}
+.vendor-t4a-year__flags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.vendor-t4a-year__detail summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-size: token(fs-sm); }
+.vendor-t4a-import { display: flex; flex-direction: column; align-items: flex-start; gap: token(s-1); margin: token(s-2) 0; }
+.vendor-t4a-import p { margin: 0; }

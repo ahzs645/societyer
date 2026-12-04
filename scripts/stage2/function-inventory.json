@@ -5296,6 +5296,50 @@
     ]
   },
   {
+    "key": "convex:bills:saveVendorT4a",
+    "surface": "convex",
+    "name": "bills:saveVendorT4a",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/bills.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:bills:saveVendorTaxNumber",
+    "surface": "convex",
+    "name": "bills:saveVendorTaxNumber",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/bills.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
     "key": "convex:bills:setSchedule",
     "surface": "convex",
     "name": "bills:setSchedule",
@@ -5322,6 +5366,22 @@
       {
         "path": "id",
         "table": "bills",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:bills:t4aYear",
+    "surface": "convex",
+    "name": "bills:t4aYear",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/bills.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
         "array": false,
         "optional": false
       }
@@ -39184,6 +39244,28 @@
     ]
   },
   {
+    "key": "portable:bills:saveVendorT4a",
+    "surface": "portable",
+    "name": "bills:saveVendorT4a",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:bills:setSchedule",
     "surface": "portable",
     "name": "bills:setSchedule",
@@ -39210,6 +39292,22 @@
       {
         "path": "id",
         "table": "bills",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:bills:t4aYear",
+    "surface": "portable",
+    "name": "bills:t4aYear",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
         "array": false,
         "optional": false
       }

@@ -35,6 +35,7 @@ import {
 } from "./payrollUi";
 
 import type { RoeWorkflowView } from "../../../shared/payrollRoeWorkflow";
+import { VendorT4aImport } from "../bills/VendorT4aImport";
 
 export type RoeCaseExportProps = {
   roeCase?: RoeWorkflowView;
@@ -482,7 +483,8 @@ function FilingEditor({
 } & RoeCaseExportProps) {
   const { canExport } = useFinancePermissions();
   const [form, setForm] = useState<"T4" | "T4A" | "ROE">(
-      roeCase ? "ROE" : "T4",
+      // Vendors > Year-end T4A opens the T4A export ("Use for T4A slips").
+      roeCase ? "ROE" : new URLSearchParams(window.location.search).has("t4aVendors") ? "T4A" : "T4",
     ),
     [submissionVersion, setSubmissionVersion] =
       useState<CraSubmissionVersion>("2026"),
@@ -1396,6 +1398,15 @@ function FilingEditor({
           >
             Add T4A recipient
           </button>
+          <VendorT4aImport
+            societyId={societyId}
+            year={year}
+            existing={t4aRows.map((row) => row.employeeId)}
+            onImport={(rows) => {
+              setT4aRows((old) => [...old, ...rows.map((item) => item.row)]);
+              rows.forEach((item) => saveIdentity(item.identity));
+            }}
+          />
           {t4aRows.map((row, index) => {
             const change = (fields: Partial<typeof row>) =>
               setT4aRows((old) =>

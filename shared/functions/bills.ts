@@ -57,6 +57,20 @@ import { resolutionCalendarDate, resolutionTimeZone } from "../writtenResolution
 import { ensureLedgerAccount } from "./invoiceLedger";
 import { assertTaxPeriodsOpen, claimsItc, loadSalesTaxSettings } from "./salesTaxLock";
 import { cleanTaxCode } from "../salesTax/taxCodes";
+import { requirePermissionPortable } from "./permissions";
+import {
+  billPaymentsInYear,
+  isT4aPaymentKind,
+  payeeKey,
+  t4aSlipAmounts,
+  t4aYearRows,
+  T4A_RECIPIENT_TYPES,
+  T4A_REPORTING_THRESHOLD_CENTS,
+  type T4aAddress,
+  type T4aPayment,
+  type T4aPaymentKind,
+  type T4aVendor,
+} from "../t4aSlips";
 import {
   addDays,
   approvalPostingLines,
@@ -202,6 +216,15 @@ type VendorRow = {
   defaultTerms?: string;
   paymentMethod?: string;
   paymentDetails?: string;
+  t4aIssue?: boolean;
+  t4aPaymentKind?: string;
+  t4aRecipientType?: string;
+  t4aLegalName?: string;
+  t4aGivenName?: string;
+  t4aSurname?: string;
+  t4aAddress?: T4aAddress;
+  t4aTaxNumberMasked?: string;
+  t4aTaxNumberUpdatedAtISO?: string;
   /** Where the vendor came from ("societyer" when added here, e.g. "wave" when imported). */
   provider?: string;
   externalId?: string;
@@ -617,6 +640,19 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
         defaultTerms: row.defaultTerms,
         paymentMethod: row.paymentMethod,
         paymentDetails: row.paymentDetails,
+        // T4A slip details; the SIN or business number itself stays in the vault.
+        t4a: row.t4aIssue
+          ? {
+              paymentKind: isT4aPaymentKind(row.t4aPaymentKind) ? row.t4aPaymentKind : ("fees_for_services" as T4aPaymentKind),
+              recipientType: row.t4aRecipientType === "business" ? ("business" as const) : ("individual" as const),
+              legalName: row.t4aLegalName,
+              givenName: row.t4aGivenName,
+              surname: row.t4aSurname,
+              address: row.t4aAddress,
+              taxNumberMasked: row.t4aTaxNumberMasked,
+              taxNumberUpdatedAtISO: row.t4aTaxNumberUpdatedAtISO,
+            }
+          : null,
         // Imported vendors keep their provider identity; vendors added here say "societyer".
         ...(row.provider && row.provider !== "societyer" ? { provider: row.provider, externalId: row.externalId } : {}),
         ...totals,
@@ -1535,6 +1571,117 @@ export async function upsertVendorPortable(ctx: PortableMutationCtx, args: Vendo
     return args.id;
   }
   return ctx.db.insert("accountingCounterparties", { societyId: args.societyId, kind: "vendor", provider: "societyer", ...fields, createdAtISO: at, updatedAtISO: at });
+}
+
+/* ------------------------------------------------------------ T4A slips */
+
+function cleanAddress(address: T4aAddress | undefined): T4aAddress | undefined {
+  if (!address) return undefined;
+  const out = {
+    line1: cleanText(address.line1, 120) ?? "",
+    ...(cleanText(address.line2, 120) ? { line2: cleanText(address.line2, 120) } : {}),
+    city: cleanText(address.city, 60) ?? "",
+    province: (cleanText(address.province, 3) ?? "").toUpperCase(),
+    country: (cleanText(address.country, 3) ?? "CAN").toUpperCase(),
+    postalCode: (cleanText(address.postalCode, 10) ?? "").toUpperCase(),
+  };
+  return out.line1 || out.city || out.postalCode ? out : undefined;
+}
+
+/**
+ * Whether a vendor gets a T4A slip, for what kind of payment, and the name
+ * and address on it. The SIN or business number is saved separately, into
+ * the access vault (hosted workspaces only: convex/bills.ts saveVendorTaxNumber).
+ */
+export async function saveVendorT4aPortable(ctx: PortableMutationCtx, args: {
+  societyId: string;
+  id: string;
+  issue: boolean;
+  paymentKind?: string;
+  recipientType?: string;
+  legalName?: string;
+  givenName?: string;
+  surname?: string;
+  address?: T4aAddress;
+}) {
+  await requirePermissionPortable(ctx, args.societyId, "financials:write");
+  const vendor = await getOwned<VendorRow>(ctx, "accountingCounterparties", args.id, args.societyId);
+  if (args.paymentKind !== undefined && !isT4aPaymentKind(args.paymentKind)) throw new Error("Choose the kind of payment the slip reports.");
+  if (args.recipientType !== undefined && !(T4A_RECIPIENT_TYPES as readonly string[]).includes(args.recipientType)) throw new Error("Choose a person or a business.");
+  await ctx.db.patch(vendor._id, {
+    t4aIssue: args.issue === true,
+    t4aPaymentKind: args.paymentKind ?? vendor.t4aPaymentKind ?? "fees_for_services",
+    t4aRecipientType: args.recipientType ?? vendor.t4aRecipientType ?? "individual",
+    t4aLegalName: cleanText(args.legalName, 120),
+    t4aGivenName: cleanText(args.givenName, 60),
+    t4aSurname: cleanText(args.surname, 60),
+    t4aAddress: cleanAddress(args.address),
+    updatedAtISO: nowISO(),
+  });
+  return vendor._id;
+}
+
+/**
+ * The year-end T4A view: each vendor flagged for a slip with its payments in
+ * the calendar year (bill payments by payment date, payouts confirmed against
+ * the bank, and reimbursement claims listed but not counted), marked when
+ * over CRA's $500 threshold and when the tax number or address is missing.
+ */
+export async function t4aYearPortable(ctx: PortableQueryCtx, { societyId, year }: { societyId: string; year: number }) {
+  await requirePermissionPortable(ctx, societyId, "financials:read");
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new Error("Choose a year.");
+  const flagged = (await ctx.db.query<VendorRow>("accountingCounterparties").withIndex("by_society_kind", (q) => q.eq("societyId", societyId).eq("kind", "vendor")).take(2000)).filter((row) => row.t4aIssue);
+  const vendors: T4aVendor[] = flagged.map((row) => ({
+    _id: row._id,
+    name: row.name,
+    legalName: row.t4aLegalName,
+    givenName: row.t4aGivenName,
+    surname: row.t4aSurname,
+    paymentKind: isT4aPaymentKind(row.t4aPaymentKind) ? row.t4aPaymentKind : "fees_for_services",
+    recipientType: row.t4aRecipientType === "business" ? "business" : "individual",
+    address: row.t4aAddress ?? null,
+    taxNumberMasked: row.t4aTaxNumberMasked ?? null,
+  }));
+  const payments: T4aPayment[] = [];
+  // Bill payments, read per flagged vendor (bounded by the vendor's bills).
+  for (const vendor of flagged.slice(0, 200)) {
+    const bills = await ctx.db.query<BillRow>("bills").withIndex("by_vendor", (q) => q.eq("vendorId", vendor._id)).take(2000);
+    payments.push(...billPaymentsInYear(bills.filter((bill) => bill.societyId === societyId && bill.status !== "canceled"), year));
+  }
+  // Payouts and claims are matched to a flagged vendor by name (its name or the legal name on the slip).
+  const byName = new Map<string, string>();
+  for (const vendor of flagged) for (const name of [vendor.name, vendor.t4aLegalName, [vendor.t4aGivenName, vendor.t4aSurname].filter(Boolean).join(" ")]) if (name && payeeKey(name)) byName.set(payeeKey(name), vendor._id);
+  if (byName.size) {
+    const [items, matches, claims] = await Promise.all([
+      ctx.db.query<{ _id: string; payeeName: string; description?: string }>("payableItems").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(5000),
+      ctx.db.query<{ _id: string; decision: string; transactionId: string; itemIds: string[]; paidCents: number; allocations?: Array<{ itemId: string; amountCents: number }> }>("payableMatches").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(3000),
+      ctx.db.query<{ _id: string; status: string; claimantName?: string; title?: string; amountCents?: number; paidAtISO?: string }>("expenseReports").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(3000),
+    ]);
+    const itemVendor = new Map(items.map((item) => [String(item._id), byName.get(payeeKey(item.payeeName))]));
+    for (const match of matches.filter((row) => row.decision === "confirmed").slice(0, 1000)) {
+      const vendorId = match.itemIds.map((id) => itemVendor.get(String(id))).find(Boolean);
+      if (!vendorId) continue;
+      const txn = await ctx.db.get<{ _id: string; date: string; societyId: string; description?: string }>(match.transactionId, "financialTransactions");
+      if (!txn || txn.societyId !== societyId || !String(txn.date).startsWith(String(year))) continue;
+      const amount = match.allocations?.length
+        ? match.allocations.filter((allocation) => itemVendor.get(String(allocation.itemId)) === vendorId).reduce((sum, allocation) => sum + allocation.amountCents, 0)
+        : match.paidCents;
+      payments.push({ vendorId, source: "payout", date: String(txn.date), amountCents: Math.abs(amount), label: String(txn.description ?? "Payout") });
+    }
+    const timeZone = resolutionTimeZone((await ctx.db.get(societyId, "societies")) as Parameters<typeof resolutionTimeZone>[0]);
+    for (const claim of claims) {
+      if (claim.status !== "Paid" || !claim.paidAtISO) continue;
+      const vendorId = byName.get(payeeKey(claim.claimantName));
+      const date = resolutionCalendarDate(claim.paidAtISO, timeZone) ?? claim.paidAtISO.slice(0, 10);
+      if (vendorId && date.startsWith(String(year))) payments.push({ vendorId, source: "claim", date, amountCents: Math.abs(Number(claim.amountCents ?? 0)), label: String(claim.title ?? "Reimbursement") });
+    }
+  }
+  const rows = t4aYearRows(vendors, payments, year);
+  return {
+    year,
+    thresholdCents: T4A_REPORTING_THRESHOLD_CENTS,
+    rows: rows.map((row) => ({ ...row, slip: t4aSlipAmounts(row) })),
+  };
 }
 
 export type BillsWorkspace = Awaited<ReturnType<typeof workspacePortable>>;

@@ -1132,6 +1132,8 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "bills:remove", handler: billsFns.removePortable }),
   definePortableMutation({ name: "bills:attachDocument", handler: billsFns.attachDocumentPortable }),
   definePortableMutation({ name: "bills:upsertVendor", handler: billsFns.upsertVendorPortable }),
+  definePortableMutation({ name: "bills:saveVendorT4a", handler: billsFns.saveVendorT4aPortable }),
+  definePortableQuery({ name: "bills:t4aYear", handler: billsFns.t4aYearPortable }),
 
   // business registers: payroll records, corporate cards, invested reserves
   definePortableQuery({ name: "payroll:workspace", handler: businessRegistersFns.payrollWorkspacePortable }),
