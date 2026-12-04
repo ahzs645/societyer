@@ -13,7 +13,7 @@ import { authorizedMutation } from "./lib/authorizedServer";
  * Idempotent: a workspace whose backfill is running keeps it; one with a
  * rule run in progress is skipped and reported (run it again later).
  */
-import { mutation } from "./_generated/server";
+import { mutation } from "./lib/untypedServer";
 import { v } from "convex/values";
 import { assertMaintenanceToken, serviceTokenValidator } from "./lib/serviceAuth";
 import { toPortableMutationCtx } from "./lib/portable";
