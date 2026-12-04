@@ -16,6 +16,16 @@ import {
   type ManualPaymentMethod,
 } from "../../../../shared/paymentFiles";
 import type { Batch, BatchWorkspace } from "./PaymentBatchForms";
+import { Link } from "react-router-dom";
+import { financeRecordHref } from "../financeRecordLinks";
+
+/** The bill, claim or pay run a batch payment settles, where it opens. */
+function batchItemHref(item: { kind: string; billId?: string; expenseReportId?: string; payrollCalculationId?: string }): string | null {
+  if (item.kind === "bill") return financeRecordHref("bills", item.billId);
+  if (item.kind === "expense_claim") return financeRecordHref("expenseReports", item.expenseReportId);
+  if (item.kind === "payroll") return financeRecordHref("payrollCalculations", item.payrollCalculationId);
+  return null;
+}
 
 export type BatchStage = "draft" | "approval" | "ready" | "sent" | "completed" | "canceled";
 
@@ -192,6 +202,9 @@ export function PaymentBatchPanel({
               })();
             }}>Confirm sent</button>
           )}
+          {batch.status === "matched" && batch.financialTransactionId && (
+            <Link className="btn" to={`/app/financials/transactions?transaction=${encodeURIComponent(batch.financialTransactionId)}`}>Open the bank debit</Link>
+          )}
           {canWrite && batch.status === "matched" && (
             <button type="button" className="btn" disabled={busy} onClick={() => void run("unmatch the bank debit", () => unmatch({ id: batch._id }), "Bank debit unmatched")}>Unmatch bank debit</button>
           )}
@@ -232,7 +245,7 @@ export function PaymentBatchPanel({
                   <Money cents={item.amountCents} currency={batch.currency} />
                 </div>
                 <div className="batch-items__meta muted">
-                  <span>{KIND_LABEL[item.kind]} · {item.reference}</span>
+                  <span>{batchItemHref(item) ? <Link to={batchItemHref(item)!}>{KIND_LABEL[item.kind]}</Link> : KIND_LABEL[item.kind]} · {item.reference}</span>
                   {batch.isManual && item.method && batch.status !== "draft" && <span>{MANUAL_PAYMENT_METHOD_LABELS[item.method as ManualPaymentMethod] ?? item.method}{item.paymentReference ? ` ${item.paymentReference}` : ""}</span>}
                   {!batch.isManual && (item.banking ? <span>Account {item.banking.accountMasked}</span> : <span>Bank details needed</span>)}
                   {!batch.isManual && item.bankingUpdatedAtISO && <span className={changed ? "batch-items__warn" : undefined}>Bank details changed {formatDate(item.bankingUpdatedAtISO)}{changed ? (item.lastPaidAtISO ? ", after the last payment" : ", never paid before") : ""}</span>}

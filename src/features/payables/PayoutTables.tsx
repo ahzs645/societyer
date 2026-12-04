@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, Undo2, Users } from "lucide-react";
 import { FIELD_TYPES, RecordListTable, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
 import { Badge, EmptyState } from "../../components/ui";
@@ -151,7 +152,7 @@ const LINKED_TABLE = staticRecordTable({
   ],
 });
 
-type LinkedRecord = { _id: string; date: string | null; description: string; payeeName: string; items: string; paidCents: number; itemsCents: number; decidedByName: string; decidedOn: string; decidedAtISO: string; removed: boolean };
+type LinkedRecord = { _id: string; transactionId: string; date: string | null; description: string; payeeName: string; items: string; paidCents: number; itemsCents: number; decidedByName: string; decidedOn: string; decidedAtISO: string; removed: boolean };
 
 export function PayoutLinked({ workspace, itemsById, canWrite, busy, onUndo }: {
   workspace: PayablesWorkspace;
@@ -164,6 +165,7 @@ export function PayoutLinked({ workspace, itemsById, canWrite, busy, onUndo }: {
     const items = row.itemIds.map((id) => itemsById.get(id)).filter((item): item is PayableItemView => Boolean(item));
     return {
       _id: row._id,
+      transactionId: row.transactionId,
       date: row.transaction?.date ?? null,
       description: row.transaction?.description ?? "The bank line was removed",
       payeeName: items[0]?.payeeName ?? "",
@@ -193,6 +195,8 @@ export function PayoutLinked({ workspace, itemsById, canWrite, busy, onUndo }: {
       renderCell={({ record, field }) => {
         if (field.name === "date") return record.date ? formatDate(record.date) : <span className="muted">Removed</span>;
         if (field.name === "description" && record.removed) return <span className="muted">{record.description}</span>;
+        // The bank line that paid these, opened in its panel.
+        if (field.name === "description") return <Link to={`/app/financials/transactions?transaction=${encodeURIComponent(record.transactionId)}`} onClick={(event) => event.stopPropagation()}>{record.description}</Link>;
         if (field.name === "decidedByName") return <span>{record.decidedByName || "—"}<span className="muted"> · {formatDateTime(record.decidedAtISO)}</span></span>;
         return undefined;
       }}

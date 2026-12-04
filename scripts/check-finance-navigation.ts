@@ -20,6 +20,8 @@ import { ROUTE_IDENTITY, resolveRouteIdentity } from "../src/lib/routeIdentity";
 import { INTERFACE_ROUTES } from "../tests/helpers/interfaceRoutes";
 import { BANKING_TABS, BOOKS_TAB_GROUPS, FINANCIALS_TABS, FINANCIALS_VIEW_PATHS, booksTabForPath } from "../src/features/financials/components/financeTabs";
 import { pathTabTarget } from "../src/hooks/usePathTab";
+import { financeRecordHref } from "../src/features/financials/financeRecordLinks";
+import { matchPath } from "react-router-dom";
 
 const SECTION_ORDER = ["finance", "finance-money-in", "finance-money-out", "finance-banking", "finance-books", "finance-year-end", "finance-payroll"];
 const sections = RESOLVED_NAV_TREE.filter((node): node is NavTreeParentNode => node.kind === "parent" && node.area === "finance");
@@ -214,5 +216,16 @@ assert.equal(breadcrumbTrailForPath("/app/financials/fy/2025-2026")?.[1]?.to, "/
 assert.deepEqual(breadcrumbTrailForPath("/app/grants/abc")?.map((crumb) => crumb.label), ["Money in", "Grants"]);
 assert.deepEqual(breadcrumbTrailForPath("/app/financials/reports/balance-sheet")?.map((crumb) => crumb.label), ["Books", "Financial reports"]);
 assert.equal(breadcrumbTrailForPath("/app/financials/transactions"), null, "a sidebar page needs no crumbs");
+
+// Links between records: every record a finance screen names opens a routed page.
+for (const table of ["journalEntries", "bills", "invoices", "financialTransactions", "financialAccounts", "paymentBatches", "expenseReports", "reconciliationPeriods", "payRuns", "payrollCalculations", "adjustingEntries", "yearEndCloses", "booksSettings", "accountingFiscalPeriods", "documents"]) {
+  const href = financeRecordHref(table, "abc 1");
+  assert.ok(href, `${table} has a page`);
+  const pathname = href.split("?")[0];
+  assert.ok(INTERFACE_ROUTES.some((route) => matchPath({ path: route.pattern, end: true }, pathname)), `${table} opens ${pathname}, a routed page`);
+  if (href.includes("?")) assert.ok(href.includes("abc%201"), `${table}'s id is encoded`);
+}
+assert.equal(financeRecordHref("ledgerChanges", "x"), null, "a record with no page of its own is not a link");
+assert.equal(financeRecordHref("bills", null), null);
 
 console.log(`Finance navigation: ${sections.length} sections, ${sections.reduce((sum, node) => sum + node.children.length, 0)} rows; ${financeRoutes.length} finance routes placed; ${BOOKS_TAB_GROUPS.length} books tab groups, ${BANKING_TABS.length} banking tabs.`);

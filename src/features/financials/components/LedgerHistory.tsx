@@ -1,5 +1,7 @@
 import { useQuery } from "convex/react";
+import { Link } from "react-router-dom";
 import { api } from "@/lib/convexApi";
+import { financeRecordHref } from "../financeRecordLinks";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Badge, SkeletonRows } from "../../../components/ui";
 import { formatDateTime } from "../../../lib/format";
@@ -75,8 +77,10 @@ function field(snapshot: unknown, key: string): unknown {
 }
 
 /** One change: who, when, what, why, and what was already closed. */
-export function LedgerChangeItem({ change, showRecord = false }: { change: LedgerChangeRow; showRecord?: boolean }) {
+export function LedgerChangeItem({ change, showRecord = false }: { change: LedgerChangeRow & { subjectTable?: string | null; subjectId?: string | null }; showRecord?: boolean }) {
   const hasSnapshots = change.changedFields.length > 0 && (change.before !== null || change.after !== null);
+  // The record the change is about (a bill or invoice behind its posting, else the record itself), as a link.
+  const recordHref = showRecord ? financeRecordHref(change.subjectTable ?? change.recordTable, change.subjectId ?? change.recordId) : null;
   return (
     <li className="ledger-history__item">
       <div className="ledger-history__head">
@@ -85,7 +89,11 @@ export function LedgerChangeItem({ change, showRecord = false }: { change: Ledge
         <span className="ledger-history__who">{change.actorName}</span>
       </div>
       <p className="ledger-history__summary">{change.summary}</p>
-      {showRecord && change.recordLabel && change.recordLabel !== change.summary && <p className="ledger-history__meta">Record: {change.recordLabel}</p>}
+      {showRecord && (change.recordLabel || recordHref) && (
+        <p className="ledger-history__meta">
+          Record: {recordHref ? <Link to={recordHref}>{change.recordLabel || "Open the record"}</Link> : change.recordLabel}
+        </p>
+      )}
       {change.reason && <p className="ledger-history__meta">Why: {change.reason}</p>}
       {change.closedContext.length > 0 && (
         <p className="ledger-history__closed">After close: {change.closedContext.join("; ")}</p>

@@ -51,7 +51,7 @@ export function bankMatchHref(kind: BankMatchKind, id: string) {
   const encoded = encodeURIComponent(id);
   if (kind === "invoice") return `/app/invoices?invoice=${encoded}`;
   if (kind === "bill") return `/app/bills?bill=${encoded}`;
-  if (kind === "payment_batch") return "/app/financials/payment-batches";
+  if (kind === "payment_batch") return `/app/financials/payment-batches?batch=${encoded}`;
   if (kind === "claim") return `/app/approvals?claim=${encoded}`;
   if (kind === "payroll") return payRunHref(id);
   return "/app/payroll?tab=remittances";
