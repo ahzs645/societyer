@@ -66,7 +66,7 @@ import {
 } from "../booksReports";
 import { accountSection, type HierarchyAccount } from "../accountHierarchy";
 import { SYSTEM_ACCOUNT_SUBTYPES, isSubtypeForType, systemAccountReason } from "../accountSubtypes";
-import { todayDateOnly } from "../dateOnly";
+import { addDaysToDateOnly, todayDateOnly } from "../dateOnly";
 import { RESTRICTED_FUND_CLASSES } from "../fundStatements";
 import { claimsItc, loadSalesTaxSettings } from "./salesTaxLock";
 import { fiscalYearLabelForDate, fiscalYearSelection, inFiscalYear, type FiscalPeriodLike, type FiscalYearSelection } from "../fiscalYearWindow";
@@ -2214,9 +2214,10 @@ export async function booksSettingsPortable(ctx: PortableQueryCtx, { societyId }
  */
 export async function updateBooksSettingsPortable(
   ctx: PortableMutationCtx,
-  args: { societyId: string; booksStartDate?: string | null; accountingBasis?: string; closeDate?: string | null; actingUserId?: string },
+  args: { societyId: string; booksStartDate?: string | null; accountingBasis?: string; closeDate?: string | null; overrideReason?: string; actingUserId?: string },
 ) {
   const settings = await booksSettingsRow(ctx, args.societyId);
+  let lockReason: string | undefined;
   // The start date and basis are finance setup; moving the lock is a close.
   if (args.booksStartDate !== undefined || args.accountingBasis !== undefined) {
     await requireFinancePermission(ctx, args.societyId, "financials:manage", args.actingUserId);
@@ -2229,6 +2230,18 @@ export async function updateBooksSettingsPortable(
     await requireFinancePermission(ctx, args.societyId, "financials:close", args.actingUserId);
     const closeDate = requireDate(args.closeDate, "Close date");
     if (closeDate && closeDate > todayDateOnly()) throw new Error("The close date can't be in the future. Lock the books once a period has ended.");
+    // Locking further forward runs the same readiness list as closing a fiscal
+    // period (from the day after the old close date): past a warning it needs a
+    // reason, kept in the books change log.
+    if (closeDate && (!settings?.closeDate || closeDate > settings.closeDate)) {
+      const from = settings?.closeDate ? addDaysToDateOnly(settings.closeDate, 1) ?? undefined : undefined;
+      const readiness = await computeCloseReadiness(ctx, args.societyId, from, closeDate);
+      const reason = String(args.overrideReason ?? "").trim();
+      if (readiness.warningCount > 0 && reason.length < 3) {
+        throw new Error(`The books aren't ready to lock through ${closeDate}: ${readiness.warningCount === 1 ? "one item needs" : `${readiness.warningCount} items need`} attention (${readinessWarnings(readiness.items).map((item) => item.label).join("; ")}). Fix them, or give a reason to lock anyway.`);
+      }
+      if (readiness.warningCount > 0) lockReason = overrideNote(readiness.items, reason);
+    }
     patch.closeDate = closeDate;
     patch.closeDateSetAtISO = now;
     patch.closeDateSetByUserId = (await principalUserId(ctx, args.societyId)) ?? undefined;
@@ -2246,6 +2259,7 @@ export async function updateBooksSettingsPortable(
       recordId: settingsId,
       action: unlocking ? "unlocked" : "locked",
       summary: after ? `${unlocking ? "Moved the books lock back" : "Locked the books"} to ${after}` : "Removed the books lock",
+      reason: lockReason,
       ledgerDates: [before, after],
       before: { closeDate: before },
       after: { closeDate: after },

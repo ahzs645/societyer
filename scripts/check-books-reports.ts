@@ -396,7 +396,11 @@ const journal = (date: string, id?: string) => mutate((ctx) => upsertJournalEntr
 await checkAsync("the close date refuses posting, editing, voiding and opening balances on or before it", async () => {
   const february = await journal("2026-02-15");
   const april = await journal("2026-04-15");
-  await mutate((ctx) => updateBooksSettingsPortable(ctx, { societyId: ids.societyId, closeDate: "2026-03-31" }));
+  // Locking runs the same readiness list as closing a period: Chequing has no statements, so it needs a reason.
+  await refused("lock past the readiness list without a reason", /aren't ready to lock through 2026-03-31: one item needs attention \(Chequing: not reconciled yet\)/, () => mutate((ctx) => updateBooksSettingsPortable(ctx, { societyId: ids.societyId, closeDate: "2026-03-31" })));
+  await mutate((ctx) => updateBooksSettingsPortable(ctx, { societyId: ids.societyId, closeDate: "2026-03-31", overrideReason: "Chequing is reconciled outside Societyer" }));
+  const lockLog = (await read((ctx) => ctx.db.query("ledgerChanges").collect())).find((row) => row.recordTable === "booksSettings" && row.action === "locked");
+  assert.match(String(lockLog?.reason), /Chequing is reconciled outside Societyer \(closed with 1 open item: Chequing: not reconciled yet\)/);
   const settings = await read((ctx) => booksSettingsPortable(ctx, { societyId: ids.societyId }));
   assert.equal(settings.closeDate, "2026-03-31");
   await refused("post into the closed books", /closed through 2026-03-31, so entries dated 2026-03-15 can't be posted/, () => journal("2026-03-15"));

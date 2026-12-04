@@ -420,6 +420,7 @@ export const updateBooksSettings = authorizedMutation("accounting:updateBooksSet
     booksStartDate: v.optional(v.union(v.string(), v.null())),
     accountingBasis: v.optional(v.string()),
     closeDate: v.optional(v.union(v.string(), v.null())),
+    overrideReason: v.optional(v.string()),
     actingUserId: v.optional(v.id("users")),
   },
   returns: v.any(),
