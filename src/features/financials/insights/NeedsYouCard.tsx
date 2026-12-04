@@ -1,12 +1,13 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Banknote, CheckCircle2, ChevronRight, ClipboardCheck, Landmark, ReceiptText, Wallet } from "lucide-react";
+import { ArrowRight, Banknote, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, ClipboardCheck, Landmark, ReceiptText, Wallet } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { useModuleSettings } from "../../../hooks/useModules";
 import type { ModuleKey } from "../../../lib/modules";
 import { Money } from "../../../components/Money";
+import { useIsMobile } from "../../../lib/useIsMobile";
 import { visibleNeedsYouLines, type NeedsYouGroup, type NeedsYouResult, type VisibleNeedsYouLine } from "../../../../shared/financeNeedsYou";
 
 const GROUP_ICON: Record<NeedsYouGroup, typeof ClipboardCheck> = {
@@ -72,9 +73,16 @@ function NeedsYouSkeleton({ rows }: { rows: number }) {
  * a link to the filtered view that clears it. Lines appear only above zero
  * and only for pages the person may open; with nothing to do it says so.
  */
+/** Phones show this many lines before "Show all"; wider screens show every line in two columns. */
+const PHONE_LINES = 4;
+
 export function NeedsYouCard({ societyId }: { societyId: string }) {
   const { allowed, loading, lines } = useNeedsYou(societyId);
+  const isMobile = useIsMobile();
+  const [expanded, setExpanded] = useState(false);
   if (!allowed) return null;
+  const folded = isMobile && !expanded && (lines?.length ?? 0) > PHONE_LINES + 1;
+  const shown = lines && folded ? lines.slice(0, PHONE_LINES) : lines;
   return (
     <section className="card needs-you" aria-labelledby="needs-you-title" aria-busy={loading || undefined}>
       <div className="card__head">
@@ -87,9 +95,16 @@ export function NeedsYouCard({ societyId }: { societyId: string }) {
         ) : lines.length === 0 ? (
           <p className="needs-you__clear"><CheckCircle2 size={16} aria-hidden="true" /> Nothing needs you right now: no approvals, reviews or overdue items.</p>
         ) : (
-          <ul className="needs-you__list">
-            {lines.map((item) => <NeedsYouRow key={item.line.key} item={item} />)}
-          </ul>
+          <>
+            <ul className="needs-you__list needs-you__list--columns">
+              {(shown ?? lines).map((item) => <NeedsYouRow key={item.line.key} item={item} />)}
+            </ul>
+            {isMobile && lines.length > PHONE_LINES + 1 && (
+              <button type="button" className="btn btn--ghost btn--sm needs-you__more" aria-expanded={!folded} onClick={() => setExpanded((value) => !value)}>
+                {folded ? <>Show all {lines.length} <ChevronDown size={12} aria-hidden="true" /></> : <>Show fewer <ChevronUp size={12} aria-hidden="true" /></>}
+              </button>
+            )}
+          </>
         )}
       </div>
     </section>

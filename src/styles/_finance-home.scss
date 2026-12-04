@@ -117,6 +117,24 @@
   font-size: token(fs-sm);
 }
 
+// Financials overview: two columns of shorter rows on wider screens, so the
+// balances and what changed stay on the first screen.
+@media (min-width: 900px) {
+  .needs-you__list--columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: token(s-4);
+
+    .needs-you__row {
+      min-height: 34px;
+      padding-block: 2px;
+    }
+  }
+  .needs-you .card__head {
+    padding-bottom: token(s-2);
+  }
+}
+
 /* ------------------------------------------------------- overview */
 
 .financials-year {
