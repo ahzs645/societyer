@@ -673,7 +673,9 @@
 .recon-banner__actions { display: flex; flex-wrap: wrap; gap: token(s-2); margin-left: auto; }
 .recon-banner__figures {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  // As many columns as fit (six across a wide page, three beside an open
+  // panel), so a label never breaks inside a word.
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: token(s-2);
   margin: token(s-4) 0 0;
 }
@@ -699,9 +701,6 @@
 }
 .recon-banner__doc { display: inline-flex; align-items: center; gap: 4px; }
 .recon-banner__reason { flex-basis: 100%; color: token(text-secondary); }
-@media (max-width: 1100px) {
-  .recon-banner__figures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 @media (max-width: 560px) {
   .recon-banner { padding: token(s-3); }
   .recon-banner__figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }

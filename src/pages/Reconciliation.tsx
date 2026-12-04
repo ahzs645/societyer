@@ -338,6 +338,10 @@ export function ReconciliationPage() {
           onOpenReport={() => setReportOpen(true)}
           onBack={() => setView({ account: activePeriod.accountId })}
           onDiscarded={() => setView({ account: activePeriod.accountId })}
+          openPeriod={(() => {
+            const openId = periodsData.accounts.find((account) => account._id === activePeriod.accountId)?.openPeriodId;
+            return openId ? periodsData.periods.find((row) => row._id === openId) : undefined;
+          })()}
         />
       ) : (
         <ReconciliationStatements

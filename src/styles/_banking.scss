@@ -281,7 +281,8 @@
 }
 .receipt-inbox__file { display: flex; align-items: flex-start; gap: token(s-2); min-width: 0; color: token(text-secondary); }
 .receipt-inbox__file-text { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
-.receipt-inbox__file-name { overflow: hidden; color: token(text-primary); font-weight: token(fw-medium); text-overflow: ellipsis; white-space: nowrap; }
+// File names are long dates and merchants ("2026-11-22_Greenway…"): they wrap instead of cutting to "2026-11-…".
+.receipt-inbox__file-name { color: token(text-primary); font-weight: token(fw-medium); overflow-wrap: anywhere; }
 .receipt-inbox__file-meta { font-size: token(fs-xs); }
 .receipt-inbox__fields {
   display: grid;
