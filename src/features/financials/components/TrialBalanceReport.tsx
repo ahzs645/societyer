@@ -12,9 +12,7 @@ import {
   ACCOUNT_SECTIONS,
   fundsWithActivity,
   hasUnrestrictedLines,
-  ledgerFiscalYears,
   matchesFund,
-  priorFiscalYearLabel,
   sortByAccountCode,
   trialBalanceFromLines,
   type FundFilter,
@@ -23,6 +21,8 @@ import {
 } from "../lib/ledgerReports";
 import { hasOwnAmounts, rollupAccounts, type RollupNode } from "../lib/accountRollup";
 import type { HierarchyAccount } from "../../../../shared/accountHierarchy";
+import { fiscalYearsOfEntries, inFiscalYear, priorFiscalYearWindow, type FiscalPeriodLike, type FiscalYearWindow } from "../../../../shared/fiscalYearWindow";
+import { useSociety } from "../../../hooks/useSociety";
 
 type Meta = { accountId?: string; /** The account and its sub-accounts, for a rolled-up row. */ accountIds?: string[] };
 type Drill = { account: LedgerAccount; accountIds: string[]; label: string; columnId: string; fiscalYear: string | null; side?: "debit" | "credit" } | null;
@@ -52,23 +52,38 @@ export function TrialBalanceReport({ societyId }: { societyId: Id<"societies"> }
   const ledger = useQuery(api.accounting.generalLedger, { societyId }) as LedgerLine[] | undefined;
   const restrictions = useQuery(api.accounting.fundRestrictions, { societyId }) as Array<{ _id: string; name: string }> | undefined;
   const chart = useQuery(api.accounting.chartAccounts, { societyId }) as HierarchyAccount[] | undefined;
+  const fiscalPeriods = useQuery(api.accounting.fiscalPeriods, { societyId }) as FiscalPeriodLike[] | undefined;
+  const society = useSociety();
+  const fiscalYearEnd = typeof society?.fiscalYearEnd === "string" ? society.fiscalYearEnd : null;
   const [yearChoice, setYearChoice] = useState<string | null>(null);
   const [compare, setCompare] = useState(true);
   const [fund, setFund] = useState<FundFilter>("all");
   const [drill, setDrill] = useState<Drill>(null);
 
   const lines = useMemo(() => (ledger ?? []).filter((line) => line.entry?.status === "posted" && line.account), [ledger]);
-  const years = useMemo(() => ledgerFiscalYears(lines), [lines]);
+  // Fiscal years come from the entries' dates (fiscal periods, else the year-end setting), not their stored labels.
+  const windows = useMemo(() => {
+    const found = fiscalYearsOfEntries(lines.map((line) => line.entry), fiscalPeriods ?? [], fiscalYearEnd);
+    const byLabel = new Map<string, FiscalYearWindow>(found.map((window) => [window.label, window]));
+    for (const window of found) {
+      const prior = priorFiscalYearWindow(window, fiscalPeriods ?? [], fiscalYearEnd);
+      if (prior && !byLabel.has(prior.label)) byLabel.set(prior.label, prior);
+    }
+    return { years: found.map((window) => window.label), byLabel };
+  }, [lines, fiscalPeriods, fiscalYearEnd]);
+  const years = windows.years;
   const fiscalYear = yearChoice ?? years[0] ?? ALL_YEARS;
-  const priorYear = fiscalYear === ALL_YEARS ? null : priorFiscalYearLabel(fiscalYear);
+  const currentWindow = windows.byLabel.get(fiscalYear);
+  const priorYear = fiscalYear === ALL_YEARS || !currentWindow ? null : priorFiscalYearWindow(currentWindow, fiscalPeriods ?? [], fiscalYearEnd)?.label ?? null;
   const comparing = compare && Boolean(priorYear);
   const funds = useMemo(() => fundsWithActivity(lines, restrictions ?? []), [lines, restrictions]);
   const fundNames = useMemo(() => new Map((restrictions ?? []).map((row) => [String(row._id), row.name])), [restrictions]);
   const fundLines = useMemo(() => lines.filter((line) => matchesFund(line, fund)), [lines, fund]);
 
-  const inYear = (line: LedgerLine, year: string | null) => !year || year === ALL_YEARS || line.entry.fiscalYear === year;
-  const current = useMemo(() => trialBalanceFromLines(fundLines.filter((line) => inYear(line, fiscalYear))), [fundLines, fiscalYear]);
-  const prior = useMemo(() => (comparing ? trialBalanceFromLines(fundLines.filter((line) => inYear(line, priorYear))) : new Map()), [fundLines, comparing, priorYear]);
+  const inYear = (line: LedgerLine, year: string | null) =>
+    !year || year === ALL_YEARS || inFiscalYear(line.entry, { label: year, window: windows.byLabel.get(year) ?? null });
+  const current = useMemo(() => trialBalanceFromLines(fundLines.filter((line) => inYear(line, fiscalYear))), [fundLines, fiscalYear, windows]);
+  const prior = useMemo(() => (comparing ? trialBalanceFromLines(fundLines.filter((line) => inYear(line, priorYear))) : new Map()), [fundLines, comparing, priorYear, windows]);
 
   const yearLabel = fiscalYear === ALL_YEARS ? "All years" : `FY ${fiscalYear}`;
   const columns: ReportColumn[] = [
@@ -156,7 +171,7 @@ export function TrialBalanceReport({ societyId }: { societyId: Id<"societies"> }
       .filter((line) => drill.accountIds.includes(String(line.accountId)) && inYear(line, drill.fiscalYear) && (!drill.side || line.side === drill.side))
       .sort((a, b) => a.entry.date.localeCompare(b.entry.date))
       .map((line) => ledgerLineToDrilldownItem(line, fundNames));
-  }, [drill, fundLines, fundNames]);
+  }, [drill, fundLines, fundNames, windows]);
   const drillTotal = drillItems.reduce((sum, item) => {
     if (drill?.side === "debit") return sum + (item.debitCents ?? 0);
     if (drill?.side === "credit") return sum + (item.creditCents ?? 0);

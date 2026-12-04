@@ -37,7 +37,8 @@ import {
   validateFiscalPeriodInput,
   type FieldErrors,
 } from "../../../../shared/recordValidation";
-import { todayDateOnly } from "../../../../shared/dateOnly";
+import { addDaysToDateOnly, todayDateOnly } from "../../../../shared/dateOnly";
+import { fiscalYearWindowForDate } from "../../../../shared/fiscalYearWindow";
 import { FUND_CLASS_LABELS, RESTRICTED_FUND_CLASSES, fundClassOf } from "../../../../shared/fundStatements";
 import { Segmented } from "../../../components/primitives";
 import { downloadXlsx } from "@/lib/xlsx";
@@ -291,6 +292,18 @@ export function AccountingWorkbenchPage() {
     } finally {
       setBusy(false);
     }
+  };
+
+  /**
+   * A new fiscal period defaults to the organization's fiscal year (its year
+   * end, else December 31): the year after the latest period, or the current one.
+   */
+  const startNewPeriod = () => {
+    const yearEndSetting = typeof society.fiscalYearEnd === "string" ? society.fiscalYearEnd : null;
+    const latestEnd = (periods ?? []).map((period: { endDate: string }) => period.endDate).sort().at(-1);
+    const window = fiscalYearWindowForDate((latestEnd ? addDaysToDateOnly(latestEnd, 1) : null) ?? today(), [], yearEndSetting);
+    setPeriodForm({ fiscalYear: window.label, periodLabel: `FY ${window.label}`, startDate: window.startDate, endDate: window.endDate });
+    setDrawer("period");
   };
 
   const startClosePeriod = (period: { _id: string; periodLabel: string; endDate: string }) => {
@@ -563,7 +576,7 @@ export function AccountingWorkbenchPage() {
                   disabled: !canWrite || busy,
                   onSelect: () => run(async () => { await seedChart({ societyId: society._id }); }, "Chart of accounts seeded"),
                 },
-                { id: "period", label: "Add fiscal period", icon: <PlusCircle size={14} />, disabled: !canWrite, onSelect: () => setDrawer("period") },
+                { id: "period", label: "Add fiscal period", icon: <PlusCircle size={14} />, disabled: !canWrite, onSelect: startNewPeriod },
                 { id: "opening", label: "Opening balances", icon: <FileSpreadsheet size={14} />, disabled: !canWrite, onSelect: () => setDrawer("opening") },
                 { id: "backfill", label: "Post bank transactions to journal", icon: <FileSpreadsheet size={14} />, disabled: !canWrite || busy, onSelect: () => setDrawer("backfill") },
                 { id: "bank-reconciliation", label: "Bank reconciliation", icon: <GitCompareArrows size={14} />, onSelect: () => navigate("/app/reconciliation") },
