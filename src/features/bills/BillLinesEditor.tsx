@@ -19,12 +19,14 @@ export type LineDraft = {
   taxCode: string;
   taxIncluded: boolean;
   noItc: boolean;
+  /** The spend budget the cost is charged to ("" for none). */
+  spendBudgetId: string;
 };
 
 let lineCounter = 0;
 export function newLine(accountId = ""): LineDraft {
   lineCounter += 1;
-  return { key: `line_${Date.now().toString(36)}_${lineCounter}`, accountId, memo: "", fundRestrictionId: "", amount: "", tagIds: [], taxCode: "", taxIncluded: true, noItc: false };
+  return { key: `line_${Date.now().toString(36)}_${lineCounter}`, accountId, memo: "", fundRestrictionId: "", amount: "", tagIds: [], taxCode: "", taxIncluded: true, noItc: false, spendBudgetId: "" };
 }
 
 export function lineCents(line: LineDraft): number {
@@ -53,6 +55,7 @@ export function BillLinesEditor({
   onChange,
   accountOptions,
   fundOptions,
+  budgetOptions = [],
   tags,
   newLineAccountId,
   disabled,
@@ -62,6 +65,8 @@ export function BillLinesEditor({
   onChange: (lines: LineDraft[]) => void;
   accountOptions: SelectOption[];
   fundOptions: SelectOption[];
+  /** Spend budgets a line may be charged to; the picker shows only when there are any. */
+  budgetOptions?: SelectOption[];
   tags: FinanceTagsApi;
   /** The account a newly added line starts on (the vendor's default). */
   newLineAccountId: string;
@@ -152,6 +157,20 @@ export function BillLinesEditor({
                 label={`Tax for line ${index + 1}`}
               />
             </span>
+            {(budgetOptions.length > 0 || line.spendBudgetId) && (
+              <span role="cell" className="bill-lines__budget">
+                <Select
+                  value={line.spendBudgetId}
+                  onChange={(spendBudgetId) => setLine(line.key, { spendBudgetId })}
+                  options={budgetOptions}
+                  placeholder="No spend budget"
+                  clearable
+                  clearLabel="No spend budget"
+                  disabled={disabled}
+                  aria-label={`Spend budget for line ${index + 1}`}
+                />
+              </span>
+            )}
             {(tagsAvailable || line.tagIds.length > 0) && (
               <span role="cell" className="bill-lines__tags" aria-label={`Tags for line ${index + 1}`}>
                 <TagPicker tagIds={line.tagIds} tags={tags} disabled={disabled} onChange={(tagIds) => setLine(line.key, { tagIds })} />

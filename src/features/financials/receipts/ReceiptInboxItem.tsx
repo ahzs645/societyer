@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation } from "convex/react";
-import { Download, FileText, Link2, RotateCcw, Trash2, Undo2 } from "lucide-react";
+import { Download, FileText, Link2, ReceiptText, RotateCcw, ShieldAlert, ShieldCheck, Trash2, Undo2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/convexApi";
 import { Badge } from "../../../components/ui";
@@ -38,7 +38,29 @@ function TransactionLine({ txn }: { txn: InboxTransaction }) {
  * the transaction it is attached to (unmatch). Below, the details read from
  * the receipt itself, to confirm or fix.
  */
-export function ReceiptInboxItem({ item, societyId, canWrite, aiReadingEnabled, onClaim, onCard }: { item: InboxItem; societyId: string; canWrite: boolean; aiReadingEnabled: boolean; onClaim: () => void; onCard: () => void }) {
+export function ReceiptInboxItem({
+  item,
+  societyId,
+  canWrite,
+  aiReadingEnabled,
+  onClaim,
+  onCard,
+  onBill,
+  onTrustSender,
+  canTrustSenders,
+}: {
+  item: InboxItem;
+  societyId: string;
+  canWrite: boolean;
+  aiReadingEnabled: boolean;
+  onClaim: () => void;
+  onCard: () => void;
+  /** Make a bill from the document (the page asks about an unknown sender first). */
+  onBill?: () => void;
+  /** Add the sender to the trusted senders list. */
+  onTrustSender?: (email: string) => Promise<void>;
+  canTrustSenders?: boolean;
+}) {
   const update = useMutation(api.receiptInbox.update);
   const confirmMatch = useMutation(api.receiptInbox.confirmMatch);
   const unmatch = useMutation(api.receiptInbox.unmatch);
@@ -121,8 +143,38 @@ export function ReceiptInboxItem({ item, societyId, canWrite, aiReadingEnabled, 
         </div>
       </div>
 
+      {item.sender && !item.sender.trusted && item.status === "unmatched" && (
+        <div className={`receipt-inbox__sender${item.sender.verified ? "" : " receipt-inbox__sender--unverified"}`} role="note">
+          {item.sender.verified ? <ShieldCheck size={14} aria-hidden="true" /> : <ShieldAlert size={14} aria-hidden="true" />}
+          <span className="receipt-inbox__sender-text">
+            <strong>Do you know this sender?</strong> This came from {item.sender.email}, which isn't on your trusted senders list.
+            {!item.sender.verified && " The email couldn't be verified, so it may not be from the sender it claims to be."}
+          </span>
+          {canTrustSenders && onTrustSender ? (
+            <span className="receipt-inbox__sender-actions">
+              <button type="button" className="btn btn--sm" disabled={busy || !canWrite} onClick={() => void run("trust the sender", () => onTrustSender(item.sender!.email))}>
+                Yes, trust this sender
+              </button>
+              <button type="button" className="btn btn--ghost btn--sm" disabled={busy || !canWrite} onClick={() => void run("discard the receipt", () => setDiscarded({ id: item._id, discarded: true }), "Receipt discarded")}>
+                No, discard it
+              </button>
+            </span>
+          ) : (
+            <span className="muted receipt-inbox__sender-actions">An admin can add it under Email and reading.</span>
+          )}
+        </div>
+      )}
+
       <div className="receipt-inbox__match">
-        {item.status === "matched" && item.matchedClaim ? (
+        {item.status === "matched" && item.matchedBill ? (
+          <>
+            <span className="receipt-inbox__match-label"><ReceiptText size={12} aria-hidden="true" /> Made into a bill</span>
+            <Link to={`/app/bills?bill=${encodeURIComponent(item.matchedBill._id)}`}>{item.matchedBill.label}</Link>
+            <button type="button" className="btn btn--sm" disabled={!canWrite || busy} onClick={() => void run("put the document back in the inbox", () => unmatch({ id: item._id }), "Back in the inbox. The bill keeps its file.")}>
+              <Undo2 size={12} aria-hidden="true" /> Back to inbox
+            </button>
+          </>
+        ) : item.status === "matched" && item.matchedClaim ? (
           <>
             <span className="receipt-inbox__match-label"><Link2 size={12} aria-hidden="true" /> Linked to a reimbursement claim</span>
             <Link to={`/app/approvals?claim=${encodeURIComponent(item.matchedClaim._id)}`}>{item.matchedClaim.title}</Link>
@@ -169,6 +221,7 @@ export function ReceiptInboxItem({ item, societyId, canWrite, aiReadingEnabled, 
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <button type="button" className="btn btn--sm" disabled={!canWrite || busy} onClick={onClaim}>Personal card · Reimburse</button>
               <button type="button" className="btn btn--sm" disabled={!canWrite || busy} onClick={onCard}>Company card · Record charge</button>
+              {onBill && <button type="button" className="btn btn--sm" disabled={!canWrite || busy} onClick={onBill}><ReceiptText size={12} aria-hidden="true" /> Make a bill</button>}
             </div>
             <button type="button" className="btn btn--ghost btn--sm receipt-inbox__discard" disabled={!canWrite || busy} onClick={() => void run("discard the receipt", () => setDiscarded({ id: item._id, discarded: true }), "Receipt discarded")}>
               <Trash2 size={12} aria-hidden="true" /> Discard
