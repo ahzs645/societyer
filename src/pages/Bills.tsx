@@ -299,8 +299,8 @@ export function BillsPage() {
         loading={workspace === undefined}
         selectable={tab !== "drafts"}
         onRecordClick={(id) => openBill(id)}
-        // Rows open the bill panel (or a draft's editor) straight away; ↑/↓ steps through them.
-        openRecordId={openId ?? (editId && editId !== "new" ? editId : null)}
+        // Rows open the bill panel (a draft its editor) straight away; ↑/↓ in the panel steps through the rows.
+        openRecordId={openRow && !editId ? openRow._id : null}
         keepColumns={BILL_KEEP_COLUMNS}
         sumColumns={BILL_SUM_COLUMNS}
         shortcuts={BILL_FORM_SHORTCUTS}

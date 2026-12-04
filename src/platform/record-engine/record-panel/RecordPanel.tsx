@@ -5,7 +5,7 @@ import { Menu, type MenuItem } from "../../../components/Menu";
 import { Tooltip } from "../../../components/Tooltip";
 import { ShortcutHint } from "../../../components/ShortcutHint";
 import { useToast } from "../../../components/Toast";
-import { canStep, useRecordPanelNavigation } from "./recordPanelNavigation";
+import { canStep, registerRecordPanelStepGuard, useRecordPanelNavigation } from "./recordPanelNavigation";
 
 export type RecordPanelProps = {
   /** The record's id: previous / next come from the table that has it open (recordPanelNavigation). */
@@ -25,7 +25,7 @@ export type RecordPanelProps = {
   menu?: MenuItem[];
   /** A record's own "…" control, in place of `menu` (it builds its menu itself). */
   headerMenu?: ReactNode;
-  /** Runs before previous / next; return true to stay on this record (unsaved edits). */
+  /** Runs before moving to another row (previous / next, ↑ / ↓, the table's focus); return true to stay on this record (unsaved edits). */
   beforeStep?: () => boolean;
   /**
    * The one action that moves the record along, chosen by its status
@@ -98,6 +98,15 @@ export function RecordPanel({
   const [expanded, setExpanded] = useState(false);
   const panelRef = useRef<HTMLSpanElement>(null);
   const name = titleText ?? (typeof title === "string" ? title : kind);
+
+  // Unsaved edits hold the record against previous / next, ↑ / ↓ and table moves.
+  const beforeStepRef = useRef(beforeStep);
+  beforeStepRef.current = beforeStep;
+  const guarded = Boolean(beforeStep);
+  useEffect(() => {
+    if (!guarded) return;
+    return registerRecordPanelStepGuard(recordId, () => beforeStepRef.current?.() ?? false);
+  }, [guarded, recordId]);
 
   // ⌘Enter / Ctrl+Enter from inside the panel expands or narrows it.
   useEffect(() => {
@@ -180,12 +189,12 @@ export function RecordPanel({
       {navigation && navigation.position >= 0 && (
         <span className="record-panel__nav" role="group" aria-label={`Step through the ${noun} list`}>
           <Tooltip content={<>Previous {noun} <ShortcutHint keys={["↑"]} tone="inverse" /></>}>
-            <button type="button" className="btn btn--icon record-panel__step" aria-label={`Previous ${noun}`} aria-keyshortcuts="ArrowUp K" disabled={!canStep(navigation, -1)} onClick={() => { if (!beforeStep?.()) navigation.step(-1); }}>
+            <button type="button" className="btn btn--icon record-panel__step" aria-label={`Previous ${noun}`} aria-keyshortcuts="ArrowUp K" disabled={!canStep(navigation, -1)} onClick={() => navigation.step(-1)}>
               <ChevronUp size={14} aria-hidden="true" />
             </button>
           </Tooltip>
           <Tooltip content={<>Next {noun} <ShortcutHint keys={["↓"]} tone="inverse" /></>}>
-            <button type="button" className="btn btn--icon record-panel__step" aria-label={`Next ${noun}`} aria-keyshortcuts="ArrowDown J" disabled={!canStep(navigation, 1)} onClick={() => { if (!beforeStep?.()) navigation.step(1); }}>
+            <button type="button" className="btn btn--icon record-panel__step" aria-label={`Next ${noun}`} aria-keyshortcuts="ArrowDown J" disabled={!canStep(navigation, 1)} onClick={() => navigation.step(1)}>
               <ChevronDown size={14} aria-hidden="true" />
             </button>
           </Tooltip>

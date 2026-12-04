@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "@/lib/convexApi";
 import { usePermissionedMutation } from "../../hooks/usePermissionedMutation";
 import { Badge, Drawer, Field, InspectorNote } from "../../components/ui";
@@ -79,6 +79,7 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
   const [byEmployee, setByEmployee] = useState(false), [lines, setLines] = useState<LineDraft[]>([]), [notes, setNotes] = useState(""), [busy, setBusy] = useState(false);
   const [identity, setIdentity] = useState({ providerName: "", providerRunId: "", runType: "regular", correctsRunId: "", correctionOfProviderRunId: "" });
   const [handles, setHandles] = useState({ remittances: false, slips: false });
+  const [loadedAt, setLoadedAt] = useState(0);
   const activeEmployees = useMemo(() => (employees || []).filter((employee) => employee.active), [employees]);
   const frozen = !!run?.calculationId, editable = canWrite && !frozen;
   const draftAmounts = (value?: Record<string, unknown>) => Object.fromEntries(AMOUNT_FIELDS.map(([key]) => [key, value ? ["federalTaxCents", "provincialTaxCents", "additionalIncomeTaxCents"].includes(key) && value[key] === undefined ? "" : centsToInput(Number(value[key] || 0)) : ""])) as Record<AmountKey, string>;
@@ -92,7 +93,23 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
     setNotes(isProviderImportedRun(run) ? run.registerNote || "" : run?.notes || "");
     setIdentity({ providerName: run?.providerName || "", providerRunId: run?.providerRunId || "", runType: run?.runType || "regular", correctsRunId: run?.correctsRunId || "", correctionOfProviderRunId: run?.correctionOfProviderRunId || "" });
     setHandles({ remittances: !!run?.providerHandles?.remittances, slips: !!run?.providerHandles?.slips });
+    setLoadedAt((count) => count + 1);
   }, [open, run, today, activeEmployees]);
+  // Unsaved edits: the form as loaded (the render after the reset above) against the form now.
+  const formNow = JSON.stringify({ period, amounts, byEmployee, lines, notes, identity, handles });
+  const loadedForm = useRef<string | null>(null);
+  useEffect(() => {
+    loadedForm.current = formNow;
+    // Only when the form was (re)loaded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadedAt]);
+  const unsaved = loadedForm.current !== null && loadedForm.current !== formNow;
+  // Moving to another pay run from the panel would drop the edits: hold it and say so.
+  const holdUnsaved = () => {
+    if (!unsaved || !canWrite) return false;
+    toast.warn("Save or cancel your changes first", { description: "This pay run has changes that aren't saved.", dedupeKey: "pay-run-unsaved" });
+    return true;
+  };
   const lineTotals = useMemo(() => {
     const parsed = lines.map((line) => ({ employeeId: line.employeeId, providerEmployeeId: line.providerEmployeeId, employeeName: line.employeeName, ...Object.fromEntries(AMOUNT_FIELDS.filter(([key]) => !["federalTaxCents", "provincialTaxCents", "additionalIncomeTaxCents"].includes(key) || line.amounts[key]?.trim()).map(([key]) => [key, inputToCents(line.amounts[key]) || 0])) } as PayRunLine)).filter((line, index) => lines[index].persisted || PAY_RUN_AMOUNT_FIELDS.some((field) => Number(line[field]) !== 0));
     return { ...sumPayRunLines(parsed), lines: parsed };
@@ -149,6 +166,7 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
       status={run.calculationId ? <Badge tone="info">Finalized</Badge> : isProviderImportedRun(run) ? <Badge tone="info">Imported</Badge> : undefined}
       meta={`Period ${formatDate(run.periodStart)} – ${formatDate(run.periodEnd)} · ${payRunTypeLabel(run.runType || "regular")}`}
       onClose={onClose}
+      beforeStep={holdUnsaved}
       primaryAction={primaryAction}
       menu={menu}
     >

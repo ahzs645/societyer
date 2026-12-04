@@ -12,7 +12,7 @@
  * - "is between" on an amount is inclusive and checks its bounds;
  * - one status colour per meaning (overdue is red on bills and invoices);
  * - a remembered list with no calculation picks up the list's money total;
- * - previous / next for a record panel stop at either end.
+ * - previous / next for a record panel stop at either end, and unsaved edits hold it.
  */
 import assert from "node:assert/strict";
 import { FIELD_TYPES, type FieldType } from "../src/platform/record-engine/types/FieldType";
@@ -31,7 +31,7 @@ import { filterRecords } from "../src/platform/record-engine/record-table/utils/
 import { describeFilter, operatorLabel, operatorsForField } from "../src/platform/record-engine/record-table/utils/filterLabels";
 import { amountRangeProblem, isAmountRangeValue } from "../src/lib/amountRange";
 import { tableSlicesFromListViewState, listViewStateFromTable } from "../src/platform/record-engine/record-table/utils/listViewState";
-import { canStep, publishRecordPanelNavigation, recordPanelNavigationFor } from "../src/platform/record-engine/record-panel/recordPanelNavigation";
+import { canStep, publishRecordPanelNavigation, recordPanelHeld, recordPanelNavigationFor, registerRecordPanelStepGuard } from "../src/platform/record-engine/record-panel/recordPanelNavigation";
 import { STATUS_MEANING_TONE } from "../src/components/StatusPill";
 import { BILL_STATUS_MEANING, BILL_STATUS_TONE } from "../src/features/bills/BillStatusPill";
 import { INVOICE_STATUS_MEANING } from "../src/features/invoicing/InvoiceStatusPill";
@@ -260,6 +260,17 @@ check("previous and next step through the table's rows and stop at either end", 
   assert.equal(canStep(recordPanelNavigationFor("b"), 1), false, "filtered out of the table: no stepping");
   publishRecordPanelNavigation(owner, null);
   assert.equal(recordPanelNavigationFor("b"), null);
+});
+
+check("unsaved edits in a panel hold its record", () => {
+  let dirty = true;
+  const unregister = registerRecordPanelStepGuard("run-1", () => dirty);
+  assert.equal(recordPanelHeld("run-1"), true);
+  dirty = false;
+  assert.equal(recordPanelHeld("run-1"), false);
+  unregister();
+  dirty = true;
+  assert.equal(recordPanelHeld("run-1"), false, "a closed panel holds nothing");
 });
 
 console.log(`record panel and finance column checks passed: ${passed}`);

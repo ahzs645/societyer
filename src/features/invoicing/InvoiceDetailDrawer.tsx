@@ -332,6 +332,12 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
       titleText={`Invoice ${invoice.number}`}
       status={<><InvoiceStatusPill status={invoice.status} daysOverdue={invoice.daysOverdue} partial={invoice.paidCents > 0} /><NeedsActionPill flags={invoice.needsAction} /></>}
       onClose={onClose}
+      // A payment being entered keeps the panel on this invoice.
+      beforeStep={() => {
+        if (!paying) return false;
+        toast.warn("Finish or cancel the payment first", { description: "Moving to another invoice would drop what you've entered.", dedupeKey: "invoice-panel-unsaved" });
+        return true;
+      }}
       menu={[...overflowItems, ...moreItems]}
       primaryAction={primaryAction}
       secondaryActions={secondary.map((candidate) => <Fragment key={candidate.id}>{candidate.node}</Fragment>)}

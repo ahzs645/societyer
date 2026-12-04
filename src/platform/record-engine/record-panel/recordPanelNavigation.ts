@@ -78,6 +78,26 @@ export function useRecordPanelNavigation(recordId: string | null | undefined): R
   return recordPanelNavigationFor(recordId);
 }
 
+const guards = new Map<string, () => boolean>();
+
+/**
+ * A panel with unsaved edits holds its record: while `guard` returns true,
+ * previous / next, ↑ / ↓ and moving through the table leave the panel where
+ * it is (the guard says why, e.g. with a toast). Returns the unregister.
+ */
+export function registerRecordPanelStepGuard(recordId: string, guard: () => boolean): () => void {
+  guards.set(recordId, guard);
+  return () => {
+    if (guards.get(recordId) === guard) guards.delete(recordId);
+  };
+}
+
+/** True when the panel showing this record is holding it (unsaved edits). */
+export function recordPanelHeld(recordId: string | null | undefined): boolean {
+  if (!recordId) return false;
+  return guards.get(recordId)?.() ?? false;
+}
+
 /** Whether the panel can step that way: inside the table's rows and not at that end. */
 export function canStep(navigation: RecordPanelNavigation | null, delta: -1 | 1): boolean {
   if (!navigation || navigation.position < 0) return false;

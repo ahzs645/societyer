@@ -201,6 +201,12 @@ export function BillDetailDrawer({
       status={<><BillStatusPill status={bill.status} daysOverdue={bill.daysOverdue} />{bill.provider && <ImportedBadge provider={bill.provider} posted={!unposted} />}</>}
       meta={bill.dueDate ? `Due ${formatDate(bill.dueDate)}` : undefined}
       onClose={onClose}
+      // A payment or a reversal being entered keeps the panel on this bill.
+      beforeStep={() => {
+        if (!paying && !reversingPayment) return false;
+        toast.warn("Finish or cancel the payment first", { description: "Moving to another bill would drop what you've entered.", dedupeKey: "bill-panel-unsaved" });
+        return true;
+      }}
       menu={menu}
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}

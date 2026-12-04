@@ -80,7 +80,7 @@ export function RecordShortcutsSheet({
   sections: ShortcutSection[];
 }) {
   return (
-    <Modal open={open} onClose={onClose} title={title} size="md">
+    <Modal open={open} onClose={onClose} title={title} size="md" className="record-shortcuts">
       <div className="shortcut-help">
         <div className="shortcut-help__sections">
           {sections.map((section) => (
@@ -143,10 +143,11 @@ export function RecordListShortcuts({
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest(POPUP_SELECTOR)) return;
       const dialog = target?.closest('dialog, [role="dialog"]');
-      if (dialog && !dialog.classList.contains("record-panel")) return;
-      // Only one list on screen answers: the first one mounted listens first.
+      // The panel and this sheet itself (? closes it) count as the list.
+      if (dialog && !dialog.classList.contains("record-panel") && !dialog.classList.contains("record-shortcuts")) return;
       event.preventDefault();
-      event.stopPropagation();
+      // Only one list answers (the first mounted), and the app-wide list stays shut.
+      event.stopImmediatePropagation();
       toggle.current();
     };
     window.addEventListener("keydown", onKeyDown, true);

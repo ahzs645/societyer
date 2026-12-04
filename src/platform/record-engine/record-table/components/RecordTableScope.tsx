@@ -22,7 +22,7 @@ import { RecordTableSidePanel } from "./RecordTableSidePanel";
 import { useRecordPanelStack } from "./RecordTableSidePanelStack";
 import { useCurrentUserId } from "@/hooks/useCurrentUser";
 import { cellPreviewRef, decodeEntityStack, encodeEntityStack } from "@/components/HoverCard/entityRefs";
-import { publishRecordPanelNavigation } from "../../record-panel/recordPanelNavigation";
+import { publishRecordPanelNavigation, recordPanelHeld } from "../../record-panel/recordPanelNavigation";
 
 /**
  * Query parameter that opens a record the way clicking its row does, e.g.
@@ -450,7 +450,7 @@ function RecordTableSidePanelBridge({
   // Moves the panel to the row `delta` away in the table's current order,
   // and the table's focus with it. False at either end.
   const step = useCallback((delta: number) => {
-    if (!recordId) return false;
+    if (!recordId || recordPanelHeld(recordId)) return false;
     const index = records.findIndex((record) => String(record._id) === recordId);
     const nextIndex = index < 0 ? 0 : index + delta;
     const next = records[nextIndex];
@@ -504,7 +504,8 @@ function RecordTableSidePanelBridge({
     lastFocusedRow.current = focusedRow;
     if (!recordId || focusedRow === null) return;
     const record = records[focusedRow];
-    if (record && String(record._id) !== recordId) onNavigateRef.current(record);
+    // A panel with unsaved edits keeps its record (it says why).
+    if (record && String(record._id) !== recordId && !recordPanelHeld(recordId)) onNavigateRef.current(record);
   }, [focusedRow, recordId, records]);
 
   return null;
