@@ -65,6 +65,7 @@ import {
   type ReportLineFilter,
 } from "../booksReports";
 import { accountSection, type HierarchyAccount } from "../accountHierarchy";
+import { SYSTEM_ACCOUNT_SUBTYPES, isSubtypeForType, systemAccountReason } from "../accountSubtypes";
 import { todayDateOnly } from "../dateOnly";
 import { RESTRICTED_FUND_CLASSES } from "../fundStatements";
 import { claimsItc, loadSalesTaxSettings } from "./salesTaxLock";
@@ -369,7 +370,68 @@ export async function journalEntryPortable(ctx: PortableQueryCtx, { id }: { id: 
     .query("journalLines")
     .withIndex("by_entry", (q) => q.eq("journalEntryId", id))
     .collect();
-  return { ...entry, lines: lines.sort((a, b) => a.lineOrder - b.lineOrder) };
+  // Who created and who posted it, by name, for the entry's facts.
+  const nameOf = async (userId: unknown) => {
+    if (!userId) return null;
+    const user = await ctx.db.get(String(userId), "users");
+    return user ? String(user.displayName ?? user.name ?? "").trim() || null : null;
+  };
+  const [createdByName, postedByName] = await Promise.all([nameOf(entry.createdByUserId), nameOf(entry.postedByUserId)]);
+  return { ...entry, createdByName, postedByName, lines: lines.sort((a, b) => a.lineOrder - b.lineOrder) };
+}
+
+/**
+ * Set the documents that support a journal entry (its attachments). Any
+ * entry can carry support, including one posted from a bank row or dated in
+ * closed books: attaching changes no amount, date or account, so the books
+ * lock doesn't apply. The change is logged.
+ */
+export async function setJournalEntryAttachmentsPortable(
+  ctx: PortableMutationCtx,
+  args: { id: string; sourceDocumentIds: string[]; actingUserId?: string },
+) {
+  const entry = await requireOwnedRow(ctx, "journalEntries", args.id);
+  const societyId = String(entry.societyId);
+  await requireFinancePermission(ctx, societyId, "financials:write", args.actingUserId);
+  const ids = [...new Set(args.sourceDocumentIds.map(String))];
+  if (ids.length > 50) throw new Error("Attach at most 50 documents to one entry.");
+  await Promise.all(ids.map((documentId) => getOwned(ctx, "documents", documentId, societyId)));
+  const before = (entry.sourceDocumentIds ?? []).map(String);
+  if (before.length === ids.length && before.every((id, index) => id === ids[index])) return args.id;
+  await ctx.db.patch(args.id, { sourceDocumentIds: ids.length ? ids : undefined, updatedAtISO: new Date().toISOString() });
+  const added = ids.filter((id) => !before.includes(id)).length;
+  const removed = before.filter((id) => !ids.includes(id)).length;
+  await recordLedgerChange(ctx, societyId, {
+    recordTable: "journalEntries",
+    recordId: args.id,
+    recordLabel: journalLabel(entry),
+    action: "edited",
+    summary: `${added ? `Attached ${added} ${added === 1 ? "document" : "documents"}` : ""}${added && removed ? " and " : ""}${removed ? `${added ? "removed" : "Removed"} ${removed} ${removed === 1 ? "attachment" : "attachments"}` : ""} on ${journalLabel(entry)}`,
+    ledgerDates: [],
+    before: { sourceDocumentIds: before },
+    after: { sourceDocumentIds: ids },
+  });
+  return args.id;
+}
+
+/**
+ * Tags on manual journal lines: each must be a live tag of this workspace,
+ * and a line carries at most one tag from each group (the same rule as bank
+ * transaction lines, so the reports' tag filter reads both alike).
+ */
+async function assertJournalLineTags(ctx: PortableQueryCtx, societyId: string, lines: Array<{ tagIds?: string[] }>) {
+  const ids = [...new Set(lines.flatMap((line) => line.tagIds ?? []).map(String))];
+  if (!ids.length) return;
+  if (ids.length > 200) throw new Error("Too many tags on this entry.");
+  const tags = new Map((await Promise.all(ids.map((tagId) => getOwned(ctx, "financeTags", tagId, societyId)))).map((tag) => [String(tag._id), tag]));
+  for (const line of lines) {
+    const groups = new Set<string>();
+    for (const tagId of line.tagIds ?? []) {
+      const group = String(tags.get(String(tagId))?.groupId ?? "");
+      if (groups.has(group)) throw new Error("A line can carry one tag from each tag group.");
+      groups.add(group);
+    }
+  }
 }
 
 export async function trialBalancePortable(
@@ -877,6 +939,8 @@ export async function upsertJournalEntryPortable(
       financialTransactionId?: string;
       transactionCandidateId?: string;
       documentIds?: string[];
+      /** Finance tags, at most one per tag group (the reports' tag filter reads them). */
+      tagIds?: string[];
       sourceExternalId?: string;
       rawJson?: string;
     }>;
@@ -884,6 +948,7 @@ export async function upsertJournalEntryPortable(
   },
 ) {
   await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
+  await assertJournalLineTags(ctx, args.societyId, args.lines);
   await Promise.all([
     args.id ? getOwned(ctx, "journalEntries", args.id, args.societyId) : Promise.resolve(),
     args.connectionId ? getOwned(ctx, "financialConnections", args.connectionId, args.societyId) : Promise.resolve(),
@@ -931,13 +996,17 @@ export async function upsertJournalEntryPortable(
   const { id, lines, actingUserId, allowClosedPeriodAdjustment, ...entry } = args;
   const beforeJournal = id ? await loadJournalForLog(ctx, id) : null;
   // Posting keeps the first posting time; an edit of a posted entry doesn't re-date it.
-  const postedAtISO = entry.status === "posted" ? (existing?.status === "posted" && existing.postedAtISO ? String(existing.postedAtISO) : now) : undefined;
+  const keepsPosting = existing?.status === "posted" && Boolean(existing.postedAtISO);
+  const postedAtISO = entry.status === "posted" ? (keepsPosting ? String(existing?.postedAtISO) : now) : undefined;
+  const actor = await principalUserId(ctx, args.societyId);
+  const postedByUserId = entry.status === "posted" ? (keepsPosting ? existing?.postedByUserId ?? undefined : actor ?? undefined) : undefined;
   const entryId = id
-    ? (await ctx.db.patch(id, { ...entry, postedAtISO, updatedAtISO: now }), id)
+    ? (await ctx.db.patch(id, { ...entry, postedAtISO, postedByUserId, updatedAtISO: now }), id)
     : await ctx.db.insert("journalEntries", {
         ...entry,
-        createdByUserId: await principalUserId(ctx, args.societyId),
+        createdByUserId: actor,
         postedAtISO,
+        postedByUserId,
         createdAtISO: now,
         updatedAtISO: now,
       });
@@ -2207,6 +2276,8 @@ export async function upsertChartAccountPortable(
     name: string;
     accountType: string;
     subtype?: string;
+    /** A subtype from the fixed list (shared/accountSubtypes.ts); "" clears it. Left out, the current one stays. */
+    statementSubtype?: string;
     normalBalance?: string;
     currency?: string;
     parentAccountId?: string;
@@ -2215,6 +2286,12 @@ export async function upsertChartAccountPortable(
 ) {
   await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
   const existing = args.id ? await getOwned(ctx, "financialAccounts", args.id, args.societyId) : null;
+  if (existing && existing.subtype && SYSTEM_ACCOUNT_SUBTYPES.has(String(existing.subtype)) && accountSection(existing.accountType) !== accountSection(args.accountType)) {
+    throw new Error("The books post to this account automatically, so it stays in its statement section.");
+  }
+  if (args.statementSubtype && !isSubtypeForType(args.statementSubtype, args.accountType)) {
+    throw new Error("Choose a subtype that fits the account type.");
+  }
   if (args.parentAccountId) await getOwned(ctx, "financialAccounts", args.parentAccountId, args.societyId);
   requireOption(args.accountType, CHART_ACCOUNT_TYPES, "Account type");
   if (args.normalBalance) requireOption(args.normalBalance, NORMAL_BALANCES, "Normal balance");
@@ -2246,11 +2323,15 @@ export async function upsertChartAccountPortable(
   ];
   const parentError = args.parentAccountId ? accountParentError(chart, candidate._id, String(args.parentAccountId)) : null;
   if (parentError) throw new Error(parentError);
+  // The free-text subtype is how the books find system accounts, so an edit that
+  // doesn't send one keeps it. A picked subtype that no longer fits the type is dropped.
+  const keptStatementSubtype = existing?.statementSubtype && isSubtypeForType(String(existing.statementSubtype), args.accountType) ? String(existing.statementSubtype) : undefined;
   const fields = {
     code,
     name,
     accountType: args.accountType,
-    subtype: args.subtype?.trim() || undefined,
+    subtype: args.subtype !== undefined ? args.subtype.trim() || undefined : existing?.subtype ?? undefined,
+    statementSubtype: args.statementSubtype !== undefined ? args.statementSubtype || undefined : keptStatementSubtype,
     normalBalance,
     currency,
     parentAccountId: args.parentAccountId || undefined,
@@ -2300,6 +2381,143 @@ export async function upsertChartAccountPortable(
     after: await ctx.db.get(accountId, "financialAccounts"),
   });
   return accountId;
+}
+
+/** Settings rows that name ledger accounts the books post to (invoice, payroll, online payment and grant deferral settings). */
+const ACCOUNT_SETTINGS_TABLES: ReadonlyArray<{ table: string; label: string }> = [
+  { table: "invoiceSettings", label: "invoice settings" },
+  { table: "payrollSettings", label: "payroll settings" },
+  { table: "stripeConnections", label: "online payment settings" },
+  { table: "grantDeferralSettings", label: "grant deferral settings" },
+];
+
+/** What refers to a ledger account, read by index with small limits. */
+async function chartAccountUsage(ctx: PortableQueryCtx, societyId: string, account: PortableDoc) {
+  const id = String(account._id);
+  const [line, transaction, mappings, children, ...settings] = await Promise.all([
+    ctx.db.query("journalLines").withIndex("by_account", (q) => q.eq("accountId", id)).first(),
+    ctx.db.query("financialTransactions").withIndex("by_account", (q) => q.eq("accountId", id)).first(),
+    ctx.db.query("accountingAccountMappings").withIndex("by_account", (q) => q.eq("financialAccountId", id)).take(50),
+    ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
+    ...ACCOUNT_SETTINGS_TABLES.map(({ table }) => ctx.db.query(table).withIndex("by_society", (q) => q.eq("societyId", societyId)).take(5)),
+  ]);
+  const settingsLabels = ACCOUNT_SETTINGS_TABLES.filter((_, index) => (settings[index] as PortableDoc[]).some((row) => JSON.stringify(row).includes(`"${id}"`))).map((entry) => entry.label);
+  return {
+    hasLines: Boolean(line),
+    hasTransactions: Boolean(transaction),
+    activeMappings: (mappings as PortableDoc[]).filter((row) => row.status !== "inactive").length,
+    children: (children as PortableDoc[]).filter((row) => String(row.parentAccountId ?? "") === id && !row.archivedAtISO).length,
+    settingsLabels,
+  };
+}
+
+function chartAccountLabel(account: PortableDoc) {
+  return `${account.code ? `${account.code} ` : ""}${account.name}`;
+}
+
+/**
+ * Archive a ledger account (or restore it). An archived account is hidden
+ * from account pickers but stays in every report for the periods it has
+ * lines in. Accounts the books post to automatically, bank and card
+ * accounts, accounts named in settings or categorization mappings, and
+ * parents of active sub-accounts can't be archived.
+ */
+export async function setChartAccountArchivedPortable(
+  ctx: PortableMutationCtx,
+  args: { id: string; archived: boolean; actingUserId?: string },
+) {
+  const account = await requireOwnedRow(ctx, "financialAccounts", args.id);
+  const societyId = String(account.societyId);
+  await requireFinancePermission(ctx, societyId, "financials:write", args.actingUserId);
+  if (Boolean(account.archivedAtISO) === args.archived) return args.id;
+  if (args.archived) {
+    const reason = systemAccountReason({ accountType: String(account.accountType), subtype: account.subtype, name: account.name });
+    if (reason) throw new Error(reason);
+    const usage = await chartAccountUsage(ctx, societyId, account);
+    if (usage.children) throw new Error("Archive or move this account's sub-accounts first.");
+    if (usage.settingsLabels.length) throw new Error(`This account is chosen in ${usage.settingsLabels.join(" and ")}. Pick another account there first.`);
+    if (usage.activeMappings) throw new Error("Categorization mappings still post to this account. Point them at another account first.");
+  }
+  const now = new Date().toISOString();
+  const before = account;
+  await ctx.db.patch(args.id, args.archived
+    ? { archivedAtISO: now, archivedByUserId: (await principalUserId(ctx, societyId)) ?? undefined }
+    : { archivedAtISO: undefined, archivedByUserId: undefined });
+  await recordLedgerChange(ctx, societyId, {
+    recordTable: "financialAccounts",
+    recordId: args.id,
+    recordLabel: chartAccountLabel(account),
+    action: args.archived ? "archived" : "restored",
+    summary: `${args.archived ? "Archived" : "Restored"} account ${chartAccountLabel(account)}`,
+    ledgerDates: [],
+    before,
+    after: await ctx.db.get(args.id, "financialAccounts"),
+  });
+  return args.id;
+}
+
+/**
+ * Delete a ledger account that was never used: no journal lines, no bank
+ * transactions, no sub-accounts, nothing in settings or mappings pointing at
+ * it, and not one the books need. Anything else is archived instead.
+ */
+export async function deleteChartAccountPortable(ctx: PortableMutationCtx, args: { id: string; actingUserId?: string }) {
+  const account = await requireOwnedRow(ctx, "financialAccounts", args.id);
+  const societyId = String(account.societyId);
+  await requireFinancePermission(ctx, societyId, "financials:write", args.actingUserId);
+  const reason = systemAccountReason({ accountType: String(account.accountType), subtype: account.subtype, name: account.name });
+  if (reason) throw new Error(reason);
+  const usage = await chartAccountUsage(ctx, societyId, account);
+  const all = await ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect();
+  if (all.some((row) => String(row.parentAccountId ?? "") === args.id)) throw new Error("This account has sub-accounts. Move or delete them first.");
+  if (usage.hasLines) throw new Error("This account has journal lines, so it can't be deleted. Archive it instead: it leaves the pickers and stays in past reports.");
+  if (usage.hasTransactions) throw new Error("Bank transactions are recorded against this account, so it can't be deleted. Archive it instead.");
+  if (usage.settingsLabels.length) throw new Error(`This account is chosen in ${usage.settingsLabels.join(" and ")}. Pick another account there first.`);
+  if (usage.activeMappings) throw new Error("Categorization mappings still post to this account. Point them at another account first.");
+  await recordLedgerChange(ctx, societyId, {
+    recordTable: "financialAccounts",
+    recordId: args.id,
+    recordLabel: chartAccountLabel(account),
+    action: "deleted",
+    summary: `Deleted unused account ${chartAccountLabel(account)}`,
+    ledgerDates: [],
+    before: account,
+  });
+  await ctx.db.delete(args.id);
+  return args.id;
+}
+
+/**
+ * Confirm subtypes for several accounts at once (the "guessed" list on the
+ * chart of accounts): each id gets the given subtype from the fixed list.
+ */
+export async function confirmAccountSubtypesPortable(
+  ctx: PortableMutationCtx,
+  args: { societyId: string; items: Array<{ id: string; statementSubtype: string }>; actingUserId?: string },
+) {
+  await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
+  if (args.items.length > 300) throw new Error("Confirm at most 300 accounts at a time.");
+  const accounts = await Promise.all(args.items.map((item) => getOwned(ctx, "financialAccounts", item.id, args.societyId)));
+  let changed = 0;
+  for (const [index, item] of args.items.entries()) {
+    const account = accounts[index];
+    if (!account) throw new Error("Account not found.");
+    if (!isSubtypeForType(item.statementSubtype, String(account.accountType))) throw new Error(`Choose a subtype that fits ${chartAccountLabel(account)}.`);
+    if (account.statementSubtype === item.statementSubtype) continue;
+    await ctx.db.patch(item.id, { statementSubtype: item.statementSubtype });
+    changed += 1;
+  }
+  if (changed) {
+    await recordLedgerChange(ctx, args.societyId, {
+      recordTable: "financialAccounts",
+      recordId: args.items[0]?.id ?? "",
+      recordLabel: "Chart of accounts",
+      action: "edited",
+      summary: `Confirmed the subtype of ${changed} ${changed === 1 ? "account" : "accounts"}`,
+      ledgerDates: [],
+    });
+  }
+  return changed;
 }
 
 /**
@@ -2382,6 +2600,7 @@ export async function reverseJournalEntryPortable(
     ...(entry.basis ? { basis: entry.basis } : {}),
     reversesEntryId: id,
     createdByUserId: await principalUserId(ctx, societyId),
+    postedByUserId: (await principalUserId(ctx, societyId)) ?? undefined,
     postedAtISO: now,
     createdAtISO: now,
     updatedAtISO: now,

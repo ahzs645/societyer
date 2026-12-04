@@ -86,6 +86,11 @@ export function presetRange(preset: Exclude<RangePreset, "custom">, today: strin
   }
 }
 
+/** First day of the month after `date`: the usual date to reverse a month-end accrual. */
+export function nextPeriodStart(date: string) {
+  return monthStart(date, 1);
+}
+
 /** "Jan 1 – Jan 31, 2026", or both years when the range spans two. */
 export function formatPeriodRange(start: string, end: string) {
   if (start === end) return formatDate(start);

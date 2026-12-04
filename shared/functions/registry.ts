@@ -419,6 +419,14 @@ const ORG_CHART_ASSIGNMENT_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "orgChartAssignments:setInternalTitle", handler: orgChartAssignmentsFns.setInternalTitlePortable }),
 ];
 
+// Chart-of-accounts upkeep and journal-entry attachments (their own list, for the same union-size reason).
+const CHART_ACCOUNT_UPKEEP_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableMutation({ name: "accounting:setChartAccountArchived", handler: accountingFns.setChartAccountArchivedPortable }),
+  definePortableMutation({ name: "accounting:deleteChartAccount", handler: accountingFns.deleteChartAccountPortable }),
+  definePortableMutation({ name: "accounting:confirmAccountSubtypes", handler: accountingFns.confirmAccountSubtypesPortable }),
+  definePortableMutation({ name: "accounting:setJournalEntryAttachments", handler: accountingFns.setJournalEntryAttachmentsPortable }),
+];
+
 // The Accounts page side panel, grouping and merging (its own list, for the same union-size reason).
 const BANK_ACCOUNT_PANEL_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "bankAccounts:transactions", handler: bankAccountsFns.accountTransactionsPortable }),
@@ -1046,6 +1054,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "bankAccounts:linkLedgerAccount", handler: bankAccountsFns.linkLedgerAccountPortable }),
   definePortableMutation({ name: "bankAccounts:setArchived", handler: bankAccountsFns.setArchivedPortable }),
   ...BANK_ACCOUNT_PANEL_FUNCTIONS,
+  ...CHART_ACCOUNT_UPKEEP_FUNCTIONS,
   ...FINANCE_IMPORT_FUNCTIONS,
   // receiptInbox
   definePortableQuery({ name: "receiptInbox:list", handler: receiptInboxFns.listPortable }),

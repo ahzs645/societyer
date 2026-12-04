@@ -25,6 +25,7 @@
  *    tag ids.
  */
 import { accountSection, compareAccounts } from "./accountHierarchy";
+import { accountSubtype, isSubtypeForType, resolveAccountSubtype, subtypeBalanceSheetGroup, subtypeCashFlowActivity, systemAccountReason, type BalanceSheetGroup, type CashFlowActivity } from "./accountSubtypes";
 
 export type ReportFrequency = "month" | "quarter" | "year";
 export type AccountingBasis = "accrual" | "cash";
@@ -85,6 +86,10 @@ export type BooksAccount = {
   parentAccountId?: string | null;
   /** Optional override: "operating" | "investing" | "financing". */
   cashFlowClass?: string | null;
+  /** The subtype picked from the fixed list (shared/accountSubtypes.ts); unset means the old guess applies. */
+  statementSubtype?: string | null;
+  /** Set when the account is archived: hidden from pickers, still in reports. */
+  archivedAtISO?: string | null;
 };
 
 export type BooksEntry = {
@@ -315,10 +320,16 @@ export function isCreditNormal(account: Pick<BooksAccount, "accountType" | "norm
   return CREDIT_NORMAL_TYPES.has(account.accountType);
 }
 
-/** Cash and bank accounts: what the cash-flow report counts as cash. */
-export function isCashAccount(account: Pick<BooksAccount, "accountType" | "subtype">) {
+/**
+ * Cash and bank accounts: what the cash-flow report counts as cash. Bank
+ * accounts always; an asset account when its picked subtype is Cash, or
+ * (with none picked) when its free-text subtype mentions cash.
+ */
+export function isCashAccount(account: Pick<BooksAccount, "accountType" | "subtype" | "statementSubtype">) {
   if (account.accountType === "Bank") return true;
-  return account.accountType === "Asset" && /cash/i.test(String(account.subtype ?? ""));
+  if (account.accountType !== "Asset") return false;
+  if (isSubtypeForType(account.statementSubtype, account.accountType)) return Boolean(accountSubtype(account.statementSubtype)?.cash);
+  return /cash/i.test(String(account.subtype ?? ""));
 }
 
 export type Posted = { line: BooksLine; entry: BooksEntry; account: BooksAccount; signed: number };
@@ -584,24 +595,23 @@ export function sectionBlock(
   ];
 }
 
-/** Current vs capital assets, current vs long-term liabilities (by subtype). */
-const CAPITAL_ASSET_SUBTYPE = /fixed|capital|equipment|property|vehicle|building|furniture|investment_long|long_term/i;
-const LONG_TERM_LIABILITY_SUBTYPE = /loan|mortgage|long_term|long-term|note_payable/i;
-
-export function balanceSheetGroup(account: BooksAccount): "current_assets" | "capital_assets" | "current_liabilities" | "long_term_liabilities" | "net_assets" | null {
-  switch (accountSection(account.accountType)) {
-    case "assets": return CAPITAL_ASSET_SUBTYPE.test(String(account.subtype ?? "")) ? "capital_assets" : "current_assets";
-    case "liabilities": return LONG_TERM_LIABILITY_SUBTYPE.test(String(account.subtype ?? "")) ? "long_term_liabilities" : "current_liabilities";
-    case "equity": return "net_assets";
-    default: return null;
-  }
+/**
+ * Current vs capital assets, current vs long-term liabilities: from the
+ * subtype picked for the account, else the old guess on its free-text
+ * subtype (shared/accountSubtypes.ts), so unconfirmed books classify as
+ * they always have.
+ */
+export function balanceSheetGroup(account: BooksAccount): BalanceSheetGroup | null {
+  return subtypeBalanceSheetGroup(account);
 }
 
-export type CashFlowActivity = "operating" | "investing" | "financing";
+export type { CashFlowActivity };
 
 export function cashFlowActivity(account: BooksAccount): CashFlowActivity {
   const override = String(account.cashFlowClass ?? "").toLowerCase();
   if (override === "operating" || override === "investing" || override === "financing") return override;
+  const picked = subtypeCashFlowActivity(account);
+  if (picked) return picked;
   const group = balanceSheetGroup(account);
   if (group === "capital_assets") return "investing";
   if (group === "long_term_liabilities" || group === "net_assets") return "financing";
@@ -1627,6 +1637,15 @@ export type ChartRegisterRow = BooksAccount & {
   balanceCents: number;
   lineCount: number;
   depth: number;
+  /** The fixed subtype (picked, or guessed from the free-text one); null for types without subtypes. */
+  subtypeId: string | null;
+  /** True while the subtype is only a guess nobody has confirmed. */
+  subtypeGuessed: boolean;
+  /** Why the books need this account (it can't be archived, deleted or moved), or null. */
+  systemReason: string | null;
+  /** Direct sub-accounts. */
+  childCount: number;
+  archived: boolean;
 };
 
 /** Balances on the books' basis: cash-only and accrual-only entries (invoices, bills) are counted once, never both. */
@@ -1655,10 +1674,15 @@ export function buildChartRegister(input: { accounts: BooksAccount[]; entries: B
     }
     return depth;
   };
+  const children = new Map<string, number>();
+  for (const account of input.accounts) {
+    if (account.parentAccountId) children.set(String(account.parentAccountId), (children.get(String(account.parentAccountId)) ?? 0) + 1);
+  }
   return input.accounts.map((account) => {
     const creditNormal = isCreditNormal(account);
     const total = totals.get(String(account._id)) ?? { opening: 0, balance: 0, count: 0 };
     const sign = creditNormal ? -1 : 1;
+    const subtype = resolveAccountSubtype(account);
     return {
       ...account,
       section: accountSection(account.accountType),
@@ -1667,6 +1691,11 @@ export function buildChartRegister(input: { accounts: BooksAccount[]; entries: B
       balanceCents: sign * total.balance,
       lineCount: total.count,
       depth: depthOf(account),
+      subtypeId: subtype.id,
+      subtypeGuessed: subtype.guessed,
+      systemReason: systemAccountReason(account),
+      childCount: children.get(String(account._id)) ?? 0,
+      archived: Boolean(account.archivedAtISO),
     };
   });
 }

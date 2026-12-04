@@ -21,6 +21,23 @@ import {
   type BooksLine,
   type BooksReportRow,
 } from "../shared/booksReports";
+import { MemoryDb, PortableRuntime, definePortableMutation, definePortableQuery, makeCapabilities } from "../shared/portable/index";
+import type { PortableMutationCtx, PortableQueryCtx } from "../shared/portable/ctx";
+import {
+  chartOfAccountsRegisterPortable,
+  confirmAccountSubtypesPortable,
+  deleteChartAccountPortable,
+  journalEntryPortable,
+  reverseJournalEntryPortable,
+  setChartAccountArchivedPortable,
+  setJournalEntryAttachmentsPortable,
+  upsertChartAccountPortable,
+  upsertJournalEntryPortable,
+} from "../shared/functions/accounting";
+import { nextPeriodStart as nextPeriodStartOf } from "../src/features/financials/reports/reportPeriods";
+import { portableTestPrincipal, seedPortableTestMembership } from "./portable-test-fixture";
+import { accountSubtype, legacyBalanceSheetGroup, resolveAccountSubtype, subtypesForType, systemAccountReason } from "../shared/accountSubtypes";
+import { balanceSheetGroup, buildBalanceSheet, cashFlowActivity, isCashAccount } from "../shared/booksReports";
 import { PRESET_LABELS, REPORT_PRESETS, compareParam, comparisonRange, presetRange, readCompareMode, shiftIsoMonths, shownRange } from "../src/features/financials/reports/reportPeriods";
 
 let passed = 0;
@@ -318,6 +335,235 @@ check("general ledger filters hide lines but balances count every line", () => {
   // Cash basis leaves out the accrual-only audit entry.
   const cashBasis = buildGroupedGeneralLedger({ ...base, basis: "cash" });
   assert.ok(!cashBasis.groups.some((group) => group.account.code === "5400"));
+});
+
+/* ----------------------------------------------------- account subtypes */
+
+check("account subtypes: guesses keep today's classification; a picked subtype decides the group and cash-flow activity", () => {
+  const legacyCases: BooksAccount[] = [
+    { _id: "a", name: "Chequing", accountType: "Bank", subtype: "chequing" },
+    { _id: "b", name: "Receivable", accountType: "Asset", subtype: "receivable" },
+    { _id: "c", name: "Projector", accountType: "Asset", subtype: "fixed_asset" },
+    { _id: "d", name: "Equipment loan", accountType: "Liability", subtype: "equipment loan" },
+    { _id: "e", name: "Two-year GIC", accountType: "Asset", subtype: "investment" },
+    { _id: "f", name: "Card", accountType: "Credit", subtype: "credit_card" },
+    { _id: "g", name: "Net assets", accountType: "Equity", subtype: "net_assets" },
+    { _id: "h", name: "Odd", accountType: "Asset", subtype: "long_term deposit thing" },
+    { _id: "i", name: "Payable", accountType: "Liability" },
+    { _id: "j", name: "Rent", accountType: "Expense", subtype: "facilities" },
+  ];
+  for (const account of legacyCases) {
+    const resolved = resolveAccountSubtype(account);
+    assert.equal(resolved.guessed, true, account.name);
+    // The guessed subtype always sits in the group the old rule put the account in.
+    const group = accountSubtype(resolved.id)?.group ?? null;
+    assert.equal(group, legacyBalanceSheetGroup(account), account.name);
+    assert.equal(balanceSheetGroup(account), legacyBalanceSheetGroup(account), account.name);
+  }
+  assert.equal(resolveAccountSubtype(legacyCases[0]).id, "cash");
+  assert.equal(resolveAccountSubtype(legacyCases[1]).id, "accounts_receivable");
+  assert.equal(resolveAccountSubtype(legacyCases[2]).id, "capital_assets");
+  assert.equal(resolveAccountSubtype(legacyCases[3]).id, "long_term_debt");
+  assert.equal(resolveAccountSubtype(legacyCases[4]).id, "short_term_investments");
+  assert.equal(resolveAccountSubtype(legacyCases[6]).id, "unrestricted_net_assets");
+  assert.equal(resolveAccountSubtype(legacyCases[8]).id, "other_current_liabilities");
+  assert.equal(resolveAccountSubtype(legacyCases[9]).id, "occupancy");
+  // Picking fixes the old guesses: the equipment loan is current debt, the GIC a long-term investment.
+  const loan: BooksAccount = { ...legacyCases[3], statementSubtype: "current_debt" };
+  assert.deepEqual(resolveAccountSubtype(loan), { id: "current_debt", guessed: false });
+  assert.equal(balanceSheetGroup(loan), "current_liabilities");
+  assert.equal(cashFlowActivity(loan), "financing");
+  const gic: BooksAccount = { ...legacyCases[4], statementSubtype: "long_term_investments" };
+  assert.equal(balanceSheetGroup(gic), "capital_assets");
+  assert.equal(cashFlowActivity(gic), "investing");
+  // A subtype from another section is ignored; the guess stands.
+  assert.equal(resolveAccountSubtype({ ...legacyCases[1], statementSubtype: "long_term_debt" }).guessed, true);
+  // The explicit cash-flow override still wins.
+  assert.equal(cashFlowActivity({ ...gic, cashFlowClass: "operating" }), "operating");
+  // Cash: Bank accounts always; an asset account picked as Cash; else the old "cash" in the subtype.
+  assert.equal(isCashAccount({ accountType: "Asset", subtype: "petty", statementSubtype: "cash" }), true);
+  assert.equal(isCashAccount({ accountType: "Asset", subtype: "cash", statementSubtype: "short_term_investments" }), false);
+  assert.equal(isCashAccount({ accountType: "Asset", subtype: "restricted_cash" }), true);
+  assert.ok(subtypesForType("Credit").some((subtype) => subtype.id === "credit_card"));
+  assert.ok(subtypesForType("Equity").some((subtype) => subtype.id === "endowment_net_assets"));
+  assert.ok(subtypesForType("Liability").some((subtype) => subtype.id === "deferred_contributions"));
+  assert.match(systemAccountReason({ accountType: "Asset", subtype: "receivable" }) ?? "", /post to this account automatically/);
+  assert.match(systemAccountReason({ accountType: "Bank" }) ?? "", /Accounts page/);
+  assert.equal(systemAccountReason({ accountType: "Expense", subtype: "facilities" }), null);
+});
+
+check("balance sheet moves an account only once its subtype is picked", () => {
+  const accountsBefore: BooksAccount[] = [
+    { _id: "cash", name: "Chequing", accountType: "Bank" },
+    { _id: "loan", code: "2500", name: "Equipment loan", accountType: "Liability", subtype: "equipment loan" },
+    { _id: "net", name: "Net assets", accountType: "Equity" },
+  ];
+  const entries: BooksEntry[] = [{ _id: "e1", date: "2026-01-05", status: "posted", source: "manual", memo: "Loan" }];
+  const lines: BooksLine[] = [
+    { _id: "l1", journalEntryId: "e1", accountId: "cash", side: "debit", amountCents: 50_000 },
+    { _id: "l2", journalEntryId: "e1", accountId: "loan", side: "credit", amountCents: 50_000 },
+  ];
+  const periods = [singlePeriod("p", "Jan 2026", "2026-01-01", "2026-01-31")];
+  const flat = (rows: BooksReportRow[]): string[] => rows.flatMap((row) => [row.id, ...flat(row.children ?? [])]);
+  const ids = (report: ReturnType<typeof buildBalanceSheet>) => flat(report.rows).join(" ");
+  const before = buildBalanceSheet({ accounts: accountsBefore, entries, lines, basis: "accrual", periods });
+  assert.match(ids(before), /long_term_liabilities:loan/);
+  const after = buildBalanceSheet({ accounts: accountsBefore.map((account) => account._id === "loan" ? { ...account, statementSubtype: "current_debt" } : account), entries, lines, basis: "accrual", periods });
+  assert.match(ids(after), /current_liabilities:loan/);
+  assert.doesNotMatch(ids(after), /long_term_liabilities/);
+});
+
+/* ---------------------------- chart upkeep and journal entries, portable */
+
+const db = new MemoryDb({ seed: {} });
+const caps = makeCapabilities({});
+let counter = 0;
+const runtime = () => new PortableRuntime({ db, capabilities: caps, principalProvider: portableTestPrincipal });
+function mutate<R>(handler: (ctx: PortableMutationCtx) => Promise<R>): Promise<R> {
+  const name = `reports:m${(counter += 1)}`;
+  return runtime().register(definePortableMutation({ name, handler: (ctx: PortableMutationCtx) => handler(ctx) })).runMutation<R>(name, {});
+}
+function read<R>(handler: (ctx: PortableQueryCtx) => Promise<R>): Promise<R> {
+  const name = `reports:q${(counter += 1)}`;
+  return runtime().register(definePortableQuery({ name, handler: (ctx: PortableQueryCtx) => handler(ctx) })).runQuery<R>(name, {});
+}
+async function refused(label: string, pattern: RegExp, fn: () => Promise<unknown>) {
+  await assert.rejects(fn, (error: unknown) => {
+    assert.ok(error instanceof Error, label);
+    assert.match(error.message, pattern, label);
+    return true;
+  }, label);
+}
+async function checkAsync(label: string, fn: () => Promise<void>) {
+  await fn();
+  passed += 1;
+  console.log(`✓ ${label}`);
+}
+
+const ws = await mutate(async (ctx) => {
+  const societyId = await ctx.db.insert("societies", { name: "Upkeep Co", fiscalYearEnd: "12-31" });
+  await seedPortableTestMembership(ctx, societyId);
+  const connectionId = await ctx.db.insert("financialConnections", { societyId, provider: "societyer", status: "connected", accountLabel: "Ledger", syncMode: "internal", connectedAtISO: "2026-01-01T00:00:00.000Z", demo: false });
+  const account = (code: string, name: string, accountType: string, extra: Record<string, unknown> = {}) => ctx.db.insert("financialAccounts", { societyId, connectionId, externalId: `societyer:${code}`, code, name, currency: "CAD", accountType, balanceCents: 0, isRestricted: false, ...extra });
+  const bank = await account("1000", "Chequing", "Bank", { subtype: "chequing" });
+  const receivable = await account("1100", "Accounts receivable", "Asset", { subtype: "receivable" });
+  const loan = await account("2500", "Equipment loan", "Liability", { subtype: "equipment loan" });
+  const audit = await account("5400", "Audit fees", "Expense", { subtype: "professional_fees" });
+  const accrued = await account("2150", "Year-end accruals", "Liability");
+  const unused = await account("5990", "Never used", "Expense");
+  const parent = await account("6000", "Office", "Expense");
+  const child = await account("6010", "Postage", "Expense", { parentAccountId: parent });
+  const mapped = await account("6100", "Mapped supplies", "Expense");
+  await ctx.db.insert("accountingAccountMappings", { societyId, provider: "societyer", externalAccountName: "Supplies", financialAccountId: mapped, status: "active", createdAtISO: "2026-01-01T00:00:00.000Z", updatedAtISO: "2026-01-01T00:00:00.000Z" });
+  const groupA = await ctx.db.insert("financeTagGroups", { societyId, name: "Program", sortOrder: 0, createdAtISO: "2026-01-01T00:00:00.000Z", updatedAtISO: "2026-01-01T00:00:00.000Z" });
+  const groupB = await ctx.db.insert("financeTagGroups", { societyId, name: "Grant", sortOrder: 1, createdAtISO: "2026-01-01T00:00:00.000Z", updatedAtISO: "2026-01-01T00:00:00.000Z" });
+  const tagYouth = await ctx.db.insert("financeTags", { societyId, groupId: groupA, name: "Youth", sortOrder: 0, createdAtISO: "2026-01-01T00:00:00.000Z", updatedAtISO: "2026-01-01T00:00:00.000Z" });
+  const tagSeniors = await ctx.db.insert("financeTags", { societyId, groupId: groupA, name: "Seniors", sortOrder: 1, createdAtISO: "2026-01-01T00:00:00.000Z", updatedAtISO: "2026-01-01T00:00:00.000Z" });
+  const tagHarbour = await ctx.db.insert("financeTags", { societyId, groupId: groupB, name: "Harbour Fund", sortOrder: 0, createdAtISO: "2026-01-01T00:00:00.000Z", updatedAtISO: "2026-01-01T00:00:00.000Z" });
+  const document = await ctx.db.insert("documents", { societyId, title: "Audit engagement letter", category: "Other", tags: [], createdAtISO: "2026-01-01T00:00:00.000Z" });
+  return { societyId, bank, receivable, loan, audit, accrued, unused, parent, child, mapped, tagYouth, tagSeniors, tagHarbour, document };
+});
+
+await checkAsync("chart accounts: a picked subtype is checked against the type, and an edit keeps the system's free-text subtype", async () => {
+  await mutate((ctx) => upsertChartAccountPortable(ctx, { id: ws.loan, societyId: ws.societyId, code: "2500", name: "Equipment loan", accountType: "Liability", statementSubtype: "current_debt" }));
+  const loan = await read((ctx) => ctx.db.get(ws.loan, "financialAccounts"));
+  assert.equal(loan?.subtype, "equipment loan");
+  assert.equal(loan?.statementSubtype, "current_debt");
+  await refused("subtype from another section", /fits the account type/, () => mutate((ctx) => upsertChartAccountPortable(ctx, { id: ws.audit, societyId: ws.societyId, name: "Audit fees", accountType: "Expense", statementSubtype: "cash" })));
+  // A system account can't leave its section even before it has lines.
+  await refused("system account section", /post to this account automatically/, () => mutate((ctx) => upsertChartAccountPortable(ctx, { id: ws.receivable, societyId: ws.societyId, name: "Accounts receivable", accountType: "Expense" })));
+  // The rules lane's create call (no subtypes at all) still works.
+  const created = await mutate((ctx) => upsertChartAccountPortable(ctx, { societyId: ws.societyId, name: "Created from a category", accountType: "Expense" }));
+  assert.ok(created);
+  const register = await read((ctx) => chartOfAccountsRegisterPortable(ctx, { societyId: ws.societyId }));
+  const byCode = new Map(register.map((row) => [row.code, row]));
+  assert.equal(byCode.get("2500")?.subtypeGuessed, false);
+  assert.equal(byCode.get("5400")?.subtypeId, "professional_fees");
+  assert.equal(byCode.get("5400")?.subtypeGuessed, true);
+  assert.ok(byCode.get("1100")?.systemReason);
+  assert.equal(byCode.get("6000")?.childCount, 1);
+  const confirmed = await mutate((ctx) => confirmAccountSubtypesPortable(ctx, { societyId: ws.societyId, items: [{ id: ws.audit, statementSubtype: "professional_fees" }] }));
+  assert.equal(confirmed, 1);
+  await refused("confirm with a wrong subtype", /fits/, () => mutate((ctx) => confirmAccountSubtypesPortable(ctx, { societyId: ws.societyId, items: [{ id: ws.audit, statementSubtype: "cash" }] })));
+});
+
+await checkAsync("journal entries: basis, tags (one per group), who posted, reversal on a chosen date, attachments", async () => {
+  const entryId = await mutate((ctx) => upsertJournalEntryPortable(ctx, {
+    societyId: ws.societyId,
+    date: "2026-03-31",
+    memo: "Accrue the audit fee",
+    source: "manual",
+    status: "posted",
+    basis: "accrual-only",
+    sourceDocumentIds: [ws.document],
+    lines: [
+      { accountId: ws.audit, side: "debit", amountCents: 450_000, tagIds: [ws.tagYouth, ws.tagHarbour] },
+      { accountId: ws.accrued, side: "credit", amountCents: 450_000 },
+    ],
+  }));
+  await refused("two tags from one group", /one tag from each tag group/, () => mutate((ctx) => upsertJournalEntryPortable(ctx, {
+    societyId: ws.societyId, date: "2026-03-31", memo: "Bad tags", source: "manual", status: "posted",
+    lines: [{ accountId: ws.audit, side: "debit", amountCents: 100, tagIds: [ws.tagYouth, ws.tagSeniors] }, { accountId: ws.accrued, side: "credit", amountCents: 100 }],
+  })));
+  const detail = await read((ctx) => journalEntryPortable(ctx, { id: entryId }));
+  assert.equal(detail.basis, "accrual-only");
+  assert.equal(detail.createdByName, "Portable fixture owner");
+  assert.equal(detail.postedByName, "Portable fixture owner");
+  assert.ok(detail.postedAtISO);
+  const debit = detail.lines.find((line) => line.side === "debit");
+  assert.deepEqual([...(debit?.tagIds ?? [])].sort(), [ws.tagYouth, ws.tagHarbour].sort());
+  // The accrual is in accrual-basis reports only, and the tag filter finds its line.
+  const books = await read(async (ctx) => ({
+    accounts: (await ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", ws.societyId)).collect()) as BooksAccount[],
+    entries: (await ctx.db.query("journalEntries").withIndex("by_society", (q) => q.eq("societyId", ws.societyId)).collect()) as BooksEntry[],
+    lines: (await ctx.db.query("journalLines").withIndex("by_society", (q) => q.eq("societyId", ws.societyId)).collect()) as BooksLine[],
+  }));
+  const tb = (basis: "cash" | "accrual") => buildTrialBalanceReport({ ...books, basis, from: "2026-01-01", to: "2026-03-31" });
+  assert.equal(tb("accrual").totals.debitCents, 450_000);
+  assert.equal(tb("cash").totals.debitCents, 0);
+  const tagged = buildGroupedGeneralLedger({ ...books, basis: "accrual", from: "2026-01-01", to: "2026-12-31", filter: { dimensions: [{ kind: "tag", values: [ws.tagYouth] }] } });
+  assert.deepEqual(tagged.groups.map((group) => group.account.code), ["5400"]);
+  // Reverse on the first day of the next period.
+  assert.equal(nextPeriodStartOf("2026-03-31"), "2026-04-01");
+  assert.equal(nextPeriodStartOf("2026-12-15"), "2027-01-01");
+  const reversalId = await mutate((ctx) => reverseJournalEntryPortable(ctx, { id: entryId, date: "2026-04-01", reason: "Accrual reverses when the bill arrives" }));
+  const reversal = await read((ctx) => journalEntryPortable(ctx, { id: reversalId }));
+  assert.equal(reversal.date, "2026-04-01");
+  assert.equal(reversal.basis, "accrual-only");
+  assert.equal(reversal.postedByName, "Portable fixture owner");
+  // Attachments can be changed on any entry; they move no amounts.
+  await mutate((ctx) => setJournalEntryAttachmentsPortable(ctx, { id: entryId, sourceDocumentIds: [] }));
+  assert.equal((await read((ctx) => journalEntryPortable(ctx, { id: entryId }))).sourceDocumentIds, undefined);
+  await mutate((ctx) => setJournalEntryAttachmentsPortable(ctx, { id: reversalId, sourceDocumentIds: [ws.document] }));
+  assert.deepEqual((await read((ctx) => journalEntryPortable(ctx, { id: reversalId }))).sourceDocumentIds, [ws.document]);
+});
+
+await checkAsync("chart accounts: archive hides, keeps reports, restores; delete only the unused; system accounts protected", async () => {
+  await refused("system account", /post to this account automatically/, () => mutate((ctx) => setChartAccountArchivedPortable(ctx, { id: ws.receivable, archived: true })));
+  await refused("bank account", /Accounts page/, () => mutate((ctx) => setChartAccountArchivedPortable(ctx, { id: ws.bank, archived: true })));
+  await refused("parent of an active sub-account", /sub-accounts/, () => mutate((ctx) => setChartAccountArchivedPortable(ctx, { id: ws.parent, archived: true })));
+  await refused("mapped account", /mappings/, () => mutate((ctx) => setChartAccountArchivedPortable(ctx, { id: ws.mapped, archived: true })));
+  await mutate((ctx) => setChartAccountArchivedPortable(ctx, { id: ws.audit, archived: true }));
+  const archived = await read((ctx) => ctx.db.get(ws.audit, "financialAccounts"));
+  assert.ok(archived?.archivedAtISO);
+  const register = await read((ctx) => chartOfAccountsRegisterPortable(ctx, { societyId: ws.societyId }));
+  assert.equal(register.find((row) => row.code === "5400")?.archived, true);
+  // Still in reports for the period it has lines in.
+  const books = await read(async (ctx) => ({
+    accounts: (await ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", ws.societyId)).collect()) as BooksAccount[],
+    entries: (await ctx.db.query("journalEntries").withIndex("by_society", (q) => q.eq("societyId", ws.societyId)).collect()) as BooksEntry[],
+    lines: (await ctx.db.query("journalLines").withIndex("by_society", (q) => q.eq("societyId", ws.societyId)).collect()) as BooksLine[],
+  }));
+  const march = buildTrialBalanceReport({ ...books, basis: "accrual", from: "2026-03-01", to: "2026-03-31" });
+  assert.equal(march.rows.flatMap((row) => row.children ?? []).find((row) => row.id === `trial:${ws.audit}`)?.values?.debit, 450_000);
+  await mutate((ctx) => setChartAccountArchivedPortable(ctx, { id: ws.audit, archived: false }));
+  assert.equal((await read((ctx) => ctx.db.get(ws.audit, "financialAccounts")))?.archivedAtISO, undefined);
+  await refused("delete with lines", /Archive it instead/, () => mutate((ctx) => deleteChartAccountPortable(ctx, { id: ws.audit })));
+  await refused("delete a parent", /sub-accounts/, () => mutate((ctx) => deleteChartAccountPortable(ctx, { id: ws.parent })));
+  await refused("delete a mapped account", /mappings/, () => mutate((ctx) => deleteChartAccountPortable(ctx, { id: ws.mapped })));
+  await refused("delete a system account", /post to this account automatically/, () => mutate((ctx) => deleteChartAccountPortable(ctx, { id: ws.receivable })));
+  await mutate((ctx) => deleteChartAccountPortable(ctx, { id: ws.unused }));
+  assert.equal(await read((ctx) => ctx.db.get(ws.unused, "financialAccounts")), null);
 });
 
 console.log(`\n${passed} report extension checks passed.`);
