@@ -567,7 +567,9 @@ export function PayrollSavedReview({
               ? "Check each person's pay above. Approving locks these amounts; nothing is paid or recorded yet, and the draft can still be edited until it's approved."
               : approved
                 ? "Finalizing records this run in the payroll register and, if you choose, posts its journal to the books. It doesn't send money or file anything with the CRA; you pay people and remit separately."
-                : "This run is finished. Link the bank payment when people have been paid, and post it to the books if it isn't there yet."}
+                : record.status === "reversed"
+                  ? "This run was reversed. Its reversal is kept beside it in the payroll register and the books; start a correction draft to pay the right amounts."
+                  : "This run is finished. Link the bank payment when people have been paid, and post it to the books if it isn't there yet."}
           </p>
           <PayrollRunSignoff societyId={societyId} calculationId={id} />
           <div className="payroll-calculator__actions">
