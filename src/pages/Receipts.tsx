@@ -64,6 +64,15 @@ export function ReceiptsPage() {
   }, [selectedProof?.fingerprint, signedProofReady]);
   const tableData = useObjectRecordTableData({ societyId: society?._id, nameSingular: "donationReceipt", viewId: currentViewId });
   const records = useMemo(() => (items ?? []).map(row => ({ ...row, status: receiptDocumentLabel(row) })), [items]);
+  // A stored view can keep an old, narrow Status width; widen it to the longest pill on screen so
+  // "Historical record · review needed" is never cut off.
+  const hydratedView = useMemo(() => {
+    const view = tableData.hydratedView;
+    if (!view) return view;
+    const longest = records.reduce((max, row) => Math.max(max, String(row.status).length), 0);
+    const statusWidth = Math.min(320, 28 + Math.ceil(longest * 6.5));
+    return { ...view, columns: view.columns.map((column) => column.field.name === "status" && (column.size ?? 0) < statusWidth ? { ...column, size: statusWidth } : column) };
+  }, [tableData.hydratedView, records]);
   const historicalCount = records.filter(row => !row.documentKind).length;
   const organizationIssues = officialReceiptOrganizationIssues(resolveOrganizationContext(society));
   const officialReady = registration?.assessment.readiness === "ready" && organizationIssues.length === 0;
@@ -184,7 +193,7 @@ export function ReceiptsPage() {
 
       {!tableData.loading && !tableData.objectMetadata ? <RecordTableMetadataEmpty societyId={society._id} objectLabel="donation receipt" />
         : tableData.objectMetadata ? (
-          <RecordTableScope tableId="receipts" objectMetadata={tableData.objectMetadata} hydratedView={tableData.hydratedView} records={records} recordPreview={isMobile}>
+          <RecordTableScope tableId="receipts" objectMetadata={tableData.objectMetadata} hydratedView={hydratedView} records={records} recordPreview={isMobile}>
             <RecordTableViewToolbar societyId={society._id} objectMetadataId={tableData.objectMetadata._id as Id<"objectMetadata">} icon={<Receipt size={14} />} label="All donation records" views={tableData.views} currentViewId={currentViewId ?? tableData.views[0]?._id ?? null} onChangeView={value => setCurrentViewId(value as Id<"views">)} onOpenFilter={() => setFilterOpen(value => !value)} />
             <RecordTableFilterPopover open={filterOpen} onClose={() => setFilterOpen(false)} />
             <RecordTableFilterChips />
