@@ -98,6 +98,9 @@ export function FinancialInsights({
   const range = useMemo(() => presetRange(preset, today, { earliest: data.earliest, fiscalYearEnd: society.fiscalYearEnd }), [data.earliest, preset, society.fiscalYearEnd, today]);
   const focus = selection ?? range;
   const view = useInsightSeries(data.txns, data.currentBalance, range, focus, selection, compareMode, data.currency);
+  // "Compare to" also gives the top payees and categories a Change column (only against covered history).
+  const flowComparison = useMemo(() => (compareMode !== "off" && view.previousCovered ? compareRange(focus, compareMode) : null), [compareMode, focus, view.previousCovered]);
+  const flowComparisonLabel = compareMode === "off" ? undefined : compareLabel(compareMode).toLowerCase();
   const overviewReport = useMemo(() => financialOverviewDocument({
     ...view, txns: data.txns, currentBalance: data.currentBalance, range, focus, compareMode,
     budgetRows: hideBudgetChart ? [] : data.budgetRows, truncated: data.truncated,
@@ -196,10 +199,10 @@ export function FinancialInsights({
       {!notEnough && (
         <div className="insights__grid insights__grid--two">
           <MobileFold title="Top payees" summary={isMobile ? largestFlowSummary(data.txns, focus, "payee", data.currency) : undefined}>
-            <TopFlowsCard currency={data.currency} grouping="payee" txns={data.txns} range={focus} loading={data.loading} />
+            <TopFlowsCard currency={data.currency} grouping="payee" txns={data.txns} range={focus} loading={data.loading} comparison={flowComparison} comparisonLabel={flowComparisonLabel} />
           </MobileFold>
           <MobileFold title="Top categories" summary={isMobile ? largestFlowSummary(data.txns, focus, "category", data.currency) : undefined}>
-            <TopFlowsCard currency={data.currency} grouping="category" txns={data.txns} range={focus} loading={data.loading} />
+            <TopFlowsCard currency={data.currency} grouping="category" txns={data.txns} range={focus} loading={data.loading} comparison={flowComparison} comparisonLabel={flowComparisonLabel} />
           </MobileFold>
         </div>
       )}

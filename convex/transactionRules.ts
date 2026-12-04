@@ -1,6 +1,7 @@
 import { authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
-import { query, mutation } from "./lib/untypedServer";
+import { query, mutation, internalMutation } from "./lib/untypedServer";
 import { v } from "convex/values";
+import { continueOnServer, type SchedulerCtx } from "./lib/transactionJobScheduling";
 import {
   workspacePortable,
   upsertPortable,
@@ -11,6 +12,7 @@ import {
   undoBatchPortable,
   removeApplicationPortable,
 } from "../shared/functions/transactionRules";
+import { continueJobPortable, jobPortable, recentJobsPortable, runJobSteps, startSuggestPortable } from "../shared/functions/transactionJobs";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 import { transactionRuleActionsValidator, transactionRuleConditionValidator } from "./tables/financeWorkflows";
 
@@ -53,21 +55,67 @@ export const setEnabled = authorizedMutation("transactionRules:setEnabled", muta
   handler: async (ctx, args) => setEnabledPortable(await toPortableMutationCtx(ctx), args),
 });
 
-// Apply rules to every uncategorised transaction, or only the matches of one rule.
+// Apply rules to every uncategorised transaction, or only the matches of one
+// rule, in batches: the first step runs now and the rest are scheduled.
 export const applyToUncategorized = authorizedMutation("transactionRules:applyToUncategorized", mutation)({
   args: { societyId: v.id("societies"), ruleId: v.optional(v.id("transactionRules")) },
   returns: v.any(),
-  handler: async (ctx, args) => applyToUncategorizedPortable(await toPortableMutationCtx(ctx), args),
+  handler: async (ctx, args) => {
+    const result = await applyToUncategorizedPortable(await toPortableMutationCtx(ctx), args);
+    await continueOnServer(ctx, { more: !result.done, job: result.job });
+    return result;
+  },
 });
 
+// Undo a whole rule run (by its job, or an older run's batch key), in batches.
 export const undoBatch = authorizedMutation("transactionRules:undoBatch", mutation)({
-  args: { societyId: v.id("societies"), batch: v.string() },
+  args: { societyId: v.id("societies"), batch: v.optional(v.string()), jobId: v.optional(v.id("transactionBatchJobs")) },
   returns: v.any(),
-  handler: async (ctx, args) => undoBatchPortable(await toPortableMutationCtx(ctx), args),
+  handler: async (ctx, args) => {
+    const result = await undoBatchPortable(await toPortableMutationCtx(ctx), args);
+    await continueOnServer(ctx, { more: !result.done, job: result.job });
+    return result;
+  },
 });
 
 export const removeApplication = authorizedMutation("transactionRules:removeApplication", mutation)({
   args: { txnId: v.id("financialTransactions") },
   returns: v.any(),
   handler: async (ctx, args) => removeApplicationPortable(await toPortableMutationCtx(ctx), args),
+});
+
+// Suggest categories for existing uncategorised lines, in batches.
+export const startSuggestions = authorizedMutation("transactionRules:startSuggestions", mutation)({
+  args: { societyId: v.id("societies") },
+  returns: v.any(),
+  handler: async (ctx, args) => continueOnServer(ctx, await startSuggestPortable(await toPortableMutationCtx(ctx), args)),
+});
+
+// Resume a job that stopped (or, on the local runtimes, take its next steps).
+export const continueJob = authorizedMutation("transactionRules:continueJob", mutation)({
+  args: { jobId: v.id("transactionBatchJobs") },
+  returns: v.any(),
+  handler: async (ctx, args) => continueOnServer(ctx, await continueJobPortable(await toPortableMutationCtx(ctx), args)),
+});
+
+export const job = authorizedQuery("transactionRules:job", query)({
+  args: { jobId: v.id("transactionBatchJobs") },
+  returns: v.any(),
+  handler: async (ctx, args) => jobPortable(await toPortableQueryCtx(ctx), args),
+});
+
+export const recentJobs = authorizedQuery("transactionRules:recentJobs", query)({
+  args: { societyId: v.id("societies"), limit: v.optional(v.number()) },
+  returns: v.any(),
+  handler: async (ctx, args) => recentJobsPortable(await toPortableQueryCtx(ctx), args),
+});
+
+/** One scheduled step of a job; a step a resume has overtaken does nothing. */
+export const runJobStep = internalMutation({
+  args: { jobId: v.id("transactionBatchJobs"), step: v.number() },
+  returns: v.null(),
+  handler: async (ctx: SchedulerCtx & Parameters<typeof toPortableMutationCtx>[0], args: { jobId: string; step: number }) => {
+    await continueOnServer(ctx, await runJobSteps(await toPortableMutationCtx(ctx), args.jobId, args.step));
+    return null;
+  },
 });

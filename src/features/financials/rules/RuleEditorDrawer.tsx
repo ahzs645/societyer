@@ -2,6 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { AlertTriangle, ArrowUpToLine, Check, Copy, Plus, Sparkles, X, Zap } from "lucide-react";
 import { api } from "@/lib/convexApi";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { TagPicker } from "../transactions/TagPicker";
+import { useFinanceTags } from "../transactions/useFinanceTags";
+import { LedgerAccountSelect } from "./NewLedgerAccountDialog";
 import { Drawer, Field } from "../../../components/ui";
 import { Select } from "../../../components/Select";
 import { Segmented } from "../../../components/primitives";
@@ -13,8 +17,11 @@ import { formatMoney, parseMoneyInput } from "../../../lib/money";
 import {
   autoRuleName,
   conditionMatches,
+  describeActions,
   describeCondition,
   describeRule,
+  resolveRuleAccount,
+  ruleAccountId,
   findDuplicateRule,
   isRecodeRule,
   isUncategorized,
@@ -25,6 +32,7 @@ import {
   sortRules,
   transactionPayee,
   validateRule,
+  type RuleActions,
   type RuleTextOptions,
 } from "../../../../shared/transactionRules";
 import type { RuleDraft } from "./draftFromTransaction";
@@ -54,6 +62,13 @@ function knownValues(transactions: RulesWorkspace["transactions"], pick: (txn: R
     counts.set(key, entry);
   }
   return [...counts.values()].sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)).map((entry) => entry.value);
+}
+
+/** What the rule would do to a sample: a budget only takes money going out. */
+function sampleActions(actions: RuleActions, direction: "in" | "out"): RuleActions {
+  if (direction === "out" || !actions.spendBudgetId) return actions;
+  const { spendBudgetId: _budget, ...rest } = actions;
+  return rest;
 }
 
 function namesList(names: string[]): string {
@@ -104,15 +119,34 @@ export function RuleEditorDrawer({
   const [saving, setSaving] = useState(false);
   const [placeFirst, setPlaceFirst] = useState(false);
   const [sample, setSample] = useState({ text: "", amount: "", direction: "out" as "in" | "out" });
+  const tags = useFinanceTags(societyId);
 
+  // An older rule (or a draft from a category name) that only has category
+  // text: show the ledger account it matches by name or saved mapping; text
+  // that matches none stays visible until someone chooses the account.
   useEffect(() => {
-    setDraft(start);
     setErrors([]);
     setPlaceFirst(false);
     setSample({ text: "", amount: "", direction: "out" });
+    if (!start || start.accountingAccountId || !start.category.trim()) {
+      setDraft(start);
+      return;
+    }
+    const saved = start.id ? workspace.rules.find((rule) => rule._id === start.id)?.outcome : undefined;
+    const resolved = saved ?? resolveRuleAccount({ category: start.category }, workspace.accounts);
+    const accountId = ruleAccountId(resolved);
+    setDraft(accountId ? { ...start, accountingAccountId: accountId, category: "" } : start);
+    // Only a new draft resets the editor; the workspace refreshing must not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [start]);
 
-  const accountName = useCallback((id: string) => workspace.accounts.find((account) => account._id === id)?.name, [workspace.accounts]);
+  const accountName = useCallback(
+    (id: string) => {
+      const account = workspace.accounts.find((row) => row._id === id);
+      return account ? `${account.code ? `${account.code} ` : ""}${account.name}` : undefined;
+    },
+    [workspace.accounts],
+  );
   const fundName = useCallback(
     (id: string) => {
       const archived = workspace.archivedFunds?.find((fund) => fund._id === id);
@@ -120,7 +154,13 @@ export function RuleEditorDrawer({
     },
     [workspace.fundRestrictions, workspace.archivedFunds],
   );
-  const textOptions: RuleTextOptions = useMemo(() => ({ accountName, fundName, formatCents: (cents: number) => formatMoney(cents) }), [accountName, fundName]);
+  const tagName = useCallback((id: string) => tags.tagName(id) ?? workspace.tags?.find((tag) => tag._id === id)?.name, [tags, workspace.tags]);
+  const budgetName = useCallback((id: string) => workspace.budgets?.find((budget) => budget._id === id)?.name, [workspace.budgets]);
+  const textOptions: RuleTextOptions = useMemo(
+    () => ({ accountName, fundName, tagName, budgetName, formatCents: (cents: number) => formatMoney(cents) }),
+    [accountName, fundName, tagName, budgetName],
+  );
+  const activeBudgets = useMemo(() => (workspace.budgets ?? []).filter((budget) => !budget.archived), [workspace.budgets]);
 
   const conditions = useMemo(() => (draft?.conditions ?? []).map(draftToCondition), [draft]);
   const complete = useMemo(() => conditions.filter(isConditionComplete), [conditions]);
@@ -166,9 +206,21 @@ export function RuleEditorDrawer({
           accountIds: new Set(workspace.accounts.map((account) => account._id)),
           activeFundIds: new Set(workspace.fundRestrictions.map((fund) => fund._id)),
           archivedFundIds: new Set((workspace.archivedFunds ?? []).map((fund) => fund._id)),
+          ...(workspace.tags
+            ? {
+                activeTagIds: new Set(workspace.tags.filter((tag) => !tag.archived).map((tag) => tag._id)),
+                archivedTagIds: new Set(workspace.tags.filter((tag) => tag.archived).map((tag) => tag._id)),
+              }
+            : {}),
+          ...(workspace.budgets
+            ? {
+                activeBudgetIds: new Set(workspace.budgets.filter((budget) => !budget.archived).map((budget) => budget._id)),
+                archivedBudgetIds: new Set(workspace.budgets.filter((budget) => budget.archived).map((budget) => budget._id)),
+              }
+            : {}),
         },
       ),
-    [complete, actions, workspace.accounts, workspace.fundRestrictions, workspace.archivedFunds],
+    [complete, actions, workspace.accounts, workspace.fundRestrictions, workspace.archivedFunds, workspace.tags, workspace.budgets],
   );
 
   const payeeSuggestions = useMemo(() => knownValues(workspace.transactions, (txn) => transactionPayee(txn)), [workspace.transactions]);
@@ -208,35 +260,40 @@ export function RuleEditorDrawer({
   if (!draft) return null;
 
   const bankAccounts = workspace.accounts.filter((account) => /bank|credit|cash/i.test(String(account.accountType ?? "")));
-  const ledgerAccounts = workspace.accounts.filter((account) => !/bank|credit/i.test(String(account.accountType ?? "")));
   const accountLabel = (account: { code?: string; name: string }) => (account.code ? `${account.code} · ${account.name}` : account.name);
   const autoName = autoRuleName(complete, actions, textOptions);
   const sentenceReady = complete.length > 0 && Object.keys(actions).length > 0;
+  // Category text an older rule set that matches no ledger account.
+  const legacyText = draft.accountingAccountId ? "" : draft.category.trim();
+  // A new account defaults to an expense unless the rule is about money coming in.
+  const directionOut = !draft.conditions.some((condition) => condition.field === "direction" && condition.direction === "in");
 
   const setCondition = (index: number, patch: Partial<ConditionDraft>) =>
     setDraft({ ...draft, conditions: draft.conditions.map((condition, i) => (i === index ? { ...condition, ...patch } : condition)) });
   const removeCondition = (index: number) => setDraft({ ...draft, conditions: draft.conditions.filter((_, i) => i !== index) });
   const save = async (applyNow: boolean) => {
     const problemsNow = validateRule({ name: draft.name, conditions, actions });
+    // Saving asks for the account that category text (from an older rule or a suggestion) should become.
+    if (legacyText) problemsNow.push(`Choose the ledger account for “${legacyText}”, or clear it.`);
     setErrors(problemsNow);
     if (problemsNow.length) return;
     setSaving(true);
     try {
       const id = (await upsert({
-        id: draft.id as any,
-        societyId: societyId as any,
+        id: draft.id as Id<"transactionRules"> | undefined,
+        societyId: societyId as Id<"societies">,
         name: draft.name.trim(),
         enabled: draft.enabled,
-        conditions: conditions as any,
-        actions: actions as any,
+        conditions: conditions as never,
+        actions: actions as never,
       })) as string;
       if (placeFirst) {
         const others = orderedRules.map((rule) => rule._id).filter((ruleId) => ruleId !== id);
-        await reorder({ societyId: societyId as any, orderedIds: [id, ...others] as any });
+        await reorder({ societyId: societyId as Id<"societies">, orderedIds: [id, ...others] as Id<"transactionRules">[] });
       }
       if (applyNow && draft.enabled) {
-        const result = (await applyRules({ societyId: societyId as any, ruleId: id as any })) as ApplyRulesResult;
-        if (result.applied > 0) undoToast(result, `Rule saved and applied to ${pluralize(result.applied, "transaction")}`);
+        const result = (await applyRules({ societyId: societyId as Id<"societies">, ruleId: id as Id<"transactionRules"> })) as ApplyRulesResult;
+        if (!result.done || result.applied > 0) undoToast(result, result.done ? `Rule saved and applied to ${pluralize(result.applied, "transaction")}` : undefined);
         else toast.success("Rule saved", skippedRulesNote(result) ?? "No uncategorised transactions were left for this rule to categorise.");
       } else {
         toast.success(draft.id ? "Rule updated" : "Rule created", placeFirst ? "It's now first in the list." : undefined);
@@ -263,8 +320,9 @@ export function RuleEditorDrawer({
           <button className="btn" type="button" disabled={!canWrite || saving} onClick={() => void save(false)}>
             Save rule
           </button>
-          <button className="btn btn--accent" type="button" disabled={!canWrite || saving || !draft.enabled || applicable === 0 || problems.length > 0} onClick={() => void save(true)}>
-            <Zap size={12} aria-hidden="true" /> Save and apply to {applicable}
+          {/* With a sampled workspace the count covers recent lines only; applying counts them all. */}
+          <button className="btn btn--accent" type="button" disabled={!canWrite || saving || !draft.enabled || (applicable === 0 && !workspace.sample?.sampled) || problems.length > 0} onClick={() => void save(true)}>
+            <Zap size={12} aria-hidden="true" /> {workspace.sample?.sampled ? "Save and apply" : `Save and apply to ${applicable}`}
           </button>
         </>
       }
@@ -328,34 +386,63 @@ export function RuleEditorDrawer({
         <section className="rule-editor__block" aria-labelledby="rule-editor-then">
           <h3 className="rule-editor__block-title" id="rule-editor-then">Then</h3>
           <div className="rule-editor__action">
-            <label className="rule-editor__action-label" htmlFor="rule-category">Set category to</label>
-            <input
-              id="rule-category"
-              className="input input--sm rule-editor__grow"
-              list="rule-category-options"
-              value={draft.category}
-              placeholder="e.g. Utilities"
-              onChange={(event) => setDraft({ ...draft, category: event.target.value })}
-            />
-            <datalist id="rule-category-options">
-              {workspace.categories.map((category) => <option key={category} value={category} />)}
-            </datalist>
-          </div>
-          <div className="rule-editor__action">
-            <span className="rule-editor__action-label">Code to account</span>
-            <Select
+            <span className="rule-editor__action-label">Set ledger account</span>
+            <LedgerAccountSelect
+              societyId={societyId}
               size="sm"
               className="rule-editor__grow"
-              aria-label="Accounting account"
+              aria-label="Ledger account"
               value={draft.accountingAccountId}
+              accounts={workspace.accounts}
+              canCreate={canWrite}
               clearable
-              clearLabel="No account"
-              placeholder="No account"
-              searchable
-              onChange={(accountingAccountId) => setDraft({ ...draft, accountingAccountId })}
-              options={ledgerAccounts.map((account) => ({ value: account._id, label: accountLabel(account) }))}
+              clearLabel="No ledger account"
+              placeholder={legacyText ? "Choose the account" : "Choose a ledger account"}
+              defaultType={directionOut ? "Expense" : "Income"}
+              onChange={(accountingAccountId) => setDraft({ ...draft, accountingAccountId, category: accountingAccountId ? "" : draft.category })}
             />
           </div>
+          {legacyText && !draft.accountingAccountId && (
+            <div className="rule-editor__notice rule-editor__notice--warn" role="status">
+              <AlertTriangle size={14} aria-hidden="true" />
+              <span>
+                {draft.id
+                  ? `This rule sets the category “${legacyText}”, which isn't a ledger account. It keeps working as before until you choose the account it should use.`
+                  : `“${legacyText}” isn't a ledger account. Choose the account this rule should set, or add one.`}
+              </span>
+              <button type="button" className="btn btn--sm btn--ghost rule-editor__notice-action" onClick={() => setDraft({ ...draft, category: "" })}>
+                Clear it
+              </button>
+            </div>
+          )}
+          {(tags.options.length > 0 || draft.tagIds.length > 0) && (
+            <div className="rule-editor__action">
+              <span className="rule-editor__action-label">Tag</span>
+              <span className="rule-editor__grow">
+                <TagPicker tagIds={draft.tagIds} tags={tags} label="Add tag" onChange={(tagIds) => setDraft({ ...draft, tagIds })} />
+              </span>
+            </div>
+          )}
+          {(activeBudgets.length > 0 || draft.spendBudgetId) && (
+            <div className="rule-editor__action">
+              <span className="rule-editor__action-label">Spend budget</span>
+              <Select
+                size="sm"
+                className="rule-editor__grow"
+                aria-label="Spend budget"
+                value={draft.spendBudgetId}
+                clearable
+                clearLabel="No budget"
+                placeholder="No budget"
+                onChange={(spendBudgetId) => setDraft({ ...draft, spendBudgetId })}
+                options={[
+                  ...activeBudgets.map((budget) => ({ value: budget._id, label: budget.name, hint: budget.endDate ? `${formatDate(budget.startDate)} to ${formatDate(budget.endDate)}` : `From ${formatDate(budget.startDate)}` })),
+                  ...(workspace.budgets ?? []).filter((budget) => budget.archived && budget._id === draft.spendBudgetId).map((budget) => ({ value: budget._id, label: `${budget.name} (archived)` })),
+                ]}
+              />
+            </div>
+          )}
+          {draft.spendBudgetId && <p className="rule-editor__hint">Only money going out, on a date the budget covers, counts against it.</p>}
           {(workspace.fundRestrictions.length > 0 || draft.fundRestrictionId) && (
             <div className="rule-editor__action">
               <span className="rule-editor__action-label">Assign to fund</span>
@@ -429,7 +516,11 @@ export function RuleEditorDrawer({
               <span className="muted">Complete a condition to see which transactions match.</span>
             ) : (
               <>
-                <strong>Matches {pluralize(matches.length, "existing transaction")}</strong>
+                <strong>
+                  {workspace.sample?.sampled
+                    ? `Matches ${pluralize(matches.length, "transaction")} of the latest ${workspace.transactions.length.toLocaleString("en-CA")}`
+                    : `Matches ${pluralize(matches.length, "existing transaction")}`}
+                </strong>
                 <span className="muted"> · {uncategorizedMatches} uncategorised</span>
               </>
             )}
@@ -476,7 +567,7 @@ export function RuleEditorDrawer({
             <p className={`rule-editor__sample-result${sampleResult.matches ? " is-match" : ""}`} role="status">
               {sampleResult.matches ? <Check size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />}
               {sampleResult.matches
-                ? "This rule would categorise it."
+                ? `This rule would ${describeActions(sampleActions(actions, sample.direction), textOptions) || "categorise it"}.`
                 : complete.length === 0
                   ? "Complete a condition first."
                   : `No match: ${describeCondition(complete[sampleResult.failed])} isn't true for this sample.`}

@@ -82,6 +82,8 @@ export const accountingTables = {
     provider: v.optional(v.string()), // ledgersmb | wave | societyer
     externalId: v.optional(v.string()),
     email: v.optional(v.string()),
+    // Customers: extra addresses copied onto new invoices as CC.
+    ccEmails: v.optional(v.array(v.string())),
     taxIdentifier: v.optional(v.string()),
     notes: v.optional(v.string()),
     // Vendor details used by bills (all optional, so existing rows stay valid).
@@ -252,6 +254,10 @@ export const accountingTables = {
     // Retained historical invoice receipts released by a dated AR correction.
     invoicePaymentRelease: v.optional(v.object({ date: v.string(), journalEntryIds: v.array(v.id("journalEntries")) })),
     matchedId: v.optional(v.string()),
+    // One bank line applied to several documents (invoices): each with the
+    // amount applied. matchedKind/matchedId still name the first; a line with
+    // only those reads as an allocation of one (shared/bankMatching.ts).
+    matchAllocations: v.optional(v.array(v.object({ kind: v.string(), id: v.string(), paymentKey: v.optional(v.string()), amountCents: v.number() }))),
     reconciliationNote: v.optional(v.string()),
     // Categorisation provenance: how the category was set (rule | suggestion |
     // manual) and, for rules, which rule and what it replaced (for undo).
@@ -281,8 +287,24 @@ export const accountingTables = {
     tagIds: v.optional(v.array(v.id("financeTags"))),
     // The spend budget a money-out line counts against (shared/spendBudgets.ts).
     spendBudgetId: v.optional(v.id("spendBudgets")),
+    // The statement import that added this line (bankStatementImports), so the import can be undone.
+    importId: v.optional(v.id("bankStatementImports")),
+    // A learned category suggestion for an uncategorised line (shared/categorySuggestions.ts):
+    // the ledger account most used for this payee. Not a category until someone accepts it.
+    suggestion: v.optional(v.object({
+      accountingAccountId: v.id("financialAccounts"),
+      category: v.string(),
+      uses: v.number(),
+      of: v.number(),
+      computedAtISO: v.string(),
+    })),
+    // Who accepted the suggestion (categorizedBy is then "suggestion").
+    suggestionAcceptedAtISO: v.optional(v.string()),
+    suggestionAcceptedByUserId: v.optional(v.id("users")),
+    suggestionAcceptedByName: v.optional(v.string()),
   })
     .index("by_society", ["societyId"])
+    .index("by_import", ["importId"])
     .index("by_account", ["accountId"])
     .index("by_account_match", ["accountId", "matchedKind"])
     .index("by_society_date", ["societyId", "date"])
@@ -291,6 +313,8 @@ export const accountingTables = {
     .index("by_society_counterparty_external_type", ["societyId", "counterpartyExternalId", "counterpartyResourceType"])
     .index("by_society_category_account_external", ["societyId", "categoryAccountExternalId"])
     .index("by_society_category", ["societyId", "category"])
+    // The To review queue (no reviewedAtISO), counted for "Needs you" (shared/functions/financeHome.ts).
+    .index("by_society_reviewed", ["societyId", "reviewedAtISO"])
     // The transactions a receipt document is attached to (the document page links back).
     .index("by_receipt_document", ["receiptDocumentId"]),
 

@@ -7,7 +7,9 @@ import { assertInvoiceTaxAssessments } from "../tax";
 import { snapshotSupplierTaxFacts } from "../tax/organizationFacts";
 import { assertInvoiceOrganizationFactsCurrent, loadOrganizationTaxContext } from "./organizationTaxFacts";
 import { cleanInvoiceTemplate } from "../invoiceCommerce";
-import { billingRetryAt, billingWallTime, cleanBillingEmail, cleanBillingRecipients, nextBillingDate, validateBillingTimezone, automationError, type BillingAutomationKind, type BillingCadence } from "../billingAutomation";
+import { billingLocalDate, billingRetryAt, billingWallTime, cleanBillingEmail, cleanBillingRecipients, nextBillingDate, validateBillingTimezone, automationError, type BillingAutomationKind, type BillingCadence } from "../billingAutomation";
+import { dueReminderSlot, reminderBlock, reminderEmail, reminderOffsetLabel, reminderOffsetsOf } from "../invoiceReminders";
+import { invoiceReminderState, syncAutoReminderSchedule, takenReminderSlots } from "./invoiceReminders";
 
 const now = () => new Date().toISOString();
 const owned = async (ctx: PortableQueryCtx, table: string, id: string, societyId: string) => { const row = await ctx.db.get(id, table); if (!row || row.societyId !== societyId) throw new Error(`${table} not found.`); return row; };
@@ -93,6 +95,59 @@ async function invoiceSnapshot(ctx: PortableQueryCtx, invoice: any, templateId?:
   }
   return { kind: "invoice", invoice: { ...document, status: document.status === "draft" ? "issued" : document.status, documentTemplate: cleanInvoiceTemplate(alreadyCaptured ? invoice.documentTemplate : template?.config ?? invoice.documentTemplate) }, organization: document.issuerSnapshot ?? { name: society?.name ?? "Organization", address: society?.mailingAddress ?? society?.registeredOfficeAddress, email: society?.publicContactEmail ?? society?.officialEmail, registrationNumber: society?.incorporationNumber, logoStorageId: society?.logoStorageId }, paymentInstructions: invoice.paymentInstructions ?? settings?.paymentInstructions };
 }
+const FAR_FUTURE = "9999-12-31T23:59:00.000Z";
+
+/**
+ * Prepare one email for an invoice: the reminder due today for an
+ * auto-reminder schedule (keyed by its slot, so it is never sent twice), or
+ * the queued send of an invoice_send schedule. Paid, void, unsent and
+ * addressless invoices get nothing; the schedule then moves to the next
+ * reminder date or pauses. Returns the run to deliver.
+ */
+async function prepareInvoiceEmail(ctx: PortableMutationCtx, schedule: Record<string, any>, settings: Record<string, any> | null, at: string): Promise<string | null> {
+  const societyId = String(schedule.societyId);
+  const stop = () => ctx.db.patch(schedule._id, { active: false, nextRunAtISO: FAR_FUTURE, updatedAtISO: at });
+  const invoice = await ctx.db.get(schedule.sourceId, "invoices");
+  if (!invoice || invoice.societyId !== societyId || invoice.status === "void") { await stop(); return null; }
+  const organization = await ctx.db.get(societyId, "societies");
+  const organizationName = String(organization?.name ?? "Our organization");
+  let occurrenceKey: string, recipients: string[], subject: string, text: string;
+  const oneShot = schedule.kind === "invoice_send" || !schedule.autoReminder;
+  if (oneShot) {
+    // A queued send, or a reminder someone asked for ("Send reminder"): one email, once.
+    if (schedule.kind === "invoice_reminder" && reminderBlock(invoiceReminderState(invoice as { _id: string; societyId: string }))) { await stop(); return null; }
+    occurrenceKey = schedule.kind === "invoice_send" ? "send" : `manual:${schedule.nextLocalDate}`;
+    recipients = schedule.recipients;
+    subject = schedule.emailSubject ?? `Invoice ${invoice.number} from ${organizationName}`;
+    text = schedule.emailMessage ?? "Please find the attached invoice.";
+  } else {
+    const invoiceSettings = await ctx.db.query("invoiceSettings").withIndex("by_society", (q) => q.eq("societyId", societyId)).first();
+    const offsets = reminderOffsetsOf({ reminderOffsets: invoiceSettings?.reminderOffsets });
+    const state = invoiceReminderState(invoice as { _id: string; societyId: string });
+    const { taken } = await takenReminderSlots(ctx, schedule._id, offsets);
+    const slot = dueReminderSlot({ invoice: state, offsets, today: billingLocalDate(at, schedule.timezone), sentKeys: taken });
+    if (!slot) { await syncAutoReminderSchedule(ctx, invoice._id); return null; }
+    occurrenceKey = slot.key;
+    recipients = state.recipients;
+    ({ subject, text } = reminderEmail({ number: invoice.number, organizationName, customerName: invoice.billToName, balanceText: `${invoice.currency} ${(state.balanceCents / 100).toFixed(2)}`, dueDateText: invoice.dueDate, offset: slot.offset }));
+  }
+  let run = await ctx.db.query("billingAutomationRuns").withIndex("by_schedule_occurrence", (q) => q.eq("scheduleId", schedule._id).eq("occurrenceKey", occurrenceKey)).unique();
+  if (!run && recipients.length) {
+    const snapshot = await invoiceSnapshot(ctx, invoice, schedule.templateId);
+    const deliveries: Array<{ to: string; status: string; pendingEmailId: string }> = [];
+    for (const to of recipients.slice(0, 20)) {
+      const pendingEmailId = await ctx.db.insert("pendingEmails", { societyId, to, fromName: settings?.fromName, fromEmail: settings?.fromEmail, replyTo: settings?.replyTo, subject, body: text, attachments: [], status: "ready", createdAtISO: at, automationScheduleId: schedule._id, providerState: "queued" });
+      deliveries.push({ to, status: "queued", pendingEmailId });
+    }
+    const id = await ctx.db.insert("billingAutomationRuns", { societyId, scheduleId: schedule._id, occurrenceKey, dueAtISO: schedule.nextRunAtISO, status: "queued", attempts: 0, nextAttemptAtISO: at, createdAtISO: at, updatedAtISO: at, createdByUserId: schedule.createdByUserId, invoiceId: invoice._id, snapshot, deliveries, emailSubject: subject, emailText: text, history: [{ atISO: at, event: "queued" }] });
+    for (const delivery of deliveries) await ctx.db.patch(delivery.pendingEmailId, { automationRunId: id });
+    run = (await ctx.db.get(id))!;
+  }
+  if (oneShot) await stop();
+  else await syncAutoReminderSchedule(ctx, invoice._id);
+  return run?._id ?? null;
+}
+
 /** Atomic issuance and occurrence recording: overlapping cron scans cannot duplicate an invoice. */
 export async function prepareDuePortable(ctx: PortableMutationCtx, { societyId, atISO }: { societyId: string; atISO?: string }) {
   await writer(ctx, societyId); const clock = atISO ?? now();
@@ -117,6 +172,12 @@ export async function prepareDuePortable(ctx: PortableMutationCtx, { societyId, 
     // Revalidate the schedule owner every time, including service/cron execution.
     const ownerCtx = ctx.principal.assurance === "trusted-workspace" ? ctx : { ...ctx, principal: { kind: "service" as const, runtime: ctx.principal.runtime, assurance: "trusted-internal" as const, subject: "billing-automation", societyId, actorUserId: schedule.createdByUserId, scopes: ["financials:write"] } };
     try { await writer(ownerCtx, societyId); } catch { await ctx.db.patch(schedule._id, { active: false, updatedAtISO: now() }); continue; }
+    // Automatic reminders (one run per reminder date) and one-off invoice sends.
+    if (schedule.autoReminder || schedule.kind === "invoice_send" || (schedule.kind === "invoice_reminder" && schedule.emailMessage)) {
+      const id = await prepareInvoiceEmail(ctx, schedule, settings, at);
+      if (id) prepared.push(id);
+      continue;
+    }
     const occurrenceKey = schedule.nextLocalDate;
     let run = await ctx.db.query("billingAutomationRuns").withIndex("by_schedule_occurrence", (q) => q.eq("scheduleId", schedule._id).eq("occurrenceKey", occurrenceKey)).unique();
     let invoiceId: string | undefined, snapshot: any, skip: string | undefined;
@@ -198,8 +259,16 @@ export async function finalizeRunPortable(ctx: PortableMutationCtx, { societyId,
   if (run.status !== "accepted" || run.finalizedAtISO) return null;
   if (run.invoiceId) {
     const schedule = await owned(ctx, "billingAutomationSchedules", run.scheduleId, societyId);
-    if (schedule.kind === "recurring_invoice") await recordAutomatedInvoiceSending(ctx, { societyId, runId: id });
-    else await ctx.db.patch(run.invoiceId, { lastReminderAtISO: now() });
+    if (schedule.kind === "recurring_invoice" || schedule.kind === "invoice_send") {
+      await recordAutomatedInvoiceSending(ctx, { societyId, runId: id });
+      // Now sent: its automatic reminders (if on) are scheduled.
+      if (schedule.kind === "invoice_send") await syncAutoReminderSchedule(ctx, run.invoiceId, String(schedule.createdByUserId));
+    } else {
+      const invoice = await ctx.db.get(run.invoiceId, "invoices");
+      const offset = Number(String(run.occurrenceKey).replace(/^due/, ""));
+      const label = schedule.autoReminder && Number.isInteger(offset) ? `Automatic reminder emailed (${reminderOffsetLabel(offset).toLowerCase()}); the email provider accepted it` : "Reminder emailed; the email provider accepted it";
+      await ctx.db.patch(run.invoiceId, { lastReminderAtISO: now(), ...(invoice ? { timeline: [...(invoice.timeline ?? []), { atISO: now(), kind: "reminder", label }] } : {}) });
+    }
   }
   await ctx.db.patch(id, { finalizedAtISO: now(), history: history(run, "finalized"), lastError: undefined }); return null;
 }
@@ -227,7 +296,7 @@ export async function deliverLocalPortable(ctx: PortableMutationCtx, args: { soc
     for (const delivery of deliveries) {
       if (delivery.status === "accepted") continue;
       const outbox = await ctx.db.get(delivery.pendingEmailId, "pendingEmails");
-      delivery.envelope ??= { from: claimed.settings!.fromEmail, replyTo: claimed.settings!.replyTo, subject: outbox?.subject ?? claimed.schedule.name, text: outbox?.body ?? "Please find the attached document." };
+      delivery.envelope ??= { from: claimed.settings!.fromEmail, replyTo: claimed.settings!.replyTo, subject: claimed.emailSubject ?? outbox?.subject ?? claimed.schedule.name, text: claimed.emailText ?? outbox?.body ?? "Please find the attached document." };
       await patch("provider_submission_started", { deliveries });
       const accepted = await ctx.capabilities.email.sendEmail({ ...delivery.envelope, to: delivery.to, idempotencyKey: `${claimed._id}:${delivery.to}`, attachments: [{ filename: claimed.fileName ?? args.fileName ?? "document.pdf", contentType: "application/pdf", contentBase64: pdfBase64 }] });
       if (!accepted.accepted || !accepted.id) throw new Error("The email service did not confirm provider acceptance.");

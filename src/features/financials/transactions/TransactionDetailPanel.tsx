@@ -11,6 +11,7 @@ import { formatDate, pluralize } from "../../../lib/format";
 import { normalizeRuleText, transactionPayee } from "../../../../shared/transactionRules";
 import { findPayeeAlias } from "../../../../shared/payeeAliases";
 import { CategorizationProvenance } from "../rules/CategorizationProvenance";
+import { TransactionActionsMenu } from "../rules/TransactionActionsMenu";
 import { draftFromTransaction } from "../rules/draftFromTransaction";
 import { useRuleDrawer } from "./RuleDrawerHost";
 import { PayeeRenameDialog, type PayeeRenameTarget } from "./PayeeRenameDialog";
@@ -27,13 +28,14 @@ import { useRecordTableStoreHandle } from "../../../platform/record-engine/recor
 import { isTypingTarget } from "../../../lib/shortcutsRegistry";
 import { splitLabel, type TransactionLine } from "../../../../shared/transactionLines";
 import { TransactionLinesEditor } from "./TransactionLinesEditor";
+import { LEDGER_ACCOUNT_FIELD } from "./transactionInlineEditRules";
 import { keyBelongsElsewhere } from "./transactionHotkeyTarget";
 import { useLinesDraftGuard } from "./useLinesDraftGuard";
 import { TransactionJournalView } from "./TransactionJournalView";
 import type { FinanceTagsApi } from "./useFinanceTags";
 import { useSpendBudgetOptions } from "./useSpendBudgetOptions";
 import { Select } from "../../../components/Select";
-import type { ReviewSegment } from "./transactionFilters";
+import type { ReviewChoice } from "./transactionFilters";
 import { transactionDeepLink } from "./transactionDeepLink";
 import { SourceRecordPanel } from "../../../components/SourceRecordPanel";
 import { ReconciliationSection } from "./TransactionReconciliation";
@@ -130,7 +132,7 @@ export function TransactionDetailPanel({
   onSetReviewed: (reviewed: boolean) => Promise<void>;
   tags: FinanceTagsApi;
   /** The queue the table shows; marking a row out of it moves to the next row. */
-  reviewSegment: ReviewSegment;
+  reviewSegment: ReviewChoice;
 }) {
   const toast = useToast();
   const drawer = useRuleDrawer();
@@ -251,6 +253,7 @@ export function TransactionDetailPanel({
       className={`record-side-panel transaction-panel${expanded ? " transaction-panel--expanded" : ""}`}
       bodyClassName="transaction-panel__body"
       footerClassName="transaction-panel__footer"
+      headerActions={<TransactionActionsMenu txn={record} societyId={societyId} canWrite={canWrite} onDeleted={onClose} />}
       header={
         <div className="record-side-panel__identity">
           <span className="record-side-panel__avatar" aria-hidden="true">{displayPayee.trim().charAt(0).toUpperCase() || "T"}</span>
@@ -396,6 +399,7 @@ export function TransactionDetailPanel({
               tags={tags}
               societyId={societyId}
               onCommitCategory={(next) => void onUpdate("category", next)}
+              onCommitAccount={(accountId) => void onUpdate(LEDGER_ACCOUNT_FIELD, accountId)}
               onDraftDirtyChange={linesDraft.setDirty}
             />
             <p className="transaction-panel__meta">
@@ -433,21 +437,10 @@ export function TransactionDetailPanel({
             )}
           </section>
 
-          <section className="transaction-panel__section" aria-labelledby="txn-panel-notes">
-            <h3 className="transaction-panel__heading" id="txn-panel-notes">Notes</h3>
-            <textarea
-              className="input transaction-panel__notes"
-              aria-labelledby="txn-panel-notes"
-              rows={3}
-              value={memo}
-              placeholder={canWrite ? "Add a note, e.g. what this was for" : "No notes"}
-              disabled={!canWrite}
-              onChange={(event) => setMemo(event.target.value)}
-              onBlur={commitMemo}
-            />
-          </section>
-
+          {/* After the category: what the line is for, what it settles, its evidence and notes; history last. */}
           <TransactionGrantSection societyId={societyId} transaction={record} canWrite={canWrite} />
+
+          <ReconciliationSection record={record} societyId={societyId} />
 
           <section className="transaction-panel__section" aria-labelledby="txn-panel-receipt">
             <h3 className="transaction-panel__heading" id="txn-panel-receipt">
@@ -467,6 +460,20 @@ export function TransactionDetailPanel({
             />
           </section>
 
+          <section className="transaction-panel__section" aria-labelledby="txn-panel-notes">
+            <h3 className="transaction-panel__heading" id="txn-panel-notes">Notes</h3>
+            <textarea
+              className="input transaction-panel__notes"
+              aria-labelledby="txn-panel-notes"
+              rows={3}
+              value={memo}
+              placeholder={canWrite ? "Add a note, e.g. what this was for" : "No notes"}
+              disabled={!canWrite}
+              onChange={(event) => setMemo(event.target.value)}
+              onBlur={commitMemo}
+            />
+          </section>
+
           <section className="transaction-panel__section" aria-labelledby="txn-panel-comments" ref={commentsRef}>
             <h3 className="transaction-panel__heading" id="txn-panel-comments">Comments</h3>
             <NotesPanel
@@ -477,7 +484,6 @@ export function TransactionDetailPanel({
             />
           </section>
 
-          <ReconciliationSection record={record} />
           <SourceRecordPanel societyId={societyId} targetTable="financialTransactions" targetId={record._id} variant="panel" />
           <OtherTransactionsSection payee={displayPayee} others={others} onNavigate={navigateTo} />
         </>

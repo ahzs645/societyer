@@ -7,6 +7,13 @@ import type { GridOption } from "../../../components/EditableGrid/types";
 import type { InlineEditRecord } from "../../../platform/record-engine/record-table/contexts/RecordTableInlineEditContext";
 import { isSplitTransaction, type LineTransaction } from "../../../../shared/transactionLines";
 
+/**
+ * The panel's "update" field for choosing a single line's ledger account: it
+ * saves exactly as the table's category cell does (the account and its name
+ * as the category, provenance, journal and the rule prompt).
+ */
+export const LEDGER_ACCOUNT_FIELD = "ledgerAccount";
+
 /** Bank and card accounts hold the money; a category is the other side of the entry. */
 const BANK_TYPES = new Set(["Bank", "Credit"]);
 

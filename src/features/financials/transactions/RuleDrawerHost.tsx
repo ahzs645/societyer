@@ -6,6 +6,8 @@ import { RuleEditorDrawer } from "../rules/RuleEditorDrawer";
 import type { RuleDraft } from "../rules/draftFromTransaction";
 import { draftFromRule, editorDraftFrom, type RuleEditorDraft } from "../rules/ruleDraft";
 import type { RulesWorkspace } from "../rules/types";
+import { RuleJobsProvider } from "../rules/ruleJobs";
+import { useNewAccountPrompt, type CreatedLedgerAccount, type LedgerType } from "../rules/NewLedgerAccountDialog";
 
 export type RuleDrawerApi = {
   /** The rules workspace (rules, categories, funds), once loaded. */
@@ -19,6 +21,8 @@ export type RuleDrawerApi = {
   canWrite: boolean;
   /** True while the rule editor is open (a side panel can step aside for it). */
   isOpen: boolean;
+  /** "+ New account" from a category picker: resolves with the new ledger account, or null when cancelled. */
+  createAccount: (initialName?: string, type?: LedgerType) => Promise<CreatedLedgerAccount | null>;
 };
 
 const RuleDrawerContext = createContext<RuleDrawerApi | null>(null);
@@ -33,8 +37,9 @@ export function useRuleDrawer(): RuleDrawerApi | null {
  * or edited where the work happens (the transactions table, its panel, the
  * bulk island and the provenance popover) instead of on the rules page.
  */
-export function useRuleDrawerHost(societyId: string | undefined, canWrite: boolean) {
-  const workspace = useQuery(api.transactionRules.workspace, societyId ? { societyId: societyId as any } : "skip") as RulesWorkspace | undefined;
+export function useRuleDrawerHost(societyId: string | undefined, canWrite: boolean, enabled = true) {
+  // The rules workspace carries every transaction: load it only where rules are worked on.
+  const workspace = useQuery(api.transactionRules.workspace, societyId && enabled ? { societyId: societyId as any } : "skip") as RulesWorkspace | undefined;
   const upsert = useMutation(api.transactionRules.upsert);
   const remove = useMutation(api.transactionRules.remove);
   const reorder = useMutation(api.transactionRules.reorder);
@@ -94,22 +99,30 @@ export function useRuleDrawerHost(societyId: string | undefined, canWrite: boole
     [remove, reorder, societyId, toast, upsert, workspace],
   );
 
+  const accountPrompt = useNewAccountPrompt(societyId);
+  const createAccount = accountPrompt.prompt;
+
   const api_ = useMemo<RuleDrawerApi>(
-    () => ({ workspace, openDraft, editRule, deleteRule, canWrite, isOpen: draft !== null }),
-    [workspace, openDraft, editRule, deleteRule, canWrite, draft],
+    () => ({ workspace, openDraft, editRule, deleteRule, canWrite, isOpen: draft !== null, createAccount }),
+    [workspace, openDraft, editRule, deleteRule, canWrite, draft, createAccount],
   );
 
-  const element =
-    societyId && workspace ? (
-      <RuleEditorDrawer
-        open={draft !== null}
-        initial={draft}
-        workspace={workspace}
-        societyId={societyId}
-        canWrite={canWrite}
-        onClose={() => setDraft(null)}
-      />
-    ) : null;
+  // Rule runs started from the editor report their progress in a toast that outlives the drawer.
+  const element = (
+    <RuleJobsProvider societyId={societyId}>
+      {societyId && workspace ? (
+        <RuleEditorDrawer
+          open={draft !== null}
+          initial={draft}
+          workspace={workspace}
+          societyId={societyId}
+          canWrite={canWrite}
+          onClose={() => setDraft(null)}
+        />
+      ) : null}
+      {accountPrompt.element}
+    </RuleJobsProvider>
+  );
 
   return { api: api_, element };
 }

@@ -26,6 +26,9 @@ import { paymentReceiptDocument } from "./billingDocuments";
 import type { NeedsActionFlag } from "../../../shared/invoiceLedger";
 import type { InvoiceRow, InvoiceWorkspace } from "./types";
 import { InvoiceWorkflowPanel } from "./InvoiceWorkflowPanel";
+import { InvoiceRemindersCard } from "./InvoiceReminderSchedule";
+import { SendInvoiceDrawer } from "./SendInvoiceDrawer";
+import { useDeliveryRunner } from "./useDeliveryRunner";
 import { invoiceDraftReopenBlocker } from "../../../shared/invoiceDraftCorrection";
 
 const TIMELINE_ICONS: Record<string, typeof CircleDashed> = {
@@ -78,6 +81,9 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
   const prompt = usePrompt();
   const toast = useToast();
   const [paying, setPaying] = useState(false);
+  const [sending, setSending] = useState(false);
+  const reminderDelivery = useDeliveryRunner(invoice.societyId, canWrite);
+  const senderReady = Boolean(workspace.delivery?.ready);
   const [showPreview, setShowPreview] = useState(false);
   const [linkingKey, setLinkingKey] = useState<string | null>(null);
   const [receiptKey, setReceiptKey] = useState<string | null>(null);
@@ -288,8 +294,13 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
             <Pencil size={14} aria-hidden="true" /> <span className="invoice-drawer__action-wide">Edit</span>
           </button>
         )}
+        {senderReady && (invoice.lifecycle === "draft" || invoice.lifecycle === "issued") && (
+          <button type="button" className="btn btn--sm btn--accent" disabled={documentBusy || !canWrite} onClick={() => setSending(true)}>
+            <Send size={14} aria-hidden="true" /> {invoice.lifecycle === "draft" ? "Finalize and send…" : "Send by email…"}
+          </button>
+        )}
         {invoice.lifecycle === "draft" && (
-          <button type="button" className="btn btn--sm btn--accent" disabled={documentBusy || !canWrite || !canExport} onClick={() => void finalize(true)}>
+          <button type="button" className={`btn btn--sm${senderReady ? "" : " btn--accent"}`} disabled={documentBusy || !canWrite || !canExport} onClick={() => void finalize(true)}>
             <Download size={14} aria-hidden="true" /> {documentBusy ? "Preparing…" : "Finalize & download"}
           </button>
         )}
@@ -306,9 +317,14 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
             className="btn btn--sm"
             disabled={!canWrite || !invoice.billToEmail}
             title={invoice.billToEmail ? undefined : "Add an email address to send reminders"}
-            onClick={() => void sendReminders({ societyId: invoice.societyId as any, ids: [invoice._id as any] }).then((r: any) => toast.success(r.created ? "Reminder drafted in the Outbox" : "No reminder drafted", r.created ? "Review and send it from the Outbox." : undefined)).catch((err: any) => toast.error("Could not draft a reminder", err?.message))}
+            onClick={() => void sendReminders({ societyId: invoice.societyId as any, ids: [invoice._id as any] }).then(async (r: any) => {
+              if (r.emailed) {
+                await reminderDelivery.runDue().catch(() => null);
+                toast.success("Reminder sent", "It's recorded when the email provider accepts it.");
+              } else toast.success(r.created ? "Reminder drafted in the Outbox" : "No reminder drafted", r.created ? "Review and send it from the Outbox." : undefined);
+            }).catch((err: any) => toast.error("Could not send a reminder", err?.message))}
           >
-            <Bell size={14} aria-hidden="true" /> Draft reminder email
+            <Bell size={14} aria-hidden="true" /> {senderReady ? "Send reminder now" : "Draft reminder email"}
           </button>
         )}
         <Menu
@@ -323,6 +339,18 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
       </div>
 
       <InvoiceWorkflowPanel invoice={invoice} today={workspace.today} canWrite={canWrite && !documentBusy} />
+      {invoice.lifecycle !== "void" && <InvoiceRemindersCard key={`reminders-${invoice._id}`} invoiceId={invoice._id} />}
+      {sending && (
+        <SendInvoiceDrawer
+          open
+          invoiceId={invoice._id}
+          invoiceNumber={invoice.number}
+          societyId={invoice.societyId}
+          canWrite={canWrite}
+          onPreviewPdf={canExport ? () => void downloadPdf() : undefined}
+          onClose={() => setSending(false)}
+        />
+      )}
 
       {invoice.voidReason && invoice.lifecycle === "void" && <p className="muted invoice-drawer__note">Voided: {invoice.voidReason}</p>}
 

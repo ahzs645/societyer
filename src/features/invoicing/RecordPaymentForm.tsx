@@ -10,6 +10,7 @@ import { useToast } from "../../components/Toast";
 import { formatDate } from "../../lib/format";
 import { formatMoney, parseMoneyInput } from "../../lib/money";
 import { convertInvoiceCents, PAYMENT_METHODS, PAYMENT_METHOD_LABEL, suggestPaymentTransactions } from "../../../shared/invoicing";
+import { linkableDeposits } from "./depositOptions";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { InvoiceRow, LedgerAccountOption, MoneyInTransaction } from "./types";
 
@@ -34,7 +35,7 @@ export function RecordPaymentForm({ invoice, transactions, today, depositAccount
   const [fxSource,setFxSource]=useState("");
   const [requestKey]=useState(()=>crypto.randomUUID());
   const rateMicros=Math.round(Number(fxInput)*1_000_000);
-  const unlinked = useMemo(() => transactions.filter((txn) => !txn.linkedInvoiceId && !txn.matchedElsewhere && (txn.currency ?? "CAD") === baseCurrency), [transactions, baseCurrency]);
+  const unlinked = useMemo(() => linkableDeposits(transactions, invoice._id, baseCurrency), [transactions, invoice._id, baseCurrency]);
   const suggestions = useMemo(() => suggestPaymentTransactions({...invoice,balanceCents:foreign&&rateMicros>0?convertInvoiceCents(invoice.balanceCents,rateMicros):invoice.balanceCents}, unlinked), [invoice, unlinked, foreign, rateMicros]);
   const [amountInput, setAmountInput] = useState((invoice.balanceCents / 100).toFixed(2));
   const [date, setDate] = useState(suggestions[0]?.date && suggestions[0].exact ? [suggestions[0].date, suggestions[0].releasedDate ?? ""].sort().at(-1)! : today);

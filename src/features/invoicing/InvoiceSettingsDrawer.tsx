@@ -8,6 +8,8 @@ import { Select } from "../../components/Select";
 import { useToast } from "../../components/Toast";
 import { INVOICE_TERMS, INVOICE_TERMS_LABEL, formatInvoiceNumber, normalizeInvoicePrefix } from "../../../shared/invoicing";
 import type { InvoiceSettings } from "./types";
+import { Checkbox } from "../../components/Controls";
+import { DEFAULT_REMINDER_OFFSETS, cleanReminderOffsets, reminderOffsetLabel } from "../../../shared/invoiceReminders";
 
 export type SavedInvoicePaymentMethods = { methods: InvoiceReceivingMethod[]; defaultIds: string[]; addedIds: string[]; instructions: string };
 type Props = { open: boolean; onClose: () => void; settings: InvoiceSettings; societyId: string; canWrite: boolean; paymentsOnly?: boolean; onPaymentMethodsSaved?: (result: SavedInvoicePaymentMethods) => void };
@@ -25,8 +27,23 @@ export function InvoiceSettingsDrawer({ open, onClose, settings, societyId, canW
   const [paymentMethods, setPaymentMethods] = useState(settings.paymentMethods ?? []);
   const [defaultPaymentMethodIds, setDefaultPaymentMethodIds] = useState(settings.defaultPaymentMethodIds ?? []);
   const [originalMethodIds] = useState(() => new Set((settings.paymentMethods ?? []).map((method) => method.id)));
+  const [askPaymentReference, setAskPaymentReference] = useState(settings.askPaymentReference !== false);
+  const [autoRemindersDefault, setAutoRemindersDefault] = useState(settings.autoRemindersDefault === true);
+  const [reminderOffsets, setReminderOffsets] = useState<number[]>(settings.reminderOffsets ?? [...DEFAULT_REMINDER_OFFSETS]);
+  const [newOffset, setNewOffset] = useState({ days: "", when: "after" as "before" | "after" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const addOffset = () => {
+    const days = Number(newOffset.days);
+    if (!Number.isInteger(days) || days < 0) return setError("Enter a whole number of days.");
+    try {
+      setReminderOffsets(cleanReminderOffsets([...reminderOffsets, newOffset.when === "before" ? -days : days]));
+      setNewOffset({ days: "", when: newOffset.when });
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Check the reminder days.");
+    }
+  };
 
   const submit = async () => {
     if (!canWrite || busy) return;
@@ -43,6 +60,7 @@ export function InvoiceSettingsDrawer({ open, onClose, settings, societyId, canW
         paymentInstructions: instructions || undefined,
         defaultMemo: (paymentsOnly ? settings.defaultMemo : defaultMemo) || undefined,
         replyToEmail: (paymentsOnly ? settings.replyToEmail : replyToEmail) || undefined,
+        ...(paymentsOnly ? {} : { askPaymentReference, autoRemindersDefault, reminderOffsets: cleanReminderOffsets(reminderOffsets) }),
       });
       onPaymentMethodsSaved?.({ methods, defaultIds: defaultPaymentMethodIds, addedIds: methods.filter((method) => !originalMethodIds.has(method.id)).map((method) => method.id), instructions });
       toast.success(paymentsOnly ? "Payment methods saved" : "Invoice settings saved");
@@ -82,12 +100,32 @@ export function InvoiceSettingsDrawer({ open, onClose, settings, societyId, canW
       <Field label="Payment instructions" hint="Additional instructions copied onto new invoices alongside their selected payment methods.">
         <textarea className="input textarea" rows={4} maxLength={2000} value={paymentInstructions} onChange={(e) => setPaymentInstructions(e.target.value)} />
       </Field>
+      {!paymentsOnly && <Checkbox checked={askPaymentReference} disabled={!canWrite || busy} onChange={setAskPaymentReference} label="Ask payers to quote the invoice number" hint="New invoices end their payment details with “Please include INV-0042 in your e-Transfer message or payment reference”, which helps match deposits." />}
       {!paymentsOnly && <><Field label="Default memo" hint="Pre-filled on new invoices; you can change it per invoice.">
         <textarea className="input textarea" rows={2} value={defaultMemo} onChange={(e) => setDefaultMemo(e.target.value)} />
       </Field>
       <Field label="Reply-to email" hint="Used on invoice and reminder emails drafted in the Outbox.">
         <input className="input" type="email" value={replyToEmail} onChange={(e) => setReplyToEmail(e.target.value)} />
-      </Field></>}
+      </Field>
+      <fieldset className="invoice-settings__reminders">
+        <legend>Reminders</legend>
+        <Checkbox checked={autoRemindersDefault} disabled={!canWrite || busy} onChange={setAutoRemindersDefault} label="Send reminders automatically on new invoices" hint="Each invoice can still turn them off. Reminders are emailed only when a sender is set up under Automation." />
+        {reminderOffsets.length ? (
+          <ul className="invoice-settings__offsets">
+            {reminderOffsets.map((offset) => (
+              <li key={offset}>
+                <span>{reminderOffsetLabel(offset)}</span>
+                <button type="button" className="btn btn--sm btn--ghost" disabled={!canWrite || busy} onClick={() => setReminderOffsets(reminderOffsets.filter((value) => value !== offset))} aria-label={`Remove the reminder ${reminderOffsetLabel(offset).toLowerCase()}`}>Remove</button>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="muted">No reminders are sent. Add a day below.</p>}
+        <div className="invoice-settings__offset-add">
+          <input className="input num" inputMode="numeric" aria-label="Days" placeholder="Days" value={newOffset.days} disabled={!canWrite || busy} onChange={(e) => setNewOffset({ ...newOffset, days: e.target.value.replace(/\D/g, "") })} />
+          <Select value={newOffset.when} disabled={!canWrite || busy} onChange={(when) => setNewOffset({ ...newOffset, when: when === "before" ? "before" : "after" })} options={[{ value: "before", label: "before the due date" }, { value: "after", label: "after the due date" }]} aria-label="Before or after the due date" />
+          <button type="button" className="btn btn--sm" disabled={!canWrite || busy || !newOffset.days} onClick={addOffset}>Add</button>
+        </div>
+      </fieldset></>}
     </Drawer>
   );
 }

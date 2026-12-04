@@ -15,7 +15,7 @@ import type { DocumentExtras } from "../../../shared/documentExtras";
 import { INVOICE_CURRENCIES, catalogRate, cleanInvoiceTemplate, resolveDocumentDesign, type InvoiceTemplate } from "../../../shared/invoiceCommerce";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useConvex, useMutation, useQuery } from "convex/react";
-import { ArrowLeft, Download, Copy, Eye, FileCheck2, MoreHorizontal, Pencil, Printer, Repeat, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, Download, Copy, Eye, FileCheck2, MoreHorizontal, Pencil, Printer, Repeat, Save, Send, Trash2 } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { Banner, Drawer, Field } from "../../components/ui";
 import { Toggle } from "../../components/Controls";
@@ -46,6 +46,9 @@ import { findLikelyDuplicate } from "../../../shared/expensePolicy";
 import { appRouteHref } from "../../lib/appRouteHref";
 import type { InvoiceRow, InvoiceWorkspace } from "./types";
 import { BillingScheduleForm } from "./BillingReportScheduleForm";
+import { ReminderSchedulePreview } from "./InvoiceReminderSchedule";
+import { SendInvoiceDrawer } from "./SendInvoiceDrawer";
+import { cleanCcEmails, reminderOffsetsOf } from "../../../shared/invoiceReminders";
 
 type RepeatDraft = { enabled: boolean; frequency: string; endKind: string; endAfterCount: string; endDate: string };
 type Draft = BillToValue & {
@@ -66,6 +69,9 @@ type Draft = BillToValue & {
   discountInput: string;
   memo: string;
   repeat: RepeatDraft;
+  /** CC addresses as typed (comma separated). */
+  ccText: string;
+  autoReminders: boolean;
 };
 
 function initialDraft(workspace: InvoiceWorkspace, invoice?: InvoiceRow | null, prefill?: BillToValue | null): Draft {
@@ -92,6 +98,8 @@ function initialDraft(workspace: InvoiceWorkspace, invoice?: InvoiceRow | null, 
       discountInput: invoice.discount ? (invoice.discount.kind === "amount" ? (invoice.discount.value / 100).toFixed(2) : String(invoice.discount.value)) : "",
       memo: invoice.memo ?? "",
       repeat,
+      ccText: (invoice.ccEmails ?? []).join(", "),
+      autoReminders: Boolean(invoice.autoReminders),
     };
   }
   const terms = workspace.settings.defaultTerms || "net_30";
@@ -112,6 +120,8 @@ function initialDraft(workspace: InvoiceWorkspace, invoice?: InvoiceRow | null, 
     discountInput: "",
     memo: workspace.settings.defaultMemo ?? "",
     repeat,
+    ccText: "",
+    autoReminders: workspace.settings.autoRemindersDefault === true,
   };
 }
 
@@ -288,6 +298,7 @@ export function InvoiceBuilder({ workspace, invoice, prefill, societyId, logoUrl
     try{cleanInvoiceMoney(draft.money,draft.currency,workspace.ledger.workspaceCurrency);}catch(error){return error instanceof Error?error.message:"Check the invoice charges.";}
     if((!invoice||pricingChanged)&&pricing&&lines.some(line=>line.catalogItemId&&!line.rateOverridden&&quantityCatalogRate(workspace.catalog.find(item=>item._id===line.catalogItemId)!,line.quantity,draft.currency,draft.issueDate,priceList,pricing,workspace.ledger.workspaceCurrency)===null))return "A catalog rate is not effective for this currency and date. Choose an active list or enter an explicit rate.";
     if (draft.repeat.enabled && draft.repeat.endKind === "on_date" && !draft.repeat.endDate) return "Choose when the series ends.";
+    try { cleanCcEmails(draft.ccText); } catch (error) { return error instanceof Error ? error.message : "Check the CC addresses."; }
     return null;
   };
 
@@ -319,6 +330,9 @@ export function InvoiceBuilder({ workspace, invoice, prefill, societyId, logoUrl
         lines,
         discount,
         memo: draft.memo || undefined,
+        // A new invoice with no CC typed takes the saved customer's CC addresses.
+        ccEmails: invoice || savedId.current || draft.ccText.trim() ? cleanCcEmails(draft.ccText) : undefined,
+        autoReminders: draft.autoReminders,
       });
       savedId.current = id;
       if (draft.repeat.enabled && !invoice?.seriesId) {
@@ -403,6 +417,20 @@ export function InvoiceBuilder({ workspace, invoice, prefill, societyId, logoUrl
     }
   };
 
+  const senderReady = Boolean(workspace.delivery?.ready);
+  const [sendingId, setSendingId] = useState<string | null>(null);
+  const finalizeAndSend = async (force = false) => {
+    if (readOnly || !senderReady) return;
+    if (!force && guardDuplicate(() => void finalizeAndSend(true))) return;
+    const unpriced = lines.find((line) => !line.unitPriceCents && activeCatalog.some((item) => item._id === line.catalogItemId && item.openPrice));
+    if (unpriced) {
+      reportProblem(`${unpriced.item} has no set price. Enter the amount before sending.`);
+      return;
+    }
+    const id = await save(false);
+    if (id) setSendingId(id);
+  };
+
   const doDuplicate = async () => {
     if (!invoice) return;
     try {
@@ -479,7 +507,12 @@ export function InvoiceBuilder({ workspace, invoice, prefill, societyId, logoUrl
               <Save size={14} aria-hidden="true" /> {invoice && invoice.lifecycle !== "draft" ? "Save" : "Save draft"}
             </button>
           )}
-          {!readOnly && (!invoice || invoice.lifecycle === "draft") && (
+          {!readOnly && (!invoice || invoice.lifecycle === "draft") && senderReady && (
+            <button type="button" className="btn btn--sm btn--accent" disabled={working} onClick={() => void finalizeAndSend()}>
+              <Send size={14} aria-hidden="true" /> Finalize and send…
+            </button>
+          )}
+          {!readOnly && (!invoice || invoice.lifecycle === "draft") && !senderReady && (
             <button type="button" className="btn btn--sm btn--accent" disabled={working || !canExport} onClick={() => void finalizeInvoice(true)}>
               <Download size={14} aria-hidden="true" /> {finalizing ? "Finalizing…" : "Finalize & download"}
             </button>
@@ -498,8 +531,11 @@ export function InvoiceBuilder({ workspace, invoice, prefill, societyId, logoUrl
                   { id: "download-pdf", label: !invoice || invoice.lifecycle === "draft" ? "Download draft PDF" : "Download PDF", icon: <Download size={14} />, disabled: working || !canExport, onSelect: () => void downloadPdf() },
                   { id: "pdf-options", label: "PDF export options", icon: <Download size={14} />, disabled: working || !canExport, onSelect: () => void downloadPdf(true) },
                   { id: "print", label: "Print / Save as PDF", icon: <Printer size={14} />, disabled: working || !canExport, onSelect: () => window.print() },
+                  ...(!readOnly && (!invoice || invoice.lifecycle === "draft") && senderReady
+                    ? [{ id: "finalize-download", label: "Finalize & download", icon: <Download size={14} />, disabled: working || !canExport, onSelect: () => void finalizeInvoice(true) }]
+                    : []),
                   ...(!readOnly && (!invoice || invoice.lifecycle === "draft")
-                    ? [{ id: "finalize", label: "Finalize without downloading", icon: <FileCheck2 size={14} />, disabled: working, onSelect: () => void finalizeInvoice(false) }]
+                    ? [{ id: "finalize", label: senderReady ? "Finalize without sending" : "Finalize without downloading", icon: <FileCheck2 size={14} />, disabled: working, onSelect: () => void finalizeInvoice(false) }]
                     : []),
                   ...(invoice ? [{ id: "duplicate", label: "Duplicate", icon: <Copy size={14} />, disabled: working || !canWrite, onSelect: () => void doDuplicate() }] : []),
                   ...(invoice?.lifecycle === "draft" && !documentLocked && !invoice.reopenedAtISO && !invoice.payments.length
@@ -658,6 +694,22 @@ export function InvoiceBuilder({ workspace, invoice, prefill, societyId, logoUrl
             </dl>
           </section>
 
+          <section className="invoice-builder__section" aria-labelledby="ib-sending">
+            <h2 id="ib-sending" className="invoice-builder__heading">Sending and reminders</h2>
+            <Field label="CC" hint="More addresses that get this invoice and its reminders. Separate them with commas.">
+              <input className="input" inputMode="email" autoComplete="off" value={draft.ccText} disabled={readOnly} placeholder={draft.billToEmail ? `Besides ${draft.billToEmail}` : "Optional"} onChange={(e) => update({ ccText: e.target.value })} />
+            </Field>
+            <ReminderSchedulePreview
+              dueDate={dueDate}
+              offsets={reminderOffsetsOf(workspace.settings)}
+              today={workspace.today}
+              enabled={draft.autoReminders}
+              disabled={readOnly}
+              senderHint={workspace.delivery?.ready ? null : workspace.delivery?.hint}
+              onToggle={(autoReminders) => update({ autoReminders })}
+            />
+          </section>
+
           <section className="invoice-builder__section" aria-labelledby="ib-memo">
             <h2 id="ib-memo" className="invoice-builder__heading">Notes</h2>
             <Field label="Memo shown on the invoice">
@@ -741,6 +793,18 @@ export function InvoiceBuilder({ workspace, invoice, prefill, societyId, logoUrl
         const added = methods.filter((method) => addedIds.includes(method.id) && !retained.some((item) => item.id === method.id));
         update({ paymentMethods: [...retained, ...added], ...(!invoice ? { paymentInstructions: instructions } : {}) });
       }} />}
+      {sendingId && (
+        <SendInvoiceDrawer
+          open
+          invoiceId={sendingId}
+          invoiceNumber={number}
+          societyId={societyId}
+          canWrite={canWrite}
+          onPreviewPdf={canExport ? () => void downloadPdf() : undefined}
+          onClose={() => setSendingId(null)}
+          onSent={() => onFinalized(sendingId)}
+        />
+      )}
       <Drawer open={deliveryOpen && Boolean(invoice?.seriesId)} title="Configure automatic delivery" onClose={() => setDeliveryOpen(false)}>
         {deliveryOpen && invoice?.seriesId && <BillingScheduleForm key={invoice.seriesId} societyId={societyId}
           schedule={{ kind: "recurring_invoice", sourceId: invoice.seriesId, name: `${invoice.seriesName ?? `${invoice.billToName} recurring invoice`} delivery`, recipients: invoice.billToEmail ? [invoice.billToEmail] : [], active: false, recipientsConfirmed: false }}

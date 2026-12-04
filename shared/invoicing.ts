@@ -106,14 +106,19 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   other: "Other",
 };
 
-export const SERIES_FREQUENCIES = ["monthly", "quarterly", "annually"] as const;
+export const SERIES_FREQUENCIES = ["weekly", "every_2_weeks", "every_4_weeks", "monthly", "quarterly", "annually"] as const;
 export type SeriesFrequency = (typeof SERIES_FREQUENCIES)[number];
 export const SERIES_FREQUENCY_LABEL: Record<SeriesFrequency, string> = {
+  weekly: "Weekly",
+  every_2_weeks: "Every 2 weeks",
+  every_4_weeks: "Every 4 weeks",
   monthly: "Monthly",
   quarterly: "Quarterly",
   annually: "Annually",
 };
-const FREQUENCY_MONTHS: Record<SeriesFrequency, number> = { monthly: 1, quarterly: 3, annually: 12 };
+const FREQUENCY_MONTHS: Partial<Record<SeriesFrequency, number>> = { monthly: 1, quarterly: 3, annually: 12 };
+/** Week-based series step by whole weeks from the start date (same weekday). */
+const FREQUENCY_WEEKS: Partial<Record<SeriesFrequency, number>> = { weekly: 1, every_2_weeks: 2, every_4_weeks: 4 };
 
 export type InvoiceLine = {
   /** Versioned, evidenced guidance; collection and exemption are separate decisions. */
@@ -332,14 +337,17 @@ export type SeriesSchedule = {
 
 /** Issue date of the n-th invoice in a series (0 = the first), anchored to the start date. */
 export function seriesOccurrenceDate(schedule: Pick<SeriesSchedule, "frequency" | "startDate">, index: number): string {
+  const weeks = FREQUENCY_WEEKS[schedule.frequency as SeriesFrequency];
+  if (weeks) return addDays(schedule.startDate, weeks * 7 * index);
   const months = FREQUENCY_MONTHS[schedule.frequency as SeriesFrequency] ?? 1;
   return addMonthsClamped(schedule.startDate, months * index);
 }
 
 /** The next issue date after `issuedCount` invoices, or null when the series has ended. */
-export function seriesNextIssueDate(schedule: SeriesSchedule, issuedCount: number): string | null {
+/** `skippedCount` occurrences were skipped on purpose: they move the date on but don't count toward "after N invoices". */
+export function seriesNextIssueDate(schedule: SeriesSchedule, issuedCount: number, skippedCount = 0): string | null {
   if (schedule.endKind === "after_count" && issuedCount >= Math.max(1, Number(schedule.endAfterCount) || 1)) return null;
-  const next = seriesOccurrenceDate(schedule, issuedCount);
+  const next = seriesOccurrenceDate(schedule, issuedCount + Math.max(0, Math.floor(skippedCount)));
   if (schedule.endKind === "on_date" && schedule.endDate && next > schedule.endDate) return null;
   return next;
 }
@@ -358,36 +366,110 @@ export type CandidateTransaction = {
   amountCents: number;
   description?: string;
   counterparty?: string;
+  memo?: string;
 };
+
+function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Whether a bank description, payee or memo quotes this document number the
+ * way people type it into an e-Transfer message or a cheque memo: "INV-0042",
+ * "inv 42", "#42", "Invoice 0042", "invoice no. 42". Leading zeros don't
+ * matter, but the number must stand alone: "#420", "INV-00421" and "1042" do
+ * not quote invoice 42. A bare "42" without a label or "#" doesn't count.
+ */
+export function invoiceNumberMentioned(number: string | undefined, ...texts: Array<string | undefined>): boolean {
+  const parsed = /^(.*?)(\d+)$/.exec(String(number ?? "").trim());
+  if (!parsed) return false;
+  const sequence = Number(parsed[2]);
+  if (!Number.isSafeInteger(sequence) || sequence <= 0) return false;
+  const prefix = parsed[1].replace(/[^a-z]/gi, "").toLowerCase();
+  const words = [...new Set(["invoice", "inv", ...(prefix ? [prefix] : [])])].sort((a, b) => b.length - a.length);
+  const label = `(?:${words.map(escapeRegExp).join("|")})`;
+  const pattern = new RegExp(`(?:(?<![a-z])${label}\\s*(?:no\\.?|num(?:ber)?\\.?)?\\s*[-#:.]?\\s*|#\\s*)0*(\\d+)(?!\\d)`, "gi");
+  for (const text of texts) {
+    if (!text) continue;
+    for (const match of text.matchAll(pattern)) {
+      // "#" or a label must not sit right after another digit ("12#42").
+      const before = match.index ? text[match.index - 1] : "";
+      if (before && /\d/.test(before)) continue;
+      if (Number(match[1]) === sequence) return true;
+    }
+  }
+  return false;
+}
+
+/** A receivable or payable that a bank line could settle, in the words the scorer needs. */
+export type MatchableDocument = {
+  /** What is still owed, positive. */
+  balanceCents: number;
+  /** The document's full amount, when different from the balance. */
+  totalCents?: number;
+  /** The due date (or pay date) the payment should be near. */
+  dueDate: string;
+  /** Payments rarely arrive long before this (the issue date). */
+  earliestDate?: string;
+  /** The customer or payee name. */
+  name?: string;
+  /** The document number to look for in the bank text. */
+  number?: string;
+};
+
+/** A bank line, with the amount as a positive magnitude. */
+export type MatchableLine = { amountCents: number; date: string; description?: string; counterparty?: string; memo?: string };
+
+export type BankMatchScore = { score: number; exact: boolean; numberMentioned: boolean; reasons: string[] };
+
+/**
+ * How well a bank line fits a document, and why: an exact amount scores
+ * highest, then the full total, a close amount, or a part payment; then
+ * closeness to the due date, the payer or payee name, and the document number
+ * quoted in the bank text (a strong signal, worth about as much as the
+ * amount). Null when the line can't be this document's payment (too large
+ * without the number quoted, or far before the document existed).
+ */
+export function scoreBankMatch(line: MatchableLine, doc: MatchableDocument): BankMatchScore | null {
+  if (!(line.amountCents > 0) || !(doc.balanceCents > 0)) return null;
+  if (doc.earliestDate && line.date < addDays(doc.earliestDate, -7)) return null;
+  const reasons: string[] = [];
+  const numberMentioned = invoiceNumberMentioned(doc.number, line.description, line.counterparty, line.memo);
+  let score = 0;
+  if (line.amountCents === doc.balanceCents) { score += 60; reasons.push("Exact amount"); }
+  else if (doc.totalCents !== undefined && line.amountCents === doc.totalCents) { score += 45; reasons.push("Matches the full amount"); }
+  else if (Math.abs(line.amountCents - doc.balanceCents) <= Math.max(100, doc.balanceCents * 0.02)) { score += 25; reasons.push("Close amount"); }
+  else if (line.amountCents < doc.balanceCents) { score += 5; reasons.push("Part of the balance"); }
+  else if (numberMentioned) reasons.push("More than the balance");
+  else return null;
+  const distance = Math.abs(daysBetween(doc.dueDate, line.date));
+  score += Math.max(0, 20 - Math.floor(distance / 3));
+  if (distance <= 14) reasons.push(distance === 0 ? "On the due date" : `${distance} day${distance === 1 ? "" : "s"} from the due date`);
+  const name = (doc.name ?? "").toLowerCase().split(/[^a-z0-9]+/).filter((part) => part.length > 2);
+  const haystack = `${line.description ?? ""} ${line.counterparty ?? ""} ${line.memo ?? ""}`.toLowerCase();
+  if (name.some((part) => haystack.includes(part))) { score += 20; reasons.push("Name matches"); }
+  if (numberMentioned) { score += 40; reasons.push(`${doc.number} quoted in the bank details`); }
+  return { score, exact: line.amountCents === doc.balanceCents, numberMentioned, reasons };
+}
 
 /**
  * Money-in bank lines that could be this invoice's payment: an exact match on
  * the balance (or the full total) scores highest, then a near amount, then
- * closeness to the issue/due dates and a name match. Lines already linked to
- * another payment are excluded by the caller.
+ * closeness to the issue/due dates, a name match, and the invoice number
+ * quoted in the description, payee or memo. Lines already linked to another
+ * payment are excluded by the caller.
  */
 export function suggestPaymentTransactions(
-  invoice: { issueDate: string; dueDate: string; totalCents: number; balanceCents: number; billToName?: string },
+  invoice: { issueDate: string; dueDate: string; totalCents: number; balanceCents: number; billToName?: string; number?: string },
   transactions: CandidateTransaction[],
   limit = 4,
 ) {
-  const name = (invoice.billToName ?? "").toLowerCase().split(/\s+/).filter((part) => part.length > 2);
   const scored = transactions
-    .filter((txn) => txn.amountCents > 0 && txn.date >= addDays(invoice.issueDate, -7))
     .map((txn) => {
-      let score = 0;
-      if (txn.amountCents === invoice.balanceCents) score += 60;
-      else if (txn.amountCents === invoice.totalCents) score += 45;
-      else if (invoice.balanceCents > 0 && Math.abs(txn.amountCents - invoice.balanceCents) <= Math.max(100, invoice.balanceCents * 0.02)) score += 25;
-      else if (txn.amountCents < invoice.balanceCents) score += 5;
-      else return null;
-      const distance = Math.abs(daysBetween(invoice.dueDate, txn.date));
-      score += Math.max(0, 20 - Math.floor(distance / 3));
-      const haystack = `${txn.description ?? ""} ${txn.counterparty ?? ""}`.toLowerCase();
-      if (name.some((part) => haystack.includes(part))) score += 20;
-      return { ...txn, score, exact: txn.amountCents === invoice.balanceCents };
+      const match = scoreBankMatch(txn, { balanceCents: invoice.balanceCents, totalCents: invoice.totalCents, dueDate: invoice.dueDate, earliestDate: invoice.issueDate, name: invoice.billToName, number: invoice.number });
+      return match && match.score >= 30 ? { ...txn, score: match.score, exact: match.exact, reasons: match.reasons } : null;
     })
-    .filter((row): row is CandidateTransaction & { score: number; exact: boolean } => Boolean(row) && (row as any).score >= 30);
+    .filter((row): row is CandidateTransaction & { score: number; exact: boolean; reasons: string[] } => row !== null);
   return scored.sort((a, b) => b.score - a.score || b.date.localeCompare(a.date)).slice(0, limit);
 }
 
@@ -418,6 +500,8 @@ export type CustomerSummary = {
   outstandingCents: number;
   overdueCents: number;
   lastIssueDate?: string;
+  /** The latest cash payment received from this customer (reversed payments, credits and write-offs don't count). */
+  lastPaidDate?: string;
 };
 
 /**
@@ -426,7 +510,7 @@ export type CustomerSummary = {
  * and their current record wins over the name printed on older invoices.
  */
 export function summarizeCustomers(
-  invoices: Array<PartyLike & { status: InvoiceStatus; totalCents: number; balanceCents: number; issueDate: string; billToAddress?: string }>,
+  invoices: Array<PartyLike & { status: InvoiceStatus; totalCents: number; balanceCents: number; issueDate: string; billToAddress?: string; payments?: ReadonlyArray<{ date: string; amountCents: number; kind?: string; reversedDate?: string }> }>,
   saved: ReadonlyArray<{ _id: string; name: string; email?: string; address?: string; kind?: string }> = [],
 ): CustomerSummary[] {
   const map = new Map<string, CustomerSummary>();
@@ -450,6 +534,10 @@ export function summarizeCustomers(
     row.billedCents += invoice.totalCents;
     row.outstandingCents += Math.max(0, invoice.balanceCents);
     if (invoice.status === "overdue") row.overdueCents += Math.max(0, invoice.balanceCents);
+    for (const payment of invoice.payments ?? []) {
+      if (payment.reversedDate || (payment.kind && payment.kind !== "payment") || payment.amountCents <= 0) continue;
+      if (!row.lastPaidDate || payment.date > row.lastPaidDate) row.lastPaidDate = payment.date;
+    }
     if (!row.lastIssueDate || invoice.issueDate > row.lastIssueDate) {
       row.lastIssueDate = invoice.issueDate;
       row.name = invoice.billToName;

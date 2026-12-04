@@ -3,6 +3,8 @@ import * as personHistoryFns from './personHistory';
 const personMergeFns = lazyHandlers(() => import("./personMerge"), "personMerge");
 const rosterPromotionFns = lazyHandlers(() => import("./rosterPromotion"), "rosterPromotion");
 const financialReviewFns = lazyHandlers(() => import("./financialReview"), "financialReview");
+const financeHomeFns = lazyHandlers(() => import("./financeHome"), "financeHome");
+const documentPickerFns = lazyHandlers(() => import("./documentPicker"), "documents");
 import * as memberGovernanceFns from "./memberGovernance";
 const minutesReviewFns = lazyHandlers(() => import("./minutesReview"), "minutesReview");
 const societyCreateFns = lazyHandlers(() => import("./societyCreate"), "societyCreate");
@@ -89,6 +91,8 @@ import * as customFieldsFns from "./customFields";
 import * as motionTemplatesFns from "./motionTemplates";
 const reconciliationFns = lazyHandlers(() => import("./reconciliation"), "reconciliation");
 const transactionRulesFns = lazyHandlers(() => import("./transactionRules"), "transactionRules");
+const transactionJobsFns = lazyHandlers(() => import("./transactionJobs"), "transactionJobs");
+const bankLinesFns = lazyHandlers(() => import("./bankLines"), "bankLines");
 const transactionLinesFns = lazyHandlers(() => import("./transactionLines"), "transactionLines");
 const salesTaxFns = lazyHandlers(() => import("./salesTax"), "salesTax");
 const financeTagsFns = lazyHandlers(() => import("./financeTags"), "financeTags");
@@ -97,6 +101,8 @@ const commerceReportsFns = lazyHandlers(() => import("./commerceReports"), "comm
 const invoicePreferencesFns = lazyHandlers(() => import("./invoicePreferences"), "invoicePreferences");
 const billingDocumentsFns = lazyHandlers(() => import("./billingDocuments"), "billingDocuments");
 const invoicesFns = lazyHandlers(() => import("./invoices"), "invoices");
+const bankMatchingFns = lazyHandlers(() => import("./bankMatching"), "bankMatching");
+const invoiceRemindersFns = lazyHandlers(() => import("./invoiceReminders"), "invoiceReminders");
 const billsFns = lazyHandlers(() => import("./bills"), "bills");
 const onlinePaymentsFns = lazyHandlers(() => import("./onlinePayments"), "onlinePayments");
 const paymentBatchesFns = lazyHandlers(() => import("./paymentBatches"), "paymentBatches");
@@ -429,6 +435,16 @@ const BANK_ACCOUNT_PANEL_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "bankAccounts:undoMerge", handler: bankAccountsFns.undoMergePortable }),
 ];
 
+// Bounded reads behind the finance home screens: "Needs you", names, the account panel's history.
+const FINANCE_HOME_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "financeHome:needsYou", handler: financeHomeFns.needsYouPortable }),
+  definePortableQuery({ name: "financeHome:budgetYear", handler: financeHomeFns.budgetYearPortable }),
+  definePortableQuery({ name: "financeHome:referenceNames", handler: financeHomeFns.referenceNamesPortable }),
+  definePortableQuery({ name: "financeHome:transactionsByIds", handler: financeHomeFns.transactionsByIdsPortable }),
+  definePortableQuery({ name: "financeHome:accountHistory", handler: financeHomeFns.accountHistoryPortable }),
+  definePortableQuery({ name: "documents:pickerOptions", handler: documentPickerFns.pickerOptionsPortable }),
+];
+
 // Grant budgets, deferred contributions and transfers between funds (own list for the union-size limit).
 const FUND_ACCOUNTING_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "fundAccounting:grantOverview", handler: fundAccountingFns.grantOverviewPortable }),
@@ -500,6 +516,16 @@ const FINANCE_IMPORT_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "bankImports:csvMappings", handler: bankImportsFns.csvMappingsPortable }),
   definePortableMutation({ name: "bankImports:saveCsvMapping", handler: bankImportsFns.saveCsvMappingPortable }),
   definePortableMutation({ name: "bankImports:removeCsvMapping", handler: bankImportsFns.removeCsvMappingPortable }),
+  definePortableMutation({ name: "bankImports:undoImport", handler: bankImportsFns.undoImportPortable }),
+  definePortableQuery({ name: "bankLines:lineDeletion", handler: bankLinesFns.lineDeletionPortable }),
+  definePortableMutation({ name: "bankLines:deleteLine", handler: bankLinesFns.deleteLinePortable }),
+  definePortableMutation({ name: "bankLines:acceptSuggestions", handler: bankLinesFns.acceptSuggestionsPortable }),
+  definePortableMutation({ name: "bankLines:dismissSuggestions", handler: bankLinesFns.dismissSuggestionsPortable }),
+  // Batched bank-line jobs (rule runs, suggestions, undone imports): the local runtimes continue them from the screen.
+  definePortableMutation({ name: "transactionRules:startSuggestions", handler: transactionJobsFns.startSuggestPortable }),
+  definePortableMutation({ name: "transactionRules:continueJob", handler: transactionJobsFns.continueJobPortable }),
+  definePortableQuery({ name: "transactionRules:job", handler: transactionJobsFns.jobPortable }),
+  definePortableQuery({ name: "transactionRules:recentJobs", handler: transactionJobsFns.recentJobsPortable }),
   definePortableQuery({ name: "booksImport:context", handler: booksImportFns.contextPortable }),
   definePortableQuery({ name: "booksImport:existingKeys", handler: booksImportFns.existingKeysPortable }),
   definePortableMutation({ name: "booksImport:start", handler: booksImportFns.startPortable }),
@@ -562,7 +588,21 @@ const SCHEDULE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "depreciation:dispose", handler: depreciationFns.disposePortable }),
 ];
 
+// Matching bank lines from the transaction panel, automatic invoice reminders and "Finalize and send".
+const MONEY_IN_MATCHING_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "invoices:bankMatch", handler: bankMatchingFns.bankMatchPortable }),
+  definePortableMutation({ name: "invoices:matchBankLine", handler: bankMatchingFns.matchBankLinePortable }),
+  definePortableMutation({ name: "invoices:unmatchBankLine", handler: bankMatchingFns.unmatchBankLinePortable }),
+  definePortableMutation({ name: "invoices:setAutoReminders", handler: invoiceRemindersFns.setAutoRemindersPortable }),
+  definePortableQuery({ name: "invoices:reminderPlan", handler: invoiceRemindersFns.reminderPlanPortable }),
+  definePortableQuery({ name: "invoices:sendDraft", handler: invoiceRemindersFns.sendDraftPortable }),
+  definePortableMutation({ name: "invoices:send", handler: invoiceRemindersFns.sendInvoicePortable }),
+  definePortableMutation({ name: "invoices:cancelScheduledSend", handler: invoiceRemindersFns.cancelScheduledSendPortable }),
+  definePortableMutation({ name: "invoices:skipSeriesOccurrence", handler: invoicesFns.skipSeriesOccurrencePortable }),
+];
+
 export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
+  ...MONEY_IN_MATCHING_FUNCTIONS,
   ...PAYMENTS_AND_SCHEDULES_FUNCTIONS,
   ...PAYMENT_BATCH_FUNCTIONS,
   ...SCHEDULE_FUNCTIONS,
@@ -1046,6 +1086,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "bankAccounts:linkLedgerAccount", handler: bankAccountsFns.linkLedgerAccountPortable }),
   definePortableMutation({ name: "bankAccounts:setArchived", handler: bankAccountsFns.setArchivedPortable }),
   ...BANK_ACCOUNT_PANEL_FUNCTIONS,
+  ...FINANCE_HOME_FUNCTIONS,
   ...FINANCE_IMPORT_FUNCTIONS,
   // receiptInbox
   definePortableQuery({ name: "receiptInbox:list", handler: receiptInboxFns.listPortable }),

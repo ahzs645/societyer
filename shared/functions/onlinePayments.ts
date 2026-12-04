@@ -25,6 +25,7 @@ import { cashLedgerAccountId } from "./bankAccounts";
 import { claimDeposit, restoreDepositEntry } from "./invoiceLedger";
 import { recordPaymentPortable as recordInvoicePayment } from "./invoices";
 import { computeInvoiceTotals, isIssuedInvoice, paidCents } from "../invoicing";
+import { cleanInvoiceTemplate } from "../invoiceCommerce";
 import { ensureNamedAccount, organizationDate, postJournalOnce, postingBlock, randomToken, voidJournalEntry, workspaceCurrency } from "./ledgerOps";
 import { feePostingLines, payoutDepositCandidates, payoutPostingLines, type StripeInvoicePaymentEvent, type StripePayoutEvent } from "../stripeInvoiceEvents";
 
@@ -215,22 +216,65 @@ export async function publicPayPagePortable(ctx: PortableQueryCtx, { token }: { 
   const currency = await workspaceCurrency(ctx, String(link.societyId));
   const { totalCents, paidCents: paid, balanceCents } = balanceOf(invoice);
   const block = payOnlineBlock(invoice, currency, isReady(connection));
+  const totals = computeInvoiceTotals(invoice.lines ?? [], invoice.discount, invoice.money);
+  const template = cleanInvoiceTemplate(invoice.documentTemplate);
+  const issuer = (invoice.issuerSnapshot ?? {}) as PortableDoc;
+  const logoStorageId = issuer.logoStorageId ?? society.logoStorageId;
+  let logoUrl: string | undefined;
+  if (logoStorageId && template.showLogo !== false) {
+    try {
+      logoUrl = (await ctx.capabilities.storage.getDownloadUrl({ storageKey: String(logoStorageId) })).url ?? undefined;
+    } catch {
+      logoUrl = undefined;
+    }
+  }
+  const organization = {
+    name: String(issuer.name ?? society.name ?? ""),
+    address: issuer.address ?? society.mailingAddress ?? society.registeredOfficeAddress,
+    email: issuer.email ?? society.publicContactEmail ?? society.officialEmail,
+    registrationNumber: issuer.registrationNumber ?? society.incorporationNumber,
+    logoUrl,
+  };
+  const lines = (invoice.lines ?? []).slice(0, 100) as PortableDoc[];
   return {
-    organizationName: String(invoice.issuerSnapshot?.name ?? society.name ?? ""),
+    organizationName: organization.name,
+    // The invoice's own branding, so the page looks like the document the customer received.
+    organization: { ...organization, accentColor: template.accentColor, logoSvg: template.brand?.logoSvg, customLogo: template.customLogo },
     invoice: {
       number: String(invoice.number),
       issueDate: String(invoice.issueDate),
       dueDate: String(invoice.dueDate),
       billToName: String(invoice.billToName),
       currency: String(invoice.currency),
+      reference: invoice.reference ? String(invoice.reference) : undefined,
+      memo: invoice.memo ? String(invoice.memo) : undefined,
       totalCents,
       paidCents: paid,
       balanceCents,
-      lines: (invoice.lines ?? []).slice(0, 50).map((line: PortableDoc) => ({ item: String(line.item ?? ""), quantity: Number(line.quantity ?? 0), unitPriceCents: Number(line.unitPriceCents ?? 0) })),
+      subtotalCents: totals.subtotalCents,
+      discountCents: totals.discountCents,
+      shippingCents: totals.shippingCents,
+      withholdingCents: totals.withholdingCents,
+      taxes: totals.taxes.filter((tax) => tax.cents !== 0).map((tax) => ({ label: String(tax.label), ratePercent: Number(tax.ratePercent), cents: tax.cents })),
+      lines: lines.map((line, index) => ({ item: String(line.item ?? ""), description: line.description ? String(line.description) : undefined, quantity: Number(line.quantity ?? 0), unitPriceCents: Number(line.unitPriceCents ?? 0), amountCents: totals.lineAmounts[index] ?? Math.round(Number(line.quantity ?? 0) * Number(line.unitPriceCents ?? 0)) })),
+    },
+    // How the organization takes payment for this invoice, as printed on it.
+    paymentMethods: ((invoice.paymentMethods ?? []) as PortableDoc[]).filter((method) => method.type !== "card").map((method) => ({ type: String(method.type), name: String(method.name), details: String(method.details) })),
+    paymentInstructions: invoice.paymentInstructions ? String(invoice.paymentInstructions) : undefined,
+    // The frozen document fields the PDF is built from (no payment or bookkeeping history).
+    document: invoice.status === "void" ? null : {
+      number: invoice.number, issueDate: invoice.issueDate, dueDate: invoice.dueDate, terms: invoice.terms, reference: invoice.reference,
+      currency: invoice.currency, billToName: invoice.billToName, billToAddress: invoice.billToAddress,
+      shipToName: invoice.shipToName, shipToAddress: invoice.shipToAddress, lines: invoice.lines ?? [], discount: invoice.discount, memo: invoice.memo,
+      money: invoice.money, documentExtras: invoice.documentExtras, documentTemplate: invoice.documentTemplate,
+      paymentMethods: invoice.paymentMethods, paymentInstructions: invoice.paymentInstructions, askPaymentReference: invoice.askPaymentReference,
+      issuerSnapshot: invoice.issuerSnapshot, issuerTaxRegistrationsSnapshot: invoice.issuerTaxRegistrationsSnapshot, issuerLogoUrl: logoUrl ?? null,
+      lifecycle: invoice.status, issuedAtISO: invoice.issuedAtISO, sentAtISO: invoice.sentAtISO,
     },
     paid: balanceCents <= 0 && invoice.status !== "void",
+    voided: invoice.status === "void",
     canPay: block === null,
-    reason: block && balanceCents > 0 ? "Online payment isn't available for this invoice. Contact the organization to pay another way." : null,
+    reason: block && balanceCents > 0 && invoice.status !== "void" ? "Card payment isn't available for this invoice. Use one of the ways to pay below, or contact the organization." : null,
     testMode: connection?.mode === "test",
   };
 }

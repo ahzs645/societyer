@@ -212,6 +212,7 @@ export const bulkUpdateTransactions = authorizedMutation("financialHub:bulkUpdat
     ids: v.array(v.id("financialTransactions")),
     patch: v.object({
       category: v.optional(v.string()),
+      accountingAccountId: v.optional(v.id("financialAccounts")),
       fundRestrictionId: v.optional(v.union(v.id("fundRestrictions"), v.null())),
       reviewed: v.optional(v.boolean()),
       spendBudgetId: v.optional(v.union(v.id("spendBudgets"), v.null())),
@@ -746,6 +747,7 @@ export const importBankCsvTransactions = authorizedMutation("financialHub:import
     const appliedAtISO = new Date().toISOString();
     const ruleBatch = `import-${appliedAtISO}`;
     let categorized = 0;
+    const ruleUses = new Set<string>();
 
     let inserted = 0;
     let skipped = 0;
@@ -759,7 +761,10 @@ export const importBankCsvTransactions = authorizedMutation("financialHub:import
         continue;
       }
       const ruled = rulePatchForTransaction(rules, { ...row, accountId: args.accountId }, appliedAtISO, ruleBatch, skipRules);
-      if (ruled) categorized += 1;
+      if (ruled) {
+        categorized += 1;
+        ruleUses.add(String(ruled.rule._id));
+      }
       await ctx.db.insert("financialTransactions", {
         societyId: args.societyId,
         connectionId: account.connectionId,
@@ -775,6 +780,8 @@ export const importBankCsvTransactions = authorizedMutation("financialHub:import
       seen.add(externalId);
       inserted += 1;
     }
+    // "Last applied" on the rules page counts imports too.
+    for (const ruleId of ruleUses) await ctx.db.patch(ruleId as Id<"transactionRules">, { lastAppliedAtISO: appliedAtISO });
     return { inserted, skipped, total: args.rows.length, categorized };
   },
 });

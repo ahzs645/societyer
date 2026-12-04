@@ -26,6 +26,7 @@ export function RecordTableViewToolbar({
   pageViews,
   onViewPicked,
   hideViewPickerOnPhone,
+  quickFilters,
 }: {
   societyId: Id<"societies">;
   objectMetadataId: Id<"objectMetadata">;
@@ -44,6 +45,8 @@ export function RecordTableViewToolbar({
   onViewPicked?: (viewId: string) => void;
   /** See RecordTableToolbar: the page offers the saved views itself on phones. */
   hideViewPickerOnPhone?: boolean;
+  /** See RecordTableToolbar: quick filters beside the view picker. */
+  quickFilters?: ReactNode;
 }) {
   const { saveCurrentView, saveAsNewView } = usePersistView({ societyId, objectMetadataId });
   const storageKey = `societyer:record-view:${societyId}:${objectMetadataId}`;
@@ -84,6 +87,7 @@ export function RecordTableViewToolbar({
       listView={listView}
       pageViews={pageViews}
       hideViewPickerOnPhone={hideViewPickerOnPhone}
+      quickFilters={quickFilters}
     />
   );
 }

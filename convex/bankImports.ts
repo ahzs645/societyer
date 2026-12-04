@@ -8,8 +8,10 @@ import {
   csvMappingsPortable,
   saveCsvMappingPortable,
   removeCsvMappingPortable,
+  undoImportPortable,
 } from "../shared/functions/bankImports";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
+import { continueOnServer } from "./lib/transactionJobScheduling";
 import { bankCsvMappingValidator } from "./tables/financeImports";
 
 // Bank and card statement files (OFX, QFX, QBO, CSV) read in the browser and
@@ -60,6 +62,13 @@ export const recentImports = authorizedQuery("bankImports:recentImports", query)
   args: { societyId: v.id("societies"), accountId: v.optional(v.id("financialAccounts")), limit: v.optional(v.number()) },
   returns: v.any(),
   handler: async (ctx, args) => recentImportsPortable(await toPortableQueryCtx(ctx), args),
+});
+
+// Remove every line a statement import added, in batches; nothing is removed if any line is held.
+export const undoImport = authorizedMutation("bankImports:undoImport", mutation)({
+  args: { importId: v.id("bankStatementImports") },
+  returns: v.any(),
+  handler: async (ctx, args) => continueOnServer(ctx, await undoImportPortable(await toPortableMutationCtx(ctx), args)),
 });
 
 export const csvMappings = authorizedQuery("bankImports:csvMappings", query)({

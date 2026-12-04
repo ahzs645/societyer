@@ -23,7 +23,7 @@ import { fiscalWindow } from "./treasury";
 import { todayDateOnly } from "../dateOnly";
 import { RULE_TOUCHED_FIELDS, snapshotRuleFields } from "../transactionRules";
 import { categoryAmounts, isSplitTransaction } from "../transactionLines";
-import { assertTransactionBooksOpen, createTransactionBooksLock, createTransactionJournalSync, patchTransactionWithJournal } from "./accounting";
+import { assertTransactionBooksOpen, createPostedJournalReader, createTransactionBooksLock, createTransactionJournalSync, patchTransactionWithJournal } from "./accounting";
 import { requireBudgetForTransaction } from "./spendBudgets";
 import { releaseInboxMatches } from "./receiptInbox";
 import { assertNativePayrollBankPatch } from "./payrollPaymentGuard";
@@ -614,8 +614,14 @@ export async function updateTransactionPortable(
   return id;
 }
 
-/** Most transactions one bulk edit (or its undo) may touch. */
-export const BULK_TRANSACTION_LIMIT = 500;
+/**
+ * Most transactions one bulk edit (or its undo) may touch. A posted line costs
+ * about five index ranges (its journal read once, the re-read after the patch,
+ * the change log), so 150 stays well inside the 4,096 a mutation may read
+ * (shared/workspaceTransfer/batchLimits.ts); the screen sends larger
+ * selections in chunks of this size.
+ */
+export const BULK_TRANSACTION_LIMIT = 150;
 
 const BULK_SNAPSHOT_FIELDS = [...RULE_TOUCHED_FIELDS, "ruleApplication", "lines", "tagIds", "spendBudgetId"] as const;
 
@@ -642,6 +648,8 @@ export function snapshotBulkFields(row: Record<string, unknown>): Record<string,
  * `spendBudgetId` charges money-out lines to an active spend budget (null
  * clears it); lines the budget can't take (money in, outside its dates, a
  * claim payout it already counts) are counted in `budgetSkipped`.
+ * `accountingAccountId` sets the category to that ledger account (its name
+ * becomes the category text), as the category cell and the panel do.
  */
 export async function bulkUpdateTransactionsPortable(
   ctx: PortableMutationCtx,
@@ -653,7 +661,7 @@ export async function bulkUpdateTransactionsPortable(
   }: {
     societyId: string;
     ids: string[];
-    patch: { category?: string; fundRestrictionId?: string | null; reviewed?: boolean; spendBudgetId?: string | null };
+    patch: { category?: string; accountingAccountId?: string; fundRestrictionId?: string | null; reviewed?: boolean; spendBudgetId?: string | null };
     actingUserId?: string;
   },
 ) {
@@ -662,15 +670,19 @@ export async function bulkUpdateTransactionsPortable(
   const unique = [...new Set(ids.map(String))];
   if (unique.length === 0) throw new Error("Select at least one transaction.");
   if (unique.length > BULK_TRANSACTION_LIMIT) throw new Error(`Edit at most ${BULK_TRANSACTION_LIMIT} transactions at once.`);
-  const category = patch.category === undefined ? undefined : String(patch.category).trim();
-  if (patch.category !== undefined && !category) throw new Error("Choose a category.");
+  const account = patch.accountingAccountId ? await getOwned(ctx, "financialAccounts", patch.accountingAccountId, societyId) : null;
+  const accountingAccountId = account ? String(account._id) : undefined;
+  const category = account ? String(account.name ?? "").trim() : patch.category === undefined ? undefined : String(patch.category).trim();
+  if ((patch.category !== undefined || account) && !category) throw new Error("Choose a category.");
   if (category === undefined && patch.fundRestrictionId === undefined && patch.reviewed === undefined && patch.spendBudgetId === undefined) throw new Error("Nothing to change.");
   if (patch.fundRestrictionId) await getOwned(ctx, "fundRestrictions", patch.fundRestrictionId, societyId);
   if (patch.spendBudgetId) await getOwned(ctx, "spendBudgets", patch.spendBudgetId, societyId);
   const nowISO = new Date().toISOString();
   const previous: Array<{ id: string; values: Record<string, unknown> }> = [];
-  const sync = createTransactionJournalSync(ctx, societyId);
-  const lockedByBooks = createTransactionBooksLock(ctx, societyId);
+  // Each line's journal is read once, shared by the books lock and the sync.
+  const journal = createPostedJournalReader(ctx);
+  const sync = createTransactionJournalSync(ctx, societyId, journal);
+  const lockedByBooks = createTransactionBooksLock(ctx, societyId, journal);
   const log = createLedgerChangeRecorder(ctx, societyId);
   let skipped = 0;
   let splitSkipped = 0;
@@ -685,9 +697,9 @@ export async function bulkUpdateTransactionsPortable(
     const values = snapshotBulkFields(row);
     const next: Record<string, unknown> = {};
     const split = isSplitTransaction(row);
-    if (category !== undefined && category !== row.category) {
+    if (category !== undefined && (category !== row.category || (accountingAccountId !== undefined && accountingAccountId !== String(row.accountingAccountId ?? "")))) {
       if (split) splitSkipped += 1;
-      else Object.assign(next, { category, categorizedBy: "manual", ruleId: undefined, ruleApplication: undefined });
+      else Object.assign(next, { category, ...(accountingAccountId ? { accountingAccountId } : {}), categorizedBy: "manual", ruleId: undefined, ruleApplication: undefined });
     }
     if (patch.fundRestrictionId !== undefined) {
       const fund = patch.fundRestrictionId || undefined;
@@ -756,8 +768,9 @@ export async function restoreTransactionsPortable(
   let skipped = 0;
   let skippedLocked = 0;
   const restoreLog = createLedgerChangeRecorder(ctx, societyId);
-  const sync = createTransactionJournalSync(ctx, societyId);
-  const lockedByBooks = createTransactionBooksLock(ctx, societyId);
+  const journal = createPostedJournalReader(ctx);
+  const sync = createTransactionJournalSync(ctx, societyId, journal);
+  const lockedByBooks = createTransactionBooksLock(ctx, societyId, journal);
   for (const entry of rows) {
     const row: any = await ctx.db.get(String(entry.id), "financialTransactions");
     if (!row || String(row.societyId) !== String(societyId)) {

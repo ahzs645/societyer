@@ -18,6 +18,7 @@ import { TagChips, TagPicker } from "./TagPicker";
 import type { FinanceTagsApi } from "./useFinanceTags";
 import { booksLockedNote } from "./booksLockNote";
 import { TaxCodeControls } from "../salesTax/TaxCodeControls";
+import { LedgerAccountSelect, type CreatedLedgerAccount } from "../rules/NewLedgerAccountDialog";
 import { taxCodeLabel } from "../../../../shared/salesTax/taxCodes";
 
 export type LineEditorTransaction = {
@@ -103,6 +104,7 @@ export function TransactionLinesEditor({
   tags,
   societyId,
   onCommitCategory,
+  onCommitAccount,
   onDraftDirtyChange,
 }: {
   record: LineEditorTransaction;
@@ -114,6 +116,12 @@ export function TransactionLinesEditor({
   societyId: string;
   /** A single line's category, saved through the table's update (rule prompt and provenance). */
   onCommitCategory: (category: string) => void;
+  /**
+   * A single line's ledger account, saved as the table's category cell saves
+   * it (rule prompt and provenance). When given, the category is picked from
+   * the chart of accounts (with "+ New account") instead of typed.
+   */
+  onCommitAccount?: (account: string | CreatedLedgerAccount) => void;
   /** Whether lines are being edited with changes that aren't saved yet. */
   onDraftDirtyChange?: (dirty: boolean) => void;
 }) {
@@ -234,7 +242,25 @@ export function TransactionLinesEditor({
   const only = lines[0];
   return (
     <div className="txn-lines">
-      <SingleCategoryInput category={record.category ?? ""} recordId={record._id} listId={listId} disabled={!canWrite} onCommit={onCommitCategory} />
+      {onCommitAccount ? (
+        <LedgerAccountSelect
+          societyId={societyId}
+          aria-label="Category (ledger account)"
+          value={only.accountingAccountId ?? accounts.find((account) => !BANK_TYPES.has(String(account.accountType ?? "")) && account.name === record.category)?._id ?? ""}
+          accounts={accounts}
+          canCreate={canWrite}
+          disabled={!canWrite || busy}
+          // Text from an import that names no ledger account stays visible until an account is chosen.
+          placeholder={record.category ? `${record.category} (choose its ledger account)` : "Uncategorised"}
+          defaultType={record.amountCents > 0 ? "Income" : "Expense"}
+          onChange={(accountId, created) => {
+            if (created) onCommitAccount(created);
+            else if (accountId) onCommitAccount(accountId);
+          }}
+        />
+      ) : (
+        <SingleCategoryInput category={record.category ?? ""} recordId={record._id} listId={listId} disabled={!canWrite} onCommit={onCommitCategory} />
+      )}
       {datalist}
       <div className="txn-lines__grid">
         <Select

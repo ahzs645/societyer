@@ -5,7 +5,7 @@ import { useSociety } from "../hooks/useSociety";
 import { useCurrentUserId } from "../hooks/useCurrentUser";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { ImportCandidatesNotice } from "../components/ImportCandidatesNotice";
-import { Badge, Drawer, EmptyState, Field, Flag } from "../components/ui";
+import { Drawer, Field, Flag } from "../components/ui";
 import { MoreActionsMenu } from "../components/MoreActionsMenu";
 import { useCreateIntent } from "../hooks/useCreateIntent";
 import { FinanceCreateMenu } from "../features/financials/components/FinanceCreateMenu";
@@ -21,33 +21,50 @@ import { VARIANCE_HELP } from "../features/financials/components/VarianceCell";
 import { BudgetLinesTable, type BudgetLine } from "../features/financials/components/BudgetLinesTable";
 import { isDemoMode } from "../lib/demoMode";
 import { StatementImportDrawer } from "../features/financials/dataImports/StatementImportDrawer";
-import { CategorizationProvenance, TransactionRulesBar } from "../features/financials/rules";
+import { useImportFilterChips } from "../features/financials/dataImports/ImportHistory";
+import { RuleJobsProvider, TransactionCategoryCell, TransactionRulesBar } from "../features/financials/rules";
 import { ImportedDataTab } from "../features/financials/imported/ImportedDataTab";
 import { FinancialsNav } from "../features/financials/components/FinancialsNav";
-import { MatchReceiptsButton } from "../features/financials/receipts/MatchReceiptsButton";
 import { RuleDrawerProvider } from "../features/financials/transactions/RuleDrawerHost";
 import { TransactionsBulkBar } from "../features/financials/transactions/TransactionsBulkBar";
 import { useTransactionsSurface } from "../features/financials/transactions/useTransactionsSurface";
 import { useFinanceTags } from "../features/financials/transactions/useFinanceTags";
-import { TransactionsFilterBar } from "../features/financials/transactions/TransactionsFilterBar";
-import { TransactionsSummary } from "../features/financials/transactions/TransactionsSummary";
+import { TransactionsSelectionSummary } from "../features/financials/transactions/TransactionsSummary";
+import {
+  DismissibleNotice,
+  TransactionQuickFilterLink,
+  TransactionsFirstRun,
+  TransactionsQuickFilters,
+  TransactionsTableEmptyGate,
+} from "../features/financials/transactions/TransactionsToolbar";
+import { TransactionsToolbarMenus } from "../features/financials/transactions/TransactionsToolbarMenus";
+import { notifyTransactionsChanged } from "../features/financials/transactions/transactionSnapshotSync";
+import { AddBankTransactionDrawer } from "../features/financials/reconciliation/AddBankTransactionDrawer";
+import { NeedsYouCard, useNeedsYou } from "../features/financials/insights/NeedsYouCard";
+import { fiscalYearChoices, ledgerAssetsToDate, ledgerTotalsForWindow, type AccountingBasis } from "../features/financials/insights/ledgerYear";
+import { formatNeedsYouCount } from "../../shared/financeNeedsYou";
+import type { ReferenceNames } from "../../shared/functions/financeHome";
 import { TransactionsExportDialog } from "../features/financials/transactions/TransactionsExportDialog";
 import { TransactionHotkeys, TransactionShortcutsSheet } from "../features/financials/transactions/TransactionShortcuts";
-import { TagChips } from "../features/financials/transactions/TagPicker";
 import { useTransactionBulkEdit } from "../features/financials/transactions/useTransactionBulkEdit";
 import {
   matchesTransactionFilters,
+  quickFilterFieldIds,
+  quickFilterValues,
+  quickStateFromFilters,
   readTransactionFilters,
-  reviewCounts,
+  withQuickFilter,
   withTransactionFilters,
   type FilterableTransaction,
+  type QuickFilterFieldIds,
+  type ReviewChoice,
   type TransactionFilterState,
 } from "../features/financials/transactions/transactionFilters";
-import { isSplitTransaction, splitLabel, transactionTagIds } from "../../shared/transactionLines";
-import { Database, Download, FileUp, Keyboard, KeyRound, Link2, PiggyBank, PlusCircle, RefreshCw, ShieldCheck, Table2, Trash2 } from "lucide-react";
+import { isSplitTransaction, transactionTagIds } from "../../shared/transactionLines";
+import { Database, FileUp, KeyRound, Link2, PiggyBank, PlusCircle, RefreshCw, ShieldCheck, Table2, Trash2 } from "lucide-react";
 import { WaveCredentialDrawer } from "../features/financials/components/WaveCredentialDrawer";
 import { InfoPopover } from "../components/InfoPopover";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useToast } from "../components/Toast";
 import { appliesBcSocietyRules } from "../../shared/entityRuleScope";
@@ -75,11 +92,11 @@ import {
   optionalText,
 } from "../features/financials/lib/operatingSubscriptions";
 import {
-  type WaveAccountView,
   activeBookkeepingConnection,
   isBrowserBackedWaveConnection,
 } from "../features/financials/lib/waveResources";
 import { RecordTableMetadataEmpty } from "../components/RecordTableMetadataEmpty";
+import { usePermissions } from "../hooks/usePermissions";
 import {
   RecordTable,
   RecordTableScope,
@@ -88,6 +105,7 @@ import {
   RecordTableFilterPopover,
   useObjectRecordTableData,
 } from "@/platform/record-engine";
+import { useRecordTableState } from "@/platform/record-engine/record-table/state/recordTableStore";
 import type { Id } from "../../convex/_generated/dataModel";
 import { openGlobalAssetCreate } from "@/features/assets/GlobalAssetCreate";
 import { assetCategoryFromTransaction, isAssetPurchaseTransaction } from "../features/assets/assetUtils";
@@ -103,30 +121,47 @@ const FinanceImportsRegisters = lazy(() => import("./EvidenceRegisters").then((m
 
 const FINANCIALS_TABS = ["overview", "transactions", "imported", "subscriptions"] as const;
 
+/** "Restricted" means three different figures; each says which it is. */
+const RESTRICTED_BANK_HELP = (
+  <p>
+    The balance of bank accounts flagged as restricted. Restricted grants (money received for a set purpose) are on
+    the Treasurer page, and fund balances from the ledger are under Accounting.
+  </p>
+);
+
 export function FinancialsPage() {
   const { canWrite, canEditSettings, canManageIntegration } = useFinancePermissions();
   const society = useSociety();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  // Only what the open tab (or drawer) uses is loaded; see each query's gate.
+  const [tab, setTab] = useUrlTab(FINANCIALS_TABS, "overview");
+  const onOverview = tab === "overview";
+  const onTransactions = tab === "transactions";
   const items = useQuery(api.financials.list, society ? { societyId: society._id } : "skip");
-  const orgHistory = useQuery(api.organizationHistory.list, society ? { societyId: society._id } : "skip");
+  const orgHistory = useQuery(api.organizationHistory.list, society && onOverview ? { societyId: society._id } : "skip");
   const connections = useQuery(
     api.financialHub.connections,
     society ? { societyId: society._id } : "skip",
   );
   const [overviewCurrency, setOverviewCurrency] = useState<string | undefined>();
-  const sources = useFinanceSources(society?._id);
+  // The open side panel's transaction stays live while it is worked on.
+  const [panelTransactionId, setPanelTransactionId] = useState<string | null>(null);
+  // The review queue the table shows (from its filters), so the panel knows when a line leaves it.
+  const [tableReview, setTableReview] = useState<ReviewChoice>("all");
+  const watchTransactionIds = useMemo(() => (panelTransactionId ? [panelTransactionId] : []), [panelTransactionId]);
+  // The complete ledger and bank snapshot: the overview's figures and the transactions table.
+  const sources = useFinanceSources(society?._id, onOverview || onTransactions, { watchTransactionIds });
   const { summary: hub, currencies, currency } = useCompleteFinanceSummary(sources, society?.fiscalYearEnd, overviewCurrency);
   const accounts = sources.books?.accounts as any[] | undefined;
   const transactions = sources.transactions;
 
-  const trialBalance = useQuery(
-    api.accounting.trialBalance,
-    society ? { societyId: society._id } : "skip",
-  );
+  // The ledger figures' basis (Books settings); the overview sums the snapshot for one fiscal year.
+  const booksSettings = useQuery(api.accounting.booksSettings, society && onOverview ? { societyId: society._id } : "skip") as { accountingBasis?: AccountingBasis } | undefined;
+  const [ledgerYearLabel, setLedgerYearLabel] = useState<string | null>(null);
   const operatingSubscriptions = useQuery(
     api.financialHub.operatingSubscriptions,
-    society ? { societyId: society._id } : "skip",
+    society && tab === "subscriptions" ? { societyId: society._id } : "skip",
   );
   const oauth = useQuery(
     api.financialHub.oauthUrl,
@@ -137,21 +172,20 @@ export function FinancialsPage() {
   const sync = useAction(api.financialHub.sync);
   const syncWaveCache = useAction(api.waveCache.sync);
   const checkWaveHealth = useAction(api.waveCache.healthCheck);
-  const waveSummary = useQuery(
-    api.waveCache.summary,
-    society ? { societyId: society._id } : "skip",
-  );
   const upsertBudget = useMutation(api.financialHub.upsertBudget);
   const removeBudget = useMutation(api.financialHub.removeBudget);
   const upsertOperatingSubscription = useMutation(api.financialHub.upsertOperatingSubscription);
   const removeOperatingSubscription = useMutation(api.financialHub.removeOperatingSubscription);
-  const inventoryItems = useQuery(api.inventoryHub.items, society ? { societyId: society._id } : "skip");
-  const inventoryLinks = useQuery(api.inventoryHub.receiptLinks, society ? { societyId: society._id } : "skip");
-  const assets = useQuery(api.assets.list, society ? { societyId: society._id } : "skip");
+  const [linkTxn, setLinkTxn] = useState<any>(null);
+  // Purchase links show in the transactions table; the item list only when the link drawer is open.
+  const inventoryItems = useQuery(api.inventoryHub.items, society && linkTxn ? { societyId: society._id } : "skip");
+  const inventoryLinks = useQuery(api.inventoryHub.receiptLinks, society && onTransactions ? { societyId: society._id } : "skip");
+  const assets = useQuery(api.assets.list, society && onTransactions ? { societyId: society._id } : "skip");
+  // Account and fund names for the table and export (not the rules workspace, which carries every transaction).
+  const referenceNames = useQuery(api.financeHome.referenceNames, society && onTransactions ? { societyId: society._id } : "skip") as ReferenceNames | undefined;
   const linkInventoryReceipt = useMutation(api.inventoryHub.linkReceipt);
   const unlinkInventoryReceipt = useMutation(api.inventoryHub.unlinkReceipt);
   const updateAsset = useMutation(api.assets.update);
-  const [linkTxn, setLinkTxn] = useState<any>(null);
   const [linkTargetType, setLinkTargetType] = useState<"asset" | "inventory">("asset");
   const [linkAssetId, setLinkAssetId] = useState("");
   const [linkItemId, setLinkItemId] = useState("");
@@ -167,12 +201,8 @@ export function FinancialsPage() {
   const [budgetErrors, setBudgetErrors] = useState<FieldErrors>({});
   const [budgetGridOpen, setBudgetGridOpen] = useState(false);
   const [subscriptionForm, setSubscriptionForm] = useState<any>(null);
-  const [waveMode, setWaveMode] = useState<"resources" | "structures">("resources");
-  const [waveResourceType, setWaveResourceType] = useState("account");
-  const [waveAccountView, setWaveAccountView] = useState<WaveAccountView>("transaction");
-  const [waveSearch, setWaveSearch] = useState("");
   const [selectedWaveResourceId, setSelectedWaveResourceId] = useState<string | null>(null);
-  const [hideZeroWaveAccounts, setHideZeroWaveAccounts] = useState(false);
+  const [addTransactionOpen, setAddTransactionOpen] = useState(false);
   const [currentViewId, setCurrentViewId] = useState<Id<"views"> | undefined>(undefined);
   const [filterOpen, setFilterOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -186,22 +216,6 @@ export function FinancialsPage() {
     next.set("tab", "imported");
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
-  const [tab, setTab] = useUrlTab(FINANCIALS_TABS, "overview");
-  const waveResources = useQuery(
-    api.waveCache.resources,
-    society
-      ? {
-          societyId: society._id,
-          resourceType: waveResourceType === "all" ? undefined : waveResourceType,
-          search: waveSearch || undefined,
-          limit: 500,
-        }
-      : "skip",
-  );
-  const waveStructures = useQuery(
-    api.waveCache.structures,
-    society ? { societyId: society._id, search: waveSearch || undefined, limit: 100 } : "skip",
-  );
   const selectedWaveResource = useQuery(
     api.waveCache.resource,
     selectedWaveResourceId ? { id: selectedWaveResourceId as any } : "skip",
@@ -248,6 +262,18 @@ export function FinancialsPage() {
     viewId: currentViewId,
   });
   const showMetadataWarning = !tableData.loading && !tableData.objectMetadata;
+  // The quick filters are table filters on three derived fields. A table setup
+  // from before those fields is topped up (by someone who may change settings);
+  // until then the quick filters narrow the rows before the table, as before.
+  const quickIds = useMemo(() => (tableData.objectMetadata ? quickFilterFieldIds(tableData.objectMetadata.fields) : null), [tableData.objectMetadata]);
+  const { loaded: permissionsLoaded, can } = usePermissions();
+  const ensureMetadata = useMutation(api.seedRecordTableMetadata.ensureForSociety);
+  const [metadataTopUp, setMetadataTopUp] = useState(false);
+  useEffect(() => {
+    if (!onTransactions || !society || !tableData.objectMetadata || quickIds || metadataTopUp || !permissionsLoaded || !can("settings:write")) return;
+    setMetadataTopUp(true);
+    void ensureMetadata({ societyId: society._id }).catch(() => undefined);
+  }, [can, ensureMetadata, metadataTopUp, onTransactions, permissionsLoaded, quickIds, society, tableData.objectMetadata]);
   // On phones only the frozen description and one more column fit, so the
   // amount moves up beside the description instead of sitting off-screen.
   const isMobile = useIsMobile();
@@ -257,6 +283,8 @@ export function FinancialsPage() {
       ...column,
       field: { ...column.field, label: "Purchase links" },
     } : column);
+    // The amount column totals what is shown (the filtered net) in the table's footer.
+    columns = columns.map((column) => column.field.name === "amountCents" && !column.aggregateOperation ? { ...column, aggregateOperation: "sum" as const } : column);
     if (isMobile) {
       const ordered = [...columns].sort((a, b) => a.position - b.position);
       const amount = ordered.find((column) => column.field.name === "amountCents");
@@ -265,20 +293,34 @@ export function FinancialsPage() {
         columns = [rest[0], amount, ...rest.slice(1)].map((column, position) => ({ ...column, position }));
       }
     }
-    return { ...tableData.hydratedView, columns };
-  }, [isMobile, tableData.hydratedView]);
+    // The built-in views open on the review queue (To review) unless they say otherwise; "All" is one click away.
+    const view = tableData.hydratedView.view;
+    const filters = quickIds && view.isSystem && !view.filters.some((filter) => filter.fieldMetadataId === quickIds.review)
+      ? withQuickFilter(view.filters, quickIds, "review", "to_review")
+      : view.filters;
+    return { ...tableData.hydratedView, view: { ...view, filters }, columns };
+  }, [isMobile, quickIds, tableData.hydratedView]);
   // `?transaction=` names one linked transaction, or a comma-separated set
   // (every bank payment of a payroll run).
   const focusedTransactionId = searchParams.get("transaction");
   const focusedTransactionIds = useMemo(() => new Set((focusedTransactionId ?? "").split(",").filter(Boolean)), [focusedTransactionId]);
   const focusedTransactions = (transactions ?? []).filter((row) => focusedTransactionIds.has(String(row._id)));
   const focusedTransaction = focusedTransactions.length === 1 ? focusedTransactions[0] : undefined;
-  // The To review / Reviewed queue, categorisation method and tag filters (in the URL).
+  // Without the quick-filter fields: the queue, method and tag held in the URL, as before.
   const txnFilters = useMemo(() => readTransactionFilters(searchParams), [searchParams]);
   const setTxnFilters = (next: TransactionFilterState) => setSearchParams((prev) => withTransactionFilters(prev, next), { replace: true });
   const financeTags = useFinanceTags(society?._id);
   // Detail panel, bulk island, in-place rule editor, rule prompt and payee names.
-  const txnSurface = useTransactionsSurface({ societyId: society?._id, canWrite, transactions, tags: financeTags, reviewSegment: txnFilters.review });
+  // The rules workspace (every transaction) loads on this tab only; names come from a small query.
+  const txnSurface = useTransactionsSurface({
+    societyId: society?._id,
+    canWrite,
+    transactions,
+    tags: financeTags,
+    reviewSegment: quickIds ? tableReview : txnFilters.review,
+    rulesEnabled: onTransactions,
+    references: referenceNames,
+  });
   const runTransactionBulk = useTransactionBulkEdit(society?._id);
   const { decorate: decorateTransactions } = txnSurface;
   const accountsById = useMemo(() => new Map((accounts ?? []).map((account) => [account._id, account])), [accounts]);
@@ -292,27 +334,48 @@ export function FinancialsPage() {
         ...(linksByTransactionId.get(t._id) ?? []).map((link: any) => String(link.assetId ?? link.inventoryItemId ?? link._id)),
         ...(assetsByTransactionId.get(t._id) ?? []).map((asset: any) => String(asset._id)),
       ]).size,
+      // The quick filters' fields: review queue, categorisation methods, tags (split lines included).
+      ...quickFilterValues(t as FilterableTransaction, transactionTagIds(t)),
     }))),
     [transactions, accountsById, linksByTransactionId, assetsByTransactionId, focusedTransactionId, focusedTransactionIds, decorateTransactions],
   );
-  // A linked purchase (`?transaction=`) shows on its own, whatever the queue.
-  const records = useMemo(
-    () => (focusedTransactionId ? allRecords : allRecords.filter((row) => matchesTransactionFilters(row as FilterableTransaction, txnFilters))),
-    [allRecords, focusedTransactionId, txnFilters],
+  // One statement import's lines (`?import=`, from "Review the 42 new lines"): narrowed here,
+  // before the table, and named by a pill in the table's filter row that clears it.
+  const importFilter = useImportFilterChips(onTransactions ? society?._id : undefined);
+  const importScopedRecords = useMemo(
+    () => (txnFilters.importId && !focusedTransactionId ? allRecords.filter((row) => String((row as FilterableTransaction).importId ?? "") === txnFilters.importId) : allRecords),
+    [allRecords, focusedTransactionId, txnFilters.importId],
   );
-  const txnReviewCounts = useMemo(() => reviewCounts(allRecords as FilterableTransaction[], txnFilters), [allRecords, txnFilters]);
+  // A linked purchase (`?transaction=`) shows on its own, whatever the queue. With the
+  // quick-filter fields the table filters itself; without, the rows are narrowed here.
+  const records = useMemo(
+    () => (focusedTransactionId || quickIds ? importScopedRecords : importScopedRecords.filter((row) => matchesTransactionFilters(row as FilterableTransaction, txnFilters))),
+    [importScopedRecords, focusedTransactionId, quickIds, txnFilters],
+  );
+  // The tag field's options are the workspace's tags, so chips and the filter editor name them.
+  const txnObjectMetadata = useMemo(() => {
+    const metadata = tableData.objectMetadata;
+    if (!metadata) return null;
+    const tagOptions = financeTags.options.map((option) => ({ value: option.value, label: option.label, color: option.color }));
+    return { ...metadata, fields: metadata.fields.map((field) => field.name === "tagIds" ? { ...field, config: { ...(field.config ?? {}), options: tagOptions } } : field) };
+  }, [financeTags.options, tableData.objectMetadata]);
   const rulesWorkspace = txnSurface.ruleDrawer.api.workspace;
   const exportLookups = useMemo(
     () => ({
       tagName: financeTags.tagName,
-      fundName: (id: string) => rulesWorkspace?.fundRestrictions.find((fund) => fund._id === id)?.name ?? rulesWorkspace?.archivedFunds?.find((fund) => fund._id === id)?.name,
+      fundName: (id: string) => referenceNames?.fundRestrictions.find((fund) => fund._id === id)?.name ?? referenceNames?.archivedFunds.find((fund) => fund._id === id)?.name,
       accountName: (id: string) => {
-        const account = rulesWorkspace?.accounts.find((row) => row._id === id);
+        const account = referenceNames?.accounts.find((row) => row._id === id);
         return account ? `${account.code ? `${account.code} ` : ""}${account.name}` : undefined;
       },
     }),
-    [financeTags, rulesWorkspace],
+    [financeTags, referenceNames],
   );
+  // The receipt count for the Import menu (the overview's card reads the same subscription).
+  const needsYou = useNeedsYou(onOverview || onTransactions ? society?._id : undefined);
+  const receiptsWaiting = needsYou.result?.counts.receiptsUnmatched;
+  const rulesPending = rulesWorkspace && rulesWorkspace.rules.some((rule) => rule.enabled) ? rulesWorkspace.pendingMatches : 0;
+  const onTransactionAdded = useCallback((id: string) => notifyTransactionsChanged(society?._id, [id]), [society?._id]);
   const { renderSidePanel: renderTransactionSidePanel } = txnSurface;
   const renderTransactionPanel = useMemo(() => renderTransactionSidePanel(allRecords as any[]), [renderTransactionSidePanel, allRecords]);
   const closePurchaseLink = () => {
@@ -363,15 +426,6 @@ export function FinancialsPage() {
   const activeMonthlyCents = activeOperatingSubscriptions.reduce((sum, row) => sum + (row.monthlyEstimateCents ?? monthlyEstimateCents(row)), 0);
   const plannedMonthlyCents = plannedOperatingSubscriptions.reduce((sum, row) => sum + (row.monthlyEstimateCents ?? monthlyEstimateCents(row)), 0);
   const projectedMonthlyCents = activeMonthlyCents + plannedMonthlyCents;
-  const waveResourceTypes = useMemo(() => {
-    const counts = waveSummary?.resourceCounts ?? {};
-    const ordered = ["account", "vendor", "product", "customer", "invoice", "estimate", "salesTax", "business", "availableBusiness"];
-    const types = ordered.filter((type) => counts[type] != null);
-    for (const type of Object.keys(counts)) {
-      if (!types.includes(type)) types.push(type);
-    }
-    return types;
-  }, [waveSummary]);
   const budgetRows = (hub?.budgetRows ?? []) as any[];
   const budgetEvidence = useMemo(() => ({ accounts: accounts ?? [], transactions: transactions ?? [] }), [accounts, transactions]);
   const restrictedSort = useSortableRows(hub?.restrictedAccounts as Array<{ name: string; purpose?: string; balanceCents: number }> | undefined, {
@@ -379,15 +433,19 @@ export function FinancialsPage() {
     purpose: (a) => a.purpose,
     balance: (a) => a.balanceCents,
   });
-  const ledgerRevenueCents = (trialBalance ?? [])
-    .filter((row: any) => row.account?.accountType === "Income")
-    .reduce((sum: number, row: any) => sum + row.creditCents - row.debitCents, 0);
-  const ledgerExpenseCents = (trialBalance ?? [])
-    .filter((row: any) => row.account?.accountType === "Expense")
-    .reduce((sum: number, row: any) => sum + row.debitCents - row.creditCents, 0);
-  const ledgerAssetCents = (trialBalance ?? [])
-    .filter((row: any) => ["Asset", "Bank", "Credit"].includes(row.account?.accountType))
-    .reduce((sum: number, row: any) => sum + row.balanceCents, 0);
+  // Ledger figures for one fiscal year (the current one unless chosen), from the snapshot already loaded.
+  const overviewToday = society ? organizationTodayISO(society) : "";
+  const ledgerYears = useMemo(() => (overviewToday ? fiscalYearChoices(overviewToday, society?.fiscalYearEnd) : []), [overviewToday, society?.fiscalYearEnd]);
+  const ledgerYear = ledgerYears.find((year) => year.label === ledgerYearLabel) ?? ledgerYears[0];
+  const books = sources.books;
+  const booksBasis: AccountingBasis = booksSettings?.accountingBasis === "cash" ? "cash" : "accrual";
+  const ledgerInput = useMemo(
+    () => (books ? { accounts: books.accounts, entries: books.entries, lines: books.lines, basis: booksBasis, currency } : null),
+    [books, booksBasis, currency],
+  );
+  const ledgerYearTotals = useMemo(() => (ledgerInput && ledgerYear ? ledgerTotalsForWindow(ledgerInput, ledgerYear) : null), [ledgerInput, ledgerYear]);
+  const ledgerAssetCents = useMemo(() => (ledgerInput && overviewToday ? ledgerAssetsToDate(ledgerInput, overviewToday) : 0), [ledgerInput, overviewToday]);
+  const hasLedgerLines = Boolean(books && books.lines.length > 0);
   const investedReserves = useInvestedReserves(society?._id);
 
   if (society === undefined) return <PageLoading />;
@@ -396,16 +454,30 @@ export function FinancialsPage() {
 
   // Overview summary figures. Desktop shows them in one card; phones put them
   // in the trends' "More metrics" fold, where the bank balance is already a
-  // headline tile.
-  const ledgerNetCents = ledgerRevenueCents - ledgerExpenseCents;
-  const ledgerTiles = (trialBalance ?? []).length > 0 ? [
-    <StatTile key="ledger-revenue" label="Ledger revenue" value={<Money variant="hero" trimWholeCents cents={ledgerRevenueCents} />} />,
-    <StatTile key="ledger-expenses" label="Ledger expenses" value={<Money variant="hero" trimWholeCents cents={ledgerExpenseCents} />} />,
-    <StatTile key="ledger-net" label="Ledger net" value={<Money variant="hero" trimWholeCents cents={ledgerNetCents} />} tone={ledgerNetCents < 0 ? "danger" : "neutral"} />,
-    // Ledger assets only earn a tile when they differ from the bank balance beside them.
+  // headline tile. Revenue, expenses and net cover one fiscal year, named on
+  // each tile; while the books load the tiles hold their place.
+  const yearLabel = ledgerYear ? `FY ${ledgerYear.label}` : "This fiscal year";
+  const yearRange = ledgerYear ? `${formatDate(ledgerYear.start, "MMM d, yyyy")} – ${formatDate(ledgerYear.end, "MMM d, yyyy")}${ledgerYear.start <= todayISO && todayISO <= ledgerYear.end ? " (to date)" : ""}` : undefined;
+  const loadingValue = <span className="skeleton skeleton--text stat-tile__skeleton" aria-label="Loading" />;
+  const ledgerInfo = (
+    <p>
+      From posted journal entries dated in {yearLabel} ({yearRange}), on the books' {booksBasis} basis. Revenue and
+      expense accounts only; the year-end closing entry is left out, as on the statements.
+    </p>
+  );
+  const ledgerNetCents = ledgerYearTotals?.netCents ?? 0;
+  const ledgerTiles = !books && !sources.error ? [
+    <StatTile key="ledger-revenue" label={`Revenue · ${yearLabel}`} value={loadingValue} />,
+    <StatTile key="ledger-expenses" label={`Expenses · ${yearLabel}`} value={loadingValue} />,
+    <StatTile key="ledger-net" label={`Net · ${yearLabel}`} value={loadingValue} />,
+  ] : hasLedgerLines && ledgerYearTotals ? [
+    <StatTile key="ledger-revenue" label={`Revenue · ${yearLabel}`} value={<Money variant="hero" trimWholeCents cents={ledgerYearTotals.revenueCents} currency={ledgerYearTotals.currency} />} sub={yearRange} info={ledgerInfo} infoLabel="About the ledger figures" />,
+    <StatTile key="ledger-expenses" label={`Expenses · ${yearLabel}`} value={<Money variant="hero" trimWholeCents cents={ledgerYearTotals.expenseCents} currency={ledgerYearTotals.currency} />} sub={yearRange} />,
+    <StatTile key="ledger-net" label={`Net · ${yearLabel}`} value={<Money variant="hero" trimWholeCents cents={ledgerNetCents} currency={ledgerYearTotals.currency} />} sub={ledgerYearTotals.lineCount === 0 ? "Nothing posted in this year" : yearRange} tone={ledgerNetCents < 0 ? "danger" : "neutral"} />,
+    // Ledger assets (a balance today, not a period figure) only earn a tile when they differ from the bank balance beside them.
     ...(hasBankData && hub && hub.totalBalance === ledgerAssetCents
       ? []
-      : [<StatTile key="ledger-assets" label="Ledger assets" value={<Money variant="hero" trimWholeCents cents={ledgerAssetCents} />} />]),
+      : [<StatTile key="ledger-assets" label="Ledger assets" value={<Money variant="hero" trimWholeCents cents={ledgerAssetCents} currency={ledgerYearTotals.currency} />} sub="Balance today" />]),
   ] : [];
   const syncedAt = activeConnection?.lastSyncAtISO ? formatDateTime(activeConnection.lastSyncAtISO) : null;
   const lastSynced = syncedAt ? `Last synced ${syncedAt}` : null;
@@ -416,10 +488,12 @@ export function FinancialsPage() {
     : (syncedAt ? `Synced ${syncedAt}` : undefined);
   const bankBalanceTile = hasBankData && hub
     ? <StatTile label="Bank balance" value={<Money variant="hero" trimWholeCents cents={hub.totalBalance} />} sub={bankBalanceSub} />
-    : null;
+    : !hub && !sources.error
+      ? <StatTile label="Bank balance" value={loadingValue} />
+      : null;
   const bankTiles = hasBankData && hub ? [
     <StatTile key="unrestricted" label="Unrestricted" value={<Money variant="hero" trimWholeCents cents={hub.unrestricted} />} tone={hub.unrestricted < 0 ? "danger" : "neutral"} />,
-    <StatTile key="restricted" label="Restricted funds" value={<Money variant="hero" trimWholeCents cents={hub.totalBalance - hub.unrestricted} />} />,
+    <StatTile key="restricted" label="Restricted bank accounts" value={<Money variant="hero" trimWholeCents cents={hub.totalBalance - hub.unrestricted} />} info={RESTRICTED_BANK_HELP} infoLabel="About restricted bank accounts" />,
   ] : [];
   const desktopBankTiles = restrictedCents === 0 ? [] : bankTiles;
   const hasInvestedReserves = Boolean(investedReserves && investedReserves.activeCount > 0);
@@ -509,18 +583,19 @@ export function FinancialsPage() {
     : [];
 
   return (
+    // Rule runs and undone imports started on this page keep their progress toast while it is open.
+    <RuleJobsProvider societyId={society._id}>
     <div className="page page--wide">
       <PageHeader
         title="Financials"
         icon={<PiggyBank size={16} />}
         iconColor="green"
-        subtitle="Bank balances, budgets, restricted funds and year-end statements."
+        subtitle="What you have, what changed and what needs you: balances, bank transactions, budgets and statements."
         info={
           <>
             <p>
-              Ledger figures come from the posted accounting ledger (accrual basis) and are the authoritative total once
-              transactions are reconciled. The <Link to="/app/treasurer">Treasurer</Link> dashboard shows the
-              bank-transaction view, which can be provisional before reconciliation.
+              Bank figures come from your bank accounts and their transactions. Revenue, expenses and net come from the
+              posted ledger for the fiscal year shown on each tile, on the basis set in Books settings.
             </p>
             <p>
               Year-over-year figures come from each year's recorded financial statements, so they may differ from the
@@ -617,18 +692,23 @@ export function FinancialsPage() {
       {statementImportOpen && (
         <StatementImportDrawer societyId={society._id} onClose={() => setStatementImportOpen(false)} onImported={sources.refresh} />
       )}
-      {tab === "transactions" && <TransactionRulesBar societyId={society._id} onlyWhenActionable />}
-      {(tab === "transactions" || (tab === "overview" && (!hub || currencies.length > 1))) && (
+      {addTransactionOpen && (
+        <AddBankTransactionDrawer open societyId={society._id} canWrite={canWrite} onClose={() => setAddTransactionOpen(false)} onSaved={onTransactionAdded} />
+      )}
+      {/* Rules that would categorise waiting lines: a notice that can be put away, not a standing row. */}
+      {tab === "transactions" && rulesPending > 0 && (
+        <DismissibleNotice id={`rules-pending:${society._id}`} signature={String(rulesPending)}>
+          <TransactionRulesBar societyId={society._id} onlyWhenActionable />
+        </DismissibleNotice>
+      )}
+      {(tab === "overview" && (currencies.length > 1 || sources.error)) || (tab === "transactions" && sources.error) ? (
         <div className={`financials-snapshot financials-snapshot--${tab}`} role="status">
-          {!hub && !sources.error && <span className="financials-snapshot__text">Loading financial data… {sources.progress.toLocaleString()} records</span>}
           {currencies.length > 1 && <Select className="financials-snapshot__currency" aria-label="Summary currency" value={currency} onChange={setOverviewCurrency} options={currencies.map((currency) => ({ value: currency, label: currency }))} />}
-          {tab === "transactions" && canWrite && (
-            <button type="button" className="btn btn--sm" onClick={() => setStatementImportOpen(true)}><FileUp size={12} aria-hidden="true" /> Import statement</button>
-          )}
-          {tab === "transactions" && <MatchReceiptsButton societyId={society._id} />}
           {sources.error && <span className="field__error">{sources.error}</span>}
         </div>
-      )}
+      ) : null}
+
+      {tab === "overview" && <NeedsYouCard societyId={society._id} />}
 
       {tab === "overview" && !activeConnection && (
         <div className="card" style={{ marginBottom: 16 }}>
@@ -664,8 +744,22 @@ export function FinancialsPage() {
 
       {/* Phones show these figures in the trends' "More metrics" fold instead (bank balance as a headline tile).
           Desktop: one row of standard tiles, lined up with the range tiles below. */}
+      {tab === "overview" && (ledgerTiles.length > 0 || bankBalanceTile) && ledgerYears.length > 1 && (
+        <div className="financials-year">
+          <span className="muted">Ledger figures for</span>
+          <Select
+            size="sm"
+            aria-label="Fiscal year for the ledger figures"
+            value={ledgerYear?.label ?? ""}
+            onChange={(label) => setLedgerYearLabel(label)}
+            options={ledgerYears.map((year, index) => ({ value: year.label, label: `FY ${year.label}${index === 0 ? " (current)" : ""}`, hint: `${formatDate(year.start, "MMM yyyy")} – ${formatDate(year.end, "MMM yyyy")}` }))}
+            menuMinWidth={220}
+          />
+          {!hub && !sources.error && <span className="muted financials-year__loading" role="status">Loading the books… {sources.progress.toLocaleString()} records</span>}
+        </div>
+      )}
       {tab === "overview" && !isMobile && (ledgerTiles.length > 0 || bankBalanceTile) && (
-        <div className="stat-grid financials-summary-stats" aria-label={ledgerTiles.length > 0 ? "Ledger and bank summary" : "Bank summary"}>
+        <div className="stat-grid financials-summary-stats" aria-label={ledgerTiles.length > 0 ? "Ledger and bank summary" : "Bank summary"} aria-busy={!hub || undefined}>
           {bankBalanceTile}
           {desktopBankTiles}
           {ledgerTiles}
@@ -732,11 +826,13 @@ export function FinancialsPage() {
       {tab === "overview" && hasBankData && hub && hub.restrictedAccounts.length > 0 && (
         <div className="card" style={{ marginBottom: 16 }}>
           <div className="card__head">
-            <h2 className="card__title">Restricted funds</h2>
-            <InfoPopover label="About restricted funds">
+            <h2 className="card__title">Restricted bank accounts</h2>
+            <span className="card__subtitle">Bank accounts flagged as restricted, with today's balance.</span>
+            <InfoPopover label="About restricted bank accounts">
               <p>
-                Bank accounts flagged as restricted. The fund-by-fund ledger balance is under{" "}
-                <Link to="/app/financials/accounting">Accounting</Link>; the audited figure is in the year's statements.
+                Bank accounts flagged as restricted. Restricted grants are on the <Link to="/app/treasurer">Treasurer</Link> page;
+                fund balances from the ledger are under <Link to="/app/financials/accounting">Accounting</Link>. The audited
+                figure is in the year's statements.
               </p>
             </InfoPopover>
           </div>
@@ -892,12 +988,12 @@ export function FinancialsPage() {
           <div style={{ marginBottom: 16 }}>
             <RecordTableMetadataEmpty societyId={society?._id} objectLabel="financial transaction" />
           </div>
-        ) : tableData.objectMetadata ? (
-          <div style={{ marginBottom: 16 }}>
+        ) : tableData.objectMetadata && txnObjectMetadata ? (
+          <div className="txn-table" style={{ marginBottom: 16 }}>
             <RuleDrawerProvider value={txnSurface.ruleDrawer.api}>
             <RecordTableScope
               tableId="financialTransactions"
-              objectMetadata={tableData.objectMetadata}
+              objectMetadata={txnObjectMetadata}
               hydratedView={financialHydratedView}
               records={records}
               recordPreview
@@ -913,24 +1009,29 @@ export function FinancialsPage() {
                 currentViewId={currentViewId ?? tableData.views[0]?._id ?? null}
                 onChangeView={(viewId) => setCurrentViewId(viewId as Id<"views">)}
                 onOpenFilter={() => setFilterOpen((x) => !x)}
+                // One row: saved view, review queue and quick filters, search, then Import, Add and "…".
+                quickFilters={focusedTransactionId ? undefined : (
+                  <TransactionsQuickFilters ids={quickIds} urlState={txnFilters} onUrlChange={setTxnFilters} rows={importScopedRecords as FilterableTransaction[]} tags={financeTags} />
+                )}
                 actions={
-                  <>
-                    <button type="button" className="btn btn--sm" onClick={() => setExportOpen(true)} disabled={records.length === 0}>
-                      <Download size={12} aria-hidden="true" /> Export
-                    </button>
-                    <button type="button" className="btn btn--sm btn--icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setShortcutsOpen(true)}>
-                      <Keyboard size={14} aria-hidden="true" />
-                    </button>
-                  </>
+                  <TransactionsToolbarMenus
+                    societyId={society._id}
+                    canWrite={canWrite}
+                    receiptsWaiting={receiptsWaiting && receiptsWaiting.count > 0 ? formatNeedsYouCount(receiptsWaiting) : undefined}
+                    onImportStatement={() => setStatementImportOpen(true)}
+                    onAddTransaction={() => setAddTransactionOpen(true)}
+                    onExport={() => setExportOpen(true)}
+                    onShortcuts={() => setShortcutsOpen(true)}
+                    exportDisabled={records.length === 0}
+                  />
                 }
               />
-              {!focusedTransactionId && (
-                <TransactionsFilterBar state={txnFilters} onChange={setTxnFilters} counts={txnReviewCounts} tags={financeTags} />
-              )}
               <RecordTableFilterPopover open={filterOpen} onClose={() => setFilterOpen(false)} />
-              <RecordTableFilterChips />
+              <RecordTableFilterChips extraChips={importFilter.chips} onClearExtra={importFilter.clear} />
               <TransactionLinkFilters />
-              <TransactionsSummary />
+              {quickIds && !focusedTransactionId && <TransactionQuickFilterLink ids={quickIds} />}
+              <TransactionTableWatch ids={quickIds} onPanel={setPanelTransactionId} onReview={setTableReview} />
+              <TransactionsTableEmptyGate ids={quickIds} loading={tableData.loading || transactions === undefined}>
               <RecordTable
                 selectable={canWrite}
                 loading={tableData.loading || transactions === undefined}
@@ -942,16 +1043,7 @@ export function FinancialsPage() {
                   if (field.name === "counterparty") return t.payeeRenamed ? <span title={t.counterparty || t.description}>{t.payeeName}</span> : undefined;
                   if (field.name === "date") return <span title={formatDate(t.date, "EEEE, MMMM d, yyyy")}>{formatShortDate(t.date, todayISO)}</span>;
                   if (field.name === "account") return <span className="muted">{t.account || "—"}</span>;
-                  if (field.name === "category") {
-                    const split = splitLabel(t);
-                    return (
-                      <span className="category-cell">
-                        <CategorizationProvenance txn={t} />
-                        <Badge>{split ?? txnSurface.accountLabels.get(String(t.category)) ?? t.category ?? "uncategorized"}</Badge>
-                        <TagChips tagIds={transactionTagIds(t)} tags={financeTags} />
-                      </span>
-                    );
-                  }
+                  if (field.name === "category") return <TransactionCategoryCell txn={t} societyId={society._id} canWrite={canWrite} accountLabel={(value) => txnSurface.accountLabels.get(value)} tags={financeTags} />;
                   if (field.name === "amountCents") return <Money cents={t.amountCents} currency={t.currency} tone={t.amountCents > 0 ? "in" : "auto"} />;
                   if (field.name === "fundRestrictionId") {
                     if (isSplitTransaction(t)) return <span className="muted">By line</span>;
@@ -987,11 +1079,12 @@ export function FinancialsPage() {
                   return undefined;
                 }}
               />
-              <TransactionsBulkBar societyId={society._id} canWrite={canWrite} exportName="Transactions" tags={financeTags} />
+              </TransactionsTableEmptyGate>
+              <TransactionsBulkBar societyId={society._id} canWrite={canWrite} exportName="Transactions" tags={financeTags} summary={(rows) => <TransactionsSelectionSummary rows={rows} />} />
               <TransactionsExportDialog
                 open={exportOpen}
                 onClose={() => setExportOpen(false)}
-                viewName={txnFilters.review === "reviewed" ? "Transactions - reviewed" : "Transactions - to review"}
+                viewName="Transactions"
                 lookups={exportLookups}
               />
               <TransactionShortcutsSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
@@ -1010,24 +1103,23 @@ export function FinancialsPage() {
         </>
       )}
 
-      {tab === "transactions" && transactions && transactions.length === 0 && (
-        <div className="card financials-empty-card">
-          <EmptyState
-            icon={<PiggyBank size={18} />}
-            title="No transactions yet"
-            description={activeConnection
-              ? `Sync ${providerLabel(activeConnection.provider)} from the page menu, or import a bank CSV above.`
-              : (accounts ?? []).length > 0
-                ? "Import a bank CSV above, or connect a bookkeeping source to sync transactions."
-                : "Connect a bookkeeping source, or set up the chart of accounts so you can import a bank CSV."}
-            action={
-              <>
-                {!activeConnection && <button className="btn-action btn-action--primary" onClick={() => setTab("overview")}>Connect a source</button>}
-                <Link className="btn-action" to="/app/financials/accounting">Set up chart of accounts</Link>
-              </>
-            }
-          />
+      {tab === "transactions" && transactions === undefined && !sources.error && (
+        <div className="card txn-loading" role="status" aria-busy="true">
+          <div className="record-table__loading">
+            {Array.from({ length: 6 }).map((_, index) => <div key={index} className="record-table__loading-row" />)}
+          </div>
+          <p className="muted txn-loading__text">Loading transactions… {sources.progress.toLocaleString()} records</p>
         </div>
+      )}
+
+      {tab === "transactions" && transactions && transactions.length === 0 && (
+        <TransactionsFirstRun
+          canWrite={canWrite}
+          onImportStatement={() => setStatementImportOpen(true)}
+          onAddTransaction={() => setAddTransactionOpen(true)}
+          connectHint={activeConnection ? `Or sync ${providerLabel(activeConnection.provider)} from the page menu.` : undefined}
+          onConnect={!activeConnection && canManageIntegration ? () => setTab("overview") : undefined}
+        />
       )}
 
       {tab === "overview" && importedBudgetReviewCount > 0 && (
@@ -1274,7 +1366,26 @@ export function FinancialsPage() {
         )}
       </Drawer>
     </div>
+    </RuleJobsProvider>
   );
+}
+
+/**
+ * Tells the page which transaction the side panel shows (that line stays
+ * live while it is edited) and which review queue the table's filters show.
+ */
+function TransactionTableWatch({ ids, onPanel, onReview }: { ids: QuickFilterFieldIds | null; onPanel: (id: string | null) => void; onReview: (review: ReviewChoice) => void }) {
+  const panelRecordId = useRecordTableState((state) => state.panelRecordId);
+  const filters = useRecordTableState((state) => state.filters);
+  const review = ids ? quickStateFromFilters(filters, ids).review : "all";
+  useEffect(() => {
+    onPanel(panelRecordId);
+  }, [onPanel, panelRecordId]);
+  useEffect(() => () => onPanel(null), [onPanel]);
+  useEffect(() => {
+    onReview(review);
+  }, [onReview, review]);
+  return null;
 }
 
 type AccountNameRow = { name?: string; parentAccountId?: string | null };

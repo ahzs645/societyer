@@ -99,6 +99,11 @@ const line = (quantity: number, unitPriceCents: number, taxRatePercent?: number,
   assert.deepEqual([0, 1, 2].map((i) => seriesOccurrenceDate(monthly, i)), ["2026-01-31", "2026-02-28", "2026-03-31"]);
   assert.equal(seriesNextIssueDate({ frequency: "quarterly", startDate: "2026-01-15", endKind: "never" }, 2), "2026-07-15");
   assert.equal(seriesNextIssueDate({ frequency: "annually", startDate: "2024-02-29", endKind: "never" }, 1), "2025-02-28");
+  // Week-based series keep the weekday: weekly, every 2 weeks and every 4 weeks.
+  assert.deepEqual([0, 1, 2].map((i) => seriesOccurrenceDate({ frequency: "weekly", startDate: "2026-12-28" }, i)), ["2026-12-28", "2027-01-04", "2027-01-11"]);
+  assert.equal(seriesNextIssueDate({ frequency: "every_2_weeks", startDate: "2026-02-20", endKind: "never" }, 1), "2026-03-06");
+  assert.equal(seriesNextIssueDate({ frequency: "every_4_weeks", startDate: "2026-01-05", endKind: "after_count", endAfterCount: 3 }, 2), "2026-03-02");
+  assert.equal(seriesNextIssueDate({ frequency: "every_4_weeks", startDate: "2026-01-05", endKind: "after_count", endAfterCount: 3 }, 3), null);
   assert.equal(seriesNextIssueDate({ ...monthly, endKind: "after_count", endAfterCount: 3 }, 3), null);
   assert.equal(seriesNextIssueDate({ ...monthly, endKind: "after_count", endAfterCount: 3 }, 2), "2026-03-31");
   assert.equal(seriesNextIssueDate({ ...monthly, endKind: "on_date", endDate: "2026-03-30" }, 2), null);
@@ -173,7 +178,8 @@ assert.equal(yogaOverdue.status, "overdue");
 const suggestion = suggestPaymentTransactions(yogaOverdue, ws.transactions.filter((t: any) => !t.linkedInvoiceId))[0];
 assert.equal(suggestion._id, "static_tx_invoice_yoga");
 await inv.recordPaymentPortable(ctx, { id: yogaOverdue._id, date: today, amountCents: 20000, method: "e_transfer", financialTransactionId: suggestion._id });
-await assert.rejects(() => inv.recordPaymentPortable(ctx, { id: "static_invoice_dues_noor", date: today, amountCents: 100, method: "e_transfer", financialTransactionId: suggestion._id }), /already linked/);
+// The same deposit can't be linked twice to one invoice (other invoices may share what is left of it: check-bank-matching.ts).
+await assert.rejects(() => inv.recordPaymentPortable(ctx, { id: yogaOverdue._id, date: today, amountCents: 100, method: "e_transfer", financialTransactionId: suggestion._id }), /already linked/);
 await assert.rejects(() => inv.recordPaymentPortable(ctx, { id: yogaOverdue._id, date: today, amountCents: 99999, method: "cash" }), /balance/);
 await inv.recordPaymentPortable(ctx, { id: yogaOverdue._id, date: today, amountCents: 30400, method: "cash" });
 ws = await inv.workspacePortable(ctx, { societyId: S });
@@ -215,7 +221,7 @@ await inv.removePortable(ctx, { id: dup });
 await assert.rejects(() => inv.removePortable(ctx, { id }), /drafts/);
 // reminders: open invoices with an email only
 result = await inv.sendRemindersPortable(ctx, { societyId: S, ids: ["static_invoice_dues_grace", "static_invoice_dues_liam", "static_invoice_dues_mina"] });
-assert.deepEqual(result, { created: 1, skippedNoEmail: 0, skippedNotOpen: 2 });
+assert.deepEqual(result, { created: 1, emailed: 0, skippedNoEmail: 0, skippedNotOpen: 2 }, "without a sender set up, reminders are drafted in the Outbox");
 
 // dues: generate for this month's renewals, refuse duplicates, undo gives numbers back
 const settingsBefore = (await inv.workspacePortable(ctx, { societyId: S })).settings.nextNumber;

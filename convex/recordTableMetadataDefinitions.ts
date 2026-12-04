@@ -2874,6 +2874,43 @@ export const RECORD_TABLE_OBJECTS: SeedObject[] = [
           ],
         },
       },
+      // Derived on the transactions page: the review queue a line sits in. The
+      // toolbar's All / To review / Reviewed choice is a filter on this field.
+      {
+        name: "reviewState",
+        label: "Review",
+        fieldType: FIELD_TYPES.SELECT,
+        icon: "CheckCheck",
+        isReadOnly: true,
+        config: {
+          options: [
+            { value: "to_review", label: "To review", color: "blue" },
+            { value: "reviewed", label: "Reviewed", color: "green" },
+          ],
+        },
+      },
+      // Derived: every way the line's category was set (a ruled line can also
+      // be matched). The toolbar's method quick filter is a filter on this field.
+      {
+        name: "categorisationMethods",
+        label: "Categorisation method",
+        fieldType: FIELD_TYPES.MULTI_SELECT,
+        icon: "Zap",
+        isReadOnly: true,
+        config: {
+          options: [
+            { value: "rule", label: "Rule", color: "purple" },
+            { value: "auto", label: "Suggestion / auto", color: "blue" },
+            { value: "manual", label: "Manual", color: "gray" },
+            { value: "matched", label: "Matched", color: "green" },
+            { value: "uncategorised", label: "Uncategorised", color: "amber" },
+            { value: "flagged", label: "Flagged for review", color: "orange" },
+          ],
+        },
+      },
+      // Derived: the line's tags (split lines included). The page supplies the
+      // workspace's tags as options; the toolbar's tag quick filter uses it.
+      { name: "tagIds", label: "Tags", fieldType: FIELD_TYPES.MULTI_SELECT, icon: "Tags", isReadOnly: true, config: { options: [] } },
     ],
     // Column set and widths follow the common bank-ledger layout: who first
     // (the identifier column), then date, a right-aligned amount, where the

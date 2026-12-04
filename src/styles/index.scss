@@ -157,6 +157,7 @@
 @use "transaction-panel";
 @use "source-record"; // Source record panel, imported badges, linked-record rows
 @use "books-transactions"; // review queue, money summary, line items, journal entry, tags page
+@use "finance-home"; // "Needs you", the ledger year picker, the transactions toolbar row
 
 @use "panels-hovercards"; // hover cards, stacked record panels, minimise dock
 

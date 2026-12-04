@@ -1818,12 +1818,36 @@ export type TransactionJournalSyncResult = "unposted" | "external" | "unchanged"
  * skip the transaction and count it (`skippedLocked`). The close date is
  * read once per check function.
  */
-export function createTransactionBooksLock(ctx: PortableQueryCtx, societyId: string) {
+/**
+ * Reads each transaction's posted journal at most once in a mutation that
+ * touches many lines (a rule run, a bulk edit): the books lock and the
+ * journal sync share what was read. The sync forgets a transaction once it
+ * rewrites its lines.
+ */
+export function createPostedJournalReader(ctx: PortableQueryCtx) {
+  const cache = new Map<string, ReturnType<typeof postedJournalForTransaction>>();
+  return {
+    read(transactionId: string) {
+      let hit = cache.get(transactionId);
+      if (!hit) {
+        hit = postedJournalForTransaction(ctx, transactionId);
+        cache.set(transactionId, hit);
+      }
+      return hit;
+    },
+    forget(transactionId: string) {
+      cache.delete(transactionId);
+    },
+  };
+}
+export type PostedJournalReader = ReturnType<typeof createPostedJournalReader>;
+
+export function createTransactionBooksLock(ctx: PortableQueryCtx, societyId: string, journal?: PostedJournalReader) {
   let closeDate: string | null | undefined;
   return async (transactionId: string, nextDate?: string | null): Promise<string | null> => {
     if (closeDate === undefined) closeDate = await booksCloseDate(ctx, societyId);
     if (!closeDate) return null;
-    const { entries } = await postedJournalForTransaction(ctx, transactionId);
+    const { entries } = journal ? await journal.read(transactionId) : await postedJournalForTransaction(ctx, transactionId);
     const entry = entries.find((row) => row.source === TRANSACTION_BACKFILL_SOURCE && row.status === "posted");
     if (!entry) return null;
     return closedBooksError(closeDate, [String(entry.date), nextDate], "edited");
@@ -1851,11 +1875,19 @@ export async function assertTransactionBooksOpen(ctx: PortableQueryCtx, societyI
  * through patchTransactionWithJournal, so a skipped transaction is left as
  * it was and counted).
  */
-export function createTransactionJournalSync(ctx: PortableMutationCtx, societyId: string) {
+export function createTransactionJournalSync(ctx: PortableMutationCtx, societyId: string, journal?: PostedJournalReader) {
   let context: JournalPlanContext | null = null;
   let closeDate: string | null | undefined;
+  // Fiscal periods are read once per sync function (assertPeriodOpen's rule, without a collect per line).
+  let periods: PortableDoc[] | undefined;
+  const periodOpen = async (date: string) => {
+    periods ??= await ctx.db.query("accountingFiscalPeriods").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect();
+    const period = periods.find((row) => row.startDate <= date && row.endDate >= date) ?? null;
+    if (period && period.status !== "open") throw new Error(`Fiscal period ${period.periodLabel} is ${period.status}; reopen it or post an approved adjustment.`);
+    return period;
+  };
   return async (transactionId: string, options: { onLocked?: "throw" | "skip" } = {}): Promise<TransactionJournalSyncResult> => {
-    const { entries, lines } = await postedJournalForTransaction(ctx, transactionId);
+    const { entries, lines } = journal ? await journal.read(transactionId) : await postedJournalForTransaction(ctx, transactionId);
     if (entries.length === 0) return "unposted";
     const entry = entries.find((row) => row.source === TRANSACTION_BACKFILL_SOURCE && row.status === "posted");
     if (!entry) return "external";
@@ -1902,18 +1934,20 @@ export function createTransactionJournalSync(ctx: PortableMutationCtx, societyId
         });
       if (changes.length === 0) return "unchanged";
       if (await lockedByBooks()) return "locked";
+      journal?.forget(transactionId);
       for (const { line, existing } of changes) await ctx.db.patch(existing._id, { description: line.description, tagIds: line.tagIds, updatedAtISO: now });
       return "updated";
     }
     if (await lockedByBooks()) return "locked";
     let period: PortableDoc | null = null;
     try {
-      await assertPeriodOpen(ctx, { societyId, date: String(entry.date) });
-      period = await assertPeriodOpen(ctx, { societyId, date: transaction.date });
+      await periodOpen(String(entry.date));
+      period = await periodOpen(transaction.date);
     } catch (error) {
       if (options.onLocked === "skip") return "locked";
       throw error;
     }
+    journal?.forget(transactionId);
     for (const line of current) await ctx.db.delete(line._id);
     for (const line of desired) {
       await ctx.db.insert("journalLines", {

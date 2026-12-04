@@ -83,6 +83,12 @@ export const invoicePaymentValidator = v.object({
   transactionBefore: v.optional(invoiceLinkedTransactionSnapshotValidator),
   // The deposit's own "Backfill imports" entry, voided while this payment posts it.
   voidedTransactionEntryId: v.optional(v.id("journalEntries")),
+  // One deposit paying several invoices: this payment shares a bank line whose
+  // own posting another invoice's payment took over (shared/bankMatching.ts).
+  sharedDeposit: v.optional(v.boolean()),
+  // The key of the bank reclassification entry, when it was handed over from
+  // another invoice's payment that shared the same deposit.
+  bankTransferKey: v.optional(v.string()),
 });
 
 export const invoiceDeliveryMethodValidator = v.union(v.literal("email"), v.literal("portal"), v.literal("post"), v.literal("hand_delivery"), v.literal("other"));
@@ -178,6 +184,13 @@ export const invoiceTables = {
     documentTemplate: v.optional(invoiceTemplateValidator),
     paymentMethods: v.optional(v.array(invoiceReceivingMethodValidator)),
     paymentInstructions: v.optional(v.string()),
+    // The payment block ends with "Please include INV-0042 in your e-Transfer
+    // message…" (absent on invoices created before the request existed).
+    askPaymentReference: v.optional(v.boolean()),
+    // More addresses that receive the invoice and its reminders, besides billToEmail.
+    ccEmails: v.optional(v.array(v.string())),
+    // "Send reminders automatically" on this invoice (shared/invoiceReminders.ts).
+    autoReminders: v.optional(v.boolean()),
     money: v.optional(invoiceMoneyValidator),
     documentExtras: v.optional(invoiceDocumentExtrasValidator),
     priceListId: v.optional(v.id("invoicePriceLists")),
@@ -265,13 +278,16 @@ export const invoiceTables = {
   invoiceSeries: defineTable({
     societyId: v.id("societies"),
     name: v.string(),
-    frequency: v.string(), // monthly | quarterly | annually
+    frequency: v.string(), // weekly | every_2_weeks | every_4_weeks | monthly | quarterly | annually
     startDate: v.string(),
     nextIssueDate: v.optional(v.string()),
     endKind: v.string(), // never | after_count | on_date
     endAfterCount: v.optional(v.number()),
     endDate: v.optional(v.string()),
     issuedCount: v.number(),
+    // Occurrences skipped on purpose ("Skip next"): they move the date on, not the count.
+    skippedCount: v.optional(v.number()),
+    skippedDates: v.optional(v.array(v.string())),
     // Stored for when an email path exists; issuing stays a manual "mark sent".
     autoSend: v.boolean(),
     status: v.string(), // active | paused | ended
@@ -310,6 +326,12 @@ export const invoiceTables = {
     paymentInstructions: v.optional(v.string()),
     defaultMemo: v.optional(v.string()),
     replyToEmail: v.optional(v.string()),
+    // Ask payers to quote the invoice number (on unless set to false).
+    askPaymentReference: v.optional(v.boolean()),
+    // New invoices start with "Send reminders automatically" on.
+    autoRemindersDefault: v.optional(v.boolean()),
+    // Reminder days relative to the due date (-7 = a week before); unset means the standard four.
+    reminderOffsets: v.optional(v.array(v.number())),
     // GL account mapping. Revenue per catalog item lives on the item
     // (invoiceCatalogItems.accountingAccountId); per category and the default
     // here. Unset receivable / tax / deposit accounts fall back to the chart's

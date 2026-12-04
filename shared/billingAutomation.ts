@@ -1,6 +1,6 @@
 /** Calendar scheduling is shared by hosted cron and local workspaces. */
 export type BillingCadence = "daily" | "weekly" | "monthly";
-export type BillingAutomationKind = "recurring_invoice" | "invoice_reminder" | "report";
+export type BillingAutomationKind = "recurring_invoice" | "invoice_reminder" | "report" | "invoice_send";
 export function validateBillingTimezone(zone: string): string {
   try { new Intl.DateTimeFormat("en", { timeZone: zone }).format(); } catch { throw new Error("Choose a valid IANA timezone, such as America/Vancouver."); }
   return zone;

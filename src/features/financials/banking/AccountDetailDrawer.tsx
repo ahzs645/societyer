@@ -9,6 +9,8 @@ import { formatDate, pluralize } from "../../../lib/format";
 import { transactionFilterHref } from "../insights/transactionFilterLink";
 import { BANK_ACCOUNT_STATUS_TONE, BankAccountActivity, bankAccountMeta, generalLedgerHref } from "./BankAccountsTable";
 import type { BankAccountRow, BankAccountTransactionsPage } from "./types";
+import { AccountHistorySection } from "./AccountHistorySection";
+import { useSociety } from "../../../hooks/useSociety";
 
 const PAGE_SIZE = 50;
 
@@ -42,6 +44,7 @@ export function AccountDetailDrawer({
   onOpenAccount: (id: string) => void;
 }) {
   const merged = account.mergedInto;
+  const society = useSociety();
 
   return (
     <Drawer
@@ -137,6 +140,8 @@ export function AccountDetailDrawer({
           </ul>
         </section>
       )}
+
+      {society && !merged && <AccountHistorySection account={account} societyId={society._id} />}
 
       <AccountTransactions account={account} />
     </Drawer>

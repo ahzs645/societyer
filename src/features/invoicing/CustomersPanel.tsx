@@ -49,6 +49,7 @@ const customersTable = tablePerCurrency((currency) => {
       { name: "outstandingCents", label: "Outstanding", fieldType: FIELD_TYPES.CURRENCY, size: 150, config: money },
       { name: "overdueCents", label: "Overdue", fieldType: FIELD_TYPES.CURRENCY, size: 130, isVisible: false, config: money },
       { name: "lastIssueDate", label: "Last invoice", fieldType: FIELD_TYPES.DATE, size: 130 },
+      { name: "lastPaidDate", label: "Last paid", fieldType: FIELD_TYPES.DATE, size: 130 },
     ],
   });
 });
@@ -63,6 +64,7 @@ type CustomerRecord = {
   outstandingCents: number;
   overdueCents: number;
   lastIssueDate: string | null;
+  lastPaidDate: string | null;
   customer: CustomerSummary;
 };
 
@@ -81,12 +83,13 @@ export function CustomersPanel({ currency = "CAD", customers, organizations, soc
     outstandingCents: customer.outstandingCents,
     overdueCents: customer.overdueCents,
     lastIssueDate: customer.lastIssueDate ?? null,
+    lastPaidDate: customer.lastPaidDate ?? null,
     customer,
   })), [customers]);
 
   const edit = (customer: CustomerSummary) => {
     const saved = organizations.find((party) => party._id === customer.counterpartyId);
-    if (saved) setEditing({ id: saved._id, name: saved.name, contactName: saved.contactName, email: saved.email, phone: saved.phone, address: saved.address, notes: saved.notes });
+    if (saved) setEditing({ id: saved._id, name: saved.name, contactName: saved.contactName, email: saved.email, phone: saved.phone, address: saved.address, notes: saved.notes, ccEmails: saved.ccEmails });
     else setEditing({ name: customer.name, email: customer.email, address: customer.address, oneOffName: customer.name });
   };
 
