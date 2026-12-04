@@ -2707,7 +2707,9 @@ export async function reverseJournalEntryPortable(
   const now = new Date().toISOString();
   const reversalId = await ctx.db.insert("journalEntries", {
     societyId,
-    ...(period?._id ? { fiscalPeriodId: period._id, fiscalYear: period.fiscalYear } : {}),
+    ...(period?._id ? { fiscalPeriodId: period._id } : {}),
+    // Like every entry, the fiscal-year label follows the date (shared/fiscalYearWindow.ts).
+    fiscalYear: await fiscalYearLabelFor(ctx, societyId, reversalDate),
     date: reversalDate,
     memo: `Reversal of ${journalLabel(entry)}: ${why}`.slice(0, 500),
     source: "adjustment",
