@@ -275,6 +275,12 @@ const FINANCE_SOURCE_SCAN_LIMIT = 500;
  * over: the bill's `documentId` and the inbox item (now linked to the bill
  * through `matchedBillId`), both read by index here. Manual payment runs
  * (e-Transfers and cheques) carry no documents.
+ *
+ * A bank line matched to a bill or claim ("Match to…") stores only the
+ * record's id, so what it shows is that bill's file or that claim's receipt,
+ * already cited by the bill and the claim. A reconciliation cites its
+ * statement document (by index); its report is kept on the period, not as a
+ * document. Journal entry attachments are not looked up (see `scans`).
  */
 export async function financeRecordCitesDocument(ctx: PortableQueryCtx, societyId: string, documentId: string): Promise<boolean> {
   const sameSociety = (row: PortableDoc | null | undefined) => !!row && String(row.societyId) === societyId;
@@ -284,6 +290,9 @@ export async function financeRecordCitesDocument(ctx: PortableQueryCtx, societyI
     ["receiptInboxItems", "by_document", "documentId"],
     ["bills", "by_document", "documentId"],
     ["reimbursementImportEntries", "by_receipt_document", "receiptDocumentId"],
+    // The bank or card statement a reconciliation was done against (its kept
+    // report is stored on the period itself, not as a document).
+    ["reconciliationPeriods", "by_statement_document", "statementDocumentId"],
   ];
   for (const [table, index, field] of byIndex) {
     const rows = await ctx.db.query(table).withIndex(index, (q) => q.eq(field, documentId)).take(5);
@@ -292,8 +301,11 @@ export async function financeRecordCitesDocument(ctx: PortableQueryCtx, societyI
   const cites = (row: PortableDoc, fields: string[], arrays: string[]) =>
     fields.some((field) => String(row[field] ?? "") === documentId)
     || arrays.some((field) => Array.isArray(row[field]) && (row[field] as unknown[]).some((id) => String(id) === documentId));
+  // Journal entries keep attachments in an array (`sourceDocumentIds`) on a
+  // table too large to scan and with no index by document, so an entry's
+  // attachment is not a citation here: a finance seat opens it only if
+  // another record cites it.
   const scans: Array<[string, string[], string[]]> = [
-    ["reconciliationPeriods", ["statementDocumentId"], []],
     ["reconciliationRuns", [], ["sourceDocumentIds"]],
     ["adjustingEntries", [], ["sourceDocumentIds"]],
   ];

@@ -158,7 +158,10 @@ export const financeWorkflowTables = {
   })
     .index("by_society", ["societyId"])
     .index("by_account", ["accountId"])
-    .index("by_society_status", ["societyId", "status"]),
+    .index("by_society_status", ["societyId", "status"])
+    // The statement a reconciliation cites, so a finance seat's grant to open
+    // it is one indexed read (shared/functions/documents.ts).
+    .index("by_statement_document", ["statementDocumentId"]),
 
   expenseApprovalRules: defineTable({
     societyId: v.id("societies"),
