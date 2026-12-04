@@ -5,7 +5,7 @@ import { useSociety } from "../hooks/useSociety";
 import { useCurrentUserId } from "../hooks/useCurrentUser";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { ImportCandidatesNotice } from "../components/ImportCandidatesNotice";
-import { Badge, Drawer, EmptyState, Field, Flag } from "../components/ui";
+import { Badge, Drawer, Field, Flag } from "../components/ui";
 import { MoreActionsMenu } from "../components/MoreActionsMenu";
 import { useCreateIntent } from "../hooks/useCreateIntent";
 import { FinanceCreateMenu } from "../features/financials/components/FinanceCreateMenu";
@@ -51,10 +51,13 @@ import {
   matchesTransactionFilters,
   quickFilterFieldIds,
   quickFilterValues,
+  quickStateFromFilters,
   readTransactionFilters,
   withQuickFilter,
   withTransactionFilters,
   type FilterableTransaction,
+  type QuickFilterFieldIds,
+  type ReviewChoice,
   type TransactionFilterState,
 } from "../features/financials/transactions/transactionFilters";
 import { isSplitTransaction, splitLabel, transactionTagIds } from "../../shared/transactionLines";
@@ -144,6 +147,8 @@ export function FinancialsPage() {
   const [overviewCurrency, setOverviewCurrency] = useState<string | undefined>();
   // The open side panel's transaction stays live while it is worked on.
   const [panelTransactionId, setPanelTransactionId] = useState<string | null>(null);
+  // The review queue the table shows (from its filters), so the panel knows when a line leaves it.
+  const [tableReview, setTableReview] = useState<ReviewChoice>("all");
   const watchTransactionIds = useMemo(() => (panelTransactionId ? [panelTransactionId] : []), [panelTransactionId]);
   // The complete ledger and bank snapshot: the overview's figures and the transactions table.
   const sources = useFinanceSources(society?._id, onOverview || onTransactions, { watchTransactionIds });
@@ -312,7 +317,7 @@ export function FinancialsPage() {
     canWrite,
     transactions,
     tags: financeTags,
-    reviewSegment: quickIds ? "all" : txnFilters.review,
+    reviewSegment: quickIds ? tableReview : txnFilters.review,
     rulesEnabled: onTransactions,
     references: referenceNames,
   });
@@ -359,7 +364,8 @@ export function FinancialsPage() {
     }),
     [financeTags, referenceNames],
   );
-  const needsYou = useNeedsYou(society?._id);
+  // The receipt count for the Import menu (the overview's card reads the same subscription).
+  const needsYou = useNeedsYou(onOverview || onTransactions ? society?._id : undefined);
   const receiptsWaiting = needsYou.result?.counts.receiptsUnmatched;
   const rulesPending = rulesWorkspace && rulesWorkspace.rules.some((rule) => rule.enabled) ? rulesWorkspace.pendingMatches : 0;
   const onTransactionAdded = useCallback((id: string) => notifyTransactionsChanged(society?._id, [id]), [society?._id]);
@@ -453,7 +459,7 @@ export function FinancialsPage() {
     </p>
   );
   const ledgerNetCents = ledgerYearTotals?.netCents ?? 0;
-  const ledgerTiles = !books ? [
+  const ledgerTiles = !books && !sources.error ? [
     <StatTile key="ledger-revenue" label={`Revenue · ${yearLabel}`} value={loadingValue} />,
     <StatTile key="ledger-expenses" label={`Expenses · ${yearLabel}`} value={loadingValue} />,
     <StatTile key="ledger-net" label={`Net · ${yearLabel}`} value={loadingValue} />,
@@ -1014,7 +1020,7 @@ export function FinancialsPage() {
               <RecordTableFilterChips />
               <TransactionLinkFilters />
               {quickIds && !focusedTransactionId && <TransactionQuickFilterLink ids={quickIds} />}
-              <PanelTransactionWatch onChange={setPanelTransactionId} />
+              <TransactionTableWatch ids={quickIds} onPanel={setPanelTransactionId} onReview={setTableReview} />
               <TransactionsTableEmptyGate ids={quickIds} loading={tableData.loading || transactions === undefined}>
               <RecordTable
                 selectable={canWrite}
@@ -1362,13 +1368,21 @@ export function FinancialsPage() {
   );
 }
 
-/** Tells the page which transaction the side panel shows, so that line stays live while it is edited. */
-function PanelTransactionWatch({ onChange }: { onChange: (id: string | null) => void }) {
+/**
+ * Tells the page which transaction the side panel shows (that line stays
+ * live while it is edited) and which review queue the table's filters show.
+ */
+function TransactionTableWatch({ ids, onPanel, onReview }: { ids: QuickFilterFieldIds | null; onPanel: (id: string | null) => void; onReview: (review: ReviewChoice) => void }) {
   const panelRecordId = useRecordTableState((state) => state.panelRecordId);
+  const filters = useRecordTableState((state) => state.filters);
+  const review = ids ? quickStateFromFilters(filters, ids).review : "all";
   useEffect(() => {
-    onChange(panelRecordId);
-  }, [onChange, panelRecordId]);
-  useEffect(() => () => onChange(null), [onChange]);
+    onPanel(panelRecordId);
+  }, [onPanel, panelRecordId]);
+  useEffect(() => () => onPanel(null), [onPanel]);
+  useEffect(() => {
+    onReview(review);
+  }, [onReview, review]);
   return null;
 }
 
