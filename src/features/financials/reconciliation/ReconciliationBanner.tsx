@@ -1,7 +1,7 @@
 import { DocumentPreviewByIdButton } from "../../../components/DocumentFilePreview";
 import { useMutation } from "convex/react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, CheckCircle2, FileText, MoreHorizontal, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileText, MoreHorizontal, Pencil, RotateCcw, ScrollText, Trash2 } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { Banner } from "../../../components/ui";
 import { Money } from "../../../components/Money";
@@ -11,7 +11,7 @@ import { useToast } from "../../../components/Toast";
 import { formatDate, pluralize } from "../../../lib/format";
 import { formatMoney, parseMoneyInput } from "../../../lib/money";
 import { PeriodStatusPill, formatPeriodRange } from "./PeriodStatusPill";
-import type { ReconAccount, ReconPeriod } from "./types";
+import type { ReconAccount, ReconPeriod, StatementBooks } from "./types";
 
 /**
  * Header for one statement reconciliation: beginning balance, cleared
@@ -22,12 +22,20 @@ export function ReconciliationBanner({
   period,
   account,
   canWrite,
+  books = null,
+  hasReport = false,
+  onOpenReport,
   onBack,
   onDiscarded,
 }: {
   period: ReconPeriod;
   account?: ReconAccount;
   canWrite: boolean;
+  /** The statement against the books, when the account's books are kept here; its difference must be $0.00 too. */
+  books?: StatementBooks | null;
+  /** The statement's full data has loaded, so its report can open. */
+  hasReport?: boolean;
+  onOpenReport?: () => void;
   onBack: () => void;
   onDiscarded: () => void;
 }) {
@@ -41,6 +49,7 @@ export function ReconciliationBanner({
   const status = period.effectiveStatus;
   const open = period.status === "in_progress";
   const balanced = period.differenceCents === 0;
+  const booksBalanced = !books || books.differenceCents === 0;
   const isLatest = account?.latestEndDate === period.endDate;
 
   const editEnding = async () => {
@@ -68,7 +77,8 @@ export function ReconciliationBanner({
   const complete = async () => {
     try {
       await completePeriod({ id: period._id as any });
-      toast.success("Reconciliation completed", `${period.accountName} is reconciled through ${formatDate(period.endDate)}.`);
+      toast.success("Reconciliation completed", `${period.accountName} is reconciled through ${formatDate(period.endDate)}. The reconciliation report is kept with the statement.`);
+      onOpenReport?.();
     } catch (error: any) {
       toast.error("Could not complete the reconciliation", error?.message);
     }
@@ -77,7 +87,7 @@ export function ReconciliationBanner({
   const reopen = async () => {
     const ok = await confirm({
       title: "Reopen this reconciliation?",
-      message: "You can then change its ending balance and matches. Complete it again once the difference is $0.00.",
+      message: "You can then change its ending balance and matches. Complete it again once the difference is $0.00; a new reconciliation report is kept then.",
       confirmLabel: "Reopen",
       tone: "warn",
     });
@@ -107,9 +117,14 @@ export function ReconciliationBanner({
     }
   };
 
-  const completeBlockedReason = !balanced
-    ? `The difference must be ${formatMoney(0)} to complete.${period.unclearedCount ? ` Match or mark the ${pluralize(period.unclearedCount, "uncleared transaction")} below, or check the ending balance.` : " Check the ending balance against the statement."}`
-    : undefined;
+  const blockedBy = open ? period.blockedBy : undefined;
+  const completeBlockedReason = blockedBy
+    ? blockedBy.message
+    : !balanced
+      ? `The difference must be ${formatMoney(0)} to complete.${period.unclearedCount ? ` Match or mark the ${pluralize(period.unclearedCount, "uncleared transaction")} below, or check the ending balance.` : " Check the ending balance against the statement."}`
+      : !booksBalanced
+        ? `The books differ from the statement by ${formatMoney(books!.differenceCents)}.${books!.notRecorded.length ? ` Record the ${pluralize(books!.notRecorded.length, "bank line")} not in the books yet, under Against the books.` : " Check the outstanding items under Against the books."}`
+        : undefined;
 
   return (
     <section className={`recon-banner recon-banner--${status.replace(/_/g, "-")}`} aria-labelledby="recon-banner-title">
@@ -131,7 +146,7 @@ export function ReconciliationBanner({
               <button
                 type="button"
                 className="btn btn--sm btn--accent"
-                disabled={!canWrite || !balanced}
+                disabled={!canWrite || !balanced || !booksBalanced || Boolean(blockedBy)}
                 aria-describedby={completeBlockedReason ? "recon-complete-reason" : undefined}
                 onClick={() => void complete()}
               >
@@ -139,9 +154,16 @@ export function ReconciliationBanner({
               </button>
             </>
           ) : (
-            <button type="button" className="btn btn--sm" disabled={!canWrite} onClick={() => void reopen()}>
-              <RotateCcw size={12} aria-hidden="true" /> Reopen
-            </button>
+            <>
+              {onOpenReport && (
+                <button type="button" className="btn btn--sm" disabled={!hasReport} onClick={onOpenReport}>
+                  <ScrollText size={12} aria-hidden="true" /> Report
+                </button>
+              )}
+              <button type="button" className="btn btn--sm" disabled={!canWrite} onClick={() => void reopen()}>
+                <RotateCcw size={12} aria-hidden="true" /> Reopen
+              </button>
+            </>
           )}
           {open && isLatest && (
             <Menu
@@ -160,7 +182,8 @@ export function ReconciliationBanner({
       {status === "out_of_balance" && (
         <Banner tone="danger" title="Balances no longer match">
           A transaction dated in this statement period was added, changed or unmatched after the reconciliation was
-          completed{period.outOfBalanceAtISO ? ` (noticed ${formatDate(period.outOfBalanceAtISO)})` : ""}. Reopen it to review
+          completed{period.outOfBalanceAtISO ? ` (noticed ${formatDate(period.outOfBalanceAtISO)})` : ""}.
+          {period.outOfBalanceByName ? ` ${period.outOfBalanceNote ?? "A line was changed"} by ${period.outOfBalanceByName}.` : ""} Reopen it to review
           the lines below and complete it again.
         </Banner>
       )}
@@ -187,7 +210,7 @@ export function ReconciliationBanner({
           <dd><Money cents={period.endingBalanceCents} /></dd>
         </div>
         <div className={`recon-figure recon-figure--difference${balanced ? " is-zero" : " is-off"}`}>
-          <dt>Difference</dt>
+          <dt>{books ? "Ticked-off difference" : "Difference"}</dt>
           <dd><Money cents={period.differenceCents} signDisplay="exceptZero" /></dd>
         </div>
       </dl>
@@ -203,7 +226,17 @@ export function ReconciliationBanner({
           </Link></>
         )}
         {open && completeBlockedReason && (
-          <span id="recon-complete-reason" className="recon-banner__reason">{completeBlockedReason}</span>
+          <span id="recon-complete-reason" className="recon-banner__reason">
+            {completeBlockedReason}
+            {blockedBy && (
+              <>
+                {" "}
+                <Link to={`/app/reconciliation?account=${encodeURIComponent(period.accountId)}&period=${encodeURIComponent(blockedBy.periodId)}`}>
+                  Open the {formatPeriodRange(blockedBy.startDate, blockedBy.endDate)} statement
+                </Link>
+              </>
+            )}
+          </span>
         )}
       </div>
     </section>

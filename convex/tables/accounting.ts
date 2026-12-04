@@ -262,6 +262,9 @@ export const accountingTables = {
     invoicePaymentRelease: v.optional(v.object({ date: v.string(), journalEntryIds: v.array(v.id("journalEntries")) })),
     matchedId: v.optional(v.string()),
     reconciliationNote: v.optional(v.string()),
+    // The date a line is reconciled under when the bank put it on another
+    // statement than its own date suggests (moved to the previous or next one).
+    reconciliationDate: v.optional(v.string()),
     // Categorisation provenance: how the category was set (rule | suggestion |
     // manual) and, for rules, which rule and what it replaced (for undo).
     categorizedBy: v.optional(v.string()),

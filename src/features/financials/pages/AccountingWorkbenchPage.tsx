@@ -20,7 +20,6 @@ import { Select } from "../../../components/Select";
 import { DatePicker } from "../../../components/DatePicker";
 import { PageHeader, SeedPrompt } from "../../../pages/_helpers";
 import { formatDate } from "../../../lib/format";
-import { formatMoney } from "../../../lib/money";
 import { Money } from "../../../components/Money";
 import { StatTile } from "../../../components/StatTile";
 import { TrialBalanceReport } from "../components/TrialBalanceReport";
@@ -37,17 +36,23 @@ import {
   validateFiscalPeriodInput,
   type FieldErrors,
 } from "../../../../shared/recordValidation";
-import { todayDateOnly } from "../../../../shared/dateOnly";
+import { addDaysToDateOnly, todayDateOnly } from "../../../../shared/dateOnly";
+import { fiscalYearWindowForDate } from "../../../../shared/fiscalYearWindow";
 import { FUND_CLASS_LABELS, RESTRICTED_FUND_CLASSES, fundClassOf } from "../../../../shared/fundStatements";
 import { Segmented } from "../../../components/primitives";
 import { downloadXlsx } from "@/lib/xlsx";
 import { readLastExportFormat, rememberExportFormat } from "@/lib/tableExport";
 import { accountingExportSheet, accountingWorkbook, baseFileName, type AccountingExportKind } from "../lib/accountingXlsx";
+import { CloseReadinessList } from "../reconciliation/CloseReadinessList";
 
-type DrawerKind = "period" | "closePeriod" | "opening" | "journal" | "candidate" | "reconciliation" | "counterparty" | "fundRestriction" | "backfill" | null;
+type DrawerKind = "period" | "closePeriod" | "opening" | "journal" | "candidate" | "counterparty" | "fundRestriction" | "backfill" | null;
 
-/** The fiscal period being closed, and whether to lock the books through its end too. */
-type ClosingPeriod = { id: string; periodLabel: string; endDate: string; lockBooks: boolean };
+/** The fiscal period being closed, whether to lock the books through its end too, and the reason to close past open items. */
+type ClosingPeriod = { id: string; periodLabel: string; startDate: string; endDate: string; lockBooks: boolean; reason: string; warnings?: number };
+
+/** An earlier ledger reconciliation (accounting.reconciliationRuns), kept readable. */
+type LedgerRun = { _id: string; statementDate: string; accountLabel: string; statementBalanceCents: number; bookBalanceCents: number | null; status: string; reconciledAtISO: string | null };
+const LEDGER_RUN_STATUS: Record<string, string> = { draft: "Difference", ready: "Balanced", reconciled: "Reconciled", reopened: "Reopened" };
 
 const EXPORT_KINDS = [
   ["chart_of_accounts", "Chart of accounts"],
@@ -209,11 +214,6 @@ export function AccountingWorkbenchPage() {
     fundRestrictionId: "",
     grantId: "",
   });
-  const [reconciliationForm, setReconciliationForm] = useState({
-    financialAccountId: "",
-    statementDate: today(),
-    statementBalance: "",
-  });
   const [counterpartyForm, setCounterpartyForm] = useState({ name: "", kind: "vendor", email: "", taxIdentifier: "" });
   const BLANK_FUND = { id: "", name: "", purpose: "", status: "active", fundClass: "externally_restricted", startDate: "", endDate: "" };
   const [fundForm, setFundForm] = useState(BLANK_FUND);
@@ -237,8 +237,7 @@ export function AccountingWorkbenchPage() {
   const postOpening = useMutation(api.accounting.postOpeningBalances);
   const upsertJournal = useMutation(api.accounting.upsertJournalEntry);
   const postAllocation = useMutation(api.accounting.postTransactionCandidateAllocation);
-  const createRecon = useMutation(api.accounting.createReconciliationRun);
-  const setReconStatus = useMutation(api.accounting.setReconciliationRunStatus);
+  const ledgerRuns = useQuery(api.accounting.reconciliationRuns, society ? { societyId: society._id } : "skip") as LedgerRun[] | undefined;
   const upsertCounterparty = useMutation(api.accounting.upsertCounterparty);
   const upsertFundRestriction = useMutation(api.accounting.upsertFundRestriction);
   const chartCsv = useQuery(api.accounting.exportCsv, society && canExport ? { societyId: society._id, kind: "chart_of_accounts" } : "skip");
@@ -293,16 +292,34 @@ export function AccountingWorkbenchPage() {
     }
   };
 
-  const startClosePeriod = (period: { _id: string; periodLabel: string; endDate: string }) => {
-    setClosingPeriod({ id: String(period._id), periodLabel: period.periodLabel, endDate: period.endDate, lockBooks: false });
+  /**
+   * A new fiscal period defaults to the organization's fiscal year (its year
+   * end, else December 31): the year after the latest period, or the current one.
+   */
+  const startNewPeriod = () => {
+    const yearEndSetting = typeof society.fiscalYearEnd === "string" ? society.fiscalYearEnd : null;
+    const latestEnd = (periods ?? []).map((period: { endDate: string }) => period.endDate).sort().at(-1);
+    const window = fiscalYearWindowForDate((latestEnd ? addDaysToDateOnly(latestEnd, 1) : null) ?? today(), [], yearEndSetting);
+    setPeriodForm({ fiscalYear: window.label, periodLabel: `FY ${window.label}`, startDate: window.startDate, endDate: window.endDate });
+    setDrawer("period");
+  };
+
+  const startClosePeriod = (period: { _id: string; periodLabel: string; startDate: string; endDate: string }) => {
+    setClosingPeriod({ id: String(period._id), periodLabel: period.periodLabel, startDate: period.startDate, endDate: period.endDate, lockBooks: false, reason: "" });
     setDrawer("closePeriod");
   };
+  // Closing past the readiness list's warnings needs a reason.
+  const closeNeedsReason = Boolean(closingPeriod && (closingPeriod.warnings === undefined || (closingPeriod.warnings > 0 && closingPeriod.reason.trim().length < 3)));
 
   const saveClosePeriod = () => {
     if (!closingPeriod) return;
     const lockBooks = closingPeriod.lockBooks && canLockThrough(closingPeriod.endDate);
     return run(async () => {
-      await closePeriod({ id: closingPeriod.id as Id<"accountingFiscalPeriods">, lockBooks });
+      await closePeriod({
+        id: closingPeriod.id as Id<"accountingFiscalPeriods">,
+        lockBooks,
+        ...(closingPeriod.warnings ? { overrideReason: closingPeriod.reason.trim() } : {}),
+      });
       setDrawer(null);
       setClosingPeriod(null);
     }, lockBooks ? `${closingPeriod.periodLabel} closed and books locked through ${formatDate(closingPeriod.endDate)}` : `${closingPeriod.periodLabel} closed`);
@@ -406,30 +423,6 @@ export function AccountingWorkbenchPage() {
       });
       setDrawer(null);
     }, "Candidate posted to journal");
-
-  const saveReconciliation = () => {
-    const errors: FieldErrors = {};
-    if (!reconciliationForm.financialAccountId) errors.financialAccountId = "Choose the bank or cash account to reconcile.";
-    if (!reconciliationForm.statementDate) errors.statementDate = "Enter the statement date.";
-    if (reconciliationForm.statementBalance.trim() === "" || !Number.isFinite(Number(reconciliationForm.statementBalance))) {
-      errors.statementBalance = "Enter the closing balance shown on the statement.";
-    }
-    setFormErrors(errors);
-    if (hasErrors(errors)) return;
-    return run(async () => {
-      const result = await createRecon({
-        societyId: society._id,
-        financialAccountId: reconciliationForm.financialAccountId as any,
-        statementDate: reconciliationForm.statementDate,
-        statementBalanceCents: centsFromInput(reconciliationForm.statementBalance),
-      });
-      if (result.differenceCents === 0) {
-        await setReconStatus({ id: result.runId, status: "reconciled" });
-      }
-      setDrawer(null);
-      toast.info(`Book balance ${formatMoney(result.bookBalanceCents)} · difference ${formatMoney(result.differenceCents)}`);
-    }, "Reconciliation run created");
-  };
 
   const saveCounterparty = () => {
     const errors = validateCounterpartyInput(counterpartyForm);
@@ -542,8 +535,8 @@ export function AccountingWorkbenchPage() {
         info={
           <>
             <p>
-              <Link to="/app/reconciliation">Bank reconciliation</Link> matches imported bank lines to records, while
-              ledger reconciliation here checks the journal against a statement balance.
+              Reconcile each bank statement on <Link to="/app/reconciliation">Bank reconciliation</Link>: it ticks off the bank
+              lines and compares the statement with the books, listing outstanding cheques and deposits in transit.
             </p>
             <p>
               Use <strong>Post bank transactions to journal</strong> (under More) to post synced or manual bank
@@ -563,7 +556,7 @@ export function AccountingWorkbenchPage() {
                   disabled: !canWrite || busy,
                   onSelect: () => run(async () => { await seedChart({ societyId: society._id }); }, "Chart of accounts seeded"),
                 },
-                { id: "period", label: "Add fiscal period", icon: <PlusCircle size={14} />, disabled: !canWrite, onSelect: () => setDrawer("period") },
+                { id: "period", label: "Add fiscal period", icon: <PlusCircle size={14} />, disabled: !canWrite, onSelect: startNewPeriod },
                 { id: "opening", label: "Opening balances", icon: <FileSpreadsheet size={14} />, disabled: !canWrite, onSelect: () => setDrawer("opening") },
                 { id: "backfill", label: "Post bank transactions to journal", icon: <FileSpreadsheet size={14} />, disabled: !canWrite || busy, onSelect: () => setDrawer("backfill") },
                 { id: "bank-reconciliation", label: "Bank reconciliation", icon: <GitCompareArrows size={14} />, onSelect: () => navigate("/app/reconciliation") },
@@ -578,7 +571,7 @@ export function AccountingWorkbenchPage() {
                 // the other entries as well as with the setup tools under More.
                 { id: "opening", label: "Opening balances", icon: <FileSpreadsheet size={14} />, onSelect: () => setDrawer("opening") },
                 { id: "candidate", label: "Allocate imported transaction", icon: <Split size={14} />, onSelect: () => setDrawer("candidate") },
-                { id: "reconciliation", label: "Ledger reconciliation", icon: <Scale size={14} />, onSelect: () => setDrawer("reconciliation") },
+                { id: "reconciliation", label: "Bank reconciliation", icon: <Scale size={14} />, onSelect: () => navigate("/app/reconciliation") },
               ]}
             />
           </>
@@ -633,6 +626,35 @@ export function AccountingWorkbenchPage() {
             ))}
             {(periods ?? []).length === 0 && <div className="muted accounting-empty">No fiscal periods yet.</div>}
           </div>
+        </section>
+
+        <section className="card" id="reconciliation">
+          <div className="card__head">
+            <h2 className="card__title">Reconciliation</h2>
+            <span className="card__subtitle">Statements are reconciled against the bank lines and the books in one place.</span>
+            <Link className="btn-action books-card-link" to="/app/reconciliation"><Scale size={12} aria-hidden="true" /> Bank reconciliation</Link>
+          </div>
+          {(ledgerRuns ?? []).length > 0 ? (
+            <div className="accounting-list" aria-label="Earlier ledger reconciliations">
+              <div className="muted accounting-note">Earlier ledger reconciliations, kept for reference.</div>
+              {(ledgerRuns ?? []).map((runRow) => (
+                <div className="accounting-row" key={runRow._id}>
+                  <div>
+                    <strong>{runRow.accountLabel}</strong>
+                    <div className="muted">Statement {formatDate(runRow.statementDate)}{runRow.reconciledAtISO ? ` · reconciled ${formatDate(runRow.reconciledAtISO)}` : ""}</div>
+                  </div>
+                  <div className="accounting-row__actions">
+                    <span className="accounting-run__amount"><Money cents={runRow.statementBalanceCents} /></span>
+                    <Badge tone={runRow.status === "reconciled" ? "success" : runRow.status === "draft" ? "warn" : "neutral"}>{LEDGER_RUN_STATUS[runRow.status] ?? runRow.status}</Badge>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="muted accounting-empty">
+              Reconcile each bank or card statement on Bank reconciliation. It lists outstanding cheques and deposits in transit, and keeps a report with each completed statement.
+            </div>
+          )}
         </section>
 
         <section className="card">
@@ -808,7 +830,7 @@ export function AccountingWorkbenchPage() {
         open={drawer === "closePeriod" && closingPeriod != null}
         onClose={() => setDrawer(null)}
         title={closingPeriod ? `Close ${closingPeriod.periodLabel}` : "Close fiscal period"}
-        footer={<><button className="btn" onClick={() => setDrawer(null)}>Cancel</button><button className="btn btn--accent" disabled={!canWrite || busy} onClick={saveClosePeriod}>{closingPeriod?.lockBooks && canLockThrough(closingPeriod.endDate) ? "Close and lock" : "Close period"}</button></>}
+        footer={<><button className="btn" onClick={() => setDrawer(null)}>Cancel</button><button className="btn btn--accent" disabled={!canWrite || busy || closeNeedsReason} onClick={saveClosePeriod}>{closingPeriod?.lockBooks && canLockThrough(closingPeriod.endDate) ? "Close and lock" : "Close period"}</button></>}
       >
         {closingPeriod && (
           <div className="col">
@@ -832,6 +854,14 @@ export function AccountingWorkbenchPage() {
                 Entries dated on or before {formatDate(closingPeriod.endDate)} can't be posted, edited or voided, adjustments included, until an admin moves the close date in Books settings.
               </Banner>
             )}
+            <CloseReadinessList
+              societyId={society._id}
+              startDate={closingPeriod.startDate}
+              endDate={closingPeriod.endDate}
+              reason={closingPeriod.reason}
+              onReasonChange={(reason) => setClosingPeriod((current) => (current ? { ...current, reason } : current))}
+              onWarningsChange={(warnings) => setClosingPeriod((current) => (current && current.warnings !== warnings ? { ...current, warnings } : current))}
+            />
           </div>
         )}
       </Drawer>
@@ -897,13 +927,6 @@ export function AccountingWorkbenchPage() {
         canWrite={canWrite}
       />
 
-      <Drawer open={drawer === "reconciliation"} onClose={() => setDrawer(null)} title="Create reconciliation run" footer={<><button className="btn" onClick={() => setDrawer(null)}>Cancel</button><button className="btn btn--accent" disabled={!canWrite || (busy)} onClick={saveReconciliation}>Create</button></>}>
-        <div className="col">
-          <Field label="Financial account" required error={formErrors.financialAccountId}><AccountSelect accounts={cashAccounts} value={reconciliationForm.financialAccountId} onChange={(financialAccountId) => setReconciliationForm({ ...reconciliationForm, financialAccountId })} /></Field>
-          <Field label="Statement date" required error={formErrors.statementDate}><DatePicker value={reconciliationForm.statementDate} onChange={(value) => setReconciliationForm({ ...reconciliationForm, statementDate: value })} /></Field>
-          <Field label="Statement balance" required error={formErrors.statementBalance}><input className="input" type="number" value={reconciliationForm.statementBalance} onChange={(e) => setReconciliationForm({ ...reconciliationForm, statementBalance: e.target.value })} /></Field>
-        </div>
-      </Drawer>
     </div>
   );
 }

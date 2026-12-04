@@ -97,12 +97,12 @@ export function MonthSummary({
                 <SquareArrowOutUpRight size={12} aria-hidden="true" /> Open statement
               </button>
               {open && auto?.ready && !balanced && (
-                <button type="button" className="btn btn--sm btn--accent" disabled={!canWrite || busy} onClick={() => void runAuto()}>
+                <button type="button" className="btn btn--sm btn--accent" disabled={!canWrite || busy || Boolean(period.blockedBy)} onClick={() => void runAuto()}>
                   <Sparkles size={12} aria-hidden="true" /> Auto-reconcile
                 </button>
               )}
               {open && (
-                <button type="button" className={`btn btn--sm${auto?.ready && !balanced ? "" : " btn--accent"}`} disabled={!canWrite || busy || !balanced} onClick={markReconciled}>
+                <button type="button" className={`btn btn--sm${auto?.ready && !balanced ? "" : " btn--accent"}`} disabled={!canWrite || busy || !balanced || Boolean(period.blockedBy)} onClick={markReconciled}>
                   <CheckCircle2 size={12} aria-hidden="true" /> Mark reconciled
                 </button>
               )}
@@ -136,7 +136,15 @@ export function MonthSummary({
         {detail.statementDocument && (
           <Link to={`/app/documents/${detail.statementDocument._id}`} className="recon-banner__doc"><FileText size={12} aria-hidden="true" /> {detail.statementDocument.title}</Link>
         )}
-        {open && auto && (
+        {open && period.blockedBy && (
+          <span className="recon-banner__reason" role="status">
+            {period.blockedBy.message}{" "}
+            <button type="button" className="link-button" onClick={() => onOpenPeriod(period.blockedBy!.periodId)}>
+              Open the {formatPeriodRange(period.blockedBy.startDate, period.blockedBy.endDate)} statement
+            </button>
+          </span>
+        )}
+        {open && auto && !period.blockedBy && (
           <span className={`recon-month-summary__auto${auto.ready ? " is-ready" : ""}`} role="status">
             {balanced
               ? "The difference is $0.00: mark it reconciled to complete the statement."

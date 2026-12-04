@@ -327,6 +327,17 @@ const BILLING_COMMERCE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "billingDocuments:invoiceRepair", handler: billingDocumentsFns.invoiceRepairGuardedPortable }),
 ];
 
+// The statement reconciliation tied to the books (one statement, moving a line, matching a book entry).
+const RECONCILIATION_BOOKS_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "reconciliation:statement", handler: reconciliationFns.statementPortable }),
+  definePortableMutation({ name: "reconciliation:moveTransaction", handler: reconciliationFns.moveTransactionPortable }),
+  definePortableMutation({ name: "reconciliation:matchBookEntry", handler: reconciliationFns.matchBookEntryPortable }),
+  definePortableMutation({ name: "reconciliation:unmatchBookEntry", handler: reconciliationFns.unmatchBookEntryPortable }),
+  definePortableMutation({ name: "reconciliation:setBookLineCleared", handler: reconciliationFns.setBookLineClearedPortable }),
+  definePortableQuery({ name: "reconciliation:closeReadiness", handler: reconciliationFns.closeReadinessPortable }),
+  definePortableQuery({ name: "accounting:reconciliationRuns", handler: accountingFns.reconciliationRunsPortable }),
+];
+
 // Things attached to a task (kept apart: one more entry in the list below is past what the checker can type).
 const TASK_ATTACHMENT_FUNCTIONS: PortableFunctionDef[] = [
   // taskAttachments
@@ -572,6 +583,7 @@ const SCHEDULE_FUNCTIONS: PortableFunctionDef[] = [
 
 export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   ...PAYMENTS_AND_SCHEDULES_FUNCTIONS,
+  ...RECONCILIATION_BOOKS_FUNCTIONS,
   ...PAYMENT_BATCH_FUNCTIONS,
   ...SCHEDULE_FUNCTIONS,
   definePortableQuery({ name: "personHistory:overview", handler: personHistoryFns.overview }),

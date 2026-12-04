@@ -69,6 +69,9 @@ import { SYSTEM_ACCOUNT_SUBTYPES, isSubtypeForType, systemAccountReason } from "
 import { todayDateOnly } from "../dateOnly";
 import { RESTRICTED_FUND_CLASSES } from "../fundStatements";
 import { claimsItc, loadSalesTaxSettings } from "./salesTaxLock";
+import { fiscalYearLabelForDate, fiscalYearSelection, inFiscalYear, type FiscalPeriodLike, type FiscalYearSelection } from "../fiscalYearWindow";
+import { computeCloseReadiness } from "./reconciliation";
+import { overrideNote, readinessWarnings } from "../closeReadiness";
 
 const ACCOUNT_TYPES = ["Asset", "Liability", "Equity", "Income", "Expense"] as const;
 const NORMAL_BALANCES = ["debit", "credit"] as const;
@@ -160,10 +163,37 @@ function csvRows(rows: unknown[][]) {
   return rows.map((row) => row.map(csvEscape).join(",")).join("\n");
 }
 
+/** The fiscal-period records and the organization's year end, which together say where each fiscal year starts and ends. */
+async function fiscalYearContext(ctx: PortableQueryCtx, societyId: string): Promise<{ periods: FiscalPeriodLike[]; fiscalYearEnd: string | null }> {
+  const [periods, society] = await Promise.all([
+    ctx.db.query("accountingFiscalPeriods").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(500),
+    ctx.db.get(societyId),
+  ]);
+  return {
+    periods: periods.map((row) => ({ fiscalYear: row.fiscalYear as string | undefined, startDate: String(row.startDate), endDate: String(row.endDate) })),
+    fiscalYearEnd: typeof society?.fiscalYearEnd === "string" ? society.fiscalYearEnd : null,
+  };
+}
+
+/** Entries are picked for a fiscal year by date (shared/fiscalYearWindow.ts); null selects every year. */
+export async function fiscalYearSelectionFor(ctx: PortableQueryCtx, societyId: string, fiscalYear?: string): Promise<FiscalYearSelection | null> {
+  if (!String(fiscalYear ?? "").trim()) return null;
+  const { periods, fiscalYearEnd } = await fiscalYearContext(ctx, societyId);
+  return fiscalYearSelection(fiscalYear, periods, fiscalYearEnd);
+}
+
+/** The fiscal-year label stored on an entry: always derived from its date, never typed. */
+export async function fiscalYearLabelFor(ctx: PortableQueryCtx, societyId: string, date: string): Promise<string | undefined> {
+  const { periods, fiscalYearEnd } = await fiscalYearContext(ctx, societyId);
+  return fiscalYearLabelForDate(date, periods, fiscalYearEnd);
+}
+
 // The trial balance, legacy ledger and fund balances read the books' basis
 // (Books settings), so an invoice or bill counts once: accrual-only and
-// cash-only entries never both land in one total.
+// cash-only entries never both land in one total. A fiscal year picks entries
+// by date, not by their stored label.
 async function buildTrialBalance(ctx: any, societyId: string, fiscalYear?: string) {
+  const selection = await fiscalYearSelectionFor(ctx, societyId, fiscalYear);
   const [accounts, entries, allLines, basis] = await Promise.all([
     ctx.db.query("financialAccounts").withIndex("by_society", (q: any) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("journalEntries").withIndex("by_society_status", (q: any) => q.eq("societyId", societyId).eq("status", "posted")).collect(),
@@ -172,7 +202,7 @@ async function buildTrialBalance(ctx: any, societyId: string, fiscalYear?: strin
   ]);
   const entryIds = new Set(
     entries
-      .filter((entry: any) => (!fiscalYear || entry.fiscalYear === fiscalYear) && entryCountsForBasis(entry, basis))
+      .filter((entry: any) => inFiscalYear(entry, selection) && entryCountsForBasis(entry, basis))
       .map((entry: any) => String(entry._id)),
   );
   const accountById = new Map(accounts.map((account: any) => [String(account._id), account]));
@@ -194,6 +224,7 @@ async function buildTrialBalance(ctx: any, societyId: string, fiscalYear?: strin
 }
 
 async function buildGeneralLedger(ctx: any, societyId: string, fiscalYear?: string, accountId?: string) {
+  const selection = await fiscalYearSelectionFor(ctx, societyId, fiscalYear);
   const [entries, lines, accounts, basis] = await Promise.all([
     ctx.db.query("journalEntries").withIndex("by_society_status", (q: any) => q.eq("societyId", societyId).eq("status", "posted")).collect(),
     accountId
@@ -202,7 +233,7 @@ async function buildGeneralLedger(ctx: any, societyId: string, fiscalYear?: stri
     ctx.db.query("financialAccounts").withIndex("by_society", (q: any) => q.eq("societyId", societyId)).collect(),
     booksAccountingBasis(ctx, societyId),
   ]);
-  const entryById = new Map(entries.filter((entry: any) => (!fiscalYear || entry.fiscalYear === fiscalYear) && entryCountsForBasis(entry, basis)).map((entry: any) => [String(entry._id), entry]));
+  const entryById = new Map(entries.filter((entry: any) => inFiscalYear(entry, selection) && entryCountsForBasis(entry, basis)).map((entry: any) => [String(entry._id), entry]));
   const accountById = new Map(accounts.map((account: any) => [String(account._id), account]));
   return lines
     .filter((line: any) => entryById.has(String(line.journalEntryId)))
@@ -279,6 +310,7 @@ export async function restrictedFundBalancesPortable(
   { societyId, fiscalYear }: { societyId: string; fiscalYear?: string },
 ) {
   await requireSocietyMembership(ctx, societyId);
+  const selection = await fiscalYearSelectionFor(ctx, societyId, fiscalYear);
   const [restrictions, entries, lines, basis] = await Promise.all([
     ctx.db.query("fundRestrictions").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("journalEntries").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "posted")).collect(),
@@ -287,7 +319,7 @@ export async function restrictedFundBalancesPortable(
   ]);
   const entryIds = new Set(
     entries
-      .filter((entry) => (!fiscalYear || entry.fiscalYear === fiscalYear) && entryCountsForBasis({ basis: entry.basis, source: entry.source }, basis))
+      .filter((entry) => inFiscalYear(entry, selection) && entryCountsForBasis({ basis: entry.basis, source: entry.source }, basis))
       .map((entry) => String(entry._id)),
   );
   const totals = new Map<string, { debitCents: number; creditCents: number }>();
@@ -503,16 +535,18 @@ export async function boardAuditorPackagePortable(
   // Exporting the books is its own finance permission (Directors, Treasurers, Bookkeepers, Accountants, Admins).
   await requirePermissionPortable(ctx, societyId, "financials:export");
   await requirePermissionPortable(ctx, societyId, "financials:read");
-  const [society, trial, ledger, entries, restrictions, reconciliations] = await Promise.all([
+  const [society, trial, ledger, entries, restrictions, reconciliations, statements] = await Promise.all([
     ctx.db.get(societyId),
     buildTrialBalance(ctx, societyId, fiscalYear),
     buildGeneralLedger(ctx, societyId, fiscalYear),
     ctx.db.query("journalEntries").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "posted")).collect(),
     ctx.db.query("fundRestrictions").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("reconciliationRuns").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
+    ctx.db.query("reconciliationPeriods").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(2000),
   ]);
   if (!society) throw new Error("Society not found.");
-  const includedEntries = entries.filter((entry) => !fiscalYear || entry.fiscalYear === fiscalYear);
+  const selection = await fiscalYearSelectionFor(ctx, societyId, fiscalYear);
+  const includedEntries = entries.filter((entry) => inFiscalYear(entry, selection));
   const documentIds = new Set<string>();
   for (const entry of includedEntries) for (const id of entry.sourceDocumentIds ?? []) documentIds.add(String(id));
   for (const line of ledger) for (const id of line.documentIds ?? []) documentIds.add(String(id));
@@ -535,9 +569,25 @@ export async function boardAuditorPackagePortable(
   for (const line of ledger) {
     ledgerRows.push([line.entry.date, line.entry.entryNumber ?? "", line.entry.memo, line.account?.code ?? "", line.account?.name ?? "", line.side, line.amountCents, line.description ?? "", (line.documentIds ?? []).join(";")]);
   }
-  const reconciliationRows = [["statement_date", "account_id", "statement_balance_cents", "book_balance_cents", "status"]];
-  for (const run of reconciliations) {
-    reconciliationRows.push([run.statementDate, String(run.financialAccountId), run.statementBalanceCents, run.bookBalanceCents ?? "", run.status]);
+  // Statement reconciliations (the Bank reconciliation page) and the earlier ledger reconciliation runs.
+  const reconciliationRows = [["statement_date", "account_id", "statement_balance_cents", "book_balance_cents", "status", "kind", "start_date", "adjusted_bank_balance_cents", "outstanding_items", "completed_by"]];
+  for (const statement of statements.filter((row) => inFiscalYear({ date: row.endDate }, selection)).sort((a, b) => String(a.endDate).localeCompare(String(b.endDate)))) {
+    const report = statement.report && typeof statement.report === "object" ? statement.report : null;
+    reconciliationRows.push([
+      statement.endDate,
+      String(statement.accountId),
+      statement.endingBalanceCents,
+      report?.bookBalanceCents ?? "",
+      statement.status,
+      "statement",
+      statement.startDate,
+      report?.adjustedBankBalanceCents ?? "",
+      report?.outstandingCount ?? "",
+      statement.completedByName ?? "",
+    ]);
+  }
+  for (const run of reconciliations.filter((row) => inFiscalYear({ date: row.statementDate }, selection))) {
+    reconciliationRows.push([run.statementDate, String(run.financialAccountId), run.statementBalanceCents, run.bookBalanceCents ?? "", run.status, "ledger", "", "", "", ""]);
   }
   const manifest = {
     packageVersion: 1,
@@ -545,6 +595,8 @@ export async function boardAuditorPackagePortable(
     societyId,
     societyName: society.name,
     fiscalYear: fiscalYear ?? null,
+    fiscalYearStartDate: selection?.window?.startDate ?? null,
+    fiscalYearEndDate: selection?.window?.endDate ?? null,
     generatedAtISO: new Date().toISOString(),
     files: ["manifest.json", "trial-balance.csv", "general-ledger.csv", "reconciliations.csv", "attachments.json"],
     attachmentCount: attachments.length,
@@ -690,7 +742,7 @@ export async function upsertFiscalPeriodPortable(
  */
 export async function closeFiscalPeriodPortable(
   ctx: PortableMutationCtx,
-  { id, lockBooks, actingUserId }: { id: string; lockBooks?: boolean; actingUserId?: string },
+  { id, lockBooks, overrideReason, actingUserId }: { id: string; lockBooks?: boolean; overrideReason?: string; actingUserId?: string },
 ) {
   const period = await requireOwnedRow(ctx, "accountingFiscalPeriods", id);
   const societyId = String(period.societyId);
@@ -699,6 +751,14 @@ export async function closeFiscalPeriodPortable(
   if (lockBooks && String(period.endDate) > todayDateOnly()) {
     throw new Error(`${period.periodLabel} hasn't ended yet, so the books can't be locked through ${period.endDate}. Close it without locking the books, or lock them once it ends.`);
   }
+  // Readiness: unreconciled accounts, uncategorized bank lines and drafts in the period.
+  // Closing past them is allowed with a reason, kept in the books change log.
+  const readiness = await computeCloseReadiness(ctx, societyId, String(period.startDate), String(period.endDate));
+  const reason = String(overrideReason ?? "").trim();
+  if (readiness.warningCount > 0 && reason.length < 3) {
+    throw new Error(`${period.periodLabel} isn't ready to close: ${readiness.warningCount === 1 ? "one item needs" : `${readiness.warningCount} items need`} attention (${readinessWarnings(readiness.items).map((item) => item.label).join("; ")}). Fix them, or give a reason to close anyway.`);
+  }
+  const closeReason = readiness.warningCount > 0 ? overrideNote(readiness.items, reason) : undefined;
   const now = new Date().toISOString();
   const userId = await principalUserId(ctx, societyId);
   await ctx.db.patch(id, {
@@ -714,6 +774,7 @@ export async function closeFiscalPeriodPortable(
     recordLabel: String(period.periodLabel),
     action: "closed",
     summary: `Closed ${period.periodLabel}`,
+    reason: closeReason,
     ledgerDates: [period.startDate, period.endDate],
     before: period,
     after: await ctx.db.get(id, "accountingFiscalPeriods"),
@@ -728,6 +789,7 @@ export async function closeFiscalPeriodPortable(
         recordId: settingsId,
         action: "locked",
         summary: `Locked the books through ${period.endDate}`,
+        reason: closeReason,
         ledgerDates: [period.endDate],
         before: { closeDate: settings?.closeDate ?? null },
         after: { closeDate: period.endDate },
@@ -994,6 +1056,7 @@ export async function upsertJournalEntryPortable(
   });
   const now = new Date().toISOString();
   const { id, lines, actingUserId, allowClosedPeriodAdjustment, ...entry } = args;
+  entry.fiscalYear = await fiscalYearLabelFor(ctx, args.societyId, args.date);
   const beforeJournal = id ? await loadJournalForLog(ctx, id) : null;
   // Posting keeps the first posting time; an edit of a posted entry doesn't re-date it.
   const keepsPosting = existing?.status === "posted" && Boolean(existing.postedAtISO);
@@ -1123,7 +1186,7 @@ export async function postTransactionCandidatePortable(
     source: "transactionCandidate",
     sourceExternalId: (candidate.sourceExternalIds ?? [])[0],
     status: "posted",
-    fiscalYear: args.fiscalYear ?? candidate.periodLabel,
+    fiscalYear: await fiscalYearLabelFor(ctx, societyId, String(candidate.transactionDate)),
     createdByUserId: await principalUserId(ctx, societyId),
     postedAtISO: now,
     sourceDocumentIds: candidate.sourceDocumentIds,
@@ -1251,7 +1314,7 @@ export async function postTransactionCandidateAllocationPortable(
     source: "transactionCandidate",
     sourceExternalId: (candidate.sourceExternalIds ?? [])[0],
     status: "posted",
-    fiscalYear: args.fiscalYear ?? candidate.periodLabel,
+    fiscalYear: await fiscalYearLabelFor(ctx, societyId, String(candidate.transactionDate)),
     createdByUserId: await principalUserId(ctx, societyId),
     postedAtISO: now,
     sourceDocumentIds: candidate.sourceDocumentIds,
@@ -1484,6 +1547,7 @@ export async function backfillFinancialTransactionsToJournalPortable(
     suspenseAccountId = await ensureSuspenseAccount(ctx, societyId, accounts);
   }
   const now = new Date().toISOString();
+  const yearContext = await fiscalYearContext(ctx, societyId);
   let posted = 0;
   let postedToSuspense = 0;
   let flaggedBeforeOpening = 0;
@@ -1506,7 +1570,7 @@ export async function backfillFinancialTransactionsToJournalPortable(
       source: transaction.originalTransactionDate ? transaction.bankRestorationSource ?? BILL_BANK_RESTORATION_SOURCE : TRANSACTION_BACKFILL_SOURCE,
       sourceExternalId: transaction.externalId,
       status: "posted",
-      fiscalYear: fiscalYear ?? period?.fiscalYear,
+      fiscalYear: fiscalYearLabelForDate(String(transaction.date), yearContext.periods, yearContext.fiscalYearEnd),
       createdByUserId,
       postedAtISO: now,
       reviewFlags: flags.length ? flags : undefined,
@@ -1619,7 +1683,7 @@ export async function postOpeningBalancesPortable(
     memo: args.memo ?? "Opening balances",
     source: "opening_balance",
     status: "posted",
-    fiscalYear: args.fiscalYear,
+    fiscalYear: await fiscalYearLabelFor(ctx, args.societyId, args.date),
     createdByUserId: await principalUserId(ctx, args.societyId),
     postedAtISO: now,
     sourceDocumentIds: args.sourceDocumentIds,
@@ -1755,6 +1819,40 @@ export async function setReconciliationRunStatusPortable(
     updatedAtISO: new Date().toISOString(),
   });
   return id;
+}
+
+/**
+ * Ledger reconciliations made before the statement reconciliation compared
+ * statements with the books, kept readable. New reconciliations are made on
+ * the Bank reconciliation page.
+ */
+export async function reconciliationRunsPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
+  await requirePermissionPortable(ctx, societyId, "financials:read");
+  const runs = await ctx.db.query("reconciliationRuns").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(500);
+  const accounts = new Map<string, PortableDoc | null>();
+  for (const run of runs) {
+    const id = String(run.financialAccountId);
+    if (!accounts.has(id)) {
+      const account = await ctx.db.get(id, "financialAccounts");
+      accounts.set(id, account && String(account.societyId) === societyId ? account : null);
+    }
+  }
+  return runs
+    .map((run) => {
+      const account = accounts.get(String(run.financialAccountId));
+      return {
+        _id: String(run._id),
+        statementDate: String(run.statementDate),
+        accountId: String(run.financialAccountId),
+        accountLabel: account ? (account.code ? `${String(account.code)} · ${String(account.name)}` : String(account.name)) : "Removed account",
+        statementBalanceCents: Number(run.statementBalanceCents),
+        bookBalanceCents: typeof run.bookBalanceCents === "number" ? run.bookBalanceCents : null,
+        status: String(run.status),
+        reconciledAtISO: typeof run.reconciledAtISO === "string" ? run.reconciledAtISO : null,
+        notes: typeof run.notes === "string" ? run.notes : null,
+      };
+    })
+    .sort((a, b) => b.statementDate.localeCompare(a.statementDate));
 }
 
 function reconciliationLedgerFingerprint(lines: any[], entries: Map<string, any>): string {

@@ -434,7 +434,9 @@ await checkAsync("voiding refuses an entry in a closed fiscal period", async () 
 await checkAsync("moving the close date back reopens the books; closing a period can lock them", async () => {
   await mutate((ctx) => updateBooksSettingsPortable(ctx, { societyId: ids.societyId, closeDate: null }));
   await journal("2026-03-15");
-  await mutate((ctx) => closeFiscalPeriodPortable(ctx, { id: ids.period, lockBooks: true }));
+  // Chequing has no statements: closing needs a reason, kept in the books change log.
+  await refused("close past the readiness list without a reason", /isn't ready to close: one item needs attention \(Chequing: not reconciled yet\)/, () => mutate((ctx) => closeFiscalPeriodPortable(ctx, { id: ids.period, lockBooks: true })));
+  await mutate((ctx) => closeFiscalPeriodPortable(ctx, { id: ids.period, lockBooks: true, overrideReason: "Chequing is reconciled outside Societyer" }));
   const settings = await read((ctx) => booksSettingsPortable(ctx, { societyId: ids.societyId }));
   assert.equal(settings.closeDate, "2026-03-31");
   assert.equal(settings.lastClosedPeriod?.endDate, "2026-03-31");

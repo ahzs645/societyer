@@ -1,0 +1,191 @@
+@use "tokens" as *;
+
+/* Bank reconciliation against the books: the accountant's summary, the
+ * outstanding and not-recorded lists, the pinned differences on phones,
+ * the reconciliation report (screen and print), and the close readiness list. */
+
+.recon-books {
+  margin-bottom: token(s-4);
+}
+.recon-books__body {
+  display: grid;
+  gap: token(s-3);
+  min-width: 0;
+}
+.recon-books__off-text { margin: 0; font-size: token(fs-sm); }
+.recon-books__figures {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: token(s-2);
+  margin: 0;
+}
+.recon-books__figure {
+  min-width: 0;
+  padding: token(s-2) token(s-3);
+  border-radius: token(r-md);
+  background: token(bg-subtle);
+  dt { color: token(text-tertiary); font-size: token(fs-xs); }
+  dd {
+    margin: 2px 0 0;
+    font-size: token(fs-md);
+    font-weight: token(fw-semibold);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+  &--total { background: token(bg-hover-alpha); }
+  &--difference.is-zero { background: token(success-soft); dd { color: token(success); } }
+  &--difference.is-off { background: token(danger-soft); dd .money { color: token(danger); } }
+}
+.recon-books__note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: token(text-secondary);
+  font-size: token(fs-sm);
+}
+.recon-books__tabs { min-width: 0; }
+.recon-books__cleared {
+  display: grid;
+  gap: token(s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recon-books__cleared-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: token(s-2);
+  min-height: 44px;
+  padding: token(s-1) token(s-2);
+  border-bottom: 1px solid token(border);
+  .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+}
+.recon-books__cleared-text { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 1100px) {
+  .recon-books__figures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .recon-books__figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .recon-books__figure--difference { grid-column: 1 / -1; }
+  .recon-books__cleared-item { grid-template-columns: minmax(0, 1fr) auto; }
+  .recon-books__cleared-item .btn { grid-column: 1 / -1; justify-self: start; min-height: 44px; }
+}
+
+/* Moving a bank line to the previous or next statement (match panel). */
+.recon-move__actions .btn-action { min-height: 36px; }
+@media (pointer: coarse) {
+  .recon-move__actions .btn-action { min-height: 44px; }
+}
+
+/* Phones: both differences stay in view while the lists scroll. */
+.recon-sticky { display: none; }
+@media (max-width: 760px) {
+  .recon-sticky {
+    position: sticky;
+    top: 0;
+    z-index: token(z-sticky);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: token(s-1) token(s-3);
+    margin: 0 0 token(s-3);
+    padding: token(s-2) token(s-3);
+    border: 1px solid token(border);
+    border-radius: token(r-md);
+    background: token(bg-panel);
+    box-shadow: token(elevation-1);
+  }
+  .recon-sticky__figure {
+    display: inline-flex;
+    align-items: baseline;
+    gap: token(s-1);
+    font-weight: token(fw-semibold);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    &.is-zero .money { color: token(success); }
+    &.is-off .money { color: token(danger); }
+  }
+  .recon-sticky__label { color: token(text-tertiary); font-size: token(fs-xs); font-weight: token(fw-medium); }
+  .recon-sticky__hint { flex-basis: 100%; color: token(text-secondary); font-size: token(fs-xs); }
+}
+
+/* The reconciliation report. */
+.recon-report { display: grid; gap: token(s-4); min-width: 0; }
+.recon-report__head { display: grid; gap: 2px; }
+.recon-report__title { margin: 0 0 token(s-2); font-size: token(fs-lg); }
+.recon-report__account { font-weight: token(fw-semibold); }
+.recon-report__range { color: token(text-secondary); }
+.recon-report__completed { font-size: token(fs-sm); }
+.recon-report__figures { display: grid; gap: 0; margin: 0; }
+.recon-report__figure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: token(s-3);
+  padding: token(s-2) 0;
+  border-bottom: 1px solid token(border);
+  dt { min-width: 0; overflow-wrap: anywhere; }
+  dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  &--total { font-weight: token(fw-semibold); }
+  &--difference { font-weight: token(fw-semibold); border-bottom-width: 2px; }
+}
+.recon-report__subtitle { margin: 0 0 token(s-2); font-size: token(fs-md); }
+.recon-report__list { display: grid; margin: 0; padding: 0; list-style: none; }
+.recon-report__item {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  gap: token(s-3);
+  padding: token(s-2) 0;
+  border-bottom: 1px solid token(border);
+  .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+}
+.recon-report__item-date { color: token(text-secondary); }
+.recon-report__item-text { min-width: 0; overflow-wrap: anywhere; }
+.recon-report__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: token(s-2);
+  width: 100%;
+}
+@media (max-width: 560px) {
+  .recon-report__item { grid-template-columns: minmax(0, 1fr) auto; }
+  .recon-report__item-date { grid-column: 1 / -1; font-size: token(fs-xs); }
+  .recon-report__actions { justify-content: stretch; }
+  .recon-report__actions > .btn { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+}
+
+/* Print: while the report is open, print only the report. */
+.recon-report-print { display: none; }
+@media print {
+  body:has(.recon-report-print) > :not(.recon-report-print) { display: none !important; }
+  .recon-report-print { display: block !important; padding: 0; color: #000; background: #fff; }
+  .recon-report-print .banner { display: none; }
+  @page { margin: 16mm 14mm; }
+}
+
+/* Close readiness: what to look at before closing a period or locking the books. */
+.close-readiness { display: grid; gap: token(s-3); }
+.close-readiness__list { display: grid; gap: token(s-2); margin: 0; padding: 0; list-style: none; }
+.close-readiness__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: token(s-2);
+  align-items: start;
+  padding: token(s-2) token(s-3);
+  border: 1px solid token(border);
+  border-radius: token(r-md);
+  &.is-ok { color: token(text-secondary); }
+  &.is-warn { border-color: token(warn); background: token(warn-soft); }
+}
+.close-readiness__icon { margin-top: 2px; }
+.close-readiness__text { min-width: 0; overflow-wrap: anywhere; }
+.close-readiness__detail { display: block; color: token(text-secondary); font-size: token(fs-sm); }
+.close-readiness__link { display: inline-flex; align-items: center; min-height: 32px; }
+@media (pointer: coarse) {
+  .close-readiness__link { min-height: 44px; }
+}
