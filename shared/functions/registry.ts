@@ -114,6 +114,8 @@ const bankImportsFns = lazyHandlers(() => import("./bankImports"), "bankImports"
 const booksImportFns = lazyHandlers(() => import("./booksImport"), "booksImport");
 const exchangeRatesFns = lazyHandlers(() => import("./exchangeRates"), "exchangeRates");
 const receiptInboxFns = lazyHandlers(() => import("./receiptInbox"), "receiptInbox");
+const financeSnapshotsFns = lazyHandlers(() => import("./financeSnapshots"), "financeSnapshots");
+const ledgerRollupFns = lazyHandlers(() => import("./ledgerRollup"), "financeSnapshots");
 const receiptCaptureFns = lazyHandlers(() => import("./receiptCapture"), "receiptCapture");
 const spendBudgetsFns = lazyHandlers(() => import("./spendBudgets"), "spendBudgets");
 const fundAccountingFns = lazyHandlers(() => import("./fundAccounting"), "fundAccounting");
@@ -675,6 +677,13 @@ const APPROVALS_ACCESS_AUDIT_FUNCTIONS: PortableFunctionDef[] = [
 
 // Bounded reads that replace whole-workspace ones (own list for the union-size limit).
 const PERFORMANCE_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "financeSnapshots:revision", handler: financeSnapshotsFns.revisionPortable }),
+  definePortableQuery({ name: "financeSnapshots:ledgerEntries", handler: financeSnapshotsFns.ledgerEntriesPortable }),
+  definePortableQuery({ name: "financeSnapshots:dashboard", handler: financeSnapshotsFns.dashboardPortable }),
+  definePortableQuery({ name: "financeSnapshots:rollupStatus", handler: ledgerRollupFns.statusPortable }),
+  definePortableMutation({ name: "financeSnapshots:startRollupBuild", handler: ledgerRollupFns.startBuildPortable }),
+  definePortableMutation({ name: "financeSnapshots:startRollupVerify", handler: ledgerRollupFns.startVerifyPortable }),
+  definePortableMutation({ name: "financeSnapshots:continueRollupBuild", handler: ledgerRollupFns.continuePortable }),
   definePortableQuery({ name: "spendBudgets:list", handler: spendBudgetsFns.listPortable }),
   definePortableQuery({ name: "invoices:workspace", handler: invoicesFns.workspacePortable }),
   definePortableQuery({ name: "bills:workspace", handler: billsFns.workspacePortable }),

@@ -72,6 +72,8 @@ import { claimsItc, loadSalesTaxSettings } from "./salesTaxLock";
 import { fiscalYearLabelForDate, fiscalYearSelection, inFiscalYear, type FiscalPeriodLike, type FiscalYearSelection } from "../fiscalYearWindow";
 import { computeCloseReadiness } from "./reconciliation";
 import { overrideNote, readinessWarnings } from "../closeReadiness";
+import { partialMonths, reportBoundaries, rollupAccountTotals, rollupBooksReport, rollupServesFilter, type DatedLine } from "../ledgerRollup";
+import { balanceRows, datedPostedLines, readyGeneration } from "./ledgerRollup";
 
 const ACCOUNT_TYPES = ["Asset", "Liability", "Equity", "Income", "Expense"] as const;
 const NORMAL_BALANCES = ["debit", "credit"] as const;
@@ -244,7 +246,42 @@ function generalLedgerOf({ lines, counted, accountById }: PostedLedger) {
 }
 
 async function buildTrialBalance(ctx: any, societyId: string, fiscalYear?: string): Promise<any[]> {
+  const stored = await storedTotals(ctx, societyId, fiscalYear, "account");
+  if (stored) {
+    const accounts = await ctx.db.query("financialAccounts").withIndex("by_society", (q: any) => q.eq("societyId", societyId)).collect();
+    const accountById = new Map(accounts.map((account: any) => [String(account._id), account]));
+    return Array.from(stored.entries())
+      .map(([accountId, total]) => ({ account: (accountById.get(accountId) as any) ?? null, ...total, balanceCents: total.debitCents - total.creditCents }))
+      .sort((a, b) => String(a.account?.code ?? "").localeCompare(String(b.account?.code ?? "")));
+  }
   return trialBalanceOf(await loadPostedLedger(ctx, societyId, fiscalYear));
+}
+
+/**
+ * Totals by account or fund from the stored monthly balances, when the
+ * workspace's are built and checked (shared/functions/ledgerRollup.ts), the
+ * fiscal year (if any) has dates, and the edge months' lines fit one read;
+ * otherwise null and the caller reads every line as before.
+ */
+async function storedTotals(ctx: PortableQueryCtx, societyId: string, fiscalYear: string | undefined, key: "account" | "fund") {
+  const generation = await readyGeneration(ctx, societyId);
+  if (generation === null) return null;
+  const selection = await fiscalYearSelectionFor(ctx, societyId, fiscalYear);
+  if (selection && !selection.window) return null;
+  const window = selection?.window ? { startDate: selection.window.startDate, endDate: selection.window.endDate } : null;
+  const [rows, basis, partialLines] = await Promise.all([
+    balanceRows(ctx, societyId, generation),
+    booksAccountingBasis(ctx, societyId),
+    window ? edgeMonthLines(ctx, societyId, [window.startDate, addDaysToDateOnly(window.endDate, 1) ?? window.endDate]) : Promise.resolve([]),
+  ]);
+  return rollupAccountTotals(rows, partialLines as DatedLine[], basis, window, key);
+}
+
+/** Posted lines of the months a report's edges cut through (by the lines' copy of their entry's date). */
+async function edgeMonthLines(ctx: PortableQueryCtx, societyId: string, boundaries: readonly string[]) {
+  const months = partialMonths(boundaries);
+  const chunks = await Promise.all(months.map((month) => datedPostedLines(ctx, societyId, `${month}-01`, `${month}-31`)));
+  return chunks.flat();
 }
 
 async function buildGeneralLedger(ctx: any, societyId: string, fiscalYear?: string, accountId?: string): Promise<any[]> {
@@ -313,6 +350,16 @@ export async function restrictedFundBalancesPortable(
   { societyId, fiscalYear }: { societyId: string; fiscalYear?: string },
 ) {
   await requireSocietyMembership(ctx, societyId);
+  const stored = await storedTotals(ctx, societyId, fiscalYear, "fund");
+  if (stored) {
+    const restrictions = await ctx.db.query("fundRestrictions").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect();
+    return restrictions
+      .map((restriction) => {
+        const total = stored.get(String(restriction._id)) ?? { debitCents: 0, creditCents: 0 };
+        return { ...restriction, debitCents: total.debitCents, creditCents: total.creditCents, balanceCents: total.debitCents - total.creditCents };
+      })
+      .sort((a: any, b: any) => String(a.name).localeCompare(String(b.name)));
+  }
   const selection = await fiscalYearSelectionFor(ctx, societyId, fiscalYear);
   const [restrictions, entries, lines, basis] = await Promise.all([
     ctx.db.query("fundRestrictions").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
@@ -2335,7 +2382,8 @@ export async function booksReportPortable(
   await requireSocietyMembership(ctx, args.societyId);
   if (!(BOOKS_REPORT_KINDS as readonly string[]).includes(args.report)) throw new Error("Unsupported report.");
   if (!(REPORT_FREQUENCIES as readonly string[]).includes(args.frequency)) throw new Error("Choose monthly, quarterly or yearly columns.");
-  const [books, fiscalCalendar, defaultBasis] = await Promise.all([loadBooks(ctx, args.societyId), fiscalYearContext(ctx, args.societyId), booksAccountingBasis(ctx, args.societyId)]);
+  const filter = lineFilter(args.filter);
+  const [fiscalCalendar, defaultBasis, generation] = await Promise.all([fiscalYearContext(ctx, args.societyId), booksAccountingBasis(ctx, args.societyId), readyGeneration(ctx, args.societyId)]);
   const periods = buildReportPeriods({
     from: args.from,
     to: args.to,
@@ -2343,12 +2391,24 @@ export async function booksReportPortable(
     today: requireDate(args.asOf, "Report date") ?? todayDateOnly(),
     fiscalCalendar,
   });
+  // The balance sheet and statement of operations come from the stored monthly
+  // balances once they are built and checked (filters by fund or program);
+  // the cash flow statement and other filters read every line.
+  if (generation !== null && args.report !== "cash_flow" && rollupServesFilter(filter)) {
+    const [accounts, rows, partialLines] = await Promise.all([
+      ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect(),
+      balanceRows(ctx, args.societyId, generation),
+      edgeMonthLines(ctx, args.societyId, reportBoundaries(periods)),
+    ]);
+    return rollupBooksReport(args.report as "balance_sheet" | "operations", { accounts: accounts as BooksAccount[], basis: requireBasis(args.basis, defaultBasis), currency: args.currency, filter, periods }, rows, partialLines as DatedLine[]);
+  }
+  const books = await loadBooks(ctx, args.societyId);
   return buildBooksReport(args.report as BooksReportKind, {
     ...books,
     periods,
     basis: requireBasis(args.basis, defaultBasis),
     currency: args.currency,
-    filter: lineFilter(args.filter),
+    filter,
   });
 }
 

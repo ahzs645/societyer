@@ -16,6 +16,7 @@
 import { makeFunctionReference } from "convex/server";
 import { hostedPrincipal } from "./authIdentity";
 import { stampedActivityWriter } from "../../shared/functions/activityStamp";
+import { invalidateLedgerCaches, ledgerAwareDb } from "../../shared/functions/ledgerWriter";
 import { makeCapabilities, type PortableCapabilities } from "../../shared/portable/capabilities";
 import { omitRowFields } from "../../shared/portable/heavyFields";
 import type {
@@ -171,6 +172,11 @@ export function convexPortableDb(db: object): TransactionalDb {
   return new ConvexPortableDb(db);
 }
 
+/** convexPortableDb for a mutation that may write journal lines: writes go through the ledger writer. */
+export function convexPortableLedgerDb(db: object): TransactionalDb {
+  return ledgerAwareDb(new ConvexPortableDb(db));
+}
+
 const NO_CAPABILITIES = makeCapabilities({});
 
 /** Wrap a real Convex query ctx as a portable query ctx. */
@@ -193,12 +199,19 @@ export async function toPortableMutationCtx(
   capabilities: PortableCapabilities = NO_CAPABILITIES,
 ): Promise<PortableMutationCtx> {
   const principal = hostedPrincipal(await ctx.auth.getUserIdentity());
+  // Journal writes go through the one ledger writer (stamps, stored balances, change counters).
+  const ledger = ledgerAwareDb(new ConvexPortableDb(ctx.db));
   return {
     // Audit-log rows get who acted and how from this principal (shared/functions/activityStamp.ts).
-    db: stampedActivityWriter(new ConvexPortableDb(ctx.db), principal, capabilities),
+    db: stampedActivityWriter(ledger, principal, capabilities),
     capabilities,
     principal,
     runQuery: (name, args) => ctx.runQuery(makeFunctionReference<"query">(name) as any, args ?? {}),
-    runMutation: (name, args) => ctx.runMutation(makeFunctionReference<"mutation">(name) as any, args ?? {}),
+    runMutation: async (name, args) => {
+      const result = await ctx.runMutation(makeFunctionReference<"mutation">(name) as any, args ?? {});
+      // The nested mutation wrote through its own writer: drop what this one cached.
+      invalidateLedgerCaches(ledger);
+      return result;
+    },
   };
 }

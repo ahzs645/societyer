@@ -12182,6 +12182,140 @@
     ]
   },
   {
+    "key": "convex:financeSnapshots:continueRollupBuild",
+    "surface": "convex",
+    "name": "financeSnapshots:continueRollupBuild",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/financeSnapshots.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:financeSnapshots:dashboard",
+    "surface": "convex",
+    "name": "financeSnapshots:dashboard",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/financeSnapshots.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:financeSnapshots:ledgerEntries",
+    "surface": "convex",
+    "name": "financeSnapshots:ledgerEntries",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/financeSnapshots.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "ids",
+        "table": "journalEntries",
+        "array": true,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:financeSnapshots:revision",
+    "surface": "convex",
+    "name": "financeSnapshots:revision",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/financeSnapshots.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:financeSnapshots:rollupStatus",
+    "surface": "convex",
+    "name": "financeSnapshots:rollupStatus",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/financeSnapshots.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:financeSnapshots:runRollupStep",
+    "surface": "convex",
+    "name": "financeSnapshots:runRollupStep",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/financeSnapshots.ts",
+    "idArguments": [
+      {
+        "path": "stateId",
+        "table": "ledgerRollupStates",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:financeSnapshots:startRollupBuild",
+    "surface": "convex",
+    "name": "financeSnapshots:startRollupBuild",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/financeSnapshots.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:financeSnapshots:startRollupVerify",
+    "surface": "convex",
+    "name": "financeSnapshots:startRollupVerify",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/financeSnapshots.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:financeTags:setGroupArchived",
     "surface": "convex",
     "name": "financeTags:setGroupArchived",
@@ -46565,6 +46699,124 @@
         "path": "ids",
         "table": "financialTransactions",
         "array": true,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:financeSnapshots:continueRollupBuild",
+    "surface": "portable",
+    "name": "financeSnapshots:continueRollupBuild",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:financeSnapshots:dashboard",
+    "surface": "portable",
+    "name": "financeSnapshots:dashboard",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:financeSnapshots:ledgerEntries",
+    "surface": "portable",
+    "name": "financeSnapshots:ledgerEntries",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "ids",
+        "table": "journalEntries",
+        "array": true,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:financeSnapshots:revision",
+    "surface": "portable",
+    "name": "financeSnapshots:revision",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:financeSnapshots:rollupStatus",
+    "surface": "portable",
+    "name": "financeSnapshots:rollupStatus",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:financeSnapshots:startRollupBuild",
+    "surface": "portable",
+    "name": "financeSnapshots:startRollupBuild",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:financeSnapshots:startRollupVerify",
+    "surface": "portable",
+    "name": "financeSnapshots:startRollupVerify",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
         "optional": false
       }
     ]

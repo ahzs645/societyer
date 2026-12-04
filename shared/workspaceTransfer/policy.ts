@@ -291,6 +291,9 @@ export const TRANSFER_POLICY: Readonly<Record<string, TablePolicy>> = {
   workspaceImportChunks: skip("Backup upload of the source deployment, deleted when its import is copied."),
   workspaceImportJobs: skip("Backup import bookkeeping of the source deployment."),
   transactionBatchJobs: skip("Progress of batched bank-line work (rule runs, suggestions, undone imports) on the source deployment."),
+  ledgerBalances: skip("Stored monthly balances, rebuilt from the journal lines on the destination."),
+  ledgerRollupStates: skip("Build and check status of the source deployment's stored balances."),
+  financeRevisions: skip("Change counters for open screens on the source deployment."),
   workspaceDeletions: skip("Deletion tombstones of the source deployment's own workspaces."),
   workspaceDeletionFiles: skip("Purge queue of the source deployment."),
 };
