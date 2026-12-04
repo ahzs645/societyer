@@ -7,6 +7,7 @@
  * oracle. `setRole` is role-gated through the portable `requireRolePortable`.
  */
 
+import { notifyFinanceRoleChange } from "./financeNotifications";
 import { assertValid, validateWorkspaceUserInput } from "../recordValidation";
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { canActAs, getOwned, isActiveMembership, requireOwnedRow, ROLES, requireRolePortable, requireSocietyMembership, type Role } from "./access";
@@ -104,6 +105,7 @@ export async function setRolePortable(ctx: PortableMutationCtx, { id, role, acti
   await ctx.db.patch(id, { role });
   const previousRole = String(target.role ?? "");
   await recordMembershipChange(ctx, target.societyId, actor._id, id, "role-changed", roleChangeSummary(target, previousRole, role), { previousRole, newRole: role });
+  await notifyFinanceRoleChange(ctx, { societyId: target.societyId, targetName: userDisplayName(target), previousRole, newRole: role });
 }
 
 export async function upsertUserPortable(ctx: PortableMutationCtx, args: {
@@ -134,6 +136,7 @@ export async function upsertUserPortable(ctx: PortableMutationCtx, args: {
     const previousRole = String(target.role ?? "");
     if (previousRole !== args.role) {
       await recordMembershipChange(ctx, args.societyId, actor._id, target._id, "role-changed", roleChangeSummary(target, previousRole, args.role), { previousRole, newRole: args.role });
+      await notifyFinanceRoleChange(ctx, { societyId: args.societyId, targetName: userDisplayName(target), previousRole, newRole: args.role });
     } else {
       await recordMembershipChange(ctx, args.societyId, actor._id, target._id, "updated");
     }
@@ -145,6 +148,7 @@ export async function upsertUserPortable(ctx: PortableMutationCtx, args: {
     role: localBootstrap ? "Owner" : fields.role, status: localBootstrap ? "Active" : fields.status,
     createdAtISO: new Date().toISOString() });
   await recordMembershipChange(ctx, args.societyId, actor._id, userId, "created");
+  await notifyFinanceRoleChange(ctx, { societyId: args.societyId, targetName: args.displayName || args.email, previousRole: null, newRole: args.role });
   return userId;
 }
 
@@ -155,6 +159,7 @@ export async function removeUserPortable(ctx: PortableMutationCtx, { id, actingU
   await assertActiveOwnerRemains(ctx, target);
   await ctx.db.delete(id);
   await recordMembershipChange(ctx, target.societyId, actor._id, id, "removed");
+  await notifyFinanceRoleChange(ctx, { societyId: target.societyId, targetName: userDisplayName(target), previousRole: String(target.role ?? ""), newRole: null });
 }
 
 /** Explicit incident action: disabling a compromised sole Owner must take effect immediately. */

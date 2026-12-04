@@ -943,6 +943,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "expenseReports:remove", handler: expenseReportsFns.removePortable }),
   definePortableQuery({ name: "expenseReports:approvalQueue", handler: expenseReportsFns.approvalQueuePortable }),
   definePortableQuery({ name: "expenseReports:approvalRulePeople", handler: expenseReportsFns.approvalRulePeoplePortable }),
+  definePortableQuery({ name: "expenseReports:waitingForMe", handler: expenseReportsFns.waitingForMePortable }),
   definePortableMutation({ name: "expenseReports:decide", handler: expenseReportsFns.decidePortable }),
   definePortableMutation({ name: "expenseReports:bulkApprove", handler: expenseReportsFns.bulkApprovePortable }),
   definePortableMutation({ name: "expenseReports:saveApprovalRules", handler: expenseReportsFns.saveApprovalRulesPortable }),

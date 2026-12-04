@@ -17,6 +17,7 @@ import {
   setRulesChangeControlPortable,
   decidePolicyChangePortable,
   approvalRulePeoplePortable,
+  waitingForMePortable,
 } from "../shared/functions/expenseReports";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 import { expenseReportLineValidator, reimbursementHistoryState } from "./validators/reimbursements";
@@ -133,6 +134,14 @@ export const approvalQueue = authorizedQuery("expenseReports:approvalQueue", que
   args: { societyId: v.id("societies") },
   returns: v.any(),
   handler: async (ctx, args) => approvalQueuePortable(await toPortableQueryCtx(ctx), args),
+});
+
+// How many claims, bills and payment batches wait for the current person's
+// approval (bounded), for a "needs you" card.
+export const waitingForMe = authorizedQuery("expenseReports:waitingForMe", query)({
+  args: { societyId: v.id("societies") },
+  returns: v.object({ claims: v.number(), bills: v.number(), payments: v.number(), total: v.number(), capped: v.boolean() }),
+  handler: async (ctx, args) => waitingForMePortable(await toPortableQueryCtx(ctx), args),
 });
 
 // The approval rules with the people they depend on (Users page warnings).

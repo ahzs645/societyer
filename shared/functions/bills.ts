@@ -46,6 +46,7 @@ import { cashLedgerAccountId } from "./bankAccounts";
 import { assertBooksOpen } from "./booksLock";
 import { financeSourceDocumentPredicate, requireDocumentAccess } from "./documents";
 import { actorFor, approverAccessFor, loadApprovalPolicy, ruleFor } from "./expenseReports";
+import { notifyBillChange } from "./financeNotifications";
 import { requireFunctionAction } from "./actionPolicy";
 import { loadInvoiceLedgerContext } from "./invoiceLedger";
 import { flagChangedPeriods } from "./reconciliation";
@@ -829,6 +830,7 @@ export async function submitPortable(ctx: PortableMutationCtx, { id }: { id: str
     updatedAtISO: at,
     timeline: withEvents(bill, event("submitted", `Sent for approval (${rule.requiredApprovals} needed)`, actor)),
   });
+  await notifyBillChange(ctx, id, bill);
   return { status: "awaiting_approval", requiredApprovals: rule.requiredApprovals };
 }
 
@@ -882,6 +884,7 @@ async function approveOne(ctx: PortableMutationCtx, bill: BillRow, actor: Actor,
   }
   patch.timeline = withEvents(bill, ...events);
   await ctx.db.patch(bill._id, patch);
+  await notifyBillChange(ctx, bill._id, bill);
   return { status: complete ? "approved" : "awaiting_approval", approvals: approvals.length, required: rule.requiredApprovals };
 }
 
@@ -911,6 +914,7 @@ export async function decidePortable(ctx: PortableMutationCtx, { id, decision, r
     updatedAtISO: at,
     timeline: withEvents(bill, event("declined", `Declined: ${text}`, actor)),
   });
+  await notifyBillChange(ctx, id, bill);
   return { status: "draft" };
 }
 
@@ -1098,6 +1102,7 @@ async function payOne(ctx: PortableMutationCtx, bill: BillRow, actor: Actor, arg
     updatedAtISO: nowISO(),
     timeline: withEvents(bill, event("payment", `${remaining <= 0 ? "Paid in full" : "Partial payment recorded"}${txn ? " · linked to the bank transaction" : ""}`, actor, amountCents)),
   });
+  await notifyBillChange(ctx, bill._id, bill);
   return { key, remainingCents: remaining };
 }
 

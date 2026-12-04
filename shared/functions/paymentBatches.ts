@@ -33,6 +33,7 @@ import { cashLedgerAccountId } from "./bankAccounts";
 import { claimDeposit, restoreDepositEntry } from "./invoiceLedger";
 import { ensureNamedAccount, organizationDate, postJournalOnce, postingBlock, randomKey, voidJournalEntry, workspaceCurrency } from "./ledgerOps";
 import { approvalProgress, approverEligibility } from "../expenseApprovals";
+import { notifyBatchChange } from "./financeNotifications";
 import { principalHasPermission, requirePermissionPortable } from "./permissions";
 import { billPaidCents, billTotalCents, canPayStatus, deriveBillStatus, isUnpostedImportedBill } from "../bills";
 import { PAYMENT_FILE_FORMATS, type PaymentFileFormat } from "../paymentFiles";
@@ -527,6 +528,7 @@ export async function submitBatchPortable(ctx: PortableMutationCtx, { id }: { id
     timeline: [...(batch.timeline ?? []), event("submitted", `Submitted for approval (${Math.max(1, rule.requiredApprovals)} needed)`, actor.name)],
     updatedAtISO: nowISO(),
   });
+  await notifyBatchChange(ctx, id, String(batch.status));
   return null;
 }
 
@@ -548,6 +550,7 @@ export async function approveBatchPortable(ctx: PortableMutationCtx, { id }: { i
     timeline: [...(batch.timeline ?? []), event("approved", done ? "Approved" : `Approved (${approvals.length} of ${rule.requiredApprovals})`, actor.name)],
     updatedAtISO: nowISO(),
   });
+  await notifyBatchChange(ctx, id, String(batch.status));
   return done ? "approved" : "awaiting_approval";
 }
 
@@ -565,6 +568,7 @@ export async function declineBatchPortable(ctx: PortableMutationCtx, { id, reaso
     timeline: [...(batch.timeline ?? []), event("declined", `Sent back to draft: ${text.slice(0, 200)}`, actor.name)],
     updatedAtISO: nowISO(),
   });
+  await notifyBatchChange(ctx, id, String(batch.status));
   return null;
 }
 
@@ -712,6 +716,7 @@ export async function confirmSentPortable(ctx: PortableMutationCtx, { id }: { id
     timeline: [...(batch.timeline ?? []), event("sent", "Confirmed sent to the bank", actor.name)],
     updatedAtISO: nowISO(),
   });
+  await notifyBatchChange(ctx, id, String(batch.status));
   return null;
 }
 

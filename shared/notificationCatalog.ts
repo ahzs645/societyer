@@ -34,6 +34,7 @@ export type NotificationKindId =
   | "minutes" | "transcript" | "notice"
   | "bot" | "task_assigned" | "task_due_soon" | "task_overdue"
   | "budget" | "balance" | "approval" | "finance_sync"
+  | "approval_waiting" | "approval_outcome" | "payee_bank_changed" | "edit_after_close" | "approval_rule_change" | "finance_role"
   | "signature" | "retention"
   | "governance" | "billing" | "volunteer"
   | "communication" | "general";
@@ -70,6 +71,13 @@ export const NOTIFICATION_KINDS: readonly NotificationKindDef[] = [
   { id: "balance", group: "finance", label: "Low balance", description: "A bank account balance falls below the amount set under Alert thresholds.", permission: "financials:read", rule: "low_balance" },
   { id: "approval", group: "finance", label: "Claims waiting for approval", description: "An expense claim has waited for approval longer than the time set under Alert thresholds.", permission: "financials:read", rule: "claim_waiting" },
   { id: "finance_sync", group: "finance", label: "Bank and accounting sync", description: "Accounts or transactions finish importing from a connected source.", permission: "financials:read" },
+  // Sent by shared/functions/financeNotifications.ts as items move through approval.
+  { id: "approval_waiting", group: "finance", label: "Waiting for your approval", description: "An expense claim, bill or payment batch you can approve is submitted. The person who submitted it isn't told.", permission: "financials:read" },
+  { id: "approval_outcome", group: "finance", label: "What you submitted", description: "A claim, bill or payment batch you submitted is approved, sent back or paid.", permission: "society:read" },
+  { id: "payee_bank_changed", group: "finance", label: "Payee bank details changed", description: "Someone changes the bank details used to pay a payee. Sent to the treasurer and owners.", permission: "financials:read" },
+  { id: "edit_after_close", group: "finance", label: "Changes after close", description: "An entry is changed in a period that was already closed, locked or reported. Sent to the treasurer and owners.", permission: "financials:read" },
+  { id: "approval_rule_change", group: "finance", label: "Approval rule changes", description: "A change to the approval rules is waiting for a second approver. Sent to the treasurer and owners.", permission: "financials:read" },
+  { id: "finance_role", group: "finance", label: "Finance access changes", description: "Someone is given a finance role (treasurer, bookkeeper or accountant), or theirs changes. Sent to owners.", permission: "users:write" },
 
   { id: "signature", group: "documents", label: "Signatures", description: "Someone signs a document, minutes or a resolution.", permission: "documents:read" },
   { id: "retention", group: "documents", label: "Records retention", description: "Records pass their retention period and need a decision.", permission: "documents:read" },

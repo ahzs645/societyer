@@ -59,6 +59,9 @@ import {
   type ApproverAccessContext,
 } from "../expenseApprovals";
 import { officerDirectory, resolveRequiredFromUserIds } from "./approvalGroups";
+import { notifyApprovalRuleChangePending, notifyClaimStatus } from "./financeNotifications";
+// The "needs you" count lives with the notifications that use the same approver logic.
+export { waitingForMePortable } from "./financeNotifications";
 import {
   CLAIM_POLICY_ENFORCEMENTS,
   claimPartyKey,
@@ -258,6 +261,7 @@ export async function upsertPortable(
   if (args.id) {
     await ctx.db.patch(args.id, payload);
     if (existing?.receiptDocumentId && existing.receiptDocumentId !== args.receiptDocumentId) await releaseClaimReceipt(ctx, args.societyId, args.id, existing.receiptDocumentId);
+    await notifyClaimStatus(ctx, args.id, existing?.status);
     return args.id;
   }
   const id = await ctx.db.insert("expenseReports", {
@@ -270,6 +274,7 @@ export async function upsertPortable(
     ...(sourceAmountCents > 0 ? { amountCents: sourceAmountCents, currency: sourceCurrency } : {}),
     date: args.incurredAtISO.slice(0, 10),
   });
+  await notifyClaimStatus(ctx, id, null);
   return id;
 }
 
@@ -442,6 +447,7 @@ export async function setStatusPortable(
     }
   }
   await ctx.db.patch(id, patch);
+  await notifyClaimStatus(ctx, id, report.status);
 }
 
 export async function removePortable(ctx: PortableMutationCtx, { id }: { id: string }) {
@@ -1099,6 +1105,7 @@ export async function setRulesChangeControlPortable(ctx: PortableMutationCtx, { 
       updatedAtISO: nowISO,
     });
     await logPolicyActivity(ctx, societyId, actor.name, "approval-change-proposed", "Proposed turning off second-approver review of approval-rule changes.");
+    await notifyApprovalRuleChangePending(ctx, { societyId, proposedByName: actor.name, proposedByUserId: actor.id, turningOffChangeControl: true });
     return { enabled: true, pending: true, changeId };
   }
   // The "last changed by" stamp belongs to the approver-access choice; this
@@ -1177,6 +1184,7 @@ async function approveOne(
     updatedAtISO: nowISO,
     ...(complete ? { status: "Approved", approverUserId: actor.id, approvedAtISO: nowISO } : {}),
   });
+  await notifyClaimStatus(ctx, String(report._id), report.status);
   return { status: complete ? "Approved" : "Submitted", approvals: approvals.length, required: rule.requiredApprovals };
 }
 
@@ -1208,6 +1216,7 @@ export async function decidePortable(
     approvalTrail: withTrail(report, trailEntry(actor, "declined", text)),
     updatedAtISO: nowISO,
   });
+  await notifyClaimStatus(ctx, id, report.status);
   return { status: "Rejected" };
 }
 
@@ -1308,6 +1317,7 @@ export async function saveApprovalRulesPortable(ctx: PortableMutationCtx, { soci
       updatedAtISO: nowISO,
     });
     await logPolicyActivity(ctx, societyId, actor.name, "approval-change-proposed", sorted.length ? "Proposed a change to the expense approval rules." : "Proposed restoring the default expense approval rules.");
+    await notifyApprovalRuleChangePending(ctx, { societyId, proposedByName: actor.name, proposedByUserId: actor.id });
     return { saved: 0, pending: true, changeId };
   }
   return { saved: await applyApprovalRules(ctx, societyId, cleaned), pending: false };
