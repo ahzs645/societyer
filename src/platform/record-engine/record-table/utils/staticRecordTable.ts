@@ -15,6 +15,11 @@ export type StaticFieldDefinition = Pick<FieldMetadata, "name" | "label" | "fiel
   aggregate?: AggregateOperation;
   /** One line explaining the column, shown when pointing at its header. */
   description?: string;
+  /**
+   * Stays on screen while a side panel is open beside the table (identifier,
+   * date, amount, status). Once any column says so, the unmarked ones fold.
+   */
+  keepWhenPanelOpen?: boolean;
 };
 
 /** The default view's group-by, naming its field by `name` (the reader can still change it). */
@@ -69,7 +74,7 @@ export function staticRecordTable({
     label: definition.label,
     ...(definition.description ? { description: definition.description } : {}),
     fieldType: definition.fieldType,
-    config: definition.config ?? {},
+    config: definition.keepWhenPanelOpen ? { ...(definition.config ?? {}), panelPriority: "high" } : definition.config ?? {},
     defaultValue: undefined,
     isSystem: false,
     isHidden: false,

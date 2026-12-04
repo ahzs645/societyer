@@ -51,3 +51,5 @@ export type {
 } from "./contexts/RecordTableInlineEditContext";
 export { RECORD_TABLE_GRID_SHORTCUTS } from "./utils/gridShortcuts";
 export { useRecordTableRowContextOrThrow } from "./contexts/RecordTableRowContext";
+export { formatCurrencyTotals, sumByCurrency } from "./utils/aggregateOperations";
+export { TableDate } from "../record-field/components/display/DateFieldDisplay";

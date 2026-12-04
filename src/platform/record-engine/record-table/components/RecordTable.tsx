@@ -9,7 +9,7 @@ import { TableVirtuoso, type TableVirtuosoHandle } from "react-virtuoso";
 import { useRecordTableState, useRecordTableStoreHandle, type CellPosition } from "../state/recordTableStore";
 import { useFilteredRecords } from "../hooks/useFilteredRecords";
 import { useRecordTableRowModel, type RecordTableRowItem } from "../hooks/useRecordTableRowModel";
-import { useRecordTableColumns } from "../hooks/useRecordTableColumns";
+import { planColumnShrink, shrinkOrder, useRecordTableColumns, type ShrinkColumn } from "../hooks/useRecordTableColumns";
 import { RecordTableGroupRowCells } from "./RecordTableGroupRow";
 import { useRecordTableContextOrThrow } from "../contexts/RecordTableContext";
 import { RecordTableHeader } from "./RecordTableHeader";
@@ -523,6 +523,11 @@ export function RecordTable({
     (sum, column) => sum + (collapsedColumns.has(column.viewFieldId) ? 0 : column.size),
     0,
   );
+  // The columns that narrow, in turn, when the table is wider than its frame
+  // (see apply below): the description first, then other plain text.
+  // Keyed by text so a re-render with the same columns keeps the layout effect still.
+  const shrinkKey = JSON.stringify(shrinkOrder(visibleColumns, collapsedColumns, objectMetadata.labelIdentifierFieldName));
+  const shrinkColumns = useMemo(() => JSON.parse(shrinkKey) as ShrinkColumn[], [shrinkKey]);
   const [stretchRoot, setStretchRoot] = useState<HTMLElement | null>(null);
   const [columnStretch, setColumnStretch] = useState(1);
   const hasOpenRecordAction = !!onRecordClick && previewAction;
@@ -550,6 +555,7 @@ export function RecordTable({
       return;
     }
     const touch = window.matchMedia(TOUCH_MEDIA_QUERY);
+    const narrowed = new Set<string>();
     const read = (): TableFrame => {
       const scroller = stretchRoot.querySelector<HTMLElement>(".record-table__scroll, .record-table__virtuoso") ?? stretchRoot;
       const fixed = Array.from(
@@ -565,7 +571,30 @@ export function RecordTable({
         actionsHead: stretchRoot.querySelector<HTMLElement>(".record-table__header-row > .record-table__row-actions-head")?.offsetWidth ?? 0,
       };
     };
-    const apply = (frame: TableFrame, sizeTotal: number, live: boolean) => {
+    const apply = (frame: TableFrame, fullSizeTotal: number, live: boolean) => {
+      // Wider than the frame on a desktop: the description (or memo) column
+      // gives up width, then other plain text columns, each down to
+      // its SHRINK_MIN_WIDTH, and truncate, so amounts and statuses stay on
+      // screen instead of scrolling away. Written as each column's width
+      // property on the table root, which its cells inherit (a drag's own
+      // property on the cells still wins).
+      let sizeTotal = fullSizeTotal;
+      if (!live) {
+        const room = frame.scrollerWidth - frame.fixed - frame.actionsHead - FILL_COLUMN_MIN - 2;
+        const cuts = isMobile ? new Map<string, number>() : planColumnShrink(shrinkColumns, fullSizeTotal - room);
+        for (const column of shrinkColumns) {
+          const cut = cuts.get(column.viewFieldId) ?? 0;
+          const property = columnWidthVar(column.viewFieldId);
+          if (cut > 0) {
+            stretchRoot.style.setProperty(property, `${column.size - cut}px`);
+            narrowed.add(property);
+            sizeTotal -= cut;
+          } else {
+            stretchRoot.style.removeProperty(property);
+            narrowed.delete(property);
+          }
+        }
+      }
       const actionsLayout = !hasRowActions
         ? null
         : !touch.matches && !rowActionsFitInline(frame, sizeTotal + frame.fixed) ? "pinned" : "inline";
@@ -609,8 +638,10 @@ export function RecordTable({
     return () => {
       observer.disconnect();
       touch.removeEventListener("change", measure);
+      // Columns this layout narrowed get their saved widths back; the next layout narrows again.
+      for (const property of narrowed) stretchRoot.style.removeProperty(property);
     };
-  }, [stretchRoot, isMobile, columnSizeTotal, hasRowActions]);
+  }, [stretchRoot, isMobile, columnSizeTotal, hasRowActions, shrinkColumns]);
   // Rows (and so the widest row's actions) change without the frame resizing.
   useLayoutEffect(() => {
     measureLayoutRef.current();

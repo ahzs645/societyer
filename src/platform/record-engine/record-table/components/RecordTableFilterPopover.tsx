@@ -10,6 +10,7 @@ import { Modal } from "@/components/Modal";
 import { useIsBottomSheet } from "@/lib/useSheetDrag";
 import { isOutsidePointerEvent } from "@/lib/floatingLayer";
 import { isDateRangeValue, resolveDateRange, type DateRangeContext, type DateRangeValue } from "@/lib/dateRanges";
+import { amountRangeProblem, isAmountRangeValue } from "@/lib/amountRange";
 import { operatorLabel, operatorsForField } from "../utils/filterLabels";
 import {
   VALUELESS_OPERATORS,
@@ -28,8 +29,10 @@ type DraftCondition = {
   groupId: string;
   fieldMetadataId: string;
   operator: ViewFilterOperator;
-  /** Typed text for text / number / amount values. */
+  /** Typed text for text / number / amount values (an amount range's lower bound). */
   text: string;
+  /** An amount range's upper bound, as typed ("is between"). */
+  textMax: string;
   /** Picked values: option key, ISO date, or a date range. */
   value: unknown;
 };
@@ -42,7 +45,7 @@ let draftSeq = 0;
 const nextId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${(draftSeq += 1).toString(36)}`;
 
 function blankCondition(groupId: string): DraftCondition {
-  return { id: nextId("f"), groupId, fieldMetadataId: "", operator: "contains", text: "", value: "" };
+  return { id: nextId("f"), groupId, fieldMetadataId: "", operator: "contains", text: "", textMax: "", value: "" };
 }
 
 function draftFromStore(filters: ViewFilter[], filterGroups: ViewFilterGroup[], columns: RecordField[]): Draft {
@@ -68,12 +71,14 @@ function draftFromStore(filters: ViewFilter[], filterGroups: ViewFilterGroup[], 
     const column = columns.find((entry) => entry.fieldMetadataId === filter.fieldMetadataId);
     const groupId = filter.viewFilterGroupId && known.has(filter.viewFilterGroupId) ? filter.viewFilterGroupId : root.id;
     const numeric = column && isNumericFieldType(column.field.fieldType);
+    const range = column && numeric && isAmountRangeValue(filter.value) ? filter.value : null;
     return {
       id: filter.id ?? nextId("f"),
       groupId,
       fieldMetadataId: filter.fieldMetadataId,
       operator: filter.operator,
-      text: numeric ? numericFilterInputText(column.field, filter.value) : typeof filter.value === "string" ? filter.value : "",
+      text: range && column ? numericFilterInputText(column.field, range.min) : numeric ? numericFilterInputText(column.field, filter.value) : typeof filter.value === "string" ? filter.value : "",
+      textMax: range && column ? numericFilterInputText(column.field, range.max) : "",
       value: filter.value,
     };
   });
@@ -85,6 +90,10 @@ function draftFromStore(filters: ViewFilter[], filterGroups: ViewFilterGroup[], 
 function conditionValue(condition: DraftCondition, column: RecordField | undefined, dateContext: DateRangeContext): { ok: boolean; value: unknown } {
   if (!column) return { ok: false, value: undefined };
   if (VALUELESS_OPERATORS.includes(condition.operator)) return { ok: true, value: null };
+  if (condition.operator === "between" && isNumericFieldType(column.field.fieldType)) {
+    const range = amountRangeDraft(condition, column);
+    return range.problem ? { ok: false, value: undefined } : { ok: true, value: { min: range.min, max: range.max } };
+  }
   if (condition.operator === "between") {
     const range = isDateRangeValue(condition.value) ? condition.value : null;
     return range && resolveDateRange(range, dateContext) ? { ok: true, value: range } : { ok: false, value: undefined };
@@ -103,6 +112,13 @@ function conditionValue(condition: DraftCondition, column: RecordField | undefin
   }
   const text = condition.text.trim();
   return text ? { ok: true, value: text } : { ok: false, value: undefined };
+}
+
+/** An "is between" amount condition as typed: both bounds in stored units, and what is wrong, if anything. */
+function amountRangeDraft(condition: DraftCondition, column: RecordField): { min?: number; max?: number; problem: string | null } {
+  const min = parseNumericFilterInput(column.field, condition.text);
+  const max = parseNumericFilterInput(column.field, condition.textMax);
+  return { min, max, problem: amountRangeProblem(min, max) };
 }
 
 function isMultiValueOperator(operator: ViewFilterOperator) {
@@ -664,7 +680,38 @@ function ConditionRow({
 
   let valueControl: ReactNode = null;
   if (column && !valueless) {
-    if (condition.operator === "between") {
+    if (condition.operator === "between" && fieldType && isNumericFieldType(fieldType)) {
+      // Two amounts, both included; the first may not be larger than the second.
+      const range = amountRangeDraft(condition, column);
+      const reversed = range.min !== undefined && range.max !== undefined && range.problem !== null;
+      const placeholder = isCurrency ? "e.g. $50" : "Number";
+      valueControl = (
+        <div className="record-table__filter-range" role="group" aria-label={`${column.field.label} between`}>
+          <input
+            className="record-table__filter-input"
+            type="text"
+            inputMode="decimal"
+            placeholder={placeholder}
+            aria-label="From"
+            aria-invalid={invalid || reversed || undefined}
+            value={condition.text}
+            onChange={(event) => onChange({ text: event.target.value })}
+          />
+          <span className="record-table__filter-range-and" aria-hidden="true">and</span>
+          <input
+            className="record-table__filter-input"
+            type="text"
+            inputMode="decimal"
+            placeholder={isCurrency ? "e.g. $500" : "Number"}
+            aria-label="To"
+            aria-invalid={invalid || reversed || undefined}
+            value={condition.textMax}
+            onChange={(event) => onChange({ textMax: event.target.value })}
+          />
+          {(reversed || (invalid && range.problem)) && <span className="record-table__filter-range-error" role="alert">{range.problem}</span>}
+        </div>
+      );
+    } else if (condition.operator === "between") {
       valueControl = (
         <DateRangePicker
           size="sm"
@@ -755,7 +802,7 @@ function ConditionRow({
         value={condition.fieldMetadataId}
         onChange={(fieldMetadataId) => {
           if (fieldMetadataId === condition.fieldMetadataId) return;
-          onChange({ fieldMetadataId, operator: defaultOperator(fieldMetadataId), text: "", value: "" });
+          onChange({ fieldMetadataId, operator: defaultOperator(fieldMetadataId), text: "", textMax: "", value: "" });
         }}
         options={fieldOptions}
         searchable={fieldOptions.length > 6}
@@ -775,7 +822,7 @@ function ConditionRow({
           if (kind === previous) onChange({ operator });
           else if (kind === "list" && previous === "single" && single) onChange({ operator, value: [single], text: "" });
           else if (previous === "list" && kind === "single" && Array.isArray(condition.value) && condition.value.length) onChange({ operator, value: String(condition.value[0]), text: String(condition.value[0]) });
-          else onChange({ operator, value: "", text: "" });
+          else onChange({ operator, value: "", text: "", textMax: "" });
         }}
         options={operators.map((operator) => ({ value: operator, label: operatorLabel(operator, fieldType) }))}
         disabled={!column}

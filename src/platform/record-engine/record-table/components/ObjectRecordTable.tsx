@@ -15,6 +15,9 @@ import { RecordTableViewToolbar } from "./RecordTableViewToolbar";
 import { RecordTableCardList } from "./RecordTableCardList";
 import { useRecordTableState } from "../state/recordTableStore";
 import { useIsMobile } from "../../../../lib/useIsMobile";
+import { withColumnDefaults } from "../hooks/useRecordTableColumns";
+import { RecordListShortcuts } from "../../record-panel/RecordListShortcuts";
+import type { ShortcutSection } from "../../../../lib/shortcutsRegistry";
 
 type ViewSummary = { _id: string; name: string; position: number; isSystem: boolean };
 
@@ -84,6 +87,10 @@ export function ObjectRecordTable({
   transformView,
   requiredViewNames,
   renderPhoneCard,
+  openRecordId,
+  keepColumns,
+  sumColumns,
+  shortcuts,
   children,
 }: {
   societyId: Id<"societies"> | undefined;
@@ -121,6 +128,27 @@ export function ObjectRecordTable({
    * unchanged.
    */
   renderPhoneCard?: (record: any) => ReactNode;
+  /**
+   * The page opens rows in its own record panel (RecordPanel): the id of the
+   * record it shows, or null while none is open. Rows then open straight
+   * through `onRecordClick` instead of the generic preview first, and the
+   * panel can step through the rows (see RecordTableScope).
+   */
+  openRecordId?: string | null;
+  /**
+   * Field names that stay on screen while a side panel is open beside the
+   * table (the identifier, date, amount and status); every other column
+   * folds away. Without it the first three columns and money columns stay.
+   */
+  keepColumns?: readonly string[];
+  /**
+   * Money fields the footer totals for the rows shown (search and filters
+   * applied) unless the view chose another calculation; the selection bar
+   * totals the first of them for the checked rows.
+   */
+  sumColumns?: readonly string[];
+  /** More keys for the list's `?` sheet (a create form's "Save and add another"). */
+  shortcuts?: ShortcutSection[];
   /** Rendered inside the table scope after the table (bulk bars, footers). */
   children?: ReactNode;
 }) {
@@ -140,9 +168,15 @@ export function ObjectRecordTable({
     () => (filterViews ? filterViews(tableData.views) : tableData.views),
     [filterViews, tableData.views],
   );
+  // Joined so a page passing a fresh array literal each render keeps the view stable.
+  const keepKey = keepColumns?.join(",") ?? "";
+  const sumKey = sumColumns?.join(",") ?? "";
   const hydratedView = useMemo(
-    () => (transformView ? transformView(tableData.hydratedView) : tableData.hydratedView),
-    [transformView, tableData.hydratedView],
+    () => withColumnDefaults(transformView ? transformView(tableData.hydratedView) : tableData.hydratedView, {
+      keep: keepKey ? keepKey.split(",") : [],
+      sum: sumKey ? sumKey.split(",") : [],
+    }),
+    [transformView, tableData.hydratedView, keepKey, sumKey],
   );
 
   if (objectMissing) return <RecordTableMetadataEmpty societyId={societyId} objectLabel={objectLabel} />;
@@ -164,6 +198,7 @@ export function ObjectRecordTable({
       records={records}
       recordPreview
       onRecordClick={onRecordClick ? (recordId, record) => onRecordClick(recordId, record) : undefined}
+      openRecordId={onRecordClick ? openRecordId : undefined}
     >
       <RecordTableViewToolbar
         societyId={societyId}
@@ -178,6 +213,14 @@ export function ObjectRecordTable({
       />
       <RecordTableFilterPopover open={filterOpen} onClose={() => setFilterOpen(false)} />
       <RecordTableFilterChips />
+      {openRecordId !== undefined && onRecordClick && (
+        <RecordListShortcuts
+          noun={(tableData.objectMetadata.labelSingular ?? objectLabel).toLowerCase()}
+          nounPlural={(tableData.objectMetadata.labelPlural ?? `${objectLabel}s`).toLowerCase()}
+          selectable={Boolean(selectable)}
+          extra={shortcuts}
+        />
+      )}
       {/* Phones (table view): RecordTable draws the page's cards, with the
           row actions behind each card's "…" button. */}
       <RecordTable

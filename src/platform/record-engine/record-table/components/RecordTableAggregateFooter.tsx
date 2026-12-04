@@ -61,6 +61,8 @@ export function RecordTableAggregateFooterRow({
   const filteredRecords = useFilteredRecords();
 
   if (filteredRecords.length === 0 || visibleColumns.length === 0) return null;
+  // Totals are of the rows shown (search and filters applied).
+  const totalsShown = visibleColumns.some((column) => column.aggregateOperation === "sum" && !collapsed.has(column.viewFieldId));
 
   return (
     <tr className="record-table__footer-row">
@@ -73,6 +75,7 @@ export function RecordTableAggregateFooterRow({
             recordCount={filteredRecords.length}
             records={filteredRecords}
             isFirst={index === 0}
+            totalsShown={totalsShown}
             collapsed={collapsed.has(column.viewFieldId)}
           />
         ))}
@@ -87,12 +90,15 @@ function RecordTableAggregateFooterCell({
   records,
   recordCount,
   isFirst,
+  totalsShown,
   collapsed,
 }: {
   column: RecordField;
   records: any[];
   recordCount: number;
   isFirst: boolean;
+  /** Some column shows a sum: the first cell then reads "Total of N rows". */
+  totalsShown: boolean;
   collapsed: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -144,7 +150,7 @@ function RecordTableAggregateFooterCell({
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
         >
-          <span>{value || (isFirst ? pluralize(recordCount, "record") : "Calculate")}</span>
+          <span>{value || (isFirst ? (totalsShown ? `Total of ${pluralize(recordCount, "row")}` : pluralize(recordCount, "record")) : "Calculate")}</span>
           <ChevronDown size={11} />
         </button>
         {open && (

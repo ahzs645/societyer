@@ -22,6 +22,7 @@ import { RecordTableSidePanel } from "./RecordTableSidePanel";
 import { useRecordPanelStack } from "./RecordTableSidePanelStack";
 import { useCurrentUserId } from "@/hooks/useCurrentUser";
 import { cellPreviewRef, decodeEntityStack, encodeEntityStack } from "@/components/HoverCard/entityRefs";
+import { publishRecordPanelNavigation } from "../../record-panel/recordPanelNavigation";
 
 /**
  * Query parameter that opens a record the way clicking its row does, e.g.
@@ -59,6 +60,7 @@ export function RecordTableScope({
   onReorder,
   recordPreview = false,
   highlightedRecordId = null,
+  openRecordId,
   renderSidePanel,
   renderRecordDetails,
   cellPreviews = true,
@@ -86,6 +88,16 @@ export function RecordTableScope({
   recordPreview?: boolean;
   /** Marks one row (`record-table__row--highlighted`) without opening it. */
   highlightedRecordId?: string | null;
+  /**
+   * The page shows its rows in its own record panel (RecordPanel) rather
+   * than the generic preview: pass the id of the record it has open, or null
+   * while none is. Rows then open straight through `onRecordClick`, the open
+   * row is marked and columns fold beside the panel, and ↑/↓ or J/K in the
+   * panel (and its previous / next buttons) step through the table's rows in
+   * their current order by calling `onRecordClick` again. Leave undefined
+   * for tables whose rows open the preview.
+   */
+  openRecordId?: string | null;
   /**
    * A record-specific preview panel in place of the generic field list. It
    * keeps the shared behaviour: ↑/↓ from the panel steps through the table,
@@ -194,7 +206,9 @@ export function RecordTableScope({
   // A row click opens the record where the view says: "drawer" (the default)
   // is the preview panel; anything else is the page's own `onRecordClick`
   // (its record page, its edit drawer…).
-  const rowOpenRecordIn = hydratedView?.view.openRecordIn ?? "drawer";
+  // A page with its own record panel (`openRecordId` given) gets every row click.
+  const pageOwnsPanel = openRecordId !== undefined && !!onRecordClick;
+  const rowOpenRecordIn = pageOwnsPanel ? "page" : hydratedView?.view.openRecordIn ?? "drawer";
   // Deep links open a record the way clicking its row does, so where rows go
   // to the page's own view, deep links are handed to it too (further down).
   const deepLinkOpensOwnView = !!onRecordClick && rowOpenRecordIn !== "drawer";
@@ -282,7 +296,8 @@ export function RecordTableScope({
 
   const handleRecordClick = useCallback<NonNullable<RecordTableContextValue["onRecordClick"]>>(
     (recordId, record, options) => {
-      const openRecordIn = options.source === "row" ? rowOpenRecordIn : options.openRecordIn;
+      // A page with its own panel opens every record there, the row's preview button included.
+      const openRecordIn = pageOwnsPanel ? "page" : options.source === "row" ? rowOpenRecordIn : options.openRecordIn;
       if (openRecordIn === "drawer") {
         setSidePanelRecord({ scopeIdentity, recordId, record });
         // Clicking the minimised record's row brings its panel back.
@@ -295,7 +310,7 @@ export function RecordTableScope({
       if (panelRecordId) clearPanelParams();
       onRecordClick?.(recordId, record, { ...options, openRecordIn });
     },
-    [rowOpenRecordIn, onRecordClick, scopeIdentity, panelRecordId, setPanelMinimised, resetPanelStack, clearPanelParams],
+    [pageOwnsPanel, rowOpenRecordIn, onRecordClick, scopeIdentity, panelRecordId, setPanelMinimised, resetPanelStack, clearPanelParams],
   );
 
   // Deep link where rows open the page's own view: once the record is among
@@ -359,13 +374,21 @@ export function RecordTableScope({
     <RecordTableStoreContext.Provider value={store}>
       <RecordTableContext.Provider value={contextValue}>
         {children}
-        <RecordTableSidePanelBridge
-          recordId={activeSidePanelRecord && currentSidePanelRecord ? activeSidePanelRecord.recordId : null}
-          // ↑/↓ step through table records only while the table record's own
-          // card is showing; a stacked related card keeps its place.
-          navigable={!panelStack.minimised && panelStack.active === 0}
-          onNavigate={(record) => setSidePanelRecord({ scopeIdentity, recordId: String(record._id), record })}
-        />
+        {activeSidePanelRecord && currentSidePanelRecord ? (
+          <RecordTableSidePanelBridge
+            recordId={activeSidePanelRecord.recordId}
+            // ↑/↓ step through table records only while the table record's own
+            // card is showing; a stacked related card keeps its place.
+            navigable={!panelStack.minimised && panelStack.active === 0}
+            onNavigate={(record) => setSidePanelRecord({ scopeIdentity, recordId: String(record._id), record })}
+          />
+        ) : (
+          // The page's own panel: stepping opens the row the way clicking it does.
+          <RecordTableSidePanelBridge
+            recordId={pageOwnsPanel ? openRecordId ?? null : null}
+            onNavigate={(record) => onRecordClick?.(String(record._id), record, { source: "action", openRecordIn: "page" })}
+          />
+        )}
         {activeSidePanelRecord && currentSidePanelRecord && renderSidePanel
           ? renderSidePanel({
               record: currentSidePanelRecord,
@@ -424,34 +447,55 @@ function RecordTableSidePanelBridge({
   }, [handle, recordId]);
   useEffect(() => () => handle.get().setPanelRecordId(null), [handle]);
 
+  // Moves the panel to the row `delta` away in the table's current order,
+  // and the table's focus with it. False at either end.
+  const step = useCallback((delta: number) => {
+    if (!recordId) return false;
+    const index = records.findIndex((record) => String(record._id) === recordId);
+    const nextIndex = index < 0 ? 0 : index + delta;
+    const next = records[nextIndex];
+    if (!next) return false;
+    onNavigateRef.current(next);
+    const columnIndex = handle.get().focusedCell?.columnIndex ?? 0;
+    handle.get().setRangeAnchor(null);
+    handle.get().setFocusedCell({ rowIndex: nextIndex, columnIndex });
+    return true;
+  }, [handle, recordId, records]);
+
+  // The panel's previous / next buttons read this (RecordPanel).
+  const owner = useMemo(() => Symbol("record-table-panel"), []);
+  const position = recordId ? records.findIndex((record) => String(record._id) === recordId) : -1;
+  const publishedStep = useCallback((delta: -1 | 1) => { step(delta); }, [step]);
+  useEffect(() => {
+    publishRecordPanelNavigation(
+      owner,
+      recordId && navigable ? { recordId, position, count: records.length, step: publishedStep } : null,
+    );
+  }, [owner, recordId, navigable, position, records.length, publishedStep]);
+  useEffect(() => () => publishRecordPanelNavigation(owner, null), [owner]);
+
   useEffect(() => {
     if (!recordId || !navigable) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
       const key = event.key.toLowerCase();
-      const step = key === "arrowdown" || key === "j" ? 1 : key === "arrowup" || key === "k" ? -1 : 0;
-      if (!step) return;
+      const delta = key === "arrowdown" || key === "j" ? 1 : key === "arrowup" || key === "k" ? -1 : 0;
+      if (!delta) return;
       const target = event.target instanceof Element ? event.target : null;
       if (isTypingElement(target)) return;
       // Only from the panel itself (or with nothing focused): menus, the
       // command palette and the table's own grid keep their arrow keys.
-      const fromPanel = !!target?.closest(".record-side-panel");
+      const panel = target?.closest(".record-side-panel") ?? null;
       const fromNowhere = !target || target === document.body || target === document.documentElement;
-      if (!fromPanel && !fromNowhere) return;
+      if (!panel && !fromNowhere) return;
       if (target?.closest('[role="menu"], [role="listbox"], [role="tablist"]')) return;
-      const index = records.findIndex((record) => String(record._id) === recordId);
-      const nextIndex = index < 0 ? 0 : index + step;
-      const next = records[nextIndex];
-      if (!next) return;
-      event.preventDefault();
-      onNavigateRef.current(next);
-      const columnIndex = handle.get().focusedCell?.columnIndex ?? 0;
-      handle.get().setRangeAnchor(null);
-      handle.get().setFocusedCell({ rowIndex: nextIndex, columnIndex });
+      // A dialog opened over the panel (a confirm, a picker) keeps its keys.
+      if (panel && target?.closest('[role="dialog"]') !== panel.closest('[role="dialog"]')) return;
+      if (step(delta)) event.preventDefault();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handle, recordId, records, navigable]);
+  }, [recordId, navigable, step]);
 
   // Arrowing through the grid while the panel is open shows each record.
   const lastFocusedRow = useRef(focusedRow);

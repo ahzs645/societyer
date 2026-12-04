@@ -22,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { Menu } from "../../../../components/Menu";
-import { useInspectorPanel } from "../../../../components/InspectorPanel";
+import { InsideInspectorContext, useInspectorPanel } from "../../../../components/InspectorPanel";
 import { Tooltip } from "../../../../components/Tooltip";
 import { sameEntity, type EntityRef } from "../../../../components/HoverCard/entityRefs";
 import { getDialogFocusables, useDialogFocus } from "../../../../lib/useDialogFocus";
@@ -288,7 +288,7 @@ export function RecordPanelShell({
     </div>
   );
 
-  if (inspector?.portalTarget) return createPortal(panel, inspector.portalTarget);
+  if (inspector?.portalTarget) return createPortal(<InsideInspectorContext.Provider value>{panel}</InsideInspectorContext.Provider>, inspector.portalTarget);
   if (inspector) return null;
   return (
     <>

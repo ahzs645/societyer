@@ -3,6 +3,7 @@ import type { FieldMetadata } from "../../types/FieldMetadata";
 import type { ViewFilterOperator } from "../../types/View";
 import { parseMoneyInput, formatMoney, DEFAULT_CURRENCY } from "../../../../lib/money";
 import { describeDateRange, formatCalendarDate, isDateRangeValue } from "../../../../lib/dateRanges";
+import { isAmountRangeValue } from "../../../../lib/amountRange";
 import { selectLabel } from "./recordCellText";
 
 export const VALUELESS_OPERATORS: readonly ViewFilterOperator[] = ["isEmpty", "isNotEmpty", "isTrue", "isFalse"];
@@ -41,6 +42,7 @@ export function numericFilterInputText(field: FieldMetadata, value: unknown): st
 /** A stored filter value the way a person reads it in a chip. */
 export function describeFilterValue(field: FieldMetadata | undefined, value: unknown): string {
   if (value === null || value === undefined) return "";
+  if (isAmountRangeValue(value)) return `${describeFilterValue(field, value.min)} and ${describeFilterValue(field, value.max)}`;
   if (isDateRangeValue(value)) return describeDateRange(value);
   if (Array.isArray(value)) return value.map((entry) => describeFilterValue(field, entry)).join(", ");
   if (!field) return humanizeToken(String(value));

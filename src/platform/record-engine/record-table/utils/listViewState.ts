@@ -57,7 +57,9 @@ export function tableSlicesFromListViewState(base: HydratedView, state: ListView
       position: columns.length,
       size: stored.size,
       isVisible: stored.isVisible,
-      aggregateOperation: stored.aggregateOperation === undefined ? column.aggregateOperation : stored.aggregateOperation,
+      // No calculation remembered falls back to the list's default (money totals),
+      // so a default added later shows for people who saved the list before it.
+      aggregateOperation: stored.aggregateOperation ?? column.aggregateOperation,
     });
   }
   for (const column of [...base.columns].sort((a, b) => a.position - b.position)) {

@@ -105,6 +105,13 @@ export function useInspectorPanel() {
   return useContext(InspectorContext);
 }
 
+/**
+ * True inside content rendered in the inspector column (a drawer's body), so
+ * a list shown inside a panel does not fold its own columns as if the panel
+ * were open beside it.
+ */
+export const InsideInspectorContext = createContext(false);
+
 /** Renders a ← Back button inside the inspector header whenever the panel has
  * history to restore. Place inside any inspector body — it self-portals. */
 export function InspectorBackButton() {
