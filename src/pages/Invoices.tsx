@@ -8,7 +8,7 @@ import { BillingAutomationPanel } from "../features/invoicing/BillingAutomationP
 import { RepairJobsPanel } from "../features/invoicing/RepairJobsPanel";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { pathTabTarget, usePathTab } from "../hooks/usePathTab";
 import { Ban, Bell, BookCheck, Download, FileCheck2, FileSpreadsheet, FileText, Landmark, Plus, ReceiptText, Send, Settings2, Users, X } from "lucide-react";
 import type { BulkAction } from "@/platform/record-engine";
@@ -18,6 +18,7 @@ import { useSociety } from "../hooks/useSociety";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { Banner, EmptyState } from "../components/ui";
 import { Tabs } from "../components/primitives";
+import { StatusQuickFilter } from "../features/financials/components/StatusQuickFilter";
 import { StatStrip, StatTile } from "../components/StatTile";
 import { Money } from "../components/Money";
 import { MoreActionsMenu } from "../components/MoreActionsMenu";
@@ -53,7 +54,8 @@ const INVOICE_VIEW_PATHS: Partial<Record<InvoiceTab, string>> = {
 const TABS: InvoiceTab[] = ["all", "drafts", "outstanding", "overdue", "paid", "needs_action", "recurring", "customers", "catalog", "templates", "price_lists", "repairs", "quotes", "statements", "automation"];
 const LIST_TABS = new Set<InvoiceTab>(["all", "drafts", "outstanding", "overdue", "paid", "needs_action"]);
 const SECTIONS = [
-  { id: "invoices", label: "Invoices", tabs: ["all", "drafts", "outstanding", "overdue", "paid", "needs_action", "recurring"] },
+  { id: "invoices", label: "Invoices", tabs: ["all", "drafts", "outstanding", "overdue", "paid", "needs_action"] },
+  { id: "recurring", label: "Recurring", tabs: ["recurring"] },
   { id: "quotes", label: "Quotes", tabs: ["quotes"] },
   { id: "customers", label: "Customers", tabs: ["customers", "statements"] },
   { id: "items", label: "Items & pricing", tabs: ["catalog", "price_lists"] },
@@ -370,6 +372,7 @@ export function InvoicesPage() {
       ariaLabel="Invoice sections"
       items={[
         { id: "invoices", label: "Invoices", count: counts?.all ?? null },
+        { id: "recurring", label: "Recurring", count: counts?.recurring ?? null },
         { id: "quotes", label: "Quotes" },
         { id: "customers", label: "Customers", count: counts?.customers ?? null },
         { id: "items", label: "Items & pricing", count: counts?.catalog ?? null },
@@ -395,7 +398,8 @@ export function InvoicesPage() {
   ];
   const currencyChoices = [...new Set([queriedWorkspace?.ledger.workspaceCurrency ?? "CAD", ...(queriedWorkspace?.invoices ?? []).map((row) => row.currency), ...(currencyFilter ? [currencyFilter] : [])])];
   const views = allViews.filter((view) => (section.tabs as readonly InvoiceTab[]).includes(view.id));
-  const invoiceTabs = views.length > 1 ? <Tabs<InvoiceTab> value={tab} onChange={(next) => setTab(next)} tabRoles ariaLabel={`${section.label} views`} items={views} /> : null;
+  // The list's states are a choice in the table's toolbar; other sections keep their sub-section tabs.
+  const invoiceTabs = views.length > 1 && section.id !== "invoices" ? <Tabs<InvoiceTab> value={tab} onChange={(next) => setTab(next)} tabRoles ariaLabel={`${section.label} views`} items={views} /> : null;
 
   return (
     <div className="page invoices-page">
@@ -413,7 +417,6 @@ export function InvoicesPage() {
         actions={
           <>
             {currencyChoices.length > 1 && <Select className="page-header-filter" aria-label="Invoice list currency" value={currency} onChange={setCurrencyFilter} options={currencyChoices.map((value) => ({ value, label: value }))} />}
-            <Link className="btn-action" to="/app/financials/online-payments">Online payments</Link>
             <MoreActionsMenu
               items={[
                 ...(societyLike && workspace?.plans.length ? [{ id: "dues", label: "Generate dues invoices", hint: duesCount ? `${duesCount} this month` : undefined, icon: <Users size={14} />, disabled: !canWrite, onSelect: () => setParam({ dues: "1" }) }] : []),
@@ -436,17 +439,17 @@ export function InvoicesPage() {
           label="Outstanding"
           value={<Money currency={currency} cents={summary?.outstandingCents ?? null} variant="hero" />}
           sub={summary ? pluralize(summary.outstandingCount, "open invoice") : undefined}
-          onClick={() => setTab("outstanding")}
+          onClick={() => setTab(tab === "outstanding" ? "all" : "outstanding")}
           pressed={tab === "outstanding"}
           actionLabel="Show outstanding invoices"
         />
         <StatTile
           label="Overdue"
           value={<Money currency={currency} cents={summary?.overdueCents ?? null} variant="hero" />}
-          tone={summary?.overdueCount ? "warn" : "neutral"}
+          tone={summary?.overdueCount ? "danger" : "neutral"}
           sub={summary ? (summary.overdueCount ? pluralize(summary.overdueCount, "invoice") + " past due" : "Nothing past due") : undefined}
-          subTone={summary?.overdueCount ? "warn" : undefined}
-          onClick={() => setTab("overdue")}
+          subTone={summary?.overdueCount ? "danger" : undefined}
+          onClick={() => setTab(tab === "overdue" ? "all" : "overdue")}
           pressed={tab === "overdue"}
           actionLabel="Show overdue invoices"
         />
@@ -454,7 +457,7 @@ export function InvoicesPage() {
           label="Net received, 30 days"
           value={<Money currency={currency} cents={summary?.paidLast30Cents ?? null} variant="hero" />}
           sub={summary ? pluralize(summary.paidLast30Count, "invoice") : undefined}
-          onClick={() => { setTab("all"); setRecentOnly(true); }}
+          onClick={() => { const on = !(tab === "all" && recentOnly); setTab("all"); setRecentOnly(on); }}
           pressed={tab === "all" && recentOnly}
           actionLabel="Show invoices with cash activity in the last 30 days"
         />
@@ -462,7 +465,7 @@ export function InvoicesPage() {
           label="Drafts"
           value={<Money currency={currency} cents={summary?.draftCents ?? null} variant="hero" />}
           sub={summary ? pluralize(summary.draftCount, "draft") : undefined}
-          onClick={() => setTab("drafts")}
+          onClick={() => setTab(tab === "drafts" ? "all" : "drafts")}
           pressed={tab === "drafts"}
           actionLabel="Show draft invoices"
         />
@@ -545,9 +548,17 @@ export function InvoicesPage() {
             </div>
           )}
           <InvoiceListTable
+            statusFilter={
+              <StatusQuickFilter<InvoiceTab>
+                label="Invoice status"
+                value={tab}
+                onChange={(next) => setTab(next, true)}
+                items={views}
+              />
+            }
             rows={rows}
             currency={currency}
-            label={tab === "all" ? "All invoices" : allViews.find((view) => view.id === tab)?.label ?? "Invoices"}
+            label="All invoices"
             openId={openId}
             selectable={canWrite || canExport}
             bulkActions={bulkActions}
