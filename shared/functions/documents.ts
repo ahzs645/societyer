@@ -346,6 +346,52 @@ export async function financeSourceDocumentPredicate(ctx: PortableQueryCtx, soci
   };
 }
 
+/** At most this many documents a package cites are opened in one read (each is one `get`). */
+export const CITED_DOCUMENT_LIMIT = 1500;
+/** At most this many finance-seat reverse lookups (about eight reads each) in one read. */
+const CITED_DOCUMENT_GRANT_LOOKUPS = 100;
+
+/**
+ * The documents a set of finance records cites, each as `documents:get` would
+ * return it to the current reader (null when it would return null), with the
+ * reader's access worked out once instead of once per document: the library
+ * rule (in-camera ones as the withheld placeholder), else the finance-seat
+ * grant, whose reverse lookup still runs per document but only for a finance
+ * seat the library rule refused. Documents of another workspace are left out.
+ * `truncated` says ids past CITED_DOCUMENT_LIMIT, or grant lookups past the
+ * cap, were left out rather than read.
+ */
+export async function citedDocumentsForReader(ctx: PortableQueryCtx, societyId: string, ids: readonly string[]) {
+  const unique = [...new Set(ids.map(String))];
+  const wanted = unique.slice(0, CITED_DOCUMENT_LIMIT);
+  let truncated = unique.length > wanted.length;
+  const [user, policy, materials] = await Promise.all([
+    requireSocietyMembership(ctx, societyId),
+    documentReadPolicy(ctx, societyId),
+    ctx.db.query("meetingMaterials").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
+  ]);
+  const financeReader = isFinanceSourceReader(ctx, user);
+  const materialDocumentIds = new Set(materials.map((material) => String(material.documentId ?? "")));
+  const rows = await Promise.all(wanted.map((id) => ctx.db.get(id, "documents")));
+  let lookups = 0;
+  const out: any[] = [];
+  for (const document of rows) {
+    if (!document || isInternalDocumentRecord(document) || String(document.societyId) !== societyId) continue;
+    if (policy.opens(document)) {
+      out.push(policy.inCamera(document) ? withheldInCameraDocument(document) : document);
+      continue;
+    }
+    if (!financeReader || !financeSourceDocumentEligible(document) || materialDocumentIds.has(String(document._id)) || policy.inCamera(document)) continue;
+    if (lookups >= CITED_DOCUMENT_GRANT_LOOKUPS) {
+      truncated = true;
+      continue;
+    }
+    lookups += 1;
+    if (await financeRecordCitesDocument(ctx, societyId, String(document._id))) out.push(document);
+  }
+  return { documents: out, truncated };
+}
+
 function documentAccessContextFromUser(user: any, committeeIds: string[] = [], payrollRecords = false): AccessSubjectContext {
   return {
     userId: user?._id ? String(user._id) : undefined,

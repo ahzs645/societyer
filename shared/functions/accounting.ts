@@ -17,7 +17,7 @@ import { holdsFinancePermission, requireFinancePermission } from "./financeAcces
 import { createLedgerChangeRecorder, loadJournalForLog, recordLedgerChange } from "./ledgerChangeLog";
 import { journalSnapshot } from "../ledgerChanges";
 import { assertValid, validateCounterpartyInput, validateFiscalPeriodInput } from "../recordValidation";
-import { getPortable as getAccessibleDocument } from "./documents";
+import { citedDocumentsForReader } from "./documents";
 /**
  * PORTABLE FUNCTIONS: the accounting domain (chart of accounts, fiscal periods,
  * counterparties, fund restrictions, account mappings, journal entries, trial
@@ -192,23 +192,32 @@ export async function fiscalYearLabelFor(ctx: PortableQueryCtx, societyId: strin
 // (Books settings), so an invoice or bill counts once: accrual-only and
 // cash-only entries never both land in one total. A fiscal year picks entries
 // by date, not by their stored label.
-async function buildTrialBalance(ctx: any, societyId: string, fiscalYear?: string) {
+/**
+ * The posted ledger for the trial balance, the legacy general ledger and the
+ * auditor package, read once: posted entries (without the stored bank-row
+ * copy, `rawJson`), their lines and the accounts. `counted` holds the entries
+ * in the fiscal year (if any) on the books' basis.
+ */
+async function loadPostedLedger(ctx: PortableQueryCtx, societyId: string, fiscalYear?: string, accountId?: string) {
   const selection = await fiscalYearSelectionFor(ctx, societyId, fiscalYear);
-  const [accounts, entries, allLines, basis] = await Promise.all([
-    ctx.db.query("financialAccounts").withIndex("by_society", (q: any) => q.eq("societyId", societyId)).collect(),
-    ctx.db.query("journalEntries").withIndex("by_society_status", (q: any) => q.eq("societyId", societyId).eq("status", "posted")).collect(),
-    ctx.db.query("journalLines").withIndex("by_society", (q: any) => q.eq("societyId", societyId)).collect(),
+  const [accounts, entries, lines, basis] = await Promise.all([
+    ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
+    ctx.db.query("journalEntries").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "posted")).omitFields("rawJson").collect(),
+    accountId
+      ? ctx.db.query("journalLines").withIndex("by_account", (q) => q.eq("accountId", accountId)).omitFields("rawJson").collect()
+      : ctx.db.query("journalLines").withIndex("by_society", (q) => q.eq("societyId", societyId)).omitFields("rawJson").collect(),
     booksAccountingBasis(ctx, societyId),
   ]);
-  const entryIds = new Set(
-    entries
-      .filter((entry: any) => inFiscalYear(entry, selection) && entryCountsForBasis(entry, basis))
-      .map((entry: any) => String(entry._id)),
-  );
-  const accountById = new Map(accounts.map((account: any) => [String(account._id), account]));
+  const counted = new Map(entries.filter((entry) => inFiscalYear(entry, selection) && entryCountsForBasis({ basis: entry.basis, source: entry.source }, basis)).map((entry) => [String(entry._id), entry]));
+  const accountById = new Map(accounts.map((account) => [String(account._id), account]));
+  return { selection, entries, lines, counted, accountById };
+}
+type PostedLedger = Awaited<ReturnType<typeof loadPostedLedger>>;
+
+function trialBalanceOf({ lines, counted, accountById }: PostedLedger) {
   const totals = new Map<string, { debitCents: number; creditCents: number }>();
-  for (const line of allLines) {
-    if (!entryIds.has(String(line.journalEntryId))) continue;
+  for (const line of lines) {
+    if (!counted.has(String(line.journalEntryId))) continue;
     const current = totals.get(String(line.accountId)) ?? { debitCents: 0, creditCents: 0 };
     if (line.side === "debit") current.debitCents += line.amountCents;
     if (line.side === "credit") current.creditCents += line.amountCents;
@@ -223,29 +232,23 @@ async function buildTrialBalance(ctx: any, societyId: string, fiscalYear?: strin
     .sort((a, b) => String(a.account?.code ?? "").localeCompare(String(b.account?.code ?? "")));
 }
 
-async function buildGeneralLedger(ctx: any, societyId: string, fiscalYear?: string, accountId?: string) {
-  const selection = await fiscalYearSelectionFor(ctx, societyId, fiscalYear);
-  const [entries, lines, accounts, basis] = await Promise.all([
-    ctx.db.query("journalEntries").withIndex("by_society_status", (q: any) => q.eq("societyId", societyId).eq("status", "posted")).collect(),
-    accountId
-      ? ctx.db.query("journalLines").withIndex("by_account", (q: any) => q.eq("accountId", accountId)).collect()
-      : ctx.db.query("journalLines").withIndex("by_society", (q: any) => q.eq("societyId", societyId)).collect(),
-    ctx.db.query("financialAccounts").withIndex("by_society", (q: any) => q.eq("societyId", societyId)).collect(),
-    booksAccountingBasis(ctx, societyId),
-  ]);
-  const entryById = new Map(entries.filter((entry: any) => inFiscalYear(entry, selection) && entryCountsForBasis(entry, basis)).map((entry: any) => [String(entry._id), entry]));
-  const accountById = new Map(accounts.map((account: any) => [String(account._id), account]));
+function generalLedgerOf({ lines, counted, accountById }: PostedLedger) {
   return lines
-    .filter((line: any) => entryById.has(String(line.journalEntryId)))
-    .map((line: any) => {
-      const entry: any = entryById.get(String(line.journalEntryId));
-      return {
-        ...line,
-        entry,
-        account: (accountById.get(String(line.accountId)) as any) ?? null,
-      };
-    })
+    .filter((line) => counted.has(String(line.journalEntryId)))
+    .map((line): PortableDoc & { entry: PortableDoc; account: any } => ({
+      ...line,
+      entry: counted.get(String(line.journalEntryId)) as PortableDoc,
+      account: (accountById.get(String(line.accountId)) as any) ?? null,
+    }))
     .sort((a: any, b: any) => `${a.entry.date}:${a.account?.code ?? ""}:${a.lineOrder}`.localeCompare(`${b.entry.date}:${b.account?.code ?? ""}:${b.lineOrder}`));
+}
+
+async function buildTrialBalance(ctx: any, societyId: string, fiscalYear?: string): Promise<any[]> {
+  return trialBalanceOf(await loadPostedLedger(ctx, societyId, fiscalYear));
+}
+
+async function buildGeneralLedger(ctx: any, societyId: string, fiscalYear?: string, accountId?: string): Promise<any[]> {
+  return generalLedgerOf(await loadPostedLedger(ctx, societyId, fiscalYear, accountId));
 }
 
 export async function chartAccountsPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
@@ -536,24 +539,29 @@ export async function boardAuditorPackagePortable(
   // Exporting the books is its own finance permission (Directors, Treasurers, Bookkeepers, Accountants, Admins).
   await requirePermissionPortable(ctx, societyId, "financials:export");
   await requirePermissionPortable(ctx, societyId, "financials:read");
-  const [society, trial, ledger, entries, restrictions, reconciliations, statements] = await Promise.all([
+  // The ledger is read once: the trial balance and the general ledger both
+  // come from it, and the cited documents are checked against the reader's
+  // access worked out once (documents.ts citedDocumentsForReader), not about
+  // eight reads per document.
+  const [society, posted, restrictions, reconciliations, statements] = await Promise.all([
     ctx.db.get(societyId),
-    buildTrialBalance(ctx, societyId, fiscalYear),
-    buildGeneralLedger(ctx, societyId, fiscalYear),
-    ctx.db.query("journalEntries").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "posted")).collect(),
+    loadPostedLedger(ctx, societyId, fiscalYear),
     ctx.db.query("fundRestrictions").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("reconciliationRuns").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("reconciliationPeriods").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(2000),
   ]);
   if (!society) throw new Error("Society not found.");
-  const selection = await fiscalYearSelectionFor(ctx, societyId, fiscalYear);
-  const includedEntries = entries.filter((entry) => inFiscalYear(entry, selection));
+  const { selection } = posted;
+  const trial = trialBalanceOf(posted);
+  const ledger = generalLedgerOf(posted);
+  const includedEntries = posted.entries.filter((entry) => inFiscalYear(entry, selection));
   const documentIds = new Set<string>();
   for (const entry of includedEntries) for (const id of entry.sourceDocumentIds ?? []) documentIds.add(String(id));
   for (const line of ledger) for (const id of line.documentIds ?? []) documentIds.add(String(id));
   for (const restriction of restrictions) for (const id of restriction.sourceDocumentIds ?? []) documentIds.add(String(id));
   for (const run of reconciliations) for (const id of run.sourceDocumentIds ?? []) documentIds.add(String(id));
-  const documents = await Promise.all(Array.from(documentIds).map((id) => getAccessibleDocument(ctx, { id })));
+  const cited = await citedDocumentsForReader(ctx, societyId, [...documentIds]);
+  const documents = cited.documents;
   const attachments = documents
     .filter(Boolean)
     .map((document: any) => ({
@@ -601,6 +609,8 @@ export async function boardAuditorPackagePortable(
     generatedAtISO: new Date().toISOString(),
     files: ["manifest.json", "trial-balance.csv", "general-ledger.csv", "reconciliations.csv", "attachments.json"],
     attachmentCount: attachments.length,
+    // Set when more documents are cited than one package reads; the rest are not listed.
+    ...(cited.truncated ? { attachmentsTruncated: true } : {}),
   };
   return {
     filename: `societyer-${packageKind ?? "board-auditor"}-${fiscalYear ?? "all"}-package.zip`,
