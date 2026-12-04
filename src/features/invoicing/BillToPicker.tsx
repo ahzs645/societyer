@@ -113,7 +113,7 @@ export function BillToPicker({ value, onChange, members, organizations, showMemb
               type="button"
               className="btn btn--ghost btn--sm btn--icon"
               aria-label={`Edit customer ${value.billToName}`}
-              onClick={() => setEditing({ id: saved._id, name: saved.name, contactName: saved.contactName, email: saved.email, phone: saved.phone, address: saved.address, notes: saved.notes })}
+              onClick={() => setEditing({ id: saved._id, name: saved.name, contactName: saved.contactName, email: saved.email, phone: saved.phone, address: saved.address, notes: saved.notes, ccEmails: saved.ccEmails })}
             >
               <Pencil size={14} />
             </button>

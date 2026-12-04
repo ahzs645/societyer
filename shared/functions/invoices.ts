@@ -73,7 +73,7 @@ import {
 import { assertInvoiceTaxPeriodOpen } from "./salesTaxLock";
 import { storedAllocations, type MatchAllocation } from "../bankMatching";
 import { cleanCcEmails, cleanReminderOffsets, reminderOffsetsOf } from "../invoiceReminders";
-import { syncAutoReminderSchedule } from "./invoiceReminders";
+import { senderStatus, syncAutoReminderSchedule } from "./invoiceReminders";
 import { tagGroupLookup } from "../financeTags";
 import { validateBalancedJournalLines } from "../accountingCore";
 import {
@@ -411,7 +411,7 @@ function needsActionFor(row: Row, lctx: InvoiceLedgerContext, txnById: Map<strin
 
 /** The GL account mapping drawer: the mapping, the accounts to choose from and what is used when unset. */
 function partyFromCounterparty(row: Row) {
-  return { _id: row._id, name: row.name, email: row.email, address: row.address, phone: row.phone, contactName: row.contactName, notes: row.notes, kind: row.kind };
+  return { _id: row._id, name: row.name, email: row.email, ccEmails: row.ccEmails, address: row.address, phone: row.phone, contactName: row.contactName, notes: row.notes, kind: row.kind };
 }
 
 function ledgerView(lctx: InvoiceLedgerContext, catalog: Row[]) {
@@ -572,7 +572,7 @@ export async function documentTemplatesPortable(ctx: PortableQueryCtx, { society
 export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   await requireSocietyMembership(ctx, societyId);
   const today = await organizationToday(ctx, societyId);
-  const [organization, invoices, settings, catalog, series, members, counterparties, transactions, subscriptions, plans, feePeriods, identifiers, lctx, postedEntries, templates, priceLists, repairJobs, taxContext] = await Promise.all([
+  const [organization, invoices, settings, catalog, series, members, counterparties, transactions, subscriptions, plans, feePeriods, identifiers, lctx, postedEntries, templates, priceLists, repairJobs, taxContext, senderRow] = await Promise.all([
     ctx.db.get(societyId, "societies"),
     loadInvoices(ctx, societyId),
     loadSettings(ctx, societyId),
@@ -593,6 +593,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
     ctx.db.query("invoicePriceLists").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(4),
     ctx.db.query("repairJobs").withIndex("by_society", (q) => q.eq("societyId", societyId)).order("desc").take(4),
     loadOrganizationTaxContext(ctx, societyId),
+    ctx.db.query("billingAutomationSettings").withIndex("by_society", (q) => q.eq("societyId", societyId)).first(),
   ]);
   const seriesById = new Map((series as Row[]).map((row) => [row._id, row]));
   const txnById = new Map((transactions as Row[]).map((row) => [row._id, row]));
@@ -675,6 +676,8 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
   return {
     today,
     settings: settingsView(settings, invoices),
+    // Whether invoices and reminders can be emailed from here (Invoices › Setup › Automation › Sender settings).
+    delivery: senderStatus(senderRow as Row | null),
     organization: {
       name: (organization as any)?.name,
       entityType: (organization as any)?.entityType,

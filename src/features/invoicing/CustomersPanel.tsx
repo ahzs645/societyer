@@ -86,7 +86,7 @@ export function CustomersPanel({ currency = "CAD", customers, organizations, soc
 
   const edit = (customer: CustomerSummary) => {
     const saved = organizations.find((party) => party._id === customer.counterpartyId);
-    if (saved) setEditing({ id: saved._id, name: saved.name, contactName: saved.contactName, email: saved.email, phone: saved.phone, address: saved.address, notes: saved.notes });
+    if (saved) setEditing({ id: saved._id, name: saved.name, contactName: saved.contactName, email: saved.email, phone: saved.phone, address: saved.address, notes: saved.notes, ccEmails: saved.ccEmails });
     else setEditing({ name: customer.name, email: customer.email, address: customer.address, oneOffName: customer.name });
   };
 
