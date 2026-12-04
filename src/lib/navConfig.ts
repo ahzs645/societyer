@@ -29,6 +29,8 @@ import type { ComponentType } from "react";
 
 export const DEFAULT_PINNED_ROUTES: readonly string[] = [
   "/app",
+  // Finance's home, one click from the default "All" view (its sections sit at the foot of All records).
+  "/app/financials",
   "/app/annual-cycle",
   "/app/compliance-obligations",
   "/app/tasks",

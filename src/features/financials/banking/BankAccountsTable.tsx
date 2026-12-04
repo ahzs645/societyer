@@ -54,7 +54,8 @@ function bankAccountsTable(sourceLabels: string[]) {
           ],
         },
       },
-      { name: "lastActivity", label: "Last activity", fieldType: FIELD_TYPES.DATE, size: 170, keepWhenPanelOpen: true },
+      // Beside the open account the name, status and balance stay; last activity folds so the balance is not cut off.
+      { name: "lastActivity", label: "Last activity", fieldType: FIELD_TYPES.DATE, size: 170 },
       { name: "transactionCount", label: "Transactions", fieldType: FIELD_TYPES.NUMBER, size: 120, isVisible: false },
       { name: "reconciledThrough", label: "Reconciled to", fieldType: FIELD_TYPES.DATE, size: 130, isVisible: false },
       { name: "ledgerAccount", label: "Ledger account", fieldType: FIELD_TYPES.TEXT, size: 180 },
