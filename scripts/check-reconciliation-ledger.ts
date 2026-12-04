@@ -469,6 +469,17 @@ console.log("reconciliation ledger: book comparison ok");
   assert.equal((await closeDb.get(String(year._id)))?.status, "closed");
   const closeLog = (await closeDb.query("ledgerChanges").withIndex("by_society", (q) => q.eq("societyId", society)).collect()).find((row) => row.recordId === year._id && row.action === "closed");
   assert.match(String(closeLog?.reason), /^Card statements reconciled on paper \(closed with \d+ open items?: /, "the reason and the open items are in the books change log");
+
+  // An account archived in the chart of accounts leaves the reconciliation list and the readiness list,
+  // unless it has bank lines (or statements) to show.
+  const pettyCash = await closeDb.insert("financialAccounts", { societyId: society, name: "Petty cash tin", accountType: "Cash", currency: "CAD", isActive: true, archivedAtISO: "2026-01-01T00:00:00.000Z" });
+  const listed = async () => (await recon.periodsPortable(owner, { societyId: society })).accounts.map((account: { _id: string }) => account._id);
+  const ready = async () => (await recon.closeReadinessPortable(owner, { societyId: society, startDate: "2026-04-01", endDate: "2026-04-30" })).items.map((item) => item.key);
+  assert.ok(!(await listed()).includes(String(pettyCash)), "an archived account without activity isn't offered");
+  assert.ok(!(await ready()).includes(`account:${pettyCash}`));
+  await closeDb.insert("financialTransactions", { societyId: society, accountId: pettyCash, date: "2026-04-10", description: "Stamps", amountCents: -1_200, category: "Office" });
+  assert.ok((await listed()).includes(String(pettyCash)), "an archived account with bank lines still shows");
+  assert.ok((await ready()).includes(`account:${pettyCash}`), "and is still checked when its lines fall in the period");
   console.log("reconciliation ledger: close readiness ok");
 }
 

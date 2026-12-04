@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { Modal } from "../../../components/Modal";
@@ -58,13 +58,15 @@ export function StartReconciliationModal({
   const [busy, setBusy] = useState(false);
   const [fileNote, setFileNote] = useState<{ tone: "info" | "warn" | "danger"; text: string } | null>(null);
 
-  const account = accounts.find((row) => row._id === accountId);
+  // Archived accounts are not offered for a new statement, unless the page opened this one for that account.
+  const pickable = useMemo(() => accounts.filter((row) => !row.archived || row._id === initialAccountId), [accounts, initialAccountId]);
+  const account = pickable.find((row) => row._id === accountId);
   const openPeriod = Boolean(account?.openPeriodId);
 
   useEffect(() => {
     if (!open) return;
-    setAccountId(initialAccountId ?? accounts.find((row) => !row.openPeriodId)?._id ?? accounts[0]?._id ?? "");
-  }, [open, initialAccountId, accounts]);
+    setAccountId(initialAccountId ?? pickable.find((row) => !row.openPeriodId)?._id ?? pickable[0]?._id ?? "");
+  }, [open, initialAccountId, pickable]);
 
   useEffect(() => {
     if (!account) return;
@@ -158,7 +160,7 @@ export function StartReconciliationModal({
           value={accountId}
           onChange={setAccountId}
           placeholder="Choose account"
-          options={accounts.map((row) => ({ value: row._id, label: row.code ? `${row.code} · ${row.name}` : row.name, hint: row.openPeriodId ? "Has an open reconciliation" : undefined }))}
+          options={pickable.map((row) => ({ value: row._id, label: row.code ? `${row.code} · ${row.name}` : row.name, hint: row.openPeriodId ? "Has an open reconciliation" : undefined }))}
         />
       </Field>
       {account && (

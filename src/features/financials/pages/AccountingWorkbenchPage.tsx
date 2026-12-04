@@ -257,13 +257,14 @@ export function AccountingWorkbenchPage() {
   const counterpartyOptions = useMemo(() => (counterparties ?? []).map((row: any) => ({ value: String(row._id), label: row.name })), [counterparties]);
   const fundOptions = useMemo(() => (fundRestrictions ?? []).map((row: any) => ({ value: String(row._id), label: row.name })), [fundRestrictions]);
   const grantOptions = useMemo(() => (grants ?? []).map((row: any) => ({ value: String(row._id), label: row.title })), [grants]);
-  const chartAccounts = useMemo(() => accounts ?? [], [accounts]);
+  // Pickers leave out accounts archived in the chart of accounts; reports still show their activity.
+  const chartAccounts = useMemo(() => (accounts ?? []).filter((account: { archivedAtISO?: string | null }) => !account.archivedAtISO), [accounts]);
   const journalGrid = useJournalLinesGrid({ accounts: chartAccounts, counterparties: counterpartyOptions, fundRestrictions: fundOptions, grants: grantOptions });
   const openingGrid = useJournalLinesGrid({ accounts: chartAccounts, variant: "opening", fundRestrictions: fundOptions });
   useBeforeUnloadGuard((drawer === "journal" && journalGrid.changeset.dirty) || (drawer === "opening" && openingGrid.changeset.dirty));
 
   const candidates = transactionCandidates?.transactionCandidates ?? [];
-  const cashAccounts = (accounts ?? []).filter((account: any) => ["Asset", "Bank", "Credit"].includes(account.accountType));
+  const cashAccounts = chartAccounts.filter((account: any) => ["Asset", "Bank", "Credit"].includes(account.accountType));
   const totalDebit = (trialBalance ?? []).reduce((sum: number, row: any) => sum + row.debitCents, 0);
   const totalCredit = (trialBalance ?? []).reduce((sum: number, row: any) => sum + row.creditCents, 0);
 
@@ -917,7 +918,7 @@ export function AccountingWorkbenchPage() {
             setCandidateForm({ ...candidateForm, candidateId: value, amount: candidate?.amountCents ? dollarsFromCents(Math.abs(candidate.amountCents)) : candidateForm.amount, description: candidate?.description ?? candidateForm.description });
           }} options={[{ value: "", label: "Select candidate" }, ...candidates.map((row: any) => ({ value: row._id, label: `${row.transactionDate} · ${row.description}` }))]} /></Field>
           <Field label="Cash account"><AccountSelect accounts={cashAccounts} value={candidateForm.cashAccountId} onChange={(cashAccountId) => setCandidateForm({ ...candidateForm, cashAccountId })} /></Field>
-          <Field label="Offset account"><AccountSelect accounts={accounts ?? []} value={candidateForm.allocationAccountId} onChange={(allocationAccountId) => setCandidateForm({ ...candidateForm, allocationAccountId })} /></Field>
+          <Field label="Offset account"><AccountSelect accounts={chartAccounts} value={candidateForm.allocationAccountId} onChange={(allocationAccountId) => setCandidateForm({ ...candidateForm, allocationAccountId })} /></Field>
           <Field label="Amount"><input className="input" type="number" value={candidateForm.amount} onChange={(e) => setCandidateForm({ ...candidateForm, amount: e.target.value })} /></Field>
           <Field label="Description"><input className="input" value={candidateForm.description} onChange={(e) => setCandidateForm({ ...candidateForm, description: e.target.value })} /></Field>
           <Field label="Program / project code"><input className="input" value={candidateForm.programCode} onChange={(e) => setCandidateForm({ ...candidateForm, programCode: e.target.value })} /></Field>
@@ -931,7 +932,7 @@ export function AccountingWorkbenchPage() {
         open={drawer === "backfill"}
         onClose={() => setDrawer(null)}
         societyId={society._id}
-        accounts={accounts ?? []}
+        accounts={chartAccounts}
         fiscalYear={currentYear()}
         canWrite={canWrite}
       />

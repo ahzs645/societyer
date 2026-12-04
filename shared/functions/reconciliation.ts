@@ -458,8 +458,10 @@ export async function periodsPortable(ctx: PortableQueryCtx, { societyId }: { so
   const profileByAccount = new Map(profiles.map((row) => [String(row.accountId), row]));
   const txnRows: PeriodTransaction[] = txns.map((row: any) => ({ ...row, _id: String(row._id), accountId: String(row.accountId) }));
   const accountsWithActivity = new Set([...txnRows.map((t) => String(t.accountId)), ...periods.map((p) => String(p.accountId))]);
+  // An account archived in the chart of accounts (archivedAtISO) stays only while it has bank lines or statements.
   const reconcilable = accounts.filter((account: any) =>
-    (RECONCILABLE_ACCOUNT_TYPES.has(String(account.accountType ?? "").toLowerCase()) && !profileByAccount.get(String(account._id))?.archivedAtISO) ||
+    (RECONCILABLE_ACCOUNT_TYPES.has(String(account.accountType ?? "").toLowerCase()) && !profileByAccount.get(String(account._id))?.archivedAtISO &&
+      (!account.archivedAtISO || accountsWithActivity.has(String(account._id)))) ||
     periods.some((p) => String(p.accountId) === String(account._id)));
   const outPeriods: any[] = [];
   const outAccounts = reconcilable.map((account: any) => {
@@ -504,7 +506,7 @@ export async function periodsPortable(ctx: PortableQueryCtx, { societyId }: { so
       needsOpeningBalance: !last,
       suggestedOpeningBalanceCents: last ? undefined : profileByAccount.get(accountId)?.openingBalanceCents,
       suggestedStartDate: last ? undefined : profileByAccount.get(accountId)?.openingDate,
-      archived: Boolean(profileByAccount.get(accountId)?.archivedAtISO),
+      archived: Boolean(profileByAccount.get(accountId)?.archivedAtISO || account.archivedAtISO),
     };
   });
   outAccounts.sort((a, b) => Number(b.hasActivity) - Number(a.hasActivity) || String(a.code ?? a.name).localeCompare(String(b.code ?? b.name)));
@@ -1264,6 +1266,8 @@ export async function computeCloseReadiness(ctx: PortableQueryCtx, societyId: st
     const described = ordered.map((_, index) => describePeriod(ordered, index, txns));
     const reconciledThrough = [...described].reverse().find((entry) => entry.status === "completed" || entry.status === "auto_reconciled")?.period.endDate;
     const problem = described.find((entry) => entry.period.startDate <= endDate && (entry.status === "in_progress" || entry.status === "out_of_balance"));
+    // An account archived in the chart of accounts is listed only when the period has its activity or an unfinished statement.
+    if (account.archivedAtISO && !problem && !txns.some((row) => row.date >= from && row.date <= endDate)) continue;
     readinessAccounts.push({
       _id: accountId,
       name: String(account.name ?? "Account"),
