@@ -16,6 +16,12 @@ import {
   removePeriodPortable,
   accountMonthsPortable,
   autoReconcilePeriodPortable,
+  statementPortable,
+  moveTransactionPortable,
+  matchBookEntryPortable,
+  unmatchBookEntryPortable,
+  setBookLineClearedPortable,
+  closeReadinessPortable,
 } from "../shared/functions/reconciliation";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 
@@ -76,7 +82,7 @@ export const addManualTransaction = authorizedMutation("reconciliation:addManual
 });
 
 export const unmatch = authorizedMutation("reconciliation:unmatch", mutation)({
-  args: { txnId: v.id("financialTransactions") },
+  args: { txnId: v.id("financialTransactions"), acknowledgeCompletedStatement: v.optional(v.boolean()) },
   returns: v.any(),
   handler: async (ctx, args) => unmatchPortable(await toPortableMutationCtx(ctx), args),
 });
@@ -154,4 +160,46 @@ export const autoReconcilePeriod = authorizedMutation("reconciliation:autoReconc
   args: { id: v.id("reconciliationPeriods") },
   returns: v.any(),
   handler: async (ctx, args) => autoReconcilePeriodPortable(await toPortableMutationCtx(ctx), args),
+});
+
+// One statement against the books: its bank lines, outstanding items, lines
+// not recorded in the books, and the report kept at completion.
+export const statement = authorizedQuery("reconciliation:statement", query)({
+  args: { id: v.id("reconciliationPeriods") },
+  returns: v.any(),
+  handler: async (ctx, args) => statementPortable(await toPortableQueryCtx(ctx), args),
+});
+
+// Move a bank line to the previous or next statement.
+export const moveTransaction = authorizedMutation("reconciliation:moveTransaction", mutation)({
+  args: { txnId: v.id("financialTransactions"), direction: v.string() },
+  returns: v.any(),
+  handler: async (ctx, args) => moveTransactionPortable(await toPortableMutationCtx(ctx), args),
+});
+
+// Link a bank line to the outstanding book entry it clears.
+export const matchBookEntry = authorizedMutation("reconciliation:matchBookEntry", mutation)({
+  args: { txnId: v.id("financialTransactions"), journalLineId: v.id("journalLines") },
+  returns: v.any(),
+  handler: async (ctx, args) => matchBookEntryPortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const unmatchBookEntry = authorizedMutation("reconciliation:unmatchBookEntry", mutation)({
+  args: { txnId: v.id("financialTransactions") },
+  returns: v.any(),
+  handler: async (ctx, args) => unmatchBookEntryPortable(await toPortableMutationCtx(ctx), args),
+});
+
+// Mark a book entry cleared on a statement when the bank feed doesn't carry it.
+export const setBookLineCleared = authorizedMutation("reconciliation:setBookLineCleared", mutation)({
+  args: { id: v.id("reconciliationPeriods"), journalLineId: v.id("journalLines"), cleared: v.boolean() },
+  returns: v.any(),
+  handler: async (ctx, args) => setBookLineClearedPortable(await toPortableMutationCtx(ctx), args),
+});
+
+// What to look at before closing a period or locking the books through a date.
+export const closeReadiness = authorizedQuery("reconciliation:closeReadiness", query)({
+  args: { societyId: v.id("societies"), startDate: v.optional(v.string()), endDate: v.string() },
+  returns: v.any(),
+  handler: async (ctx, args) => closeReadinessPortable(await toPortableQueryCtx(ctx), args),
 });

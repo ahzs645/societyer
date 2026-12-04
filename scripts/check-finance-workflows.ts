@@ -90,21 +90,35 @@ assert.equal(mar.unclearedCount, 2);
 assert.notEqual(mar.differenceCents, 0);
 assert.equal(mar.differenceCents, marUncleared.reduce((sum: number, t: any) => sum + t.amountCents, 0));
 assert.equal(mar.endingBalanceCents, balanceAtEndOf(cashId, "2026-03-31"));
-await assert.rejects(() => recon.completePeriodPortable(mina, { id: R.marPeriodId }), /difference/);
+// February is out of balance, so March can't be completed past it, whatever March's own difference.
+await assert.rejects(() => recon.completePeriodPortable(mina, { id: R.marPeriodId }), /Fix the Feb 1 – Feb 28, 2026 statement first/);
+await assert.rejects(() => recon.autoReconcilePeriodPortable(mina, { id: R.marPeriodId }), /Fix the Feb 1 – Feb 28, 2026 statement first/);
+assert.equal(mar.blockedBy?.periodId, R.febPeriodId, "the periods list names the statement to fix");
+assert.equal(mar.blockedBy?.status, "out_of_balance");
 await assert.rejects(() => recon.startPeriodPortable(mina, { societyId: S, accountId: cashId, endDate: "2026-04-30", endingBalanceCents: 1 }), /open reconciliation/);
 // Re-clearing February's line restores the completion snapshot.
 await recon.markManualPortable(mina, { txnId: febUnmatched._id, note: "Corrected invoice attached" });
 p = await recon.periodsPortable(mina, { societyId: S });
 assert.equal(p.periods.find((x: any) => x._id === R.febPeriodId).effectiveStatus, "completed", "February balances again");
+assert.equal(p.periods.find((x: any) => x._id === R.marPeriodId).blockedBy, undefined, "nothing earlier blocks March now");
+await assert.rejects(() => recon.completePeriodPortable(mina, { id: R.marPeriodId }), /difference/);
 for (const txn of marUncleared) await recon.markManualPortable(mina, { txnId: txn._id, note: "On statement" });
 p = await recon.periodsPortable(mina, { societyId: S });
 assert.equal(p.periods.find((x: any) => x._id === R.marPeriodId).differenceCents, 0);
 await recon.completePeriodPortable(mina, { id: R.marPeriodId });
-// unmatching a line inside a completed period flags it
-await recon.unmatchPortable(mina, { txnId: marUncleared[0]._id });
+// Unmatching a line inside a completed period asks first, then flags it and records who did it.
+await assert.rejects(() => recon.unmatchPortable(mina, { txnId: marUncleared[0]._id }), /completed Mar 1 – Mar 31, 2026 statement/);
+assert.equal((await db.get(R.marPeriodId)).status, "completed", "a refused unmatch changes nothing");
+await recon.unmatchPortable(mina, { txnId: marUncleared[0]._id, acknowledgeCompletedStatement: true });
 p = await recon.periodsPortable(mina, { societyId: S });
 assert.equal(p.periods.find((x: any) => x._id === R.marPeriodId).effectiveStatus, "out_of_balance");
 assert.equal((await db.get(R.marPeriodId)).status, "out_of_balance", "persisted flag");
+assert.ok((await db.get(R.marPeriodId)).outOfBalanceByName, "who unmatched it is kept on the statement");
+assert.match(String((await db.get(R.marPeriodId)).outOfBalanceNote), /^Unmatched /);
+const unmatchLog = (await db.query("ledgerChanges").withIndex("by_society", (q: any) => q.eq("societyId", S)).collect())
+  .filter((row: any) => row.recordId === marUncleared[0]._id);
+assert.equal(unmatchLog.length, 1, "the unmatch is in the books change log");
+assert.match(unmatchLog[0].summary, /inside the completed Mar 1 – Mar 31, 2026 statement/);
 await recon.markManualPortable(mina, { txnId: marUncleared[0]._id, note: "On statement again" });
 p = await recon.periodsPortable(mina, { societyId: S });
 assert.equal(p.periods.find((x: any) => x._id === R.marPeriodId).effectiveStatus, "completed", "restored lines match again");

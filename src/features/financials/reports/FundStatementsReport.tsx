@@ -12,7 +12,7 @@ import { ReportControl } from "../components/FinanceReportControls";
 import { useCompleteBooks } from "./useCompleteBooks";
 import { ReportDrilldown, type DrillTarget } from "./ReportDrilldown";
 import { BASIS_LABELS } from "./reportFilters";
-import { STATEMENT_PRESETS, formatPeriodRange, rangeProblem } from "./reportPeriods";
+import { REPORT_PRESETS, formatPeriodRange, rangeProblem } from "./reportPeriods";
 import { BasisControl, PeriodControl, ReportToolbar } from "./ReportToolbar";
 import { InterfundTransfersCard } from "./InterfundTransfersCard";
 import type { ReportState, ReportStateActions } from "./useReportState";
@@ -115,7 +115,7 @@ export function FundStatementsReport({ context, state, actions }: { context: Rep
         <ReportControl label="Statement">
           <Select<FundStatementKind> size="sm" value={kind} onChange={(next) => setParam("statement", next === "operations" ? null : next)} options={STATEMENTS} aria-label="Statement" />
         </ReportControl>
-        <PeriodControl presets={STATEMENT_PRESETS} preset={state.preset} range={state.range} onPreset={actions.setPreset} onRange={actions.setRange} />
+        <PeriodControl presets={REPORT_PRESETS} preset={state.preset} range={state.range} onPreset={actions.setPreset} onRange={actions.setRange} />
         {kind !== "functional" && (
           <div className="books-report-toolbar__group" role="group" aria-label="Columns">
             <Segmented<FundColumnMode> value={mode} onChange={(next) => setParam("columns", next === "class" ? null : next)} items={MODES} />

@@ -105,6 +105,7 @@
 // RecordTable grouping, ranges, condensed layout, filter editor, export.
 @use "record-table-extras";
 @use "finance-workflows";
+@use "reconciliation-books";
 // Shell navigation: two-level sidebar, icon rail, activation pill, breadcrumbs, shortcuts.
 @use "shell-nav";
 @use "record-table-virtual";

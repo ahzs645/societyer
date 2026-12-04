@@ -18,6 +18,7 @@ import {
   seedSocietyChartOfAccountsPortable,
   upsertFiscalPeriodPortable,
   closeFiscalPeriodPortable,
+  reconciliationRunsPortable,
   reopenFiscalPeriodPortable,
   upsertCounterpartyPortable,
   setAccountParentPortable,
@@ -39,6 +40,10 @@ import {
   journalEntryRegisterPortable,
   chartOfAccountsRegisterPortable,
   upsertChartAccountPortable,
+  setChartAccountArchivedPortable,
+  deleteChartAccountPortable,
+  confirmAccountSubtypesPortable,
+  setJournalEntryAttachmentsPortable,
   voidJournalEntryPortable,
   reverseJournalEntryPortable,
 } from "../shared/functions/accounting";
@@ -153,7 +158,7 @@ export const upsertFiscalPeriod = authorizedMutation("accounting:upsertFiscalPer
 });
 
 export const closeFiscalPeriod = authorizedMutation("accounting:closeFiscalPeriod", mutation)({
-  args: { id: v.id("accountingFiscalPeriods"), lockBooks: v.optional(v.boolean()), actingUserId: v.optional(v.id("users")) },
+  args: { id: v.id("accountingFiscalPeriods"), lockBooks: v.optional(v.boolean()), overrideReason: v.optional(v.string()), actingUserId: v.optional(v.id("users")) },
   returns: v.any(),
   handler: async (ctx, args) => closeFiscalPeriodPortable(await toPortableMutationCtx(ctx), args),
 });
@@ -262,6 +267,7 @@ export const upsertJournalEntry = authorizedMutation("accounting:upsertJournalEn
         financialTransactionId: v.optional(v.id("financialTransactions")),
         transactionCandidateId: v.optional(v.id("transactionCandidates")),
         documentIds: v.optional(v.array(v.id("documents"))),
+        tagIds: v.optional(v.array(v.id("financeTags"))),
         sourceExternalId: v.optional(v.string()),
         rawJson: v.optional(v.string()),
       }),
@@ -382,6 +388,13 @@ export const createReconciliationRun = authorizedMutation("accounting:createReco
   handler: async (ctx, args) => createReconciliationRunPortable(await toPortableMutationCtx(ctx), args),
 });
 
+// Earlier ledger reconciliations, read-only; statements are reconciled on the Bank reconciliation page.
+export const reconciliationRuns = authorizedQuery("accounting:reconciliationRuns", query)({
+  args: { societyId: v.id("societies") },
+  returns: v.any(),
+  handler: async (ctx, args) => reconciliationRunsPortable(await toPortableQueryCtx(ctx), args),
+});
+
 export const setReconciliationRunStatus = authorizedMutation("accounting:setReconciliationRunStatus", mutation)({
   args: { id: v.id("reconciliationRuns"), status: v.string(), actingUserId: v.optional(v.id("users")) },
   returns: v.any(),
@@ -407,6 +420,7 @@ export const updateBooksSettings = authorizedMutation("accounting:updateBooksSet
     booksStartDate: v.optional(v.union(v.string(), v.null())),
     accountingBasis: v.optional(v.string()),
     closeDate: v.optional(v.union(v.string(), v.null())),
+    overrideReason: v.optional(v.string()),
     actingUserId: v.optional(v.id("users")),
   },
   returns: v.any(),
@@ -479,6 +493,7 @@ export const upsertChartAccount = authorizedMutation("accounting:upsertChartAcco
     name: v.string(),
     accountType: v.string(),
     subtype: v.optional(v.string()),
+    statementSubtype: v.optional(v.string()),
     normalBalance: v.optional(v.string()),
     currency: v.optional(v.string()),
     parentAccountId: v.optional(v.id("financialAccounts")),
@@ -486,6 +501,34 @@ export const upsertChartAccount = authorizedMutation("accounting:upsertChartAcco
   },
   returns: v.any(),
   handler: async (ctx, args) => upsertChartAccountPortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const setChartAccountArchived = authorizedMutation("accounting:setChartAccountArchived", mutation)({
+  args: { id: v.id("financialAccounts"), archived: v.boolean(), actingUserId: v.optional(v.id("users")) },
+  returns: v.any(),
+  handler: async (ctx, args) => setChartAccountArchivedPortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const deleteChartAccount = authorizedMutation("accounting:deleteChartAccount", mutation)({
+  args: { id: v.id("financialAccounts"), actingUserId: v.optional(v.id("users")) },
+  returns: v.any(),
+  handler: async (ctx, args) => deleteChartAccountPortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const confirmAccountSubtypes = authorizedMutation("accounting:confirmAccountSubtypes", mutation)({
+  args: {
+    societyId: v.id("societies"),
+    items: v.array(v.object({ id: v.id("financialAccounts"), statementSubtype: v.string() })),
+    actingUserId: v.optional(v.id("users")),
+  },
+  returns: v.any(),
+  handler: async (ctx, args) => confirmAccountSubtypesPortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const setJournalEntryAttachments = authorizedMutation("accounting:setJournalEntryAttachments", mutation)({
+  args: { id: v.id("journalEntries"), sourceDocumentIds: v.array(v.id("documents")), actingUserId: v.optional(v.id("users")) },
+  returns: v.any(),
+  handler: async (ctx, args) => setJournalEntryAttachmentsPortable(await toPortableMutationCtx(ctx), args),
 });
 
 export const voidJournalEntry = authorizedMutation("accounting:voidJournalEntry", mutation)({

@@ -7,6 +7,7 @@
 import type { chartOfAccountsRegisterPortable, journalEntryRegisterPortable } from "../../../../shared/functions/accounting";
 import type { JournalRegisterRow } from "../../../../shared/booksReports";
 import { buildAccountTree, type AccountTreeNode } from "../../../../shared/accountHierarchy";
+import { accountSubtype } from "../../../../shared/accountSubtypes";
 import { accountRefLabel, humanise } from "./registerModel";
 
 /** What `accounting.journalEntryRegister` returns (the Convex wrapper is typed `any`). */
@@ -39,6 +40,13 @@ export type ChartAccountRecord = ChartRegisterRowView & {
   chartOrder: number;
 };
 
+/** "Capital assets", or "Capital assets (suggested)" while nobody has confirmed the guess. */
+export function chartSubtypeLabel(row: Pick<ChartRegisterRowView, "subtypeId" | "subtypeGuessed" | "subtype">) {
+  const subtype = accountSubtype(row.subtypeId);
+  if (!subtype) return humanise(row.subtype);
+  return row.subtypeGuessed ? `${subtype.label} (suggested)` : subtype.label;
+}
+
 export function toChartRecords(rows: readonly ChartRegisterRowView[]): ChartAccountRecord[] {
   const byId = new Map(rows.map((row) => [String(row._id), row]));
   const order = new Map<string, number>();
@@ -54,7 +62,7 @@ export function toChartRecords(rows: readonly ChartRegisterRowView[]): ChartAcco
     return {
       ...row,
       _id: String(row._id),
-      subtypeLabel: humanise(row.subtype),
+      subtypeLabel: chartSubtypeLabel(row),
       normalSide: row.creditNormal ? "credit" : "debit",
       parentName: parent ? accountRefLabel({ code: parent.code ?? undefined, name: parent.name }) : "",
       chartOrder: order.get(String(row._id)) ?? order.size,

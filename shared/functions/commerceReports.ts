@@ -14,7 +14,7 @@ const FIELDS: Record<CommerceSourceTable, string[]> = {
   journalEntries: ["date", "status", "source", "basis", "memo", "entryNumber", "voidedAtISO", "reviewFlags"],
   journalLines: ["journalEntryId", "accountId", "lineOrder", "amountCents", "side", "description", "programCode", "counterpartyId", "fundRestrictionId", "grantId", "tagIds", "financialTransactionId"],
   budgets: ["fiscalYear", "category", "plannedCents", "programCode", "accountId", "currency", "notes", "phasing", "monthlyCents", "phasingWeights", "fundRestrictionId", "grantId"],
-  financialAccounts: ["balanceCents", "isRestricted", "restrictedPurpose", "connectionId", "externalId", "sourceSystem", "code", "name", "accountType", "subtype", "currency", "normalBalance", "parentAccountId", "cashFlowClass"],
+  financialAccounts: ["balanceCents", "isRestricted", "restrictedPurpose", "connectionId", "externalId", "sourceSystem", "code", "name", "accountType", "subtype", "currency", "normalBalance", "parentAccountId", "cashFlowClass", "statementSubtype", "archivedAtISO"],
   fundRestrictions: ["name", "status", "fundClass", "linkedGrantId"], financeTags: ["name", "groupId", "archived"], accountingCounterparties: ["name", "kind"], users: ["name", "displayName"],
 };
 const pick = (row: Record<string, any>, fields: readonly string[]) => Object.fromEntries(fields.filter((field) => row[field] !== undefined).map((field) => [field, row[field]]));

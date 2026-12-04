@@ -15,12 +15,15 @@ import { getOwned, principalUserId, requireOwnedRow, requireSocietyMembership } 
 import { addDaysToDateOnly, isDateOnly, todayDateOnly } from "../dateOnly";
 import {
   beginningBalanceFor,
+  earlierStatementBlocker,
   effectivePeriodStatus,
   isClosedStatus,
   isPaymentLinkKind,
   orderPeriods,
   paymentLinkRefusal,
   periodFingerprint,
+  statementDateOf,
+  statementRangeLabel,
   summarizePeriod,
   transactionsInPeriod,
   type PeriodLike,
@@ -35,8 +38,16 @@ import {
   type AutoReconcileReadiness,
 } from "../reconciliationMonths";
 import { bankAccountBalanceCents } from "../bankAccounts";
+import { cashLedgerAccountId } from "./bankAccounts";
+import { compareStatementWithBooks, type BookComparison, type BookLine, type ManualClearing } from "../reconciliationBooks";
+import { entryCountsForBasis } from "../booksReports";
+import { booksAccountingBasis } from "./booksLock";
+import { closeReadinessItems, type ReadinessAccount, type ReadinessItem } from "../closeReadiness";
+import { isUncategorized } from "../transactionRules";
 import { assertNativePayrollBankPatch } from "./payrollPaymentGuard";
 import { assertPeriodOpen } from "./accounting";
+import { assertBooksOpen } from "./booksLock";
+import { recordLedgerChange } from "./ledgerChangeLog";
 import { requirePermissionPortable } from "./permissions";
 import { convertExpense, expenseCurrency, type ExpenseConversion } from "../expenseCurrency";
 import { recordedDonationGifts } from "../receipting/policy";
@@ -258,6 +269,8 @@ export async function addManualTransactionPortable(
     const user = await requireSocietyMembership(ctx, args.societyId);
     actorName = String(user.displayName ?? user.name ?? "Workspace owner");
   }
+  // The same closed-books rule as every other entry point: nothing is added on or before the books close date.
+  await assertBooksOpen(ctx, args.societyId, [args.date], "added");
   await assertPeriodOpen(ctx, { societyId: args.societyId, date: args.date });
   const now = new Date().toISOString();
   let connection = await ctx.db
@@ -334,14 +347,26 @@ export async function addManualTransactionPortable(
   return id;
 }
 
-export async function unmatchPortable(ctx: PortableMutationCtx, { txnId }: { txnId: string }) {
+/**
+ * Take the match off a bank line. A line inside a completed statement is only
+ * unmatched once the person has been told that the statement will go out of
+ * balance (`acknowledgeCompletedStatement`); who did it is kept on the
+ * statement and in the books change log.
+ */
+export async function unmatchPortable(ctx: PortableMutationCtx, { txnId, acknowledgeCompletedStatement }: { txnId: string; acknowledgeCompletedStatement?: boolean }) {
   const candidate = await ctx.db.get(txnId, "financialTransactions");
   if (!candidate || typeof candidate.societyId !== "string") throw new Error("financialTransactions not found.");
   await requireSocietyMembership(ctx, candidate.societyId);
   await getOwned(ctx, "financialTransactions", txnId, candidate.societyId);
   const refusal = paymentLinkRefusal(candidate.matchedKind, "unmatch it");
   if (refusal) throw new Error(refusal);
+  if (candidate.matchedKind === "journal") throw new Error("This bank line is matched to an entry already in the books. Use Unmatch from the book entry on the statement instead.");
   await assertNativePayrollBankPatch(ctx, candidate, { matchedKind: undefined, matchedId: undefined });
+  const accountId = typeof candidate.accountId === "string" ? candidate.accountId : String(candidate.accountId ?? "");
+  const closed = candidate.reconciledAtISO ? await closedStatementsHolding(ctx, accountId, candidate as unknown as PeriodTransaction) : [];
+  if (closed.length && !acknowledgeCompletedStatement) {
+    throw new Error(`This line is in the completed ${statementRangeLabel(closed[0].startDate, closed[0].endDate)} statement. Unmatching it puts that statement out of balance until it is reopened and completed again, or the line is matched again.`);
+  }
   await ctx.db.patch(txnId, {
     reconciledAtISO: undefined,
     reconciledByName: undefined,
@@ -349,7 +374,30 @@ export async function unmatchPortable(ctx: PortableMutationCtx, { txnId }: { txn
     matchedId: undefined,
     reconciliationNote: undefined,
   });
-  await flagChangedPeriods(ctx, candidate.accountId as string | undefined, candidate.date as string | undefined);
+  const actor = await principalName(ctx, candidate.societyId);
+  const description = String(candidate.description ?? "").trim() || "a bank line";
+  await flagChangedPeriods(ctx, accountId, statementDateOf(candidate as unknown as PeriodTransaction), closed.length ? { byName: actor.name, note: `Unmatched ${description}` } : undefined);
+  for (const period of closed) {
+    await recordLedgerChange(ctx, candidate.societyId, {
+      recordTable: "financialTransactions",
+      recordId: txnId,
+      recordLabel: description.slice(0, 120),
+      action: "edited",
+      summary: `Unmatched ${description} inside the completed ${statementRangeLabel(period.startDate, period.endDate)} statement`,
+      reason: "The statement now needs to be reopened and completed again.",
+      ledgerDates: [String(candidate.date)],
+      before: { matchedKind: candidate.matchedKind ?? null, reconciledAtISO: candidate.reconciledAtISO ?? null },
+      after: { matchedKind: null, reconciledAtISO: null },
+    });
+  }
+}
+
+/** Closed (completed, auto-reconciled or already out of balance) statements a bank row sits in. */
+async function closedStatementsHolding(ctx: PortableQueryCtx, accountId: string, txn: PeriodTransaction): Promise<PeriodRow[]> {
+  if (!accountId) return [];
+  const date = statementDateOf(txn);
+  const ordered = await accountPeriods(ctx, accountId);
+  return ordered.filter((p) => isClosedStatus(p.status) && p.startDate <= date && p.endDate >= date);
 }
 
 /* ---------------------- statement reconciliation periods ---------------------- */
@@ -410,21 +458,27 @@ export async function periodsPortable(ctx: PortableQueryCtx, { societyId }: { so
   const profileByAccount = new Map(profiles.map((row) => [String(row.accountId), row]));
   const txnRows: PeriodTransaction[] = txns.map((row: any) => ({ ...row, _id: String(row._id), accountId: String(row.accountId) }));
   const accountsWithActivity = new Set([...txnRows.map((t) => String(t.accountId)), ...periods.map((p) => String(p.accountId))]);
+  // An account archived in the chart of accounts (archivedAtISO) stays only while it has bank lines or statements.
   const reconcilable = accounts.filter((account: any) =>
-    (RECONCILABLE_ACCOUNT_TYPES.has(String(account.accountType ?? "").toLowerCase()) && !profileByAccount.get(String(account._id))?.archivedAtISO) ||
+    (RECONCILABLE_ACCOUNT_TYPES.has(String(account.accountType ?? "").toLowerCase()) && !profileByAccount.get(String(account._id))?.archivedAtISO &&
+      (!account.archivedAtISO || accountsWithActivity.has(String(account._id)))) ||
     periods.some((p) => String(p.accountId) === String(account._id)));
   const outPeriods: any[] = [];
   const outAccounts = reconcilable.map((account: any) => {
     const accountId = String(account._id);
     const ordered = orderPeriods(periods.filter((p) => String(p.accountId) === accountId));
     const described = ordered.map((_, index) => describePeriod(ordered, index, txnRows));
-    for (const entry of described) {
+    for (const [index, entry] of described.entries()) {
+      const { report: _report, clearedBookLineIds: _cleared, ...periodFields } = entry.period;
       outPeriods.push({
-        ...entry.period,
+        ...periodFields,
+        hasReport: Boolean(_report),
         accountName: account.name,
         effectiveStatus: entry.status,
         ...entry.summary,
         transactionIds: entry.lines.map((line) => String(line._id)),
+        // An open statement can't be completed past an unfinished or unbalanced earlier one.
+        blockedBy: entry.period.status === "in_progress" ? earlierStatementBlocker(described, index) ?? undefined : undefined,
       });
     }
     const last = ordered[ordered.length - 1];
@@ -452,7 +506,7 @@ export async function periodsPortable(ctx: PortableQueryCtx, { societyId }: { so
       needsOpeningBalance: !last,
       suggestedOpeningBalanceCents: last ? undefined : profileByAccount.get(accountId)?.openingBalanceCents,
       suggestedStartDate: last ? undefined : profileByAccount.get(accountId)?.openingDate,
-      archived: Boolean(profileByAccount.get(accountId)?.archivedAtISO),
+      archived: Boolean(profileByAccount.get(accountId)?.archivedAtISO || account.archivedAtISO),
     };
   });
   outAccounts.sort((a, b) => Number(b.hasActivity) - Number(a.hasActivity) || String(a.code ?? a.name).localeCompare(String(b.code ?? b.name)));
@@ -566,20 +620,31 @@ export async function updatePeriodPortable(
   return args.id;
 }
 
+/** Refuses while an earlier statement for the same account is in progress or out of balance. */
+function assertEarlierStatementsSettled(ordered: PeriodRow[], index: number, txns: PeriodTransaction[]) {
+  const described = ordered.slice(0, index).map((_, i) => describePeriod(ordered, i, txns));
+  const blocker = earlierStatementBlocker(described, index);
+  if (blocker) throw new Error(blocker.message);
+}
+
 export async function completePeriodPortable(ctx: PortableMutationCtx, { id }: { id: string }) {
   const period = await requireOwnedRow<PeriodRow>(ctx, "reconciliationPeriods", id);
   if (period.status !== "in_progress") throw new Error("This reconciliation is already closed.");
   const ordered = await accountPeriods(ctx, period.accountId);
   const index = ordered.findIndex((p) => p._id === id);
   const txns = await accountTransactions(ctx, period.accountId);
+  assertEarlierStatementsSettled(ordered, index, txns);
   const { summary, fingerprint } = describePeriod(ordered, index, txns);
   if (summary.differenceCents !== 0) {
     throw new Error("The difference must be $0.00 before you can complete this reconciliation.");
   }
+  const comparison = await bookComparisonFor(ctx, period, ordered, txns);
+  assertBooksTie(comparison);
   const nowISO = new Date().toISOString();
   const actor = await principalName(ctx, period.societyId);
   await ctx.db.patch(id, {
     status: "completed",
+    report: reconciliationReport(comparison, summary, actor.name, nowISO),
     completedAtISO: nowISO,
     completedByUserId: actor.id,
     completedByName: actor.name,
@@ -587,6 +652,8 @@ export async function completePeriodPortable(ctx: PortableMutationCtx, { id }: {
     clearedCount: summary.clearedCount,
     clearedBalanceCents: summary.clearedBalanceCents,
     outOfBalanceAtISO: undefined,
+    outOfBalanceByName: undefined,
+    outOfBalanceNote: undefined,
     updatedAtISO: nowISO,
   });
   return id;
@@ -607,6 +674,7 @@ export async function reopenPeriodPortable(ctx: PortableMutationCtx, { id }: { i
     clearedFingerprint: undefined,
     clearedCount: undefined,
     clearedBalanceCents: undefined,
+    report: undefined,
     updatedAtISO: new Date().toISOString(),
   });
   return id;
@@ -625,7 +693,12 @@ export async function removePeriodPortable(ctx: PortableMutationCtx, { id }: { i
  * The periods query derives the same state for changes made elsewhere (CSV
  * import, sync, edits); this stamps when it was first detected.
  */
-export async function flagChangedPeriods(ctx: PortableMutationCtx, accountId: string | undefined, date: string | undefined) {
+export async function flagChangedPeriods(
+  ctx: PortableMutationCtx,
+  accountId: string | undefined,
+  date: string | undefined,
+  change?: { byName: string; note: string },
+) {
   if (!accountId || !date) return;
   const ordered = await accountPeriods(ctx, accountId);
   const covering = ordered.filter((p) => isClosedStatus(p.status) && p.startDate <= date && p.endDate >= date);
@@ -634,7 +707,11 @@ export async function flagChangedPeriods(ctx: PortableMutationCtx, accountId: st
   for (const period of covering) {
     const { status } = describePeriod(ordered, ordered.indexOf(period), txns);
     if (status === "out_of_balance" && period.status !== "out_of_balance") {
-      await ctx.db.patch(period._id, { status: "out_of_balance", outOfBalanceAtISO: new Date().toISOString() });
+      await ctx.db.patch(period._id, {
+        status: "out_of_balance",
+        outOfBalanceAtISO: new Date().toISOString(),
+        ...(change ? { outOfBalanceByName: change.byName, outOfBalanceNote: change.note.slice(0, 200) } : {}),
+      });
     }
   }
 }
@@ -739,6 +816,7 @@ export async function accountMonthsPortable(
             unclearedCount: period.unclearedCount,
             completedAtISO: period.completedAtISO,
             completedByName: period.completedByName,
+            blockedBy: period.blockedBy,
           }
         : null,
       statementDocument: statementDocument && String(statementDocument.societyId) === String(args.societyId)
@@ -769,9 +847,12 @@ export async function autoReconcilePeriodPortable(ctx: PortableMutationCtx, { id
   const ordered = await accountPeriods(ctx, period.accountId);
   const index = ordered.findIndex((p) => p._id === id);
   const txns = await accountTransactions(ctx, period.accountId);
+  assertEarlierStatementsSettled(ordered, index, txns);
   const lines = transactionsInPeriod(txns, period) as Array<PeriodTransaction & { category?: string; accountingAccountId?: string }>;
   const readiness = autoReconcileReadiness(beginningBalanceFor(ordered, index), period.endingBalanceCents, lines);
   if (!readiness.ready) throw new Error(readiness.reason ?? "This statement can't be auto-reconciled yet.");
+  const comparison = await bookComparisonFor(ctx, period, ordered, txns);
+  assertBooksTie(comparison);
   const nowISO = new Date().toISOString();
   const actor = await principalName(ctx, period.societyId);
   for (const line of lines) {
@@ -789,6 +870,7 @@ export async function autoReconcilePeriodPortable(ctx: PortableMutationCtx, { id
   if (summary.differenceCents !== 0) throw new Error("The difference must be $0.00 before you can complete this reconciliation.");
   await ctx.db.patch(id, {
     status: "auto_reconciled",
+    report: reconciliationReport(comparison, summary, actor.name, nowISO),
     completedAtISO: nowISO,
     completedByUserId: actor.id,
     completedByName: actor.name,
@@ -796,7 +878,431 @@ export async function autoReconcilePeriodPortable(ctx: PortableMutationCtx, { id
     clearedCount: summary.clearedCount,
     clearedBalanceCents: summary.clearedBalanceCents,
     outOfBalanceAtISO: undefined,
+    outOfBalanceByName: undefined,
+    outOfBalanceNote: undefined,
     updatedAtISO: nowISO,
   });
   return { cleared: readiness.toClearIds.length };
+}
+
+/* ------------------------------------------------ the statement against the books */
+
+/** Ledger lines and journal entries read to compare one statement with the books (see shared/reconciliationBooks.ts). */
+const BOOK_LINE_LIMIT = 4000;
+/** Outstanding items and unrecorded rows kept in a completed statement's report. */
+const REPORT_ITEM_LIMIT = 300;
+
+type StatementBooks = {
+  ledger: { _id: string; label: string; isSelf: boolean } | null;
+  comparison: BookComparison | null;
+  /** Why the books can't be compared here, when they can't. */
+  unavailable?: string;
+};
+
+function accountLabel(account: PortableDoc) {
+  return account.code ? `${String(account.code)} · ${String(account.name ?? "")}` : String(account.name ?? "Account");
+}
+
+/**
+ * The statement compared with the ledger account the bank account posts to.
+ * Null comparison when that ledger account has no posted lines (the books
+ * aren't kept for it here): the statement then reconciles the bank lines only.
+ */
+async function bookComparisonFor(ctx: PortableQueryCtx, period: PeriodRow, ordered: PeriodRow[], txns: PeriodTransaction[]): Promise<StatementBooks> {
+  const societyId = String(period.societyId);
+  const ledgerId = await cashLedgerAccountId(ctx, societyId, String(period.accountId));
+  const ledgerAccount = await ctx.db.get(ledgerId, "financialAccounts");
+  const ledger = ledgerAccount && String(ledgerAccount.societyId) === societyId
+    ? { _id: ledgerId, label: accountLabel(ledgerAccount), isSelf: ledgerId === String(period.accountId) }
+    : null;
+  if (!ledger) return { ledger: null, comparison: null };
+  const rawLines = await ctx.db.query("journalLines").withIndex("by_account", (q) => q.eq("accountId", ledgerId)).take(BOOK_LINE_LIMIT + 1);
+  if (rawLines.length > BOOK_LINE_LIMIT) {
+    // The limit counts every line on the ledger account, not just this statement's dates, so a shorter
+    // statement doesn't help and there is no setting for it: say what still works and how to check by hand.
+    return {
+      ledger,
+      comparison: null,
+      unavailable: `${ledger.label} has more than ${BOOK_LINE_LIMIT.toLocaleString("en-CA")} book lines, more than this screen compares at once, so this statement isn't compared with the books. You can still complete it once the bank lines balance (a difference of $0.00). To check the books, open the general ledger for ${ledger.label} over the statement dates and compare its closing balance with the statement's ending balance.`,
+    };
+  }
+  const entryIds = [...new Set(rawLines.map((line) => String(line.journalEntryId)))];
+  const [entries, basis] = await Promise.all([
+    Promise.all(entryIds.map((entryId) => ctx.db.get(entryId, "journalEntries"))),
+    booksAccountingBasis(ctx, societyId),
+  ]);
+  const entryById = new Map<string, PortableDoc>();
+  for (const entry of entries) {
+    if (!entry || String(entry.societyId) !== societyId || entry.status !== "posted") continue;
+    if (!entryCountsForBasis({ basis: entry.basis as string | undefined, source: entry.source as string | undefined }, basis)) continue;
+    entryById.set(String(entry._id), entry);
+  }
+  const lines: BookLine[] = [];
+  for (const line of rawLines) {
+    const entry = entryById.get(String(line.journalEntryId));
+    if (!entry || !isDateOnly(entry.date)) continue;
+    lines.push({
+      _id: String(line._id),
+      journalEntryId: String(entry._id),
+      date: String(entry.date),
+      side: String(line.side),
+      amountCents: Number(line.amountCents),
+      financialTransactionId: line.financialTransactionId ? String(line.financialTransactionId) : undefined,
+      source: entry.source ? String(entry.source) : undefined,
+      memo: entry.memo ? String(entry.memo) : undefined,
+      description: line.description ? String(line.description) : undefined,
+      entryNumber: entry.entryNumber ? String(entry.entryNumber) : undefined,
+      reference: entry.reference ? String(entry.reference) : undefined,
+    });
+  }
+  if (!lines.length) return { ledger, comparison: null };
+  const manualClearings: ManualClearing[] = ordered.flatMap((row) =>
+    (Array.isArray(row.clearedBookLineIds) ? row.clearedBookLineIds : []).map((journalLineId: unknown) => ({ journalLineId: String(journalLineId), periodId: String(row._id), periodEndDate: row.endDate })));
+  const comparison = compareStatementWithBooks({
+    statement: { _id: String(period._id), startDate: period.startDate, endDate: period.endDate, endingBalanceCents: period.endingBalanceCents },
+    firstStatementStart: ordered[0]?.startDate ?? period.startDate,
+    lines,
+    rows: txns.map((row) => ({ ...row, description: (row as PeriodTransaction & { description?: string }).description })),
+    manualClearings,
+  });
+  return { ledger, comparison };
+}
+
+function assertBooksTie(books: StatementBooks) {
+  const comparison = books.comparison;
+  if (!comparison || comparison.differenceCents === 0) return;
+  const unrecorded = comparison.notRecorded.length;
+  throw new Error(
+    `The books don't agree with this statement yet: the adjusted bank balance and the book balance for ${books.ledger?.label ?? "the ledger account"} differ by ${formatCents(comparison.differenceCents)}.` +
+      (unrecorded ? ` ${unrecorded === 1 ? "One bank line is" : `${unrecorded} bank lines are`} not recorded in the books.` : " Check the outstanding items."),
+  );
+}
+
+function formatCents(cents: number) {
+  const sign = cents < 0 ? "-" : "";
+  const abs = Math.abs(cents);
+  return `${sign}$${Math.floor(abs / 100).toLocaleString("en-CA")}.${String(abs % 100).padStart(2, "0")}`;
+}
+
+/** The reconciliation report kept with a completed statement. Older statements have none and keep their stored figures. */
+function reconciliationReport(books: StatementBooks, summary: ReturnType<typeof summarizePeriod>, completedByName: string, nowISO: string) {
+  const comparison = books.comparison;
+  return {
+    generatedAtISO: nowISO,
+    completedByName,
+    beginningBalanceCents: summary.beginningBalanceCents,
+    clearedDepositsCents: summary.clearedDepositsCents,
+    clearedPaymentsCents: summary.clearedPaymentsCents,
+    clearedBalanceCents: summary.clearedBalanceCents,
+    statementEndingBalanceCents: summary.endingBalanceCents,
+    statementDifferenceCents: summary.differenceCents,
+    transactionCount: summary.transactionCount,
+    ...(books.ledger ? { ledgerAccountId: books.ledger._id, ledgerAccountLabel: books.ledger.label } : {}),
+    ...(comparison
+      ? {
+          booksCompared: true,
+          outstandingPaymentsCents: comparison.outstandingPaymentsCents,
+          depositsInTransitCents: comparison.depositsInTransitCents,
+          adjustedBankBalanceCents: comparison.adjustedBankBalanceCents,
+          bookBalanceCents: comparison.bookBalanceCents,
+          differenceCents: comparison.differenceCents,
+          bookFingerprint: comparison.fingerprint,
+          outstanding: comparison.outstanding.slice(0, REPORT_ITEM_LIMIT).map((item) => ({
+            journalLineId: item.journalLineId,
+            journalEntryId: item.journalEntryId,
+            date: item.date,
+            description: item.description.slice(0, 200),
+            amountCents: item.amountCents,
+          })),
+          outstandingCount: comparison.outstanding.length,
+        }
+      : { booksCompared: false }),
+  };
+}
+
+type StatementRow = PeriodTransaction & { description?: string; counterparty?: string; matchedKind?: string; reconciliationNote?: string };
+
+/**
+ * One statement in full: its bank lines (with where each stands in the
+ * books), the comparison with the books, its neighbours for moving a line,
+ * and the report kept when it was completed.
+ */
+export async function statementPortable(ctx: PortableQueryCtx, { id }: { id: string }) {
+  const period = await requireOwnedRow<PeriodRow>(ctx, "reconciliationPeriods", id);
+  await requireSocietyMembership(ctx, period.societyId);
+  const account = await getOwned(ctx, "financialAccounts", String(period.accountId), period.societyId);
+  const ordered = await accountPeriods(ctx, String(period.accountId));
+  const index = ordered.findIndex((row) => row._id === period._id);
+  const txns = await accountTransactions(ctx, String(period.accountId));
+  const described = ordered.map((_, i) => describePeriod(ordered, i, txns));
+  const here = described[index];
+  const books = await bookComparisonFor(ctx, period, ordered, txns);
+  const unrecorded = new Set((books.comparison?.notRecorded ?? []).filter((row) => row.inThisStatement).map((row) => row.transactionId));
+  const neighbour = (i: number) => {
+    const entry = described[i];
+    return entry ? { _id: String(entry.period._id), startDate: entry.period.startDate, endDate: entry.period.endDate, status: entry.status } : null;
+  };
+  const report = period.report && typeof period.report === "object" ? period.report : null;
+  return {
+    period: {
+      _id: String(period._id),
+      accountId: String(period.accountId),
+      startDate: period.startDate,
+      endDate: period.endDate,
+      status: period.status,
+      effectiveStatus: here.status,
+      ...here.summary,
+      completedAtISO: period.completedAtISO,
+      completedByName: period.completedByName,
+      statementDocumentId: period.statementDocumentId,
+      blockedBy: period.status === "in_progress" ? earlierStatementBlocker(described, index) ?? undefined : undefined,
+    },
+    account: { _id: String(account._id), name: String(account.name), code: account.code as string | undefined, currency: String(account.currency ?? "CAD") },
+    ledger: books.ledger,
+    books: books.comparison,
+    booksUnavailable: books.unavailable,
+    /** Set on a completed statement whose books changed after it was completed. */
+    booksChangedSinceCompletion: Boolean(report && books.comparison && typeof report.bookFingerprint === "string" && report.bookFingerprint !== books.comparison.fingerprint),
+    report,
+    bankRows: (here.lines as StatementRow[]).map((row) => ({
+      _id: String(row._id),
+      date: row.date,
+      statementDate: statementDateOf(row),
+      moved: statementDateOf(row) !== row.date,
+      description: String(row.description ?? "").trim() || String(row.counterparty ?? "").trim() || "Bank transaction",
+      counterparty: row.counterparty,
+      amountCents: row.amountCents,
+      cleared: Boolean(row.reconciledAtISO),
+      recorded: books.comparison ? !unrecorded.has(String(row._id)) : null,
+      matchedKind: row.matchedKind,
+    })),
+    previousPeriod: neighbour(index - 1),
+    nextPeriod: neighbour(index + 1),
+  };
+}
+
+/** The statement a bank row belongs to now, and the account's statements in order. */
+async function statementOfRow(ctx: PortableQueryCtx, txn: PeriodTransaction & { accountId?: string | null }) {
+  const ordered = await accountPeriods(ctx, String(txn.accountId ?? ""));
+  const date = statementDateOf(txn);
+  const index = ordered.findIndex((row) => row.startDate <= date && row.endDate >= date);
+  return { ordered, index, period: index >= 0 ? ordered[index] : null };
+}
+
+function refuseClosed(period: PeriodRow | null | undefined, action: string) {
+  if (period && isClosedStatus(period.status)) {
+    throw new Error(`The ${statementRangeLabel(period.startDate, period.endDate)} statement is completed. Reopen it before you ${action}.`);
+  }
+}
+
+/**
+ * Move a bank line to the previous or next statement, for a line the bank
+ * put on a different statement than its date suggests. Both statements must
+ * be open (a later statement that doesn't exist yet is fine).
+ */
+export async function moveTransactionPortable(ctx: PortableMutationCtx, { txnId, direction }: { txnId: string; direction: string }) {
+  if (direction !== "previous" && direction !== "next") throw new Error("Move the line to the previous or next statement.");
+  const txn = await ctx.db.get(txnId, "financialTransactions");
+  if (!txn || typeof txn.societyId !== "string") throw new Error("financialTransactions not found.");
+  await requirePermissionPortable(ctx, txn.societyId, "financials:write");
+  await getOwned(ctx, "financialTransactions", txnId, txn.societyId);
+  const row = { ...txn, _id: String(txn._id), accountId: String(txn.accountId) } as unknown as PeriodTransaction;
+  const { ordered, index, period } = await statementOfRow(ctx, row);
+  if (!period) throw new Error("This line isn't on a statement yet. Start the statement that covers it first.");
+  refuseClosed(period, "move a line out of it");
+  let target: string;
+  if (direction === "previous") {
+    const previous = ordered[index - 1];
+    if (!previous) throw new Error("There is no earlier statement for this account.");
+    refuseClosed(previous, "move a line into it");
+    target = previous.endDate;
+  } else {
+    const next = ordered[index + 1];
+    refuseClosed(next, "move a line into it");
+    target = next ? next.startDate : addDaysToDateOnly(period.endDate, 1) ?? period.endDate;
+  }
+  // Moving a line back to the statement its own date falls in clears the move.
+  const targetIndex = direction === "previous" ? index - 1 : index + 1;
+  const targetPeriod = ordered[targetIndex];
+  const ownDate = String(txn.date);
+  const home = targetPeriod ? ownDate >= targetPeriod.startDate && ownDate <= targetPeriod.endDate : ownDate > period.endDate;
+  await ctx.db.patch(txnId, { reconciliationDate: home ? undefined : target });
+  return { statementDate: home ? ownDate : target };
+}
+
+/**
+ * A bank line that the books already carry as an outstanding cheque, payment
+ * or deposit (a manual entry, a bill payment recorded without its bank line):
+ * link the two so the line isn't recorded twice. Only the link changes; the
+ * entry keeps its date and amounts, so a locked period doesn't stop it.
+ */
+export async function matchBookEntryPortable(ctx: PortableMutationCtx, { txnId, journalLineId }: { txnId: string; journalLineId: string }) {
+  const txn = await ctx.db.get(txnId, "financialTransactions");
+  if (!txn || typeof txn.societyId !== "string") throw new Error("financialTransactions not found.");
+  const societyId = txn.societyId;
+  await requirePermissionPortable(ctx, societyId, "financials:write");
+  await getOwned(ctx, "financialTransactions", txnId, societyId);
+  const line = await getOwned(ctx, "journalLines", journalLineId, societyId);
+  const entry = await getOwned(ctx, "journalEntries", String(line.journalEntryId), societyId);
+  if (entry.status !== "posted") throw new Error("Match the bank line to a posted entry.");
+  const ledgerId = await cashLedgerAccountId(ctx, societyId, String(txn.accountId));
+  if (String(line.accountId) !== ledgerId) throw new Error("That entry isn't on the ledger account this bank account posts to.");
+  if (line.financialTransactionId) throw new Error("That entry is already matched to a bank line.");
+  const linked = await ctx.db.query("journalLines").withIndex("by_financial_transaction", (q) => q.eq("financialTransactionId", txnId)).take(20);
+  for (const other of linked) {
+    const otherEntry = await ctx.db.get(String(other.journalEntryId), "journalEntries");
+    if (otherEntry && otherEntry.status === "posted") throw new Error("This bank line is already in the books. Void its other entry first if the two are the same payment.");
+  }
+  const signed = line.side === "debit" ? Number(line.amountCents) : -Number(line.amountCents);
+  if (signed !== Number(txn.amountCents)) throw new Error("The amounts differ. Match a bank line to a book entry for the same amount.");
+  if (isPaymentLinkKind(txn.matchedKind)) throw new Error(paymentLinkRefusal(txn.matchedKind, "match it to something else") ?? "This bank line is linked to a payment.");
+  const { period } = await statementOfRow(ctx, { ...txn, _id: String(txn._id), accountId: String(txn.accountId) } as unknown as PeriodTransaction);
+  refuseClosed(period, "match a line in it");
+  const actor = await principalName(ctx, societyId);
+  const label = String(entry.memo ?? "").trim() || "a journal entry";
+  // Only the link between the bank line and the entry's line changes (allowed
+  // inside a locked period): never a date, account or amount. The books change
+  // log keeps who did it and when.
+  await ctx.db.patch(String(line._id), { financialTransactionId: txnId, updatedAtISO: new Date().toISOString() });
+  await ctx.db.patch(txnId, {
+    reconciledAtISO: txn.reconciledAtISO ?? new Date().toISOString(),
+    reconciledByName: txn.reconciledByName ?? actor.name,
+    matchedKind: "journal",
+    matchedId: String(entry._id),
+    reconciliationNote: `In the books: ${label}`.slice(0, 200),
+  });
+  await recordLedgerChange(ctx, societyId, {
+    recordTable: "journalEntries",
+    recordId: String(entry._id),
+    recordLabel: bookEntryLabel(entry),
+    action: "edited",
+    summary: `Matched the bank line of ${String(txn.date)} to ${bookEntryLabel(entry)}`,
+    ledgerDates: [String(entry.date), String(txn.date)],
+    before: { journalLineId: String(line._id), financialTransactionId: null },
+    after: { journalLineId: String(line._id), financialTransactionId: txnId },
+  });
+  return { journalEntryId: String(entry._id) };
+}
+
+function bookEntryLabel(entry: Readonly<Record<string, unknown>>) {
+  const memo = String(entry.memo ?? "").trim() || "Journal entry";
+  return `${entry.entryNumber ? `#${entry.entryNumber} ` : ""}${memo}`.slice(0, 120);
+}
+
+/** Undo matchBookEntry: the entry is outstanding again and the bank line not recorded. */
+export async function unmatchBookEntryPortable(ctx: PortableMutationCtx, { txnId }: { txnId: string }) {
+  const txn = await ctx.db.get(txnId, "financialTransactions");
+  if (!txn || typeof txn.societyId !== "string") throw new Error("financialTransactions not found.");
+  const societyId = txn.societyId;
+  await requirePermissionPortable(ctx, societyId, "financials:write");
+  await getOwned(ctx, "financialTransactions", txnId, societyId);
+  if (txn.matchedKind !== "journal") throw new Error("This bank line isn't matched to a book entry.");
+  const { period } = await statementOfRow(ctx, { ...txn, _id: String(txn._id), accountId: String(txn.accountId) } as unknown as PeriodTransaction);
+  refuseClosed(period, "unmatch a line in it");
+  const lines = await ctx.db.query("journalLines").withIndex("by_financial_transaction", (q) => q.eq("financialTransactionId", txnId)).take(20);
+  const unlinked: string[] = [];
+  for (const line of lines) {
+    if (String(line.journalEntryId) === String(txn.matchedId)) {
+      await ctx.db.patch(String(line._id), { financialTransactionId: undefined, updatedAtISO: new Date().toISOString() });
+      unlinked.push(String(line._id));
+    }
+  }
+  await ctx.db.patch(txnId, { reconciledAtISO: undefined, reconciledByName: undefined, matchedKind: undefined, matchedId: undefined, reconciliationNote: undefined });
+  const entry = txn.matchedId ? await ctx.db.get(String(txn.matchedId), "journalEntries") : null;
+  if (entry && String(entry.societyId) === societyId) {
+    await recordLedgerChange(ctx, societyId, {
+      recordTable: "journalEntries",
+      recordId: String(entry._id),
+      recordLabel: bookEntryLabel(entry),
+      action: "edited",
+      summary: `Unmatched the bank line of ${String(txn.date)} from ${bookEntryLabel(entry)}`,
+      ledgerDates: [String(entry.date), String(txn.date)],
+      before: { journalLineIds: unlinked, financialTransactionId: txnId },
+      after: { journalLineIds: unlinked, financialTransactionId: null },
+    });
+  }
+}
+
+/**
+ * Mark a book entry as cleared on this statement when the bank feed doesn't
+ * carry it (an account without a feed, a line missing from an import), or
+ * take that mark off. Only on an open statement.
+ */
+export async function setBookLineClearedPortable(ctx: PortableMutationCtx, { id, journalLineId, cleared }: { id: string; journalLineId: string; cleared: boolean }) {
+  const period = await requireOwnedRow<PeriodRow>(ctx, "reconciliationPeriods", id);
+  await requirePermissionPortable(ctx, period.societyId, "financials:write");
+  if (period.status !== "in_progress") throw new Error("Reopen the reconciliation before changing it.");
+  const line = await getOwned(ctx, "journalLines", journalLineId, period.societyId);
+  const ledgerId = await cashLedgerAccountId(ctx, period.societyId, String(period.accountId));
+  if (String(line.accountId) !== ledgerId) throw new Error("That entry isn't on the ledger account this bank account posts to.");
+  const current: string[] = Array.isArray(period.clearedBookLineIds) ? period.clearedBookLineIds.map(String) : [];
+  const next = cleared ? [...new Set([...current, journalLineId])] : current.filter((value) => value !== journalLineId);
+  if (next.length > 2000) throw new Error("A statement can hold at most 2,000 entries cleared by hand.");
+  await ctx.db.patch(id, { clearedBookLineIds: next.length ? next : undefined, updatedAtISO: new Date().toISOString() });
+}
+
+/* ------------------------------------------------ ready to close? */
+
+const READINESS_ROW_LIMIT = 5000;
+
+/**
+ * The readiness list for closing a period or locking the books through
+ * `endDate`: reconciliation of each bank or card account through that date,
+ * uncategorized bank lines, and drafts dated in the period (`startDate`
+ * onwards; everything up to `endDate` when it is left out).
+ */
+export async function computeCloseReadiness(ctx: PortableQueryCtx, societyId: string, startDate: string | undefined, endDate: string): Promise<{ items: ReadinessItem[]; warningCount: number }> {
+  const from = startDate && isDateOnly(startDate) ? startDate : "0000-01-01";
+  const [accounts, profiles, bankRows, draftEntries, draftBills, draftInvoices] = await Promise.all([
+    ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(1000),
+    ctx.db.query("bankAccountProfiles").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(1000),
+    ctx.db.query("financialTransactions").withIndex("by_society_date", (q) => q.eq("societyId", societyId).gte("date", from).lte("date", endDate)).take(READINESS_ROW_LIMIT + 1),
+    ctx.db.query("journalEntries").withIndex("by_society_status_date", (q) => q.eq("societyId", societyId).eq("status", "draft").gte("date", from).lte("date", endDate)).take(1000),
+    ctx.db.query("bills").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "draft")).take(1000),
+    ctx.db.query("invoices").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "draft")).take(1000),
+  ]);
+  const archived = new Set(profiles.filter((row) => row.archivedAtISO).map((row) => String(row.accountId)));
+  const readinessAccounts: ReadinessAccount[] = [];
+  for (const account of accounts) {
+    const accountId = String(account._id);
+    if (!RECONCILABLE_ACCOUNT_TYPES.has(String(account.accountType ?? "").toLowerCase()) || archived.has(accountId) || account.mergedIntoAccountId) continue;
+    const ordered = await accountPeriods(ctx, accountId);
+    const txns = await accountTransactions(ctx, accountId);
+    if (!ordered.length && !txns.some((row) => row.date <= endDate)) continue;
+    const described = ordered.map((_, index) => describePeriod(ordered, index, txns));
+    const reconciledThrough = [...described].reverse().find((entry) => entry.status === "completed" || entry.status === "auto_reconciled")?.period.endDate;
+    const problem = described.find((entry) => entry.period.startDate <= endDate && (entry.status === "in_progress" || entry.status === "out_of_balance"));
+    // An account archived in the chart of accounts is listed only when the period has its activity or an unfinished statement.
+    if (account.archivedAtISO && !problem && !txns.some((row) => row.date >= from && row.date <= endDate)) continue;
+    readinessAccounts.push({
+      _id: accountId,
+      name: String(account.name ?? "Account"),
+      ...(reconciledThrough ? { reconciledThrough } : {}),
+      ...(problem ? { problem: { periodId: String(problem.period._id), startDate: problem.period.startDate, endDate: problem.period.endDate, status: problem.status === "in_progress" ? "in_progress" : "out_of_balance" } } : {}),
+    });
+  }
+  const rows = bankRows.slice(0, READINESS_ROW_LIMIT);
+  const uncategorized = rows.filter((row) =>
+    isUncategorized({ category: row.category as string | undefined }) &&
+    !row.accountingAccountId &&
+    !(Array.isArray(row.lines) && row.lines.length) &&
+    !isPaymentLinkKind(row.matchedKind) &&
+    row.matchedKind !== "journal");
+  const inPeriod = (date: unknown) => typeof date === "string" && date >= from && date <= endDate;
+  const items = closeReadinessItems({
+    endDate,
+    accounts: readinessAccounts.sort((a, b) => a.name.localeCompare(b.name)),
+    uncategorizedCount: uncategorized.length,
+    uncategorizedCapped: bankRows.length > READINESS_ROW_LIMIT,
+    draftEntryCount: draftEntries.length,
+    draftBillCount: draftBills.filter((row) => inPeriod(row.billDate)).length,
+    draftInvoiceCount: draftInvoices.filter((row) => inPeriod(row.issueDate)).length,
+  });
+  return { items, warningCount: items.filter((item) => item.status === "warn").length };
+}
+
+export async function closeReadinessPortable(ctx: PortableQueryCtx, { societyId, startDate, endDate }: { societyId: string; startDate?: string; endDate: string }) {
+  await requirePermissionPortable(ctx, societyId, "financials:read");
+  if (!isDateOnly(endDate)) throw new Error("Choose the date to close through.");
+  return computeCloseReadiness(ctx, societyId, startDate, endDate);
 }

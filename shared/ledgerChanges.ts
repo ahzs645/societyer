@@ -33,6 +33,7 @@ export const LEDGER_CHANGE_ACTIONS = [
   "approved",
   "rejected",
   "withdrawn",
+  "archived",
   "deleted",
 ] as const;
 export type LedgerChangeAction = (typeof LEDGER_CHANGE_ACTIONS)[number];
@@ -54,6 +55,7 @@ export const ACTION_LABELS: Readonly<Record<LedgerChangeAction, string>> = {
   approved: "Approved",
   rejected: "Rejected",
   withdrawn: "Withdrawn",
+  archived: "Archived",
   deleted: "Deleted",
 };
 

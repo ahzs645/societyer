@@ -24,7 +24,7 @@ export function CloseDateSection({
   /** The draft close date ("" when unset). */
   value: string;
   onChange: (value: string) => void;
-  /** Saves the close date straight away (after the page's confirmation). */
+  /** Puts a suggested close date in the draft; the page shows the readiness list and saves on confirmation. */
   onLockThrough: (date: string) => void;
   isAdmin: boolean;
   disabled: boolean;

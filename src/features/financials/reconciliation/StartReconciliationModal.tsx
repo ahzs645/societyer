@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { Modal } from "../../../components/Modal";
-import { Field } from "../../../components/ui";
+import { Banner, Field } from "../../../components/ui";
 import { Select } from "../../../components/Select";
 import { DatePicker } from "../../../components/DatePicker";
 import { useToast } from "../../../components/Toast";
 import { formatDate } from "../../../lib/format";
 import { formatMoney, parseMoneyInput } from "../../../lib/money";
 import type { ReconAccount } from "./types";
+import { looksLikeOfx, parseOfx } from "../../../../shared/financeImport/ofx";
+import { statementFileFigures, statementWindowCheck } from "../../../../shared/reconciliationPeriods";
 
 function lastDayOfMonth(dateOnly: string): string {
   const [y, m] = dateOnly.split("-").map(Number);
@@ -16,7 +18,12 @@ function lastDayOfMonth(dateOnly: string): string {
   return `${y}-${String(m).padStart(2, "0")}-${String(last).padStart(2, "0")}`;
 }
 
-/** Start a statement reconciliation: statement end date, ending balance and an optional statement document. */
+/**
+ * Start a statement reconciliation: statement end date, ending balance and an
+ * optional statement document. A bank's statement file (OFX, QFX or QBO, the
+ * files the statement import reads) fills in the dates and ending balance and
+ * warns when they don't follow on from the previous statement.
+ */
 export function StartReconciliationModal({
   open,
   accounts,
@@ -49,14 +56,17 @@ export function StartReconciliationModal({
   const [documentId, setDocumentId] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [fileNote, setFileNote] = useState<{ tone: "info" | "warn" | "danger"; text: string } | null>(null);
 
-  const account = accounts.find((row) => row._id === accountId);
+  // Archived accounts are not offered for a new statement, unless the page opened this one for that account.
+  const pickable = useMemo(() => accounts.filter((row) => !row.archived || row._id === initialAccountId), [accounts, initialAccountId]);
+  const account = pickable.find((row) => row._id === accountId);
   const openPeriod = Boolean(account?.openPeriodId);
 
   useEffect(() => {
     if (!open) return;
-    setAccountId(initialAccountId ?? accounts.find((row) => !row.openPeriodId)?._id ?? accounts[0]?._id ?? "");
-  }, [open, initialAccountId, accounts]);
+    setAccountId(initialAccountId ?? pickable.find((row) => !row.openPeriodId)?._id ?? pickable[0]?._id ?? "");
+  }, [open, initialAccountId, pickable]);
 
   useEffect(() => {
     if (!account) return;
@@ -67,7 +77,36 @@ export function StartReconciliationModal({
     setOpening(account.needsOpeningBalance && account.suggestedOpeningBalanceCents !== undefined ? (account.suggestedOpeningBalanceCents / 100).toFixed(2) : "");
     setEnding(initialEndDate && suggestedEndingCents !== undefined ? (suggestedEndingCents / 100).toFixed(2) : "");
     setErrors({});
+    setFileNote(null);
   }, [account?._id, account?.nextStartDate]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Read the statement file in the browser; nothing is uploaded. */
+  const readStatementFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      if (!looksLikeOfx(text)) {
+        setFileNote({ tone: "danger", text: "This file isn't a bank statement file Societyer can read. Use an OFX, QFX or QBO download from your bank, or type the figures from the statement." });
+        return;
+      }
+      const figures = statementFileFigures(parseOfx(text).statements);
+      if (!figures || (!figures.endDate && figures.endingBalanceCents === undefined)) {
+        setFileNote({ tone: "warn", text: "The file has no ending balance or statement date. Type them from the statement." });
+        return;
+      }
+      if (figures.endDate) setEndDate(figures.endDate);
+      if (figures.endingBalanceCents !== undefined) setEnding((figures.endingBalanceCents / 100).toFixed(2));
+      if (account?.needsOpeningBalance && figures.startDate) setStartDate(figures.startDate);
+      const check = account && !account.needsOpeningBalance ? statementWindowCheck(account.nextStartDate, figures.startDate) : null;
+      setFileNote(
+        check
+          ? { tone: "warn", text: check.message }
+          : { tone: "info", text: `Filled in from ${file.name}${figures.endDate ? `: ending ${formatDate(figures.endDate)}` : ""}${figures.endingBalanceCents !== undefined ? `, balance ${formatMoney(figures.endingBalanceCents)}` : ""}. Check them against the statement.` },
+      );
+    } catch (error) {
+      setFileNote({ tone: "danger", text: error instanceof Error ? error.message : "The file couldn't be read." });
+    }
+  };
 
   const submit = async () => {
     const next: Record<string, string> = {};
@@ -121,7 +160,7 @@ export function StartReconciliationModal({
           value={accountId}
           onChange={setAccountId}
           placeholder="Choose account"
-          options={accounts.map((row) => ({ value: row._id, label: row.code ? `${row.code} · ${row.name}` : row.name, hint: row.openPeriodId ? "Has an open reconciliation" : undefined }))}
+          options={pickable.map((row) => ({ value: row._id, label: row.code ? `${row.code} · ${row.name}` : row.name, hint: row.openPeriodId ? "Has an open reconciliation" : undefined }))}
         />
       </Field>
       {account && (
@@ -141,6 +180,15 @@ export function StartReconciliationModal({
           </p>
         )
       )}
+      <Field label="Fill in from a statement file" hint="Optional. An OFX, QFX or QBO download from your bank fills in the end date and ending balance.">
+        <input
+          className="input"
+          type="file"
+          accept=".ofx,.qfx,.qbo,application/x-ofx"
+          onChange={(event) => void readStatementFile(event.target.files?.[0])}
+        />
+      </Field>
+      {fileNote && <Banner tone={fileNote.tone}>{fileNote.text}</Banner>}
       <div className="recon-start__row">
         <Field label="Statement end date" required error={errors.endDate}>
           <DatePicker value={endDate} onChange={setEndDate} min={startDate || undefined} clearable={false} />

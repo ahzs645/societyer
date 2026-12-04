@@ -16,7 +16,8 @@ import { useCompleteBooks } from "./useCompleteBooks";
 import { ReportDrilldown, type DrillTarget } from "./ReportDrilldown";
 import { budgetTableColumns, budgetTableRows, type BudgetRowMeta } from "./budgetReportTable";
 import { BASIS_LABELS, describeFilter, isFiltered, toReportFilter } from "./reportFilters";
-import { STATEMENT_PRESETS, formatPeriodRange, rangeProblem } from "./reportPeriods";
+import { REPORT_PRESETS, booksFiscalCalendar, formatPeriodRange, rangeProblem } from "./reportPeriods";
+import type { FiscalYearBasis } from "../../../../shared/fiscalYearWindow";
 import { PeriodControl, ReportFilterControls, ReportToolbar } from "./ReportToolbar";
 import type { ReportState, ReportStateActions } from "./useReportState";
 import type { BooksSettingsView, ReportContext } from "./types";
@@ -43,13 +44,13 @@ function monthEnd(month: string) {
 }
 
 /** The ranges a budget comparison covers: a month with its year to date, the year to date, or a custom range. */
-export function budgetRanges(mode: BudgetMode, month: string, custom: { from: string; to: string }, fiscalStartMonth: number) {
+export function budgetRanges(mode: BudgetMode, month: string, custom: { from: string; to: string }, basis: FiscalYearBasis) {
   if (mode === "custom") {
     return { ranges: [{ id: "range", label: formatPeriodRange(custom.from, custom.to), start: custom.from, end: custom.to }] as BudgetRange[], annual: null };
   }
   const start = `${month}-01`;
   const end = monthEnd(month);
-  const fiscal = fiscalYearOf(start, fiscalStartMonth);
+  const fiscal = fiscalYearOf(start, basis);
   const ytd: BudgetRange = { id: "ytd", label: "Year to date", start: fiscal.start, end };
   const ranges: BudgetRange[] = mode === "month" ? [{ id: "month", label: formatPeriodRange(start, end), start, end }, ytd] : [ytd];
   return { ranges, annual: { start: fiscal.start, end: fiscal.end, label: fiscal.label } };
@@ -81,7 +82,7 @@ export function BudgetVsActualReport({ context, settings, state, actions }: { co
     [state.filter, context.fundNames, context.tags],
   );
   const problem = mode === "custom" ? rangeProblem(state.range) : null;
-  const { ranges, annual } = useMemo(() => budgetRanges(mode, month, state.range, settings.fiscalStartMonth), [mode, month, state.range, settings.fiscalStartMonth]);
+  const { ranges, annual } = useMemo(() => budgetRanges(mode, month, state.range, booksFiscalCalendar(settings)), [mode, month, state.range, settings]);
   const report = useMemo(() => complete.books && !problem ? buildBudgetVsActual({
     accounts: complete.books.accounts,
     entries: complete.books.entries,
@@ -125,7 +126,7 @@ export function BudgetVsActualReport({ context, settings, state, actions }: { co
           <Segmented<BudgetMode> value={mode} onChange={(next) => setParam("bmode", next === "month" ? null : next)} items={MODES} />
         </div>
         {mode === "custom" ? (
-          <PeriodControl presets={STATEMENT_PRESETS} preset={state.preset} range={state.range} onPreset={actions.setPreset} onRange={actions.setRange} />
+          <PeriodControl presets={REPORT_PRESETS} preset={state.preset} range={state.range} onPreset={actions.setPreset} onRange={actions.setRange} />
         ) : (
           <ReportControl label={mode === "month" ? "Month" : "Through"}>
             <input

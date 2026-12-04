@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -14,10 +14,11 @@ import { formatMonthDay } from "../../../components/MonthDayPicker";
 import { useToast } from "../../../components/Toast";
 import { useConfirm } from "../../../components/Modal";
 import { formatDate } from "../../../lib/format";
-import { todayDateOnly } from "../../../../shared/dateOnly";
+import { addDaysToDateOnly, todayDateOnly } from "../../../../shared/dateOnly";
 import { ExchangeRatesSection } from "../dataImports/ExchangeRatesSection";
 import { BooksNav } from "../components/BooksNav";
 import { CloseDateSection } from "../settings/CloseDateSection";
+import { CloseReadinessList } from "../reconciliation/CloseReadinessList";
 import { booksErrorMessage, canMoveCloseDate, useBooksSettings, type BooksSettingsView } from "../settings/booksSettings";
 
 type Basis = "accrual" | "cash";
@@ -52,6 +53,10 @@ export function BooksSettingsPage() {
   const confirm = useConfirm();
   const [edits, setEdits] = useState<Partial<Draft>>({});
   const [saving, setSaving] = useState(false);
+  // Locking further forward shows the readiness list; past a warning it needs a reason (the server checks the same).
+  const [lockReason, setLockReason] = useState("");
+  const [lockWarnings, setLockWarnings] = useState<number | undefined>(undefined);
+  const onLockWarnings = useCallback((count: number | undefined) => setLockWarnings(count), []);
   const basisLabelId = useId();
 
   if (society === undefined) return <div className="page">Loading…</div>;
@@ -63,6 +68,10 @@ export function BooksSettingsPage() {
   const dirty = changed("booksStartDate") || changed("accountingBasis") || changed("closeDate");
   const today = todayDateOnly();
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setEdits((current) => ({ ...current, [key]: value }));
+  /** The date the books would newly lock through, when the draft moves the close date forward. */
+  const lockingThrough = (next: string | undefined) => (saved && next && next !== saved.closeDate && (!saved.closeDate || next > saved.closeDate) ? next : null);
+  const lockTarget = lockingThrough(draft?.closeDate);
+  const lockNeedsReason = Boolean(lockTarget && (lockWarnings === undefined || (lockWarnings > 0 && lockReason.trim().length < 3)));
 
   /** Ask before moving the close date: locking says what it blocks, clearing says what it opens. */
   const confirmCloseDate = (next: string, previous: string) =>
@@ -90,7 +99,9 @@ export function BooksSettingsPage() {
         ...(patch.booksStartDate !== undefined ? { booksStartDate: patch.booksStartDate || null } : {}),
         ...(patch.accountingBasis !== undefined ? { accountingBasis: patch.accountingBasis } : {}),
         ...(patch.closeDate !== undefined ? { closeDate: patch.closeDate || null } : {}),
+        ...(lockingThrough(patch.closeDate) && lockWarnings ? { overrideReason: lockReason.trim() } : {}),
       });
+      if (patch.closeDate !== undefined) setLockReason("");
       setEdits((current) => {
         const next = { ...current };
         for (const key of Object.keys(patch) as Array<keyof Draft>) delete next[key];
@@ -174,11 +185,21 @@ export function BooksSettingsPage() {
             settings={settings}
             value={draft.closeDate}
             onChange={(value) => set("closeDate", value)}
-            onLockThrough={(date) => void save({ closeDate: date })}
+            onLockThrough={(date) => set("closeDate", date)}
             isAdmin={isAdmin}
             disabled={!canWrite || saving}
             today={today}
           />
+          {lockTarget && (
+            <CloseReadinessList
+              societyId={society._id}
+              startDate={saved?.closeDate ? addDaysToDateOnly(saved.closeDate, 1) ?? undefined : undefined}
+              endDate={lockTarget}
+              reason={lockReason}
+              onReasonChange={setLockReason}
+              onWarningsChange={onLockWarnings}
+            />
+          )}
 
           <div className="books-settings__actions">
             {dirty && (
@@ -186,7 +207,10 @@ export function BooksSettingsPage() {
                 Discard changes
               </button>
             )}
-            <button type="button" className="btn btn--accent" onClick={saveChanges} disabled={!canWrite || saving || !dirty}>
+            {lockNeedsReason && lockWarnings !== undefined && (
+              <span className="muted" role="status">Give a reason to lock the books past the open items above.</span>
+            )}
+            <button type="button" className="btn btn--accent" onClick={saveChanges} disabled={!canWrite || saving || !dirty || lockNeedsReason}>
               {saving ? "Saving…" : "Save"}
             </button>
           </div>

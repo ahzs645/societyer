@@ -1,17 +1,19 @@
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation } from "convex/react";
-import { BookOpen } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, Lock, Trash2 } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { Drawer, Field } from "../../../components/ui";
+import { Badge, Drawer, Field } from "../../../components/ui";
+import { useConfirm } from "../../../components/Modal";
 import { Select } from "../../../components/Select";
 import { Money } from "../../../components/Money";
 import { useToast } from "../../../components/Toast";
 import { pluralize } from "../../../lib/format";
 import { accountParentError, accountSection, eligibleParents, type HierarchyAccount } from "../../../../shared/accountHierarchy";
+import { accountSubtype, resolveAccountSubtype, subtypesForType } from "../../../../shared/accountSubtypes";
 import { booksErrorMessage } from "../settings/booksSettings";
-import { accountRefLabel, humanise } from "./registerModel";
+import { accountRefLabel } from "./registerModel";
 import type { ChartAccountRecord } from "./registerRecords";
 
 const ACCOUNT_TYPES = ["Asset", "Bank", "Liability", "Credit", "Equity", "Income", "Expense"] as const;
@@ -44,7 +46,8 @@ type Draft = {
   code: string;
   name: string;
   accountType: AccountType;
-  subtype: string;
+  /** A subtype id from the fixed list (shared/accountSubtypes.ts). */
+  statementSubtype: string;
   normalBalance: NormalBalance;
   /** The person picked a normal balance, so changing the type leaves it alone. */
   normalBalanceChosen: boolean;
@@ -57,14 +60,14 @@ function initialDraft(account: ChartAccountRecord | null): Draft {
     code: account?.code ?? "",
     name: account?.name ?? "",
     accountType,
-    subtype: account?.subtype ?? "",
+    statementSubtype: account ? account.subtypeId ?? "" : resolveAccountSubtype({ accountType }).id ?? "",
     normalBalance: account ? (account.creditNormal ? "credit" : "debit") : defaultNormalBalance(accountType),
     normalBalanceChosen: Boolean(account),
     parentAccountId: account?.parentAccountId ? String(account.parentAccountId) : "",
   };
 }
 
-type Errors = Partial<Record<"code" | "name" | "accountType" | "parentAccountId", string>>;
+type Errors = Partial<Record<"code" | "name" | "accountType" | "statementSubtype" | "parentAccountId", string>>;
 
 /**
  * Add or edit a chart account: code, name, type, subtype, normal balance and
@@ -80,8 +83,10 @@ export function AccountDrawer({ societyId, account, accounts, canWrite, onClose 
   onClose: () => void;
 }) {
   const upsert = useMutation(api.accounting.upsertChartAccount);
+  const setArchived = useMutation(api.accounting.setChartAccountArchived);
+  const remove = useMutation(api.accounting.deleteChartAccount);
+  const confirm = useConfirm();
   const toast = useToast();
-  const subtypeListId = useId();
   const [draft, setDraft] = useState<Draft>(() => initialDraft(account));
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -102,19 +107,17 @@ export function AccountDrawer({ societyId, account, accounts, canWrite, onClose 
 
   const parentOptions = useMemo(() => {
     const option = (parent: HierarchyAccount) => ({ value: String(parent._id), label: accountRefLabel({ code: parent.code ?? undefined, name: parent.name }) });
-    const options = eligibleParents(chart, accountId).map(option);
+    const archivedIds = new Set(accounts.filter((row) => row.archived).map((row) => row._id));
+    const options = eligibleParents(chart, accountId).filter((parent) => !archivedIds.has(String(parent._id))).map(option);
     // Keep a current parent that no longer qualifies visible, with its error below.
     const current = draft.parentAccountId ? chart.find((row) => row._id === draft.parentAccountId) : undefined;
     return current && !options.some((row) => row.value === current._id) ? [option(current), ...options] : options;
   }, [chart, accountId, draft.parentAccountId]);
 
-  const subtypeSuggestions = useMemo(() => {
-    const seen = new Set<string>();
-    for (const row of accounts) {
-      if (row.subtype && accountSection(row.accountType) === section) seen.add(row.subtype);
-    }
-    return [...seen].sort((a, b) => a.localeCompare(b));
-  }, [accounts, section]);
+  const subtypeOptions = useMemo(() => subtypesForType(draft.accountType).map((subtype) => ({ value: subtype.id, label: subtype.label })), [draft.accountType]);
+  const pickedSubtype = accountSubtype(draft.statementSubtype);
+  const subtypeStillGuessed = Boolean(account?.subtypeGuessed && draft.statementSubtype === (account.subtypeId ?? ""));
+  const systemReason = account?.systemReason ?? null;
 
   const errors: Errors = {};
   const code = draft.code.trim();
@@ -123,7 +126,10 @@ export function AccountDrawer({ societyId, account, accounts, canWrite, onClose 
   else if (code && accounts.some((row) => row.code === code && row._id !== accountId)) errors.code = `Account code ${code} is already used.`;
   if (hasLines && originalSection !== section) {
     errors.accountType = "This account has journal lines, so it stays in its statement section. Create a new account and move the balance with a journal entry.";
+  } else if (systemReason && account && account.accountType !== "Bank" && account.accountType !== "Credit" && originalSection !== section) {
+    errors.accountType = "The books post to this account automatically, so it stays in its statement section.";
   }
+  if (subtypeOptions.length && !subtypeOptions.some((option) => option.value === draft.statementSubtype)) errors.statementSubtype = "Choose a subtype.";
   const parentError = draft.parentAccountId ? accountParentError(chart, accountId, draft.parentAccountId) : null;
   if (parentError) errors.parentAccountId = parentError;
   const hasErrors = Object.keys(errors).length > 0;
@@ -133,6 +139,8 @@ export function AccountDrawer({ societyId, account, accounts, canWrite, onClose 
     setDraft((current) => ({
       ...current,
       accountType: next,
+      // A subtype belongs to one statement section; a new type gets its own suggestion.
+      statementSubtype: accountSection(next) === accountSection(current.accountType) && next !== "Bank" && next !== "Credit" ? current.statementSubtype : resolveAccountSubtype({ accountType: next }).id ?? "",
       normalBalance: current.normalBalanceChosen ? current.normalBalance : defaultNormalBalance(next),
       // A parent must sit in the same statement section.
       parentAccountId: accountSection(next) === accountSection(current.accountType) ? current.parentAccountId : "",
@@ -149,7 +157,7 @@ export function AccountDrawer({ societyId, account, accounts, canWrite, onClose 
         code: code || undefined,
         name: draft.name.trim(),
         accountType: draft.accountType,
-        subtype: draft.subtype.trim() || undefined,
+        statementSubtype: draft.statementSubtype || undefined,
         normalBalance: draft.normalBalance,
         currency,
         parentAccountId: draft.parentAccountId ? (draft.parentAccountId as Id<"financialAccounts">) : undefined,
@@ -165,6 +173,54 @@ export function AccountDrawer({ societyId, account, accounts, canWrite, onClose 
 
   const shown = (key: keyof Errors) => (showErrors || key === "accountType" || key === "parentAccountId" ? errors[key] : undefined);
   const title = !canWrite ? "Account" : account ? "Edit account" : "New account";
+  const label = account ? accountRefLabel({ code: account.code ?? undefined, name: account.name }) : "";
+  // Never used: no lines and no sub-accounts. The server also checks settings and bank rows.
+  const deletable = Boolean(account && account.lineCount === 0 && account.childCount === 0);
+  const archiveBlocked = systemReason ?? (account && account.childCount > 0 && !account.archived ? "Archive or move its sub-accounts first." : null);
+
+  const runArchive = async (archived: boolean) => {
+    if (!account) return;
+    if (archived) {
+      const ok = await confirm({
+        title: `Archive ${label}?`,
+        message: "It leaves the account pickers, so nothing new is posted to it. Reports keep showing it for periods it has lines in, and you can restore it at any time.",
+        confirmLabel: "Archive account",
+        tone: "warn",
+      });
+      if (!ok) return;
+    }
+    setSaving(true);
+    try {
+      await setArchived({ id: account._id as Id<"financialAccounts">, archived });
+      toast.success(archived ? "Account archived" : "Account restored");
+      onClose();
+    } catch (error) {
+      toast.error(archived ? "Account not archived" : "Account not restored", booksErrorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const runDelete = async () => {
+    if (!account) return;
+    const ok = await confirm({
+      title: `Delete ${label}?`,
+      message: "This account has never been used, so it is removed for good. This can't be undone.",
+      confirmLabel: "Delete account",
+      tone: "danger",
+    });
+    if (!ok) return;
+    setSaving(true);
+    try {
+      await remove({ id: account._id as Id<"financialAccounts"> });
+      toast.success("Account deleted");
+      onClose();
+    } catch (error) {
+      toast.error("Account not deleted", booksErrorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <Drawer
@@ -173,6 +229,19 @@ export function AccountDrawer({ societyId, account, accounts, canWrite, onClose 
       title={title}
       footer={canWrite ? (
         <>
+          {account && (account.archived ? (
+            <button type="button" className="btn" disabled={saving} onClick={() => void runArchive(false)}>
+              <ArchiveRestore size={12} aria-hidden="true" /> Restore
+            </button>
+          ) : deletable && !systemReason ? (
+            <button type="button" className="btn btn--danger-text" disabled={saving} onClick={() => void runDelete()}>
+              <Trash2 size={12} aria-hidden="true" /> Delete
+            </button>
+          ) : (
+            <button type="button" className="btn" disabled={saving || Boolean(archiveBlocked)} title={archiveBlocked ?? undefined} onClick={() => void runArchive(true)}>
+              <Archive size={12} aria-hidden="true" /> Archive
+            </button>
+          ))}
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <button type="button" className="btn btn--accent" disabled={saving || (showErrors && hasErrors)} onClick={() => void save()}>
             {account ? "Save account" : "Add account"}
@@ -183,6 +252,16 @@ export function AccountDrawer({ societyId, account, accounts, canWrite, onClose 
       )}
     >
       {account && <AccountFacts account={account} />}
+      {account?.archived && (
+        <p className="notice notice--info books-register__note" role="status">
+          Archived. It is hidden from account pickers and still shows in reports for the periods it has lines in.
+        </p>
+      )}
+      {systemReason && (
+        <p className="muted books-register__note books-register__system">
+          <Lock size={12} aria-hidden="true" /> {systemReason}
+        </p>
+      )}
       <div className="books-register__form">
         <Field label="Code" error={shown("code")} hint="Optional, e.g. 5210. Up to 12 letters, digits, dots or dashes.">
           <input className="input" value={draft.code} disabled={!canWrite} onChange={(event) => set("code", event.target.value)} />
@@ -197,12 +276,18 @@ export function AccountDrawer({ societyId, account, accounts, canWrite, onClose 
         >
           <Select<AccountType> value={draft.accountType} disabled={!canWrite} onChange={changeType} options={TYPE_OPTIONS} />
         </Field>
-        <Field label="Subtype" hint="Optional grouping, e.g. accounts_receivable or program_expense. Pick an existing one or type a new one.">
-          <input className="input" list={subtypeListId} value={draft.subtype} disabled={!canWrite} onChange={(event) => set("subtype", event.target.value)} />
-        </Field>
-        <datalist id={subtypeListId}>
-          {subtypeSuggestions.map((subtype) => <option key={subtype} value={subtype}>{humanise(subtype)}</option>)}
-        </datalist>
+        {subtypeOptions.length > 0 && (
+          <Field
+            label="Subtype"
+            error={shown("statementSubtype")}
+            hint={subtypeStillGuessed
+              ? "Suggested from how this account was set up. Check it and save to confirm."
+              : pickedSubtype?.hint ?? "Decides where the account sits on the balance sheet and in the cash flow."}
+          >
+            <Select value={draft.statementSubtype} disabled={!canWrite} searchable onChange={(next) => set("statementSubtype", next)} options={subtypeOptions} placeholder="Choose a subtype" />
+          </Field>
+        )}
+        {subtypeStillGuessed && <Badge tone="warn">Suggested subtype, not yet confirmed</Badge>}
         <Field label="Normal balance" hint="The side that increases the account. Debit for assets and expenses; credit for liabilities, net assets and revenue.">
           <Select<NormalBalance>
             value={draft.normalBalance}

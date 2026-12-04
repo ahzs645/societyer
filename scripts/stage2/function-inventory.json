@@ -353,6 +353,28 @@
     ]
   },
   {
+    "key": "convex:accounting:confirmAccountSubtypes",
+    "surface": "convex",
+    "name": "accounting:confirmAccountSubtypes",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/accounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
     "key": "convex:accounting:counterparties",
     "surface": "convex",
     "name": "accounting:counterparties",
@@ -393,6 +415,28 @@
         "table": "documents",
         "array": true,
         "optional": true
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:accounting:deleteChartAccount",
+    "surface": "convex",
+    "name": "accounting:deleteChartAccount",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/accounting.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
       },
       {
         "path": "actingUserId",
@@ -691,6 +735,22 @@
     ]
   },
   {
+    "key": "convex:accounting:reconciliationRuns",
+    "surface": "convex",
+    "name": "accounting:reconciliationRuns",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/accounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:accounting:reopenFiscalPeriod",
     "surface": "convex",
     "name": "accounting:reopenFiscalPeriod",
@@ -791,6 +851,56 @@
         "table": "financialAccounts",
         "array": false,
         "optional": true
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:accounting:setChartAccountArchived",
+    "surface": "convex",
+    "name": "accounting:setChartAccountArchived",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/accounting.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:accounting:setJournalEntryAttachments",
+    "surface": "convex",
+    "name": "accounting:setJournalEntryAttachments",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/accounting.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "journalEntries",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "sourceDocumentIds",
+        "table": "documents",
+        "array": true,
+        "optional": false
       },
       {
         "path": "actingUserId",
@@ -28390,6 +28500,22 @@
     ]
   },
   {
+    "key": "convex:reconciliation:closeReadiness",
+    "surface": "convex",
+    "name": "reconciliation:closeReadiness",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/reconciliation.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:reconciliation:completePeriod",
     "surface": "convex",
     "name": "reconciliation:completePeriod",
@@ -28425,6 +28551,44 @@
     "key": "convex:reconciliation:match",
     "surface": "convex",
     "name": "reconciliation:match",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/reconciliation.ts",
+    "idArguments": [
+      {
+        "path": "txnId",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:reconciliation:matchBookEntry",
+    "surface": "convex",
+    "name": "reconciliation:matchBookEntry",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/reconciliation.ts",
+    "idArguments": [
+      {
+        "path": "txnId",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "journalLineId",
+        "table": "journalLines",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:reconciliation:moveTransaction",
+    "surface": "convex",
+    "name": "reconciliation:moveTransaction",
     "kind": "mutation",
     "access": "authenticated",
     "source": "convex/reconciliation.ts",
@@ -28502,6 +28666,28 @@
     ]
   },
   {
+    "key": "convex:reconciliation:setBookLineCleared",
+    "surface": "convex",
+    "name": "reconciliation:setBookLineCleared",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/reconciliation.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "reconciliationPeriods",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "journalLineId",
+        "table": "journalLines",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:reconciliation:startPeriod",
     "surface": "convex",
     "name": "reconciliation:startPeriod",
@@ -28530,9 +28716,41 @@
     ]
   },
   {
+    "key": "convex:reconciliation:statement",
+    "surface": "convex",
+    "name": "reconciliation:statement",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/reconciliation.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "reconciliationPeriods",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:reconciliation:unmatch",
     "surface": "convex",
     "name": "reconciliation:unmatch",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/reconciliation.ts",
+    "idArguments": [
+      {
+        "path": "txnId",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:reconciliation:unmatchBookEntry",
+    "surface": "convex",
+    "name": "reconciliation:unmatchBookEntry",
     "kind": "mutation",
     "access": "authenticated",
     "source": "convex/reconciliation.ts",
@@ -35722,6 +35940,28 @@
     ]
   },
   {
+    "key": "portable:accounting:confirmAccountSubtypes",
+    "surface": "portable",
+    "name": "accounting:confirmAccountSubtypes",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
     "key": "portable:accounting:counterparties",
     "surface": "portable",
     "name": "accounting:counterparties",
@@ -35762,6 +36002,28 @@
         "table": "documents",
         "array": true,
         "optional": true
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:accounting:deleteChartAccount",
+    "surface": "portable",
+    "name": "accounting:deleteChartAccount",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
       },
       {
         "path": "actingUserId",
@@ -36060,6 +36322,22 @@
     ]
   },
   {
+    "key": "portable:accounting:reconciliationRuns",
+    "surface": "portable",
+    "name": "accounting:reconciliationRuns",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:accounting:reopenFiscalPeriod",
     "surface": "portable",
     "name": "accounting:reopenFiscalPeriod",
@@ -36160,6 +36438,56 @@
         "table": "financialAccounts",
         "array": false,
         "optional": true
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:accounting:setChartAccountArchived",
+    "surface": "portable",
+    "name": "accounting:setChartAccountArchived",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:accounting:setJournalEntryAttachments",
+    "surface": "portable",
+    "name": "accounting:setJournalEntryAttachments",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "journalEntries",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "sourceDocumentIds",
+        "table": "documents",
+        "array": true,
+        "optional": false
       },
       {
         "path": "actingUserId",
@@ -58319,6 +58647,22 @@
     ]
   },
   {
+    "key": "portable:reconciliation:closeReadiness",
+    "surface": "portable",
+    "name": "reconciliation:closeReadiness",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:reconciliation:completePeriod",
     "surface": "portable",
     "name": "reconciliation:completePeriod",
@@ -58354,6 +58698,44 @@
     "key": "portable:reconciliation:match",
     "surface": "portable",
     "name": "reconciliation:match",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "txnId",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:reconciliation:matchBookEntry",
+    "surface": "portable",
+    "name": "reconciliation:matchBookEntry",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "txnId",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "journalLineId",
+        "table": "journalLines",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:reconciliation:moveTransaction",
+    "surface": "portable",
+    "name": "reconciliation:moveTransaction",
     "kind": "mutation",
     "access": "authenticated",
     "source": "shared/functions/registry.ts",
@@ -58431,6 +58813,28 @@
     ]
   },
   {
+    "key": "portable:reconciliation:setBookLineCleared",
+    "surface": "portable",
+    "name": "reconciliation:setBookLineCleared",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "reconciliationPeriods",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "journalLineId",
+        "table": "journalLines",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:reconciliation:startPeriod",
     "surface": "portable",
     "name": "reconciliation:startPeriod",
@@ -58459,9 +58863,41 @@
     ]
   },
   {
+    "key": "portable:reconciliation:statement",
+    "surface": "portable",
+    "name": "reconciliation:statement",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "reconciliationPeriods",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:reconciliation:unmatch",
     "surface": "portable",
     "name": "reconciliation:unmatch",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "txnId",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:reconciliation:unmatchBookEntry",
+    "surface": "portable",
+    "name": "reconciliation:unmatchBookEntry",
     "kind": "mutation",
     "access": "authenticated",
     "source": "shared/functions/registry.ts",

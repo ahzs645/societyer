@@ -12,7 +12,7 @@ import { useConfirm, usePrompt } from "../components/Modal";
 import { useToast } from "../components/Toast";
 import { MoreActionsMenu } from "../components/MoreActionsMenu";
 import { StatStrip, StatTile } from "../components/StatTile";
-import { Boxes, GitCompareArrows, Scale, Link2, Undo2, Plus, Wand2 } from "lucide-react";
+import { ArrowLeftToLine, ArrowRightToLine, Boxes, GitCompareArrows, Scale, Link2, Undo2, Plus, Wand2 } from "lucide-react";
 import { formatDate, money } from "../lib/format";
 import { RecordTableMetadataEmpty } from "../components/RecordTableMetadataEmpty";
 import { useIsMobile } from "../lib/useIsMobile";
@@ -32,7 +32,11 @@ import { ReconciliationMonthView } from "../features/financials/reconciliation/R
 import { MonthTransactionsTable } from "../features/financials/reconciliation/MonthTransactionsTable";
 import { useReconciliationMonthView } from "../features/financials/reconciliation/useReconciliationMonthView";
 import { AddBankTransactionDrawer } from "../features/financials/reconciliation/AddBankTransactionDrawer";
-import type { ReconPeriodsData } from "../features/financials/reconciliation/types";
+import { formatPeriodRange } from "../features/financials/reconciliation/PeriodStatusPill";
+import type { ReconPeriodsData, StatementData } from "../features/financials/reconciliation/types";
+import { StatementBooks } from "../features/financials/reconciliation/StatementBooks";
+import { StatementReportDrawer } from "../features/financials/reconciliation/StatementReportDrawer";
+import { StatementStickySummary } from "../features/financials/reconciliation/StatementStickySummary";
 import { isPaymentLinkKind } from "../../shared/reconciliationPeriods";
 
 /**
@@ -44,7 +48,7 @@ import { isPaymentLinkKind } from "../../shared/reconciliationPeriods";
  * `selected` so the panel rehydrates with that transaction.
  */
 export function ReconciliationPage() {
-  const { canWrite } = useFinancePermissions();
+  const { canWrite, canManage, canExport } = useFinancePermissions();
   const society = useSociety();
   const overview = useQuery(
     api.reconciliation.overview,
@@ -56,6 +60,9 @@ export function ReconciliationPage() {
   const periodId = searchParams.get("period") ?? undefined;
   const accountParam = searchParams.get("account") ?? undefined;
   const activePeriod = periodsData?.periods.find((period) => period._id === periodId);
+  // The open statement against the books: outstanding items, lines not in the books, neighbours and its report.
+  const statement = useQuery(api.reconciliation.statement, activePeriod ? { id: activePeriod._id as Id<"reconciliationPeriods"> } : "skip") as StatementData | undefined;
+  const [reportOpen, setReportOpen] = useState(false);
   const [startOpen, setStartOpen] = useState<{ accountId?: string; endDate?: string; suggestedEndingCents?: number } | null>(null);
   const setView = (next: { account?: string; period?: string }) => {
     const params = new URLSearchParams(searchParams);
@@ -77,6 +84,8 @@ export function ReconciliationPage() {
   const matchM = useMutation(api.reconciliation.match);
   const markManualM = useMutation(api.reconciliation.markManual);
   const unmatchM = useMutation(api.reconciliation.unmatch);
+  const unmatchBookEntryM = useMutation(api.reconciliation.unmatchBookEntry);
+  const moveTransactionM = useMutation(api.reconciliation.moveTransaction);
   const inventoryItems = useQuery(api.inventoryHub.items, society ? { societyId: society._id } : "skip");
   const inventoryLinks = useQuery(api.inventoryHub.receiptLinks, society ? { societyId: society._id } : "skip");
   const linkInventoryReceipt = useMutation(api.inventoryHub.linkReceipt);
@@ -223,6 +232,54 @@ export function ReconciliationPage() {
     toast.success(`Auto-matched ${count} transaction${count === 1 ? "" : "s"}`);
   };
 
+  /**
+   * Unmatching a line inside a completed statement puts that statement out of
+   * balance, so it asks first and names the statement; the server records who did it.
+   */
+  const unmatchSelected = async () => {
+    if (!selectedRow) return;
+    const txnId = String(selectedRow.txn._id);
+    if (selectedRow.txn.matchedKind === "journal") {
+      try {
+        await unmatchBookEntryM({ txnId: selectedRow.txn._id });
+        toast.info("Unmatched from the book entry", "The entry is outstanding again until a bank line clears it.");
+      } catch (error) {
+        toast.error("Could not unmatch", error instanceof Error ? error.message : undefined);
+      }
+      return;
+    }
+    const holding = periodsData?.periods.find((period) => period.status !== "in_progress" && period.transactionIds.includes(txnId));
+    if (holding) {
+      const ok = await confirm({
+        title: "Unmatch a line in a completed statement?",
+        message: `This line is part of the ${formatPeriodRange(holding.startDate, holding.endDate)} statement for ${holding.accountName}, which is already completed. Unmatching it puts that statement out of balance: you will need to reopen it and complete it again, or match the line again. Your name is recorded against the change.`,
+        confirmLabel: "Unmatch",
+        tone: "warn",
+      });
+      if (!ok) return;
+    }
+    try {
+      await unmatchM({ txnId: selectedRow.txn._id, acknowledgeCompletedStatement: Boolean(holding) });
+      toast.info("Reconciliation removed", holding ? `The ${formatPeriodRange(holding.startDate, holding.endDate)} statement is now out of balance.` : undefined);
+    } catch (error) {
+      toast.error("Could not unmatch", error instanceof Error ? error.message : undefined);
+    }
+  };
+
+  /** Move the selected line to the previous or next statement, when the bank dated it differently from the books. */
+  const moveSelected = async (direction: "previous" | "next") => {
+    if (!selectedRow) return;
+    try {
+      const result = await moveTransactionM({ txnId: selectedRow.txn._id, direction });
+      setSelected(null);
+      toast.success(direction === "next" ? "Moved to the next statement" : "Moved to the previous statement", `It is reconciled under ${formatDate(result.statementDate)} now.`);
+    } catch (error) {
+      toast.error("Could not move the line", error instanceof Error ? error.message : undefined);
+    }
+  };
+  const selectedInStatement = Boolean(activePeriod && selectedRow && activePeriod.transactionIds.includes(String(selectedRow.txn._id)));
+  const statementOpen = activePeriod?.status === "in_progress";
+
   const percent = summary.total ? Math.round((summary.reconciled / summary.total) * 100) : 0;
   const showMetadataWarning = !tableData.loading && !tableData.objectMetadata;
 
@@ -232,18 +289,22 @@ export function ReconciliationPage() {
         title="Bank reconciliation"
         icon={<Scale size={16} />}
         iconColor="green"
-        subtitle="Match imported bank transactions to internal records."
+        subtitle="Tick off each statement and compare it with the books."
         info={
-          <p>
-            Match imported bank transactions to internal records such as filings, donation receipts and payroll.
-            Anything unreconciled at year-end is a red flag for the auditor.
-          </p>
+          <>
+            <p>
+              Start a reconciliation for each bank or card statement, tick off its lines, and compare it with the books:
+              the statement balance, less cheques and payments not yet through the bank, plus deposits in transit, must
+              equal the book balance.
+            </p>
+            <p>Anything unreconciled at year-end is a red flag for the auditor.</p>
+          </>
         }
         actions={
           <>
             <MoreActionsMenu
               items={[
-                { id: "ledger-reconciliation", label: "Ledger reconciliation", icon: <Scale size={14} />, onSelect: () => navigate("/app/financials/accounting") },
+                { id: "ledger-reconciliation", label: "Earlier ledger reconciliations", icon: <Scale size={14} />, onSelect: () => navigate("/app/financials/accounting#reconciliation") },
                 { disabled: !canWrite, id: "add-transaction", label: "Add transaction", icon: <Plus size={14} />, onSelect: () => setAddOpen(true) },
               ]}
             />
@@ -265,11 +326,15 @@ export function ReconciliationPage() {
         />
       )}
 
+      {activePeriod && <StatementStickySummary period={activePeriod} books={statement?.books ?? null} />}
       {periodsData && (activePeriod || view === "statements") && (activePeriod ? (
         <ReconciliationBanner
           period={activePeriod}
           account={periodsData.accounts.find((account) => account._id === activePeriod.accountId)}
           canWrite={canWrite}
+          books={statement?.books ?? null}
+          hasReport={Boolean(statement)}
+          onOpenReport={() => setReportOpen(true)}
           onBack={() => setView({ account: activePeriod.accountId })}
           onDiscarded={() => setView({ account: activePeriod.accountId })}
         />
@@ -283,6 +348,12 @@ export function ReconciliationPage() {
           onStart={(accountId) => setStartOpen({ accountId })}
         />
       ))}
+      {activePeriod && statement && (
+        <StatementBooks data={statement} societyId={society._id} canWrite={canWrite} canManage={canManage} />
+      )}
+      {activePeriod && statement && (
+        <StatementReportDrawer open={reportOpen} onClose={() => setReportOpen(false)} data={statement} societyId={society._id} canExport={canExport} />
+      )}
       {periodsData && startOpen && (
         <StartReconciliationModal
           open
@@ -388,7 +459,7 @@ export function ReconciliationPage() {
                     </div>
                     <div className="muted">
                       {isPaymentLinkKind(selectedRow.txn.matchedKind) ? "Linked to " : "Matched to "}
-                      <strong>{isPaymentLinkKind(selectedRow.txn.matchedKind) ? `${selectedRow.txn.matchedKind} payment` : selectedRow.txn.matchedKind}</strong>
+                      <strong>{isPaymentLinkKind(selectedRow.txn.matchedKind) ? `${selectedRow.txn.matchedKind} payment` : selectedRow.txn.matchedKind === "journal" ? "an entry in the books" : selectedRow.txn.matchedKind}</strong>
                       {selectedRow.txn.reconciliationNote && ` · ${selectedRow.txn.reconciliationNote}`}
                     </div>
                     {isPaymentLinkKind(selectedRow.txn.matchedKind) ? (
@@ -402,10 +473,7 @@ export function ReconciliationPage() {
                     ) : (
                       <button
                         className="btn-action"
-                        onClick={async () => {
-                          await unmatchM({ txnId: selectedRow.txn._id });
-                          toast.info("Reconciliation removed");
-                        }} disabled={!canWrite}
+                        onClick={() => void unmatchSelected()} disabled={!canWrite}
                       >
                         <Undo2 size={12} /> Unmatch
                       </button>
@@ -469,6 +537,25 @@ export function ReconciliationPage() {
                     >
                       Mark manually reconciled…
                     </button>
+                  </>
+                )}
+
+                {selectedInStatement && statementOpen && statement && (
+                  <>
+                    <div className="hr" />
+                    <div className="col recon-move" style={{ gap: 8 }}>
+                      <div className="muted" style={{ fontSize: "var(--fs-sm)" }}>
+                        On a different statement? Move the line when the bank put it on the statement before or after the one its date falls in.
+                      </div>
+                      <div className="row recon-move__actions" style={{ gap: 8, flexWrap: "wrap" }}>
+                        <button type="button" className="btn-action" disabled={!canWrite || !statement.previousPeriod} onClick={() => void moveSelected("previous")}>
+                          <ArrowLeftToLine size={12} aria-hidden="true" /> Previous statement
+                        </button>
+                        <button type="button" className="btn-action" disabled={!canWrite} onClick={() => void moveSelected("next")}>
+                          <ArrowRightToLine size={12} aria-hidden="true" /> Next statement
+                        </button>
+                      </div>
+                    </div>
                   </>
                 )}
 

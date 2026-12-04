@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { FileUp, ListTree, Plus } from "lucide-react";
+import { Archive, FileUp, ListTree, Plus, Tags } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { ObjectRecordTable, RecordTableEmpty, type RecordTableCellRenderer } from "@/platform/record-engine";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
@@ -10,6 +10,11 @@ import { useSociety } from "../../../hooks/useSociety";
 import { useUrlTab } from "../../../hooks/useUrlTab";
 import { PageHeader, SeedPrompt } from "../../../pages/_helpers";
 import { Money } from "../../../components/Money";
+import { Badge } from "../../../components/ui";
+import { todayDateOnly } from "../../../../shared/dateOnly";
+import { SheetDownloadMenu } from "../reports/SheetDownloadMenu";
+import { chartOfAccountsSheet } from "../registers/chartExport";
+import { SubtypeReviewDrawer } from "../registers/SubtypeReviewDrawer";
 import { useToast } from "../../../components/Toast";
 import { BooksNav } from "../components/BooksNav";
 import { booksErrorMessage } from "../settings/booksSettings";
@@ -24,6 +29,7 @@ function AccountNameCell({ record }: { record: ChartAccountRecord }) {
   return (
     <span className="books-register__account" data-depth={Math.min(record.depth, 3)}>
       <span className="books-register__account-name">{record.name}</span>
+      {record.archived && <span className="books-register__archived"><Badge>Archived</Badge></span>}
       {record.parentName && <span className="books-register__account-parent muted">{record.parentName}</span>}
     </span>
   );
@@ -55,10 +61,16 @@ export function ChartOfAccountsPage() {
   const [drawer, setDrawer] = useState<{ id: string | null } | null>(null);
   const [seeding, setSeeding] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
 
   const records = useMemo(() => (rows ? toChartRecords(rows) : []), [rows]);
-  const counts = useMemo(() => (rows ? sectionCounts(records, (row) => [row.section]) : null), [rows, records]);
-  const visible = useMemo(() => (tab === "all" ? records : records.filter((row) => row.section === tab)), [records, tab]);
+  const archivedCount = useMemo(() => records.filter((row) => row.archived).length, [records]);
+  const guessedCount = useMemo(() => records.filter((row) => row.subtypeGuessed && row.subtypeId && !row.archived).length, [records]);
+  // Archived accounts stay out of the list (and its counts) unless asked for.
+  const listed = useMemo(() => (showArchived ? records : records.filter((row) => !row.archived)), [records, showArchived]);
+  const counts = useMemo(() => (rows ? sectionCounts(listed, (row) => [row.section]) : null), [rows, listed]);
+  const visible = useMemo(() => (tab === "all" ? listed : listed.filter((row) => row.section === tab)), [listed, tab]);
   const closeDrawer = useCallback(() => setDrawer(null), []);
   const openAccount = useCallback((id: string) => setDrawer({ id }), []);
   useCreateIntent("import-books", "financials:write", () => { if (canImportBooks) setImporting(true); }, rows !== undefined);
@@ -100,11 +112,25 @@ export function ChartOfAccountsPage() {
               net assets and revenue. Balances here are shown in that direction, so a positive number is the usual case.
             </p>
             <p>The opening balance comes from the opening-balance entry posted when the books started.</p>
+            <p>
+              The subtype decides where an account sits on the balance sheet (current or long-term) and in the cash flow.
+              A subtype marked suggested was guessed from how the account was set up; confirm it once you have checked it.
+            </p>
+            <p>
+              An account that was never used can be deleted. One with entries is archived instead: it leaves the account
+              pickers and stays in reports for the periods it was used. Accounts the books post to automatically can't be
+              archived.
+            </p>
           </>
         }
         actions={
           <>
             <FinanceCreateMenu hideOnPhone />
+            <SheetDownloadMenu
+              fileName={`Chart of accounts ${todayDateOnly()}`}
+              label="Download the chart of accounts"
+              sheet={rows ? () => chartOfAccountsSheet(records, [society.name, "Chart of accounts", `As of ${todayDateOnly()}`]) : undefined}
+            />
             <button type="button" className="btn-action" onClick={() => setImporting(true)}>
               <FileUp size={12} aria-hidden="true" /> {canImportBooks ? "Import books" : "Import history"}
             </button>
@@ -116,7 +142,24 @@ export function ChartOfAccountsPage() {
       />
       <BooksNav />
 
+      {guessedCount > 0 && (
+        <div className="notice notice--info books-register__notice" role="status">
+          <Tags size={14} aria-hidden="true" />
+          <span>
+            {guessedCount === 1 ? "1 account has" : `${guessedCount} accounts have`} a suggested subtype. The statements use it already; check and confirm it.
+          </span>
+          {canWrite && <button type="button" className="btn btn--sm" onClick={() => setReviewing(true)}>Review subtypes</button>}
+        </div>
+      )}
+
       <SectionTabs value={tab} onChange={setTab} counts={counts} ariaLabel="Account types" />
+      {archivedCount > 0 && (
+        <div className="books-register__toolbar">
+          <button type="button" className={`finance-chip${showArchived ? " is-active" : ""}`} aria-pressed={showArchived} onClick={() => setShowArchived((value) => !value)}>
+            <Archive size={12} aria-hidden="true" /> Show archived ({archivedCount})
+          </button>
+        </div>
+      )}
 
       <ObjectRecordTable
         societyId={society._id}
@@ -145,6 +188,7 @@ export function ChartOfAccountsPage() {
         }
       />
 
+      {reviewing && <SubtypeReviewDrawer societyId={society._id} accounts={records} onClose={() => setReviewing(false)} />}
       {importing && <BooksImportDrawer societyId={society._id} canImport={canImportBooks} onClose={() => setImporting(false)} />}
       {drawer && (drawer.id === null || active) && (
         <AccountDrawer
