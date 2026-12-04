@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { Banner, Field } from "../../../components/ui";
+import { DatePicker } from "../../../components/DatePicker";
 import { formatDate, pluralize } from "../../../lib/format";
 import { addDaysToDateOnly, parseDateOnly, todayDateOnly } from "../../../../shared/dateOnly";
 import {
@@ -62,8 +63,8 @@ export function RateDownloadForm({ societyId, startDate, endDate }: { societyId:
   return (
     <div className="finance-import__stack">
       <div className="finance-import__grid">
-        <Field label="Rates from"><input type="date" className="input" value={start} max={end || todayDateOnly()} disabled={busy} onChange={(event) => { setStart(event.target.value); setResult(null); }} /></Field>
-        <Field label="Rates through"><input type="date" className="input" value={end} min={start} max={todayDateOnly()} disabled={busy} onChange={(event) => { setEnd(event.target.value); setResult(null); }} /></Field>
+        <Field label="Rates from"><DatePicker clearable={false} value={start} max={end || todayDateOnly()} disabled={busy} onChange={(value) => { setStart(value); setResult(null); }} /></Field>
+        <Field label="Rates through"><DatePicker clearable={false} value={end} min={start} max={todayDateOnly()} disabled={busy} onChange={(value) => { setEnd(value); setResult(null); }} /></Field>
       </div>
       <button type="button" className="btn btn--accent" disabled={busy} onClick={() => void fetchRates()}>{busy ? "Fetching rates…" : "Fetch Bank of Canada rates"}</button>
       {error && <Banner tone="danger">{error}</Banner>}
@@ -94,7 +95,7 @@ export function ExchangeRatesSection({ societyId, canWrite }: { societyId: strin
         <div className="finance-import__grid finance-import__grid--three">
           <Field label="From currency" hint="Three-letter code"><input className="input" value={from} maxLength={3} onChange={(event) => setFrom(event.target.value.toUpperCase())} /></Field>
           <Field label="To currency" hint="Three-letter code"><input className="input" value={to} maxLength={3} onChange={(event) => setTo(event.target.value.toUpperCase())} /></Field>
-          <Field label="Rate date"><input className="input" type="date" value={date} max={today} onChange={(event) => setDate(event.target.value)} /></Field>
+          <Field label="Rate date"><DatePicker clearable={false} value={date} max={today} onChange={setDate} /></Field>
         </div>
         {valid && <p role="status">{quote === undefined ? "Looking up rate…" : quote ? quoteLabel(quote) : "No saved rate for this currency pair and date."}</p>}
         {!valid && <p className="muted">Enter two different currency codes and a date through today.</p>}

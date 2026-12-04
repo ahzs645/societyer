@@ -295,7 +295,7 @@ function CloseSection({ societyId, overview }: { societyId: string; overview: Ov
               ) : overview.allPeriodsClosed ? (
                 <><Badge tone="success">Periods closed</Badge> <span>All {overview.periods.length} periods in the year are closed.</span></>
               ) : (
-                <><Badge tone="warn">{openPeriods.length} open</Badge> <span>{openPeriods.map((period) => period.label).join(", ")} still open. <Link to="/app/financials/accounting">Close them on the workbench</Link>.</span></>
+                <><Badge tone="warn">{openPeriods.length} open</Badge> <span>{openPeriods.map((period) => period.label).join(", ")} still open. <Link to="/app/financials/accounting#fiscal-periods">{openPeriods.length === 1 ? "Close it" : "Close them"} on the workbench</Link>.</span></>
               )}
             </li>
             <li>
