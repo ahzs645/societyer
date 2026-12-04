@@ -18,7 +18,7 @@
 
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireOwnedRow, requireSocietyMembership } from "./access";
-import { documentAccessPredicate } from "./documents";
+import { documentAccessPredicate, financeSourceDocumentPredicate } from "./documents";
 import { requirePermissionPortable } from "./permissions";
 import { updateTransactionPortable } from "./financialHub";
 import { highConfidencePairs, parseReceiptFilename, rankReceiptCandidates, scoreReceiptMatch, type ReceiptPrefill, type TransactionForMatching } from "../receiptMatching";
@@ -70,7 +70,7 @@ export async function listPortable(ctx: PortableQueryCtx, { societyId }: { socie
   const [items, accounts, allowsDocument] = await Promise.all([
     ctx.db.query<InboxRow>("receiptInboxItems").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     receiptAccounts(ctx, societyId),
-    documentAccessPredicate(ctx, societyId),
+    financeSourceDocumentPredicate(ctx, societyId),
   ]);
   const accountName = new Map(accounts.map((row) => [String(row._id), String(row.name)]));
   const accountCurrencies = new Map(accounts.map((row) => [String(row._id), String(row.currency)]));
@@ -275,7 +275,7 @@ export async function confirmMatchPortable(ctx: PortableMutationCtx, { id, trans
   const item = await requireOwnedRow<InboxRow>(ctx, "receiptInboxItems", id);
   await requirePermissionPortable(ctx, item.societyId, "financials:write");
   if (item.status !== "unmatched") throw new Error("Only unmatched receipts can be matched.");
-  const allowsDocument = await documentAccessPredicate(ctx, item.societyId);
+  const allowsDocument = await financeSourceDocumentPredicate(ctx, item.societyId);
   if (!allowsDocument(await ctx.db.get(String(item.documentId), "documents"))) throw new Error("Receipt document not found.");
   await attach(ctx, item, transactionId, await actorName(ctx, item.societyId));
   return id;
@@ -320,7 +320,7 @@ export async function matchAllHighConfidencePortable(ctx: PortableMutationCtx, {
   const items = await ctx.db.query<InboxRow>("receiptInboxItems").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "unmatched")).collect();
   const accounts = await receiptAccounts(ctx, societyId);
   const open = await openTransactions(ctx, societyId, new Map(accounts.map((row) => [String(row._id), String(row.currency)])));
-  const allowsDocument = await documentAccessPredicate(ctx, societyId);
+  const allowsDocument = await financeSourceDocumentPredicate(ctx, societyId);
   const documents = await Promise.all(items.map((item) => ctx.db.get(String(item.documentId), "documents")));
   const visibleItems = items.filter((_, index) => allowsDocument(documents[index]));
   const pairs = highConfidencePairs(visibleItems, open);

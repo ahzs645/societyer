@@ -53,7 +53,7 @@ import {
 import { getOwned, requireOwnedRow } from "./access";
 import { assertBooksOpen, booksAccountingBasis, booksCloseDate } from "./booksLock";
 import { holdsFinancePermission, requireFinancePermission } from "./financeAccess";
-import { documentAccessPredicate } from "./documents";
+import { documentAccessPredicate, financeSourceDocumentPredicate, isFinanceSourceReader } from "./documents";
 import { principalHasPermission } from "./permissions";
 import { loadOrganizationTaxContext } from "./organizationTaxFacts";
 import { actorOf, createLedgerChangeRecorder, loadJournalForLog } from "./ledgerChangeLog";
@@ -400,8 +400,9 @@ export async function handoffPackPortable(ctx: PortableQueryCtx, { societyId, fi
   const yearAdjustments = adjustments.filter((row) => inYear(row.date));
   for (const row of yearAdjustments) for (const id of row.sourceDocumentIds ?? []) link(id, `Adjustment ${row.date}: ${row.memo}`);
   const documents: Array<{ title: string; date?: string | null; linkedTo: string; documentId: string }> = [];
-  if (docLinks.size && await principalHasPermission(ctx, actor, "documents:read")) {
-    const allows = await documentAccessPredicate(ctx, societyId);
+  // Finance seats see the supporting documents the year's entries cite (finance source documents only).
+  if (docLinks.size && (await principalHasPermission(ctx, actor, "documents:read") || isFinanceSourceReader(ctx, actor))) {
+    const allows = await financeSourceDocumentPredicate(ctx, societyId);
     for (const [documentId, labels] of docLinks) {
       const doc = await ctx.db.get<PortableDoc & { societyId?: string; title?: string; createdAtISO?: string }>(documentId, "documents");
       if (!doc || !allows(doc)) continue;

@@ -110,7 +110,7 @@
     "test:accounting-csv-injection": "tsx scripts/check-accounting-csv-injection.ts",
     "test:books-reports": "tsx scripts/check-books-reports.ts",
     "test:budgets-funds-grants": "tsx scripts/check-budgets-funds-grants.ts",
-    "test:finance-close": "tsx scripts/check-finance-close.ts",
+    "test:finance-close": "tsx scripts/check-finance-close.ts && tsx scripts/check-finance-document-access.ts",
     "test:treasury-budget-variance": "tsx scripts/check-treasury-budget-variance.ts",
     "test:corporation-equity": "tsx scripts/check-corporation-equity-ledger.ts && tsx scripts/check-static-corporation-people-register.ts",
     "test:corporation-packets": "tsx scripts/check-corporation-document-packets.ts",

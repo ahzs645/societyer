@@ -44,7 +44,7 @@ import { getOwned, requireOwnedRow, requireSocietyMembership } from "./access";
 import { assertPeriodOpen, BILL_BANK_RESTORATION_SOURCE, INVOICE_BANK_RESTORATION_SOURCE, postedJournalForTransaction, TRANSACTION_BACKFILL_SOURCE } from "./accounting";
 import { cashLedgerAccountId } from "./bankAccounts";
 import { assertBooksOpen } from "./booksLock";
-import { documentAccessPredicate, requireDocumentAccess } from "./documents";
+import { financeSourceDocumentPredicate, requireDocumentAccess } from "./documents";
 import { actorFor, approverAccessFor, loadApprovalPolicy, ruleFor } from "./expenseReports";
 import { requireFunctionAction } from "./actionPolicy";
 import { loadInvoiceLedgerContext } from "./invoiceLedger";
@@ -515,7 +515,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
     loadApprovalPolicy(ctx, societyId),
   ]);
   const access = await approverAccessFor(ctx, societyId, policy.approverAccess);
-  const opens = await documentAccessPredicate(ctx, societyId);
+  const opens = await financeSourceDocumentPredicate(ctx, societyId);
   const documentIds = [...new Set(bills.map((bill) => bill.documentId).filter((value): value is string => Boolean(value)))];
   const documents = await Promise.all(documentIds.map((id) => ctx.db.get<DocumentRow>(id, "documents")));
   // Only documents this person may open are named; the others stay unlinked in the view.

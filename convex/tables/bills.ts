@@ -148,5 +148,6 @@ export const billTables = {
     .index("by_society_billDate", ["societyId", "billDate"])
     .index("by_society_canceledAtISO", ["societyId", "canceledAtISO"])
     .index("by_vendor", ["vendorId"])
+    .index("by_document", ["documentId"])
     .index("by_society_external", ["societyId", "provider", "externalId"]),
 };

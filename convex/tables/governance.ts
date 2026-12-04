@@ -147,7 +147,8 @@ export const governanceTables = {
     .index("by_society", ["societyId"])
     .index("by_society_source_transaction", ["societyId", "sourceTransactionId"])
     .index("by_society_state_date", ["societyId", "state", "date"])
-    .index("by_claim", ["claimId"]),
+    .index("by_claim", ["claimId"])
+    .index("by_receipt_document", ["receiptDocumentId"]),
 
   activity: defineTable({
     societyId: v.id("societies"),

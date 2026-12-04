@@ -116,7 +116,8 @@ function roleAtLeast(role: string | null | undefined, required: "Viewer" | "Memb
     Viewer: 20,
     Member: 40,
     Director: 60,
-    // A Treasurer sits with directors; finance-only seats rank nowhere here.
+    // A Treasurer sits with directors; finance-only seats rank nowhere here:
+    // meeting materials never open through the finance-source grant.
     Treasurer: 60,
     Admin: 80,
     Owner: 100,
