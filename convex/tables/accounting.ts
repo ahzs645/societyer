@@ -291,6 +291,8 @@ export const accountingTables = {
     .index("by_society_counterparty_external_type", ["societyId", "counterpartyExternalId", "counterpartyResourceType"])
     .index("by_society_category_account_external", ["societyId", "categoryAccountExternalId"])
     .index("by_society_category", ["societyId", "category"])
+    // The To review queue (no reviewedAtISO), counted for "Needs you" (shared/functions/financeHome.ts).
+    .index("by_society_reviewed", ["societyId", "reviewedAtISO"])
     // The transactions a receipt document is attached to (the document page links back).
     .index("by_receipt_document", ["receiptDocumentId"]),
 

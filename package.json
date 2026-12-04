@@ -260,6 +260,7 @@
     "test:finance-automation": "tsx scripts/check-finance-automation.ts",
     "test:finance-automation-ui": "playwright test --config playwright.finance-automation.config.ts",
     "test:finance-insights": "tsx scripts/check-finance-insights.ts",
+    "test:finance-needs-you": "tsx scripts/check-finance-needs-you.ts",
     "test:business-registers": "tsx scripts/check-business-registers.ts",
     "test:corporation-demo": "tsx scripts/check-corporation-demo.ts",
     "test:motion-governance": "tsx scripts/check-motion-governance.ts",
