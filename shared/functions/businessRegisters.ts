@@ -21,6 +21,7 @@ import { getOwned, principalUserId, requireOwnedRow, requireSocietyMembership } 
 import { cleanRemittanceRp } from "../payrollRemittance";
 import { applyPayrollLiveUseChanges, type PayrollLiveUseSetup } from "../payrollLiveUse";
 import { payRunDrawCents } from "../payrollDraws";
+import { PAYROLL_PEOPLE_PERMISSION, PAYROLL_PEOPLE_WRITE_REFUSAL, payRunTotalsOnly } from "../payrollPeopleAccess";
 import { requirePermissionPortable, type Permission } from "./permissions";
 import { resolutionCalendarDate, resolutionTimeZone } from "../writtenResolutionEvidence";
 import {
@@ -95,6 +96,11 @@ async function canRead(ctx: PortableQueryCtx, societyId: string, permission: Per
     if (error instanceof Error && /^(?:Permission|Service scope) [a-zA-Z]+:[a-z]+ required\.$/.test(error.message)) return false;
     throw error;
   }
+}
+
+/** Writes to per-person payroll detail (employee lines, slips, ROEs) need employee access (shared/payrollPeopleAccess.ts). */
+async function requirePayrollPeopleWrite(ctx: PortableQueryCtx, societyId: string) {
+  if (!(await canRead(ctx, societyId, PAYROLL_PEOPLE_PERMISSION))) throw new Error(PAYROLL_PEOPLE_WRITE_REFUSAL);
 }
 
 async function actorName(ctx: PortableQueryCtx, societyId: string): Promise<string | undefined> {
@@ -321,9 +327,13 @@ export async function payrollWorkspacePortable(ctx: PortableQueryCtx, { societyI
     canRead(ctx, societyId, "employees:read").then((allowed) => (allowed ? rows(ctx, "employees", societyId) : null)),
   ]);
   const schedule = scheduleOf(settings);
+  // Without employee access, payroll is totals per run and period only: no
+  // employee lines, slips or records of employment (shared/payrollPeopleAccess.ts).
+  const peopleDetail = employeeRows !== null;
   const clearing = await clearingEntriesByRun(ctx, societyId, settings?.clearingAccountId);
   const runs = runRows.map(decoratePayRun)
     .map((run) => ({ ...run, drawCents: payRunDrawCents(run), clearingEntryCount: clearing.counts.get(String(run._id)) ?? 0 }))
+    .map((run) => (peopleDetail ? run : payRunTotalsOnly(run)))
     .sort((a, b) => b.payDate.localeCompare(a.payDate));
   const remittances = remittanceRows
     .map((row) => {
@@ -332,10 +342,10 @@ export async function payrollWorkspacePortable(ctx: PortableQueryCtx, { societyI
       return { ...row, status, period: periodLabel(row.periodStart, row.periodEnd), payRunCount: periodRuns.length, outstandingCents: Math.max(0, row.amountDueCents - (row.paidCents ?? 0)) };
     })
     .sort((a, b) => b.periodStart.localeCompare(a.periodStart));
-  const slips = slipRows
+  const slips = (peopleDetail ? slipRows : [])
     .map((row) => ({ ...row, cpp2Cents: row.cpp2Cents || 0, filingDeadline: slipFilingDeadline(row.year, settings?.province || "BC") }))
     .sort((a, b) => b.year - a.year || a.slipType.localeCompare(b.slipType) || a.recipientName.localeCompare(b.recipientName));
-  const roes = roeRows.sort((a, b) => String(b.lastDayPaid).localeCompare(String(a.lastDayPaid)));
+  const roes = (peopleDetail ? roeRows : []).sort((a, b) => String(b.lastDayPaid).localeCompare(String(a.lastDayPaid)));
   const employees = employeeRows
     ? employeeRows
         .map((row) => ({ _id: row._id, name: `${row.firstName ?? ""} ${row.lastName ?? ""}`.trim(), providerEmployeeId: row.providerEmployeeId, employeeNumber: row.employeeNumber, role: row.role, active: !row.endDate || row.endDate >= today, annualSalaryCents: row.annualSalaryCents, province: row.province }))
@@ -354,9 +364,11 @@ export async function payrollWorkspacePortable(ctx: PortableQueryCtx, { societyI
     .filter((row) => row.owedNowCents > 0);
   const nextDue = open.filter((row) => row.dueDate).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))[0] ?? null;
   const lastYear = year - 1;
-  const lastYearSlips = slips.filter((slip) => slip.year === lastYear);
+  // Counts only: how many slips and ROEs exist is not a figure about anyone.
+  const lastYearSlips = slipRows.filter((slip) => slip.year === lastYear);
   return {
     today,
+    peopleDetail,
     settings: settings ?? { remitterType: "regular" },
     clearingAccount: clearing.account,
     scheduleComplete: scheduleIsComplete(schedule),
@@ -382,7 +394,9 @@ export async function payrollWorkspacePortable(ctx: PortableQueryCtx, { societyI
       slipDeadline: slipFilingDeadline(lastYear, settings?.province || "BC"),
       slipCount: lastYearSlips.length,
       slipsFiled: lastYearSlips.filter((slip) => slip.status === "filed").length,
-      roesToIssue: roes.filter((roe) => roe.status !== "issued").length,
+      roesToIssue: roeRows.filter((roe) => roe.status !== "issued").length,
+      slipTotalCount: slipRows.length,
+      roeCount: roeRows.length,
     },
     deadlineChanges: await pendingDeadlineChanges(ctx, societyId, today),
   };
@@ -542,6 +556,10 @@ export async function payrollSavePayRunPortable(ctx: PortableMutationCtx, args: 
     await ctx.db.patch(args.id!, { notes: cleanText(args.notes, 2000), ...(Object.hasOwn(args, "transactionId") ? { transactionId: args.transactionId || undefined } : {}), updatedAtISO: nowISO() });
     return args.id;
   }
+  // Someone who can't see a run's employee lines can't replace or remove them.
+  // They may still enter a new run's lines from a provider register they hold,
+  // and edit a run's dates, notes or link while its totals stay as they are.
+  if ((args.clearLines || args.lines !== undefined) && before?.lines?.length) await requirePayrollPeopleWrite(ctx, args.societyId);
   if (before?.lines?.length && !args.clearLines && args.lines === undefined) {
     for (const field of PAY_RUN_AMOUNT_FIELDS) if ((args as any)[field] !== undefined && Number((args as any)[field]) !== Number(before[field] || 0)) throw new Error("Edit the employee lines, or explicitly replace them with aggregate totals, to change this detailed run.");
   }
@@ -690,6 +708,7 @@ async function normalizeSlip(ctx: PortableQueryCtx, societyId: string, args: Rec
 
 export async function payrollSaveSlipPortable(ctx: PortableMutationCtx, args: Record<string, any> & { id?: string; societyId: string }) {
   await requireSocietyMembership(ctx, args.societyId);
+  await requirePayrollPeopleWrite(ctx, args.societyId);
   const before = args.id ? await getOwned(ctx, "payrollSlips", args.id, args.societyId) : undefined;
   const fields = await normalizeSlip(ctx, args.societyId, { ...before, ...args, cpp2Cents: args.cpp2Cents ?? before?.cpp2Cents });
   let id = args.id;
@@ -706,6 +725,7 @@ export async function payrollSaveSlipPortable(ctx: PortableMutationCtx, args: Re
 /** Draft T4 slips for a year from the per-employee lines of its pay runs. Draft slips are refreshed; issued and filed slips are left alone. */
 export async function payrollGenerateSlipsPortable(ctx: PortableMutationCtx, { societyId, year }: { societyId: string; year: number }) {
   await requireSocietyMembership(ctx, societyId);
+  await requirePayrollPeopleWrite(ctx, societyId);
   const taxYear = Math.round(Number(year));
   if (!(taxYear >= 2000 && taxYear <= 2100)) throw new Error("Tax year: enter a year.");
   const runs = await rows(ctx, "payRuns", societyId);
@@ -733,12 +753,14 @@ export async function payrollGenerateSlipsPortable(ctx: PortableMutationCtx, { s
 
 export async function payrollRemoveSlipPortable(ctx: PortableMutationCtx, { id }: { id: string }) {
   const slip = await requireOwnedRow(ctx, "payrollSlips", id);
+  await requirePayrollPeopleWrite(ctx, slip.societyId);
   await ctx.db.delete(id);
   await syncRegisterDeadlines(ctx, slip.societyId);
 }
 
 export async function payrollSaveRoePortable(ctx: PortableMutationCtx, args: Record<string, any> & { id?: string; societyId: string }) {
   await requireSocietyMembership(ctx, args.societyId);
+  await requirePayrollPeopleWrite(ctx, args.societyId);
   let employeeName = cleanText(args.employeeName, 120);
   if (args.employeeId) {
     const employee = await getOwned(ctx, "employees", args.employeeId, args.societyId);
@@ -772,6 +794,7 @@ export async function payrollSaveRoePortable(ctx: PortableMutationCtx, args: Rec
 
 export async function payrollRemoveRoePortable(ctx: PortableMutationCtx, { id }: { id: string }) {
   const roe = await requireOwnedRow(ctx, "recordsOfEmployment", id);
+  await requirePayrollPeopleWrite(ctx, roe.societyId);
   if (await ctx.db.query("payrollRoeWorkflowCases").withIndex("by_society_register", q => q.eq("societyId", roe.societyId).eq("registerId", id)).first()) throw new Error("This ROE is retained with a guided case. Resolve it through the ROE workflow rather than deleting its register obligation.");
   await ctx.db.delete(id);
   await syncRegisterDeadlines(ctx, roe.societyId);

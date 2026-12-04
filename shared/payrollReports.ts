@@ -26,6 +26,7 @@ import {
   type PayRunAmounts,
   type PayRunLine,
 } from "./businessRegisters";
+import { PAYROLL_PEOPLE_REPORT_REFUSAL } from "./payrollPeopleAccess";
 
 /* ----------------------------------------------------------- periods */
 
@@ -101,6 +102,12 @@ export type PayrollReport = {
   /** The amount a phone card shows beside each row's name. */
   primaryKey: string;
   notes: string[];
+  /**
+   * Set when the report lists people and the reader's runs came without
+   * their employee lines (shared/payrollPeopleAccess.ts): the plain reason,
+   * shown instead of rows. A refused report has no rows to show or download.
+   */
+  refused?: string;
 };
 
 /** A pay run as the payroll register returns it. */
@@ -115,6 +122,10 @@ export type PayrollReportRun = PayRunAmounts & {
   calculationId?: string;
   providerHandles?: { remittances?: boolean; slips?: boolean } | null;
   lines?: ReadonlyArray<Partial<PayRunLine>>;
+  /** The run has employee lines the reader may not see (payroll:workspace without employee access). */
+  employeeDetailWithheld?: boolean;
+  /** With the lines withheld: the run's vacation accrual, summed from its lines. */
+  vacationAccruedCents?: number;
 };
 
 export type PayrollReportRemittance = { periodStart: string; periodEnd: string; dueDate?: string | null; amountDueCents: number; paidCents?: number | null };
@@ -225,9 +236,20 @@ function registerCells(label: string, amounts: Amounts): Record<string, PayrollR
 }
 
 const UNASSIGNED = "Not assigned to an employee";
+/** A run whose employee lines the reader may not see: one row for everyone on it. */
+const ALL_EMPLOYEES = "All employees on this run";
+const TOTALS_ONLY_NOTE = "Amounts for each person aren't shown: your role sees payroll as totals for each pay run and period.";
+
+const withheld = (runs: readonly PayrollReportRun[]) => runs.some((run) => run.employeeDetailWithheld === true);
+
+/** A report that lists people, refused because the reader's runs came without employee lines. */
+function refusedReport(id: PayrollReportId, title: string, subtitle: string, range: PayrollReportRange, columns: PayrollReportColumn[], primaryKey: string): PayrollReport {
+  return { id, title, subtitle, range, columns, rows: [], totals: {}, primaryKey, notes: [], refused: PAYROLL_PEOPLE_REPORT_REFUSAL };
+}
 
 /** Each run's employee lines, plus whatever the lines leave out of the run's totals. */
 function runParts(run: PayrollReportRun): Array<{ key: string; name: string; amounts: Amounts }> {
+  if (run.employeeDetailWithheld) return [{ key: "all", name: ALL_EMPLOYEES, amounts: amountsOf(run) }];
   const parts = (run.lines ?? []).map((line, index) => ({ key: lineKey(run, line) === "name:" ? `unnamed:${index}` : lineKey(run, line), name: String(line.employeeName ?? "").trim() || UNASSIGNED, amounts: amountsOf(line) }));
   const lineTotal = parts.reduce((total, part) => add(total, part.amounts), zero());
   const rest = subtract(amountsOf(run), lineTotal);
@@ -237,6 +259,8 @@ function runParts(run: PayrollReportRun): Array<{ key: string; name: string; amo
 }
 
 export function buildPayrollRegister(allRuns: readonly PayrollReportRun[], range: PayrollReportRange, groupBy: "run" | "employee"): PayrollReport {
+  // By employee lists people: refused when the reader may not see employee lines.
+  if (groupBy === "employee" && withheld(allRuns)) return refusedReport("register", "Payroll register", "By employee", range, REGISTER_COLUMNS, "netCents");
   const runs = runsInRange(allRuns, range);
   const rows: PayrollReportRow[] = [];
   if (groupBy === "run") {
@@ -276,7 +300,10 @@ export function buildPayrollRegister(allRuns: readonly PayrollReportRun[], range
     columns: REGISTER_COLUMNS,
     rows,
     totals,
-    notes: runs.some((run) => runParts(run).some((part) => part.name === UNASSIGNED)) ? ["Some runs were entered as totals, or their employee lines don't add up to the run. That amount shows as “Not assigned to an employee”."] : [],
+    notes: [
+      ...(runs.some((run) => runParts(run).some((part) => part.name === UNASSIGNED)) ? ["Some runs were entered as totals, or their employee lines don't add up to the run. That amount shows as “Not assigned to an employee”."] : []),
+      ...(withheld(runs) ? [TOTALS_ONLY_NOTE] : []),
+    ],
   };
 }
 
@@ -323,6 +350,7 @@ export function payrollSummaryEntries(allRuns: readonly PayrollReportRun[], rang
 const SLIP_BOXES = ["employmentIncomeCents", "cppCents", "cpp2Cents", "eiCents", "incomeTaxCents"] as const;
 
 export function buildPayrollSummary(allRuns: readonly PayrollReportRun[], range: PayrollReportRange, slips: readonly PayrollReportSlip[] = []): PayrollReport {
+  if (withheld(allRuns)) return refusedReport("summary", "Payroll summary", "By employee, with T4 box totals", range, SUMMARY_COLUMNS, "employmentIncomeCents");
   const entries = payrollSummaryEntries(allRuns, range);
   const rows: PayrollReportRow[] = entries.map((entry) => ({
     key: `employee:${entry.key}`,
@@ -477,7 +505,7 @@ export function buildEmployerCostReport(allRuns: readonly PayrollReportRun[], co
   const rows: PayrollReportRow[] = runs.map((run) => {
     const amounts = amountsOf(run);
     const calculated = run.calculationId ? costs.get(run.calculationId) ?? null : null;
-    const lineVacation = (run.lines ?? []).some((line) => line.vacationAccruedCents !== undefined) ? (run.lines ?? []).reduce((total, line) => total + Math.round(line.vacationAccruedCents ?? 0), 0) : null;
+    const lineVacation = (run.lines ?? []).some((line) => line.vacationAccruedCents !== undefined) ? (run.lines ?? []).reduce((total, line) => total + Math.round(line.vacationAccruedCents ?? 0), 0) : run.vacationAccruedCents ?? null;
     const vacation = calculated ? calculated.vacationAccrualCents : lineVacation;
     if (!calculated) missing += 1;
     const known = [calculated?.ehtCents, calculated?.workSafeCents, vacation, calculated ? calculated.benefitsCents + calculated.pensionCents : null].reduce<number>((total, value) => total + (value ?? 0), 0);

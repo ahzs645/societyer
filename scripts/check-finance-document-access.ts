@@ -8,6 +8,15 @@
  * material, governance and restricted documents, uncited documents and other
  * workspaces' documents stay refused, and nobody else gains anything.
  *
+ * Journal entry attachments, journal line documents and the receipts on a
+ * claim's expense items are kept in arrays the grant can't search by index;
+ * they count through the citation link table (financeDocumentCitations),
+ * written with each entry, line and claim and filled for existing rows by a
+ * bounded backfill job. Adding one goes through requireCitableDocument, a
+ * citation from another workspace counts for nothing, and removing it
+ * removes the access. A file uploaded from the journal entry form (tagged
+ * "journal-entry") is finance source material.
+ *
  * Money-out citations: a bill made from a receipt inbox document ("Make a
  * bill") cites it through the bill and through the inbox item linked to the
  * bill (`matchedBillId`). Manual payment runs (e-Transfers and cheques) carry
@@ -61,9 +70,21 @@ const documents = [
   doc("lateStatement", { category: "FinancialStatement", tags: ["bank statement"] }),
   // A bill paid from a bank line ("Match to…"): its file is cited by the bill.
   doc("matchedBillPdf", { category: "Bill", tags: ["bill"] }),
-  // Refused: attached only to a journal entry (an array on a large table, no
-  // index by document), so it is not a citation the grant can look up.
+  // Attached only to a journal entry seeded without its citation row: refused
+  // until the citation backfill has run (and the entry is re-cited below).
   doc("journalOnly", { category: "Receipt" }),
+  // Cited by records seeded before the citation link table: opened after the backfill.
+  doc("oldEntryAttachment", { category: "Receipt" }),
+  doc("oldLineDocument", { category: "Bill", tags: ["bill"] }),
+  doc("oldClaimItemReceipt", { category: "Receipt" }),
+  // Cited only by another workspace's journal entry: never opened here.
+  doc("foreignJournalCited", { category: "Receipt" }),
+  // Cited through the new paths below.
+  doc("jeUpload", { category: "Other", tags: ["journal-entry"] }),
+  doc("jeLineDoc", { category: "Receipt" }),
+  doc("claimItemReceipt", { category: "Receipt" }),
+  // The general library: not finance source material, whatever cites it.
+  doc("libraryOther", { category: "Other" }),
   // Refused, though a finance record cites each of them:
   doc("payStub", { category: "Payroll" }),
   doc("payTagged", { category: "Receipt", tags: ["pay statement"] }),
@@ -114,7 +135,10 @@ const db = new MemoryDb({
       // Another workspace's bill with the same file bytes as this workspace's inbox bill.
       { _id: "bills_other", societyId: otherSocietyId, vendorName: "Elsewhere", billNumber: "X-1", billDate: "2026-05-01", dueDate: "2026-05-30", status: "draft", terms: "net_30", currency: "CAD", lines: [], totalCents: 0, paidCents: 0, payments: [], approvals: [], timeline: [], createdAtISO: now, updatedAtISO: now, documentId: "documents_otherWorkspaceBill", documentSha256: SAME_BYTES },
     ],
-    expenseReports: [{ _id: "expenseReports_1", societyId, claimantName: "Sam", title: "Supplies", category: "Office", amountCents: 1000, currency: "CAD", incurredAtISO: "2026-05-01", status: "Submitted", receiptDocumentId: "documents_claimReceipt", createdAtISO: now, updatedAtISO: now }],
+    expenseReports: [
+      { _id: "expenseReports_1", societyId, claimantName: "Sam", title: "Supplies", category: "Office", amountCents: 1000, currency: "CAD", incurredAtISO: "2026-05-01", status: "Submitted", receiptDocumentId: "documents_claimReceipt", createdAtISO: now, updatedAtISO: now },
+      { _id: "expenseReports_old", societyId, claimantName: "Sam", title: "Older items", category: "Office", amountCents: 500, currency: "CAD", incurredAtISO: "2026-04-01", status: "Draft", lines: [{ description: "Tape", category: "Office", incurredAtISO: "2026-04-01", amountCents: 500, receiptDocumentId: "documents_oldClaimItemReceipt" }], createdAtISO: now, updatedAtISO: now },
+    ],
     receiptInboxItems: [
       { _id: "receiptInboxItems_1", societyId, documentId: "documents_inboxReceipt", status: "unmatched", createdAtISO: now, updatedAtISO: now },
       // Waiting to be made into a bill by the Bookkeeper below.
@@ -135,8 +159,17 @@ const db = new MemoryDb({
     financialAccounts: [
       { _id: "financialAccounts_cash", societyId, name: "Chequing", accountType: "Bank", currency: "CAD", balanceCents: 0, isRestricted: false },
       { _id: "financialAccounts_minutes", societyId, name: "Savings", accountType: "Bank", currency: "CAD", balanceCents: 0, isRestricted: false },
+      { _id: "financialAccounts_expense", societyId, name: "Office supplies", accountType: "Expense", currency: "CAD", balanceCents: 0, isRestricted: false },
     ],
-    journalEntries: [{ _id: "journalEntries_1", societyId, date: "2026-05-31", memo: "Accrual", source: "manual", status: "posted", sourceDocumentIds: ["documents_journalOnly"], createdAtISO: now, updatedAtISO: now }],
+    journalEntries: [
+      { _id: "journalEntries_1", societyId, date: "2026-05-31", memo: "Accrual", source: "manual", status: "posted", sourceDocumentIds: ["documents_journalOnly"], createdAtISO: now, updatedAtISO: now },
+      { _id: "journalEntries_old", societyId, date: "2026-04-30", memo: "Older accrual", source: "manual", status: "posted", sourceDocumentIds: ["documents_oldEntryAttachment"], createdAtISO: now, updatedAtISO: now },
+      { _id: "journalEntries_foreign", societyId: otherSocietyId, date: "2026-04-30", memo: "Elsewhere", source: "manual", status: "posted", sourceDocumentIds: ["documents_foreignJournalCited"], createdAtISO: now, updatedAtISO: now },
+    ],
+    journalLines: [
+      { _id: "journalLines_old", societyId, journalEntryId: "journalEntries_old", accountId: "financialAccounts_cash", lineOrder: 0, amountCents: 1000, side: "debit", documentIds: ["documents_oldLineDocument"], createdAtISO: now, updatedAtISO: now },
+      { _id: "journalLines_old_2", societyId, journalEntryId: "journalEntries_old", accountId: "financialAccounts_expense", lineOrder: 1, amountCents: 1000, side: "credit", createdAtISO: now, updatedAtISO: now },
+    ],
     adjustingEntries: [{ _id: "adjustingEntries_1", societyId, date: "2026-05-31", memo: "Accrual", reason: "Year end", lines: [], status: "proposed", proposedByName: "Accountant", proposedAtISO: now, sourceDocumentIds: ["documents_adjustmentSupport"], createdAtISO: now, updatedAtISO: now }],
     reimbursementImportEntries: [{ _id: "reimbursementImportEntries_1", societyId, sourceTransactionId: "financialTransactions_t1", accountName: "Cash", claimantName: "Sam", date: "2026-05-01", description: "Paid back", amountCents: 1000, currency: "CAD", receiptDocumentId: "documents_reimbursementReceipt", state: "review", createdAtISO: now, updatedAtISO: now }],
     meetingMaterials: [{ _id: "meetingMaterials_1", societyId, meetingId: "meetings_board", documentId: "documents_meetingMaterial", label: "Treasurer's report", accessLevel: "board", createdAtISO: now }],
@@ -287,7 +320,101 @@ type BillRowView = { _id: string; document?: { _id: string } | null; documentSha
   assert.ok(ownMonths.includes("documents_statement"), "a statement the Bookkeeper may open is still named");
 }
 
+// --- Journal entry attachments, journal line documents and claim item receipts ----------------------
+// They live in arrays the grant can't search; the citation link table records each one.
+{
+  const treasurer = runtime("users_treasurer");
+  const owner = runtime("users_owner");
+  const seats = [["Bookkeeper", bookkeeper], ["Accountant", accountant]] as const;
+  const citations = async () => (await db.query("financeDocumentCitations").collect()) as Array<{ societyId: string; documentId: string; recordTable: string; recordId: string }>;
+
+  // Records written before the link table: refused until the backfill has run.
+  for (const [label, rt] of seats) for (const key of ["oldEntryAttachment", "oldLineDocument", "oldClaimItemReceipt"]) {
+    assert.equal(await opens(rt, key), false, `${label}: ${key} waits for the citation backfill`);
+  }
+  // The backfill: a bounded job (pages of 200 rows) that a finance writer may start; safe to run twice.
+  const job = await bookkeeper.runMutation("transactionRules:startCitationBackfill", { societyId }) as { job: { status: string; kind: string; changed: number }; more: boolean };
+  assert.equal(job.job.kind, "cite_documents");
+  assert.equal(job.job.status, "done", "the local runtime finishes the backfill in one call");
+  assert.ok(job.job.changed >= 3, "the seeded entry, line and claim were linked");
+  await runtime("users_otherbookkeeper", otherSocietyId).runMutation("transactionRules:startCitationBackfill", { societyId: otherSocietyId });
+  const rowsAfter = (await citations()).length;
+  await bookkeeper.runMutation("transactionRules:startCitationBackfill", { societyId });
+  assert.equal((await citations()).length, rowsAfter, "running the backfill again adds nothing");
+  for (const [label, rt] of seats) {
+    for (const key of ["oldEntryAttachment", "oldLineDocument", "oldClaimItemReceipt"]) {
+      assert.equal(await opens(rt, key), true, `${label} opens ${key} once the backfill linked it`);
+      assert.equal(await downloads(rt, key), true, `${label} downloads ${key}`);
+    }
+    // A journal entry in another workspace citing this workspace's document counts for nothing.
+    assert.equal(await opens(rt, "foreignJournalCited"), false, `${label}: another workspace's citation grants nothing`);
+  }
+  assert.ok((await citations()).some((row) => row.documentId === "documents_foreignJournalCited" && row.societyId === otherSocietyId), "the foreign entry's row keeps its own workspace");
+
+  // A journal entry attachment added by someone who may open it, including a file uploaded from the
+  // journal entry form (tagged "journal-entry", which counts as finance source material).
+  await treasurer.runMutation("accounting:setJournalEntryAttachments", { id: "journalEntries_old", sourceDocumentIds: ["documents_oldEntryAttachment", "documents_jeUpload"] });
+  for (const [label, rt] of seats) assert.equal(await opens(rt, "jeUpload"), true, `${label} opens a journal-form upload attached to an entry`);
+  // Removing the attachment removes the access.
+  await treasurer.runMutation("accounting:setJournalEntryAttachments", { id: "journalEntries_old", sourceDocumentIds: ["documents_oldEntryAttachment"] });
+  for (const [label, rt] of seats) {
+    assert.equal(await opens(rt, "jeUpload"), false, `${label} loses the upload when it is no longer attached`);
+    assert.equal(await downloads(rt, "jeUpload"), false, `${label} can't download it either`);
+  }
+
+  // A document on a journal line (a manual entry), then taken off the line.
+  const lines = (documentIds?: string[]) => [
+    { accountId: "financialAccounts_expense", amountCents: 2500, side: "debit", description: "Supplies", ...(documentIds ? { documentIds } : {}) },
+    { accountId: "financialAccounts_cash", amountCents: 2500, side: "credit", description: "Paid" },
+  ];
+  const entryId = await treasurer.runMutation("accounting:upsertJournalEntry", { societyId, date: "2026-05-20", memo: "Supplies", source: "manual", status: "posted", lines: lines(["documents_jeLineDoc"]) }) as string;
+  for (const [label, rt] of seats) assert.equal(await opens(rt, "jeLineDoc"), true, `${label} opens a document cited by a journal line`);
+  await treasurer.runMutation("accounting:upsertJournalEntry", { id: entryId, societyId, date: "2026-05-20", memo: "Supplies", source: "manual", status: "posted", lines: lines() });
+  for (const [label, rt] of seats) assert.equal(await opens(rt, "jeLineDoc"), false, `${label} loses a document taken off the line`);
+
+  // A receipt on a claim's expense item; edited off, put back, then the claim deleted.
+  const claim = (receiptDocumentId?: string) => ({ societyId, claimantName: "Sam", title: "Supplies", category: "Office", amountCents: 700, currency: "CAD", incurredAtISO: "2026-05-02", status: "Draft", lines: [{ description: "Pens", category: "Office", incurredAtISO: "2026-05-02", amountCents: 700, ...(receiptDocumentId ? { receiptDocumentId } : {}) }] });
+  const claimId = await treasurer.runMutation("expenseReports:upsert", claim("documents_claimItemReceipt")) as string;
+  for (const [label, rt] of seats) assert.equal(await opens(rt, "claimItemReceipt"), true, `${label} opens the receipt on a claim item`);
+  await treasurer.runMutation("expenseReports:upsert", { id: claimId, ...claim() });
+  for (const [label, rt] of seats) assert.equal(await opens(rt, "claimItemReceipt"), false, `${label} loses an item receipt taken off the claim`);
+  await treasurer.runMutation("expenseReports:upsert", { id: claimId, ...claim("documents_claimItemReceipt") });
+  assert.equal(await opens(bookkeeper, "claimItemReceipt"), true);
+  await treasurer.runMutation("expenseReports:remove", { id: claimId });
+  for (const [label, rt] of seats) assert.equal(await opens(rt, "claimItemReceipt"), false, `${label} loses an item receipt when the claim is deleted`);
+  assert.equal((await citations()).some((row) => row.recordId === claimId), false, "a deleted claim leaves no citation rows");
+
+  // A finance seat can't cite a document it may not open through these paths either.
+  const uncited = "documents_uncitedReceipt";
+  await assert.rejects(() => bookkeeper.runMutation("accounting:upsertJournalEntry", { societyId, date: "2026-05-21", memo: "Try", source: "manual", status: "posted", lines: lines([uncited]) }), /not found/, "a journal line can't cite a document the Bookkeeper can't open");
+  await assert.rejects(() => bookkeeper.runMutation("accounting:upsertJournalEntry", { societyId, date: "2026-05-21", memo: "Try", source: "manual", status: "posted", sourceDocumentIds: [uncited], lines: lines() }), /not found/, "nor an entry");
+  await assert.rejects(() => bookkeeper.runMutation("expenseReports:upsert", claim(uncited)), /this workspace/, "a claim item can't cite a document the Bookkeeper can't open");
+  assert.equal(await opens(bookkeeper, "uncitedReceipt"), false);
+
+  // Every refused category stays refused when an owner attaches it to a journal entry or a claim item.
+  const refusedKeys = ["payStub", "payTagged", "meetingMaterial", "meetingFiled", "committeeFiled", "inCameraSource", "minutesDoc", "policyDoc", "governanceSection", "confidential", "agreement", "libraryOther"];
+  const attached: string[] = [];
+  for (const key of refusedKeys) {
+    try {
+      await owner.runMutation("accounting:setJournalEntryAttachments", { id: "journalEntries_old", sourceDocumentIds: ["documents_oldEntryAttachment", ...attached.map((k) => `documents_${k}`), `documents_${key}`] });
+      attached.push(key);
+    } catch {
+      // A document even the owner may not cite (in-camera material) is simply not attached.
+    }
+  }
+  assert.ok(attached.includes("payStub") && attached.includes("meetingMaterial") && attached.includes("libraryOther"), "the owner could attach the refused documents");
+  for (const key of attached.slice(0, 3)) await owner.runMutation("expenseReports:upsert", claim(`documents_${key}`)).catch(() => undefined);
+  for (const [label, rt] of seats) for (const key of refusedKeys) {
+    assert.equal(await opens(rt, key), false, `${label} still must not open ${key}, though a journal entry cites it`);
+    assert.equal(await downloads(rt, key), false, `${label} still must not download ${key}`);
+  }
+  for (const [label, rt] of [["Viewer", viewer], ["Member", member]] as const) {
+    for (const key of ["oldEntryAttachment", "oldLineDocument", "oldClaimItemReceipt"]) assert.equal(await opens(rt, key), false, `${label} gains nothing from journal citations`);
+  }
+}
+
 // The pure eligibility rule.
+assert.equal(financeSourceDocumentEligible({ category: "Other", tags: ["journal-entry"] }), true, "a journal-form upload is finance source material");
 assert.equal(financeSourceDocumentEligible({ category: "Receipt", tags: [] }), true);
 assert.equal(financeSourceDocumentEligible({ category: "Other", tags: ["bank statement"] }), true);
 assert.equal(financeSourceDocumentEligible({ category: "Other", tags: [] }), false);

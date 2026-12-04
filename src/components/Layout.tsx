@@ -109,6 +109,7 @@ import { RouteAccessGate } from "./RouteAccessGate";
 import { InspectorHost, InspectorProvider } from "./InspectorPanel";
 import { MenuRow, MenuSectionLabel, Pill, TintedIconTile } from "./ui";
 import { isModuleEnabled, type ModuleKey } from "../lib/modules";
+import { interfaceRouteReadable } from "../../shared/interfaceRouteAccess";
 import { usePaperlessConnected } from "../hooks/usePaperless";
 import { getRouteIdentity, routeAllowedForOrganization, routeLabelForOrganization, type IconTone, type LucideIcon } from "../lib/routeIdentity";
 import { useStaticCommands } from "../lib/useStaticCommands";
@@ -739,7 +740,8 @@ export function Layout() {
           (!item.module || isModuleEnabled(society, item.module)) &&
           routeAllowedForOrganization(item, society) &&
           navAllowedForEntityCount(item) &&
-          (!item.permission || can(item.permission)),
+          (!item.permission || can(item.permission)) &&
+          interfaceRouteReadable(item.to, can),
       ),
     [pinnedNav, society, isMultiEntity, can],
   );
@@ -768,7 +770,9 @@ export function Layout() {
           routeAllowedForOrganization(item, society) &&
           navAllowedForEntityCount(item) &&
           (item.to !== "/app/paperless" || paperlessConnected) &&
-          (!item.permission || can(item.permission)),
+          (!item.permission || can(item.permission)) &&
+          // A row for a page this role can't open (shared/interfaceRouteAccess.ts) isn't offered.
+          interfaceRouteReadable(item.to, can),
       ).filter((entry) => entry.kind !== "item" || !pinnedRouteSet.has(entry.item.to)),
     [society, isMultiEntity, can, pinnedRouteSet, paperlessConnected],
   );

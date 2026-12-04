@@ -360,12 +360,32 @@ export function payrollWithholdingAmounts(e: PayrollCalculatedEmployee): Array<{
   const other =
     d.totalDeductionsCents - cra - registeredPlan - unionDues - garnishments;
   return [
-    { role: "deductionsLiabilityAccountId", amountCents: cra, description: `Income tax, CPP and EI withheld: ${e.employeeName}` },
-    { role: "registeredPlanLiabilityAccountId", amountCents: registeredPlan, description: `RRSP and pension contributions withheld: ${e.employeeName}` },
-    { role: "unionDuesLiabilityAccountId", amountCents: unionDues, description: `Union dues withheld: ${e.employeeName}` },
-    { role: "garnishmentLiabilityAccountId", amountCents: garnishments, description: `Support and garnishments withheld: ${e.employeeName}` },
-    { role: "otherDeductionsLiabilityAccountId", amountCents: other, description: `Other deductions withheld: ${e.employeeName}` },
+    { role: "deductionsLiabilityAccountId", amountCents: cra, description: "Income tax, CPP and EI withheld" },
+    { role: "registeredPlanLiabilityAccountId", amountCents: registeredPlan, description: "RRSP and pension contributions withheld" },
+    { role: "unionDuesLiabilityAccountId", amountCents: unionDues, description: "Union dues withheld" },
+    { role: "garnishmentLiabilityAccountId", amountCents: garnishments, description: "Support and garnishments withheld" },
+    { role: "otherDeductionsLiabilityAccountId", amountCents: other, description: "Other deductions withheld" },
   ];
+}
+
+/**
+ * One line per account, side, description and grant / fund / program: the
+ * run's total, never a person's. Bookkeepers and accountants read the journal
+ * but not employee records (shared/payrollPeopleAccess.ts), so a payroll
+ * journal names no one and carries no per-person line.
+ */
+export function mergePayrollLedgerLines<T extends { amountCents: number; side: "debit" | "credit"; description?: string; programCode?: string; grantId?: string; fundRestrictionId?: string; financialTransactionId?: string }>(
+  lines: readonly T[],
+  account: (line: T) => string,
+): T[] {
+  const merged = new Map<string, T>();
+  for (const line of lines) {
+    const key = JSON.stringify([account(line), line.side, line.description ?? "", line.programCode ?? "", line.grantId ?? "", line.fundRestrictionId ?? "", line.financialTransactionId ?? ""]);
+    const existing = merged.get(key);
+    if (existing) merged.set(key, { ...existing, amountCents: existing.amountCents + line.amountCents });
+    else merged.set(key, { ...line });
+  }
+  return [...merged.values()];
 }
 
 /** The accrual journal for a calculated run, one payable per party owed. */
@@ -394,14 +414,14 @@ export function payrollAccrualAmounts(result: PayrollCalculationPreview): Payrol
           role: "wagesExpenseAccountId",
           amountCents: cashRemunerationCents - vacationLiabilityReleasedCents,
           side: "debit",
-          description: `Wages: ${e.employeeName}`,
+          description: "Wages",
           ...dims,
         },
         {
           role: "employerExpenseAccountId",
           amountCents: Object.values(extras).reduce((a, b) => a + b, 0),
           side: "debit",
-          description: `Employer costs: ${e.employeeName}`,
+          description: "Employer costs",
           ...dims,
         },
       );
@@ -417,7 +437,7 @@ export function payrollAccrualAmounts(result: PayrollCalculationPreview): Payrol
       role: "netPayLiabilityAccountId",
       amountCents: d.netCashCents,
       side: "credit",
-      description: `Net wages payable: ${e.employeeName}`,
+      description: "Net wages payable",
     });
     for (const withheld of payrollWithholdingAmounts(e)) {
       if (withheld.role !== "deductionsLiabilityAccountId") {
@@ -432,17 +452,18 @@ export function payrollAccrualAmounts(result: PayrollCalculationPreview): Payrol
           d.cpp2EmployerCents +
           d.eiEmployerCents,
         side: "credit",
-        description: `CRA source deductions and employer CPP/EI payable: ${e.employeeName}`,
+        description: "CRA source deductions and employer CPP/EI payable",
       });
     }
     lines.push(
-      { role: "vacationLiabilityAccountId", amountCents: c.vacationAccrualCents, side: "credit", description: `Vacation pay earned: ${e.employeeName}` },
-      { role: "workSafeLiabilityAccountId", amountCents: c.workSafeCents, side: "credit", description: `WorkSafeBC premium: ${e.employeeName}` },
-      { role: "ehtLiabilityAccountId", amountCents: c.ehtCents, side: "credit", description: `Employer Health Tax: ${e.employeeName}` },
-      { role: "benefitsLiabilityAccountId", amountCents: c.benefitsCents + c.pensionCents, side: "credit", description: `Benefits and pension: ${e.employeeName}` },
+      { role: "vacationLiabilityAccountId", amountCents: c.vacationAccrualCents, side: "credit", description: "Vacation pay earned" },
+      { role: "workSafeLiabilityAccountId", amountCents: c.workSafeCents, side: "credit", description: "WorkSafeBC premium" },
+      { role: "ehtLiabilityAccountId", amountCents: c.ehtCents, side: "credit", description: "Employer Health Tax" },
+      { role: "benefitsLiabilityAccountId", amountCents: c.benefitsCents + c.pensionCents, side: "credit", description: "Benefits and pension" },
     );
   }
-  return lines.filter((line) => line.amountCents !== 0);
+  // Each employee's amounts are added into the run's lines: no name, no per-person line.
+  return mergePayrollLedgerLines(lines, (line) => line.role).filter((line) => line.amountCents !== 0);
 }
 
 /** Accrual journal lines with accounts (an older five-account mapping lumps the payables as before). */
@@ -600,7 +621,7 @@ export async function payrollPaymentJournal(
         accountId: payrollRoleAccount(m, "wagesExpenseAccountId"),
         amountCents: a.amounts.cashRemunerationCents,
         side: "debit",
-        description: `Cash wages: ${e.employeeName}`,
+        description: "Cash wages",
         ...(a.grantId ? { grantId: a.grantId } : {}),
         ...(a.fundRestrictionId
           ? { fundRestrictionId: a.fundRestrictionId }
@@ -629,7 +650,8 @@ export async function payrollPaymentJournal(
     key: `${args.key}:cash`,
     memo: "Cash-basis wages recognized on recorded payment; employer obligations remain unpaid",
     basis: "cash-only",
-    lines: cashLines,
+    // The run's totals by account, as in the accrual: no per-person lines.
+    lines: mergePayrollLedgerLines(cashLines, (line) => line.accountId),
   });
   return {
     journalEntryId: id,

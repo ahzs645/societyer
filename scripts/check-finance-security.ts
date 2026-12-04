@@ -3,8 +3,9 @@
  * get around them (second-wave security review, December 2026):
  *
  * - payment batches: whoever made, changed or submitted a batch can't approve
- *   it, and a person's own payee can't take a vendor's bill (or a vendor's
- *   payee someone's reimbursement);
+ *   it, and a bill is paid only to a payee linked to its vendor: not a
+ *   person's or an employee's own payee, nor one linked to nothing ("Other");
+ *   a vendor's payee never takes someone's reimbursement;
  * - bills: whoever entered a bill, or changed it (as a draft or while it
  *   waited), can't approve it under a rule that blocks self-approval;
  * - expense claims: whoever sent a claim for approval, or changed what it pays,
@@ -46,9 +47,11 @@ const db = new MemoryDb({
       // The Treasurer's own payee, as for their reimbursements.
       { _id: "paymentPayees_treasurer", societyId, name: "Harbour Printing Ltd", kind: "person", userId: "users_treasurer", status: "active", createdAtISO: now, updatedAtISO: now },
       { _id: "paymentPayees_employee", societyId, name: "Ana Lee", kind: "employee", employeeId: "employees_ana", status: "active", createdAtISO: now, updatedAtISO: now },
+      // Linked to nothing: a payee of kind "Other".
+      { _id: "paymentPayees_other", societyId, name: "Harbour Printing (new account)", kind: "other", email: "pay@elsewhere.test", status: "active", createdAtISO: now, updatedAtISO: now },
     ],
     employees: [{ _id: "employees_ana", societyId, firstName: "Ana", lastName: "Lee", role: "Editor", startDate: "2025-01-01", employmentType: "PartTime", cppExempt: false, eiExempt: false }],
-    bills: [approvedBill("A-1", 120_000), approvedBill("A-2", 80_000), approvedBill("A-3", 50_000)],
+    bills: [approvedBill("A-1", 120_000), approvedBill("A-2", 80_000), approvedBill("A-3", 50_000), { ...approvedBill("A-4", 30_000), vendorId: undefined, vendorName: "Unlinked vendor" }],
   },
 });
 const runtime = (key: string) => new PortableRuntime({
@@ -78,6 +81,26 @@ const row = async (table: string, id: string) => (await db.get(id, table)) as Ro
     /payee linked to this bill/,
     "an employee's payee can't be paid a vendor's bill",
   );
+
+  await assert.rejects(
+    () => treasurer.runMutation("paymentBatches:createBatch", { ...manual, items: [{ kind: "bill", billId: "bills_A-3", payeeId: "paymentPayees_other" }] }),
+    /payee linked to this bill/,
+    "a payee linked to nothing can't be paid a vendor's bill",
+  );
+  await assert.rejects(
+    () => treasurer.runMutation("paymentBatches:createBatch", { ...manual, items: [{ kind: "bill", billId: "bills_A-4", payeeId: "paymentPayees_other" }] }),
+    /vendor on the bill/,
+    "a bill without a vendor gets one before a payee is chosen",
+  );
+  // A draft that already holds an unlinked payee is refused when it is submitted (items are re-checked).
+  const sneaky = await treasurer.runMutation("paymentBatches:createBatch", { ...manual, items: [{ kind: "bill", billId: "bills_A-3" }] }) as string;
+  const sneakyRow = await row("paymentBatches", sneaky);
+  await db.transaction(() => db.patch(sneaky, { items: (sneakyRow.items as Row[]).map((item) => ({ ...item, payeeId: "paymentPayees_other", payeeName: "Harbour Printing (new account)" })) }));
+  await assert.rejects(() => treasurer.runMutation("paymentBatches:submit", { id: sneaky }), /payee linked to this bill/, "submitting re-checks the payee");
+  await treasurer.runMutation("paymentBatches:cancel", { id: sneaky });
+  // The vendor's own payee, and no payee at all on a manual run, still pay the bill.
+  const linked = await treasurer.runMutation("paymentBatches:createBatch", { ...manual, items: [{ kind: "bill", billId: "bills_A-3", payeeId: "paymentPayees_printer" }] }) as string;
+  await treasurer.runMutation("paymentBatches:cancel", { id: linked });
 
   // The Bookkeeper prepares a run; the Treasurer changes it, submits it and tries to approve it alone.
   const batchId = await bookkeeper.runMutation("paymentBatches:createBatch", { ...manual, items: [{ kind: "bill", billId: "bills_A-1" }] }) as string;

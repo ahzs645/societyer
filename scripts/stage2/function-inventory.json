@@ -12122,6 +12122,15 @@
     ]
   },
   {
+    "key": "convex:financeCitationBackfill:startAll",
+    "surface": "convex",
+    "name": "financeCitationBackfill:startAll",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/financeCitationBackfill.ts",
+    "idArguments": []
+  },
+  {
     "key": "convex:financeHome:accountHistory",
     "surface": "convex",
     "name": "financeHome:accountHistory",
@@ -32769,6 +32778,22 @@
       {
         "path": "id",
         "table": "transactionRules",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:transactionRules:startCitationBackfill",
+    "surface": "convex",
+    "name": "transactionRules:startCitationBackfill",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/transactionRules.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
         "array": false,
         "optional": false
       }
@@ -63258,6 +63283,22 @@
       {
         "path": "id",
         "table": "transactionRules",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:transactionRules:startCitationBackfill",
+    "surface": "portable",
+    "name": "transactionRules:startCitationBackfill",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
         "array": false,
         "optional": false
       }

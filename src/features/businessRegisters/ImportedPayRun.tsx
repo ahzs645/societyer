@@ -8,6 +8,7 @@ import { ImportedPayStatements } from "./ImportedPayStatements";
 import { SourceRecordPanel } from "../../components/SourceRecordPanel";
 import { employeeHref } from "./payrollLinks";
 import type { PayRunLineRow, PayRunRow } from "./types";
+import { PAYROLL_TOTALS_ONLY_MESSAGE } from "../../../shared/payrollPeopleAccess";
 
 /** A run that came from a payroll provider's register: shown read-only. */
 export function isProviderImportedRun(run: PayRunRow | null | undefined): run is PayRunRow & { providerName: string } {
@@ -82,6 +83,10 @@ export function ImportedPayRunDetails({ societyId, run, today, clearingAccount }
           <span role="cell" className="num"><Money cents={line.netCents} /></span>
         </div>)}
       </div>
+    </section>}
+    {run.employeeDetailWithheld && <section className="register-section">
+      <h3 className="register-section__title">By employee</h3>
+      <p className="register-hint">{PAYROLL_TOTALS_ONLY_MESSAGE}</p>
     </section>}
     {run.sourceMissingFields?.length ? <p className="register-hint">Import fields explicitly confirmed as zero: {run.sourceMissingFields.join(", ")}.</p> : null}
     <ImportedPayStatements societyId={societyId} payRunId={run._id} />

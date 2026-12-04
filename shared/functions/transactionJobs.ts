@@ -15,7 +15,10 @@
  *   sync; the transaction re-read after the patch; the change-log entry), so
  *   a full page stays near 750 of the 4,096;
  * - undo_import checks every line of the import first and removes nothing if
- *   any line is held (see lineRemovalBlocker).
+ *   any line is held (see lineRemovalBlocker);
+ * - cite_documents (no count phase) records the documents existing journal
+ *   entries, journal lines and claim items cite in the citation link table,
+ *   `CITATION_BACKFILL_PAGE` rows a step (shared/functions/financeCitations.ts).
  *
  * Each step saves where it stopped (`cursor`) on the job row, so a step that
  * fails changes nothing and the job can be resumed; doing a page twice is
@@ -47,6 +50,7 @@ import {
 } from "../transactionRules";
 import { canSuggestFor } from "../categorySuggestions";
 import { lineRemovalBlocker, lineSource, loadActiveRules, loadRemovalContext, loadSuggestionContext, logRemovedLine, removeLine, suggestionFor, type BankLineRow } from "./bankLines";
+import { citationBackfillStep } from "./financeCitations";
 
 /** Lines read per step: counting reads only; writing may repost each line's journal entry. */
 export const JOB_PAGE = { count: 1000, write: 150, check: 300 } as const;
@@ -56,7 +60,7 @@ export const JOB_STALE_MS = 90_000;
 const LOCAL_STEPS_PER_CALL = 20;
 const MAX_BLOCKERS = 25;
 
-export type JobKind = "apply_rules" | "undo_rules" | "suggest" | "undo_import";
+export type JobKind = "apply_rules" | "undo_rules" | "suggest" | "undo_import" | "cite_documents";
 
 export type JobRow = PortableDoc & {
   societyId: string;
@@ -99,6 +103,7 @@ const KIND_LABEL: Record<JobKind, string> = {
   undo_rules: "Undoing a rule run",
   suggest: "Suggesting categories",
   undo_import: "Undoing an import",
+  cite_documents: "Linking documents to the books",
 };
 
 export function jobDriver(ctx: PortableQueryCtx): JobRow["driver"] {
@@ -149,11 +154,12 @@ async function refuseWhileRunning(ctx: PortableQueryCtx, societyId: string) {
   throw new Error(`${KIND_LABEL[running.kind]} is still running (${progress}). Wait for it to finish, or resume it if it stopped.`);
 }
 
-type Starter = { _id: string; displayName?: string; name?: string; email?: string };
+/** Who started a job; maintenance starts the citation backfill without a member (`_id` absent). */
+type Starter = { _id?: string; displayName?: string; name?: string; email?: string };
 
 async function createJob(ctx: PortableMutationCtx, societyId: string, user: Starter, fields: Partial<JobRow> & { kind: JobKind }) {
   const nowISO = new Date().toISOString();
-  const userId = String(user._id);
+  const userId = user._id ? String(user._id) : "";
   return ctx.db.insert("transactionBatchJobs", {
     societyId,
     status: "running",
@@ -166,7 +172,7 @@ async function createJob(ctx: PortableMutationCtx, societyId: string, user: Star
     changed: 0,
     skippedLocked: 0,
     ...fields,
-    ...(userId.startsWith("local-workspace-owner:") ? {} : { startedByUserId: userId }),
+    ...(!userId || userId.startsWith("local-workspace-owner:") ? {} : { startedByUserId: userId }),
     startedByName: String(user.displayName ?? user.name ?? user.email ?? "Workspace member"),
     startedAtISO: nowISO,
     heartbeatAtISO: nowISO,
@@ -352,9 +358,39 @@ async function stepFor(ctx: PortableMutationCtx, job: JobRow, nowISO: string): P
       return job.phase === "count" ? countSuggest(ctx, job) : writeSuggest(ctx, job, nowISO);
     case "undo_import":
       return job.phase === "count" ? checkImport(ctx, job) : removeImport(ctx, job, nowISO);
+    case "cite_documents":
+      return citeDocuments(ctx, job);
     default:
       return { status: "failed", error: "Unknown job." };
   }
+}
+
+/* ------------------------------------------------------------ document citations */
+
+/**
+ * Start (or return) the workspace's citation backfill: existing journal
+ * entry attachments, journal line documents and claim item receipts are
+ * recorded in the citation link table so finance seats can open them. Safe
+ * to run again: a record already in step is left as it is.
+ */
+export async function startCitationBackfillPortable(ctx: PortableMutationCtx, { societyId }: { societyId: string }) {
+  const user = (await requirePermissionPortable(ctx, societyId, "financials:write")) as Starter;
+  return startCitationBackfillFor(ctx, societyId, user);
+}
+
+/** The backfill for one workspace, started by a member or by maintenance (convex/financeCitationBackfill.ts). */
+export async function startCitationBackfillFor(ctx: PortableMutationCtx, societyId: string, user: Starter) {
+  const running = await runningJob(ctx, societyId);
+  if (running?.kind === "cite_documents") return { job: jobView(running), more: running.status === "running" };
+  await refuseWhileRunning(ctx, societyId);
+  const jobId = await createJob(ctx, societyId, user, { kind: "cite_documents", phase: "write" });
+  return runJobSteps(ctx, String(jobId));
+}
+
+async function citeDocuments(ctx: PortableMutationCtx, job: JobRow): Promise<Partial<JobRow>> {
+  const step = await citationBackfillStep(ctx, job.societyId, job.cursor);
+  const progress = { scanned: job.scanned + step.scanned, processed: job.processed + step.scanned, changed: job.changed + step.cited };
+  return step.done ? { ...progress, cursor: undefined, status: "done" } : { ...progress, cursor: step.cursor };
 }
 
 async function countApply(ctx: PortableMutationCtx, job: JobRow) {

@@ -27,6 +27,7 @@ import { PayrollSetupPanel } from "../features/financials/planning/PayrollSetupP
 import { PAY_RUN_PARAM, REMITTANCE_PARAM } from "../features/businessRegisters/payrollLinks";
 import { payRunBooksState, payRunExpectedInBooks, payRunSourceLabel, payRunStatus, payRunTypeLabel, type PayrollLedgerStatus, type PayRunStatus } from "../../shared/payrollLabels";
 import type { PayrollHomeSummary } from "../../shared/functions/payrollHome";
+import { PAYROLL_TOTALS_ONLY_MESSAGE } from "../../shared/payrollPeopleAccess";
 
 const PayrollHomePanel = lazy(() => import("../features/payrollCalculation/PayrollHomePanel").then((module) => ({ default: module.PayrollHomePanel })));
 const PayrollReportsPanel = lazy(() => import("../features/payrollCalculation/PayrollReportsPanel").then((module) => ({ default: module.PayrollReportsPanel })));
@@ -169,6 +170,9 @@ export function PayrollPage() {
 
   const summary = workspace?.summary;
   const employees = workspace?.employees ?? null;
+  // Without employee access the register comes as totals only: no slips or
+  // records of employment, and no per-person amounts (shared/payrollPeopleAccess.ts).
+  const totalsOnly = workspace?.peopleDetail === false;
   const slipYear = summary?.slipYear ?? new Date().getFullYear() - 1;
   const currentYear = summary?.year ?? slipYear + 1;
   // In January and February the slips being prepared are last year's.
@@ -200,7 +204,8 @@ export function PayrollPage() {
   const calculates = home !== undefined && !home.scheduleMissing;
   const enterRun = () => setDrawer({ kind: "run", id: null });
   const primary =
-    tab === "slips" ? { label: "New slip", open: () => setDrawer({ kind: "slip", id: null }) }
+    totalsOnly && (tab === "slips" || tab === "roes") ? null
+    : tab === "slips" ? { label: "New slip", open: () => setDrawer({ kind: "slip", id: null }) }
     : tab === "roes" ? { label: "New record of employment", open: () => setDrawer({ kind: "roe", id: null }) }
     : calculates ? { label: "New pay run", open: () => navigate("/app/payroll/calculator?tab=calculate") }
     : { label: "New pay run", open: enterRun };
@@ -240,16 +245,18 @@ export function PayrollPage() {
                 ...(unlinkedDraws || workspace?.settings.clearingAccountId
                   ? [{ id: "draws", label: unlinkedDraws ? `Link bank draws (${unlinkedDraws} unlinked)` : "Link bank draws", icon: <Landmark size={14} />, disabled: !canWrite, onSelect: () => void linkDraws() }]
                   : []),
-                { id: "slips", label: `Prepare T4 slips for ${prepYear}`, icon: <FileText size={14} />, disabled: !canWrite || !workspace?.runs.some((run) => run.payDate.startsWith(String(prepYear)) && run.lines.length), onSelect: () => void generate(prepYear) },
+                ...(totalsOnly ? [] : [{ id: "slips", label: `Prepare T4 slips for ${prepYear}`, icon: <FileText size={14} />, disabled: !canWrite || !workspace?.runs.some((run) => run.payDate.startsWith(String(prepYear)) && run.lines.length), onSelect: () => void generate(prepYear) }]),
                 { id: "settings", label: "Payroll settings", icon: <Settings2 size={14} />, onSelect: () => setDrawer({ kind: "settings" }) },
                 { id: "calculator", label: "Payroll calculator", icon: <Calculator size={14} />, onSelect: () => navigate("/app/payroll/calculator") },
                 { id: "tools", label: "Payroll tools", icon: <Calculator size={14} />, onSelect: () => navigate("/app/payroll/calculator?tab=tools") },
                 { id: "planner", label: "Semester cost planner", icon: <CalendarClock size={14} />, onSelect: () => navigate("/app/financials/planning") },
               ]}
             />
-            <button type="button" className="btn-action btn-action--primary" disabled={!canWrite || !workspace} onClick={primary.open}>
-              <Plus size={12} aria-hidden="true" /> {primary.label}
-            </button>
+            {primary && (
+              <button type="button" className="btn-action btn-action--primary" disabled={!canWrite || !workspace} onClick={primary.open}>
+                <Plus size={12} aria-hidden="true" /> {primary.label}
+              </button>
+            )}
           </>
         }
       />
@@ -264,8 +271,8 @@ export function PayrollPage() {
           { id: "overview", label: "Overview" },
           { id: "runs", label: "Pay runs", count: workspace?.runs.length ?? null },
           { id: "remittances", label: "Remittances", count: summary?.openRemittanceCount || null },
-          { id: "slips", label: "Year-end slips", count: workspace?.slips.length ?? null },
-          { id: "roes", label: "Records of employment", count: workspace?.roes.length ?? null },
+          { id: "slips", label: "Year-end slips", count: totalsOnly ? null : workspace?.slips.length ?? null },
+          { id: "roes", label: "Records of employment", count: totalsOnly ? null : workspace?.roes.length ?? null },
           { id: "reports", label: "Reports" },
         ]}
       />
@@ -451,7 +458,16 @@ export function PayrollPage() {
         </>
       )}
 
-      {tab === "slips" && (
+      {totalsOnly && (tab === "slips" || tab === "roes") && (
+        <RecordTableEmpty
+          title={tab === "slips" ? "Year-end slips need access to employee records" : "Records of employment need access to employee records"}
+          description={`${PAYROLL_TOTALS_ONLY_MESSAGE} ${tab === "slips"
+            ? summary ? `${pluralize(summary.slipTotalCount ?? summary.slipCount, "slip")} on record; ${summary.slipYear} slips: ${summary.slipsFiled} of ${summary.slipCount} filed, due ${formatDate(summary.slipDeadline)}.` : ""
+            : summary ? `${pluralize(summary.roeCount ?? 0, "record")} on record, ${summary.roesToIssue} still to issue.` : ""}`}
+        />
+      )}
+
+      {tab === "slips" && !totalsOnly && (
         <ObjectRecordTable
           societyId={society._id}
           nameSingular="payrollSlip"
@@ -477,7 +493,7 @@ export function PayrollPage() {
         />
       )}
 
-      {tab === "roes" && (
+      {tab === "roes" && !totalsOnly && (
         <ObjectRecordTable
           societyId={society._id}
           nameSingular="recordOfEmployment"

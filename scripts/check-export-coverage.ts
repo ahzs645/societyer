@@ -81,6 +81,9 @@ const NON_WORKSPACE_EXPORT_TABLES = new Set([
   // Stored monthly balances and their build status are rebuilt from the exported
   // journal lines; the change counters only drive open screens.
   "ledgerBalances", "ledgerRollupStates", "financeRevisions",
+  // Which journal entries, lines and claims cite which documents, for the finance
+  // document grant: rebuilt from the exported records by the citation backfill.
+  "financeDocumentCitations",
   // Working text extracted from those originals, for meeting editors only (decision A1).
   // It is untimed, so in-camera ranges can't be redacted from it. Text adopted for
   // the meeting is exported through `transcripts` with the transcript rules.

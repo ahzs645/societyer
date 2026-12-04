@@ -44,6 +44,10 @@ export type PayRunRow = Omit<PayRunLineRow, "employeeId" | "employeeName" | "pro
   payDate: string;
   lines: PayRunLineRow[];
   headcount: number;
+  /** The run has employee lines this reader may not see (no employee access): totals only. */
+  employeeDetailWithheld?: boolean;
+  /** With the lines withheld: the run's vacation accrual total. */
+  vacationAccruedCents?: number;
   remittableCents: number;
   differenceCents: number;
   /** A provider's bank draw for the run: gross plus employer CPP, CPP2 and EI. */
@@ -150,6 +154,8 @@ export type PayrollSettings = {
 
 export type PayrollWorkspace = {
   today: string;
+  /** False for readers without employee access: runs come as totals, with no slips or records of employment. */
+  peopleDetail?: boolean;
   settings: PayrollSettings;
   /** The settings' clearing account, when it still exists. */
   clearingAccount?: { _id: string; name: string } | null;
@@ -178,6 +184,8 @@ export type PayrollWorkspace = {
     slipCount: number;
     slipsFiled: number;
     roesToIssue: number;
+    slipTotalCount?: number;
+    roeCount?: number;
   };
   deadlineChanges: number;
 };

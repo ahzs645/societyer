@@ -13,6 +13,13 @@
  * | Bookkeeper | edit  | no      | no           | no               | yes                 | yes    | none                   |
  * | Accountant | read  | no      | no           | no               | yes                 | yes    | none                   |
  *
+ * Payroll: Bookkeepers and Accountants hold no `employees:read`, so they see
+ * payroll as totals per pay run and period only (gross, deductions by kind,
+ * employer costs, net, amounts owed to each agency), never a figure tied to a
+ * person (shared/payrollPeopleAccess.ts). An accountant needs those totals to
+ * tie the payroll journal and CRA remittances out at year end, and the journal
+ * shows them anyway.
+ *
  * Segregation of duties, enforced on the server:
  * - Nobody approves an item they entered or proposed (bills and claims
  *   already block self-approval; adjusting entries do too).
@@ -47,8 +54,8 @@ export const ROLE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   Member: "Sees meetings, minutes, documents and their own membership.",
   Viewer: "Reads everything, changes nothing.",
   Treasurer: "A director who keeps the books: edits them, approves bills and adjustments, closes periods and sets up finance.",
-  Bookkeeper: "Enters and categorizes transactions, bills and invoices. Can't approve or close the books. No access to members or governance records.",
-  Accountant: "An outside accountant: reads the books, proposes adjusting entries for the treasurer to approve and exports the year-end pack. No access to members or governance records.",
+  Bookkeeper: "Enters and categorizes transactions, bills and invoices. Can't approve or close the books. Sees payroll as totals per pay run, never what one person is paid. No access to members or governance records.",
+  Accountant: "An outside accountant: reads the books, proposes adjusting entries for the treasurer to approve and exports the year-end pack. Sees payroll as totals per pay run, never what one person is paid. No access to members or governance records.",
 };
 
 /** What a finance permission lets someone do, for the access viewer. */
