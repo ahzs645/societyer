@@ -289,6 +289,7 @@ export const STATEMENT_NOT_SENT = {
   noEmail: "No email address on file. Add one on the Employees page.",
   noBirthDate: "No date of birth on file, which the pay page asks for. Add it on the Employees page.",
   ended: "Their employment has ended and their pay page link was revoked.",
+  linkStopped: "Their pay page link was turned off or locked, so no new one was sent. Send them a new link from the Employees page if that's still right.",
 } as const;
 
 /* --------------------------------------------------- T4 employee copies */

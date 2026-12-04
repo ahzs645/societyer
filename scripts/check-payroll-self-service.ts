@@ -365,6 +365,16 @@ await assert.rejects(() => selfService.revokeLinkPortable(as("owner2", "s2"), { 
     assert.equal(storedText.includes(secret), false, "a link token or session appears nowhere in stored rows");
   }
 
+  // "Send statements" never undoes an administrator's revocation or a lockout by quietly issuing a new link.
+  await db.insert("payrollCalculations", calculation("calc3", "s1", "2026-12-12", [["ana", "Ana Lee", 161000]]));
+  const linksBefore = (await rows("payrollEmployeeLinks")).filter((row) => row.employeeId === "ana").length;
+  const resend = await selfService.prepareStatementEmailsPortable(owner, { societyId: "s1", calculationId: "calc3" });
+  assert.deepEqual(resend.items, [], "Ana's link was revoked by an administrator: no notice and no new link");
+  assert.equal((await rows("payrollEmployeeLinks")).filter((row) => row.employeeId === "ana").length, linksBefore, "no new link was issued");
+  const anaDelivery = (await rows("payrollStatementDeliveries")).find((row) => row.calculationId === "calc3" && row.employeeId === "ana");
+  assert.equal(anaDelivery?.status, "not_sent");
+  assert.match(String(anaDelivery?.reason), /turned off or locked/);
+
   // Removing the employee ends their session and their link.
   await db.delete("ben");
   assert.deepEqual(await selfService.pagePortable(anonymous, { token: benLink.token, session: benSession }), { state: "unavailable" }, "a removed employee's link reads nothing");
