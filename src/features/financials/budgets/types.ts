@@ -17,7 +17,7 @@ export type BudgetPlanLine = {
   grantId?: string;
 };
 
-export type BudgetAccountOption = { _id: string; code?: string | null; name: string; accountType: string };
+export type BudgetAccountOption = { _id: string; code?: string | null; name: string; accountType: string; archivedAtISO?: string | null };
 
 /** What the budgets page and its drawer share. */
 export type BudgetPageData = {

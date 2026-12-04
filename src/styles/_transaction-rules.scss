@@ -347,3 +347,13 @@
 }
 
 .new-ledger-account { display: flex; flex-direction: column; gap: token(s-3); }
+// A same-named account already in the chart (or archived there): say so before a twin is added.
+.new-ledger-account__twin {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token(s-2);
+  color: token(text-secondary);
+  font-size: token(fs-sm);
+}

@@ -67,7 +67,22 @@ import type { PortableDoc, PortableMutationCtx } from "../shared/portable/ctx";
   assert.throws(() => validateAllocationPlan({ lineCents: 10000, allocatedCents: 6000, plan: [{ kind: "invoice", id: "b", amountCents: 4001 }] }), /more than the \$40\.00 left/);
   assert.throws(() => validateAllocationPlan({ lineCents: 10000, allocatedCents: 0, plan: [{ kind: "invoice", id: "a", amountCents: 0 }] }), /above zero/);
   assert.throws(() => validateAllocationPlan({ lineCents: 10000, allocatedCents: 0, plan: [{ kind: "invoice", id: "a", amountCents: 100 }, { kind: "invoice", id: "a", amountCents: 100 }] }), /once/);
-  assert.throws(() => validateAllocationPlan({ lineCents: -10000, allocatedCents: 0, plan: [{ kind: "bill", id: "a", amountCents: 5000 }, { kind: "bill", id: "b", amountCents: 5000 }] }), /one bill/);
+  assert.equal(validateAllocationPlan({ lineCents: -10000, allocatedCents: 0, plan: [{ kind: "bill", id: "a", amountCents: 5000 }, { kind: "bill", id: "b", amountCents: 5000 }] }), 10000, "one withdrawal can pay several bills");
+  assert.equal(validateAllocationPlan({ lineCents: -10000, allocatedCents: 6000, plan: [{ kind: "bill", id: "b", amountCents: 4000 }], appliedKinds: ["bill"] }), 4000, "what is left can go to another bill");
+  assert.throws(() => validateAllocationPlan({ lineCents: -10000, allocatedCents: 0, plan: [{ kind: "bill", id: "a", amountCents: 5000 }, { kind: "claim", id: "b", amountCents: 5000 }] }), /only among bills/);
+  assert.throws(() => validateAllocationPlan({ lineCents: -10000, allocatedCents: 6000, plan: [{ kind: "bill", id: "a", amountCents: 4000 }], appliedKinds: ["payment_batch"] }), /only among bills/, "a line a batch took stays the batch's");
+  assert.throws(() => validateAllocationPlan({ lineCents: -10000, allocatedCents: 0, plan: [{ kind: "bill", id: "a", amountCents: 6000 }, { kind: "bill", id: "b", amountCents: 5000 }] }), /more than the \$100\.00 left/);
+  {
+    const out = { amountCents: -10000, date: "2026-05-02", description: "CHQ 104 HYDRO" };
+    const billBase = { kind: "bill" as const, matchable: true, earliestDate: "2026-04-01", dueDate: "2026-05-01" };
+    const bills = rankMatchCandidates(out, 10000, [
+      { ...billBase, id: "h1", label: "Hydro · bill 1", number: "1", name: "Hydro", balanceCents: 7000 },
+      { ...billBase, id: "h2", label: "Hydro · bill 2", number: "2", name: "Hydro", balanceCents: 3000 },
+    ]);
+    assert.equal(bills.find((row) => row.id === "h1")?.pairsWithId, "h2", "two bills that add up to a withdrawal are paired");
+    assert.ok(bills.find((row) => row.id === "h1")!.reasons[0].includes("adds up to the withdrawal"));
+    assert.equal(bills.find((row) => row.id === "h2")?.suggestedCents, 3000, "each bill defaults to its balance");
+  }
   assert.throws(() => validateAllocationPlan({ lineCents: 10000, allocatedCents: 0, plan: [{ kind: "bill", id: "a", amountCents: 100 }] }), /invoices/);
   const line = { amountCents: 10000, date: "2026-05-02", description: "E-TRANSFER R PATEL" };
   const base = { kind: "invoice" as const, matchable: true, earliestDate: "2026-04-01", dueDate: "2026-05-01" };
@@ -255,6 +270,112 @@ async function sentInvoice(name: string, cents: number) {
   assert.equal(await balance(AR), arBefore, "and receivables");
   const restored = await get(line._id);
   assert.deepEqual([restored.matchedKind, restored.category], [undefined, category], "the line is back as it was");
+}
+
+// ---- One withdrawal pays several bills, through the same bill payment as "Record payment".
+const billFns = await import("../shared/functions/bills");
+type BillView = { _id: string; status: string; balanceCents: number; payments: Array<{ key: string; amountCents: number; reversedDate?: string; financialTransactionId?: string; transactionBefore?: unknown; voidedTransactionEntryId?: string; replacedTransactionEntryId?: string; bankTransferJournalEntryId?: string; claimFrom?: unknown; journalEntryId?: string }> };
+const billRow = async (id: string) => (await get(id)) as unknown as BillView;
+const expenseAccount = (await db.query<Row>("financialAccounts").collect()).find((account) => account.societyId === S && account.accountType === "Expense")!;
+let billCount = 0;
+async function approvedBill(vendorName: string, cents: number) {
+  billCount += 1;
+  const at = `${today}T00:00:00.000Z`;
+  return String(await db.insert("bills", { societyId: S, vendorName, billNumber: `BM-${billCount}`, billDate: today, terms: "net_30", dueDate: today, currency: "CAD", status: "approved", lines: [{ key: `line-${billCount}`, accountId: expenseAccount._id, amountCents: cents, memo: "Service" }], totalCents: cents, paidCents: 0, payments: [], approvals: [], timeline: [], createdAtISO: at, updatedAtISO: at }));
+}
+async function withdrawal(amountCents: number, description: string) {
+  lineCount += 1;
+  return String(await db.insert("financialTransactions", { societyId: S, connectionId: template.connectionId, accountId: template.accountId, externalId: `bank-matching-out-${lineCount}`, date: today, description, amountCents: -amountCents }));
+}
+const billStatus = (row: BillView) => (row.balanceCents ?? 0) <= 0 ? "paid" : row.status;
+const billBalance = (row: BillView) => (row.payments ?? []).filter((payment) => !payment.reversedDate).reduce((sum, payment) => sum - payment.amountCents, Number((row as unknown as { totalCents: number }).totalCents));
+{
+  const hydro = await approvedBill("Coastal Hydro", 7000);
+  const gas = await approvedBill("Fortis Gas", 3000);
+  const bankBefore = await balance(bankAccountId);
+  const line = await withdrawal(10000, "CHQ 0104 COASTAL HYDRO FORTIS");
+  const panel = await matching.bankMatchPortable(ctx, { id: line });
+  assert.deepEqual([panel.remainingCents, panel.open], [10000, true]);
+  const offered = new Map(panel.candidates.map((row) => [row.id, row]));
+  assert.ok(offered.get(hydro) && offered.get(gas), "bills smaller than the withdrawal are offered");
+  assert.equal(offered.get(hydro)?.suggestedCents, 7000, "a bill defaults to its balance");
+
+  const result = await matching.matchBankLinePortable(ctx, { id: line, allocations: [{ kind: "bill", id: hydro, amountCents: 7000 }, { kind: "bill", id: gas, amountCents: 3000 }] });
+  assert.equal(result.remainingCents, 0, "the withdrawal is fully applied");
+  const [rowH, rowG] = [await billRow(hydro), await billRow(gas)];
+  assert.deepEqual([billBalance(rowH), billBalance(rowG)], [0, 0], "both bills are paid");
+  assert.equal(await balance(bankAccountId), bankBefore - 10000, "the bank account falls by the withdrawal, once");
+  for (const row of [rowH, rowG]) {
+    const payment = row.payments[0];
+    assert.equal(payment.financialTransactionId, line, "each payment is linked to the line");
+    assert.ok(ledgerBalance(await linesOf(payment.journalEntryId!)).balanced, "each bill payment entry balances");
+  }
+  assert.ok(rowH.payments[0].transactionBefore && !rowG.payments[0].transactionBefore, "the first bill holds the line; the second joins it");
+  const txn = await get(line);
+  assert.equal(txn.matchedKind, "bill");
+  assert.deepEqual((txn.matchAllocations as Array<{ id: string; amountCents: number }>).map((row) => [row.id, row.amountCents]), [[hydro, 7000], [gas, 3000]], "the line lists both bills");
+  const after = await matching.bankMatchPortable(ctx, { id: line });
+  assert.deepEqual([after.allocatedCents, after.remainingCents, after.applications.length, after.open], [10000, 0, 2, false]);
+  await assert.rejects(() => matching.matchBankLinePortable(ctx, { id: line, allocations: [{ kind: "bill", id: hydro, amountCents: 1 }] }), /left on this bank line/);
+
+  // Unmatch the bill that holds the line: the other keeps it, and its share stays in the bank account.
+  await matching.unmatchBankLinePortable(ctx, { id: line, kind: "bill", documentId: hydro, paymentKey: rowH.payments[0].key });
+  assert.equal(billBalance(await billRow(hydro)), 7000, "the unmatched bill is owed again");
+  assert.equal(billBalance(await billRow(gas)), 0, "the other bill stays paid");
+  assert.equal(await balance(bankAccountId), bankBefore - 3000, "only the remaining bill's share is in the bank account");
+  const heir = (await billRow(gas)).payments.find((payment) => !payment.reversedDate)!;
+  assert.ok(heir.transactionBefore, "the remaining bill now holds the line");
+  const shared = await get(line);
+  assert.deepEqual([shared.matchedKind, shared.matchedId, (shared.matchAllocations as unknown[]).length], ["bill", gas, 1], "the line names the remaining bill");
+  const reopened = await matching.bankMatchPortable(ctx, { id: line });
+  assert.deepEqual([reopened.allocatedCents, reopened.remainingCents, reopened.open], [3000, 7000, true], "with the unmatched amount left to apply");
+  assert.ok(reopened.candidates.every((row) => row.kind === "bill"), "only bills can join bills on a withdrawal");
+  // Match it again for part, then take everything off: the line is back as it was.
+  await matching.matchBankLinePortable(ctx, { id: line, allocations: [{ kind: "bill", id: hydro, amountCents: 5000 }] });
+  assert.equal(billBalance(await billRow(hydro)), 2000, "a bill can take part of what is left");
+  assert.equal((await matching.bankMatchPortable(ctx, { id: line })).remainingCents, 2000, "Remaining to match");
+  for (const id of [gas, hydro]) {
+    const row = await billRow(id);
+    const payment = row.payments.find((entry) => !entry.reversedDate)!;
+    await matching.unmatchBankLinePortable(ctx, { id: line, kind: "bill", documentId: id, paymentKey: payment.key });
+  }
+  const released = await get(line);
+  assert.deepEqual([released.matchedKind, released.matchedId, released.matchAllocations], [undefined, undefined, undefined], "fully unmatched, the line is free again");
+  assert.equal(await balance(bankAccountId), bankBefore, "and the bank account is back where it was");
+  void billStatus;
+}
+
+// A withdrawal the books already posted ("Backfill imports"): shared by two bills, released in either order.
+{
+  const backfilled = (await entries()).filter((entry) => entry.source === "financialTransactionBackfill" && entry.status === "posted");
+  let line: Row | undefined;
+  for (const entry of backfilled) {
+    const txnId = (await linesOf(entry._id)).find((row) => row.financialTransactionId)?.financialTransactionId;
+    const txn = txnId ? await get(txnId) : undefined;
+    if (txn && Number(txn.amountCents) < -200 && !txn.matchedKind && String(txn.date) <= today) { line = txn; break; }
+  }
+  if (line) {
+    const total = -Number(line.amountCents);
+    const firstCents = Math.floor(total / 3);
+    const a = await approvedBill("Shared Withdrawal One", firstCents);
+    const b = await approvedBill("Shared Withdrawal Two", total - firstCents);
+    const lineAccount = String(line.accountId);
+    const bankBefore = await balance(lineAccount);
+    const category = line.category;
+    await matching.matchBankLinePortable(ctx, { id: line._id, allocations: [{ kind: "bill", id: a, amountCents: firstCents }, { kind: "bill", id: b, amountCents: total - firstCents }] });
+    assert.equal(await balance(lineAccount), bankBefore, "the withdrawal is counted once in the bank account");
+    const holder = (await billRow(a)).payments[0];
+    assert.ok(holder.voidedTransactionEntryId || holder.replacedTransactionEntryId, "the first bill took the bank posting over");
+    await matching.unmatchBankLinePortable(ctx, { id: line._id, kind: "bill", documentId: a, paymentKey: holder.key });
+    const heir = (await billRow(b)).payments.find((payment) => !payment.reversedDate)!;
+    assert.ok(heir.voidedTransactionEntryId || heir.replacedTransactionEntryId, "the remaining bill now holds the bank posting");
+    assert.equal(await balance(lineAccount), bankBefore + firstCents, "only the remaining share is out of the bank account");
+    await matching.unmatchBankLinePortable(ctx, { id: line._id, kind: "bill", documentId: b, paymentKey: heir.key });
+    assert.equal(await balance(lineAccount), bankBefore, "the last unmatch restores the bank posting");
+    const restored = await get(line._id);
+    assert.deepEqual([restored.matchedKind, restored.category, restored.matchAllocations], [undefined, category, undefined], "the line is back as it was");
+  } else console.log("bank matching: the demo has no posted money-out line; the shared-posting case is covered for deposits only");
+  void billFns;
 }
 
 console.log("bank matching: ok");

@@ -67,7 +67,7 @@ export type RulesWorkspace = {
   /** Older rules whose category text matches no ledger account. */
   needsAccountCount?: number;
   categories: string[];
-  accounts: { _id: string; name: string; code?: string; accountType?: string; isRestricted?: boolean }[];
+  accounts: { _id: string; name: string; code?: string; accountType?: string; isRestricted?: boolean; archivedAtISO?: string }[];
   fundRestrictions: { _id: string; name: string; purpose?: string }[];
   archivedFunds?: { _id: string; name: string }[];
   tags?: { _id: string; name: string; groupId: string; groupName: string; archived: boolean }[];

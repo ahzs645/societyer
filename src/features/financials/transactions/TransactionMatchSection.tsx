@@ -10,7 +10,7 @@ import { useToast } from "../../../components/Toast";
 import { formatDate } from "../../../lib/format";
 import { formatMoney, parseMoneyInput } from "../../../lib/money";
 import { payRunHref } from "../../businessRegisters/payrollLinks";
-import type { BankMatchKind } from "../../../../shared/bankMatching";
+import { isSplittableMatchKind, type BankMatchKind } from "../../../../shared/bankMatching";
 import { notifyTransactionsChanged } from "./transactionSnapshotSync";
 
 /** One record the line is applied to (invoices:bankMatch). */
@@ -51,7 +51,7 @@ export function bankMatchHref(kind: BankMatchKind, id: string) {
   const encoded = encodeURIComponent(id);
   if (kind === "invoice") return `/app/invoices?invoice=${encoded}`;
   if (kind === "bill") return `/app/bills?bill=${encoded}`;
-  if (kind === "payment_batch") return "/app/financials/payment-batches";
+  if (kind === "payment_batch") return `/app/financials/payment-batches?batch=${encoded}`;
   if (kind === "claim") return `/app/approvals?claim=${encoded}`;
   if (kind === "payroll") return payRunHref(id);
   return "/app/payroll?tab=remittances";
@@ -109,10 +109,12 @@ export function TransactionMatchSection({ transactionId, societyId }: { transact
       const next = { ...current };
       if (next[key]) delete next[key];
       else {
-        // Money out takes the whole line on one record; money in defaults to the invoice's balance, capped at what is left.
-        if (!moneyIn) for (const other of Object.keys(next)) delete next[other];
+        // Invoices share a deposit and bills share a withdrawal, each defaulting to its balance,
+        // capped at what is left; a payment batch or a claim takes the whole line on its own.
+        const splittable = isSplittableMatchKind(candidate.kind, moneyIn ? "in" : "out");
+        for (const other of Object.keys(next)) if (!splittable || !isSplittableMatchKind(next[other].kind, moneyIn ? "in" : "out")) delete next[other];
         const left = Math.max(0, view.remainingCents - Object.values(next).reduce((sum, row) => sum + (parseMoneyInput(row.amountText) ?? 0), 0));
-        const cents = moneyIn ? Math.min(candidate.balanceCents, left || candidate.suggestedCents) : view.remainingCents;
+        const cents = splittable ? Math.min(candidate.balanceCents, left || candidate.suggestedCents) : view.remainingCents;
         next[key] = { kind: candidate.kind, id: candidate.id, amountText: (cents / 100).toFixed(2) };
       }
       return next;
@@ -207,7 +209,7 @@ export function TransactionMatchSection({ transactionId, societyId }: { transact
             <p className="muted bank-match__state">
               {searching
                 ? moneyIn ? "No open invoices in this currency." : "No open bills, claims or payment batches of this amount."
-                : moneyIn ? "No open invoice looks like this deposit. Show all open invoices to choose one." : "Nothing open is exactly this amount. Show all open records to choose one."}
+                : moneyIn ? "No open invoice looks like this deposit. Show all open invoices to choose one." : "No open bill, claim or batch looks like this withdrawal. Show all open records to choose one."}
             </p>
           ) : (
             <ul className="bank-match__list">
@@ -217,7 +219,7 @@ export function TransactionMatchSection({ transactionId, societyId }: { transact
                 return (
                   <li key={key} className={`bank-match__candidate${picked ? " is-selected" : ""}`}>
                     {candidate.matchable && canWrite ? (
-                      <input type={moneyIn ? "checkbox" : "radio"} name={`match-${transactionId}`} checked={Boolean(picked)} onChange={() => toggle(candidate)} aria-label={`Match to ${candidate.label}`} />
+                      <input type={isSplittableMatchKind(candidate.kind, moneyIn ? "in" : "out") ? "checkbox" : "radio"} name={`match-${transactionId}`} checked={Boolean(picked)} onChange={() => toggle(candidate)} aria-label={`Match to ${candidate.label}`} />
                     ) : <span aria-hidden="true" />}
                     <span className="bank-match__candidate-text">
                       <span className="bank-match__candidate-label">
@@ -234,7 +236,7 @@ export function TransactionMatchSection({ transactionId, societyId }: { transact
                       <Money cents={candidate.balanceCents} currency={view.transaction.currency} />
                       <span className="muted">{candidate.kind === "invoice" || candidate.kind === "bill" ? "owing" : "amount"}</span>
                     </span>
-                    {picked && moneyIn && (
+                    {picked && isSplittableMatchKind(candidate.kind, moneyIn ? "in" : "out") && (
                       <label className="bank-match__apply">
                         <span>Apply</span>
                         <input
@@ -251,7 +253,11 @@ export function TransactionMatchSection({ transactionId, societyId }: { transact
               })}
             </ul>
           )}
-          {moneyIn && <p className="muted bank-match__hint">Anything you don't apply stays unmatched on this line. Payments are recorded on {formatDate(view.paymentDate)}.</p>}
+          {(moneyIn || view.candidates.some((candidate) => candidate.kind === "bill")) && (
+            <p className="muted bank-match__hint">
+              {moneyIn ? "Anything you don't apply stays unmatched on this line." : "One withdrawal can pay several bills; a payment batch or a claim takes the whole line. Anything you don't apply stays unmatched."} Payments are recorded on {formatDate(view.paymentDate)}.
+            </p>
+          )}
           {error && <p className="field__error" role="alert">{error}</p>}
           {overApplied && <p className="field__error" role="alert">That's {formatMoney(-leftAfter)} more than is left on this line.</p>}
           {canWrite && (

@@ -2,7 +2,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
-import { ArrowLeft, ExternalLink, Globe2, Plus, FilePlus2 } from "lucide-react";
+import { ExternalLink, Globe2, Plus, FilePlus2 } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { Badge } from "../components/ui";
 import { useToast } from "../components/Toast";
@@ -44,11 +44,6 @@ export function GrantSourceDetailPage() {
           icon={<Globe2 size={16} />}
           iconColor="green"
           subtitle="This source is not in the library."
-          actions={
-            <Link className="btn-action" to="/app/grants">
-              <ArrowLeft size={12} /> Back to grants
-            </Link>
-          }
         />
       </div>
     );
@@ -63,9 +58,6 @@ export function GrantSourceDetailPage() {
         subtitle={[source.jurisdiction, source.funderType ? humanizeSlug(source.funderType) : null, source.sourceType ? humanizeSlug(source.sourceType) : null].filter(Boolean).join(" · ")}
         actions={
           <>
-            <Link className="btn-action" to="/app/grants">
-              <ArrowLeft size={12} /> Back to grants
-            </Link>
             <a className="btn-action" href={source.url} target="_blank" rel="noreferrer">
               <ExternalLink size={12} /> Official source
             </a>

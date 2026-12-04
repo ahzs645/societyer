@@ -201,7 +201,7 @@ export type InvoiceSettings = {
   taxAccounts?: Array<{ taxLabel: string; accountId: string }>;
 };
 
-export type LedgerAccountOption = { currency?: string; _id: string; label: string; accountType: string };
+export type LedgerAccountOption = { currency?: string; _id: string; label: string; accountType: string; archivedAtISO?: string };
 
 /** The books side of the workspace: mapping, choosable accounts and what blocks posting. */
 export type InvoiceLedgerView = {

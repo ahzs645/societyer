@@ -11,6 +11,7 @@ import {
   type GridRow,
 } from "../../../components/EditableGrid";
 import { formatMoney } from "../../../lib/money";
+import { accountChoiceLabel } from "../../../../shared/accountPicker";
 
 export type JournalGridRow = GridRow & {
   accountId: string;
@@ -52,7 +53,7 @@ export function rowTagIds(row: GridRow): string[] {
 }
 
 type Options = {
-  accounts: Array<{ _id: string; code?: string | null; name: string; accountType: string }>;
+  accounts: Array<{ _id: string; code?: string | null; name: string; accountType: string; archivedAtISO?: string | null }>;
   /** "journal" shows program, counterparty and grant; "opening" keeps it to accounts, amounts and funds. */
   variant?: "journal" | "opening";
   fundRestrictions?: LinkOption[];
@@ -92,7 +93,7 @@ export function useJournalLinesGrid({ accounts, variant = "journal", fundRestric
   const columns = useMemo<GridColumn<JournalGridRow>[]>(() => {
     const accountOptions: GridOption[] = accounts.map((account) => ({
       value: String(account._id),
-      label: account.code ? `${account.code} · ${account.name}` : account.name,
+      label: accountChoiceLabel(account, account.code ? `${account.code} · ${account.name}` : account.name),
       hint: account.accountType,
       keywords: [account.code, account.name].filter((word): word is string => Boolean(word)),
     }));

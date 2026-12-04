@@ -4,11 +4,13 @@ import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useCreateIntent } from "@/hooks/useCreateIntent";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { pickableAccounts } from "../../../../shared/accountPicker";
+import type { GridAccount } from "../registers/JournalEntryEditor";
 import { CreateMenu } from "../../../components/CreateMenu";
 import { MoreActionsMenu } from "../../../components/MoreActionsMenu";
 import { useMutation, useQuery } from "convex/react";
-import { ArrowLeft, Download, FileSpreadsheet, GitCompareArrows, Landmark, Lock, PlusCircle, Scale, Split, Unlock } from "lucide-react";
+import { Download, FileSpreadsheet, GitCompareArrows, Landmark, Lock, PlusCircle, Scale, Split, Unlock } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useSociety } from "../../../hooks/useSociety";
@@ -178,7 +180,6 @@ export function AccountingWorkbenchPage() {
   const actingUserId = useCurrentUserId() ?? undefined;
   const toast = useToast();
   const confirm = useConfirm();
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const focusedEntryId = searchParams.get("entry");
   const [drawer, setDrawerState] = useState<DrawerKind>(null);
@@ -258,7 +259,7 @@ export function AccountingWorkbenchPage() {
   const fundOptions = useMemo(() => (fundRestrictions ?? []).map((row: any) => ({ value: String(row._id), label: row.name })), [fundRestrictions]);
   const grantOptions = useMemo(() => (grants ?? []).map((row: any) => ({ value: String(row._id), label: row.title })), [grants]);
   // Pickers leave out accounts archived in the chart of accounts; reports still show their activity.
-  const chartAccounts = useMemo(() => (accounts ?? []).filter((account: { archivedAtISO?: string | null }) => !account.archivedAtISO), [accounts]);
+  const chartAccounts = useMemo(() => pickableAccounts<GridAccount & { currency?: string }>(accounts ?? []), [accounts]);
   const journalGrid = useJournalLinesGrid({ accounts: chartAccounts, counterparties: counterpartyOptions, fundRestrictions: fundOptions, grants: grantOptions });
   const openingGrid = useJournalLinesGrid({ accounts: chartAccounts, variant: "opening", fundRestrictions: fundOptions });
   useBeforeUnloadGuard((drawer === "journal" && journalGrid.changeset.dirty) || (drawer === "opening" && openingGrid.changeset.dirty));
@@ -543,7 +544,7 @@ export function AccountingWorkbenchPage() {
         info={
           <>
             <p>
-              Reconcile each bank statement on <Link to="/app/reconciliation">Bank reconciliation</Link>: it ticks off the bank
+              Reconcile each bank statement on <Link to="/app/reconciliation">Reconciliation</Link> (under Banking): it ticks off the bank
               lines and compares the statement with the books, listing outstanding cheques and deposits in transit.
             </p>
             <p>
@@ -554,7 +555,6 @@ export function AccountingWorkbenchPage() {
         }
         actions={
           <>
-            <Link className="btn-action" to="/app/financials"><ArrowLeft size={12} /> Financials</Link>
             <MoreActionsMenu
               items={[
                 {
@@ -567,7 +567,6 @@ export function AccountingWorkbenchPage() {
                 { id: "period", label: "Add fiscal period", icon: <PlusCircle size={14} />, disabled: !canWrite, onSelect: startNewPeriod },
                 { id: "opening", label: "Opening balances", icon: <FileSpreadsheet size={14} />, disabled: !canWrite, onSelect: () => setDrawer("opening") },
                 { id: "backfill", label: "Post bank transactions to journal", icon: <FileSpreadsheet size={14} />, disabled: !canWrite || busy, onSelect: () => setDrawer("backfill") },
-                { id: "bank-reconciliation", label: "Bank reconciliation", icon: <GitCompareArrows size={14} />, onSelect: () => navigate("/app/reconciliation") },
               ]}
             />
             <CreateMenu
@@ -579,7 +578,6 @@ export function AccountingWorkbenchPage() {
                 // the other entries as well as with the setup tools under More.
                 { id: "opening", label: "Opening balances", icon: <FileSpreadsheet size={14} />, onSelect: () => setDrawer("opening") },
                 { id: "candidate", label: "Allocate imported transaction", icon: <Split size={14} />, onSelect: () => setDrawer("candidate") },
-                { id: "reconciliation", label: "Bank reconciliation", icon: <Scale size={14} />, onSelect: () => navigate("/app/reconciliation") },
               ]}
             />
           </>
@@ -640,7 +638,7 @@ export function AccountingWorkbenchPage() {
           <div className="card__head">
             <h2 className="card__title">Reconciliation</h2>
             <span className="card__subtitle">Statements are reconciled against the bank lines and the books in one place.</span>
-            <Link className="btn-action books-card-link" to="/app/reconciliation"><Scale size={12} aria-hidden="true" /> Bank reconciliation</Link>
+            <Link className="btn-action books-card-link" to="/app/reconciliation"><Scale size={12} aria-hidden="true" /> Open Reconciliation</Link>
           </div>
           {(ledgerRuns ?? []).length > 0 ? (
             <div className="accounting-list" aria-label="Earlier ledger reconciliations">
@@ -660,7 +658,7 @@ export function AccountingWorkbenchPage() {
             </div>
           ) : (
             <div className="muted accounting-empty">
-              Reconcile each bank or card statement on Bank reconciliation. It lists outstanding cheques and deposits in transit, and keeps a report with each completed statement.
+              Reconcile each bank or card statement on Reconciliation. It lists outstanding cheques and deposits in transit, and keeps a report with each completed statement.
             </div>
           )}
         </section>

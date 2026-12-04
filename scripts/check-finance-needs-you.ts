@@ -261,6 +261,7 @@ const users = [
   { _id: "u_book", societyId: S, role: "Bookkeeper", status: "Active", displayName: "Bo", authIssuer: issuer, authSubject: "sub-u_book" },
   { _id: "u_member", societyId: S, role: "Member", status: "Active", displayName: "Mo", authIssuer: issuer, authSubject: "sub-u_member" },
   { _id: "u_claimant", societyId: S, role: "Treasurer", status: "Active", displayName: "Cal", authIssuer: issuer, authSubject: "sub-u_claimant" },
+  { _id: "u_owner", societyId: S, role: "Owner", status: "Active", displayName: "Oz", authIssuer: issuer, authSubject: "sub-u_owner" },
 ];
 const txn = (id: string, patch: Record<string, unknown>) => ({ _id: id, societyId: S, connectionId: "conn", accountId: "acc_bank", externalId: id, date: "2026-11-10", description: id, amountCents: -1_000, ...patch });
 const manyUnreviewed = Array.from({ length: 105 }, (_, index) => txn(`bulk_${index}`, { category: "Rent", reviewedAtISO: undefined }));
@@ -301,6 +302,32 @@ const seed: Record<string, Array<Record<string, unknown> & { _id: string }>> = {
     { _id: "bill_late", societyId: S, status: "approved", dueDate: day(-14), totalCents: 12_000, paidCents: 0, currency: "CAD", payments: [], approvals: [] },
     { _id: "bill_soon", societyId: S, status: "scheduled", dueDate: day(3), totalCents: 7_000, paidCents: 0, currency: "CAD", payments: [], approvals: [] },
     { _id: "bill_later", societyId: S, status: "approved", dueDate: day(40), totalCents: 7_000, paidCents: 0, currency: "CAD", payments: [], approvals: [] },
+    // Waiting for approval: one anyone may approve, one the Treasurer edited (an editor never approves it).
+    { _id: "bill_waiting", societyId: S, status: "awaiting_approval", dueDate: day(20), totalCents: 5_000, currency: "CAD", payments: [], approvals: [], vendorName: "Hydro", submittedByUserId: "u_claimant" },
+    { _id: "bill_edited", societyId: S, status: "awaiting_approval", dueDate: day(20), totalCents: 6_000, currency: "CAD", payments: [], approvals: [], vendorName: "Gas", submittedByUserId: "u_claimant", editedByUserIds: ["u_treasurer"] },
+  ],
+  // A payment run the Treasurer made waits for someone else; Cal's waits for the Treasurer.
+  paymentBatches: [
+    { _id: "batch_mine", societyId: S, status: "awaiting_approval", totalCents: 5_000, makerKey: "u_treasurer", approvals: [], items: [] },
+    { _id: "batch_theirs", societyId: S, status: "awaiting_approval", totalCents: 5_000, makerKey: "u_claimant", approvals: [], items: [] },
+  ],
+  // Finished pay runs: posted (calculated and imported), not posted (entered by hand); a future, a reversed and another workspace's run don't count.
+  payRuns: [
+    { _id: "run_calc_posted", societyId: S, payDate: day(-10), periodStart: day(-24), periodEnd: day(-10), calculationId: "pc_done", source: "native", netCents: 1_000, paidNetCents: 1_000 },
+    { _id: "run_entered", societyId: S, payDate: day(-20), periodStart: day(-34), periodEnd: day(-20), source: "manual" },
+    { _id: "run_imported_posted", societyId: S, payDate: day(-30), periodStart: day(-44), periodEnd: day(-30), source: "import", transactionId: "t_reviewed" },
+    { _id: "run_future", societyId: S, payDate: day(10), periodStart: day(-4), periodEnd: day(10), source: "manual" },
+    { _id: "run_reversed", societyId: S, payDate: day(-40), periodStart: day(-54), periodEnd: day(-40), source: "manual", reversedDate: day(-35) },
+    { _id: "run_other", societyId: OTHER, payDate: day(-20), periodStart: day(-34), periodEnd: day(-20), source: "manual" },
+  ],
+  journalEntries: [
+    { _id: "je_calc", societyId: S, status: "posted", source: "payroll_accrual", sourceExternalId: "payroll:pc_done:accrual", entryDate: day(-10) },
+    { _id: "je_import", societyId: S, status: "posted", source: "payroll_register_run", sourceExternalId: "payroll-run:run_imported_posted", entryDate: day(-30) },
+    { _id: "je_draft_entered", societyId: S, status: "draft", source: "payroll_register_run", sourceExternalId: "payroll-run:run_entered", entryDate: day(-20) },
+  ],
+  payrollEmployeeRequests: [
+    { _id: "req_pending", societyId: S, employeeId: "emp_1", kind: "address", status: "pending", submittedAtISO: "2026-12-01T00:00:00.000Z", receivedOn: "2026-12-01" },
+    { _id: "req_done", societyId: S, employeeId: "emp_1", kind: "td1", status: "approved", submittedAtISO: "2026-11-01T00:00:00.000Z", receivedOn: "2026-11-01" },
   ],
   receiptInboxItems: [
     { _id: "r1", societyId: S, status: "unmatched" },
@@ -345,9 +372,33 @@ assert.deepEqual(c.invoicesOverdue?.amounts, [{ currency: "CAD", cents: 20_000 }
 assert.deepEqual(treasurer.receivables, { outstanding: [{ currency: "CAD", cents: 28_000 }], outstandingCount: 2, overdue: [{ currency: "CAD", cents: 20_000 }], overdueCount: 1, partial: false }, "receivables: everything still owed on sent invoices, and the overdue part");
 assert.equal(c.billsOverdue?.count, 1);
 assert.equal(c.billsDueSoon?.count, 1, "due within seven days of today (the organization's date)");
-assert.equal(c.payrollDrafts?.count, 1);
+assert.equal(c.billsToApprove?.count, 1, "approvals come from expenseReports:waitingForMe: a bill you edited is not yours to approve");
+assert.equal(c.batchesToApprove?.count, 1, "a payment run you made waits for someone else");
+assert.deepEqual(
+  [c.claimsToApprove?.count, c.billsToApprove?.count, c.batchesToApprove?.count],
+  await (async () => {
+    const { waitingForMePortable } = await import("../shared/functions/financeNotifications");
+    const waiting = await waitingForMePortable(ctxFor("u_treasurer"), { societyId: S });
+    return [waiting.claims, waiting.bills, waiting.payments];
+  })(),
+  "the card and the approvals count say the same",
+);
+assert.equal(c.payrollDrafts?.count, 1, "a draft nobody prepared waits for the Treasurer, who may approve payroll");
 assert.equal(c.payrollToPost?.count, 1);
+assert.equal(c.payrollNotInBooks?.count, 1, "only the run entered by hand is not in the books (its entry is a draft); future, reversed and other workspaces' runs don't count");
 assert.equal(c.payrollRemittancesDue?.count, 1);
+assert.equal(c.employeeRequests?.count ?? 0, 0, "a Treasurer cannot open payroll records, so employee requests are not counted for them");
+const owner = await home.needsYouPortable(ctxFor("u_owner"), { societyId: S });
+assert.equal(owner.counts.employeeRequests?.count, 1, "pending pay page requests, for someone who may review them");
+assert.equal(owner.counts.payrollNotInBooks?.count, 1);
+{
+  const lines = visibleNeedsYouLines(owner.counts, everyone).map((row) => row.text);
+  assert.ok(lines.includes("1 request from employees waiting for review"), lines.join(" | "));
+  assert.ok(lines.includes("1 finished pay run not posted to the books"), lines.join(" | "));
+  const noWrite = visibleNeedsYouLines(owner.counts, { can: (permission) => permission !== "employees:write", moduleEnabled: () => true });
+  assert.ok(!noWrite.some((row) => row.line.key === "employeeRequests"), "employee requests need the payroll-record permission");
+  assert.ok(visibleNeedsYouLines(owner.counts, everyone).every((row) => row.line.href.startsWith("/app/") && !row.line.href.includes("?tab=transactions")), "lines link to the pages' own addresses");
+}
 assert.equal(c.accountsUnreconciled?.count, 1, "the card has lines after its last reconciled month; the bank is reconciled to last month");
 
 const bookkeeper = await home.needsYouPortable(ctxFor("u_book"), { societyId: S });

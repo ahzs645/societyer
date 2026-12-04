@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { ArrowDownRight, ArrowRight, ArrowUpRight } from "lucide-react";
 import { InfoPopover } from "./InfoPopover";
 import { Money } from "./Money";
+import { looksLikeMoneyText } from "../lib/hideAmounts";
 
 export type StatTileTone = "neutral" | "ok" | "danger" | "warn" | "info";
 
@@ -46,6 +47,12 @@ export type StatTileProps = {
   actionLabel?: string;
   /** Smaller value type for long text values (names, dates). */
   compact?: boolean;
+  /**
+   * The value is an amount of money, masked while amounts are hidden
+   * (lib/hideAmounts). A <Money> value masks itself, and a text value with a
+   * currency sign is recognised; set this for anything else that is money.
+   */
+  money?: boolean;
   className?: string;
 };
 
@@ -72,11 +79,13 @@ export function StatTile({
   pressed,
   actionLabel,
   compact,
+  money,
   className,
 }: StatTileProps) {
   const interactive = Boolean(href || onClick);
   const labelText = typeof label === "string" ? label : undefined;
   const classes = ["stat", "stat-tile"];
+  if (money ?? looksLikeMoneyText(value)) classes.push("stat-tile--money");
   if (tone !== "neutral") classes.push(`stat--${tone}`, `stat-tile--${tone}`);
   if (info) classes.push("stat--has-tooltip");
   if (interactive) classes.push("stat-tile--interactive");

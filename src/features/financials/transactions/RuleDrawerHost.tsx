@@ -99,7 +99,7 @@ export function useRuleDrawerHost(societyId: string | undefined, canWrite: boole
     [remove, reorder, societyId, toast, upsert, workspace],
   );
 
-  const accountPrompt = useNewAccountPrompt(societyId);
+  const accountPrompt = useNewAccountPrompt(societyId, workspace?.accounts);
   const createAccount = accountPrompt.prompt;
 
   const api_ = useMemo<RuleDrawerApi>(

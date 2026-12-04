@@ -164,7 +164,7 @@ export function TransactionsToolbarActions({
   const navigate = useNavigate();
   const importMenu: MenuItem[] = [
     ...(canWrite ? [{ id: "statement", label: "Import a bank statement", hint: "OFX, QFX, QBO or CSV", icon: <FileUp size={14} />, onSelect: onImportStatement }] : []),
-    { id: "receipts", label: "Match receipts", hint: "The receipt inbox", icon: <Inbox size={14} />, right: receiptsWaiting, onSelect: () => navigate("/app/financials/receipts") },
+    { id: "receipts", label: "Match receipts", hint: "The receipt inbox", icon: <Inbox size={14} />, right: receiptsWaiting, onSelect: () => navigate("/app/financials/receipt-inbox") },
     ...importItems,
   ];
   return (

@@ -72,6 +72,36 @@ export function payrollHomePayDates(employers: ReadonlyArray<{ year: number; pay
   return dates.sort((a, b) => a.payDate.localeCompare(b.payDate));
 }
 
+/**
+ * Calculated pay runs to act on: drafts the person looking may approve,
+ * drafts waiting for someone else, and approved runs not finalized. One
+ * bounded page of this and last year's runs. Shared with the finance
+ * "Needs you" card so both say the same. The caller checks employees:read.
+ */
+export async function payrollCalculationTodos(ctx: PortableQueryCtx, societyId: string, year: number): Promise<NonNullable<PayrollHomeSummary["calculations"]>> {
+  const page = await ctx.db
+    .query<PayrollRow>("payrollCalculations")
+    .withIndex("by_society_pay_date", (q) => q.eq("societyId", societyId).gte("payDate", `${year - 1}-01-01`))
+    .order("desc")
+    .paginate({ numItems: CALCULATION_PAGE, cursor: null, maximumBytesRead: 4_000_000 });
+  const calculations = page.page;
+  const drafts = calculations.filter((row) => row.status === "draft");
+  // The same rule approve enforces: the preparer waits for another approver
+  // unless nobody else can approve or the workspace lets preparers approve.
+  const viewer = drafts.length ? await requireSocietyMembership(ctx, societyId) : null;
+  const viewerId = viewer ? String(viewer._id) : "";
+  const viewerApproves = viewer ? canApprovePayrollRole(viewer.role) : false;
+  const otherApprovers = viewer ? (await payrollApprovers(ctx, societyId)).filter((user) => String(user._id) !== viewerId).length : 0;
+  const selfApproval = otherApprovers > 0 && (await payrollSelfApprovalAllowed(ctx, societyId));
+  const waitsForOthers = (row: PayrollRow) => !viewerApproves || (String(payrollPreparer(row).userId ?? "") === viewerId && otherApprovers > 0 && !selfApproval);
+  return {
+    drafts: todo(drafts.filter((row) => !waitsForOthers(row))),
+    awaitingOthers: todo(drafts.filter(waitsForOthers)),
+    approved: todo(calculations.filter((row) => row.status === "approved")),
+    complete: page.isDone,
+  };
+}
+
 export async function payrollHomePortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }): Promise<PayrollHomeSummary> {
   await requirePermissionPortable(ctx, societyId, "financials:read");
   const { today } = await payrollOrganization(ctx, societyId);
@@ -97,27 +127,7 @@ export async function payrollHomePortable(ctx: PortableQueryCtx, { societyId }: 
   };
   if (!(await canReadEmployees(ctx, societyId))) return base;
 
-  const page = await ctx.db
-    .query<PayrollRow>("payrollCalculations")
-    .withIndex("by_society_pay_date", (q) => q.eq("societyId", societyId).gte("payDate", `${year - 1}-01-01`))
-    .order("desc")
-    .paginate({ numItems: CALCULATION_PAGE, cursor: null, maximumBytesRead: 4_000_000 });
-  const calculations = page.page;
-  const drafts = calculations.filter((row) => row.status === "draft");
-  // The same rule approve enforces: the preparer waits for another approver
-  // unless nobody else can approve or the workspace lets preparers approve.
-  const viewer = drafts.length ? await requireSocietyMembership(ctx, societyId) : null;
-  const viewerId = viewer ? String(viewer._id) : "";
-  const viewerApproves = viewer ? canApprovePayrollRole(viewer.role) : false;
-  const otherApprovers = viewer ? (await payrollApprovers(ctx, societyId)).filter((user) => String(user._id) !== viewerId).length : 0;
-  const selfApproval = otherApprovers > 0 && (await payrollSelfApprovalAllowed(ctx, societyId));
-  const waitsForOthers = (row: PayrollRow) => !viewerApproves || (String(payrollPreparer(row).userId ?? "") === viewerId && otherApprovers > 0 && !selfApproval);
-  base.calculations = {
-    drafts: todo(drafts.filter((row) => !waitsForOthers(row))),
-    awaitingOthers: todo(drafts.filter(waitsForOthers)),
-    approved: todo(calculations.filter((row) => row.status === "approved")),
-    complete: page.isDone,
-  };
+  base.calculations = await payrollCalculationTodos(ctx, societyId, year);
 
   const [profiles, employees] = await Promise.all([
     ctx.db.query<Row>("payrollEmployeeProfiles").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(PEOPLE_LIMIT + 1),

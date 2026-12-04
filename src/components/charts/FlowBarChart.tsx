@@ -105,7 +105,7 @@ export function FlowBarChart({ rows, ariaLabel, mode = "diverging", showNet = fa
               {geo.ticks.map((tick) => (
                 <g key={tick}>
                   <line x1={geo.left} x2={geo.left + geo.plotW} y1={geo.y(tick)} y2={geo.y(tick)} className={tick === 0 ? "chart-zero" : undefined} />
-                  <text x={geo.left - 8} y={geo.y(tick)} dy="0.32em" textAnchor="end" className="chart-axis-label">{formatAxis(tick)}</text>
+                  <text x={geo.left - 8} y={geo.y(tick)} dy="0.32em" textAnchor="end" className="chart-axis-label chart-axis-label--value">{formatAxis(tick)}</text>
                 </g>
               ))}
               {rows.map((row, i) => geo.labelIdx.has(i) && (

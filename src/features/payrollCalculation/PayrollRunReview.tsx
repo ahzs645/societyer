@@ -721,6 +721,9 @@ export function PayrollSavedReview({
                   );
                 if (field.name === "journalEntryId")
                   return payment.journalEntryId ? <Link to={journalEntryHref(payment.journalEntryId)}>Open journal entry</Link> : <span className="muted">—</span>;
+                // The bank line, not its id.
+                if (field.name === "transactionId")
+                  return payment.transactionId ? <Link to={transactionHref(payment.transactionId)}>Open bank transaction</Link> : <span className="muted">—</span>;
                 return undefined;
               }}
               renderPhoneCard={(payment, { open, selecting }) => (

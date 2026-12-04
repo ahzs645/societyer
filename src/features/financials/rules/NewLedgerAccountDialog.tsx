@@ -7,6 +7,7 @@ import { Field } from "../../../components/ui";
 import { Select } from "../../../components/Select";
 import { useToast } from "../../../components/Toast";
 import { ledgerAccountsOf } from "../../../../shared/transactionRules";
+import { accountChoiceLabel, pickableAccounts, sameNamedAccount, type ArchivableAccount } from "../../../../shared/accountPicker";
 
 /** The ledger account types a category can be (bank and card accounts hold the money instead). */
 const TYPE_OPTIONS = [
@@ -40,6 +41,8 @@ export function NewLedgerAccountDialog({
   societyId,
   initialName = "",
   defaultType = "Expense",
+  existingAccounts,
+  onUseExisting,
   onClose,
   onCreated,
 }: {
@@ -48,6 +51,10 @@ export function NewLedgerAccountDialog({
   initialName?: string;
   /** Money in suggests a revenue account, money out an expense account. */
   defaultType?: LedgerType;
+  /** The chart's accounts, to point out one with the same name (an archived one says so). */
+  existingAccounts?: readonly (ArchivableAccount & { name: string; code?: string; accountType?: string })[];
+  /** Pick the same-named account instead of adding a twin. */
+  onUseExisting?: (accountId: string) => void;
   onClose: () => void;
   onCreated: (account: CreatedLedgerAccount) => void;
 }) {
@@ -60,6 +67,7 @@ export function NewLedgerAccountDialog({
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const twin = existingAccounts ? sameNamedAccount(ledgerAccountsOf(existingAccounts), name) : null;
 
   useEffect(() => {
     if (!open) return;
@@ -124,6 +132,22 @@ export function NewLedgerAccountDialog({
         <Field label="Name" required error={error ?? undefined}>
           <input className="input" value={name} autoFocus maxLength={120} placeholder="e.g. Volunteer appreciation" onChange={(event) => setName(event.target.value)} />
         </Field>
+        {twin && (
+          <p className="new-ledger-account__twin" role="status">
+            {twin.archived ? (
+              <>{accountChoiceLabel(twin.account)} is in the chart of accounts but archived. Restore it on Chart of accounts, or give this account another name.</>
+            ) : (
+              <>
+                There is already an account named {accountChoiceLabel(twin.account)}.{" "}
+                {onUseExisting && (
+                  <button type="button" className="btn btn--sm btn--ghost" onClick={() => { onUseExisting(twin.account._id); onClose(); }}>
+                    Use it
+                  </button>
+                )}
+              </>
+            )}
+          </p>
+        )}
         <Field label="Type">
           <Select
             value={accountType}
@@ -157,7 +181,11 @@ export const NEW_ACCOUNT_SELECT_OPTION = { value: NEW_ACCOUNT_OPTION, label: "+ 
  * dialog and resolves with the account, or null when the person cancels.
  * Render `element` once.
  */
-export function useNewAccountPrompt(societyId: string | undefined) {
+export function useNewAccountPrompt(
+  societyId: string | undefined,
+  /** The chart's accounts, so a same-named one is pointed out instead of duplicated. */
+  existingAccounts?: readonly (ArchivableAccount & { name: string; code?: string; accountType?: string })[],
+) {
   const [request, setRequest] = useState<{ initialName: string; defaultType: LedgerType; resolve: (account: CreatedLedgerAccount | null) => void } | null>(null);
   const prompt = useCallback(
     (initialName = "", defaultType: LedgerType = "Expense") =>
@@ -170,6 +198,11 @@ export function useNewAccountPrompt(societyId: string | undefined) {
       societyId={societyId}
       initialName={request?.initialName}
       defaultType={request?.defaultType}
+      existingAccounts={existingAccounts}
+      onUseExisting={(accountId) => {
+        const account = existingAccounts?.find((row) => row._id === accountId);
+        if (account) request?.resolve({ _id: account._id, name: account.name, ...(account.code ? { code: account.code } : {}), accountType: account.accountType ?? "Expense" });
+      }}
       onClose={() => {
         request?.resolve(null);
         setRequest(null);
@@ -204,7 +237,7 @@ export function LedgerAccountSelect({
 }: {
   societyId: string;
   value: string;
-  accounts: readonly { _id: string; name: string; code?: string; accountType?: string }[];
+  accounts: readonly { _id: string; name: string; code?: string; accountType?: string; archivedAtISO?: string | null }[];
   canCreate: boolean;
   onChange: (accountId: string, created?: CreatedLedgerAccount) => void;
   placeholder?: string;
@@ -217,8 +250,9 @@ export function LedgerAccountSelect({
   "aria-label"?: string;
 }) {
   const [creating, setCreating] = useState(false);
+  // Archived chart accounts are not offered, unless this record already uses one.
   const options = [
-    ...ledgerAccountsOf(accounts).map((account) => ({ value: account._id, label: `${account.code ? `${account.code} ` : ""}${account.name}`, hint: account.accountType })),
+    ...pickableAccounts(ledgerAccountsOf(accounts), value).map((account) => ({ value: account._id, label: accountChoiceLabel(account), hint: account.accountType })),
     ...(canCreate ? [NEW_ACCOUNT_SELECT_OPTION] : []),
   ];
   return (
@@ -243,6 +277,8 @@ export function LedgerAccountSelect({
         open={creating}
         societyId={societyId}
         defaultType={defaultType}
+        existingAccounts={accounts}
+        onUseExisting={(accountId) => onChange(accountId)}
         onClose={() => setCreating(false)}
         onCreated={(account) => onChange(account._id, account)}
       />

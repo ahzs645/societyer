@@ -30,6 +30,7 @@ export const SHORTCUTS = {
   toggleSidebar: { keys: ["Mod", "\\"], label: "Collapse the sidebar to icons / expand it" },
   hideSidebar: { keys: ["Mod", "Shift", "\\"], label: "Hide or show the sidebar (focus mode)" },
   inspector: { keys: ["Alt", "O"], label: "Toggle the inspector panel" },
+  hideAmounts: { keys: ["Alt", "Shift", "H"], label: "Hide or show dollar amounts (for screen sharing)", keywords: ["privacy", "private mode", "presentation", "mask", "balances"] },
   goDashboard: { keys: ["G", "D"], label: "Go to the dashboard", sequence: true },
   goTasks: { keys: ["G", "T"], label: "Go to tasks", sequence: true },
   goMeetings: { keys: ["G", "M"], label: "Go to meetings", sequence: true },
@@ -76,6 +77,7 @@ export const SHORTCUT_SECTIONS: ShortcutSection[] = [
       SHORTCUTS.toggleSidebar,
       SHORTCUTS.hideSidebar,
       SHORTCUTS.inspector,
+      SHORTCUTS.hideAmounts,
     ],
   },
   {

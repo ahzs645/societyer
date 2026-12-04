@@ -57,6 +57,13 @@ const documents = [
   doc("reimbursementReceipt"),
   doc("inboxBill", { category: "Bill", tags: ["bill"] }),
   doc("linkedInboxBill", { category: "Bill", tags: ["bill"] }),
+  // A statement reconciled after hundreds of others: found by its index, not a capped scan.
+  doc("lateStatement", { category: "FinancialStatement", tags: ["bank statement"] }),
+  // A bill paid from a bank line ("Match to…"): its file is cited by the bill.
+  doc("matchedBillPdf", { category: "Bill", tags: ["bill"] }),
+  // Refused: attached only to a journal entry (an array on a large table, no
+  // index by document), so it is not a citation the grant can look up.
+  doc("journalOnly", { category: "Receipt" }),
   // Refused, though a finance record cites each of them:
   doc("payStub", { category: "Payroll" }),
   doc("payTagged", { category: "Receipt", tags: ["pay statement"] }),
@@ -102,6 +109,8 @@ const db = new MemoryDb({
       { _id: "bills_2", societyId, vendorName: "Landlord", billDate: "2026-05-01", dueDate: "2026-05-30", status: "draft", terms: "net_30", currency: "CAD", lines: [], totalCents: 1000, paidCents: 0, payments: [], approvals: [], timeline: [], createdAtISO: now, updatedAtISO: now, documentId: "documents_agreement", documentSha256: "sha_agreement" },
       // Made from an inbox document earlier ("Make a bill"); the inbox item below points back at it.
       { _id: "bills_made", societyId, vendorName: "Hall rental", billDate: "2026-05-02", dueDate: "2026-06-01", status: "draft", terms: "net_30", currency: "CAD", lines: [], totalCents: 0, paidCents: 0, payments: [], approvals: [], timeline: [], createdAtISO: now, updatedAtISO: now, documentId: "documents_linkedInboxBill" },
+      // Paid from a bank line through "Match to…": the bill keeps citing its file.
+      { _id: "bills_matched", societyId, vendorName: "Hydro", billDate: "2026-05-01", dueDate: "2026-05-30", status: "paid", terms: "net_30", currency: "CAD", lines: [], totalCents: 1000, paidCents: 1000, payments: [{ key: "p1", date: "2026-05-02", amountCents: 1000, transactionId: "financialTransactions_t1" }], approvals: [], timeline: [], createdAtISO: now, updatedAtISO: now, documentId: "documents_matchedBillPdf" },
       // Another workspace's bill with the same file bytes as this workspace's inbox bill.
       { _id: "bills_other", societyId: otherSocietyId, vendorName: "Elsewhere", billNumber: "X-1", billDate: "2026-05-01", dueDate: "2026-05-30", status: "draft", terms: "net_30", currency: "CAD", lines: [], totalCents: 0, paidCents: 0, payments: [], approvals: [], timeline: [], createdAtISO: now, updatedAtISO: now, documentId: "documents_otherWorkspaceBill", documentSha256: SAME_BYTES },
     ],
@@ -117,12 +126,17 @@ const db = new MemoryDb({
       { _id: "reconciliationPeriods_1", societyId, accountId: "financialAccounts_cash", startDate: "2026-05-01", endDate: "2026-05-31", endingBalanceCents: 0, statementDocumentId: "documents_statement", status: "completed", createdAtISO: now, updatedAtISO: now },
       // Someone cited board minutes as a bank statement: their title must not reach a finance seat.
       { _id: "reconciliationPeriods_minutes", societyId, accountId: "financialAccounts_minutes", startDate: "2026-05-01", endDate: "2026-05-31", endingBalanceCents: 0, statementDocumentId: "documents_minutesDoc", status: "completed", createdAtISO: now, updatedAtISO: now },
+      // Five hundred earlier statements, then the one citing lateStatement: a scan capped at 500 would miss it.
+      ...Array.from({ length: 500 }, (_, index) => ({ _id: `reconciliationPeriods_filler_${index}`, societyId, accountId: "financialAccounts_cash", startDate: "2010-01-01", endDate: "2010-01-31", endingBalanceCents: 0, status: "completed", createdAtISO: now, updatedAtISO: now })),
+      { _id: "reconciliationPeriods_late", societyId, accountId: "financialAccounts_cash", startDate: "2026-06-01", endDate: "2026-06-30", endingBalanceCents: 0, statementDocumentId: "documents_lateStatement", status: "completed", createdAtISO: now, updatedAtISO: now },
+      // Another workspace's statement citing this workspace's document grants nothing.
+      { _id: "reconciliationPeriods_foreign", societyId: otherSocietyId, accountId: "financialAccounts_x", startDate: "2026-05-01", endDate: "2026-05-31", endingBalanceCents: 0, statementDocumentId: "documents_uncitedReceipt", status: "completed", createdAtISO: now, updatedAtISO: now },
     ],
     financialAccounts: [
       { _id: "financialAccounts_cash", societyId, name: "Chequing", accountType: "Bank", currency: "CAD", balanceCents: 0, isRestricted: false },
       { _id: "financialAccounts_minutes", societyId, name: "Savings", accountType: "Bank", currency: "CAD", balanceCents: 0, isRestricted: false },
     ],
-    journalEntries: [{ _id: "journalEntries_1", societyId, date: "2026-05-15", memo: "Supplies", status: "posted", source: "manual", createdAtISO: now, updatedAtISO: now }],
+    journalEntries: [{ _id: "journalEntries_1", societyId, date: "2026-05-31", memo: "Accrual", source: "manual", status: "posted", sourceDocumentIds: ["documents_journalOnly"], createdAtISO: now, updatedAtISO: now }],
     adjustingEntries: [{ _id: "adjustingEntries_1", societyId, date: "2026-05-31", memo: "Accrual", reason: "Year end", lines: [], status: "proposed", proposedByName: "Accountant", proposedAtISO: now, sourceDocumentIds: ["documents_adjustmentSupport"], createdAtISO: now, updatedAtISO: now }],
     reimbursementImportEntries: [{ _id: "reimbursementImportEntries_1", societyId, sourceTransactionId: "financialTransactions_t1", accountName: "Cash", claimantName: "Sam", date: "2026-05-01", description: "Paid back", amountCents: 1000, currency: "CAD", receiptDocumentId: "documents_reimbursementReceipt", state: "review", createdAtISO: now, updatedAtISO: now }],
     meetingMaterials: [{ _id: "meetingMaterials_1", societyId, meetingId: "meetings_board", documentId: "documents_meetingMaterial", label: "Treasurer's report", accessLevel: "board", createdAtISO: now }],
@@ -160,8 +174,8 @@ const versionOpens = async (rt: PortableRuntime, key: string) => {
   }
 };
 
-const allowed = ["txnReceipt", "billPdf", "claimReceipt", "inboxReceipt", "statement", "adjustmentSupport", "reimbursementReceipt", "inboxBill", "linkedInboxBill"];
-const refused = ["payStub", "payTagged", "meetingMaterial", "meetingFiled", "committeeFiled", "inCameraSource", "minutesDoc", "policyDoc", "governanceSection", "confidential", "agreement", "archived", "uncitedReceipt"];
+const allowed = ["txnReceipt", "billPdf", "claimReceipt", "inboxReceipt", "statement", "adjustmentSupport", "reimbursementReceipt", "inboxBill", "linkedInboxBill", "lateStatement", "matchedBillPdf"];
+const refused = ["payStub", "payTagged", "meetingMaterial", "meetingFiled", "committeeFiled", "inCameraSource", "minutesDoc", "policyDoc", "governanceSection", "confidential", "agreement", "archived", "uncitedReceipt", "journalOnly"];
 
 for (const [label, rt] of [["Bookkeeper", bookkeeper], ["Accountant", accountant]] as const) {
   for (const key of allowed) {

@@ -8,6 +8,7 @@ import type { GridOption } from "../../../components/EditableGrid/types";
 import { isSplitTransaction, transactionLines, type TransactionLine } from "../../../../shared/transactionLines";
 import { categoryAccountOptions, transactionRowLock, type InlineEditAccount, type InlineEditFund, type TransactionRow } from "./transactionInlineEditRules";
 import { NEW_ACCOUNT_OPTION, NEW_ACCOUNT_SELECT_OPTION, type CreatedLedgerAccount, type LedgerType } from "../rules/NewLedgerAccountDialog";
+import { usePickableAccounts } from "../usePickableAccounts";
 
 /**
  * Spreadsheet editing for the Financials transactions table (RecordTable grid
@@ -43,11 +44,14 @@ export function useTransactionInlineEdit({
   const settings = useQuery(api.accounting.booksSettings, societyId ? { societyId: societyId as Id<"societies"> } : "skip") as { closeDate: string | null } | undefined;
   const closeDate = settings?.closeDate ?? null;
 
+  // Labels cover every account (a line on an archived account still reads its name);
+  // the picker offers only accounts not archived (shared/accountPicker.ts).
   const categoryOptions = useMemo(() => categoryAccountOptions(accounts), [accounts]);
-  const categoryChoices = useMemo<GridOption[]>(
-    () => (onCreateAccount ? [...categoryOptions, { value: NEW_ACCOUNT_OPTION, label: NEW_ACCOUNT_SELECT_OPTION.label, hint: NEW_ACCOUNT_SELECT_OPTION.hint }] : categoryOptions),
-    [categoryOptions, onCreateAccount],
-  );
+  const pickable = usePickableAccounts(accounts);
+  const categoryChoices = useMemo<GridOption[]>(() => {
+    const choices = categoryAccountOptions(pickable);
+    return onCreateAccount ? [...choices, { value: NEW_ACCOUNT_OPTION, label: NEW_ACCOUNT_SELECT_OPTION.label, hint: NEW_ACCOUNT_SELECT_OPTION.hint }] : choices;
+  }, [pickable, onCreateAccount]);
   const fundOptions = useMemo<GridOption[]>(() => funds.map((fund) => ({ value: fund._id, label: fund.name, hint: fund.purpose })), [funds]);
   /** Account name for a category cell showing an account id while its save settles. */
   const accountLabels = useMemo(() => new Map(categoryOptions.map((option) => [option.value, option.label])), [categoryOptions]);

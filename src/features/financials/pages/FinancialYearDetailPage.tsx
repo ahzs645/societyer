@@ -1,7 +1,7 @@
 import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Database, ExternalLink, FileInput, Link2, PiggyBank } from "lucide-react";
+import { Database, ExternalLink, FileInput, Link2, PiggyBank } from "lucide-react";
 import { useSociety } from "../../../hooks/useSociety";
 import { PageHeader, SeedPrompt } from "../../../pages/_helpers";
 import { Badge } from "../../../components/ui";
@@ -57,7 +57,6 @@ export function FinancialYearDetailPage() {
           icon={<PiggyBank size={16} />}
           iconColor="green"
           subtitle="No financial statement rows or import evidence were found for this fiscal year."
-          actions={<Link className="btn-action" to="/app/financials"><ArrowLeft size={12} /> Back to financials</Link>}
         />
         {(allFinancials ?? []).length > 0 && (
           <div className="card">
@@ -81,7 +80,6 @@ export function FinancialYearDetailPage() {
       subtitle={financial ? `Period end ${formatDate(financial.periodEnd)}` : "Import evidence without an approved financial row."}
       icon={<PiggyBank size={16} />}
       iconColor="green"
-      actions={<Link className="btn-action finance-crumb-duplicate" to="/app/financials"><ArrowLeft size={12} /> Back</Link>}
       chips={
         <>
           {financial && <Badge tone={auditStatusTone(financial.auditStatus)}>{auditStatusLabel(financial.auditStatus)}</Badge>}

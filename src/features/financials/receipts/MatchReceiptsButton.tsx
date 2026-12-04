@@ -13,7 +13,7 @@ export function MatchReceiptsButton({ societyId }: { societyId: string }) {
   const waiting = inbox?.counts.unmatched ?? 0;
   return (
     <div className="match-receipts-entry">
-      <Link className="btn btn--sm" to="/app/financials/receipts">
+      <Link className="btn btn--sm" to="/app/financials/receipt-inbox">
         <Inbox size={12} aria-hidden="true" /> Match receipts
         {waiting > 0 && <span className="match-receipts-entry__count" aria-label={`${waiting} waiting`}>{waiting}</span>}
       </Link>

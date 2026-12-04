@@ -16,7 +16,7 @@ import { formatDate, formatDateTime, pluralize } from "../lib/format";
 import { organizationTodayISO } from "../lib/dateRanges";
 import { formatMoney } from "../lib/money";
 import { Money } from "../components/Money";
-import { useUrlTab } from "../hooks/useUrlTab";
+import { usePathTab } from "../hooks/usePathTab";
 import { VARIANCE_HELP } from "../features/financials/components/VarianceCell";
 import { BudgetLinesTable, type BudgetLine } from "../features/financials/components/BudgetLinesTable";
 import { isDemoMode } from "../lib/demoMode";
@@ -24,7 +24,7 @@ import { StatementImportDrawer } from "../features/financials/dataImports/Statem
 import { useImportFilterChips } from "../features/financials/dataImports/ImportHistory";
 import { RuleJobsProvider, TransactionCategoryCell, TransactionRulesBar } from "../features/financials/rules";
 import { ImportedDataTab } from "../features/financials/imported/ImportedDataTab";
-import { FinancialsNav } from "../features/financials/components/FinancialsNav";
+import { FINANCIALS_TABS, FINANCIALS_VIEW_PATHS, FinancialsNav } from "../features/financials/components/FinancialsNav";
 import { RuleDrawerProvider } from "../features/financials/transactions/RuleDrawerHost";
 import { TransactionsBulkBar } from "../features/financials/transactions/TransactionsBulkBar";
 import { useTransactionsSurface } from "../features/financials/transactions/useTransactionsSurface";
@@ -121,15 +121,21 @@ import { BudgetGridDrawer } from "../features/financials/components/BudgetGridDr
 // Financials › Imported data › Statements to verify (formerly the Finance imports page).
 const FinanceImportsRegisters = lazy(() => import("./EvidenceRegisters").then((m) => ({ default: m.FinanceImportsRegisters })));
 
-const FINANCIALS_TABS = ["overview", "transactions", "imported", "subscriptions"] as const;
 /** Beside the open transaction the table keeps these; the other columns fold (useRecordTableColumns). */
 const TRANSACTION_KEEP_COLUMNS = ["date", "description", "amountCents", "status"];
+/** The page title for each view (the sidebar names the views the same way). */
+const VIEW_TITLES: Record<(typeof FINANCIALS_TABS)[number], string> = {
+  overview: "Financials",
+  transactions: "Transactions",
+  imported: "Imported data",
+  subscriptions: "Subscriptions",
+};
 
 /** "Restricted" means three different figures; each says which it is. */
 const RESTRICTED_BANK_HELP = (
   <p>
     The balance of bank accounts flagged as restricted. Restricted grants (money received for a set purpose) are on
-    the Treasurer page, and fund balances from the ledger are under Accounting.
+    the Treasurer's report, and fund balances from the ledger are under Accounting.
   </p>
 );
 
@@ -139,7 +145,8 @@ export function FinancialsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   // Only what the open tab (or drawer) uses is loaded; see each query's gate.
-  const [tab, setTab] = useUrlTab(FINANCIALS_TABS, "overview");
+  // Each view has its own address (/app/financials/transactions); older ?tab= links move there.
+  const [tab, setTab] = usePathTab(FINANCIALS_TABS, "overview", "/app/financials", FINANCIALS_VIEW_PATHS);
   const onOverview = tab === "overview";
   const onTransactions = tab === "transactions";
   const items = useQuery(api.financials.list, society ? { societyId: society._id } : "skip");
@@ -593,10 +600,15 @@ export function FinancialsPage() {
     <RuleJobsProvider societyId={society._id}>
     <div className="page page--wide">
       <PageHeader
-        title="Financials"
+        title={VIEW_TITLES[tab]}
         icon={<PiggyBank size={16} />}
         iconColor="green"
-        subtitle="What you have, what changed and what needs you: balances, bank transactions, budgets and statements."
+        subtitle={
+          tab === "transactions" ? "Every bank and card line: review it, give it a category and match it to a receipt, bill or invoice."
+          : tab === "imported" ? "Statements, budgets and bookkeeping data brought in from files and other programs."
+          : tab === "subscriptions" ? "Charges that repeat, found in your bank lines."
+          : "What you have, what changed and what needs you: balances, bank transactions, budgets and statements."
+        }
         info={
           <>
             <p>
@@ -618,8 +630,6 @@ export function FinancialsPage() {
               <MoreActionsMenu
                 items={[
                   ...refreshItems,
-                  { id: "accounting", label: "Accounting", icon: <PiggyBank size={14} />, onSelect: () => navigate("/app/financials/accounting") },
-                  { id: "planning", label: "Semester cost planning", icon: <PiggyBank size={14} />, onSelect: () => navigate("/app/financials/planning") },
                   {
                     id: "sync",
                     label: "Sync",
@@ -674,8 +684,6 @@ export function FinancialsPage() {
               <MoreActionsMenu
                 items={[
                   ...refreshItems,
-                  { id: "accounting", label: "Accounting", icon: <PiggyBank size={14} />, onSelect: () => navigate("/app/financials/accounting") },
-                  { id: "planning", label: "Semester cost planning", icon: <PiggyBank size={14} />, onSelect: () => navigate("/app/financials/planning") },
                   { id: "check", label: "Check", icon: <ShieldCheck size={14} />, disabled: !canEditSettings || (busy || waveHealthBusy), onSelect: runWaveHealthCheck },
                 ]}
               />
@@ -691,7 +699,7 @@ export function FinancialsPage() {
           )
         }
       />
-      <ImportCandidatesNotice noun="financial statement" targets={["financials", "financialStatements", "financialStatementImports"]} kinds={["financialStatement", "financialStatementImport", "budgetSnapshot", "treasurerReport"]} documentCategory="FinancialStatement" emptyRegister={!(items ?? []).length} also={{ to: "/app/financials?tab=imported&view=statements", label: "Imported statements and budget snapshots awaiting verification are in Imported data" }} />
+      <ImportCandidatesNotice noun="financial statement" targets={["financials", "financialStatements", "financialStatementImports"]} kinds={["financialStatement", "financialStatementImport", "budgetSnapshot", "treasurerReport"]} documentCategory="FinancialStatement" emptyRegister={!(items ?? []).length} also={{ to: "/app/financials/imported?view=statements", label: "Imported statements and budget snapshots awaiting verification are in Imported data" }} />
 
       <FinancialsNav current={tab} onSelectTab={setTab} />
 
@@ -987,7 +995,7 @@ export function FinancialsPage() {
               <strong className="callout__title">{focusedTransaction ? "Linked transaction" : `${focusedTransactions.length} linked transactions`}</strong>
               {focusedTransaction && <div className="callout__note muted">{focusedTransaction.date} · {focusedTransaction.description} · {formatMoney(Math.abs(focusedTransaction.amountCents), { currency: accountsById.get(focusedTransaction.accountId)?.currency })}</div>}
             </div>
-            <button className="btn btn--sm" onClick={() => navigate("/app/financials?tab=transactions")}>Show all transactions</button>
+            <button className="btn btn--sm" onClick={() => navigate("/app/financials/transactions")}>Show all transactions</button>
           </div>
         )}
         {showMetadataWarning ? (

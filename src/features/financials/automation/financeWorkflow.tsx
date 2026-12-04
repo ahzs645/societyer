@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { formatMoney } from "@/lib/money";
+import { accountChoiceLabel, pickableAccounts } from "../../../../shared/accountPicker";
 import "./financeWorkflow.css";
 
 export function useFinanceOperation() {
@@ -28,7 +29,7 @@ export function AccountSelect({ label, value, onChange, accounts, placeholder = 
   label: string;
   value: string;
   onChange: (value: string) => void;
-  accounts: readonly { _id: string; code?: string; name: string }[];
+  accounts: readonly { _id: string; code?: string; name: string; archivedAtISO?: string | null }[];
   placeholder?: string;
   required?: boolean;
   disabled?: boolean;
@@ -36,7 +37,7 @@ export function AccountSelect({ label, value, onChange, accounts, placeholder = 
   return <label>{label}<select required={required} disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)}>
     <option value="">{placeholder}</option>
     {value && !accounts.some((account) => account._id === value) && <option value={value}>Unavailable account</option>}
-    {accounts.map((account) => <option key={account._id} value={account._id}>{[account.code, account.name].filter(Boolean).join(" · ")}</option>)}
+    {pickableAccounts(accounts, value).map((account) => <option key={account._id} value={account._id}>{accountChoiceLabel(account, [account.code, account.name].filter(Boolean).join(" · "))}</option>)}
   </select></label>;
 }
 

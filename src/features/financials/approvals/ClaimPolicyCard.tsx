@@ -111,7 +111,7 @@ export function ClaimPolicyCard({ queue, societyId }: { queue: ApprovalQueue; so
       <div className="card__head">
         <div>
           <h2 id="claim-policy-title" className="card__title">Claim policy</h2>
-          <span className="card__subtitle">Checked every time someone submits an expense claim, here or from the Treasurer dashboard.</span>
+          <span className="card__subtitle">Checked every time someone submits an expense claim, here or from the Treasurer's report.</span>
         </div>
         {stored.isActive ? (
           <Badge tone={stored.enforcement === "block" ? "warn" : "info"}>{stored.enforcement === "block" ? "Blocks submission" : "Warns approvers"}</Badge>

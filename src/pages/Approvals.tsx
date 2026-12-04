@@ -167,7 +167,7 @@ const EMPTY_COPY: Record<Exclude<QueueTab, "bills" | "rules" | "policy">, { titl
   approved: { title: "Nothing to pay", description: "Approved claims wait here until someone records the payment." },
   paid: { title: "No paid claims yet", description: "Reimbursed claims are kept here with their payment reference." },
   closed: { title: "No declined or recalled claims", description: "Declined claims keep the reason so the requester can fix and resubmit." },
-  drafts: { title: "No drafts", description: "Claims you start in the Treasurer dashboard stay here until you submit them." },
+  drafts: { title: "No drafts", description: "Claims you start on the Treasurer's report stay here until you submit them." },
 };
 
 /**
@@ -309,7 +309,7 @@ export function ApprovalsPage() {
   return (
     <div className="page approvals-page">
       <PageHeader
-        title="Approvals"
+        title="Claims and approvals"
         icon={<ClipboardCheck size={16} />}
         iconColor="green"
         subtitle="Review, approve and pay expense claims and vendor bills."
@@ -317,7 +317,7 @@ export function ApprovalsPage() {
           <p>
             Approval rules decide how many people must approve a claim of a given size and who may approve it.
             They are enforced when an approval is recorded, so they also apply to approvals made from the
-            Treasurer dashboard.
+            Treasurer's report.
           </p>
         }
         actions={
@@ -326,7 +326,7 @@ export function ApprovalsPage() {
               <Download size={12} aria-hidden="true" /> Export all
             </button>
             <Link className="btn-action" to="/app/treasurer">
-              <Landmark size={12} aria-hidden="true" /> Treasurer dashboard
+              <Landmark size={12} aria-hidden="true" /> Treasurer's report
             </Link>
           </>
         }

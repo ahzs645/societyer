@@ -10,8 +10,9 @@
  * document, so older readers still work, and `matchAllocations` lists every
  * application. A line with only the old fields reads as an allocation of one.
  *
- * A money-out line settles one record (a bill, a payment batch, an expense
- * claim); bills take a payment of exactly the line's amount.
+ * A money-out line can likewise be applied to several bills (one cheque or
+ * transfer paying two vendor bills), each an ordinary bill payment linked to
+ * the line. A payment batch or an expense claim takes the whole line.
  */
 import { scoreBankMatch, type MatchableDocument } from "./invoicing";
 
@@ -66,10 +67,16 @@ export type AllocationRequest = { kind: string; id: string; amountCents: number 
 /**
  * Refuse a match plan that can't be recorded: nothing chosen, a record twice,
  * an amount that isn't positive whole cents, more than the line has left, or
- * a money-out line split across records (bills and batches take the line's
- * full amount). Returns the plan's total.
+ * a money-out line split across anything but bills (a payment batch or a
+ * claim takes the line's full amount). Returns the plan's total.
  */
-export function validateAllocationPlan(input: { lineCents: number; allocatedCents: number; plan: ReadonlyArray<AllocationRequest> }): number {
+export function validateAllocationPlan(input: {
+  lineCents: number;
+  allocatedCents: number;
+  plan: ReadonlyArray<AllocationRequest>;
+  /** Kinds the line is already applied to (only bills can join bills on a withdrawal). */
+  appliedKinds?: ReadonlyArray<string>;
+}): number {
   const { plan } = input;
   if (!plan.length) throw new Error("Choose at least one record to match.");
   if (plan.length > 10) throw new Error("Match up to 10 records at a time.");
@@ -89,9 +96,16 @@ export function validateAllocationPlan(input: { lineCents: number; allocatedCent
   if (input.lineCents > 0 && plan.some((row) => row.kind !== "invoice")) throw new Error("Money in can be matched to invoices.");
   if (input.lineCents < 0) {
     if (plan.some((row) => row.kind === "invoice")) throw new Error("Money out can't pay an invoice.");
-    if (plan.length > 1 || input.allocatedCents > 0) throw new Error("A withdrawal can be matched to one bill, batch or claim.");
+    // Bills share a withdrawal the way invoices share a deposit; a batch or a claim takes the whole line.
+    const billsOnly = plan.every((row) => row.kind === "bill") && (input.appliedKinds ?? []).every((kind) => kind === "bill");
+    if (!billsOnly && (plan.length > 1 || input.allocatedCents > 0)) throw new Error("A withdrawal can be shared only among bills. A payment batch or a claim takes the whole line.");
   }
   return total;
+}
+
+/** Whether one bank line can be shared among several records of this kind: invoices for money in, bills for money out. */
+export function isSplittableMatchKind(kind: string, direction: "in" | "out"): boolean {
+  return direction === "in" ? kind === "invoice" : kind === "bill";
 }
 
 function centsText(cents: number) {
@@ -140,12 +154,13 @@ export function rankMatchCandidates(
   if (!(remainingCents > 0)) return [];
   const probe = { amountCents: remainingCents, date: line.date, description: line.description, counterparty: line.counterparty, memo: line.memo };
   const scored: RankedMatchCandidate[] = [];
+  const lineWord = line.amountCents < 0 ? "withdrawal" : "deposit";
   for (const candidate of candidates) {
     let result: { score: number; exact: boolean; reasons: string[] } | null;
-    if (candidate.balanceCents < remainingCents && candidate.kind === "invoice") {
-      // The line pays this invoice in full with some left for another (one deposit, several invoices).
+    if (candidate.balanceCents < remainingCents && (candidate.kind === "invoice" || candidate.kind === "bill")) {
+      // The line pays this record in full with some left for another (one deposit, several invoices; one cheque, several bills).
       const covered = scoreBankMatch({ ...probe, amountCents: candidate.balanceCents }, { ...candidate, totalCents: undefined });
-      result = covered ? { score: covered.score - 55, exact: false, reasons: [`Pays it in full, ${centsText(remainingCents - candidate.balanceCents)} left on the deposit`, ...covered.reasons.filter((reason) => reason !== "Exact amount")] } : null;
+      result = covered ? { score: covered.score - 55, exact: false, reasons: [`Pays it in full, ${centsText(remainingCents - candidate.balanceCents)} left on the ${lineWord}`, ...covered.reasons.filter((reason) => reason !== "Exact amount")] } : null;
     } else result = scoreBankMatch(probe, candidate);
     if (!result && !options.includeWeak) continue;
     scored.push({
@@ -156,16 +171,16 @@ export function rankMatchCandidates(
       suggestedCents: Math.min(candidate.balanceCents, remainingCents),
     });
   }
-  // Two invoices that together settle the line exactly (a family paying two dues invoices).
-  const smaller = scored.filter((row) => row.kind === "invoice" && row.balanceCents < remainingCents).slice(0, 40);
+  // Two invoices (or two bills) that together settle the line exactly (a family paying two dues invoices).
+  const smaller = scored.filter((row) => (row.kind === "invoice" || row.kind === "bill") && row.balanceCents < remainingCents).slice(0, 40);
   for (let i = 0; i < smaller.length; i++) {
     for (let j = i + 1; j < smaller.length; j++) {
-      if (smaller[i].balanceCents + smaller[j].balanceCents !== remainingCents) continue;
+      if (smaller[i].kind !== smaller[j].kind || smaller[i].balanceCents + smaller[j].balanceCents !== remainingCents) continue;
       for (const [row, other] of [[smaller[i], smaller[j]], [smaller[j], smaller[i]]] as const) {
         if (row.pairsWithId) continue;
         row.pairsWithId = other.id;
         row.score += 30;
-        row.reasons = [`With ${other.number ?? other.label}, adds up to the deposit`, ...row.reasons.filter((reason) => !reason.startsWith("Pays it in full"))];
+        row.reasons = [`With ${other.number ?? other.label}, adds up to the ${lineWord}`, ...row.reasons.filter((reason) => !reason.startsWith("Pays it in full"))];
       }
     }
   }

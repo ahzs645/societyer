@@ -15,9 +15,10 @@ import { PayrollLiveUseFields } from "./PayrollLiveUseFields";
 import { PayrollControlsSettings } from "../payrollCalculation/PayrollControlsSettings";
 import type { PayrollSettings } from "./types";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { accountChoiceLabel, pickableAccounts } from "../../../shared/accountPicker";
 /** Account types a payroll clearing account may have (as the server checks). */
 const CLEARING_ACCOUNT_TYPES = new Set(["Asset", "Liability"]);
-type AccountChoice = { _id: string; name?: string; code?: string; accountType?: string };
+type AccountChoice = { _id: string; name?: string; code?: string; accountType?: string; archivedAtISO?: string };
 
 function errorMessage(error: unknown) {
   if (error instanceof ConvexError && typeof error.data === "string") return error.data;
@@ -32,10 +33,11 @@ export function PayrollSettingsDrawer({ open, onClose, societyId, settings, toda
   useEffect(() => setLiveUseChanges({}), [open, societyId]);
   const [busy, setBusy] = useState(false);
   const accounts = useQuery(api.financialHub.accounts, open ? { societyId } : "skip") as AccountChoice[] | undefined;
-  const clearingOptions = useMemo(() => (accounts ?? [])
+  // Archived chart accounts only while this setting still uses one (shared/accountPicker.ts).
+  const clearingOptions = useMemo(() => pickableAccounts(accounts ?? [], form.clearingAccountId)
     .filter((account) => CLEARING_ACCOUNT_TYPES.has(String(account.accountType)))
-    .map((account) => ({ value: String(account._id), label: [account.code, account.name || "Unnamed account"].filter(Boolean).join(" · ") }))
-    .sort((a, b) => a.label.localeCompare(b.label)), [accounts]);
+    .map((account) => ({ value: String(account._id), label: accountChoiceLabel(account, [account.code, account.name || "Unnamed account"].filter(Boolean).join(" · ")) }))
+    .sort((a, b) => a.label.localeCompare(b.label)), [accounts, form.clearingAccountId]);
   useEffect(() => {
     if (!open) return;
     setForm({

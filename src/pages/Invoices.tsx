@@ -8,7 +8,8 @@ import { BillingAutomationPanel } from "../features/invoicing/BillingAutomationP
 import { RepairJobsPanel } from "../features/invoicing/RepairJobsPanel";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { pathTabTarget, usePathTab } from "../hooks/usePathTab";
 import { Ban, Bell, BookCheck, Download, FileCheck2, FileSpreadsheet, FileText, Landmark, Plus, ReceiptText, Send, Settings2, Users, X } from "lucide-react";
 import type { BulkAction } from "@/platform/record-engine";
 import { api } from "@/lib/convexApi";
@@ -43,6 +44,12 @@ import { useInvoiceCollections } from "../features/invoicing/useInvoiceCollectio
 import { InvoiceListTable } from "../features/invoicing/InvoiceListTable";
 import "../features/invoicing/invoiceViews.css";
 
+const INVOICES_PATH = "/app/invoices";
+/** Views with an address of their own: the Customers section (customers and statements). */
+const INVOICE_VIEW_PATHS: Partial<Record<InvoiceTab, string>> = {
+  customers: "/app/invoices/customers",
+  statements: "/app/invoices/customers",
+};
 const TABS: InvoiceTab[] = ["all", "drafts", "outstanding", "overdue", "paid", "needs_action", "recurring", "customers", "catalog", "templates", "price_lists", "repairs", "quotes", "statements", "automation"];
 const LIST_TABS = new Set<InvoiceTab>(["all", "drafts", "outstanding", "overdue", "paid", "needs_action"]);
 const SECTIONS = [
@@ -104,8 +111,11 @@ export function InvoicesPage() {
   const voidInvoices = useMutation(api.invoices.voidInvoices);
   const confirm = useConfirm();
   const toast = useToast();
-  const rawTab = params.get("tab") as InvoiceTab | null;
-  const tab: InvoiceTab = rawTab && TABS.includes(rawTab) ? rawTab : "all";
+  // Customers has its own address (/app/invoices/customers) so the sidebar
+  // highlights it; an older ?tab=customers link moves there.
+  const [tab] = usePathTab(TABS, "all", INVOICES_PATH, INVOICE_VIEW_PATHS);
+  const location = useLocation();
+  const navigate = useNavigate();
   const openId = params.get("invoice");
   const builder = params.get("builder");
   const [readyBuilder,setReadyBuilder]=useState<string|null>(null);
@@ -122,6 +132,21 @@ export function InvoicesPage() {
   const [prefill, setPrefill] = useState<BillToValue | null>(null);
 
   const setParam = (changes: Record<string, string | null>, replace = true) => {
+    // A change of view goes to that view's address (Customers has its own).
+    if ("tab" in changes) {
+      const target = pathTabTarget((changes.tab as InvoiceTab | null) ?? "all", TABS, "all", INVOICES_PATH, INVOICE_VIEW_PATHS);
+      if (target.pathname.toLowerCase() !== location.pathname.toLowerCase().replace(/\/+$/, "")) {
+        const next = new URLSearchParams(location.search);
+        for (const [key, value] of Object.entries({ ...changes, tab: target.tabParam })) {
+          if (value == null) next.delete(key);
+          else next.set(key, value);
+        }
+        const search = next.toString();
+        navigate({ pathname: target.pathname, search: search ? `?${search}` : "" });
+        return;
+      }
+      changes = { ...changes, tab: target.tabParam };
+    }
     setParams((prev) => {
       const next = new URLSearchParams(prev);
       for (const [key, value] of Object.entries(changes)) {

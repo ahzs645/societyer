@@ -6,7 +6,7 @@ import { SeedPrompt, PageHeader } from "../../../pages/_helpers";
 import { Badge, Flag } from "../../../components/ui";
 import { relative } from "../../../lib/format";
 import { formatMoney } from "../../../lib/money";
-import { ArrowLeft, Database, Eye, EyeOff, ExternalLink, RefreshCw } from "lucide-react";
+import { Database, Eye, EyeOff, ExternalLink, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { MoreActionsMenu } from "../../../components/MoreActionsMenu";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -54,6 +54,17 @@ import {
   useObjectRecordTableData,
 } from "@/platform/record-engine";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import type { Crumb } from "../../../components/Breadcrumbs";
+
+/** Banking › Imported data › (the Wave list) › this page: Wave records open from Imported data. */
+function waveCrumbs(middle: Crumb[], current: string): Crumb[] {
+  return [
+    { label: "Banking", to: "/app/financials/transactions" },
+    { label: "Imported data", to: "/app/financials/imported" },
+    ...middle,
+    { label: current },
+  ];
+}
 
 export function WaveResourceTablePage() {
   const { canWrite, canEditSettings } = useFinancePermissions();
@@ -163,6 +174,7 @@ export function WaveResourceTablePage() {
         title={title}
         icon={<Database size={16} />}
         iconColor="green"
+        breadcrumbs={waveCrumbs([], title)}
         subtitle={waveSummary ? waveTableSubtitle(waveSummary, rows.length) : "Data pulled from your connected Wave account."}
         info={
           <p>
@@ -172,9 +184,6 @@ export function WaveResourceTablePage() {
         }
         actions={
           <>
-            <Link className="btn-action" to="/app/financials">
-              <ArrowLeft size={12} /> Financials
-            </Link>
             <MoreActionsMenu
               items={[
                 {
@@ -391,16 +400,7 @@ export function WaveAccountDetailPage() {
             ? `${capitalize(accountKind)} · ${activity.total ?? transactions.length} ${transactionLabel}${(activity.total ?? transactions.length) === 1 ? "" : "s"}${isCategoryAccount ? ` · ${formatMoney(linkedTotalCents)}` : ""}`
             : `Wave ${accountKind} details`
         }
-        actions={
-          <>
-            <Link className="btn-action" to="/app/financials/wave/account">
-              <ArrowLeft size={12} /> Accounts
-            </Link>
-            <Link className="btn-action finance-crumb-duplicate" to="/app/financials">
-              Financials
-            </Link>
-          </>
-        }
+        breadcrumbs={waveCrumbs([{ label: "Wave accounts", to: "/app/financials/wave/account" }], resource.label)}
       />
 
       <div className="card" style={{ marginBottom: 16 }}>
@@ -553,16 +553,7 @@ export function WaveResourceDetailPage() {
             ? `${waveTypeLabel(resource.resourceType)} · ${activity?.total ?? 0} linked transaction${activity?.total === 1 ? "" : "s"} · ${formatMoney(linkedTotalCents)}`
             : `${waveSingularTypeLabel(resource.resourceType)} from Wave`
         }
-        actions={
-          <>
-            <Link className="btn-action" to={`/app/financials/wave/${resource.resourceType}`}>
-              <ArrowLeft size={12} /> {waveTypeLabel(resource.resourceType)}
-            </Link>
-            <Link className="btn-action finance-crumb-duplicate" to="/app/financials">
-              Financials
-            </Link>
-          </>
-        }
+        breadcrumbs={waveCrumbs([{ label: waveTypeLabel(resource.resourceType), to: `/app/financials/wave/${resource.resourceType}` }], resource.label)}
       />
 
       <div className="card" style={{ marginBottom: 16 }}>
