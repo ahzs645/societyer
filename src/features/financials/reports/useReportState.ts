@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import type { AccountingBasis, ReportFrequency } from "../../../../shared/booksReports";
 import { todayDateOnly } from "../../../../shared/dateOnly";
 import { DIMENSION_PARAMS, dimensionParamValue, isBasis, isFrequency, readFilterState, type DimensionKind, type ReportFilterState } from "./reportFilters";
-import { isRangePreset, presetRange, type DateRange, type RangePreset } from "./reportPeriods";
+import { compareParam, isRangePreset, presetRange, readCompareMode, type CompareMode, type DateRange, type RangePreset } from "./reportPeriods";
 
 export type ReportFamily = "statement" | "ledger";
 
@@ -20,6 +20,10 @@ export type ReportState = {
   filter: ReportFilterState;
   currency: string | null;
   accountId: string | null;
+  /** Every account picked on the general ledger (`account` holds them comma-separated). */
+  accountIds: string[];
+  /** The comparison column on the statements: none, the previous period or the same period last year. */
+  compare: CompareMode;
 };
 
 export type ReportStateActions = {
@@ -34,6 +38,8 @@ export type ReportStateActions = {
   clearFilters: () => void;
   setCurrency: (currency: string | null) => void;
   setAccount: (accountId: string | null) => void;
+  setAccounts: (accountIds: readonly string[]) => void;
+  setCompare: (mode: CompareMode) => void;
 };
 
 /**
@@ -41,9 +47,9 @@ export type ReportStateActions = {
  * A preset resolves against today and the fiscal year; any explicit `from` /
  * `to` with `preset=custom` (or no preset) wins.
  */
-export function useReportState(family: ReportFamily, fiscalStartMonth: number, defaultBasis: AccountingBasis): [ReportState, ReportStateActions] {
+export function useReportState(family: ReportFamily, fiscalStartMonth: number, defaultBasis: AccountingBasis, organizationToday?: string): [ReportState, ReportStateActions] {
   const [params, setParams] = useSearchParams();
-  const today = todayDateOnly();
+  const today = organizationToday ?? todayDateOnly();
 
   const state = useMemo<ReportState>(() => {
     const rawPreset = params.get("preset");
@@ -54,6 +60,7 @@ export function useReportState(family: ReportFamily, fiscalStartMonth: number, d
     const range = preset === "custom" ? { from, to } : presetRange(preset, today, fiscalStartMonth);
     const rawFrequency = params.get("freq");
     const rawBasis = params.get("basis");
+    const accountIds = [...new Set((params.get("account") ?? "").split(",").map((part) => part.trim()).filter(Boolean))];
     return {
       today,
       preset,
@@ -63,7 +70,9 @@ export function useReportState(family: ReportFamily, fiscalStartMonth: number, d
       defaultBasis,
       filter: readFilterState(params),
       currency: params.get("currency") || null,
-      accountId: params.get("account") || null,
+      accountId: accountIds[0] ?? null,
+      accountIds,
+      compare: readCompareMode(params.get("compare")),
     };
   }, [defaultBasis, family, fiscalStartMonth, params, today]);
 
@@ -102,6 +111,8 @@ export function useReportState(family: ReportFamily, fiscalStartMonth: number, d
       },
       setCurrency: (currency) => update({ currency }),
       setAccount: (accountId) => update({ account: accountId }),
+      setAccounts: (accountIds) => update({ account: [...new Set(accountIds)].join(",") || null }),
+      setCompare: (mode) => update({ compare: compareParam(mode) }),
     }),
     [defaultBasis, state.range.from, state.range.to, update],
   );

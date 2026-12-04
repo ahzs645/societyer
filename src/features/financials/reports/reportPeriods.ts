@@ -14,6 +14,7 @@ export const RANGE_PRESETS = [
   "this-month",
   "last-month",
   "this-quarter",
+  "last-quarter",
   "fiscal-ytd",
   "custom",
 ] as const;
@@ -28,14 +29,17 @@ export const PRESET_LABELS: Record<RangePreset, string> = {
   "this-month": "This month",
   "last-month": "Last month",
   "this-quarter": "This quarter",
+  "last-quarter": "Last quarter",
   "fiscal-ytd": "Fiscal year to date",
   custom: "Custom",
 };
 
-/** Presets each toolbar offers; the others still resolve (shown as Custom) so a range survives switching reports. */
-export const STATEMENT_PRESETS: readonly RangePreset[] = ["this-fy", "last-fy", "last-12", "ytd", "custom"];
-export const LEDGER_PRESETS: readonly RangePreset[] = ["this-month", "last-month", "this-quarter", "fiscal-ytd", "custom"];
-
+/**
+ * The one preset list every report on the Reports page offers (statements,
+ * trial balance, budget, by fund and the general ledger), so a range picked on
+ * one report means the same on the next. Quarters follow the fiscal year.
+ */
+export const REPORT_PRESETS: readonly RangePreset[] = ["this-month", "last-month", "this-quarter", "last-quarter", "this-fy", "last-fy", "fiscal-ytd", "ytd", "last-12", "custom"];
 export function isRangePreset(value: unknown): value is RangePreset {
   return typeof value === "string" && (RANGE_PRESETS as readonly string[]).includes(value);
 }
@@ -71,9 +75,10 @@ export function presetRange(preset: Exclude<RangePreset, "custom">, today: strin
       return { from: monthStart(today), to: monthEnd(today) };
     case "last-month":
       return { from: monthStart(today, -1), to: monthEnd(today, -1) };
-    case "this-quarter": {
+    case "this-quarter":
+    case "last-quarter": {
       const offset = (Number(today.slice(5, 7)) - fiscalStartMonth + 12) % 12;
-      const start = monthStart(today, -(offset % 3));
+      const start = monthStart(today, -(offset % 3) - (preset === "last-quarter" ? 3 : 0));
       return { from: start, to: monthEnd(start, 2) };
     }
     case "fiscal-ytd":
@@ -108,4 +113,70 @@ export function statementRangeProblem(range: DateRange, frequency: ReportFrequen
   } catch (error) {
     return error instanceof Error ? error.message : "Choose a shorter range.";
   }
+}
+
+/* ------------------------------------------------------------ comparison */
+
+/** What a statement is compared with: nothing, the period just before, or the same dates a year earlier. */
+export const COMPARE_MODES = ["none", "previous-period", "last-year"] as const;
+export type CompareMode = (typeof COMPARE_MODES)[number];
+
+export const COMPARE_LABELS: Record<CompareMode, string> = {
+  none: "No comparison",
+  "previous-period": "Previous period",
+  "last-year": "Same period last year",
+};
+
+/** URL values (`compare=prior|year`) for the comparison. */
+const COMPARE_PARAM: Record<Exclude<CompareMode, "none">, string> = { "previous-period": "prior", "last-year": "year" };
+
+export function readCompareMode(value: string | null): CompareMode {
+  if (value === COMPARE_PARAM["previous-period"]) return "previous-period";
+  if (value === COMPARE_PARAM["last-year"]) return "last-year";
+  return "none";
+}
+
+export function compareParam(mode: CompareMode): string | null {
+  return mode === "none" ? null : COMPARE_PARAM[mode];
+}
+
+/** `iso` moved by whole months, keeping the day where the month has it (Mar 31 → Feb 28). */
+export function shiftIsoMonths(iso: string, months: number) {
+  const start = monthStart(iso, months);
+  const lastDay = Number(monthEnd(start).slice(8, 10));
+  const day = Math.min(Number(iso.slice(8, 10)), lastDay);
+  return `${start.slice(0, 8)}${String(day).padStart(2, "0")}`;
+}
+
+const isMonthStart = (iso: string) => iso.slice(8, 10) === "01";
+const isMonthEnd = (iso: string) => monthEnd(iso) === iso;
+
+/**
+ * The range a statement shows: the requested range, ending today when it runs
+ * past today (the same rule as the report columns).
+ */
+export function shownRange(range: DateRange, today: string): DateRange {
+  return { from: range.from, to: range.from <= today && range.to > today ? today : range.to };
+}
+
+/**
+ * The range to compare a statement with. "Same period last year" moves both
+ * ends back twelve months. "Previous period" is the stretch of the same
+ * length just before: whole months move back by their number of months (a
+ * quarter to the quarter before, a fiscal year to the year before), any other
+ * range by its number of days. When the shown range stops at today, the
+ * comparison stops at the same point, so a year to date is compared with the
+ * same part of the earlier year.
+ */
+export function comparisonRange(range: DateRange, mode: Exclude<CompareMode, "none">, today: string): DateRange {
+  const shown = shownRange(range, today);
+  if (mode === "last-year") return { from: shiftIsoMonths(shown.from, -12), to: shiftIsoMonths(shown.to, -12) };
+  if (isMonthStart(range.from) && isMonthEnd(range.to)) {
+    const months = (Number(range.to.slice(0, 4)) - Number(range.from.slice(0, 4))) * 12 + Number(range.to.slice(5, 7)) - Number(range.from.slice(5, 7)) + 1;
+    const from = monthStart(range.from, -months);
+    const to = shown.to === range.to ? monthEnd(range.to, -months) : shiftIsoMonths(shown.to, -months);
+    return { from, to };
+  }
+  const days = Math.round((Date.parse(`${range.to}T00:00:00Z`) - Date.parse(`${range.from}T00:00:00Z`)) / 86_400_000) + 1;
+  return { from: addIsoDays(range.from, -days), to: addIsoDays(shown.to, -days) };
 }

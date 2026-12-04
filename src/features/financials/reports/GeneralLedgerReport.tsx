@@ -15,7 +15,7 @@ import { GeneralLedgerTable } from "./GeneralLedgerTable";
 import { ReportPdfDownload } from "./ReportPdfDownload";
 import { ledgerPdfData } from "./brandedReportData";
 import { BASIS_LABELS, describeFilter, isFiltered, toReportFilter } from "./reportFilters";
-import { LEDGER_PRESETS, formatPeriodRange, rangeProblem } from "./reportPeriods";
+import { REPORT_PRESETS, formatPeriodRange, rangeProblem } from "./reportPeriods";
 import { PeriodControl, ReportFilterControls, ReportToolbar } from "./ReportToolbar";
 import type { ReportState, ReportStateActions } from "./useReportState";
 import type { ChartAccountOption, ReportContext } from "./types";
@@ -130,7 +130,7 @@ export function GeneralLedgerReport({
   return (
     <section className="books-report" aria-label="General ledger">
       <ReportToolbar label="Ledger period">
-        <PeriodControl presets={LEDGER_PRESETS} preset={state.preset} range={state.range} onPreset={actions.setPreset} onRange={actions.setRange} />
+        <PeriodControl presets={REPORT_PRESETS} preset={state.preset} range={state.range} onPreset={actions.setPreset} onRange={actions.setRange} />
       </ReportToolbar>
       <ReportFilterControls
         basis={state.basis}

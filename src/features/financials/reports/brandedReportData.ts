@@ -1,4 +1,4 @@
-import type { BooksReport, BooksReportRow, GeneralLedgerReport } from "../../../../shared/booksReports";
+import { COMPARISON_CURRENT, COMPARISON_PRIOR, TRIAL_CREDIT, TRIAL_DEBIT, type BooksReport, type BooksReportRow, type ComparisonReport, type GeneralLedgerReport, type TrialBalanceReport } from "../../../../shared/booksReports";
 import type { BrandedReportChart, BrandedReportData, BrandedReportRow } from "./brandedReportTypes";
 import { accountLabel, contraLabel, lineDescription } from "./generalLedgerExport";
 
@@ -33,6 +33,49 @@ export function statementPdfData(report: BooksReport, title: string, filterSumma
     columns: [{ key: "account", label: "Account", width: 2.4 }, ...columns],
     rows: statementPdfRows(report.rows, columns.map((column) => column.key), report.currency),
     charts: statementPdfCharts(report), warnings: report.warnings,
+  };
+}
+
+/** A statement beside its comparison: both amounts, the change in dollars and in percent (blank on a zero base). */
+export function comparisonPdfData(report: ComparisonReport, title: string, filterSummary: string[]): BrandedReportData {
+  const percent = (current: number | undefined, prior: number | undefined) => {
+    if (current === undefined && prior === undefined) return "";
+    if (!prior) return "";
+    const value = Math.round((((current ?? 0) - prior) / Math.abs(prior)) * 1000) / 10;
+    return `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(1)}%`;
+  };
+  const flatten = (rows: BooksReportRow[], depth = 0): BrandedReportRow[] => rows.flatMap((row) => {
+    const current = row.values?.[COMPARISON_CURRENT];
+    const prior = row.values?.[COMPARISON_PRIOR];
+    const change = current === undefined && prior === undefined ? undefined : (current ?? 0) - (prior ?? 0);
+    return [{
+      key: row.id,
+      kind: row.kind === "row" ? "data" as const : row.kind,
+      depth,
+      cells: [`${row.code ? `${row.code} · ` : ""}${row.label}${row.note ? ` — ${row.note}` : ""}`, monetary(current, report.currency), monetary(prior, report.currency), monetary(change, report.currency), percent(current, prior)],
+    }, ...flatten(row.children ?? [], depth + 1)];
+  });
+  return {
+    title, currency: report.currency, filterSummary: filterSummary.filter(Boolean),
+    columns: [
+      { key: "account", label: "Account", width: 2.4 },
+      { key: COMPARISON_CURRENT, label: report.current.label, align: "right" },
+      { key: COMPARISON_PRIOR, label: report.prior.label, align: "right" },
+      { key: "change", label: "Change $", align: "right" },
+      { key: "changePercent", label: "Change %", align: "right" },
+    ],
+    rows: flatten(report.rows),
+    warnings: report.warnings,
+  };
+}
+
+/** Trial balance: debit and credit per account, by section, with the totals. */
+export function trialBalancePdfData(report: TrialBalanceReport, filterSummary: string[]): BrandedReportData {
+  return {
+    title: "Trial balance", currency: report.currency, filterSummary,
+    columns: [{ key: "account", label: "Account", width: 2.4 }, { key: TRIAL_DEBIT, label: "Debit", align: "right" }, { key: TRIAL_CREDIT, label: "Credit", align: "right" }],
+    rows: statementPdfRows(report.rows, [TRIAL_DEBIT, TRIAL_CREDIT], report.currency),
+    warnings: report.warnings,
   };
 }
 

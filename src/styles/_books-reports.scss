@@ -331,3 +331,82 @@
   white-space: nowrap;
   text-align: right;
 }
+
+// ---------- Aging (receivables and payables) ----------
+.aging-report__days {
+  width: 72px;
+  height: token('control-h-sm');
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.aging-report__search {
+  width: 200px;
+  max-width: 100%;
+  height: token('control-h-sm');
+}
+.aging-report__tiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 0;
+  @media (max-width: 760px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+// Bucket totals as a row of bars: the drill-down into each age range, and on
+// phones the only place every bucket shows at once.
+.aging-report__buckets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: token('s-2');
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  @media (max-width: 760px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.aging-report__bucket {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: token('s-1') token('s-2');
+  width: 100%;
+  min-height: 44px;
+  padding: token('s-2');
+  border: 1px solid token('border-color-light');
+  border-radius: token('r-md');
+  background: token('bg-panel');
+  color: token('text-primary');
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  .money {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  &:hover {
+    border-color: token('border-strong');
+  }
+  &:focus-visible {
+    outline: token('focus-ring-width') solid token('focus-ring-color');
+    outline-offset: 2px;
+  }
+}
+.aging-report__bucket-label {
+  color: token('text-secondary');
+  font-size: token('fs-sm');
+}
+.aging-report__bar {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: token('r-pill');
+  background: token('bg-subtle');
+  overflow: hidden;
+  > span {
+    display: block;
+    height: 100%;
+    background: token('accent');
+  }
+}
+.aging-report__bucket.is-overdue .aging-report__bar > span {
+  background: token('warn');
+}

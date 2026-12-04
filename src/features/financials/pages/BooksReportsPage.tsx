@@ -14,6 +14,9 @@ import { GeneralLedgerReport } from "../reports/GeneralLedgerReport";
 import { MultiPeriodReport } from "../reports/MultiPeriodReport";
 import { BudgetVsActualReport } from "../reports/BudgetVsActualReport";
 import { FundStatementsReport } from "../reports/FundStatementsReport";
+import { AgingReport } from "../reports/AgingReport";
+import { TrialBalanceTab } from "../reports/TrialBalanceTab";
+import { organizationTodayISO } from "../../../lib/dateRanges";
 import { REPORT_SLUGS, REPORT_TITLES, isReportSlug, type ReportSlug } from "../reports/reportFilters";
 import { useReportState } from "../reports/useReportState";
 import { useFinanceTags } from "../transactions/useFinanceTags";
@@ -33,10 +36,10 @@ export function BooksReportsPage() {
   if (!isReportSlug(report)) return <Navigate to="/app/financials/reports/balance-sheet" replace />;
   if (society === undefined) return <PageLoading />;
   if (society === null) return <SeedPrompt />;
-  return <BooksReportsView societyId={society._id} societyName={society.name} slug={report} />;
+  return <BooksReportsView societyId={society._id} societyName={society.name} today={organizationTodayISO(society)} slug={report} />;
 }
 
-function BooksReportsView({ societyId, societyName, slug }: { societyId: Id<"societies">; societyName: string; slug: ReportSlug }) {
+function BooksReportsView({ societyId, societyName, today, slug }: { societyId: Id<"societies">; societyName: string; today: string; slug: ReportSlug }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { canExport } = useFinancePermissions();
@@ -45,7 +48,7 @@ function BooksReportsView({ societyId, societyName, slug }: { societyId: Id<"soc
   const accounts = useQuery(api.accounting.chartAccounts, slug === "general-ledger" ? { societyId } : "skip") as ChartAccountOption[] | undefined;
   const tags = useFinanceTags(societyId);
   const loadedSettings = settings ?? FALLBACK_SETTINGS;
-  const [state, actions] = useReportState(slug === "general-ledger" ? "ledger" : "statement", loadedSettings.fiscalStartMonth, loadedSettings.accountingBasis);
+  const [state, actions] = useReportState(slug === "general-ledger" ? "ledger" : "statement", loadedSettings.fiscalStartMonth, loadedSettings.accountingBasis, today);
 
   const context = useMemo<ReportContext>(
     () => ({
@@ -65,7 +68,7 @@ function BooksReportsView({ societyId, societyName, slug }: { societyId: Id<"soc
     <div className="page page--wide books-reports">
       <PageHeader
         title="Financial reports"
-        subtitle="Balance sheet, statement of operations, cash flow, budget vs actual, statements by fund and general ledger."
+        subtitle="Statements, trial balance, budget vs actual, statements by fund, the general ledger and what is owed to and by you."
         actions={<FinanceCreateMenu />}
         info={
           <>
@@ -82,7 +85,14 @@ function BooksReportsView({ societyId, societyName, slug }: { societyId: Id<"soc
               Budget vs actual compares each budget line's monthly spread with what's posted. By fund shows the statements with
               a column for each kind of fund and a total, as not-for-profit standards (ASNPO) present them.
             </p>
-            <p>Click any amount to see the journal lines behind it. Downloads include the organization name, basis, range and filters.</p>
+            <p>
+              The statements can be compared with the previous period or the same period last year, with the change in
+              dollars and percent.
+            </p>
+            <p>
+              Receivables and payables aging list unpaid invoices and bills as of a date, by how long they have waited.
+            </p>
+            <p>Click any amount to see the journal lines or documents behind it. Downloads include the organization name, basis, range and filters.</p>
           </>
         }
       />
@@ -94,6 +104,10 @@ function BooksReportsView({ societyId, societyName, slug }: { societyId: Id<"soc
         <SkeletonRows rows={8} columns={5} />
       ) : slug === "general-ledger" ? (
         accounts === undefined ? <SkeletonRows rows={8} columns={7} /> : <GeneralLedgerReport context={context} accounts={accounts} state={state} actions={actions} />
+      ) : slug === "receivables-aging" || slug === "payables-aging" ? (
+        <AgingReport key={slug} kind={slug === "payables-aging" ? "payable" : "receivable"} context={context} today={today} />
+      ) : slug === "trial-balance" ? (
+        <TrialBalanceTab context={context} state={state} actions={actions} />
       ) : slug === "budget" ? (
         <BudgetVsActualReport context={context} settings={settings} state={state} actions={actions} />
       ) : slug === "funds" ? (

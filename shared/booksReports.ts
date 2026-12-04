@@ -922,6 +922,195 @@ export function buildBooksReport(kind: BooksReportKind, input: ReportInput): Boo
   throw new Error("Unsupported report.");
 }
 
+/* ------------------------------------------------------------ comparison */
+
+export const COMPARISON_CURRENT = "current";
+export const COMPARISON_PRIOR = "prior";
+
+export type ComparisonReport = {
+  kind: BooksReportKind;
+  basis: AccountingBasis;
+  currency: string;
+  currencies: string[];
+  current: ReportPeriod;
+  prior: ReportPeriod;
+  /** Values keyed COMPARISON_CURRENT and COMPARISON_PRIOR. */
+  rows: BooksReportRow[];
+  warnings: string[];
+  filtered: boolean;
+  postedLineCount: number;
+  dimensionValues: DimensionValues;
+};
+
+/** One report column covering a whole range (the comparison columns). */
+export function singlePeriod(id: string, label: string, start: string, end: string): ReportPeriod {
+  return { id, label, start, end, toDate: null, clipped: false };
+}
+
+/**
+ * Put two one-column statements side by side: every row of the current one in
+ * order, its value from the prior one by row id, then rows only the prior one
+ * has (an account with no activity this period). "Nothing posted" notes give
+ * way to real rows from the other side.
+ */
+export function mergeComparisonRows(current: BooksReportRow[], prior: BooksReportRow[], currentId: string, priorId: string): BooksReportRow[] {
+  const priorById = new Map(prior.map((row) => [row.id, row]));
+  const currentIds = new Set(current.map((row) => row.id));
+  const hasReal = (rows: BooksReportRow[]) => rows.some((row) => row.kind !== "note");
+  const merged: BooksReportRow[] = [];
+  const pick = (row: BooksReportRow | undefined, id: string) => row?.values?.[id];
+  const toValues = (a: number | undefined, b: number | undefined): ReportValues | undefined =>
+    a === undefined && b === undefined ? undefined : { [COMPARISON_CURRENT]: a ?? 0, [COMPARISON_PRIOR]: b ?? 0 };
+  for (const row of current) {
+    if (row.kind === "note" && hasReal(prior)) continue;
+    const other = priorById.get(row.id);
+    merged.push({
+      ...row,
+      values: toValues(pick(row, currentId), pick(other, priorId)),
+      children: row.children || other?.children ? mergeComparisonRows(row.children ?? [], other?.children ?? [], currentId, priorId) : undefined,
+      drill: row.drill ?? other?.drill,
+    });
+  }
+  for (const row of prior) {
+    if (currentIds.has(row.id)) continue;
+    if (row.kind === "note" && hasReal(current)) continue;
+    merged.push({
+      ...row,
+      values: toValues(undefined, pick(row, priorId)),
+      children: row.children ? mergeComparisonRows([], row.children, currentId, priorId) : undefined,
+    });
+  }
+  return merged;
+}
+
+/**
+ * A statement for `current` beside the same statement for `prior` (the
+ * previous period or the same period last year), one column each. The change
+ * columns are the table's (Δ and Δ%, blank when the prior amount is zero).
+ */
+export function buildComparisonReport(kind: BooksReportKind, input: LedgerSetInput, current: ReportPeriod, prior: ReportPeriod): ComparisonReport {
+  const now = buildBooksReport(kind, { ...input, periods: [{ ...current, id: COMPARISON_CURRENT }] });
+  const before = buildBooksReport(kind, { ...input, periods: [{ ...prior, id: COMPARISON_PRIOR }] });
+  return {
+    kind,
+    basis: now.basis,
+    currency: now.currency,
+    currencies: now.currencies,
+    current: { ...current, id: COMPARISON_CURRENT },
+    prior: { ...prior, id: COMPARISON_PRIOR },
+    rows: mergeComparisonRows(now.rows, before.rows, COMPARISON_CURRENT, COMPARISON_PRIOR),
+    warnings: [...new Set([...now.warnings, ...before.warnings])],
+    filtered: now.filtered,
+    postedLineCount: now.postedLineCount + before.postedLineCount,
+    dimensionValues: { programCode: [...new Set([...now.dimensionValues.programCode, ...before.dimensionValues.programCode])].sort() },
+  };
+}
+
+/* ---------------------------------------------------------- trial balance */
+
+export const TRIAL_DEBIT = "debit";
+export const TRIAL_CREDIT = "credit";
+
+export type TrialBalanceReport = {
+  basis: AccountingBasis;
+  currency: string;
+  currencies: string[];
+  from: string;
+  to: string;
+  /** Sections of account rows; values keyed TRIAL_DEBIT / TRIAL_CREDIT. */
+  rows: BooksReportRow[];
+  totals: { debitCents: number; creditCents: number };
+  warnings: string[];
+  filtered: boolean;
+  postedLineCount: number;
+  dimensionValues: DimensionValues;
+};
+
+const TRIAL_SECTIONS: Array<{ id: string; label: string }> = [
+  { id: "assets", label: "Assets" },
+  { id: "liabilities", label: "Liabilities" },
+  { id: "equity", label: "Net assets" },
+  { id: "income", label: "Revenue" },
+  { id: "expenses", label: "Expenses" },
+];
+
+/**
+ * Trial balance for a date range: each balance-sheet account's balance at
+ * `to` and each revenue and expense account's activity from `from` to `to`,
+ * as a debit or a credit. Revenue less expenses before `from` that is not yet
+ * closed to net assets shows as a calculated net-assets line, so debits equal
+ * credits for any range.
+ */
+export function buildTrialBalanceReport(input: LedgerSetInput & { from: string; to: string }): TrialBalanceReport {
+  if (!isIsoDate(input.from) || !isIsoDate(input.to) || input.from > input.to) throw new Error("Choose a valid date range.");
+  const set = ledgerSet(input);
+  const net = new Map<string, number>();
+  let carried = 0;
+  for (const row of set.filtered) {
+    if (row.entry.date > input.to) continue;
+    const section = accountSection(row.account.accountType);
+    const periodAccount = section === "income" || section === "expenses";
+    if (periodAccount && row.entry.date < input.from) {
+      carried += row.signed;
+      continue;
+    }
+    const id = String(row.account._id);
+    net.set(id, (net.get(id) ?? 0) + row.signed);
+  }
+  const sides = (signed: number): ReportValues => ({ [TRIAL_DEBIT]: signed > 0 ? signed : 0, [TRIAL_CREDIT]: signed < 0 ? -signed : 0 });
+  let debitCents = 0;
+  let creditCents = 0;
+  const rows: BooksReportRow[] = [];
+  for (const section of TRIAL_SECTIONS) {
+    const accounts = [...net.entries()]
+      .map(([id, signed]) => ({ account: set.accountById.get(id), signed }))
+      .filter((item): item is { account: BooksAccount; signed: number } => Boolean(item.account) && accountSection(item.account!.accountType) === section.id && item.signed !== 0)
+      .sort((a, b) => compareAccounts({ _id: a.account._id, code: a.account.code, name: a.account.name, accountType: "" }, { _id: b.account._id, code: b.account.code, name: b.account.name, accountType: "" }));
+    const children: BooksReportRow[] = accounts.map(({ account, signed }) => ({
+      id: `trial:${account._id}`,
+      kind: "row",
+      code: account.code || undefined,
+      label: account.name,
+      values: sides(signed),
+      drill: { accountIds: [String(account._id)], scope: section.id === "income" || section.id === "expenses" ? "period" : "balance" },
+    }));
+    if (section.id === "equity" && carried !== 0) {
+      children.push({
+        id: "trial:carried",
+        kind: "row",
+        label: "Revenue less expenses before this period, not yet closed",
+        calculated: true,
+        drilldown: false,
+        note: "Earlier years' revenue and expenses that no closing entry has moved to net assets yet.",
+        values: sides(carried),
+      });
+    }
+    if (!children.length) continue;
+    const debit = children.reduce((sum, row) => sum + (row.values?.[TRIAL_DEBIT] ?? 0), 0);
+    const credit = children.reduce((sum, row) => sum + (row.values?.[TRIAL_CREDIT] ?? 0), 0);
+    debitCents += debit;
+    creditCents += credit;
+    rows.push({ id: `section:${section.id}`, kind: "section", label: section.label, children });
+    rows.push({ id: `subtotal:${section.id}`, kind: "subtotal", label: `Total ${section.label.toLowerCase()}`, values: { [TRIAL_DEBIT]: debit, [TRIAL_CREDIT]: credit }, drilldown: false });
+  }
+  if (rows.length) rows.push({ id: "total", kind: "total", label: "Total", values: { [TRIAL_DEBIT]: debitCents, [TRIAL_CREDIT]: creditCents }, drilldown: false });
+  const warnings = [...set.warnings];
+  if (!isFilterActive(input.filter) && debitCents !== creditCents) warnings.push("Debits and credits differ. Check for one-sided entries before relying on the statements.");
+  return {
+    basis: input.basis,
+    currency: set.currency,
+    currencies: reportCurrencies(input.accounts),
+    from: input.from,
+    to: input.to,
+    rows,
+    totals: { debitCents, creditCents },
+    warnings,
+    filtered: isFilterActive(input.filter),
+    postedLineCount: set.filtered.length,
+    dimensionValues: set.dimensionValues,
+  };
+}
+
 /* -------------------------------------------------------------- drilldown */
 
 export type ReportLine = {
