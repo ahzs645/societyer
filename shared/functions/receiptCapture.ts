@@ -21,7 +21,7 @@
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { claimStorageId, getOwned, requireSocietyMembership } from "./access";
 import { principalHasPermission, requirePermissionPortable } from "./permissions";
-import { documentAccessPredicate } from "./documents";
+import { documentAccessPredicate, financeSourceGrantAllows } from "./documents";
 import {
   fieldValues,
   fieldsBalance,
@@ -146,10 +146,14 @@ async function extractionFor(ctx: PortableQueryCtx, documentId: string): Promise
 export async function requireReceiptDocument(ctx: PortableQueryCtx, societyId: string, documentId: string, ...access: string[]) {
   const document = await getOwned(ctx, "documents", documentId, societyId);
   const allows = await documentAccessPredicate(ctx, societyId);
-  if (!["Receipt", "Bill"].includes(String(document.category)) || !(access.length ? access : ["view"]).every((level) => allows(document, level))) {
-    throw new Error("Receipt or bill document not found.");
-  }
-  return document;
+  const levels = access.length ? access : ["view"];
+  if (!["Receipt", "Bill"].includes(String(document.category))) throw new Error("Receipt or bill document not found.");
+  if (levels.every((level) => allows(document, level))) return document;
+  // Reading what a receipt or bill says is viewing it: a finance seat may, when a
+  // finance record cites the document (functions/documents.ts). Changing a reading,
+  // or downloading the file for one, still needs the library's own access.
+  if (levels.every((level) => level === "view") && await financeSourceGrantAllows(ctx, document)) return document;
+  throw new Error("Receipt or bill document not found.");
 }
 
 /* ------------------------------------------------------- suggestions */

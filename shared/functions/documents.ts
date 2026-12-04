@@ -270,6 +270,11 @@ const FINANCE_SOURCE_SCAN_LIMIT = 500;
  * receipt inbox, reimbursement history), and a bounded scan of the small
  * per-workspace tables that keep documents in arrays or unindexed fields
  * (reconciliation statements and runs, adjusting entries).
+ *
+ * A bill made from a receipt inbox document ("Make a bill") cites it twice
+ * over: the bill's `documentId` and the inbox item (now linked to the bill
+ * through `matchedBillId`), both read by index here. Manual payment runs
+ * (e-Transfers and cheques) carry no documents.
  */
 export async function financeRecordCitesDocument(ctx: PortableQueryCtx, societyId: string, documentId: string): Promise<boolean> {
   const sameSociety = (row: PortableDoc | null | undefined) => !!row && String(row.societyId) === societyId;
