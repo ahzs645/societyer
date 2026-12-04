@@ -74,6 +74,7 @@ import { computeCloseReadiness } from "./reconciliation";
 import { overrideNote, readinessWarnings } from "../closeReadiness";
 import { partialMonths, reportBoundaries, rollupAccountTotals, rollupBooksReport, rollupServesFilter, type DatedLine } from "../ledgerRollup";
 import { balanceRows, datedPostedLines, readyGeneration } from "./ledgerRollup";
+import { takeInIndexOrder } from "./indexOrder";
 
 const ACCOUNT_TYPES = ["Asset", "Liability", "Equity", "Income", "Expense"] as const;
 const NORMAL_BALANCES = ["debit", "credit"] as const;
@@ -421,15 +422,15 @@ export async function journalEntriesPortable(
   { societyId, status, limit }: { societyId: string; status?: string; limit?: number },
 ) {
   await requireSocietyMembership(ctx, societyId);
+  // The newest entries (of a status, if given) by date: one bounded index read,
+  // without the stored bank-row copy (`rawJson`).
   const entries = await (status
-    ? ctx.db
-        .query("journalEntries")
-        .withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", status))
-        .collect()
+    ? takeInIndexOrder(ctx, () => ctx.db.query("journalEntries").withIndex("by_society_status_date", (q) => q.eq("societyId", societyId).eq("status", status)).omitFields("rawJson"), ["date"], "desc", limit ?? 100)
     : ctx.db
         .query("journalEntries")
         .withIndex("by_society_date", (q) => q.eq("societyId", societyId))
         .order("desc")
+        .omitFields("rawJson")
         .take(limit ?? 100));
   const sorted = entries.sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit ?? 100);
   const lines = await Promise.all(
@@ -437,6 +438,7 @@ export async function journalEntriesPortable(
       ctx.db
         .query("journalLines")
         .withIndex("by_entry", (q) => q.eq("journalEntryId", entry._id))
+        .omitFields("rawJson")
         .collect(),
     ),
   );
@@ -447,10 +449,12 @@ export async function journalEntriesPortable(
 }
 
 export async function journalEntryPortable(ctx: PortableQueryCtx, { id }: { id: string }) {
-  const entry = await requireOwnedRow(ctx, "journalEntries", id);
+  const { rawJson: _rawJson, ...entry } = await requireOwnedRow(ctx, "journalEntries", id);
+  void _rawJson;
   const lines = await ctx.db
     .query("journalLines")
     .withIndex("by_entry", (q) => q.eq("journalEntryId", id))
+    .omitFields("rawJson")
     .collect();
   // Who created and who posted it, by name, for the entry's facts.
   const nameOf = async (userId: unknown) => {
@@ -2239,8 +2243,8 @@ type ReportFilterArg = { fund?: string; dimensions?: Array<{ kind: string; value
 async function loadBooks(ctx: PortableQueryCtx, societyId: string) {
   const [accounts, entries, lines] = await Promise.all([
     ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
-    ctx.db.query("journalEntries").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
-    ctx.db.query("journalLines").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
+    ctx.db.query("journalEntries").withIndex("by_society", (q) => q.eq("societyId", societyId)).omitFields("rawJson").collect(),
+    ctx.db.query("journalLines").withIndex("by_society", (q) => q.eq("societyId", societyId)).omitFields("rawJson").collect(),
   ]);
   return { accounts: accounts as BooksAccount[], entries: entries as BooksEntry[], lines: lines as BooksLine[] };
 }
