@@ -19,6 +19,9 @@ export type ProvenanceTransaction = {
   description?: string | null;
   counterparty?: string | null;
   amountCents?: number;
+  /** Who accepted a suggested category, and when. */
+  suggestionAcceptedByName?: string | null;
+  suggestionAcceptedAtISO?: string | null;
 };
 
 type Method = "rule" | "suggestion" | "manual";
@@ -134,7 +137,27 @@ export function CategorizationProvenance({ txn }: { txn: ProvenanceTransaction }
               </div>
             </>
           ) : method === "suggestion" ? (
-            <p className="provenance-popover__meta">This category was suggested automatically. Edit the category to confirm or change it.</p>
+            <>
+              <p className="provenance-popover__meta">
+                {txn.suggestionAcceptedByName
+                  ? `Suggested from this payee's earlier transactions and accepted by ${txn.suggestionAcceptedByName}${txn.suggestionAcceptedAtISO ? ` on ${formatDate(txn.suggestionAcceptedAtISO)}` : ""}.`
+                  : "This category was suggested automatically. Edit the category to confirm or change it."}
+              </p>
+              {canCreateRule && (
+                <div className="provenance-popover__actions">
+                  <button
+                    type="button"
+                    className="btn btn--sm"
+                    onClick={() => {
+                      close();
+                      drawer?.openDraft(draftFromTransaction({ ...txn, amountCents: txn.amountCents ?? 0 }, txn.category ?? undefined));
+                    }}
+                  >
+                    Create a rule like this
+                  </button>
+                </div>
+              )}
+            </>
           ) : (
             <>
               <p className="provenance-popover__meta">Someone picked this category by hand. A hand-picked category always wins over a rule.</p>

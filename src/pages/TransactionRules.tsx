@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState, type DragEvent, type KeyboardEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpToLine, GripVertical, Layers, ListPlus, MoreHorizontal, Pencil, Plus, Trash2, Wand2, Zap } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpToLine, GripVertical, Layers, ListPlus, MoreHorizontal, Pencil, Plus, Sparkles, Trash2, Wand2, Zap } from "lucide-react";
 import { api } from "@/lib/convexApi";
+import type { Id } from "../../convex/_generated/dataModel";
+import { RuleJobCard, RuleJobsProvider, useRecentRuleJobs, useTrackRuleJob } from "../features/financials/rules/ruleJobs";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useSociety } from "../hooks/useSociety";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
@@ -12,7 +14,7 @@ import { Menu } from "../components/Menu";
 import { useConfirm } from "../components/Modal";
 import { useToast } from "../components/Toast";
 import { formatMoney } from "../lib/money";
-import { pluralize, relative } from "../lib/format";
+import { formatDate, pluralize, relative } from "../lib/format";
 import {
   addPayeesToConditions,
   coverageMessage,
@@ -34,8 +36,27 @@ import { FinancialsNav } from "../features/financials/components/FinancialsNav";
  */
 export function TransactionRulesPage() {
   const society = useSociety();
+  // Rule runs report progress (and offer Undo) in a toast that follows their batches.
+  return (
+    <RuleJobsProvider societyId={society?._id}>
+      <TransactionRulesBody />
+    </RuleJobsProvider>
+  );
+}
+
+/** How long a finished job stays on the page (it is also dismissable). */
+const RECENT_JOB_MS = 15 * 60 * 1000;
+
+function TransactionRulesBody() {
+  const society = useSociety();
   const { canWrite } = useFinancePermissions();
   const workspace = useQuery(api.transactionRules.workspace, society ? { societyId: society._id } : "skip") as RulesWorkspace | undefined;
+  const recentJobs = useRecentRuleJobs(society?._id, 3);
+  const undoRun = useMutation(api.transactionRules.undoBatch);
+  const startSuggestions = useMutation(api.transactionRules.startSuggestions);
+  const trackJob = useTrackRuleJob();
+  const [dismissedJobs, setDismissedJobs] = useState<string[]>([]);
+  const [now] = useState(() => Date.now());
   const reorder = useMutation(api.transactionRules.reorder);
   const setEnabled = useMutation(api.transactionRules.setEnabled);
   const removeRule = useMutation(api.transactionRules.remove);
@@ -131,9 +152,10 @@ export function TransactionRulesPage() {
   const applyAll = async () => {
     if (!workspace) return;
     const invalid = workspace.invalidRuleCount ?? 0;
+    const sampled = Boolean(workspace.sample?.sampled);
     const ok = await confirm({
-      title: `Apply rules to ${pluralize(workspace.pendingMatches, "transaction")}?`,
-      message: `Uncategorised transactions that match a rule get that rule's category and actions.${invalid ? ` ${pluralize(invalid, "rule")} that ${invalid === 1 ? "needs" : "need"} attention will be skipped.` : ""} You can undo this right after.`,
+      title: sampled ? "Apply rules to uncategorised transactions?" : `Apply rules to ${pluralize(workspace.pendingMatches, "transaction")}?`,
+      message: `Uncategorised transactions that match a rule get that rule's ledger account and actions.${invalid ? ` ${pluralize(invalid, "rule")} that ${invalid === 1 ? "needs" : "need"} attention will be skipped.` : ""} Large books are done in batches; you can keep working, and undo the whole run after.`,
       confirmLabel: "Apply rules",
     });
     if (!ok) return;
@@ -159,7 +181,31 @@ export function TransactionRulesPage() {
     setEditing(draft);
   };
 
-  const summary = (rule: RuleRow) => describeActions(rule.actions, { accountName, fundName });
+  const tagName = (id: string) => workspace?.tags?.find((tag) => tag._id === id)?.name;
+  const budgetName = (id: string) => workspace?.budgets?.find((budget) => budget._id === id)?.name;
+  const summary = (rule: RuleRow) => describeActions(rule.actions, { accountName, fundName, tagName, budgetName });
+
+  // The latest rule run or suggestion pass: its progress while it runs, then its result for a while.
+  const shownJob = (recentJobs ?? []).find((job) =>
+    job.kind !== "undo_import" &&
+    !dismissedJobs.includes(job._id) &&
+    (job.status === "running" || Date.parse(job.finishedAtISO ?? job.heartbeatAtISO) > now - RECENT_JOB_MS));
+  const undoJob = async (jobId: string) => {
+    try {
+      const result = (await undoRun({ societyId: society._id, jobId: jobId as Id<"transactionBatchJobs"> })) as ApplyRulesResult;
+      trackJob(result.jobId);
+    } catch (error) {
+      toast.error("Could not undo", error instanceof Error ? error.message : undefined);
+    }
+  };
+  const suggest = async () => {
+    try {
+      const result = (await startSuggestions({ societyId: society._id })) as { job: { _id: string } };
+      trackJob(result.job._id);
+    } catch (error) {
+      toast.error("Could not suggest categories", error instanceof Error ? error.message : undefined);
+    }
+  };
   const positionOf = (ruleId: string) => rules.findIndex((rule) => rule._id === ruleId) + 1;
 
   // "Move above": place a rule just above the higher rule that takes most of its matches.
@@ -191,8 +237,13 @@ export function TransactionRulesPage() {
         actions={
           <>
             {(workspace?.rules.length ?? 0) > 0 && (
-              <button className="btn-action" type="button" disabled={!canWrite || !workspace?.pendingMatches} onClick={() => void applyAll()}>
-                <Wand2 size={12} aria-hidden="true" /> Apply to uncategorised{workspace?.pendingMatches ? ` (${workspace.pendingMatches})` : ""}
+              <button
+                className="btn-action"
+                type="button"
+                disabled={!canWrite || shownJob?.status === "running" || (!workspace?.pendingMatches && !workspace?.sample?.sampled)}
+                onClick={() => void applyAll()}
+              >
+                <Wand2 size={12} aria-hidden="true" /> Apply to uncategorised{workspace?.pendingMatches && !workspace.sample?.sampled ? ` (${workspace.pendingMatches})` : ""}
               </button>
             )}
             <button className="btn-action btn-action--primary" type="button" disabled={!canWrite} onClick={() => setEditing(emptyRuleDraft())}>
@@ -202,6 +253,14 @@ export function TransactionRulesPage() {
         }
       />
       <FinancialsNav current="rules" />
+
+      {shownJob && (
+        <RuleJobCard
+          job={shownJob}
+          onUndo={canWrite && shownJob.kind === "apply_rules" && shownJob.status === "done" && shownJob.changed > 0 && !shownJob.undoneByJobId ? () => void undoJob(shownJob._id) : undefined}
+          onDismiss={() => setDismissedJobs((ids) => [...ids, shownJob._id])}
+        />
+      )}
 
       {workspace === undefined ? (
         <div className="card"><div className="card__body"><div className="record-table__loading">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="record-table__loading-row" />)}</div></div></div>
@@ -229,7 +288,13 @@ export function TransactionRulesPage() {
                 {workspace.uncategorizedCount > 0
                   ? `${pluralize(workspace.uncategorizedCount, "uncategorised transaction")} · ${workspace.pendingMatches} match a rule`
                   : "Every transaction has a category."}
+                {workspace.sample?.sampled && workspace.sample.since ? ` · counts cover transactions since ${formatDate(workspace.sample.since)}` : ""}
               </span>
+              {(workspace.needsAccountCount ?? 0) > 0 && (
+                <span className="card__subtitle rule-list__needs">
+                  <AlertTriangle size={12} aria-hidden="true" /> {pluralize(workspace.needsAccountCount ?? 0, "rule")} still {workspace.needsAccountCount === 1 ? "sets a category that isn't" : "set categories that aren't"} a ledger account. {workspace.needsAccountCount === 1 ? "It keeps" : "They keep"} working until you choose the account.
+                </span>
+              )}
             </div>
           </div>
           <p className="sr-only" aria-live="polite">{announcement}</p>
@@ -237,6 +302,7 @@ export function TransactionRulesPage() {
             {rules.map((rule, index) => {
               const problems = rule.problems ?? [];
               const overlap = coverageMessage(rule.coverage, positionOf);
+              const needsAccount = rule.outcome?.kind === "needs_account" ? rule.outcome.text : null;
               return (
               <li
                 key={rule._id}
@@ -281,11 +347,16 @@ export function TransactionRulesPage() {
                     {rule.lastAppliedAtISO && <> · last applied {relative(rule.lastAppliedAtISO)}</>}
                   </span>
                 </button>
-                {(problems.length > 0 || overlap) && (
+                {(problems.length > 0 || overlap || needsAccount) && (
                   <div className="rule-row__flags">
                     {problems.length > 0 && (
                       <Badge tone="danger">
                         <AlertTriangle size={12} aria-hidden="true" /> Needs attention: {problems[0]}
+                      </Badge>
+                    )}
+                    {needsAccount && (
+                      <Badge tone="warn">
+                        <AlertTriangle size={12} aria-hidden="true" /> Needs an account: sets “{needsAccount}”
                       </Badge>
                     )}
                     {overlap && (
@@ -402,6 +473,22 @@ export function TransactionRulesPage() {
                 </div>
               );
             })}
+          </div>
+        </section>
+      )}
+
+      {workspace && (
+        <section className="card rule-learned" aria-labelledby="rule-learned-title">
+          <div className="card__head">
+            <div>
+              <h2 className="card__title" id="rule-learned-title">Suggested categories</h2>
+              <span className="card__subtitle">
+                When a new line has no rule, Societyer suggests the ledger account you used most for that payee. A suggestion only counts once someone accepts it in the transactions table.
+              </span>
+            </div>
+            <button type="button" className="btn btn--sm" disabled={!canWrite || shownJob?.status === "running"} onClick={() => void suggest()}>
+              <Sparkles size={12} aria-hidden="true" /> Suggest for existing lines
+            </button>
           </div>
         </section>
       )}

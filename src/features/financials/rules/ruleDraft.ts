@@ -28,9 +28,17 @@ export type RuleEditorDraft = {
   name: string;
   enabled: boolean;
   conditions: ConditionDraft[];
+  /**
+   * Category text from an older rule (or a draft made from a category name).
+   * The editor resolves it to a ledger account when it can; otherwise it is
+   * shown as the old text and kept until someone chooses an account.
+   */
   category: string;
+  /** The rule's one outcome: the ledger account. */
   accountingAccountId: string;
   fundRestrictionId: string;
+  tagIds: string[];
+  spendBudgetId: string;
   markReviewed: boolean;
 };
 
@@ -54,7 +62,7 @@ export function emptyCondition(field: ConditionField = "payee"): ConditionDraft 
 }
 
 export function emptyRuleDraft(): RuleEditorDraft {
-  return { name: "", enabled: true, conditions: [emptyCondition()], category: "", accountingAccountId: "", fundRestrictionId: "", markReviewed: false };
+  return { name: "", enabled: true, conditions: [emptyCondition()], category: "", accountingAccountId: "", fundRestrictionId: "", tagIds: [], spendBudgetId: "", markReviewed: false };
 }
 
 export function draftFromRule(rule: { _id: string; name: string; autoNamed?: boolean; enabled: boolean; conditions: RuleCondition[]; actions: RuleActions }): RuleEditorDraft {
@@ -63,9 +71,12 @@ export function draftFromRule(rule: { _id: string; name: string; autoNamed?: boo
     name: rule.autoNamed ? "" : rule.name,
     enabled: rule.enabled,
     conditions: rule.conditions.map(conditionToDraft),
-    category: rule.actions.category ?? "",
+    // A rule with an account derives its category text from it; only older rules keep text alone.
+    category: rule.actions.accountingAccountId ? "" : rule.actions.category ?? "",
     accountingAccountId: rule.actions.accountingAccountId ?? "",
     fundRestrictionId: rule.actions.fundRestrictionId ?? "",
+    tagIds: [...(rule.actions.tagIds ?? [])],
+    spendBudgetId: rule.actions.spendBudgetId ?? "",
     markReviewed: Boolean(rule.actions.markReviewed),
   };
 }
@@ -79,9 +90,11 @@ export function editorDraftFrom(draft: RuleDraft): RuleEditorDraft {
     name: name && name !== autoRuleName(draft.conditions, draft.actions) ? name : "",
     enabled: draft.enabled ?? true,
     conditions: draft.conditions.length ? draft.conditions.map(conditionToDraft) : [emptyCondition()],
-    category: draft.actions.category ?? "",
+    category: draft.actions.accountingAccountId ? "" : draft.actions.category ?? "",
     accountingAccountId: draft.actions.accountingAccountId ?? "",
     fundRestrictionId: draft.actions.fundRestrictionId ?? "",
+    tagIds: [...(draft.actions.tagIds ?? [])],
+    spendBudgetId: draft.actions.spendBudgetId ?? "",
     markReviewed: Boolean(draft.actions.markReviewed),
   };
 }
@@ -129,11 +142,17 @@ export function draftToCondition(draft: ConditionDraft): RuleCondition {
   }
 }
 
+/**
+ * The actions to save. A chosen ledger account is the outcome (the server
+ * writes its name as the category); older category text is kept only while
+ * no account is chosen.
+ */
 export function draftActions(draft: RuleEditorDraft): RuleActions {
   return {
-    ...(draft.category.trim() ? { category: draft.category.trim() } : {}),
-    ...(draft.accountingAccountId ? { accountingAccountId: draft.accountingAccountId } : {}),
+    ...(draft.accountingAccountId ? { accountingAccountId: draft.accountingAccountId } : draft.category.trim() ? { category: draft.category.trim() } : {}),
     ...(draft.fundRestrictionId ? { fundRestrictionId: draft.fundRestrictionId } : {}),
+    ...(draft.tagIds.length ? { tagIds: [...draft.tagIds] } : {}),
+    ...(draft.spendBudgetId ? { spendBudgetId: draft.spendBudgetId } : {}),
     ...(draft.markReviewed ? { markReviewed: true } : {}),
   };
 }
