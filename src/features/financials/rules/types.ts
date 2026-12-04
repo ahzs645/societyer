@@ -1,4 +1,5 @@
-import type { RuleActions, RuleCondition, RuleCoverage, StarterRuleSuggestion } from "../../../../shared/transactionRules";
+import type { RuleAccountResolution, RuleActions, RuleCondition, RuleCoverage, StarterRuleSuggestion } from "../../../../shared/transactionRules";
+import type { JobView } from "../../../../shared/functions/transactionJobs";
 
 export type RuleTransactionRow = {
   _id: string;
@@ -30,12 +31,22 @@ export type RuleRow = {
   coverage?: RuleCoverage;
   /** Why the rule can't run, e.g. "the account was removed"; empty when fine. */
   problems?: string[];
+  /** The ledger account the rule codes to, or the older category text that still needs one. */
+  outcome?: RuleAccountResolution;
 };
 
-/** Result of `transactionRules:applyToUncategorized`. */
+/** A batched job on bank lines (shared/functions/transactionJobs.ts). */
+export type RuleJob = JobView;
+
+/** Result of `transactionRules:applyToUncategorized` and `transactionRules:undoBatch`: the job and its counts so far. */
 export type ApplyRulesResult = {
+  jobId: string;
+  job: RuleJob;
+  /** False while the job still has batches to do. */
+  done: boolean;
   batchId: string;
   applied: number;
+  restored: number;
   byRule: { ruleId: string; name: string; count: number }[];
   /** Rules passed over because they need attention. */
   skippedRules?: { name: string; problem: string }[];
@@ -46,13 +57,20 @@ export type ApplyRulesResult = {
 /** Shape returned by `transactionRules:workspace`. */
 export type RulesWorkspace = {
   rules: RuleRow[];
+  /** The most recent lines (a bounded sample) for live previews. */
   transactions: RuleTransactionRow[];
+  /** How many recent lines the counts cover, and whether the workspace has more. */
+  sample?: { lines: number; sampled: boolean; since?: string };
   uncategorizedCount: number;
   pendingMatches: number;
   invalidRuleCount?: number;
+  /** Older rules whose category text matches no ledger account. */
+  needsAccountCount?: number;
   categories: string[];
   accounts: { _id: string; name: string; code?: string; accountType?: string; isRestricted?: boolean }[];
   fundRestrictions: { _id: string; name: string; purpose?: string }[];
   archivedFunds?: { _id: string; name: string }[];
+  tags?: { _id: string; name: string; groupId: string; groupName: string; archived: boolean }[];
+  budgets?: { _id: string; name: string; startDate: string; endDate?: string; archived: boolean }[];
   suggestions: StarterRuleSuggestion[];
 };

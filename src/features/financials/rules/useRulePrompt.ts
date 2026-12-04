@@ -67,7 +67,8 @@ export function useRulePromptAfterCategorise({
           description: `The rule would set ${category} from now on.`,
           duration: 12_000,
           dedupeKey,
-          action: { label: "Update rule", onClick: () => editRule(rule._id, { category }) },
+          // The editor finds the ledger account by the category's name.
+          action: { label: "Update rule", onClick: () => editRule(rule._id, { category, accountingAccountId: "" }) },
         });
         return;
       }
@@ -85,5 +86,47 @@ export function useRulePromptAfterCategorise({
       });
     },
     [canWrite, editRule, openDraft, toast, transactions, workspace],
+  );
+}
+
+export type AcceptedLine = { _id: string; description?: string | null; counterparty?: string | null; amountCents: number; category: string; accountingAccountId: string };
+
+/**
+ * After accepting suggested categories: when several accepted lines share a
+ * payee and a ledger account, offer the same "Categorise all … as …?" prompt
+ * a hand change gets, so the next import is categorised by a rule.
+ */
+export function useRuleOfferAfterAccept({ openDraft, canWrite }: { openDraft: ((draft: RuleDraft) => void) | undefined; canWrite: boolean }) {
+  const toast = useToast();
+  const offered = useRef(new Set<string>());
+  return useCallback(
+    (accepted: readonly AcceptedLine[]) => {
+      if (!canWrite || !openDraft) return;
+      const groups = new Map<string, AcceptedLine[]>();
+      for (const line of accepted) {
+        const key = `${normalizeRuleText(transactionPayee(line))}|${line.accountingAccountId}`;
+        if (!normalizeRuleText(transactionPayee(line))) continue;
+        groups.set(key, [...(groups.get(key) ?? []), line]);
+      }
+      const [first] = [...groups.entries()].filter(([key, lines]) => lines.length >= 2 && !offered.current.has(key)).sort((a, b) => b[1].length - a[1].length);
+      if (!first) return;
+      const [key, lines] = first;
+      offered.current.add(key);
+      const payee = transactionPayee(lines[0]).trim();
+      const category = lines[0].category;
+      toast.info(`Categorise all ${payee} transactions as ${category}?`, {
+        description: `You accepted ${pluralize(lines.length, "suggestion")} for this payee. A rule also categorises future imports.`,
+        duration: 12_000,
+        dedupeKey: `rule-prompt:${normalizeRuleText(payee)}`,
+        action: {
+          label: "Create rule",
+          onClick: () => {
+            const draft = draftFromTransaction(lines[0], category);
+            openDraft({ ...draft, actions: { accountingAccountId: lines[0].accountingAccountId } });
+          },
+        },
+      });
+    },
+    [canWrite, openDraft, toast],
   );
 }

@@ -38,12 +38,16 @@ export type FilterableTransaction = {
   reviewedAtISO?: string | null;
   tagIds?: readonly string[] | null;
   lines?: readonly TransactionLine[] | null;
+  /** The statement import that added the line. */
+  importId?: string | null;
 };
 
 export type TransactionFilterState = {
   review: ReviewChoice;
   method?: CategorisationMethod;
   tagId?: string;
+  /** Only the lines one statement import added (`?import=`, from the import's result). */
+  importId?: string;
 };
 
 export function reviewSegmentOf(txn: Pick<FilterableTransaction, "reviewedAtISO">): ReviewSegment {
@@ -68,6 +72,7 @@ export function matchesTransactionFilters(txn: FilterableTransaction, state: Tra
   if (!options.ignoreReview && state.review !== "all" && reviewSegmentOf(txn) !== state.review) return false;
   if (state.method && !categorisationMethods(txn).includes(state.method)) return false;
   if (state.tagId && !transactionHasTag(txn, state.tagId)) return false;
+  if (state.importId && String(txn.importId ?? "") !== state.importId) return false;
   return true;
 }
 
@@ -95,10 +100,12 @@ function readReviewChoice(value: string | null): ReviewChoice | undefined {
 export function readTransactionFilters(params: URLSearchParams): TransactionFilterState {
   const method = params.get("method");
   const tagId = params.get("tag");
+  const importId = params.get("import");
   return {
     review: readReviewChoice(params.get("review")) ?? "to_review",
     ...(method && METHOD_VALUES.has(method) ? { method: method as CategorisationMethod } : {}),
     ...(tagId ? { tagId } : {}),
+    ...(importId ? { importId } : {}),
   };
 }
 
@@ -111,6 +118,8 @@ export function withTransactionFilters(params: URLSearchParams, state: Transacti
   else next.delete("method");
   if (state.tagId) next.set("tag", state.tagId);
   else next.delete("tag");
+  if (state.importId) next.set("import", state.importId);
+  else next.delete("import");
   return next;
 }
 
@@ -221,4 +230,22 @@ export function transactionsEmptyKind(filters: readonly ViewFilter[], ids: Quick
   if (state.review === "to_review" && !state.method) return "caught_up";
   if (state.method === "uncategorised" && state.review !== "reviewed") return "categorised";
   return "no_match";
+}
+
+/**
+ * The transactions table filtered to one import's lines. "Review the 42 new
+ * lines" opens them in the To review queue; "Categorise the 17 left" opens
+ * every one of them still uncategorised, whichever queue it sits in. The
+ * review and method parameters become table filters on arrival; `import`
+ * stays in the URL and narrows the rows (its chip clears it).
+ */
+export function importLinesHref(importId: string, options: { uncategorisedOnly?: boolean } = {}): string {
+  const params = new URLSearchParams({ tab: "transactions", import: importId });
+  if (options.uncategorisedOnly) {
+    params.set("review", "all");
+    params.set("method", "uncategorised");
+  } else {
+    params.set("review", "to_review");
+  }
+  return `/app/financials?${params.toString()}`;
 }

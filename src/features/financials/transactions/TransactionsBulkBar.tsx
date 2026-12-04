@@ -11,11 +11,14 @@ import { pluralize } from "../../../lib/format";
 import { downloadDelimitedText, exportFileName, toDelimitedText } from "../../../lib/tableExport";
 import { draftFromSelection, selectionPayees, SELECTION_RULE_MAX_PAYEES } from "./selectionRuleDraft";
 import { useRuleDrawer } from "./RuleDrawerHost";
-import { useTransactionBulkEdit } from "./useTransactionBulkEdit";
+import { restoreInChunks, useTransactionBulkEdit } from "./useTransactionBulkEdit";
+import { chunked, mergeChunkResults } from "./bulkChunks";
+import { SuggestionHotkeys, useAcceptSuggestionsAction } from "../rules/AcceptSuggestions";
 import type { FinanceTagsApi } from "./useFinanceTags";
 import { booksLockedNote, restoredMessage } from "./booksLockNote";
 import { useSpendBudgetOptions } from "./useSpendBudgetOptions";
-import { notifyTransactionsChanged, trackTransactionWrite } from "./transactionSnapshotSync";
+import { trackChunkedTransactionWrite } from "./transactionSnapshotSync";
+import { LedgerAccountSelect, type CreatedLedgerAccount } from "../rules/NewLedgerAccountDialog";
 
 type BulkRow = {
   _id: string;
@@ -55,7 +58,9 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags, sum
   const runBulk = useTransactionBulkEdit(societyId);
   const toast = useToast();
   const [pending, setPending] = useState<Pending>(null);
-  const [category, setCategory] = useState("");
+  // The ledger account "Set category…" sets (an account just added from the picker is kept whole).
+  const [categoryAccountId, setCategoryAccountId] = useState("");
+  const [createdAccount, setCreatedAccount] = useState<CreatedLedgerAccount | null>(null);
   const [fundId, setFundId] = useState("");
   const [budgetId, setBudgetId] = useState("");
   const budgets = useSpendBudgetOptions(societyId);
@@ -63,11 +68,16 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags, sum
   const assignTag = useMutation(api.transactionLines.assignTag);
   const restore = useMutation(api.financialHub.restoreTransactions);
   const funds = drawer?.workspace?.fundRestrictions ?? [];
-  const categories = drawer?.workspace?.categories ?? [];
+  const ledgerAccounts = drawer?.workspace?.accounts ?? [];
+  const categoryAccount = createdAccount && createdAccount._id === categoryAccountId
+    ? createdAccount
+    : ledgerAccounts.find((account) => account._id === categoryAccountId);
+  const acceptSuggestions = useAcceptSuggestionsAction(societyId, canWrite);
 
   const close = () => {
     setPending(null);
-    setCategory("");
+    setCategoryAccountId("");
+    setCreatedAccount(null);
     setFundId("");
     setBudgetId("");
     setTagChoice("");
@@ -78,7 +88,10 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags, sum
     const groupId = removing ? choice.slice(REMOVE_PREFIX.length) : undefined;
     const tag = removing ? undefined : tags.tag(choice);
     try {
-      const result = (await trackTransactionWrite(societyId, ids, undefined, () => assignTag({ societyId, ids, tagId: removing ? null : choice, ...(groupId ? { groupId } : {}) }))) as TagResult;
+      // In chunks the server accepts; the table re-reads each chunk's lines as it lands.
+      const result = mergeChunkResults(
+        await trackChunkedTransactionWrite(societyId, chunked(ids), undefined, async (chunk) => (await assignTag({ societyId, ids: chunk, tagId: removing ? null : choice, ...(groupId ? { groupId } : {}) })) as TagResult),
+      );
       const lockedNote = booksLockedNote(result.skippedLocked);
       if (result.updated === 0) {
         toast.info("Nothing changed", lockedNote ?? (removing ? "None of the selected transactions had a tag from that group." : `The selected transactions already have ${tag?.name ?? "that tag"}.`));
@@ -92,11 +105,8 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags, sum
           action: {
             label: "Undo",
             onClick: () => {
-              void restore({ societyId, rows: result.previous })
-                .then((undone) => {
-                  notifyTransactionsChanged(societyId, result.previous.map((row) => row.id));
-                  toast.info(...restoredMessage(undone));
-                })
+              void restoreInChunks(restore, societyId, result.previous)
+                .then((undone) => toast.info(...restoredMessage(undone)))
                 .catch((error: unknown) => toast.error("Could not undo", error instanceof Error ? error.message : undefined));
             },
           },
@@ -129,6 +139,7 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags, sum
   };
 
   const actions = [
+    ...acceptSuggestions,
     ...(canWrite
       ? [
           {
@@ -216,6 +227,7 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags, sum
   return (
     <>
       <RecordTableBulkBar actions={actions} summary={summary} />
+      <SuggestionHotkeys societyId={societyId} canWrite={canWrite} />
       <Modal
         open={pending?.kind === "category"}
         onClose={close}
@@ -227,12 +239,13 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags, sum
             <button
               type="button"
               className="btn btn--accent"
-              disabled={!category.trim()}
+              disabled={!categoryAccount}
               onClick={() => {
+                if (!categoryAccount) return;
                 const ids = pending?.ids ?? [];
-                const value = category.trim();
+                const account = categoryAccount;
                 finish();
-                void runBulk(ids, { category: value }, (n) => `Set ${pluralize(n, "transaction")} to ${value}`);
+                void runBulk(ids, { category: account.name, accountingAccountId: account._id }, (n) => `Set ${pluralize(n, "transaction")} to ${account.name}`);
               }}
             >
               Set category
@@ -240,19 +253,21 @@ export function TransactionsBulkBar({ societyId, canWrite, exportName, tags, sum
           </>
         }
       >
-        <Field label="Category" hint="Replaces any category a rule set. Undo puts the previous ones back.">
-          <input
-            className="input"
-            list="txn-bulk-category-options"
-            value={category}
-            autoFocus
-            placeholder="e.g. Office & technology"
-            onChange={(event) => setCategory(event.target.value)}
+        <Field label="Category (ledger account)" hint="Replaces any category a rule set. Undo puts the previous ones back.">
+          <LedgerAccountSelect
+            societyId={societyId}
+            aria-label="Category (ledger account)"
+            value={categoryAccountId}
+            accounts={ledgerAccounts}
+            canCreate={canWrite}
+            placeholder={drawer?.workspace ? "Choose a ledger account" : "Loading accounts…"}
+            disabled={!drawer?.workspace}
+            onChange={(accountId, created) => {
+              setCategoryAccountId(accountId);
+              setCreatedAccount(created ?? null);
+            }}
           />
         </Field>
-        <datalist id="txn-bulk-category-options">
-          {categories.map((option) => <option key={option} value={option} />)}
-        </datalist>
       </Modal>
       <Modal
         open={pending?.kind === "tag"}

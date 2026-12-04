@@ -21,13 +21,15 @@ import { booksErrorMessage } from "../settings/booksSettings";
 import { CsvLayoutFields } from "./CsvLayoutFields";
 import { ImportFilePicker } from "./ImportFilePicker";
 import { readImportText } from "./readImportText";
+import { ImportResultActions, StatementImportHistory, type StatementImportRecord } from "./ImportHistory";
+import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 
 type Account = Pick<BankAccountRow, "_id" | "name" | "currency">;
 type CsvFile = ReturnType<typeof detectBankCsv>;
 type DraftFile = { name: string; hash: string } & ({ format: "csv"; csv: CsvFile } | { format: "ofx" | "qfx" | "qbo"; file: OfxFile });
 type Preview = Awaited<ReturnType<typeof previewStatementPortable>>;
 type ImportResult = Awaited<ReturnType<typeof importStatementPortable>>;
-type RecentImport = { _id: string; fileName: string; format: string; createdAtISO: string; inserted: number };
+type RecentImport = StatementImportRecord;
 type Statement = {
   lines: StatementLineInput[];
   skipped: { row: number; reason: string }[];
@@ -118,6 +120,7 @@ export function StatementImportDrawer({ account: initialAccount, societyId, onCl
 }) {
   const convex = useConvex();
   const confirm = useConfirm();
+  const { canWrite } = useFinancePermissions();
   const overview = useQuery(api.bankAccounts.overview, initialAccount ? "skip" : { societyId }) as BankAccountsOverview | undefined;
   const saved = useQuery(api.bankImports.csvMappings, { societyId }) as SavedBankCsvMapping[] | undefined;
   const importStatement = useMutation(api.bankImports.importStatement);
@@ -349,6 +352,7 @@ export function StatementImportDrawer({ account: initialAccount, societyId, onCl
           {result.accountName} · {result.categorized} categorised by rules · {result.duplicates + result.possibleDuplicates} duplicates skipped · {result.closedBooks} in closed books · {result.invalid} invalid
         </Banner>
       )}
+      {result && file && <ImportResultActions result={{ ...result, importId: String(result.importId) }} fileName={file.name} onUndone={onImported} onNavigate={onClose} />}
       {Boolean(saved?.length) && (
         <details><summary>Saved CSV layouts ({saved?.length})</summary>
           <ul className="finance-import__history">
@@ -356,11 +360,10 @@ export function StatementImportDrawer({ account: initialAccount, societyId, onCl
           </ul>
         </details>
       )}
-      {Boolean(recent?.length) && (
-        <details><summary>Recent statement imports</summary>
-          <ul className="finance-import__history">
-            {recent?.map((entry) => <li key={entry._id}><span>{entry.fileName}</span><span className="muted">{formatDate(entry.createdAtISO.slice(0, 10))} · {pluralize(entry.inserted, "transaction")}</span></li>)}
-          </ul>
+      {Boolean(recent?.length) && accountId && (
+        <details open={Boolean(recent?.some((entry) => entry.undoJob?.status === "running" || entry.undoJob?.status === "blocked"))}>
+          <summary>Recent statement imports</summary>
+          <StatementImportHistory societyId={societyId} accountId={accountId} canWrite={canWrite} />
         </details>
       )}
     </Drawer>

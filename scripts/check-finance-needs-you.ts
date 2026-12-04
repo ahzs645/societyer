@@ -23,6 +23,8 @@ import * as home from "../shared/functions/financeHome";
 import { pickerOptionsPortable } from "../shared/functions/documentPicker";
 import { ROUTE_IDENTITY } from "../src/lib/routeIdentity";
 import {
+  importLinesHref,
+  matchesTransactionFilters,
   quickFilterFieldIds,
   quickStateFromFilters,
   quickStateFromParams,
@@ -33,7 +35,16 @@ import {
   withQuickState,
   withTransactionFilters,
 } from "../src/features/financials/transactions/transactionFilters";
-import { mergeTransactionSnapshot, optimisticBulkPatch } from "../src/features/financials/transactions/transactionSnapshotSync";
+import {
+  goneAfterReread,
+  mergeTransactionSnapshot,
+  optimisticBulkPatch,
+  PartialTransactionWriteError,
+  subscribeTransactionWrites,
+  trackChunkedTransactionWrite,
+  type TransactionWriteEvent,
+} from "../src/features/financials/transactions/transactionSnapshotSync";
+import { chunked, mergeChunkResults } from "../src/features/financials/transactions/bulkChunks";
 import { fiscalYearChoices, ledgerTotalsForWindow } from "../src/features/financials/insights/ledgerYear";
 import { flowChanges, formatFlowChange } from "../src/features/financials/insights/topFlows";
 
@@ -140,7 +151,62 @@ const merged = mergeTransactionSnapshot(snapshot, fresh, new Map());
 assert.equal(merged.find((row) => row._id === "b")?.category, "Rent", "the server's copy replaces the stale row");
 assert.equal(merged[0]._id, "c", "a line just added comes in at the top");
 assert.equal(mergeTransactionSnapshot(snapshot, new Map(), new Map()), snapshot, "nothing pending: the same array");
-console.log("PASS the transactions snapshot shows edits at once and takes the server's copy");
+const gone = new Set(goneAfterReread(["a", "b"], [{ _id: "b" }]));
+assert.deepEqual([...gone], ["a"], "a line re-read and not found is gone (deleted, or its import undone)");
+assert.deepEqual(mergeTransactionSnapshot(snapshot, fresh, new Map(), gone).map((row) => row._id), ["c", "b"], "a gone line leaves the table");
+console.log("PASS the transactions snapshot shows edits at once, takes the server's copy and drops deleted lines");
+
+/* ------------------------------------------------ chunked bulk writes and the snapshot */
+
+{
+  const ids400 = Array.from({ length: 400 }, (_, index) => `t${index}`);
+  const chunks = chunked(ids400);
+  assert.deepEqual(chunks.map((chunk) => chunk.length), [150, 150, 100], "400 lines go as 150, 150 and 100");
+  const events: TransactionWriteEvent[] = [];
+  const stop = subscribeTransactionWrites((event) => events.push(event));
+  const results = await trackChunkedTransactionWrite("s1", chunks, { reviewedAtISO: "now" }, async (chunk) => ({ updated: chunk.length, skipped: 0, previous: chunk.map((id) => ({ id, values: {} })) }));
+  assert.equal(events[0].phase, "pending");
+  assert.equal(events[0].ids.length, 400, "all 400 show the change at once");
+  assert.deepEqual(events.slice(1).map((event) => [event.phase, event.ids.length]), [["settled", 150], ["settled", 150], ["settled", 100]], "each chunk is re-read as it lands");
+  const total = mergeChunkResults(results);
+  assert.equal(total.updated, 400);
+  assert.equal(total.previous?.length, 400, "Undo covers every chunk");
+
+  events.length = 0;
+  let calls = 0;
+  await assert.rejects(
+    trackChunkedTransactionWrite("s1", chunks, { reviewedAtISO: "now" }, async (chunk) => {
+      calls += 1;
+      if (calls === 2) throw new Error("server said no");
+      return { updated: chunk.length, skipped: 0, previous: chunk.map((id) => ({ id, values: {} })) };
+    }),
+    (error: unknown) => {
+      assert.ok(error instanceof PartialTransactionWriteError);
+      assert.equal(error.message, "server said no");
+      assert.equal(mergeChunkResults(error.completed as Array<{ updated: number; previous: Array<{ id: string; values: Record<string, unknown> }> }>).updated, 150, "the first chunk landed");
+      return true;
+    },
+  );
+  const settled = events.filter((event) => event.phase === "settled").flatMap((event) => event.ids);
+  assert.equal(new Set(settled).size, 400, "a failure part-way re-reads every line, so the screen matches the server");
+  assert.equal(events.some((event) => event.phase === "failed"), false, "nothing is dropped blind: the lines are re-read instead");
+  stop();
+}
+console.log("PASS a 400-line bulk edit shows at once, lands in chunks and re-reads every line if a chunk fails");
+
+/* ------------------------------------------------ an import's lines */
+
+{
+  const review = new URL(importLinesHref("imp1"), "https://x").searchParams;
+  assert.equal(review.get("import"), "imp1");
+  assert.deepEqual(quickStateFromParams(review, { review: "reviewed" }), { review: "to_review" }, "Review the new lines opens them under To review");
+  const left = new URL(importLinesHref("imp1", { uncategorisedOnly: true }), "https://x").searchParams;
+  assert.deepEqual(quickStateFromParams(left, { review: "to_review" }), { review: "all", method: "uncategorised" }, "Categorise the rest opens every uncategorised line of the import");
+  assert.equal(readTransactionFilters(left).importId, "imp1", "the import stays a filter after review and method become table filters");
+  assert.equal(matchesTransactionFilters({ amountCents: -1, category: "", importId: "imp2" }, { review: "all", importId: "imp1" }), false);
+  assert.equal(matchesTransactionFilters({ amountCents: -1, category: "", importId: "imp1" }, { review: "all", importId: "imp1" }), true);
+}
+console.log("PASS import links agree with the review and method filters");
 
 /* ------------------------------------------------ fiscal-year ledger figures */
 
@@ -209,7 +275,7 @@ const seed: Record<string, Array<Record<string, unknown> & { _id: string }>> = {
   fundRestrictions: [{ _id: "fund_1", societyId: S, name: "Youth fund", status: "active" }, { _id: "fund_old", societyId: S, name: "Old fund", status: "archived" }],
   financialTransactions: [
     ...manyUnreviewed,
-    txn("t_uncat", { category: undefined }),
+    txn("t_uncat", { category: undefined, suggestion: { accountingAccountId: "acc_rent", category: "Rent", uses: 3, of: 4, computedAtISO: "2026-11-30T00:00:00.000Z" } }),
     txn("t_uncat_word", { category: "Uncategorized", reviewedAtISO: "2026-11-11T00:00:00.000Z" }),
     txn("t_split", { category: undefined, lines: [{ id: "1", amountCents: -500, category: "Rent" }, { id: "2", amountCents: -500, category: "Food" }], reviewedAtISO: "2026-11-11T00:00:00.000Z" }),
     txn("t_reviewed", { category: "Rent", reviewedAtISO: "2026-11-11T00:00:00.000Z" }),
@@ -270,6 +336,7 @@ const treasurer = await home.needsYouPortable(ctxFor("u_treasurer"), { societyId
 const c = treasurer.counts;
 assert.deepEqual(c.transactionsToReview, { count: 100, capped: true }, "106 unreviewed lines read as 99+ from a capped, indexed read");
 assert.equal(c.transactionsUncategorized?.count, 2, "no category and \"Uncategorized\" count; a split and another workspace's line do not");
+assert.equal(c.suggestionsToAccept?.count, 1, "an uncategorised line with a learned suggestion waits for Accept");
 assert.equal(c.claimsToApprove?.count, 1, "a claim of your own is not waiting for your approval");
 assert.equal(c.receiptsUnmatched?.count, 1);
 assert.equal(c.cardPaymentsToReview?.count, 1);

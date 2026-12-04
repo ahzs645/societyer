@@ -5,7 +5,7 @@ import { useSociety } from "../hooks/useSociety";
 import { useCurrentUserId } from "../hooks/useCurrentUser";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { ImportCandidatesNotice } from "../components/ImportCandidatesNotice";
-import { Badge, Drawer, Field, Flag } from "../components/ui";
+import { Drawer, Field, Flag } from "../components/ui";
 import { MoreActionsMenu } from "../components/MoreActionsMenu";
 import { useCreateIntent } from "../hooks/useCreateIntent";
 import { FinanceCreateMenu } from "../features/financials/components/FinanceCreateMenu";
@@ -21,7 +21,8 @@ import { VARIANCE_HELP } from "../features/financials/components/VarianceCell";
 import { BudgetLinesTable, type BudgetLine } from "../features/financials/components/BudgetLinesTable";
 import { isDemoMode } from "../lib/demoMode";
 import { StatementImportDrawer } from "../features/financials/dataImports/StatementImportDrawer";
-import { CategorizationProvenance, TransactionRulesBar } from "../features/financials/rules";
+import { useImportFilterChips } from "../features/financials/dataImports/ImportHistory";
+import { RuleJobsProvider, TransactionCategoryCell, TransactionRulesBar } from "../features/financials/rules";
 import { ImportedDataTab } from "../features/financials/imported/ImportedDataTab";
 import { FinancialsNav } from "../features/financials/components/FinancialsNav";
 import { RuleDrawerProvider } from "../features/financials/transactions/RuleDrawerHost";
@@ -35,8 +36,8 @@ import {
   TransactionsFirstRun,
   TransactionsQuickFilters,
   TransactionsTableEmptyGate,
-  TransactionsToolbarActions,
 } from "../features/financials/transactions/TransactionsToolbar";
+import { TransactionsToolbarMenus } from "../features/financials/transactions/TransactionsToolbarMenus";
 import { notifyTransactionsChanged } from "../features/financials/transactions/transactionSnapshotSync";
 import { AddBankTransactionDrawer } from "../features/financials/reconciliation/AddBankTransactionDrawer";
 import { NeedsYouCard, useNeedsYou } from "../features/financials/insights/NeedsYouCard";
@@ -45,7 +46,6 @@ import { formatNeedsYouCount } from "../../shared/financeNeedsYou";
 import type { ReferenceNames } from "../../shared/functions/financeHome";
 import { TransactionsExportDialog } from "../features/financials/transactions/TransactionsExportDialog";
 import { TransactionHotkeys, TransactionShortcutsSheet } from "../features/financials/transactions/TransactionShortcuts";
-import { TagChips } from "../features/financials/transactions/TagPicker";
 import { useTransactionBulkEdit } from "../features/financials/transactions/useTransactionBulkEdit";
 import {
   matchesTransactionFilters,
@@ -60,8 +60,8 @@ import {
   type ReviewChoice,
   type TransactionFilterState,
 } from "../features/financials/transactions/transactionFilters";
-import { isSplitTransaction, splitLabel, transactionTagIds } from "../../shared/transactionLines";
-import { Database, FileUp, KeyRound, Link2, PiggyBank, PlusCircle, RefreshCw, ShieldCheck, Table2, Trash2, Zap } from "lucide-react";
+import { isSplitTransaction, transactionTagIds } from "../../shared/transactionLines";
+import { Database, FileUp, KeyRound, Link2, PiggyBank, PlusCircle, RefreshCw, ShieldCheck, Table2, Trash2 } from "lucide-react";
 import { WaveCredentialDrawer } from "../features/financials/components/WaveCredentialDrawer";
 import { InfoPopover } from "../components/InfoPopover";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
@@ -339,11 +339,18 @@ export function FinancialsPage() {
     }))),
     [transactions, accountsById, linksByTransactionId, assetsByTransactionId, focusedTransactionId, focusedTransactionIds, decorateTransactions],
   );
+  // One statement import's lines (`?import=`, from "Review the 42 new lines"): narrowed here,
+  // before the table, and named by a pill in the table's filter row that clears it.
+  const importFilter = useImportFilterChips(onTransactions ? society?._id : undefined);
+  const importScopedRecords = useMemo(
+    () => (txnFilters.importId && !focusedTransactionId ? allRecords.filter((row) => String((row as FilterableTransaction).importId ?? "") === txnFilters.importId) : allRecords),
+    [allRecords, focusedTransactionId, txnFilters.importId],
+  );
   // A linked purchase (`?transaction=`) shows on its own, whatever the queue. With the
   // quick-filter fields the table filters itself; without, the rows are narrowed here.
   const records = useMemo(
-    () => (focusedTransactionId || quickIds ? allRecords : allRecords.filter((row) => matchesTransactionFilters(row as FilterableTransaction, txnFilters))),
-    [allRecords, focusedTransactionId, quickIds, txnFilters],
+    () => (focusedTransactionId || quickIds ? importScopedRecords : importScopedRecords.filter((row) => matchesTransactionFilters(row as FilterableTransaction, txnFilters))),
+    [importScopedRecords, focusedTransactionId, quickIds, txnFilters],
   );
   // The tag field's options are the workspace's tags, so chips and the filter editor name them.
   const txnObjectMetadata = useMemo(() => {
@@ -576,6 +583,8 @@ export function FinancialsPage() {
     : [];
 
   return (
+    // Rule runs and undone imports started on this page keep their progress toast while it is open.
+    <RuleJobsProvider societyId={society._id}>
     <div className="page page--wide">
       <PageHeader
         title="Financials"
@@ -1002,10 +1011,11 @@ export function FinancialsPage() {
                 onOpenFilter={() => setFilterOpen((x) => !x)}
                 // One row: saved view, review queue and quick filters, search, then Import, Add and "…".
                 quickFilters={focusedTransactionId ? undefined : (
-                  <TransactionsQuickFilters ids={quickIds} urlState={txnFilters} onUrlChange={setTxnFilters} rows={allRecords as FilterableTransaction[]} tags={financeTags} />
+                  <TransactionsQuickFilters ids={quickIds} urlState={txnFilters} onUrlChange={setTxnFilters} rows={importScopedRecords as FilterableTransaction[]} tags={financeTags} />
                 )}
                 actions={
-                  <TransactionsToolbarActions
+                  <TransactionsToolbarMenus
+                    societyId={society._id}
                     canWrite={canWrite}
                     receiptsWaiting={receiptsWaiting && receiptsWaiting.count > 0 ? formatNeedsYouCount(receiptsWaiting) : undefined}
                     onImportStatement={() => setStatementImportOpen(true)}
@@ -1017,7 +1027,7 @@ export function FinancialsPage() {
                 }
               />
               <RecordTableFilterPopover open={filterOpen} onClose={() => setFilterOpen(false)} />
-              <RecordTableFilterChips />
+              <RecordTableFilterChips extraChips={importFilter.chips} onClearExtra={importFilter.clear} />
               <TransactionLinkFilters />
               {quickIds && !focusedTransactionId && <TransactionQuickFilterLink ids={quickIds} />}
               <TransactionTableWatch ids={quickIds} onPanel={setPanelTransactionId} onReview={setTableReview} />
@@ -1033,16 +1043,7 @@ export function FinancialsPage() {
                   if (field.name === "counterparty") return t.payeeRenamed ? <span title={t.counterparty || t.description}>{t.payeeName}</span> : undefined;
                   if (field.name === "date") return <span title={formatDate(t.date, "EEEE, MMMM d, yyyy")}>{formatShortDate(t.date, todayISO)}</span>;
                   if (field.name === "account") return <span className="muted">{t.account || "—"}</span>;
-                  if (field.name === "category") {
-                    const split = splitLabel(t);
-                    return (
-                      <span className="category-cell">
-                        <CategorizationProvenance txn={t} />
-                        <Badge>{split ?? txnSurface.accountLabels.get(String(t.category)) ?? t.category ?? "uncategorized"}</Badge>
-                        <TagChips tagIds={transactionTagIds(t)} tags={financeTags} />
-                      </span>
-                    );
-                  }
+                  if (field.name === "category") return <TransactionCategoryCell txn={t} societyId={society._id} canWrite={canWrite} accountLabel={(value) => txnSurface.accountLabels.get(value)} tags={financeTags} />;
                   if (field.name === "amountCents") return <Money cents={t.amountCents} currency={t.currency} tone={t.amountCents > 0 ? "in" : "auto"} />;
                   if (field.name === "fundRestrictionId") {
                     if (isSplitTransaction(t)) return <span className="muted">By line</span>;
@@ -1365,6 +1366,7 @@ export function FinancialsPage() {
         )}
       </Drawer>
     </div>
+    </RuleJobsProvider>
   );
 }
 

@@ -10,31 +10,33 @@
  */
 
 import { createLedgerChangeRecorder, recordTransactionChange } from "./ledgerChangeLog";
-import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
+import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, principalUserId, requireOwnedRow, requireSocietyMembership } from "./access";
-import { assertTransactionBooksOpen, createTransactionBooksLock, createTransactionJournalSync, patchTransactionWithJournal } from "./accounting";
+import { assertTransactionBooksOpen, createTransactionJournalSync, patchTransactionWithJournal } from "./accounting";
+import { startApplyRulesPortable, startUndoRulesPortable, type JobView } from "./transactionJobs";
 import {
   autoRuleName,
   findApplicableRule,
   inValues,
   isUncategorized,
+  resolveRuleAccount,
   restoreRuleFieldsPatch,
   ruleCoverage,
   ruleDisplayName,
-  ruleMatches,
-  rulePatchForTransaction,
   ruleReferenceIndex,
   ruleProblems,
   sortRules,
   suggestStarterRules,
   validateRule,
   type RuleActions,
+  type RuleCategoryMapping,
   type RuleCondition,
+  type RuleOutcomeAccount,
   type RuleReferenceIndex,
   type TransactionRuleLike,
 } from "../transactionRules";
 
-type RuleRow = TransactionRuleLike & { _id: string; societyId: string; [key: string]: any };
+type RuleRow = PortableDoc & TransactionRuleLike & { _id: string; societyId: string; autoNamed?: boolean };
 
 async function loadRules(ctx: PortableQueryCtx, societyId: string): Promise<RuleRow[]> {
   const rows = await ctx.db
@@ -44,11 +46,19 @@ async function loadRules(ctx: PortableQueryCtx, societyId: string): Promise<Rule
   return sortRules(rows.map((row) => ({ ...row, conditions: (row.conditions ?? []) as RuleCondition[], actions: (row.actions ?? {}) as RuleActions })));
 }
 
-async function loadTransactions(ctx: PortableQueryCtx, societyId: string) {
-  return ctx.db
+/** Lines the rules page counts over: the most recent ones (a workspace can hold tens of thousands). */
+export const RULES_SAMPLE_LINES = 2000;
+/** Of those, the lines sent to the browser for live previews and suggestions in the rule editor. */
+export const RULES_PREVIEW_LINES = 1000;
+
+/** The most recent lines, newest first, and whether there are more than the sample holds. */
+async function loadRecentTransactions(ctx: PortableQueryCtx, societyId: string) {
+  const rows = await ctx.db
     .query("financialTransactions")
-    .withIndex("by_society", (q) => q.eq("societyId", societyId))
-    .collect();
+    .withIndex("by_society_date", (q) => q.eq("societyId", societyId))
+    .order("desc")
+    .take(RULES_SAMPLE_LINES + 1);
+  return { rows: rows.slice(0, RULES_SAMPLE_LINES), sampled: rows.length > RULES_SAMPLE_LINES };
 }
 
 /** Normalise client conditions to the stored shape (drop fields a condition type does not use). */
@@ -71,34 +81,83 @@ function cleanConditions(conditions: any[]): RuleCondition[] {
   });
 }
 
-function cleanActions(actions: any): RuleActions {
+type RawActions = { category?: unknown; accountingAccountId?: unknown; fundRestrictionId?: unknown; tagIds?: unknown; spendBudgetId?: unknown; markReviewed?: unknown };
+
+function cleanActions(actions: RawActions | undefined): RuleActions {
   const out: RuleActions = {};
   if (typeof actions?.category === "string" && actions.category.trim()) out.category = actions.category.trim();
   if (actions?.accountingAccountId) out.accountingAccountId = String(actions.accountingAccountId);
   if (actions?.fundRestrictionId) out.fundRestrictionId = String(actions.fundRestrictionId);
+  if (Array.isArray(actions?.tagIds)) {
+    const tagIds = [...new Set(actions.tagIds.map(String).filter(Boolean))];
+    if (tagIds.length) out.tagIds = tagIds;
+  }
+  if (actions?.spendBudgetId) out.spendBudgetId = String(actions.spendBudgetId);
   if (actions?.markReviewed) out.markReviewed = true;
   return out;
 }
 
-async function assertRuleReferences(ctx: PortableQueryCtx, societyId: string, conditions: RuleCondition[], actions: RuleActions) {
+/**
+ * The references a saved rule may name: this workspace's accounts and funds,
+ * tags that are not archived (at most one per tag group), and an active spend
+ * budget. A rule that codes to an account writes that account's name as the
+ * category, as choosing the account in the transactions table does, so the
+ * two can never disagree.
+ */
+async function assertRuleReferences(ctx: PortableQueryCtx, societyId: string, conditions: RuleCondition[], actions: RuleActions): Promise<RuleActions> {
   for (const condition of conditions) {
     if (condition.field === "account") await getOwned(ctx, "financialAccounts", condition.accountId, societyId);
   }
-  if (actions.accountingAccountId) await getOwned(ctx, "financialAccounts", actions.accountingAccountId, societyId);
+  const out: RuleActions = { ...actions };
+  if (actions.accountingAccountId) {
+    const account = await getOwned(ctx, "financialAccounts", actions.accountingAccountId, societyId);
+    out.category = String(account.name);
+  }
   if (actions.fundRestrictionId) await getOwned(ctx, "fundRestrictions", actions.fundRestrictionId, societyId);
+  if (actions.tagIds?.length) {
+    const groups = new Set<string>();
+    for (const tagId of actions.tagIds) {
+      const tag = await getOwned(ctx, "financeTags", tagId, societyId);
+      if (tag.archivedAtISO) throw new Error(`The tag “${tag.name}” is archived. Restore it on the Tags page to use it in a rule.`);
+      if (groups.has(String(tag.groupId))) throw new Error("Choose at most one tag from each tag group.");
+      groups.add(String(tag.groupId));
+    }
+  }
+  if (actions.spendBudgetId) {
+    const budget = await getOwned(ctx, "spendBudgets", actions.spendBudgetId, societyId);
+    if (budget.archivedAtISO) throw new Error(`The spend budget “${budget.name}” is archived.`);
+  }
+  return out;
 }
 
 async function loadReferences(ctx: PortableQueryCtx, societyId: string) {
-  const [accounts, restrictions] = await Promise.all([
+  const [accounts, restrictions, tags, tagGroups, budgets, mappings] = await Promise.all([
     ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("fundRestrictions").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
+    ctx.db.query("financeTags").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
+    ctx.db.query("financeTagGroups").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
+    ctx.db.query("spendBudgets").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
+    ctx.db.query("accountingAccountMappings").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
   ]);
-  const refs: RuleReferenceIndex = ruleReferenceIndex(accounts as any[], restrictions as any[]);
-  const nameOf = (rows: any[]) => (id: string) => {
-    const row = rows.find((r: any) => String(r._id) === String(id));
-    return row ? String(row.name) : undefined;
+  const refs: RuleReferenceIndex = ruleReferenceIndex(accounts, restrictions, { tags, budgets });
+  const nameOf = (rows: readonly PortableDoc[]) => {
+    const names = new Map(rows.map((row) => [String(row._id), String(row.name)]));
+    return (id: string) => names.get(String(id));
   };
-  return { accounts, restrictions, refs, textOptions: { accountName: nameOf(accounts), fundName: nameOf(restrictions) } };
+  const outcomeAccounts: RuleOutcomeAccount[] = accounts.map((row) => ({ _id: String(row._id), name: String(row.name), code: row.code, accountType: row.accountType }));
+  const categoryMappings: RuleCategoryMapping[] = mappings
+    .filter((row) => row.financialAccountId)
+    .map((row) => ({ status: row.status, externalCategory: row.externalCategory, externalAccountName: row.externalAccountName, financialAccountId: String(row.financialAccountId) }));
+  return {
+    accounts,
+    restrictions,
+    tags,
+    tagGroups,
+    budgets,
+    refs,
+    resolveAccount: (actions: RuleActions) => resolveRuleAccount(actions, outcomeAccounts, categoryMappings),
+    textOptions: { accountName: nameOf(accounts), fundName: nameOf(restrictions), tagName: nameOf(tags), budgetName: nameOf(budgets) },
+  };
 }
 
 /** Rules that point at a removed account or an archived fund, with the reasons. */
@@ -111,34 +170,37 @@ function invalidRules(rules: RuleRow[], refs: RuleReferenceIndex) {
   return out;
 }
 
-/** Everything the rules page needs: rules with live match counts, overlap
- * (`coverage`) and `problems`, a light transaction list for client-side
- * previews, pick lists and starter rules. */
+/**
+ * Everything the rules page needs: rules with match counts, overlap
+ * (`coverage`), `problems` and their ledger-account outcome, a bounded sample
+ * of recent lines for the editor's live preview, pick lists and starter
+ * rules. Counts cover the most recent `RULES_SAMPLE_LINES` lines; `sampled`
+ * says when the workspace has more (applying rules then counts them all, in
+ * batches).
+ */
 export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   await requireSocietyMembership(ctx, societyId);
-  const [rules, txns, references] = await Promise.all([
+  const [rules, recent, references] = await Promise.all([
     loadRules(ctx, societyId),
-    loadTransactions(ctx, societyId),
+    loadRecentTransactions(ctx, societyId),
     loadReferences(ctx, societyId),
   ]);
-  const { accounts, restrictions, refs, textOptions } = references;
+  const { accounts, restrictions, tags, tagGroups, budgets, refs, textOptions } = references;
   const invalid = invalidRules(rules, refs);
   const skip = new Set(invalid.keys());
-  const transactions = txns
-    .map((t: any) => ({
-      _id: String(t._id),
-      date: t.date,
-      description: t.description,
-      counterparty: t.counterparty,
-      amountCents: t.amountCents,
-      accountId: t.accountId ? String(t.accountId) : undefined,
-      category: t.category,
-      categorizedBy: t.categorizedBy,
-      ruleId: t.ruleId ? String(t.ruleId) : undefined,
-      // Split lines only matter as "this is a split": rules pass splits by.
-      ...(Array.isArray(t.lines) && t.lines.length > 1 ? { lines: t.lines.map((line: { id: string }) => ({ id: line.id })) } : {}),
-    }))
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const transactions = recent.rows.map((t) => ({
+    _id: String(t._id),
+    date: String(t.date),
+    description: String(t.description ?? ""),
+    counterparty: t.counterparty as string | undefined,
+    amountCents: Number(t.amountCents),
+    accountId: t.accountId ? String(t.accountId) : undefined,
+    category: t.category as string | undefined,
+    categorizedBy: t.categorizedBy as string | undefined,
+    ruleId: t.ruleId ? String(t.ruleId) : undefined,
+    // Split lines only matter as "this is a split": rules pass splits by.
+    ...(Array.isArray(t.lines) && t.lines.length > 1 ? { lines: t.lines.map((line: { id: string }) => ({ id: String(line.id) })) } : {}),
+  }));
   const uncategorized = transactions.filter((t) => isUncategorized(t));
   const firstMatch = new Map<string, number>();
   for (const txn of transactions) {
@@ -149,44 +211,70 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
   const appliedCount = new Map<string, number>();
   for (const txn of transactions) if (txn.ruleId) appliedCount.set(txn.ruleId, (appliedCount.get(txn.ruleId) ?? 0) + 1);
   const categories = [...new Set(transactions.map((t) => String(t.category ?? "").trim()).filter((c) => c && !isUncategorized({ category: c })))].sort((a, b) => a.localeCompare(b));
+  const outcomes = new Map(rules.map((rule) => [rule._id, references.resolveAccount(rule.actions)]));
+  const needsAccount = rules.filter((rule) => outcomes.get(rule._id)?.kind === "needs_account");
+  const groupName = new Map(tagGroups.map((group) => [String(group._id), String(group.name)]));
+  const archivedGroups = new Set(tagGroups.filter((group) => group.archivedAtISO).map((group) => String(group._id)));
   return {
-    rules: rules.map((rule) => ({
-      ...rule,
-      name: ruleDisplayName(rule, textOptions),
-      autoNamed: Boolean(rule.autoNamed) || !String(rule.name ?? "").trim(),
-      matchCount: coverage[rule._id]?.matches ?? 0,
-      pendingCount: firstMatch.get(rule._id) ?? 0,
-      appliedCount: appliedCount.get(rule._id) ?? 0,
-      coverage: coverage[rule._id],
-      problems: invalid.get(rule._id) ?? [],
-    })),
+    rules: rules.map((rule) => {
+      const outcome = outcomes.get(rule._id)!;
+      return {
+        ...rule,
+        name: ruleDisplayName(rule, textOptions),
+        autoNamed: Boolean(rule.autoNamed) || !String(rule.name ?? "").trim(),
+        matchCount: coverage[rule._id]?.matches ?? 0,
+        pendingCount: firstMatch.get(rule._id) ?? 0,
+        appliedCount: appliedCount.get(rule._id) ?? 0,
+        coverage: coverage[rule._id],
+        problems: invalid.get(rule._id) ?? [],
+        outcome,
+      };
+    }),
     invalidRuleCount: invalid.size,
-    transactions,
+    // Older rules that set a category matching no ledger account: they still run as before.
+    needsAccountCount: needsAccount.length,
+    transactions: transactions.slice(0, RULES_PREVIEW_LINES),
+    sample: { lines: transactions.length, sampled: recent.sampled, since: transactions[transactions.length - 1]?.date },
     uncategorizedCount: uncategorized.length,
     pendingMatches: [...firstMatch.values()].reduce((sum, n) => sum + n, 0),
     categories,
     accounts: accounts
-      .map((a: any) => ({ _id: String(a._id), name: a.name, code: a.code, accountType: a.accountType, isRestricted: Boolean(a.isRestricted) }))
+      .map((a) => ({ _id: String(a._id), name: String(a.name), code: a.code as string | undefined, accountType: a.accountType as string | undefined, isRestricted: Boolean(a.isRestricted) }))
       .sort((a, b) => String(a.code ?? a.name).localeCompare(String(b.code ?? b.name))),
     fundRestrictions: restrictions
-      .filter((r: any) => r.status !== "archived")
-      .map((r: any) => ({ _id: String(r._id), name: r.name, purpose: r.purpose })),
+      .filter((r) => r.status !== "archived")
+      .map((r) => ({ _id: String(r._id), name: String(r.name), purpose: r.purpose as string | undefined })),
     // Archived funds, so a rule that still tags one can name it and say it was archived (not removed).
-    archivedFunds: restrictions.filter((r: any) => r.status === "archived").map((r: any) => ({ _id: String(r._id), name: r.name })),
+    archivedFunds: restrictions.filter((r) => r.status === "archived").map((r) => ({ _id: String(r._id), name: String(r.name) })),
+    // Tags and spend budgets a rule can set (archived ones only so a rule can still name them).
+    tags: tags.map((tag) => ({
+      _id: String(tag._id),
+      name: String(tag.name),
+      groupId: String(tag.groupId),
+      groupName: groupName.get(String(tag.groupId)) ?? "Tags",
+      archived: Boolean(tag.archivedAtISO) || archivedGroups.has(String(tag.groupId)),
+    })),
+    budgets: budgets.map((budget) => ({
+      _id: String(budget._id),
+      name: String(budget.name),
+      startDate: String(budget.startDate),
+      endDate: budget.endDate as string | undefined,
+      archived: Boolean(budget.archivedAtISO),
+    })),
     suggestions: suggestStarterRules(transactions, rules, 3),
   };
 }
 
 export async function upsertPortable(
   ctx: PortableMutationCtx,
-  args: { id?: string; societyId: string; name?: string; enabled?: boolean; conditions: any[]; actions: any; actingUserId?: string },
+  args: { id?: string; societyId: string; name?: string; enabled?: boolean; conditions: any[]; actions: RawActions; actingUserId?: string },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
   const conditions = cleanConditions(args.conditions);
-  const actions = cleanActions(args.actions);
-  const errors = validateRule({ name: args.name, conditions, actions });
+  const cleaned = cleanActions(args.actions);
+  const errors = validateRule({ name: args.name, conditions, actions: cleaned });
   if (errors.length) throw new Error(errors[0]);
-  await assertRuleReferences(ctx, args.societyId, conditions, actions);
+  const actions = await assertRuleReferences(ctx, args.societyId, conditions, cleaned);
   // A blank name is generated from the rule ("Coastal Hydro → Facilities")
   // and regenerated on every save until someone types a name.
   const typedName = String(args.name ?? "").trim();
@@ -250,88 +338,45 @@ export async function setEnabledPortable(ctx: PortableMutationCtx, { id, enabled
   await ctx.db.patch(id, { enabled, updatedAtISO: new Date().toISOString() });
 }
 
-/** Apply rules to every uncategorised transaction (or only one rule's
- * matches), plus "category is" re-codes of lines that are not hand-categorised.
- * Invalid rules are skipped and listed in `skippedRules`. */
+/** A job as the rule screens and older callers read it: the counts so far, and whether it is still running. */
+function applyResult(result: { job: JobView; more: boolean }) {
+  const { job } = result;
+  return {
+    jobId: job._id,
+    job,
+    done: job.status !== "running",
+    batchId: job.batchId ?? "",
+    applied: job.changed,
+    restored: job.changed,
+    byRule: job.byRule,
+    skippedRules: job.skippedRules,
+    skippedLocked: job.skippedLocked,
+  };
+}
+
+/**
+ * Apply rules to every uncategorised transaction (or only one rule's
+ * matches), plus "category is" re-codes of lines that are not
+ * hand-categorised. Invalid rules are skipped and listed in `skippedRules`.
+ * Large books are done in batches (shared/functions/transactionJobs.ts): the
+ * result says whether the run is `done`, and `jobId` follows its progress.
+ */
 export async function applyToUncategorizedPortable(
   ctx: PortableMutationCtx,
   { societyId, ruleId }: { societyId: string; ruleId?: string },
 ) {
-  await requireSocietyMembership(ctx, societyId);
-  if (ruleId) await getOwned(ctx, "transactionRules", ruleId, societyId);
-  const [rules, txns, references] = await Promise.all([loadRules(ctx, societyId), loadTransactions(ctx, societyId), loadReferences(ctx, societyId)]);
-  // Rules that point at a removed account or an archived fund are skipped
-  // (and reported) rather than writing a dangling reference.
-  const invalid = invalidRules(rules, references.refs);
-  if (ruleId && invalid.has(ruleId)) {
-    throw new Error(`This rule needs attention: ${invalid.get(ruleId)![0]}. Edit the rule before applying it.`);
-  }
-  const skip = new Set(invalid.keys());
-  const skippedRules = rules
-    .filter((rule) => rule.enabled && invalid.has(rule._id) && (!ruleId || rule._id === ruleId))
-    .map((rule) => ({ name: ruleDisplayName(rule, references.textOptions), problem: invalid.get(rule._id)![0] }));
-  const named = rules.map((rule) => ({ ...rule, name: ruleDisplayName(rule, references.textOptions) }));
-  const nowISO = new Date().toISOString();
-  const batchId = `apply-${nowISO}-${Math.random().toString(36).slice(2, 8)}`;
-  const byRule = new Map<string, { ruleId: string; name: string; count: number }>();
-  // A line already posted to suspense moves to the rule's category in the journal too.
-  const sync = createTransactionJournalSync(ctx, societyId);
-  // Lines whose journal entry is inside the books close date are left alone and counted.
-  const lockedByBooks = createTransactionBooksLock(ctx, societyId);
-  const log = createLedgerChangeRecorder(ctx, societyId);
-  let applied = 0;
-  let skippedLocked = 0;
-  for (const txn of txns as any[]) {
-    const result = rulePatchForTransaction(named, txn, nowISO, batchId, skip);
-    if (!result || (ruleId && result.rule._id !== ruleId)) continue;
-    if (await lockedByBooks(String(txn._id))) {
-      skippedLocked += 1;
-      continue;
-    }
-    if (!(await patchTransactionWithJournal(ctx, sync, txn, result.patch))) {
-      skippedLocked += 1;
-      continue;
-    }
-    await recordTransactionChange(log, txn, await ctx.db.get(String(txn._id), "financialTransactions"), { action: "categorized", reason: `Rule: ${result.rule.name}` });
-    applied += 1;
-    const entry = byRule.get(result.rule._id) ?? { ruleId: result.rule._id, name: result.rule.name, count: 0 };
-    entry.count += 1;
-    byRule.set(result.rule._id, entry);
-  }
-  for (const id of byRule.keys()) await ctx.db.patch(id, { lastAppliedAtISO: nowISO });
-  return { batchId, applied, byRule: [...byRule.values()], skippedRules, skippedLocked };
+  return applyResult(await startApplyRulesPortable(ctx, { societyId, ruleId }));
 }
 
 /**
- * Undo every application from one batch, restoring the previous values.
- * Lines whose journal entry is now inside the books close date (or a closed
- * fiscal period) keep the rule's values and are counted in `skippedLocked`.
+ * Undo a whole rule run, restoring the previous values, in batches. Lines
+ * whose journal entry is now inside the books close date (or a closed fiscal
+ * period) keep the rule's values and are counted in `skippedLocked`. `job` is
+ * the run's job id; `batch` the batch key of a run (older callers).
  */
 // The batch key is named `batch` (not `batchId`): it is an opaque key, not a row reference.
-export async function undoBatchPortable(ctx: PortableMutationCtx, { societyId, batch }: { societyId: string; batch: string }) {
-  await requireSocietyMembership(ctx, societyId);
-  const batchId = batch;
-  if (!batchId) throw new Error("Nothing to undo.");
-  const txns = await loadTransactions(ctx, societyId);
-  const sync = createTransactionJournalSync(ctx, societyId);
-  const lockedByBooks = createTransactionBooksLock(ctx, societyId);
-  const undoLog = createLedgerChangeRecorder(ctx, societyId);
-  let restored = 0;
-  let skippedLocked = 0;
-  for (const txn of txns as any[]) {
-    if (txn.ruleApplication?.batchId !== batchId) continue;
-    if (await lockedByBooks(String(txn._id))) {
-      skippedLocked += 1;
-      continue;
-    }
-    if (!(await patchTransactionWithJournal(ctx, sync, txn, restoreRuleFieldsPatch(txn.ruleApplication.previous)))) {
-      skippedLocked += 1;
-      continue;
-    }
-    await recordTransactionChange(undoLog, txn, await ctx.db.get(String(txn._id), "financialTransactions"), { action: "restored", reason: "Undid a rule run" });
-    restored += 1;
-  }
-  return { restored, skippedLocked };
+export async function undoBatchPortable(ctx: PortableMutationCtx, { societyId, batch, jobId }: { societyId: string; batch?: string; jobId?: string }) {
+  return applyResult(await startUndoRulesPortable(ctx, { societyId, ...(jobId ? { jobId } : {}), ...(batch ? { batch } : {}) }));
 }
 
 /** Remove a rule's application from one transaction (refused inside the books close date or a closed fiscal period). */

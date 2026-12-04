@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useConvex, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import type { CommerceSourcePage } from "../../../../shared/commerceReports";
-import { mergeTransactionSnapshot, subscribeTransactionWrites } from "../transactions/transactionSnapshotSync";
+import { goneAfterReread, mergeTransactionSnapshot, subscribeTransactionWrites } from "../transactions/transactionSnapshotSync";
 
 /** A projected bank line, as `commerceReports:sourcePage` returns it. */
 type Row = CommerceSourcePage["page"][number];
@@ -17,6 +17,8 @@ export function useCompleteBankTransactions(societyId?: string, enabled = true, 
   const client = useConvex(), [revision, setRevision] = useState({ count: 0, quiet: false }), [transactions, setTransactions] = useState<Row[]>(), [progress, setProgress] = useState(0), [error, setError] = useState("");
   const [fresh, setFresh] = useState<ReadonlyMap<string, Row>>(() => new Map());
   const [pending, setPending] = useState<ReadonlyMap<string, Readonly<Record<string, unknown>>>>(() => new Map());
+  // Lines re-read after a write and not found (deleted, or their import undone).
+  const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const quietRef = useRef(false);
   quietRef.current = revision.quiet;
   useEffect(() => {
@@ -25,7 +27,7 @@ export function useCompleteBankTransactions(societyId?: string, enabled = true, 
     if (!quietRef.current) { setTransactions(undefined); setProgress(0); }
     setError("");
     if (!societyId || !enabled) return () => { cancelled = true; };
-    const run = async () => { const rows: Row[] = []; let cursor: string | null = null; const seen = new Set<string>(); do { if (cancelled) return; const page = await client.query(api.commerceReports.sourcePage, { societyId, sourceTable: "financialTransactions", cursor, pageSize: 200 }) as CommerceSourcePage; rows.push(...page.page); if (!cancelled && !quietRef.current) setProgress(rows.length); if (page.isDone) break; if (!page.continueCursor || seen.has(page.continueCursor)) throw new Error("Transaction pagination did not advance."); seen.add(page.continueCursor); cursor = page.continueCursor; } while (true); if (!cancelled) { setTransactions(rows.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(a._id).localeCompare(String(b._id)))); setFresh(new Map()); setProgress(rows.length); } };
+    const run = async () => { const rows: Row[] = []; let cursor: string | null = null; const seen = new Set<string>(); do { if (cancelled) return; const page = await client.query(api.commerceReports.sourcePage, { societyId, sourceTable: "financialTransactions", cursor, pageSize: 200 }) as CommerceSourcePage; rows.push(...page.page); if (!cancelled && !quietRef.current) setProgress(rows.length); if (page.isDone) break; if (!page.continueCursor || seen.has(page.continueCursor)) throw new Error("Transaction pagination did not advance."); seen.add(page.continueCursor); cursor = page.continueCursor; } while (true); if (!cancelled) { setTransactions(rows.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(a._id).localeCompare(String(b._id)))); setFresh(new Map()); setGone(new Set()); setProgress(rows.length); } };
     void run().catch((cause) => { if (!cancelled) setError(cause instanceof Error ? cause.message : "Could not load transaction history."); });
     return () => { cancelled = true; };
   }, [client, societyId, enabled, revision]);
@@ -35,6 +37,11 @@ export function useCompleteBankTransactions(societyId?: string, enabled = true, 
     if (!societyId || !enabled) return;
     return subscribeTransactionWrites((event) => {
       if (event.societyId !== societyId) return;
+      // A batch change this screen can't name lines for: reload, keeping the rows on screen meanwhile.
+      if (event.phase === "reload") {
+        setRevision((value) => ({ count: value.count + 1, quiet: true }));
+        return;
+      }
       const ids = [...new Set(event.ids.map(String))];
       if (event.phase === "pending") {
         if (!event.patch) return;
@@ -66,6 +73,14 @@ export function useCompleteBankTransactions(societyId?: string, enabled = true, 
             for (const row of rows) next.set(String(row._id), row);
             return next;
           });
+          const removed = goneAfterReread(ids, rows);
+          if (removed.length) {
+            setGone((current) => {
+              const next = new Set(current);
+              for (const id of removed) next.add(id);
+              return next;
+            });
+          }
         })
         .catch(() => undefined)
         .finally(clear);
@@ -84,7 +99,7 @@ export function useCompleteBankTransactions(societyId?: string, enabled = true, 
     });
   }, [watched]);
 
-  const merged = useMemo(() => (transactions ? mergeTransactionSnapshot(transactions, fresh, pending) : undefined), [transactions, fresh, pending]);
+  const merged = useMemo(() => (transactions ? mergeTransactionSnapshot(transactions, fresh, pending, gone) : undefined), [transactions, fresh, pending, gone]);
   const refresh = useCallback((options?: { quiet?: boolean }) => setRevision((value) => ({ count: value.count + 1, quiet: Boolean(options?.quiet) })), []);
   return { transactions: merged, progress, error, refresh };
 }

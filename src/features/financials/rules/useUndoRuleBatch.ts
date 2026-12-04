@@ -1,10 +1,8 @@
 import { useCallback } from "react";
-import { useMutation } from "convex/react";
-import { api } from "@/lib/convexApi";
-import { useToast } from "../../../components/Toast";
 import { pluralize } from "../../../lib/format";
 import type { ApplyRulesResult } from "./types";
-import { booksLockedNote, joinNotes, restoredMessage } from "../transactions/booksLockNote";
+import { booksLockedNote, joinNotes } from "../transactions/booksLockNote";
+import { useTrackRuleJob } from "./ruleJobs";
 
 /**
  * "Skipped Grant fund spending: the fund was archived." for rules that need
@@ -21,26 +19,15 @@ export function skippedRulesNote(result: Pick<ApplyRulesResult, "skippedRules" |
   return joinNotes(rulesNote, booksLockedNote(result.skippedLocked));
 }
 
-/** Shows a success toast for a rule application with an Undo action that restores every line in the batch. */
-export function useUndoRuleBatch(societyId: string | undefined) {
-  const undoBatch = useMutation(api.transactionRules.undoBatch);
-  const toast = useToast();
+/**
+ * Follows a rule run with a toast: its progress while batches remain, then
+ * how many lines it categorised with an Undo that restores the whole run
+ * (itself in batches).
+ */
+export function useUndoRuleBatch(_societyId: string | undefined) {
+  const track = useTrackRuleJob();
   return useCallback(
-    (result: Pick<ApplyRulesResult, "batchId" | "applied" | "skippedRules" | "skippedLocked">, title?: string) => {
-      toast.success(title ?? `Categorised ${pluralize(result.applied, "transaction")}`, {
-        description: skippedRulesNote(result),
-        duration: 10_000,
-        action: {
-          label: "Undo",
-          onClick: () => {
-            if (!societyId) return;
-            void undoBatch({ societyId: societyId as any, batch: result.batchId })
-              .then((undone: any) => toast.info(...restoredMessage(undone)))
-              .catch((error: any) => toast.error("Could not undo", error?.message));
-          },
-        },
-      });
-    },
-    [societyId, toast, undoBatch],
+    (result: Pick<ApplyRulesResult, "jobId">, title?: string) => track(result.jobId, title),
+    [track],
   );
 }

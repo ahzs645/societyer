@@ -22,6 +22,7 @@ export const NEEDS_YOU_KEYS = [
   "batchesToApprove",
   "transactionsToReview",
   "transactionsUncategorized",
+  "suggestionsToAccept",
   "receiptsUnmatched",
   "invoicesOverdue",
   "billsOverdue",
@@ -123,6 +124,15 @@ export const NEEDS_YOU_LINES: readonly NeedsYouLine[] = [
     href: "/app/financials?tab=transactions&review=all&method=uncategorised",
     permissions: ["financials:read"],
     sentence: (n, p) => `${n} bank ${noun(p, "transaction has", "transactions have")} no category`,
+  },
+  {
+    // Learned suggestions (shared/categorySuggestions.ts) waiting for Accept in the Category column.
+    key: "suggestionsToAccept",
+    group: "banking",
+    route: "/app/financials",
+    href: "/app/financials?tab=transactions&review=all&method=uncategorised",
+    permissions: ["financials:read"],
+    sentence: (n, p) => `${n} suggested ${noun(p, "category", "categories")} to accept`,
   },
   {
     key: "receiptsUnmatched",

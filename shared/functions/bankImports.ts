@@ -21,7 +21,9 @@ import { requirePermissionPortable } from "./permissions";
 import { booksCloseDate } from "./booksLock";
 import { flagChangedPeriods } from "./reconciliation";
 import { isMoneyAccount } from "../bankAccounts";
-import { invalidRuleIds, ruleReferenceIndex, rulePatchForTransaction, type TransactionRuleLike } from "../transactionRules";
+import { rulePatchForTransaction } from "../transactionRules";
+import { jobView, loadRuleContext, startUndoImportPortable, type JobRow } from "./transactionJobs";
+import { loadSuggestionContext, suggestionFor } from "./bankLines";
 import { aliasedCounterparty, type PayeeAliasLike } from "../payeeAliases";
 import { MAX_STATEMENT_LINES, planStatementImport, type StatementLine, type StatementLineStatus } from "../financeImport/bankImportPlan";
 import { cleanBankCsvMapping, validateBankCsvMapping, type BankCsvMapping } from "../financeImport/bankCsv";
@@ -30,7 +32,6 @@ type AccountRow = PortableDoc & { societyId: string; connectionId: string; name:
 type TxnRow = PortableDoc & { accountId: string; externalId?: string; date: string; amountCents: number; description?: string };
 type MappingRow = PortableDoc & { societyId: string; name: string; institution?: string; signature: string; mapping: BankCsvMapping; accountId?: string; lastUsedAtISO?: string; createdAtISO: string; updatedAtISO: string };
 type ImportRow = PortableDoc & { societyId: string; accountId: string; fileName: string; fileHash?: string; format: string; createdAtISO: string };
-type RuleRow = PortableDoc & TransactionRuleLike & { _id: string };
 type AliasRow = PortableDoc & PayeeAliasLike;
 
 export type StatementLineInput = StatementLine & { payee?: string; checkNumber?: string; type?: string };
@@ -157,22 +158,44 @@ export async function importStatementPortable(
   if (args.statementBalanceDate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(args.statementBalanceDate)) throw new Error("The statement balance date isn't valid.");
   const lines = cleanLines(args.lines);
   const accountId = String(account._id);
-  const [existing, closeDate, rules, ruleAccounts, ruleFunds, aliases] = await Promise.all([
+  const [existing, closeDate, ruleContext, aliases, suggestions] = await Promise.all([
     accountLines(ctx, accountId),
     booksCloseDate(ctx, args.societyId),
-    ctx.db.query<RuleRow>("transactionRules").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect(),
-    ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect(),
-    ctx.db.query("fundRestrictions").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect(),
+    // Rules pointing at a removed account, an archived fund, tag or budget are skipped, as in "Apply rules".
+    loadRuleContext(ctx, args.societyId),
     ctx.db.query<AliasRow>("payeeAliases").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect(),
+    // Learned suggestions for new lines no rule takes.
+    loadSuggestionContext(ctx, args.societyId),
   ]);
   const plan = planStatementImport(accountId, existing, lines, { closeDate });
-  // Rules pointing at a removed account or an archived fund are skipped, as in "Apply rules".
-  const skipRules = invalidRuleIds(rules, ruleReferenceIndex(ruleAccounts, ruleFunds));
   const nowISO = new Date().toISOString();
   const ruleBatch = `import-${nowISO}`;
   const take = new Set<StatementLineStatus>(args.includePossibleDuplicates ? ["new", "possible_duplicate"] : ["new"]);
+  const name = String(user.displayName ?? user.name ?? "Workspace member");
+  const userId = String(user._id);
+  // The import's record first, so every line it adds carries its id (Undo import finds them by it).
+  const importId = await ctx.db.insert("bankStatementImports", {
+    societyId: args.societyId,
+    accountId,
+    ...(routed ? { requestedAccountId: String(requested._id) } : {}),
+    format: args.format,
+    fileName,
+    ...(args.fileHash ? { fileHash: String(args.fileHash).slice(0, 128) } : {}),
+    ...(args.layout ? { layout: String(args.layout).slice(0, 60) } : {}),
+    inserted: 0,
+    duplicates: 0,
+    possibleDuplicates: 0,
+    closedBooks: 0,
+    invalid: 0,
+    categorized: 0,
+    importedByName: name,
+    ...(userId.startsWith("local-workspace-owner:") ? {} : { importedByUserId: userId }),
+    createdAtISO: nowISO,
+  });
   let inserted = 0;
   let categorized = 0;
+  let suggested = 0;
+  const ruleUses = new Set<string>();
   const dates: string[] = [];
   for (const entry of plan.lines) {
     if (!take.has(entry.status) || !entry.externalId) continue;
@@ -182,6 +205,7 @@ export async function importStatementPortable(
       societyId: args.societyId,
       connectionId: account.connectionId,
       accountId,
+      importId: String(importId),
       externalId: entry.externalId,
       date: line.date,
       description: line.description,
@@ -192,12 +216,20 @@ export async function importStatementPortable(
     };
     const aliased = aliasedCounterparty(aliases, { ...base, counterparty });
     const row = { ...base, ...(aliased ?? counterparty ? { counterparty: aliased ?? counterparty } : {}) };
-    const ruled = rulePatchForTransaction(rules, row, nowISO, ruleBatch, skipRules);
-    if (ruled) categorized += 1;
-    await ctx.db.insert("financialTransactions", { ...row, ...(ruled?.patch ?? {}) });
+    const ruled = rulePatchForTransaction(ruleContext.rules, row, nowISO, ruleBatch, ruleContext.skip, ruleContext.options);
+    if (ruled) {
+      categorized += 1;
+      ruleUses.add(ruled.rule._id);
+    }
+    // A rule always wins; a line no rule takes may get a suggestion from its payee's history.
+    const suggestion = ruled ? undefined : suggestionFor(suggestions, row, nowISO);
+    if (suggestion) suggested += 1;
+    await ctx.db.insert("financialTransactions", { ...row, ...(ruled?.patch ?? {}), ...(suggestion ? { suggestion } : {}) });
     inserted += 1;
     dates.push(line.date);
   }
+  // "Last applied" counts imports too.
+  for (const ruleId of ruleUses) await ctx.db.patch(ruleId, { lastAppliedAtISO: nowISO });
   // A completed reconciliation the new lines fall inside no longer balances: flag it.
   if (dates.length) {
     const periods = await ctx.db.query("reconciliationPeriods").withIndex("by_account", (q) => q.eq("accountId", accountId)).collect();
@@ -207,15 +239,7 @@ export async function importStatementPortable(
       if (covered) await flagChangedPeriods(ctx, accountId, covered);
     }
   }
-  const name = String(user.displayName ?? user.name ?? "Workspace member");
-  const importId = await ctx.db.insert("bankStatementImports", {
-    societyId: args.societyId,
-    accountId,
-    ...(routed ? { requestedAccountId: String(requested._id) } : {}),
-    format: args.format,
-    fileName,
-    ...(args.fileHash ? { fileHash: String(args.fileHash).slice(0, 128) } : {}),
-    ...(args.layout ? { layout: String(args.layout).slice(0, 60) } : {}),
+  await ctx.db.patch(String(importId), {
     ...(plan.firstDate ? { firstDate: plan.firstDate } : {}),
     ...(plan.lastDate ? { lastDate: plan.lastDate } : {}),
     inserted,
@@ -226,8 +250,6 @@ export async function importStatementPortable(
     categorized,
     ...(args.statementBalanceCents !== undefined ? { statementBalanceCents: args.statementBalanceCents } : {}),
     ...(args.statementBalanceDate ? { statementBalanceDate: args.statementBalanceDate } : {}),
-    importedByName: name,
-    createdAtISO: nowISO,
   });
   await ctx.db.insert("activity", {
     societyId: args.societyId,
@@ -244,6 +266,9 @@ export async function importStatementPortable(
     routed,
     inserted,
     categorized,
+    // New lines with a suggested category, and new lines still without a category.
+    suggested,
+    uncategorized: inserted - categorized,
     duplicates: plan.counts.duplicate,
     possibleDuplicates: args.includePossibleDuplicates ? 0 : plan.counts.possible_duplicate,
     closedBooks: plan.counts.closed_books,
@@ -259,11 +284,20 @@ export async function recentImportsPortable(ctx: PortableQueryCtx, args: { socie
   const rows = args.accountId
     ? await ctx.db.query<ImportRow>("bankStatementImports").withIndex("by_account", (q) => q.eq("accountId", args.accountId)).collect()
     : await ctx.db.query<ImportRow>("bankStatementImports").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect();
-  return rows
+  const recent = rows
     .filter((row) => row.societyId === args.societyId)
     .sort((a, b) => b.createdAtISO.localeCompare(a.createdAtISO))
-    .slice(0, Math.min(Math.max(args.limit ?? 20, 1), 100))
-    .map(({ _creationTime, ...row }) => row);
+    .slice(0, Math.min(Math.max(args.limit ?? 20, 1), 100));
+  // The latest Undo import attempt of each (running, blocked with its reasons, or done).
+  return Promise.all(recent.map(async ({ _creationTime, ...row }) => {
+    const undo = await ctx.db.query<JobRow>("transactionBatchJobs").withIndex("by_import", (q) => q.eq("importId", String(row._id))).order("desc").first();
+    return { ...row, ...(undo ? { undoJob: jobView(undo) } : {}) };
+  }));
+}
+
+/** Undo a statement import: remove every line it added, unless any is held (then nothing is removed). Runs in batches. */
+export async function undoImportPortable(ctx: PortableMutationCtx, { importId }: { importId: string }) {
+  return startUndoImportPortable(ctx, { importId });
 }
 
 /* ------------------------------------------------ saved CSV layouts */

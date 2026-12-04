@@ -99,7 +99,14 @@ const approvalsCounter: Counter = {
   },
 };
 
-/** Bank lines in the To review queue, and lines with no category. */
+/**
+ * Bank lines in the To review queue, lines with no category, and the
+ * uncategorised lines carrying a learned suggestion to accept. The
+ * suggestions are counted on the uncategorised lines already read, so the
+ * count is given only when that read saw every uncategorised line (no extra
+ * reads, no scan); a workspace with more than the cap shows no suggestion
+ * line rather than a short count.
+ */
 const transactionsCounter: Counter = {
   permissions: ["financials:read"],
   async count({ ctx, societyId }) {
@@ -110,6 +117,7 @@ const transactionsCounter: Counter = {
       .take(limit);
     const seen = new Set<string>();
     let uncategorized = 0;
+    let suggested = 0;
     for (const value of UNCATEGORIZED_VALUES) {
       if (uncategorized > NEEDS_YOU_CAP) break;
       const rows = await ctx.db
@@ -120,9 +128,14 @@ const transactionsCounter: Counter = {
         if (seen.has(String(row._id)) || isSplitTransaction({ lines: row.lines }) || !isUncategorized({ category: row.category })) continue;
         seen.add(String(row._id));
         uncategorized += 1;
+        if (row.suggestion) suggested += 1;
       }
     }
-    return { transactionsToReview: cappedCount(toReview.length), transactionsUncategorized: cappedCount(uncategorized) };
+    return {
+      transactionsToReview: cappedCount(toReview.length),
+      transactionsUncategorized: cappedCount(uncategorized),
+      ...(uncategorized <= NEEDS_YOU_CAP ? { suggestionsToAccept: cappedCount(suggested) } : {}),
+    };
   },
 };
 

@@ -88,6 +88,21 @@ const fund = seed.fundRestrictions[0]._id;
 const funded = await hub.bulkUpdateTransactionsPortable(owner, { societyId: S, ids: plainRows.map((t: any) => t._id), patch: { fundRestrictionId: fund } });
 assert.equal(funded.updated, 2);
 assert.equal((await db.get<any>(plainRows[0]._id))!.fundRestrictionId, fund);
+// Bulk "Set category…" picks a ledger account: the line takes the account and its name, never text that names another account.
+const ledgerAccount = seed.financialAccounts.find((a: any) => a.societyId === S && a.accountType === "Expense");
+assert.ok(ledgerAccount, "the demo chart has an expense account");
+const byAccount = await hub.bulkUpdateTransactionsPortable(owner, { societyId: S, ids: plainRows.map((t: any) => t._id), patch: { category: "ignored text", accountingAccountId: ledgerAccount._id } });
+assert.equal(byAccount.updated, 2);
+for (const row of plainRows) {
+  const after = await db.get<any>(row._id);
+  assert.equal(after!.accountingAccountId, ledgerAccount._id, "the bulk category sets the ledger account");
+  assert.equal(after!.category, ledgerAccount.name, "the category text is the account's name");
+}
+const accountUndo = await hub.restoreTransactionsPortable(owner, { societyId: S, rows: byAccount.previous });
+assert.equal(accountUndo.restored, 2);
+assert.equal((await db.get<any>(plainRows[0]._id))!.accountingAccountId, plainRows[0].accountingAccountId, "undo puts the previous account back");
+const otherOrgAccount = seed.financialAccounts.find((a: any) => a.societyId !== S);
+if (otherOrgAccount) await assert.rejects(hub.bulkUpdateTransactionsPortable(owner, { societyId: S, ids: [plainRows[0]._id], patch: { accountingAccountId: otherOrgAccount._id } }), undefined, "another organization's account is refused");
 await assert.rejects(hub.bulkUpdateTransactionsPortable(owner, { societyId: S, ids: [], patch: { reviewed: true } }));
 await assert.rejects(hub.bulkUpdateTransactionsPortable(owner, { societyId: S, ids, patch: { category: "  " } }));
 

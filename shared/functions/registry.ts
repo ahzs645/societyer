@@ -91,6 +91,8 @@ import * as customFieldsFns from "./customFields";
 import * as motionTemplatesFns from "./motionTemplates";
 const reconciliationFns = lazyHandlers(() => import("./reconciliation"), "reconciliation");
 const transactionRulesFns = lazyHandlers(() => import("./transactionRules"), "transactionRules");
+const transactionJobsFns = lazyHandlers(() => import("./transactionJobs"), "transactionJobs");
+const bankLinesFns = lazyHandlers(() => import("./bankLines"), "bankLines");
 const transactionLinesFns = lazyHandlers(() => import("./transactionLines"), "transactionLines");
 const salesTaxFns = lazyHandlers(() => import("./salesTax"), "salesTax");
 const financeTagsFns = lazyHandlers(() => import("./financeTags"), "financeTags");
@@ -512,6 +514,16 @@ const FINANCE_IMPORT_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "bankImports:csvMappings", handler: bankImportsFns.csvMappingsPortable }),
   definePortableMutation({ name: "bankImports:saveCsvMapping", handler: bankImportsFns.saveCsvMappingPortable }),
   definePortableMutation({ name: "bankImports:removeCsvMapping", handler: bankImportsFns.removeCsvMappingPortable }),
+  definePortableMutation({ name: "bankImports:undoImport", handler: bankImportsFns.undoImportPortable }),
+  definePortableQuery({ name: "bankLines:lineDeletion", handler: bankLinesFns.lineDeletionPortable }),
+  definePortableMutation({ name: "bankLines:deleteLine", handler: bankLinesFns.deleteLinePortable }),
+  definePortableMutation({ name: "bankLines:acceptSuggestions", handler: bankLinesFns.acceptSuggestionsPortable }),
+  definePortableMutation({ name: "bankLines:dismissSuggestions", handler: bankLinesFns.dismissSuggestionsPortable }),
+  // Batched bank-line jobs (rule runs, suggestions, undone imports): the local runtimes continue them from the screen.
+  definePortableMutation({ name: "transactionRules:startSuggestions", handler: transactionJobsFns.startSuggestPortable }),
+  definePortableMutation({ name: "transactionRules:continueJob", handler: transactionJobsFns.continueJobPortable }),
+  definePortableQuery({ name: "transactionRules:job", handler: transactionJobsFns.jobPortable }),
+  definePortableQuery({ name: "transactionRules:recentJobs", handler: transactionJobsFns.recentJobsPortable }),
   definePortableQuery({ name: "booksImport:context", handler: booksImportFns.contextPortable }),
   definePortableQuery({ name: "booksImport:existingKeys", handler: booksImportFns.existingKeysPortable }),
   definePortableMutation({ name: "booksImport:start", handler: booksImportFns.startPortable }),
