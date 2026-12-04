@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { BellRing, Check, ClipboardCheck, Download, Landmark, Link2 } from "lucide-react";
 import { FIELD_TYPES, RecordListTable, RecordTableBulkBar, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
 import { api } from "@/lib/convexApi";
+import { optimisticClaimDecision } from "../features/financials/approvals/optimisticDecisions";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useSociety } from "../hooks/useSociety";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
@@ -181,7 +182,8 @@ export function ApprovalsPage() {
   const queue = useQuery(api.expenseReports.approvalQueue, society ? { societyId: society._id } : "skip") as ApprovalQueue | undefined;
   const bulkApprove = useMutation(api.expenseReports.bulkApprove);
   const billApprovals = useBillsAwaitingApproval(society?._id);
-  const decide = useMutation(api.expenseReports.decide);
+  // Approving shows at once in the queue; Convex rolls it back if the server refuses.
+  const decide = useMutation(api.expenseReports.decide).withOptimisticUpdate(optimisticClaimDecision);
   const confirm = useConfirm();
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();

@@ -43,7 +43,7 @@ import { fiscalWindow } from "./treasury";
 import { projectCommerceSourceRow } from "./commerceReports";
 
 /** Rows read per status for money totals (invoices, bills). Counts above this are flagged as partial. */
-const MONEY_READ_LIMIT = 1000;
+const MONEY_READ_LIMIT = 400;
 /** Rows read for the small registers (card payments, remittances, pay runs). */
 const REGISTER_READ_LIMIT = 500;
 const RECONCILABLE_TYPES = new Set(["bank", "credit", "cash"]);

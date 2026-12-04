@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Ban, CalendarCheck, Check, CircleDollarSign, Landmark, Link2, Pencil, Undo2, X } from "lucide-react";
 import { api } from "@/lib/convexApi";
+import { optimisticBillDecision } from "../financials/approvals/optimisticDecisions";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { usePermissionedMutation } from "../../hooks/usePermissionedMutation";
 import { Field, InspectorNote } from "../../components/ui";
@@ -69,7 +70,8 @@ export function BillDetailDrawer({
   const toast = useToast();
   const prompt = usePrompt();
   // Approval votes are checked by the approval rules on the server, not by finance edit access alone.
-  const decide = usePermissionedMutation(api.bills.decide, true);
+  // The bill shows its new state at once; Convex rolls it back if the server refuses.
+  const decide = usePermissionedMutation(api.bills.decide, true).withOptimisticUpdate(optimisticBillDecision);
   const recall = usePermissionedMutation(api.bills.recall, canWrite);
   const submit = usePermissionedMutation(api.bills.submit, canWrite);
   const setSchedule = usePermissionedMutation(api.bills.setSchedule, canWrite);

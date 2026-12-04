@@ -24,7 +24,7 @@ import { todayDateOnly } from "../dateOnly";
 import { RULE_TOUCHED_FIELDS, snapshotRuleFields } from "../transactionRules";
 import { categoryAmounts, isSplitTransaction } from "../transactionLines";
 import { assertTransactionBooksOpen, createPostedJournalReader, createTransactionBooksLock, createTransactionJournalSync, patchTransactionWithJournal } from "./accounting";
-import { requireBudgetForTransaction } from "./spendBudgets";
+import { createBudgetChecker, requireBudgetForTransaction } from "./spendBudgets";
 import { releaseInboxMatches } from "./receiptInbox";
 import { assertNativePayrollBankPatch } from "./payrollPaymentGuard";
 import { requireCitableDocument } from "./documents";
@@ -690,6 +690,8 @@ export async function bulkUpdateTransactionsPortable(
   let splitSkipped = 0;
   let skippedLocked = 0;
   let budgetSkipped = 0;
+  // One budget read per request, and one claim read per claim payout, instead of every claim per line.
+  const checkBudget = createBudgetChecker(ctx, String(societyId));
   for (const id of unique) {
     const row: any = await ctx.db.get(id, "financialTransactions");
     if (!row || String(row.societyId) !== String(societyId)) {
@@ -716,7 +718,7 @@ export async function bulkUpdateTransactionsPortable(
       if (!patch.spendBudgetId) next.spendBudgetId = undefined;
       else {
         try {
-          await requireBudgetForTransaction(ctx, societyId, patch.spendBudgetId, row);
+          await checkBudget(patch.spendBudgetId, row);
           next.spendBudgetId = patch.spendBudgetId;
         } catch {
           budgetSkipped += 1;

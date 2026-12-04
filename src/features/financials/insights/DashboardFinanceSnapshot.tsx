@@ -5,7 +5,11 @@ import { Sparkline, addMonths, endOfMonth, formatMonthLong, startOfMonth } from 
 import { usePermissions } from "../../../hooks/usePermissions";
 import { todayDateOnly } from "../../../lib/format";
 import { formatMoney } from "../../../lib/money";
-import { balanceLookup, flowTotals } from "./series";
+import { balanceLookup, flowTotals, type FinanceTxn } from "./series";
+import { useQuery } from "convex/react";
+import { api } from "@/lib/convexApi";
+import { Skeleton } from "../../../components/ui";
+import type { DashboardSnapshot } from "../../../../shared/functions/financeSnapshots";
 import { useFinanceSources } from "../reports/useCompleteFinanceSummary";
 import { useFinanceInsightsData } from "./useFinanceInsightsData";
 import { NeedsYouCompact, useNeedsYou } from "./NeedsYouCard";
@@ -32,10 +36,17 @@ function versusAverage(current: number, average: number, currency: string) {
 export function DashboardFinanceSnapshot({ society }: { society: { _id: string } }) {
   const { loaded, can } = usePermissions();
   const allowed = loaded && can("financials:read");
-  const sources = useFinanceSources(society._id, allowed);
-  const data = useFinanceInsightsData(sources);
-  const needsYou = useNeedsYou(society._id);
   const today = todayDateOnly();
+  // The card's numbers from the stored balances and twelve months of bank
+  // lines. Until a workspace's stored balances are built and checked, the
+  // card reads the shared books snapshot (financeSnapshotStore.ts) instead.
+  const stored = useQuery(api.financeSnapshots.dashboard, allowed ? { societyId: society._id, today } : "skip") as DashboardSnapshot | undefined;
+  const sources = useFinanceSources(society._id, allowed && stored !== undefined && !stored.available);
+  const full = useFinanceInsightsData(sources);
+  const data = stored?.available
+    ? { loading: false, txns: stored.txns as FinanceTxn[], currentBalance: stored.currentBalance, bankAccountCount: stored.bankAccountCount, currency: stored.currency }
+    : { ...full, loading: full.loading || stored === undefined };
+  const needsYou = useNeedsYou(society._id);
 
   const view = useMemo(() => {
     const balanceAt = balanceLookup(data.txns, data.currentBalance);
@@ -63,6 +74,26 @@ export function DashboardFinanceSnapshot({ society }: { society: { _id: string }
   const overdue = receivables?.overdue.find((row) => row.currency === owed?.currency);
   const hasBank = !data.loading && data.bankAccountCount > 0;
   const hasTodos = Boolean(needsYou.lines && needsYou.lines.length > 0);
+  if (allowed && data.loading && !hasTodos) {
+    // Keeps the card's place while the numbers load, instead of an empty space.
+    return (
+      <section className="card finance-snapshot" aria-labelledby="finance-snapshot-title" aria-busy="true">
+        <div className="card__head">
+          <h2 className="card__title" id="finance-snapshot-title">Finances</h2>
+        </div>
+        <div className="card__body finance-snapshot__body" role="status" aria-label="Loading finances">
+          <div className="finance-snapshot__balance">
+            <div>
+              <Skeleton variant="text" width={88} />
+              <Skeleton variant="text" width={140} height={28} />
+            </div>
+            <Skeleton variant="block" width="100%" height={36} />
+          </div>
+          <Skeleton variant="line" />
+        </div>
+      </section>
+    );
+  }
   if (!allowed || (!hasBank && !hasTodos && !(receivables && receivables.outstandingCount > 0))) return null;
 
   const inVsAverage = versusAverage(view.thisMonth.inflow, view.average.inflow, data.currency);

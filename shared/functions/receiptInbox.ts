@@ -72,25 +72,66 @@ async function receiptAccounts(ctx: PortableQueryCtx, societyId: string) {
   return ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(2000);
 }
 
+/** Unmatched receipts one inbox read lists (newest first); the rest wait until some are matched or discarded. */
+export const UNMATCHED_LIST_LIMIT = 300;
+/** Linked or discarded receipts per page. */
+export const HISTORY_PAGE_SIZE = 50;
+/** The badge counts up to this many waiting receipts, then shows "99+". */
+export const UNMATCHED_BADGE_LIMIT = 99;
+
+export type InboxView = "unmatched" | "matched" | "discarded";
+const INBOX_VIEWS: readonly InboxView[] = ["unmatched", "matched", "discarded"];
+
 /**
- * Inbox items (newest first) with the documents behind them and, for each
- * unmatched one, up to three suggested transactions.
+ * Waiting (unmatched) receipts the reader can see, counted up to
+ * UNMATCHED_BADGE_LIMIT + 1 so a badge reads "99+" past that. One index range
+ * of inbox items plus one document read each (a receipt is counted only if
+ * its document is one the reader may open, as on the inbox page).
  */
-export async function listPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
+async function visibleUnmatchedCount(ctx: PortableQueryCtx, societyId: string, allowsDocument: (document: unknown) => boolean) {
+  const items = await ctx.db.query<InboxRow>("receiptInboxItems").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "unmatched")).take(UNMATCHED_BADGE_LIMIT + 1);
+  const documents = await Promise.all(items.map((item) => ctx.db.get(String(item.documentId), "documents")));
+  const count = documents.filter((document) => allowsDocument(document)).length;
+  return { count: Math.min(count, UNMATCHED_BADGE_LIMIT), more: count > UNMATCHED_BADGE_LIMIT || (items.length > UNMATCHED_BADGE_LIMIT && count === UNMATCHED_BADGE_LIMIT) };
+}
+
+/** The number on the "Match receipts" button: waiting receipts, at most 99 ("99+" when `more`). */
+export async function unmatchedCountPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   await requireSocietyMembership(ctx, societyId);
-  const [items, accounts, allowsDocument, captureSettings] = await Promise.all([
-    ctx.db.query<InboxRow>("receiptInboxItems").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
+  return visibleUnmatchedCount(ctx, societyId, await financeSourceDocumentPredicate(ctx, societyId));
+}
+
+/**
+ * One tab of the inbox (newest first) with the documents behind its items.
+ * "To match" lists up to UNMATCHED_LIST_LIMIT waiting receipts, each with up
+ * to three suggested transactions; "Linked" and "Discarded" come a page of
+ * HISTORY_PAGE_SIZE at a time (`cursor` from the previous page's `page`).
+ * Each listed item reads its document (whether the reader may see it depends
+ * on the document), its reading and what it is linked to, so a read stays
+ * bounded by the page, not by the inbox's history.
+ */
+export async function listPortable(ctx: PortableQueryCtx, { societyId, view = "unmatched", cursor = null }: { societyId: string; view?: InboxView; cursor?: string | null }) {
+  await requireSocietyMembership(ctx, societyId);
+  if (!INBOX_VIEWS.includes(view)) throw new Error("Choose the receipts to match, linked receipts or discarded receipts.");
+  const waiting = view === "unmatched";
+  const byStatus = () => ctx.db.query<InboxRow>("receiptInboxItems").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", view)).order("desc");
+  const [itemPage, accounts, allowsDocument, captureSettings] = await Promise.all([
+    waiting
+      ? byStatus().take(UNMATCHED_LIST_LIMIT + 1).then((rows) => ({ page: rows.slice(0, UNMATCHED_LIST_LIMIT), isDone: rows.length <= UNMATCHED_LIST_LIMIT, continueCursor: "" }))
+      : byStatus().paginate({ numItems: HISTORY_PAGE_SIZE, cursor }),
     receiptAccounts(ctx, societyId),
     financeSourceDocumentPredicate(ctx, societyId),
     ctx.db.query<PortableDoc & { allowedSenders?: string[] }>("receiptCaptureSettings").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(1),
   ]);
+  const items = itemPage.page;
   const allowedSenders = captureSettings[0]?.allowedSenders ?? [];
   const accountName = new Map(accounts.map((row) => [String(row._id), String(row.name)]));
   const accountCurrencies = new Map(accounts.map((row) => [String(row._id), String(row.currency)]));
-  const [open, documents, suggestionContext] = await Promise.all([
-    openTransactions(ctx, societyId, accountCurrencies),
+  const [open, documents, suggestionContext, unmatchedCount] = await Promise.all([
+    waiting ? openTransactions(ctx, societyId, accountCurrencies) : Promise.resolve([] as TxnRow[]),
     Promise.all(items.map((item) => ctx.db.get(String(item.documentId), "documents"))),
-    items.some((item) => item.status === "unmatched") ? loadSuggestionContext(ctx, societyId) : null,
+    waiting && items.length ? loadSuggestionContext(ctx, societyId) : null,
+    waiting ? null : visibleUnmatchedCount(ctx, societyId, allowsDocument),
   ]);
   const txnById = new Map(open.map((row) => [String(row._id), row]));
   const visible = items.flatMap((item, index) => allowsDocument(documents[index]) ? [{ item, document: documents[index]! }] : []);
@@ -150,13 +191,15 @@ export async function listPortable(ctx: PortableQueryCtx, { societyId }: { socie
   rows.sort((a, b) => String(b.createdAtISO).localeCompare(String(a.createdAtISO)) || String(a.fileName).localeCompare(String(b.fileName)));
   const unmatched = rows.filter((row) => row.status === "unmatched");
   return {
+    view,
     rows,
     counts: {
-      unmatched: unmatched.length,
-      matched: rows.filter((row) => row.status === "matched").length,
-      discarded: rows.filter((row) => row.status === "discarded").length,
+      unmatched: waiting ? unmatched.length : unmatchedCount!.count,
+      // "99+" on the To match tab when more are waiting than are counted or listed.
+      unmatchedMore: waiting ? !itemPage.isDone : unmatchedCount!.more,
     },
-    highConfidenceCount: highConfidencePairs(unmatched, open).length,
+    highConfidenceCount: waiting ? highConfidencePairs(unmatched, open).length : 0,
+    page: { isDone: itemPage.isDone, continueCursor: itemPage.continueCursor },
   };
 }
 
@@ -197,8 +240,9 @@ export async function addPortable(
   const ids: string[] = [];
   let skipped = 0;
   let alreadyAttached = 0;
-  const transactions = await ctx.db.query<TxnRow>("financialTransactions").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect();
-  const attachedDocuments = new Set(transactions.map((row) => String(row.receiptDocumentId ?? "")).filter(Boolean));
+  // Whether a document is already some line's receipt: one index read per receipt added (at most 50), not every line.
+  const attachedRows = await Promise.all(args.items.map((input) => ctx.db.query<TxnRow>("financialTransactions").withIndex("by_receipt_document", (q) => q.eq("receiptDocumentId", input.documentId)).take(5)));
+  const attachedDocuments = new Set(args.items.filter((_, index) => attachedRows[index].some((row) => String(row.societyId) === args.societyId)).map((input) => String(input.documentId)));
   const allowsDocument = await documentAccessPredicate(ctx, args.societyId);
   for (const input of args.items) {
     const document = await getOwned(ctx, "documents", input.documentId, args.societyId);

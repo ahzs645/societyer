@@ -124,7 +124,8 @@ export function useTransactionsSurface({
       if (fieldName === "category" && previous && isSplitTransaction(previous)) {
         throw new Error("This transaction is split. Change the categories on its lines in the transaction panel.");
       }
-      await trackTransactionWrite(societyId, [String(recordId)], undefined, () => updateTransaction({ id: recordId as any, patch: { [fieldName]: value } as any }));
+      // The table shows the new value at once (and drops it if the server refuses), then re-reads the line.
+      await trackTransactionWrite(societyId, [String(recordId)], { [fieldName]: value }, () => updateTransaction({ id: recordId as any, patch: { [fieldName]: value } as any }));
       if (fieldName === "category" && previous) promptAfterCategorise(previous, value);
     },
     [promptAfterCategorise, societyId, transactions, updateTransaction],

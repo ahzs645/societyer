@@ -31,6 +31,7 @@ export type TrackedQueryResult<Result> = { result: Result; tables: ReadonlySet<s
 
 import { requireFunctionAction } from "../functions/actionPolicy";
 import { stampedActivityWriter } from "../functions/activityStamp";
+import { invalidateLedgerCaches, ledgerAwareDb } from "../functions/ledgerWriter";
 
 export type PortableAccess =
   | { audience: "public" }
@@ -270,9 +271,11 @@ export class PortableRuntime {
   }
 
   private mutationCtx(principal: PortablePrincipal): PortableMutationCtx {
+    // Journal writes go through the one ledger writer (functions/ledgerWriter.ts).
+    const ledger = ledgerAwareDb(this.db);
     return {
       // Audit-log rows get who acted and how from this principal (functions/activityStamp.ts).
-      db: stampedActivityWriter(this.db, principal, this.capabilities),
+      db: stampedActivityWriter(ledger, principal, this.capabilities),
       capabilities: this.capabilities,
       principal,
       runQuery: (name, args) => this.runQueryNested(name, args, principal),
@@ -283,7 +286,11 @@ export class PortableRuntime {
       // in LocalStoreDb let an unrelated concurrent mutation silently join
       // (and possibly lose its writes with) whatever transaction happened to
       // be in flight.
-      runMutation: (name, args) => this.runMutationNested(name, args, principal),
+      runMutation: async <Result = unknown>(name: string, args?: Record<string, any>) => {
+        const result = await this.runMutationNested<Result>(name, args, principal);
+        invalidateLedgerCaches(ledger);
+        return result;
+      },
     };
   }
 

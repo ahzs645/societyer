@@ -1,5 +1,5 @@
 import { authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
-import { query, mutation } from "./lib/untypedServer";
+import { query, mutation, internalMutation } from "./lib/untypedServer";
 import { v } from "convex/values";
 import {
   overviewPortable,
@@ -13,8 +13,18 @@ import {
   mergePreviewPortable,
   mergeAccountsPortable,
   undoMergePortable,
+  continueMergePortable,
+  runMergeSteps,
 } from "../shared/functions/bankAccounts";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
+import { internal } from "./_generated/api";
+import type { SchedulerCtx } from "./lib/transactionJobScheduling";
+
+/** A merge or undo with more to move continues in a scheduled step that expects the step it was given. */
+async function scheduleNextMergeStep<T extends { more: boolean; mergeId: string; step: number }>(ctx: SchedulerCtx, result: T): Promise<T> {
+  if (result.more) await ctx.scheduler.runAfter(0, internal.bankAccounts.runMergeStep, { mergeId: result.mergeId, step: result.step });
+  return result;
+}
 
 // The Accounts page: money accounts with their source, feed health, balance
 // and linked ledger account.
@@ -101,11 +111,28 @@ export const mergePreview = authorizedQuery("bankAccounts:mergePreview", query)(
 export const mergeAccounts = authorizedMutation("bankAccounts:mergeAccounts", mutation)({
   args: { sourceId: v.id("financialAccounts"), targetId: v.id("financialAccounts") },
   returns: v.any(),
-  handler: async (ctx, args) => mergeAccountsPortable(await toPortableMutationCtx(ctx), args),
+  handler: async (ctx, args) => scheduleNextMergeStep(ctx, await mergeAccountsPortable(await toPortableMutationCtx(ctx), args)),
 });
 
 export const undoMerge = authorizedMutation("bankAccounts:undoMerge", mutation)({
   args: { mergeId: v.id("bankAccountMerges") },
   returns: v.any(),
-  handler: async (ctx, args) => undoMergePortable(await toPortableMutationCtx(ctx), args),
+  handler: async (ctx, args) => scheduleNextMergeStep(ctx, await undoMergePortable(await toPortableMutationCtx(ctx), args)),
+});
+
+// Resume a merge or undo that stopped (and, on the local runtimes, take its next steps).
+export const continueMerge = authorizedMutation("bankAccounts:continueMerge", mutation)({
+  args: { mergeId: v.id("bankAccountMerges") },
+  returns: v.any(),
+  handler: async (ctx, args) => scheduleNextMergeStep(ctx, await continueMergePortable(await toPortableMutationCtx(ctx), args)),
+});
+
+/** One scheduled step of a merge or undo; a step a resume has overtaken does nothing. */
+export const runMergeStep = internalMutation({
+  args: { mergeId: v.id("bankAccountMerges"), step: v.number() },
+  returns: v.null(),
+  handler: async (ctx: SchedulerCtx & Parameters<typeof toPortableMutationCtx>[0], args: { mergeId: string; step: number }) => {
+    await scheduleNextMergeStep(ctx, await runMergeSteps(await toPortableMutationCtx(ctx), args.mergeId, args.step));
+    return null;
+  },
 });

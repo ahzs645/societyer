@@ -16,6 +16,7 @@ import { getOwned, requireSocietyMembership } from "./access";
 import { requirePermissionPortable } from "./permissions";
 import { periodsPortable } from "./reconciliation";
 import { assertBooksOpen } from "./booksLock";
+import { takeInIndexOrder } from "./indexOrder";
 import { accountParentError } from "../accountHierarchy";
 import {
   BANK_ACCOUNT_KIND_LABELS,
@@ -78,7 +79,7 @@ type MergeRow = PortableDoc & {
   sourceBefore: MergeSourceBefore;
   moves: MergeMove[];
   transactionCount: number;
-  status: "applied" | "undone";
+  status: "applying" | "applied" | "blocked" | "undoing" | "undone";
   createdAtISO: string;
   createdByName: string;
   undoneAtISO?: string;
@@ -661,7 +662,12 @@ type MergeContext = {
   error: string | null;
 };
 
-async function loadMerge(ctx: PortableQueryCtx, sourceId: string, targetId: string): Promise<MergeContext> {
+/** The merge's refusals and the two accounts, without reading their lines (the merge itself reads them in steps). */
+async function loadMergeChecks(ctx: PortableQueryCtx, sourceId: string, targetId: string) {
+  return loadMerge(ctx, sourceId, targetId, false);
+}
+
+async function loadMerge(ctx: PortableQueryCtx, sourceId: string, targetId: string, withLines = true): Promise<MergeContext> {
   const source = await ctx.db.get<AccountRow>(sourceId, "financialAccounts");
   if (!source || typeof source.societyId !== "string") throw new Error("financialAccounts not found.");
   await requireSocietyMembership(ctx, source.societyId);
@@ -669,9 +675,9 @@ async function loadMerge(ctx: PortableQueryCtx, sourceId: string, targetId: stri
   const [sourceProfile, targetProfile, sourceLines, targetLines, journalLines, sourcePeriods, targetPeriods, accounts, mergesIn] = await Promise.all([
     profileFor(ctx, String(source._id)),
     profileFor(ctx, String(target._id)),
-    ctx.db.query<TxnRow>("financialTransactions").withIndex("by_account", (q) => q.eq("accountId", source._id)).collect(),
-    ctx.db.query<TxnRow>("financialTransactions").withIndex("by_account", (q) => q.eq("accountId", target._id)).collect(),
-    ctx.db.query("journalLines").withIndex("by_account", (q) => q.eq("accountId", source._id)).collect(),
+    withLines ? ctx.db.query<TxnRow>("financialTransactions").withIndex("by_account", (q) => q.eq("accountId", source._id)).collect() : Promise.resolve([] as TxnRow[]),
+    withLines ? ctx.db.query<TxnRow>("financialTransactions").withIndex("by_account", (q) => q.eq("accountId", target._id)).collect() : Promise.resolve([] as TxnRow[]),
+    withLines ? ctx.db.query("journalLines").withIndex("by_account", (q) => q.eq("accountId", source._id)).collect() : Promise.resolve([] as PortableDoc[]),
     ctx.db.query("reconciliationPeriods").withIndex("by_account", (q) => q.eq("accountId", source._id)).collect(),
     ctx.db.query("reconciliationPeriods").withIndex("by_account", (q) => q.eq("accountId", target._id)).collect(),
     ctx.db.query<AccountRow>("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", source.societyId)).collect(),
@@ -681,7 +687,7 @@ async function loadMerge(ctx: PortableQueryCtx, sourceId: string, targetId: stri
   const blockers = (): string | null => {
     const basic = bankAccountMergeError(source, target);
     if (basic) return basic;
-    if (mergesIn.some((row) => row.status === "applied")) {
+    if (mergesIn.some((row) => row.status === "applied" || row.status === "applying")) {
       return `Other accounts were already merged into ${source.name}. Merge ${target.name} into ${source.name} instead, or undo those merges first.`;
     }
     if (String(target.parentAccountId ?? "") === String(source._id)) {
@@ -748,6 +754,26 @@ async function journalEntryDates(ctx: PortableQueryCtx, lines: PortableDoc[]): P
   return dates;
 }
 
+/** Lines moved per step of a merge or its undo (each journal line also adjusts its stored balance). */
+export const MERGE_PAGE = 250;
+/** Steps one call runs on the local runtimes (no per-transaction limits there). */
+const MERGE_LOCAL_STEPS = 100_000;
+/** A server merge not heard from for this long may be resumed from the screen. */
+export const MERGE_STALE_MS = 90_000;
+
+type MergeMoveRow = PortableDoc & { mergeId: string; societyId: string; table: string; recordId: string; field: string; previous: string | null; restoredAtISO?: string; skipped?: boolean };
+type MergeJob = MergeRow & { stage?: string; step?: number; driver?: string; heartbeatAtISO?: string; moveCount?: number; movesStored?: string; cursor?: string; error?: string; restoredCount?: number; skippedCount?: number; undoTransactionCount?: number };
+
+function mergeDriver(ctx: PortableQueryCtx) {
+  return ctx.principal.runtime === "convex-hosted" ? "server" : "client";
+}
+
+/** The earliest date among these journal lines' entries (read once each), for the books lock. */
+async function earliestEntryDate(ctx: PortableQueryCtx, lines: readonly PortableDoc[]) {
+  const dates = await journalEntryDates(ctx, [...lines]);
+  return dates.sort()[0];
+}
+
 /**
  * Merge one money account into another: the same real account that arrived
  * twice (from Wave and from a bank download, say). Its bank lines, posted
@@ -758,39 +784,27 @@ async function journalEntryDates(ctx: PortableQueryCtx, lines: PortableDoc[]): P
  * Refuses different kinds (a bank account and a credit card), different
  * currencies, closed books, and statement histories on both. Undo with
  * undoMergePortable.
+ *
+ * The move runs in steps of MERGE_PAGE lines (a main account can have
+ * thousands): first every journal line's date is checked against the close
+ * date, then bank lines, journal lines and the other links move, each journal
+ * line recorded in bankAccountMergeMoves for Undo, and last the old account
+ * becomes the tombstone. Hosted Convex continues with the scheduler
+ * (convex/bankAccounts.ts); the local runtimes run every step in this call.
  */
 export async function mergeAccountsPortable(ctx: PortableMutationCtx, args: { sourceId: string; targetId: string }) {
   const source = await requireMoneyAccount(ctx, args.sourceId);
   await requireMoneyAccount(ctx, args.targetId);
-  const merge = await loadMerge(ctx, String(source._id), args.targetId);
+  const merge = await loadMergeChecks(ctx, String(source._id), args.targetId);
   if (merge.error) throw new Error(merge.error);
-  const { target, sourceProfile, sourceLines, journalLines, children } = merge;
-  await assertBooksOpen(ctx, source.societyId, [...sourceLines.map((line) => line.date), ...(await journalEntryDates(ctx, journalLines))], "changed");
+  const running = await ctx.db.query<MergeJob>("bankAccountMerges").withIndex("by_source", (q) => q.eq("sourceId", String(source._id))).collect();
+  if (running.some((row) => row.status === "applying" || row.status === "undoing")) throw new Error(`${source.name} is already being merged or unmerged. Wait for it to finish.`);
+  const { target, sourceProfile } = merge;
+  // Bank lines: the earliest date is enough for the close date (one index read).
+  const firstLine = await takeInIndexOrder(ctx, () => ctx.db.query<TxnRow>("financialTransactions").withIndex("by_account_date", (q) => q.eq("accountId", String(source._id))), ["date"], "asc", 1);
+  await assertBooksOpen(ctx, source.societyId, firstLine.map((line) => line.date), "changed");
   const actor = await actorName(ctx, source.societyId);
   const nowISO = new Date().toISOString();
-  const sourceId = String(source._id);
-  const targetId = String(target._id);
-
-  for (const line of sourceLines) await ctx.db.patch(line._id, { accountId: targetId, mergedFromAccountId: sourceId });
-
-  const moves: MergeMove[] = [];
-  for (const { table, field } of MERGE_INDEXED_REFERENCES) {
-    const rows = await ctx.db.query(table).withIndex("by_account", (q) => q.eq(field, sourceId)).collect();
-    for (const row of rows) {
-      if (row.societyId !== undefined && row.societyId !== source.societyId) continue;
-      await ctx.db.patch(row._id, { [field]: targetId });
-      moves.push({ table, id: String(row._id), field, previous: sourceId });
-    }
-  }
-  for (const { table, field } of MERGE_SOCIETY_REFERENCES) {
-    const rows = table === "financialAccounts" ? children : await ctx.db.query(table).withIndex("by_society", (q) => q.eq("societyId", source.societyId)).collect();
-    for (const row of rows) {
-      if (String(row[field] ?? "") !== sourceId || String(row._id) === targetId) continue;
-      await ctx.db.patch(row._id, { [field]: targetId });
-      moves.push({ table, id: String(row._id), field, previous: sourceId });
-    }
-  }
-
   const sourceBefore: MergeSourceBefore = {
     balanceCents: Number(source.balanceCents ?? 0),
     parentAccountId: source.parentAccountId ? String(source.parentAccountId) : null,
@@ -798,84 +812,233 @@ export async function mergeAccountsPortable(ctx: PortableMutationCtx, args: { so
     archivedAtISO: sourceProfile?.archivedAtISO ?? null,
     archivedByName: sourceProfile?.archivedByName ?? null,
   };
-  // The tombstone: no balance of its own (the survivor carries the money), out of the lists.
-  await ctx.db.patch(sourceId, { mergedIntoAccountId: targetId, balanceCents: 0, parentAccountId: undefined });
-  await upsertProfile(ctx, source, { archivedAtISO: nowISO, archivedByName: actor });
-
   const mergeId = await ctx.db.insert("bankAccountMerges", {
     societyId: source.societyId,
-    survivorId: targetId,
-    sourceId,
+    survivorId: String(target._id),
+    sourceId: String(source._id),
     survivorName: target.name,
     sourceName: source.name,
     sourceBefore,
-    moves,
-    transactionCount: sourceLines.length,
-    status: "applied",
+    moves: [],
+    movesStored: "table",
+    moveCount: 0,
+    transactionCount: 0,
+    status: "applying",
+    stage: "check",
+    step: 0,
+    driver: mergeDriver(ctx),
+    heartbeatAtISO: nowISO,
     createdAtISO: nowISO,
     createdByName: actor,
   });
-  await ctx.db.insert("activity", {
-    societyId: source.societyId,
-    actor,
-    entityType: "financialAccount",
-    action: "bank-account-merged",
-    summary: `Merged account “${source.name}” into “${target.name}” (${sourceLines.length} transaction${sourceLines.length === 1 ? "" : "s"} moved).`,
-    createdAtISO: nowISO,
-  });
-  return { mergeId: String(mergeId), transactionCount: sourceLines.length, moved: moves.length };
+  return runMergeSteps(ctx, String(mergeId));
 }
 
 /**
  * Undo a merge: the merged-away account comes back with its lines (including
  * any a later import routed to the survivor), statements, sub-accounts and
- * links. A reference changed since the merge stays where it is.
+ * links. A reference changed since the merge stays where it is. Runs in steps
+ * like the merge.
  */
 export async function undoMergePortable(ctx: PortableMutationCtx, args: { mergeId: string }) {
-  const row = await ctx.db.get<MergeRow>(args.mergeId, "bankAccountMerges");
+  const row = await ctx.db.get<MergeJob>(args.mergeId, "bankAccountMerges");
   if (!row || typeof row.societyId !== "string") throw new Error("bankAccountMerges not found.");
   await requirePermissionPortable(ctx, row.societyId, "financials:write");
+  if (row.status === "applying") throw new Error("This merge is still running. Wait for it to finish, then undo it.");
   if (row.status !== "applied") throw new Error("This merge was already undone.");
-  const source = await getOwned<AccountRow>(ctx, "financialAccounts", row.sourceId, row.societyId);
+  await getOwned<AccountRow>(ctx, "financialAccounts", row.sourceId, row.societyId);
   const survivor = await getOwned<AccountRow>(ctx, "financialAccounts", row.survivorId, row.societyId);
   if (survivor.mergedIntoAccountId) throw new Error(`${survivor.name} was itself merged into another account. Undo that merge first.`);
-  const sourceId = String(source._id);
-  const survivorId = String(survivor._id);
-  const lines = (await ctx.db.query<TxnRow>("financialTransactions").withIndex("by_account", (q) => q.eq("accountId", survivorId)).collect())
-    .filter((line) => String(line.mergedFromAccountId ?? "") === sourceId);
-  const movedJournalLines: PortableDoc[] = [];
-  for (const move of row.moves) {
-    if (move.table !== "journalLines") continue;
-    const line = await ctx.db.get(move.id, "journalLines");
-    if (line && String(line.accountId) === survivorId) movedJournalLines.push(line);
-  }
-  await assertBooksOpen(ctx, row.societyId, [...lines.map((line) => line.date), ...(await journalEntryDates(ctx, movedJournalLines))], "changed");
+  const firstLine = await ctx.db.query<TxnRow>("financialTransactions").withIndex("by_merged_from", (q) => q.eq("mergedFromAccountId", row.sourceId)).take(MERGE_PAGE);
+  await assertBooksOpen(ctx, row.societyId, firstLine.filter((line) => String(line.accountId) === String(row.survivorId)).map((line) => line.date), "changed");
+  await ctx.db.patch(args.mergeId, { status: "undoing", stage: "check", step: (row.step ?? 0) + 1, cursor: undefined, driver: mergeDriver(ctx), heartbeatAtISO: new Date().toISOString(), restoredCount: 0, skippedCount: 0, undoTransactionCount: 0, error: undefined });
+  return runMergeSteps(ctx, args.mergeId);
+}
 
-  for (const line of lines) await ctx.db.patch(line._id, { accountId: sourceId, mergedFromAccountId: undefined });
-  let restored = 0;
-  let skipped = 0;
-  for (const move of row.moves) {
-    const current = await ctx.db.get(move.id, move.table);
-    if (!current || String(current[move.field] ?? "") !== survivorId) {
-      skipped++;
-      continue;
-    }
-    await ctx.db.patch(move.id, { [move.field]: move.previous ?? undefined });
-    restored++;
+/** Continue a merge or undo: the local runtimes' driver, and "Resume" for a server one that stopped. */
+export async function continueMergePortable(ctx: PortableMutationCtx, args: { mergeId: string }) {
+  const row = await ctx.db.get<MergeJob>(args.mergeId, "bankAccountMerges");
+  if (!row || typeof row.societyId !== "string") throw new Error("bankAccountMerges not found.");
+  await requirePermissionPortable(ctx, row.societyId, "financials:write");
+  if (row.status !== "applying" && row.status !== "undoing") return mergeResult(row, false);
+  if (row.driver === "server" && Date.now() - Date.parse(row.heartbeatAtISO ?? "") < MERGE_STALE_MS) return mergeResult(row, true);
+  return runMergeSteps(ctx, args.mergeId);
+}
+
+function mergeResult(row: MergeJob, more: boolean) {
+  const undoing = row.status === "undoing" || row.status === "undone";
+  return {
+    mergeId: String(row._id),
+    status: row.status,
+    done: row.status === "applied" || row.status === "undone",
+    more,
+    step: row.step ?? 0,
+    error: row.error,
+    transactionCount: undoing ? row.undoTransactionCount ?? 0 : row.transactionCount,
+    moved: row.moveCount ?? row.moves.length,
+    restored: row.restoredCount ?? 0,
+    skipped: row.skippedCount ?? 0,
+  };
+}
+
+/**
+ * Run the next step (on the local runtimes, every step). A refusal while a
+ * person waits (closed books) is thrown, so nothing of the call is kept; a
+ * scheduled step (`expectedStep` set) records it on the merge instead.
+ */
+export async function runMergeSteps(ctx: PortableMutationCtx, mergeId: string, expectedStep?: number) {
+  const limit = mergeDriver(ctx) === "client" ? MERGE_LOCAL_STEPS : 1;
+  let result = await runMergeStep(ctx, mergeId, expectedStep);
+  for (let steps = 1; result.more && steps < limit; steps++) result = await runMergeStep(ctx, mergeId);
+  if (result.error && expectedStep === undefined) throw new Error(result.error);
+  return result;
+}
+
+async function runMergeStep(ctx: PortableMutationCtx, mergeId: string, expectedStep?: number) {
+  const row = await ctx.db.get<MergeJob>(mergeId, "bankAccountMerges");
+  if (!row) throw new Error("bankAccountMerges not found.");
+  const active = row.status === "applying" || row.status === "undoing";
+  if (!active || (expectedStep !== undefined && (row.step ?? 0) !== expectedStep)) return mergeResult(row, false);
+  let patch: Partial<MergeJob>;
+  try {
+    patch = row.status === "applying" ? await mergeStep(ctx, row) : await undoStep(ctx, row);
+  } catch (error) {
+    // Closed books found while checking: nothing has moved, so the merge (or undo) simply doesn't happen.
+    // A failure after that leaves the job where it was, to resume; what moved stays recorded for Undo.
+    const message = error instanceof Error ? error.message : "The merge stopped.";
+    if (row.stage === "check") patch = row.status === "applying" ? { status: "blocked", error: message } : { status: "applied", stage: undefined, cursor: undefined, error: message };
+    else patch = { error: message };
   }
+  const next = { ...row, ...patch, step: (row.step ?? 0) + 1, heartbeatAtISO: new Date().toISOString() } as MergeJob;
+  await ctx.db.patch(mergeId, { ...patch, step: next.step, heartbeatAtISO: next.heartbeatAtISO });
+  return mergeResult(next, !patch.error && (next.status === "applying" || next.status === "undoing"));
+}
+
+async function mergeStep(ctx: PortableMutationCtx, row: MergeJob): Promise<Partial<MergeJob>> {
+  const sourceId = String(row.sourceId);
+  const targetId = String(row.survivorId);
+  if (row.stage === "check") {
+    // Every journal line's entry date against the close date, before anything moves.
+    const page = await ctx.db.query("journalLines").withIndex("by_account", (q) => q.eq("accountId", sourceId)).paginate({ numItems: MERGE_PAGE, cursor: row.cursor ?? null });
+    const earliest = await earliestEntryDate(ctx, page.page);
+    if (earliest) await assertBooksOpen(ctx, row.societyId, [earliest], "changed");
+    return page.isDone ? { stage: "bank", cursor: undefined } : { cursor: page.continueCursor };
+  }
+  if (row.stage === "bank") {
+    // Moved lines leave the range, so each step takes the next ones from the start.
+    const lines = await ctx.db.query<TxnRow>("financialTransactions").withIndex("by_account", (q) => q.eq("accountId", sourceId)).take(MERGE_PAGE);
+    for (const line of lines) await ctx.db.patch(line._id, { accountId: targetId, mergedFromAccountId: sourceId });
+    const transactionCount = row.transactionCount + lines.length;
+    return lines.length < MERGE_PAGE ? { transactionCount, stage: "journal" } : { transactionCount };
+  }
+  if (row.stage === "journal") {
+    const lines = await ctx.db.query("journalLines").withIndex("by_account", (q) => q.eq("accountId", sourceId)).take(MERGE_PAGE);
+    const nowISO = new Date().toISOString();
+    let moved = 0;
+    for (const line of lines) {
+      if (line.societyId !== undefined && line.societyId !== row.societyId) continue;
+      await ctx.db.patch(String(line._id), { accountId: targetId });
+      await ctx.db.insert("bankAccountMergeMoves", { societyId: row.societyId, mergeId: String(row._id), table: "journalLines", recordId: String(line._id), field: "accountId", previous: sourceId, createdAtISO: nowISO });
+      moved += 1;
+    }
+    const moveCount = (row.moveCount ?? 0) + moved;
+    return lines.length < MERGE_PAGE ? { moveCount, stage: "references" } : { moveCount };
+  }
+  if (row.stage === "references") {
+    // The other links are few (statements, runs, mappings, sub-accounts, profiles, cards).
+    const nowISO = new Date().toISOString();
+    let moved = 0;
+    const record = async (table: string, id: string, field: string) => {
+      await ctx.db.patch(id, { [field]: targetId });
+      await ctx.db.insert("bankAccountMergeMoves", { societyId: row.societyId, mergeId: String(row._id), table, recordId: id, field, previous: sourceId, createdAtISO: nowISO });
+      moved += 1;
+    };
+    for (const { table, field } of MERGE_INDEXED_REFERENCES) {
+      if (table === "journalLines") continue;
+      const rows = await ctx.db.query(table).withIndex("by_account", (q) => q.eq(field, sourceId)).collect();
+      for (const other of rows) if (other.societyId === undefined || other.societyId === row.societyId) await record(table, String(other._id), field);
+    }
+    for (const { table, field } of MERGE_SOCIETY_REFERENCES) {
+      const rows = await ctx.db.query(table).withIndex("by_society", (q) => q.eq("societyId", row.societyId)).collect();
+      for (const other of rows) if (String(other[field] ?? "") === sourceId && String(other._id) !== targetId) await record(table, String(other._id), field);
+    }
+    return { moveCount: (row.moveCount ?? 0) + moved, stage: "finish" };
+  }
+  // finish: the tombstone, no balance of its own (the survivor carries the money), out of the lists.
+  const source = await getOwned<AccountRow>(ctx, "financialAccounts", sourceId, row.societyId);
+  await ctx.db.patch(sourceId, { mergedIntoAccountId: targetId, balanceCents: 0, parentAccountId: undefined });
+  await upsertProfile(ctx, source, { archivedAtISO: new Date().toISOString(), archivedByName: row.createdByName });
+  await ctx.db.insert("activity", {
+    societyId: row.societyId,
+    actor: row.createdByName,
+    entityType: "financialAccount",
+    action: "bank-account-merged",
+    summary: `Merged account “${row.sourceName}” into “${row.survivorName}” (${row.transactionCount} transaction${row.transactionCount === 1 ? "" : "s"} moved).`,
+    createdAtISO: new Date().toISOString(),
+  });
+  return { status: "applied", stage: undefined, cursor: undefined };
+}
+
+async function undoStep(ctx: PortableMutationCtx, row: MergeJob): Promise<Partial<MergeJob>> {
+  const sourceId = String(row.sourceId);
+  const survivorId = String(row.survivorId);
+  if (row.stage === "check") {
+    // The journal lines that move back: their dates against the close date first.
+    if (row.movesStored !== "table") {
+      const lines = (await Promise.all(row.moves.filter((move) => move.table === "journalLines").map((move) => ctx.db.get(move.id, "journalLines")))).filter((line): line is PortableDoc => Boolean(line && String(line.accountId) === survivorId));
+      const earliest = await earliestEntryDate(ctx, lines);
+      if (earliest) await assertBooksOpen(ctx, row.societyId, [earliest], "changed");
+      return { stage: "bank", cursor: undefined };
+    }
+    const page = await ctx.db.query<MergeMoveRow>("bankAccountMergeMoves").withIndex("by_merge", (q) => q.eq("mergeId", String(row._id))).paginate({ numItems: MERGE_PAGE, cursor: row.cursor ?? null });
+    const lines = (await Promise.all(page.page.filter((move) => move.table === "journalLines").map((move) => ctx.db.get(move.recordId, "journalLines")))).filter((line): line is PortableDoc => Boolean(line && String(line.accountId) === survivorId));
+    const earliest = await earliestEntryDate(ctx, lines);
+    if (earliest) await assertBooksOpen(ctx, row.societyId, [earliest], "changed");
+    return page.isDone ? { stage: "bank", cursor: undefined } : { cursor: page.continueCursor };
+  }
+  if (row.stage === "bank") {
+    const lines = (await ctx.db.query<TxnRow>("financialTransactions").withIndex("by_merged_from", (q) => q.eq("mergedFromAccountId", sourceId)).take(MERGE_PAGE));
+    await assertBooksOpen(ctx, row.societyId, lines.map((line) => line.date), "changed");
+    for (const line of lines) await ctx.db.patch(line._id, { accountId: sourceId, mergedFromAccountId: undefined });
+    const undoTransactionCount = (row.undoTransactionCount ?? 0) + lines.length;
+    return lines.length < MERGE_PAGE ? { undoTransactionCount, stage: "moves", cursor: undefined } : { undoTransactionCount };
+  }
+  if (row.stage === "moves") {
+    let restored = row.restoredCount ?? 0;
+    let skipped = row.skippedCount ?? 0;
+    const restore = async (table: string, id: string, field: string, previous: string | null) => {
+      const current = await ctx.db.get(id, table);
+      if (!current || String(current[field] ?? "") !== survivorId) {
+        skipped += 1;
+        return;
+      }
+      await ctx.db.patch(id, { [field]: previous ?? undefined });
+      restored += 1;
+    };
+    if (row.movesStored !== "table") {
+      for (const move of row.moves) await restore(move.table, move.id, move.field, move.previous);
+      return { restoredCount: restored, skippedCount: skipped, stage: "finish", cursor: undefined };
+    }
+    const page = await ctx.db.query<MergeMoveRow>("bankAccountMergeMoves").withIndex("by_merge", (q) => q.eq("mergeId", String(row._id))).paginate({ numItems: MERGE_PAGE, cursor: row.cursor ?? null });
+    for (const move of page.page) await restore(move.table, move.recordId, move.field, move.previous);
+    const progress = { restoredCount: restored, skippedCount: skipped };
+    return page.isDone ? { ...progress, stage: "finish", cursor: undefined } : { ...progress, cursor: page.continueCursor };
+  }
+  const source = await getOwned<AccountRow>(ctx, "financialAccounts", sourceId, row.societyId);
   const before = row.sourceBefore;
   await ctx.db.patch(sourceId, { mergedIntoAccountId: undefined, balanceCents: before.balanceCents, parentAccountId: before.parentAccountId ?? undefined });
   await upsertProfile(ctx, source, { archivedAtISO: before.archivedAtISO ?? undefined, archivedByName: before.archivedByName ?? undefined });
   const actor = await actorName(ctx, row.societyId);
   const nowISO = new Date().toISOString();
-  await ctx.db.patch(row._id, { status: "undone", undoneAtISO: nowISO, undoneByName: actor });
+  const lines = row.undoTransactionCount ?? 0;
+  const skipped = row.skippedCount ?? 0;
   await ctx.db.insert("activity", {
     societyId: row.societyId,
     actor,
     entityType: "financialAccount",
     action: "bank-account-unmerged",
-    summary: `Undid the merge of “${row.sourceName}” into “${row.survivorName}” (${lines.length} transaction${lines.length === 1 ? "" : "s"} moved back${skipped ? `; ${skipped} other link${skipped === 1 ? "" : "s"} changed since and left in place` : ""}).`,
+    summary: `Undid the merge of “${row.sourceName}” into “${row.survivorName}” (${lines} transaction${lines === 1 ? "" : "s"} moved back${skipped ? `; ${skipped} other link${skipped === 1 ? "" : "s"} changed since and left in place` : ""}).`,
     createdAtISO: nowISO,
   });
-  return { transactionCount: lines.length, restored, skipped };
+  return { status: "undone", stage: undefined, undoneAtISO: nowISO, undoneByName: actor };
 }

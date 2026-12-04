@@ -263,6 +263,10 @@
 
 .receipt-inbox__drop { margin-bottom: token(s-3); }
 .receipt-inbox__list { display: flex; flex-direction: column; gap: token(s-2); margin: token(s-3) 0 0; padding: 0; list-style: none; }
+// Linked and discarded receipts load a page at a time; "Show more" sits under the last page.
+.receipt-inbox__more-row { display: flex; justify-content: center; padding: token(s-2) 0; }
+.receipt-inbox__more-row .btn-action { min-height: 44px; }
+.receipt-inbox__more { margin: token(s-2) 0 0; font-size: var(--fs-sm); }
 .receipt-inbox__item {
   display: grid;
   grid-template-columns: minmax(180px, 1fr) minmax(260px, 1.3fr) minmax(280px, 1.7fr);

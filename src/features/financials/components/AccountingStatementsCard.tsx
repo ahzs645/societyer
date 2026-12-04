@@ -21,6 +21,7 @@ import { downloadXlsx } from "@/lib/xlsx";
 import { statementsWorkbook } from "../lib/statementsWorkbook";
 import { CompareToggle, FundFilterChips } from "./FinanceReportControls";
 import { VarianceCell, VARIANCE_HELP } from "./VarianceCell";
+import { usePostedLedgerLines } from "../lib/usePostedLedgerLines";
 import {
   fundsWithActivity,
   hasUnrestrictedLines,
@@ -48,7 +49,8 @@ export function AccountingStatementsCard({ societyId }: { societyId: Id<"societi
   const restrictions = useQuery(api.accounting.fundRestrictions, { societyId }) as Array<{ _id: string; name: string }> | undefined;
   const upsertBudget = useMutation(api.financialHub.upsertBudget);
   const removeBudget = useMutation(api.financialHub.removeBudget);
-  const ledger = useQuery(api.accounting.generalLedger, { societyId }) as LedgerLine[] | undefined;
+  // The shared books snapshot (read once per session, kept fresh), not a query sending every line with its entry copied in.
+  const { lines: ledger } = usePostedLedgerLines(societyId);
   const funds = useMemo(() => fundsWithActivity(ledger ?? [], restrictions ?? []), [ledger, restrictions]);
   const fundNames = useMemo(() => new Map((restrictions ?? []).map((row) => [String(row._id), row.name])), [restrictions]);
   const fundLines = useMemo(() => (ledger ?? []).filter((line) => matchesFund(line, fund)), [ledger, fund]);

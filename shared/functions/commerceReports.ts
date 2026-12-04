@@ -11,7 +11,7 @@ const FIELDS: Record<CommerceSourceTable, string[]> = {
   repairOperations: ["repairJobId", "technicianUserId", "scheduledDate", "estimatedMinutes", "approvalRequired", "approvalStatus", "approvalDecisionAtISO"],
   repairTimeEntries: ["repairJobId", "technicianUserId", "startAtISO", "endAtISO", "durationMinutes", "costRateCents", "billingRateCents", "billable"],
   financialTransactions: ["date", "amountCents", "currency", "accountId", "connectionId", "externalId", "description", "category", "counterparty", "counterpartyExternalId", "counterpartyResourceType", "reconciledAtISO", "reconciledByName", "matchedKind", "matchedId", "reconciliationNote", "categorizedBy", "ruleId", "ruleApplication", "accountingAccountId", "fundRestrictionId", "reviewedAtISO", "status", "method", "memo", "receiptStatus", "receiptDocumentId", "lines", "tagIds", "spendBudgetId", "importId", "suggestion", "suggestionAcceptedAtISO", "suggestionAcceptedByName", "createdAtISO", "updatedAtISO"],
-  journalEntries: ["date", "status", "source", "basis", "memo", "entryNumber", "voidedAtISO", "reviewFlags"],
+  journalEntries: ["date", "status", "source", "basis", "memo", "entryNumber", "voidedAtISO", "reviewFlags", "fiscalYear"],
   journalLines: ["journalEntryId", "accountId", "lineOrder", "amountCents", "side", "description", "programCode", "counterpartyId", "fundRestrictionId", "grantId", "tagIds", "financialTransactionId"],
   budgets: ["fiscalYear", "category", "plannedCents", "programCode", "accountId", "currency", "notes", "phasing", "monthlyCents", "phasingWeights", "fundRestrictionId", "grantId"],
   financialAccounts: ["balanceCents", "isRestricted", "restrictedPurpose", "connectionId", "externalId", "sourceSystem", "code", "name", "accountType", "subtype", "currency", "normalBalance", "parentAccountId", "cashFlowClass", "statementSubtype", "archivedAtISO"],
@@ -44,7 +44,8 @@ export function projectCommerceSourceRow(table: CommerceSourceTable, row: Record
 export async function sourcePagePortable(ctx: PortableQueryCtx, args: CommerceSourcePageArgs & { societyId: string; source?: CommerceReportSource }) {
   await requireSocietyMembership(ctx, args.societyId);
   if (!SOURCE_TABLES.includes(args.sourceTable) || (args.source && !commerceSourceTables(args.source).includes(args.sourceTable))) throw new Error("Unsupported report source table.");
-  if (!Number.isInteger(args.pageSize) || args.pageSize < 1 || args.pageSize > 200) throw new Error("Report pages contain 1–200 source records.");
+  // Up to 1,000 rows a page (projected rows are small; the read also stops at 8 MB).
+  if (!Number.isInteger(args.pageSize) || args.pageSize < 1 || args.pageSize > 1000) throw new Error("Report pages contain 1–1,000 source records.");
   const result = await ctx.db.query(args.sourceTable).withIndex(args.sourceTable === "budgets" ? "by_society_fy" : "by_society", (q) => q.eq("societyId", args.societyId)).paginate({ numItems: args.pageSize, cursor: args.cursor, maximumBytesRead: 8_000_000 });
   return { ...result, page: result.page.map((row) => projectCommerceSourceRow(args.sourceTable, row)) };
 }

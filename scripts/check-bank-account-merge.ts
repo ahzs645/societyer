@@ -193,4 +193,72 @@ await accounts.updateAccountPortable(mina, { id: tdCpp, paidByName: "" });
 overview = await accounts.overviewPortable(mina, { societyId: S });
 assert.equal(row(tdCpp).paidByName, undefined);
 
-console.log("Bank account merge checks passed: truthful status, side panel paging, grouping, merge refusals, merge, re-import routing and undo.");
+/* ------------------------------------------------ a busy account merges in bounded steps */
+
+{
+  // The account that arrived twice with years of history: 1,300 bank lines and 1,300 posted journal lines.
+  const big = await accounts.createManualAccountPortable(mina, { societyId: S, name: "Busy chequing (bank download)", kind: "bank", currency: "CAD", openingBalanceCents: 0, openingDate: "2025-01-01" });
+  const keep = await accounts.createManualAccountPortable(mina, { societyId: S, name: "Busy chequing", kind: "bank", currency: "CAD", openingBalanceCents: 0, openingDate: "2025-01-01" });
+  const bigId = String(big.accountId), keepId = String(keep.accountId);
+  const connection = (await db.get(bigId))?.connectionId;
+  const busyEntry = await db.insert("journalEntries", { societyId: S, date: "2025-06-01", memo: "History", status: "posted", source: "test", createdAtISO: now, updatedAtISO: now });
+  for (let index = 0; index < 1300; index++) {
+    await db.insert("financialTransactions", { societyId: S, connectionId: connection, accountId: bigId, externalId: `busy-${index}`, date: `2025-${String(1 + (index % 12)).padStart(2, "0")}-15`, description: "History", amountCents: 100 + index });
+    await db.insert("journalLines", { societyId: S, journalEntryId: busyEntry, accountId: bigId, lineOrder: index, amountCents: 100 + index, side: "debit", createdAtISO: now, updatedAtISO: now });
+  }
+  // Each step's reads, counted on a hosted-style call (one step per call).
+  let gets = 0, ranges = 0, rows = 0;
+  const counting = new Proxy(db, {
+    get(target, property, receiver) {
+      if (property === "get") return async (...args: Parameters<typeof db.get>) => { gets += 1; return target.get(...args); };
+      if (property === "query") return (table: string) => {
+        const query = target.query(table);
+        const wrap = (inner: typeof query): typeof query => new Proxy(inner, {
+          get(q, key, r) {
+            const value = Reflect.get(q, key, r);
+            if (typeof value !== "function") return value;
+            if (["collect", "take", "first", "unique", "paginate"].includes(String(key))) {
+              return async (...args: unknown[]) => {
+                ranges += 1;
+                const result = await (value as (...a: unknown[]) => Promise<unknown>).apply(q, args);
+                rows += Array.isArray(result) ? result.length : result && typeof result === "object" && Array.isArray((result as { page?: unknown[] }).page) ? (result as { page: unknown[] }).page.length : result ? 1 : 0;
+                return result;
+              };
+            }
+            return (...args: unknown[]) => wrap((value as (...a: unknown[]) => typeof query).apply(q, args));
+          },
+        });
+        return wrap(query);
+      };
+      const value = Reflect.get(target, property, receiver);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  const hosted: PortableMutationCtx = { ...mina, db: counting, principal: { ...mina.principal, runtime: "convex-hosted" } as PortableMutationCtx["principal"] };
+  let step = await accounts.mergeAccountsPortable(hosted, { sourceId: bigId, targetId: keepId });
+  let worst = { gets: 0, ranges: 0, rows: 0 };
+  let steps = 1;
+  while (step.more) {
+    gets = 0; ranges = 0; rows = 0;
+    step = await accounts.runMergeSteps(hosted, step.mergeId, step.step);
+    worst = { gets: Math.max(worst.gets, gets), ranges: Math.max(worst.ranges, ranges), rows: Math.max(worst.rows, rows) };
+    assert.ok((steps += 1) < 100, "the merge finishes");
+  }
+  assert.equal(step.status, "applied");
+  assert.ok(steps > 10, `the merge ran in steps (${steps})`);
+  // A step reads at most one page of lines plus one read per line moved: far inside 4,096 index ranges.
+  assert.ok(worst.ranges + worst.gets < 1200, `each step stays bounded (${JSON.stringify(worst)})`);
+  assert.ok(worst.rows <= 2 * accounts.MERGE_PAGE + 50, `each step reads about a page of rows (${JSON.stringify(worst)})`);
+  const mergeRow = await db.get(step.mergeId);
+  assert.deepEqual([mergeRow?.moves.length, mergeRow?.movesStored, mergeRow?.transactionCount], [0, "table", 1300], "the merge document stays small; moves are kept one per row");
+  const moveRows = (await db.query("bankAccountMergeMoves").collect()).filter((move) => move.mergeId === step.mergeId);
+  assert.equal(moveRows.filter((move) => move.table === "journalLines").length, 1300, "every moved journal line is recorded for Undo");
+  assert.ok((await db.query("journalLines").collect()).filter((line) => line.journalEntryId === busyEntry).every((line) => line.accountId === keepId));
+  let undo = await accounts.undoMergePortable(hosted, { mergeId: step.mergeId });
+  while (undo.more) undo = await accounts.runMergeSteps(hosted, undo.mergeId, undo.step);
+  assert.deepEqual([undo.status, undo.transactionCount, undo.restored], ["undone", 1300, 1300], "undo moves every line back");
+  assert.ok((await db.query("journalLines").collect()).filter((line) => line.journalEntryId === busyEntry).every((line) => line.accountId === bigId));
+  assert.ok((await db.query("financialTransactions").collect()).filter((line) => String(line.externalId ?? "").startsWith("busy-")).every((line) => line.accountId === bigId && line.mergedFromAccountId === undefined));
+}
+
+console.log("Bank account merge checks passed: truthful status, side panel paging, grouping, merge refusals, merge, re-import routing and undo, and a busy account merged and undone in bounded steps.");

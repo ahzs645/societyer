@@ -78,6 +78,9 @@ const NON_WORKSPACE_EXPORT_TABLES = new Set([
   // Progress of batched bank-line work (rule runs, suggestions, undone imports).
   // Its effects are on the exported lines and the change log; the job rows are bookkeeping.
   "transactionBatchJobs",
+  // Stored monthly balances and their build status are rebuilt from the exported
+  // journal lines; the change counters only drive open screens.
+  "ledgerBalances", "ledgerRollupStates", "financeRevisions",
   // Working text extracted from those originals, for meeting editors only (decision A1).
   // It is untimed, so in-camera ranges can't be redacted from it. Text adopted for
   // the meeting is exported through `transcripts` with the transcript rules.

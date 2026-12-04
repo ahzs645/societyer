@@ -22,6 +22,7 @@ import { lineGrossCents } from "../salesTax/taxCodes";
 import {
   SPEND_BUDGET_CYCLE_LABELS,
   SPEND_BUDGET_STATUS_LABELS,
+  CLAIM_PAYOUT_MATCH_KIND,
   billSpendEntries,
   budgetSpend,
   spendAlertLevel,
@@ -82,16 +83,25 @@ type MemberRow = PortableDoc & CommitteeMemberLike;
 type TransactionRow = PortableDoc & TransactionForSpend & { societyId: string; description?: string; counterparty?: string };
 type UserRow = PortableDoc & UserLike;
 
+/** Budgets a workspace's spend is read for, and bank lines read per budget (each by index). */
+const SPEND_BUDGET_LIMIT = 500;
+const BUDGET_LINE_LIMIT = 5000;
+
 /**
  * Where spend comes from: claims and money-out bank transactions assigned to
  * a budget. Add a source here (card spend) and every budget figure picks it up.
  */
 export async function loadSpendSources(ctx: PortableQueryCtx, societyId: string): Promise<{ sources: SpendSource[]; claims: ClaimRow[]; transactions: TransactionRow[]; bills: BillRow[] }> {
-  const [claims, allTransactions, allBills] = await Promise.all([
+  // Bank lines count only when assigned to a budget: read each budget's lines
+  // by index (by_society_budget_date), not every line in the workspace.
+  const [claims, budgetIds, allBills] = await Promise.all([
     ctx.db.query<ClaimRow>("expenseReports").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
-    ctx.db.query<TransactionRow>("financialTransactions").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
+    ctx.db.query<SpendBudgetRow>("spendBudgets").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(SPEND_BUDGET_LIMIT).then((rows) => rows.map((row) => String(row._id))),
     ctx.db.query<BillRow>("bills").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(5000),
   ]);
+  const allTransactions = (await Promise.all(budgetIds.map((budgetId) =>
+    ctx.db.query<TransactionRow>("financialTransactions").withIndex("by_society_budget_date", (q) => q.eq("societyId", societyId).eq("spendBudgetId", budgetId)).take(BUDGET_LINE_LIMIT),
+  ))).flat();
   const claimEntries = claimSpendEntries(claims);
   const transactionEntries = transactionSpendEntries(allTransactions, claims);
   const bills = allBills.filter((bill) => bill.lines?.some((line) => line.spendBudgetId));
@@ -112,12 +122,39 @@ export async function requireBudgetForTransaction(ctx: PortableQueryCtx, society
   if (!(Number(txn.amountCents) < 0)) throw new Error("Only money-out transactions count against a spend budget.");
   const on = String(txn.date).slice(0, 10);
   if (budget.startDate > on || (budget.endDate && budget.endDate < on)) throw new Error(`“${budget.name}” isn't active on the date of this transaction.`);
-  if (txn.matchedKind && txn.matchedId) {
-    const claims = await ctx.db.query<ClaimRow>("expenseReports").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect();
-    const claimBudget = new Map(claims.map((claim) => [String(claim._id), String(claim.spendBudgetId ?? "")]));
+  // A claim payout: read that one claim (matchedId is the claim's id), not every claim.
+  if (txn.matchedKind === CLAIM_PAYOUT_MATCH_KIND && txn.matchedId) {
+    const claim = await ctx.db.get<ClaimRow>(String(txn.matchedId), "expenseReports");
+    const claimBudget = new Map(claim && String(claim.societyId) === societyId ? [[String(claim._id), String(claim.spendBudgetId ?? "")]] : []);
     if (isClaimPayoutOnBudget(txn, claimBudget, budgetId)) throw new Error(`This transaction pays a claim already charged to “${budget.name}”, so it would count twice.`);
   }
   return budget;
+}
+
+/**
+ * requireBudgetForTransaction for many lines in one request (bulk edit): each
+ * budget is read once, and each line reads at most the one claim it pays.
+ */
+export function createBudgetChecker(ctx: PortableQueryCtx, societyId: string) {
+  const budgets = new Map<string, Promise<SpendBudgetRow>>();
+  return async (budgetId: string, txn: Pick<TransactionRow, "amountCents" | "date" | "matchedKind" | "matchedId">) => {
+    let pending = budgets.get(budgetId);
+    if (!pending) {
+      pending = getOwned<SpendBudgetRow>(ctx, "spendBudgets", budgetId, societyId);
+      budgets.set(budgetId, pending);
+    }
+    const budget = await pending;
+    if (budget.archivedAtISO) throw new Error("That spend budget is archived.");
+    if (!(Number(txn.amountCents) < 0)) throw new Error("Only money-out transactions count against a spend budget.");
+    const on = String(txn.date).slice(0, 10);
+    if (budget.startDate > on || (budget.endDate && budget.endDate < on)) throw new Error(`“${budget.name}” isn't active on the date of this transaction.`);
+    if (txn.matchedKind === CLAIM_PAYOUT_MATCH_KIND && txn.matchedId) {
+      const claim = await ctx.db.get<ClaimRow>(String(txn.matchedId), "expenseReports");
+      const claimBudget = new Map(claim && String(claim.societyId) === societyId ? [[String(claim._id), String(claim.spendBudgetId ?? "")]] : []);
+      if (isClaimPayoutOnBudget(txn, claimBudget, budgetId)) throw new Error(`This transaction pays a claim already charged to “${budget.name}”, so it would count twice.`);
+    }
+    return budget;
+  };
 }
 
 async function loadPeople(ctx: PortableQueryCtx, societyId: string) {

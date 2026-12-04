@@ -9,14 +9,14 @@ import { pickableAccounts } from "../../../../shared/accountPicker";
 import type { GridAccount } from "../registers/JournalEntryEditor";
 import { CreateMenu } from "../../../components/CreateMenu";
 import { MoreActionsMenu } from "../../../components/MoreActionsMenu";
-import { useMutation, useQuery } from "convex/react";
-import { Download, FileSpreadsheet, GitCompareArrows, Landmark, Lock, PlusCircle, Scale, Split, Unlock } from "lucide-react";
+import { useConvex, useMutation, useQuery } from "convex/react";
+import { Download, FileSpreadsheet, GitCompareArrows, Landmark, Loader2, Lock, PlusCircle, Scale, Split, Unlock } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useSociety } from "../../../hooks/useSociety";
 import { useCurrentUserId } from "../../../hooks/useCurrentUser";
 import { useToast } from "../../../components/Toast";
-import { Badge, Banner, Drawer, Field } from "../../../components/ui";
+import { Badge, Banner, Drawer, Field, Skeleton } from "../../../components/ui";
 import { InfoPopover } from "../../../components/InfoPopover";
 import { Select } from "../../../components/Select";
 import { DatePicker } from "../../../components/DatePicker";
@@ -25,6 +25,7 @@ import { formatDate } from "../../../lib/format";
 import { Money } from "../../../components/Money";
 import { StatTile } from "../../../components/StatTile";
 import { TrialBalanceReport } from "../components/TrialBalanceReport";
+import { usePostedLedgerLines } from "../lib/usePostedLedgerLines";
 import { ChartOfAccountsCard } from "../components/ChartOfAccountsCard";
 import { BackfillReviewDrawer } from "../components/BackfillReviewDrawer";
 import { BooksNav } from "../components/BooksNav";
@@ -192,7 +193,9 @@ export function AccountingWorkbenchPage() {
   const [busy, setBusy] = useState(false);
   // Excel unless CSV/TSV was the last format chosen anywhere in the app.
   const [exportFormat, setExportFormat] = useState<AccountingExportFormat>(() => (readLastExportFormat("xlsx") === "xlsx" ? "xlsx" : "csv"));
-  const [exporting, setExporting] = useState(false);
+  // Which export is being prepared ("all", "package" or a report kind), and the last failure.
+  const [exporting, setExportingKind] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [periodForm, setPeriodForm] = useState({
     fiscalYear: currentYear(),
     periodLabel: `FY ${currentYear()}`,
@@ -225,8 +228,9 @@ export function AccountingWorkbenchPage() {
   const booksSettings = useBooksSettings(society?._id);
   const closeDate = booksSettings?.closeDate ?? null;
   const journalEntries = useQuery(api.accounting.journalEntries, society ? { societyId: society._id, limit: 25 } : "skip");
-  const trialBalance = useQuery(api.accounting.trialBalance, society ? { societyId: society._id } : "skip");
-  const restrictedBalances = useQuery(api.accounting.restrictedFundBalances, society ? { societyId: society._id } : "skip");
+  // The totals and fund balances come from the shared books snapshot the trial
+  // balance and statements below read anyway, not two more whole-ledger queries.
+  const { lines: postedLines } = usePostedLedgerLines(society?._id ?? "");
   const counterparties = useQuery(api.accounting.counterparties, society ? { societyId: society._id } : "skip");
   const fundRestrictions = useQuery(api.accounting.fundRestrictions, society ? { societyId: society._id } : "skip");
   const grants = useQuery(api.grants.list, society ? { societyId: society._id } : "skip");
@@ -241,10 +245,9 @@ export function AccountingWorkbenchPage() {
   const ledgerRuns = useQuery(api.accounting.reconciliationRuns, society ? { societyId: society._id } : "skip") as LedgerRun[] | undefined;
   const upsertCounterparty = useMutation(api.accounting.upsertCounterparty);
   const upsertFundRestriction = useMutation(api.accounting.upsertFundRestriction);
-  const chartCsv = useQuery(api.accounting.exportCsv, society && canExport ? { societyId: society._id, kind: "chart_of_accounts" } : "skip");
-  const trialCsv = useQuery(api.accounting.exportCsv, society && canExport ? { societyId: society._id, kind: "trial_balance" } : "skip");
-  const journalCsv = useQuery(api.accounting.exportCsv, society && canExport ? { societyId: society._id, kind: "journal_entries" } : "skip");
-  const ledgerCsv = useQuery(api.accounting.exportCsv, society && canExport ? { societyId: society._id, kind: "general_ledger" } : "skip");
+  // Exports and the auditor package are read when their button is pressed, not
+  // held open from page load: each rebuilds the whole ledger.
+  const convex = useConvex();
   // Fiscal years by date: the fiscal-period records, else the organization's year end (shared/fiscalYearWindow.ts).
   const fiscalCalendar = useMemo<FiscalCalendar | null>(
     () => (society && periods !== undefined ? { periods: periods as FiscalPeriodLike[], fiscalYearEnd: typeof society.fiscalYearEnd === "string" ? society.fiscalYearEnd : null } : null),
@@ -253,7 +256,6 @@ export function AccountingWorkbenchPage() {
   // The auditor package covers the fiscal year today is in (with a March year end, December 2026 is in 2026-2027).
   const auditorFiscalYear = fiscalCalendar && society ? currentFiscalYearLabel(organizationTodayISO(society), fiscalCalendar) : null;
   const journalFiscalYear = fiscalCalendar && journalForm.date ? fiscalYearOfDate(journalForm.date, fiscalCalendar).label : null;
-  const boardAuditorPackage = useQuery(api.accounting.boardAuditorPackage, society && canExport && auditorFiscalYear ? { societyId: society._id, fiscalYear: auditorFiscalYear, packageKind: "board_auditor" } : "skip");
 
   const counterpartyOptions = useMemo(() => (counterparties ?? []).map((row: any) => ({ value: String(row._id), label: row.name })), [counterparties]);
   const fundOptions = useMemo(() => (fundRestrictions ?? []).map((row: any) => ({ value: String(row._id), label: row.name })), [fundRestrictions]);
@@ -266,8 +268,18 @@ export function AccountingWorkbenchPage() {
 
   const candidates = transactionCandidates?.transactionCandidates ?? [];
   const cashAccounts = chartAccounts.filter((account: any) => ["Asset", "Bank", "Credit"].includes(account.accountType));
-  const totalDebit = (trialBalance ?? []).reduce((sum: number, row: any) => sum + row.debitCents, 0);
-  const totalCredit = (trialBalance ?? []).reduce((sum: number, row: any) => sum + row.creditCents, 0);
+  const totalDebit = (postedLines ?? []).reduce((sum, line) => sum + (line.side === "debit" ? line.amountCents : 0), 0);
+  const totalCredit = (postedLines ?? []).reduce((sum, line) => sum + (line.side === "credit" ? line.amountCents : 0), 0);
+  const restrictedBalances = useMemo(() => {
+    if (!postedLines || !fundRestrictions) return undefined;
+    const totals = new Map<string, number>();
+    for (const line of postedLines) {
+      if (!line.fundRestrictionId) continue;
+      const key = String(line.fundRestrictionId);
+      totals.set(key, (totals.get(key) ?? 0) + (line.side === "debit" ? line.amountCents : line.side === "credit" ? -line.amountCents : 0));
+    }
+    return (fundRestrictions as Array<{ _id: string; name: string; purpose?: string }>).map((row) => ({ ...row, balanceCents: totals.get(String(row._id)) ?? 0 }));
+  }, [postedLines, fundRestrictions]);
 
   // "Open in ledger" from a report drilldown lands on ?entry=<id>: open and reveal that entry.
   useEffect(() => {
@@ -470,69 +482,62 @@ export function AccountingWorkbenchPage() {
       setDrawer(null);
     }, "Fund restriction saved");
 
-  const exportByKind: Record<string, any> = {
-    chart_of_accounts: chartCsv,
-    trial_balance: trialCsv,
-    journal_entries: journalCsv,
-    general_ledger: ledgerCsv,
-  };
+  type CsvExport = { filename: string; csv: string };
+  const fetchCsv = (kind: AccountingExportKind) =>
+    convex.query(api.accounting.exportCsv, { societyId: society._id, kind }) as Promise<CsvExport>;
 
   const chooseExportFormat = (format: AccountingExportFormat) => {
     setExportFormat(format);
     rememberExportFormat(format);
   };
 
-  const runXlsx = async (fileName: string, build: () => Parameters<typeof downloadXlsx>[1]) => {
-    setExporting(true);
+  /** One export at a time: the button shows it is working, and a failure stays on the card until the next try. */
+  const runExport = async (kind: string, work: () => Promise<void>) => {
+    if (!canExport || exporting) return;
+    setExportingKind(kind);
+    setExportError(null);
     try {
-      await downloadXlsx(fileName, build());
+      await work();
     } catch (error) {
-      toast.error("Export failed", error instanceof Error ? error.message : undefined);
+      const message = error instanceof Error ? error.message : "The export could not be prepared.";
+      setExportError(message);
+      toast.error("Export failed", message);
     } finally {
-      setExporting(false);
+      setExportingKind(null);
     }
   };
 
-  const doExport = (kind: AccountingExportKind) => {
-    if (!canExport) return;
-    const result = exportByKind[kind];
-    if (!result?.csv) {
-      toast.warn("Export is still loading");
-      return;
-    }
-    if (exportFormat === "csv") {
-      downloadCsv(result.filename, result.csv);
-      return;
-    }
-    const sheet = accountingExportSheet(kind, result.csv);
-    void runXlsx(`${society.name} ${sheet.name} ${today()}`, () => ({ title: `${society.name} ${sheet.name}`, sheets: [sheet] }));
-  };
+  const doExport = (kind: AccountingExportKind) =>
+    runExport(kind, async () => {
+      const result = await fetchCsv(kind);
+      if (exportFormat === "csv") {
+        downloadCsv(result.filename, result.csv);
+        return;
+      }
+      const sheet = accountingExportSheet(kind, result.csv);
+      await downloadXlsx(`${society.name} ${sheet.name} ${today()}`, { title: `${society.name} ${sheet.name}`, sheets: [sheet] });
+    });
 
   /** Every report at once: one workbook with a sheet per report, or a ZIP of the CSVs. */
-  const doExportAll = () => {
-    if (!canExport) return;
-    const reports = EXPORT_KINDS.map(([kind]) => ({ kind, result: exportByKind[kind] }));
-    if (reports.some((report) => !report.result?.csv)) {
-      toast.warn("Exports are still loading");
-      return;
-    }
-    if (exportFormat === "csv") {
-      downloadZip(`accounting-reports-${today()}.zip`, reports.map((report) => ({ path: `${baseFileName(report.result.filename)}.csv`, content: report.result.csv })));
-      return;
-    }
-    void runXlsx(`${society.name} accounting reports ${today()}`, () =>
-      accountingWorkbook(`${society.name} accounting reports`, reports.map((report) => ({ kind: report.kind, csv: report.result.csv }))),
-    );
-  };
+  const doExportAll = () =>
+    runExport("all", async () => {
+      const reports = await Promise.all(EXPORT_KINDS.map(async ([kind]) => ({ kind, result: await fetchCsv(kind) })));
+      if (exportFormat === "csv") {
+        downloadZip(`accounting-reports-${today()}.zip`, reports.map((report) => ({ path: `${baseFileName(report.result.filename)}.csv`, content: report.result.csv })));
+        return;
+      }
+      await downloadXlsx(`${society.name} accounting reports ${today()}`, accountingWorkbook(`${society.name} accounting reports`, reports.map((report) => ({ kind: report.kind, csv: report.result.csv }))));
+    });
 
-  const doPackageExport = () => {
-    if (!canExport) return;
-    if (!boardAuditorPackage?.files) {
-      toast.warn("Package is still loading");
-      return;
-    }
-    downloadZip(boardAuditorPackage.filename, boardAuditorPackage.files);
-  };
+  const doPackageExport = () =>
+    runExport("package", async () => {
+      if (!auditorFiscalYear) throw new Error("The fiscal year is still loading. Try again in a moment.");
+      const pack = (await convex.query(api.accounting.boardAuditorPackage, { societyId: society._id, fiscalYear: auditorFiscalYear, packageKind: "board_auditor" })) as { filename: string; files: Array<{ path: string; content: string }> };
+      downloadZip(pack.filename, pack.files);
+    });
+
+  const exportIcon = (kind: string) =>
+    exporting === kind ? <Loader2 size={12} className="spin" aria-hidden="true" /> : exportFormat === "xlsx" ? <FileSpreadsheet size={12} aria-hidden="true" /> : <Download size={12} aria-hidden="true" />;
 
   return (
     <div className="page page--wide accounting-workbench">
@@ -588,8 +593,8 @@ export function AccountingWorkbenchPage() {
       <div className="stat-grid">
         <StatTile label="Chart accounts" value={accounts?.length ?? 0} />
         <StatTile label="Posted entries" value={journalEntries?.filter((e: any) => e.status === "posted").length ?? 0} />
-        <StatTile label="Debit total" value={<Money variant="hero" trimWholeCents cents={totalDebit} />} />
-        <StatTile label="Credit total" value={<Money variant="hero" trimWholeCents cents={totalCredit} />} />
+        <StatTile label="Debit total" value={postedLines ? <Money variant="hero" trimWholeCents cents={totalDebit} /> : <Skeleton variant="text" width={96} />} />
+        <StatTile label="Credit total" value={postedLines ? <Money variant="hero" trimWholeCents cents={totalCredit} /> : <Skeleton variant="text" width={96} />} />
       </div>
 
       {/* Reports follow the tools and totals: the posting actions used to sit
@@ -672,20 +677,21 @@ export function AccountingWorkbenchPage() {
             <span className="accounting-export-format__label" aria-hidden="true">Format</span>
             <Segmented value={exportFormat} onChange={chooseExportFormat} items={EXPORT_FORMATS} />
           </div>
-          <div className="accounting-export-grid" aria-busy={exporting || undefined}>
+          <div className="accounting-export-grid" aria-busy={exporting ? true : undefined}>
             {EXPORT_KINDS.map(([kind, label]) => (
-              <button key={kind} className="btn-action" onClick={() => doExport(kind)} disabled={!canExport || exporting || (!exportByKind[kind])}>
-                {exportFormat === "xlsx" ? <FileSpreadsheet size={12} aria-hidden="true" /> : <Download size={12} aria-hidden="true" />} {label}
+              <button key={kind} className="btn-action" onClick={() => void doExport(kind)} disabled={!canExport || exporting !== null}>
+                {exportIcon(kind)} {label}
               </button>
             ))}
-            <button className="btn-action" onClick={doExportAll} disabled={!canExport || exporting || EXPORT_KINDS.some(([kind]) => !exportByKind[kind])}>
-              {exportFormat === "xlsx" ? <FileSpreadsheet size={12} aria-hidden="true" /> : <Download size={12} aria-hidden="true" />}{" "}
-              {exportFormat === "xlsx" ? "All reports workbook" : "All reports ZIP"}
+            <button className="btn-action" onClick={() => void doExportAll()} disabled={!canExport || exporting !== null}>
+              {exportIcon("all")} {exportFormat === "xlsx" ? "All reports workbook" : "All reports ZIP"}
             </button>
-            <button className="btn-action btn-action--primary" onClick={doPackageExport} disabled={!canExport || (!boardAuditorPackage?.files)}>
-              <Download size={12} /> Board and auditor ZIP
+            <button className="btn-action btn-action--primary" onClick={() => void doPackageExport()} disabled={!canExport || exporting !== null || !auditorFiscalYear}>
+              {exporting === "package" ? <Loader2 size={12} className="spin" aria-hidden="true" /> : <Download size={12} aria-hidden="true" />} Board and auditor ZIP
             </button>
           </div>
+          {exporting && <div className="muted accounting-note" role="status">Preparing the export from the whole ledger. Large books can take a few seconds.</div>}
+          {exportError && !exporting && <Banner tone="danger">The export could not be prepared: {exportError}</Banner>}
           <div className="muted accounting-note">
             {exportFormat === "xlsx"
               ? "Excel files keep amounts as currency and dates as dates. The board and auditor ZIP always contains CSV files and attachment references."

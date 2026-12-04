@@ -116,6 +116,7 @@ export const EXPORTABLE_TABLES = [
   "approvalPolicyChanges",
   "bankAccountProfiles",
   "bankAccountMerges",
+  "bankAccountMergeMoves",
   "bankCsvMappings",
   "bankStatementImports",
   "booksImports",

@@ -8,7 +8,9 @@ export type ReconAccount = {
   currency: string;
   balanceCents: number;
   hasActivity: boolean;
+  /** Counted up to 1,000; `transactionCountMore` when there are more. */
   transactionCount: number;
+  transactionCountMore?: boolean;
   periodCount: number;
   latestStatus?: PeriodStatus;
   latestEndDate?: string;

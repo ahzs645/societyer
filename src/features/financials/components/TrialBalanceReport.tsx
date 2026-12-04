@@ -23,6 +23,7 @@ import { hasOwnAmounts, rollupAccounts, type RollupNode } from "../lib/accountRo
 import type { HierarchyAccount } from "../../../../shared/accountHierarchy";
 import { fiscalYearsOfEntries, inFiscalYear, priorFiscalYearWindow, type FiscalPeriodLike, type FiscalYearWindow } from "../../../../shared/fiscalYearWindow";
 import { useSociety } from "../../../hooks/useSociety";
+import { usePostedLedgerLines } from "../lib/usePostedLedgerLines";
 
 type Meta = { accountId?: string; /** The account and its sub-accounts, for a rolled-up row. */ accountIds?: string[] };
 type Drill = { account: LedgerAccount; accountIds: string[]; label: string; columnId: string; fiscalYear: string | null; side?: "debit" | "credit" } | null;
@@ -49,7 +50,8 @@ export function ledgerLineToDrilldownItem(line: LedgerLine, fundNames: Map<strin
 
 /** Trial balance from posted journal lines, by fiscal year, with prior-year comparison, fund filter and drilldown. */
 export function TrialBalanceReport({ societyId }: { societyId: Id<"societies"> }) {
-  const ledger = useQuery(api.accounting.generalLedger, { societyId }) as LedgerLine[] | undefined;
+  // The shared books snapshot (read once per session, kept fresh), not a query sending every line with its entry copied in.
+  const { lines: ledger } = usePostedLedgerLines(societyId);
   const restrictions = useQuery(api.accounting.fundRestrictions, { societyId }) as Array<{ _id: string; name: string }> | undefined;
   const chart = useQuery(api.accounting.chartAccounts, { societyId }) as HierarchyAccount[] | undefined;
   const fiscalPeriods = useQuery(api.accounting.fiscalPeriods, { societyId }) as FiscalPeriodLike[] | undefined;

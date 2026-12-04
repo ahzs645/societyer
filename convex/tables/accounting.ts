@@ -245,12 +245,25 @@ export const accountingTables = {
     documentIds: v.optional(v.array(v.id("documents"))),
     sourceExternalId: v.optional(v.string()),
     rawJson: v.optional(v.string()),
+    // The entry's date, status and basis, copied by the ledger writer
+    // (shared/functions/ledgerWriter.ts) so reports read a period's lines by
+    // date; "closing" marks the year-end closing entry. Absent on lines
+    // written before the copy existed until the stored-balances build stamps them.
+    entryDate: v.optional(v.string()),
+    entryStatus: v.optional(v.string()),
+    entryBasis: v.optional(v.string()),
+    // The stored-balances build this line is counted in (ledgerBalances.generation).
+    rollupGeneration: v.optional(v.number()),
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
   })
     .index("by_society", ["societyId"])
     .index("by_entry", ["journalEntryId"])
     .index("by_account", ["accountId"])
+    .index("by_society_status_date", ["societyId", "entryStatus", "entryDate"])
+    .index("by_account_status_date", ["accountId", "entryStatus", "entryDate"])
+    // Lines a stored-balances build has not counted yet.
+    .index("by_society_rollup", ["societyId", "rollupGeneration"])
     .index("by_counterparty", ["counterpartyId"])
     .index("by_grant", ["grantId"])
     .index("by_fund_restriction", ["fundRestrictionId"])
@@ -348,7 +361,13 @@ export const accountingTables = {
     // The To review queue (no reviewedAtISO), counted for "Needs you" (shared/functions/financeHome.ts).
     .index("by_society_reviewed", ["societyId", "reviewedAtISO"])
     // The transactions a receipt document is attached to (the document page links back).
-    .index("by_receipt_document", ["receiptDocumentId"]),
+    .index("by_receipt_document", ["receiptDocumentId"])
+    // One account's lines by date, and lines moved to another statement by
+    // their statement date: a statement reads only its own lines.
+    .index("by_account_date", ["accountId", "date"])
+    .index("by_account_reconciliation_date", ["accountId", "reconciliationDate"])
+    // Lines a merge moved from an account, for Undo.
+    .index("by_merged_from", ["mergedFromAccountId"]),
 
   reconciliationRuns: defineTable({
     societyId: v.id("societies"),
@@ -491,4 +510,70 @@ export const accountingTables = {
     updatedAtISO: v.string(),
   })
     .index("by_society", ["societyId"]),
+
+  // Stored monthly balances (shared/ledgerRollup.ts): one row per account,
+  // month, basis, posted or not, fund and program, kept by the ledger writer.
+  // `generation` is the build the row belongs to (a rebuild writes a new one;
+  // negative generations are a verification's recount, deleted when it ends).
+  ledgerBalances: defineTable({
+    societyId: v.id("societies"),
+    generation: v.number(),
+    accountId: v.string(),
+    month: v.string(), // YYYY-MM, or "invalid" for an entry without a valid date
+    basis: v.string(), // both | accrual-only | cash-only | closing
+    status: v.string(), // posted | other
+    fundKey: v.string(), // fund restriction id, or "" for none
+    programKey: v.string(), // program code as stored, or "" for none
+    debitCents: v.number(),
+    creditCents: v.number(),
+    rawDebitCents: v.number(),
+    rawCreditCents: v.number(),
+    lineCount: v.number(),
+    invalidLineCount: v.number(),
+    updatedAtISO: v.string(),
+  })
+    .index("by_society_gen_month", ["societyId", "generation", "month"])
+    .index("by_account_gen_month", ["accountId", "generation", "month"])
+    .index("by_key", ["societyId", "generation", "accountId", "month", "basis", "status", "fundKey", "programKey"]),
+
+  // Whether a workspace's stored balances are built and checked, and the
+  // build or check in progress (shared/functions/ledgerRollup.ts). Reports
+  // read the balances only while `phase` is "ready".
+  ledgerRollupStates: defineTable({
+    societyId: v.id("societies"),
+    generation: v.number(),
+    previousGeneration: v.optional(v.number()),
+    phase: v.string(), // building | cleaning | verifying | ready | mismatch | failed
+    stage: v.optional(v.string()), // verifying: scan | compare_check | compare_live | cleanup
+    driver: v.string(), // server | client
+    step: v.number(),
+    cursor: v.optional(v.string()),
+    linesScanned: v.number(),
+    linesCounted: v.number(),
+    startedAtISO: v.string(),
+    heartbeatAtISO: v.string(),
+    builtAtISO: v.optional(v.string()),
+    verifyStartedAtISO: v.optional(v.string()),
+    verifyRevision: v.optional(v.number()),
+    verifyAttempts: v.optional(v.number()),
+    verifiedAtISO: v.optional(v.string()),
+    differenceCount: v.optional(v.number()),
+    differences: v.optional(v.array(v.object({ accountId: v.string(), month: v.string(), basis: v.string(), status: v.string(), fundKey: v.string(), programKey: v.string(), storedDebitCents: v.number(), storedCreditCents: v.number(), countedDebitCents: v.number(), countedCreditCents: v.number(), storedLineCount: v.number(), countedLineCount: v.number() }))),
+    stampMismatchCount: v.optional(v.number()),
+    error: v.optional(v.string()),
+  }).index("by_society", ["societyId"]),
+
+  // Change counters for open finance screens: they move with every write to
+  // journal entries and lines, bank lines, or accounts, funds, budgets and
+  // counterparties, and list the recent entries and bank lines changed so a
+  // screen re-reads just those (shared/functions/ledgerWriter.ts).
+  financeRevisions: defineTable({
+    societyId: v.id("societies"),
+    ledgerRevision: v.number(),
+    transactionRevision: v.number(),
+    structureRevision: v.number(),
+    ledgerChanges: v.optional(v.array(v.object({ revision: v.number(), ids: v.array(v.string()), all: v.optional(v.boolean()) }))),
+    transactionChanges: v.optional(v.array(v.object({ revision: v.number(), ids: v.array(v.string()), all: v.optional(v.boolean()) }))),
+    updatedAtISO: v.string(),
+  }).index("by_society", ["societyId"]),
 };

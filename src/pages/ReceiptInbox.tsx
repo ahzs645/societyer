@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { useNavigate } from "react-router-dom";
 import { Inbox, Mail, Wand2 } from "lucide-react";
@@ -19,7 +19,7 @@ import { AddBankTransactionDrawer } from "../features/financials/reconciliation/
 import { ReceiptBulkUpload } from "../features/financials/receipts/ReceiptBulkUpload";
 import { ReceiptInboxItem } from "../features/financials/receipts/ReceiptInboxItem";
 import { errorMessage } from "../features/financials/banking/types";
-import type { InboxItem, ReceiptCaptureSettings, ReceiptInboxData } from "../features/financials/receipts/types";
+import type { InboxItem, InboxView, ReceiptCaptureSettings, ReceiptInboxData } from "../features/financials/receipts/types";
 import { ReceiptCaptureDrawer } from "../features/financials/receipts/ReceiptCaptureDrawer";
 import { BillDrawer } from "../features/bills/BillDrawer";
 import { draftFromWorkspace } from "../features/bills/useBillReading";
@@ -53,11 +53,65 @@ function claimReceiptNote(item: InboxItem): string {
  * and date, and attach it to the bank transaction it belongs to, one at a
  * time or every high-confidence match at once.
  */
+function InboxLoading() {
+  return <div className="card"><div className="card__body"><div className="record-table__loading">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="record-table__loading-row" />)}</div></div></div>;
+}
+
+/** Linked or discarded receipts, newest first, a page at a time ("Show more" reads the next page). */
+function InboxHistory({ societyId, view, renderItem }: { societyId: string; view: Exclude<InboxView, "unmatched">; renderItem: (item: InboxItem) => ReactNode }) {
+  const [cursors, setCursors] = useState<Array<string | null>>([null]);
+  useEffect(() => setCursors([null]), [view, societyId]);
+  return (
+    <ul className="receipt-inbox__list">
+      {cursors.map((cursor, index) => (
+        <InboxHistoryPage
+          key={`${view}:${cursor ?? "first"}`}
+          societyId={societyId}
+          view={view}
+          cursor={cursor}
+          first={index === 0}
+          last={index === cursors.length - 1}
+          renderItem={renderItem}
+          onMore={(next) => setCursors((current) => (current.includes(next) ? current : [...current, next]))}
+        />
+      ))}
+    </ul>
+  );
+}
+
+function InboxHistoryPage({ societyId, view, cursor, first, last, renderItem, onMore }: {
+  societyId: string;
+  view: Exclude<InboxView, "unmatched">;
+  cursor: string | null;
+  first: boolean;
+  last: boolean;
+  renderItem: (item: InboxItem) => ReactNode;
+  onMore: (cursor: string) => void;
+}) {
+  const data = useQuery(api.receiptInbox.list, { societyId, view, cursor }) as ReceiptInboxData | undefined;
+  if (data === undefined) return <li className="receipt-inbox__page-loading"><InboxLoading /></li>;
+  if (first && data.rows.length === 0 && data.page.isDone) {
+    return <li><div className="card"><div className="card__body"><EmptyState icon={<Inbox size={20} />} title={EMPTY[view].title} description={EMPTY[view].description} /></div></div></li>;
+  }
+  return (
+    <>
+      {data.rows.map(renderItem)}
+      {last && !data.page.isDone && (
+        <li className="receipt-inbox__more-row">
+          <button type="button" className="btn-action" onClick={() => onMore(data.page.continueCursor)}>Show more</button>
+        </li>
+      )}
+    </>
+  );
+}
+
 export function ReceiptInboxPage() {
   const society = useSociety();
   const me = useCurrentUser();
   const { canWrite } = useFinancePermissions();
-  const data = useQuery(api.receiptInbox.list, society ? { societyId: society._id } : "skip") as ReceiptInboxData | undefined;
+  // The receipts to match (with the tab count and the high-confidence count) are always read; linked and
+  // discarded receipts are read a page at a time, only on their tab.
+  const data = useQuery(api.receiptInbox.list, society ? { societyId: society._id, view: "unmatched" } : "skip") as ReceiptInboxData | undefined;
   const matchAll = useMutation(api.receiptInbox.matchAllHighConfidence);
   const setAllowedSenders = useMutation(api.receiptCapture.setAllowedSenders);
   const navigate = useNavigate();
@@ -77,7 +131,7 @@ export function ReceiptInboxPage() {
   if (society === undefined) return <PageLoading />;
   if (society === null) return <SeedPrompt />;
 
-  const rows: InboxItem[] = (data?.rows ?? []).filter((row) => row.status === tab);
+  const rows: InboxItem[] = data?.rows ?? [];
   const canTrustSenders = Boolean(captureSettings?.canManage) && !isLocalDataRuntime();
 
   const trustSender = async (email: string) => {
@@ -141,6 +195,15 @@ export function ReceiptInboxPage() {
     }
   };
 
+  const renderItem = (item: InboxItem) => (
+    <ReceiptInboxItem key={item._id} item={item} societyId={society._id} canWrite={canWrite} aiReadingEnabled={Boolean(captureSettings?.aiReadingEnabled) && !society.demoMode && !isLocalDataRuntime()}
+      canTrustSenders={canTrustSenders} onTrustSender={trustSender} onBill={() => void makeBill(item)} onCard={() => setCardReceipt(item)} onClaim={() => setClaim({
+      claimantName: me?.displayName ?? "", claimantUserId: me?._id ?? "", title: item.merchant ? `${item.merchant} expense` : "", category: claimCategoryFor(item),
+      amountDollars: centsToDollarInput(item.amountCents), currency: item.currency ?? "CAD", incurredAtISO: item.date ?? "",
+      submittedAtISO: "", status: "Draft", receiptDocumentId: item.documentId, receiptInboxItemId: item._id, paymentReference: "", notes: claimReceiptNote(item),
+    })} />
+  );
+
   return (
     <div className="page receipt-inbox">
       <PageHeader
@@ -178,24 +241,26 @@ export function ReceiptInboxPage() {
         ariaLabel="Receipt inbox"
         items={[
           { id: "unmatched", label: "To match", count: data?.counts.unmatched ?? null },
-          { id: "matched", label: "Linked", count: data?.counts.matched ?? null },
-          { id: "discarded", label: "Discarded", count: data?.counts.discarded ?? null },
+          { id: "matched", label: "Linked" },
+          { id: "discarded", label: "Discarded" },
         ]}
       />
 
-      {data === undefined ? (
-        <div className="card"><div className="card__body"><div className="record-table__loading">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="record-table__loading-row" />)}</div></div></div>
+      {tab !== "unmatched" ? (
+        <InboxHistory societyId={society._id} view={tab} renderItem={renderItem} />
+      ) : data === undefined ? (
+        <InboxLoading />
       ) : rows.length === 0 ? (
         <div className="card"><div className="card__body"><EmptyState icon={<Inbox size={20} />} title={EMPTY[tab].title} description={EMPTY[tab].description} /></div></div>
       ) : (
-        <ul className="receipt-inbox__list">
-          {rows.map((item) => <ReceiptInboxItem key={item._id} item={item} societyId={society._id} canWrite={canWrite} aiReadingEnabled={Boolean(captureSettings?.aiReadingEnabled) && !society.demoMode && !isLocalDataRuntime()}
-            canTrustSenders={canTrustSenders} onTrustSender={trustSender} onBill={() => void makeBill(item)} onCard={() => setCardReceipt(item)} onClaim={() => setClaim({
-            claimantName: me?.displayName ?? "", claimantUserId: me?._id ?? "", title: item.merchant ? `${item.merchant} expense` : "", category: claimCategoryFor(item),
-            amountDollars: centsToDollarInput(item.amountCents), currency: item.currency ?? "CAD", incurredAtISO: item.date ?? "",
-            submittedAtISO: "", status: "Draft", receiptDocumentId: item.documentId, receiptInboxItemId: item._id, paymentReference: "", notes: claimReceiptNote(item),
-          })} />)}
-        </ul>
+        <>
+          <ul className="receipt-inbox__list">{rows.map(renderItem)}</ul>
+          {data.counts.unmatchedMore && (
+            <p className="muted receipt-inbox__more">
+              Showing the {rows.length.toLocaleString()} newest receipts to match. Match or discard some to see older ones.
+            </p>
+          )}
+        </>
       )}
       {claim && <ClaimEditorDrawer draft={claim} onChange={setClaim} onClose={() => setClaim(null)} onSaved={() => setTab("matched")} societyId={society._id}
         users={users} claims={claims} documents={undefined} categories={CLAIM_CATEGORIES} statuses={["Draft", "Submitted"]} />}

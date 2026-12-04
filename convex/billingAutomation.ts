@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { query, mutation, internalQuery, internalMutation } from "./lib/untypedServer";
 import { authorizedQuery, authorizedMutation } from "./lib/authorizedServer";
-import { toPortableQueryCtx, toPortableMutationCtx, convexPortableDb } from "./lib/portable";
+import { toPortableQueryCtx, toPortableMutationCtx, convexPortableLedgerDb } from "./lib/portable";
 import { makeCapabilities } from "../shared/portable/capabilities";
 import * as h from "../shared/functions/billingAutomation";
 import { buildConvexCapabilities } from "./providers/capabilities";
@@ -21,7 +21,7 @@ export const getRun = authorizedQuery("billingAutomation:getRun", query)({ args:
 export const deliverLocal = authorizedMutation("billingAutomation:deliverLocal", mutation)({ args: { ...run, pdfBase64: v.optional(v.string()), fileName: v.optional(v.string()), documentSnapshot: v.optional(v.any()) }, returns: v.any(), handler: async (ctx, args) => h.deliverLocalPortable(await toPortableMutationCtx(ctx), args) });
 
 async function serviceContext(ctx: any, scheduleOrRun: any) {
-  return { db: convexPortableDb(ctx.db), principal: { kind: "service" as const, runtime: "convex-hosted" as const, assurance: "trusted-internal" as const, subject: "billing-automation", societyId: String(scheduleOrRun.societyId), actorUserId: String(scheduleOrRun.createdByUserId), scopes: ["financials:read", "financials:write"] }, capabilities: makeCapabilities({}), runQuery: async () => { throw new Error("Use a bounded report source query."); }, runMutation: async () => { throw new Error("Nested mutations are not supported here."); } };
+  return { db: convexPortableLedgerDb(ctx.db), principal: { kind: "service" as const, runtime: "convex-hosted" as const, assurance: "trusted-internal" as const, subject: "billing-automation", societyId: String(scheduleOrRun.societyId), actorUserId: String(scheduleOrRun.createdByUserId), scopes: ["financials:read", "financials:write"] }, capabilities: makeCapabilities({}), runQuery: async () => { throw new Error("Use a bounded report source query."); }, runMutation: async () => { throw new Error("Nested mutations are not supported here."); } };
 }
 export const dueWork = internalQuery({ args: { cursor: v.optional(v.union(v.string(), v.null())), scanAtISO: v.optional(v.string()) }, returns: v.any(), handler: async (ctx, { cursor, scanAtISO }) => {
   const at = new Date(scanAtISO ?? Date.now()).toISOString();
