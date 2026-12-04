@@ -35,6 +35,7 @@ import {
 } from "../src/features/financials/transactions/transactionFilters";
 import { mergeTransactionSnapshot, optimisticBulkPatch } from "../src/features/financials/transactions/transactionSnapshotSync";
 import { fiscalYearChoices, ledgerTotalsForWindow } from "../src/features/financials/insights/ledgerYear";
+import { flowChanges, formatFlowChange } from "../src/features/financials/insights/topFlows";
 
 /* ------------------------------------------------ counts and access */
 
@@ -311,3 +312,10 @@ await assert.rejects(home.accountHistoryPortable(ctxFor("u_member"), { societyId
 const picker = await pickerOptionsPortable(ctxFor("u_treasurer"), { societyId: S });
 assert.ok(Array.isArray(picker));
 console.log("PASS needs-you, budget year, names, fresh lines and account history on the portable engine");
+
+/* ------------------------------------------------ insights: change against the comparison period */
+
+const changes = flowChanges([{ key: "a", cents: 1_200 }, { key: "b", cents: 500 }, { key: "c", cents: 0 }], [{ key: "a", cents: 1_000 }, { key: "z", cents: 9 }]);
+assert.deepEqual([...changes.values()].map(formatFlowChange), ["+20%", "New", "—"]);
+assert.equal(formatFlowChange(-0.084), "−8%");
+console.log("PASS top payees and categories show their change against the comparison period");
