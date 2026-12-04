@@ -12,6 +12,8 @@ import {
   COMPARISON_CURRENT,
   COMPARISON_PRIOR,
   buildComparisonReport,
+  buildGroupedGeneralLedger,
+  ledgerSourceKind,
   buildTrialBalanceReport,
   singlePeriod,
   type BooksAccount,
@@ -256,6 +258,66 @@ check("trial balance by date: debits equal credits, earlier revenue and expenses
   assert.equal(cash.totals.debitCents, cash.totals.creditCents);
   assert.ok(!flat(cash.rows).some((row) => row.id === "trial:audit"));
   assert.throws(() => buildTrialBalanceReport({ accounts: coa, entries: [], lines: [], basis: "cash", from: "2026-02-01", to: "2026-01-01" }), /valid date range/);
+});
+
+/* ------------------------------------------------ grouped general ledger */
+
+check("general ledger by account: opening, lines with running balance, totals and closing per account, in chart order", () => {
+  const ledger = buildGroupedGeneralLedger({ accounts: coa, entries: books.entries, lines: books.lines, basis: "accrual", from: "2026-01-01", to: "2026-03-31", counterpartyNames: new Map([["cp-landlord", "Harbour Properties"], ["cp-donor", "A. Donor"]]) });
+  assert.deepEqual(ledger.groups.map((group) => group.account.code), ["1000", "2100", "2500", "4000", "5200", "5400"]);
+  const cash = ledger.groups[0];
+  assert.equal(cash.openingBalanceCents, 560_000);
+  assert.deepEqual(cash.rows.map((row) => row.entryId), ["rent-feb-2026", "don-2026", "rent-2026", "loan-2026", "payroll-2026"]);
+  assert.deepEqual(cash.rows.map((row) => row.balanceCents), [535_000, 565_000, 540_000, 640_000, 639_000]);
+  assert.equal(cash.closingBalanceCents, 639_000);
+  assert.equal(cash.debitCents, 130_000);
+  assert.equal(cash.creditCents, 51_000);
+  // A liability runs on its credit balance.
+  const loan = ledger.groups.find((group) => group.account.code === "2500");
+  assert.equal(loan?.closingBalanceCents, 100_000);
+  assert.equal(loan?.account.creditNormal, true);
+  // Counterparty names come from the line or its entry's other lines.
+  assert.equal(cash.rows[0].counterparty, "Harbour Properties");
+  assert.deepEqual(ledger.counterparties.map((party) => party.name), ["A. Donor", "Harbour Properties"]);
+  assert.equal(ledger.totals.debitCents, ledger.totals.creditCents);
+  assert.equal(ledger.filtered, false);
+});
+
+check("general ledger filters hide lines but balances count every line", () => {
+  const base = { accounts: coa, entries: books.entries, lines: books.lines, basis: "accrual" as const, from: "2026-03-01", to: "2026-03-31" };
+  const byParty = buildGroupedGeneralLedger({ ...base, accountIds: ["cash"], counterpartyIds: ["cp-landlord"] });
+  assert.equal(byParty.groups.length, 1);
+  const cash = byParty.groups[0];
+  // Opening includes February's rent although the filter would show it; the running balance includes the donation it hides.
+  assert.equal(cash.openingBalanceCents, 535_000);
+  assert.deepEqual(cash.rows.map((row) => [row.entryId, row.balanceCents]), [["rent-2026", 540_000]]);
+  assert.equal(cash.closingBalanceCents, 639_000);
+  assert.equal(cash.creditCents, 25_000);
+  assert.equal(byParty.filtered, true);
+  // By source.
+  assert.equal(ledgerSourceKind("invoice_payment"), "invoice");
+  assert.equal(ledgerSourceKind("bill_payment"), "bill");
+  assert.equal(ledgerSourceKind("payroll_accrual"), "payroll");
+  assert.equal(ledgerSourceKind("transactionCandidate"), "bank");
+  assert.equal(ledgerSourceKind("adjustment"), "manual");
+  assert.equal(ledgerSourceKind("opening_balance"), "other");
+  const payroll = buildGroupedGeneralLedger({ ...base, sources: ["payroll"] });
+  assert.deepEqual(payroll.groups.map((group) => [group.account.code, group.rows.length]), [["1000", 1], ["5200", 1]]);
+  assert.equal(payroll.groups[0].rows[0].balanceCents, 639_000);
+  // By amount: lines from $250 to $1,000.
+  const amount = buildGroupedGeneralLedger({ ...base, minAmountCents: 25_000, maxAmountCents: 100_000 });
+  assert.ok(amount.groups.every((group) => group.rows.every((row) => Math.max(row.debitCents, row.creditCents) >= 25_000 && Math.max(row.debitCents, row.creditCents) <= 100_000)));
+  assert.ok(!amount.groups.flatMap((group) => group.rows).some((row) => row.entryId === "payroll-2026"));
+  // By tag (a report dimension): only the tagged donation line; the cash account's balance is untouched.
+  const tagged = buildGroupedGeneralLedger({ ...base, filter: { dimensions: [{ kind: "tag", values: ["tag-gala"] }] } });
+  assert.deepEqual(tagged.groups.map((group) => group.account.code), ["4000"]);
+  assert.equal(tagged.groups[0].closingBalanceCents, 30_000);
+  // Several accounts, and a chosen account with no lines still shows its balance.
+  const several = buildGroupedGeneralLedger({ ...base, accountIds: ["rent", "gic", "net"] });
+  assert.deepEqual(several.groups.map((group) => [group.account.code, group.rows.length, group.closingBalanceCents]), [["1050", 0, 0], ["3000", 0, 500_000], ["5200", 2, 71_000]]);
+  // Cash basis leaves out the accrual-only audit entry.
+  const cashBasis = buildGroupedGeneralLedger({ ...base, basis: "cash" });
+  assert.ok(!cashBasis.groups.some((group) => group.account.code === "5400"));
 });
 
 console.log(`\n${passed} report extension checks passed.`);

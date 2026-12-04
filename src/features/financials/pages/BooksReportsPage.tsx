@@ -103,7 +103,7 @@ function BooksReportsView({ societyId, societyName, today, slug }: { societyId: 
       {settings === undefined ? (
         <SkeletonRows rows={8} columns={5} />
       ) : slug === "general-ledger" ? (
-        accounts === undefined ? <SkeletonRows rows={8} columns={7} /> : <GeneralLedgerReport context={context} accounts={accounts} state={state} actions={actions} />
+        accounts === undefined ? <SkeletonRows rows={8} columns={7} /> : <GeneralLedgerReport context={context} accounts={accounts} settings={settings} state={state} actions={actions} />
       ) : slug === "receivables-aging" || slug === "payables-aging" ? (
         <AgingReport key={slug} kind={slug === "payables-aging" ? "payable" : "receivable"} context={context} today={today} />
       ) : slug === "trial-balance" ? (

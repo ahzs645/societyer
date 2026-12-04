@@ -332,6 +332,187 @@
   text-align: right;
 }
 
+// ---------- General ledger, grouped by account ----------
+.books-ledger__group-head > th {
+  padding-top: token('s-3');
+  background: token('bg-panel');
+  font-weight: token('fw-semibold');
+  text-align: left;
+}
+.books-ledger__group-total {
+  td,
+  th {
+    font-weight: token('fw-medium');
+  }
+}
+.books-ledger__line {
+  cursor: pointer;
+  &:hover > td {
+    background: token('bg-subtle');
+  }
+}
+.books-ledger__open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: token('border-strong');
+  text-underline-offset: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+  &:hover {
+    color: token('accent');
+    text-decoration-color: currentColor;
+  }
+}
+.books-ledger__more {
+  margin-block: token('s-1');
+}
+// Chosen accounts and counterparties as removable chips beside their picker.
+.ledger-chips {
+  max-width: 100%;
+}
+.ledger-chips__chip {
+  @include inline-flex-center;
+  gap: token('s-1');
+  max-width: 260px;
+  min-height: token('control-h-sm');
+  padding-left: token('s-2');
+  border: 1px solid token('border-color-light');
+  border-radius: token('r-pill');
+  background: token('bg-subtle');
+  font-size: token('fs-sm');
+}
+.ledger-chips__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ledger-chips__remove {
+  @include inline-flex-center;
+  justify-content: center;
+  width: token('control-h-sm');
+  height: token('control-h-sm');
+  padding: 0;
+  border: 0;
+  border-radius: token('r-pill');
+  background: none;
+  color: token('text-secondary');
+  cursor: pointer;
+  &:hover {
+    color: token('text-primary');
+  }
+}
+.ledger-chips__blank {
+  display: inline-block;
+  width: 12px;
+}
+.ledger-amount {
+  width: 96px;
+  height: token('control-h-sm');
+}
+// Phones: each account a header, each line a tappable card.
+.ledger-cards {
+  @include flex-column;
+  gap: token('s-4');
+}
+.ledger-cards__group {
+  @include flex-column;
+  gap: token('s-2');
+}
+.ledger-cards__head {
+  @include flex-column;
+  gap: token('s-1');
+  padding-bottom: token('s-1');
+  border-bottom: 1px solid token('border-color-light');
+}
+.ledger-cards__account {
+  margin: 0;
+  font-size: token('fs-md');
+  font-weight: token('fw-semibold');
+  overflow-wrap: anywhere;
+}
+.ledger-cards__balances {
+  display: flex;
+  flex-wrap: wrap;
+  gap: token('s-1') token('s-4');
+  margin: 0;
+  font-size: token('fs-sm');
+  > div {
+    display: flex;
+    gap: token('s-1');
+  }
+  dt {
+    color: token('text-secondary');
+  }
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.ledger-cards__list {
+  @include flex-column;
+  gap: token('s-1');
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ledger-cards__card {
+  @include flex-column;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: token('s-2');
+  border: 1px solid token('border-color-light');
+  border-radius: token('r-md');
+  background: token('bg-panel');
+  color: token('text-primary');
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  &:focus-visible {
+    outline: token('focus-ring-width') solid token('focus-ring-color');
+    outline-offset: 2px;
+  }
+}
+.ledger-cards__line1,
+.ledger-cards__line2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: token('s-2');
+  min-width: 0;
+}
+.ledger-cards__desc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ledger-cards__amount {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ledger-cards__side {
+  color: token('text-tertiary');
+  font-size: token('fs-xs');
+}
+.ledger-cards__line2 {
+  font-size: token('fs-sm');
+  > span:last-child {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+.ledger-cards__empty,
+.ledger-cards__total {
+  margin: 0;
+  font-size: token('fs-sm');
+}
+
 // ---------- Aging (receivables and payables) ----------
 .aging-report__days {
   width: 72px;

@@ -1334,6 +1334,226 @@ export function buildGeneralLedgerReport(input: LedgerSetInput & {
   };
 }
 
+/* ------------------------------------------- general ledger, by account */
+
+/** Where an entry came from, as the general ledger's source filter groups it. */
+export const LEDGER_SOURCE_KINDS = ["invoice", "bill", "payroll", "bank", "manual", "other"] as const;
+export type LedgerSourceKind = (typeof LEDGER_SOURCE_KINDS)[number];
+
+export const LEDGER_SOURCE_LABELS: Record<LedgerSourceKind, string> = {
+  invoice: "Invoices",
+  bill: "Bills and expense claims",
+  payroll: "Payroll",
+  bank: "Bank transactions",
+  manual: "Manual entries",
+  other: "Other",
+};
+
+const BANK_SOURCES = new Set(["transactionCandidate", "financialTransactionBackfill", "bank", "transaction", "stripe_fee", "stripe_payout", "payment_batch"]);
+
+export function ledgerSourceKind(source: string | null | undefined): LedgerSourceKind {
+  const value = String(source ?? "manual");
+  if (value === "manual" || value === "adjustment") return "manual";
+  if (value.startsWith("invoice")) return "invoice";
+  if (value.startsWith("bill") || value.startsWith("expense")) return "bill";
+  if (value.startsWith("payroll")) return "payroll";
+  if (BANK_SOURCES.has(value)) return "bank";
+  return "other";
+}
+
+/** Line filters the ledger applies on top of basis, currency, fund, program and tags. */
+export type LedgerLineQuery = {
+  /** Accounting counterparty ids; a line matches when it or another line of its entry names one. */
+  counterpartyIds?: string[] | null;
+  sources?: LedgerSourceKind[] | null;
+  /** Inclusive bounds on the line amount (cents, always positive). */
+  minAmountCents?: number | null;
+  maxAmountCents?: number | null;
+};
+
+export type GeneralLedgerAccountGroup = {
+  account: AccountRef & { accountType: string; creditNormal: boolean; archived: boolean };
+  /** Natural balance before `from`, from every earlier line on the basis and currency, whatever the filters. */
+  openingBalanceCents: number;
+  /** Natural balance at `to`, likewise unfiltered. */
+  closingBalanceCents: number;
+  /** Totals of the lines shown. */
+  debitCents: number;
+  creditCents: number;
+  /** Lines shown, each with the account's actual balance after it. */
+  rows: GeneralLedgerRow[];
+};
+
+export type GroupedGeneralLedger = {
+  basis: AccountingBasis;
+  currency: string;
+  currencies: string[];
+  from: string;
+  to: string;
+  groups: GeneralLedgerAccountGroup[];
+  totals: { debitCents: number; creditCents: number; lineCount: number };
+  /** Counterparties named on lines in the range, for the filter. */
+  counterparties: Array<{ id: string; name: string }>;
+  /** True when a filter hides lines (fund, program, tag, counterparty, source or amount). */
+  filtered: boolean;
+  warnings: string[];
+  dimensionValues: DimensionValues;
+};
+
+function ledgerQueryActive(query: LedgerLineQuery) {
+  return Boolean(query.counterpartyIds?.length || query.sources?.length || query.minAmountCents != null || query.maxAmountCents != null);
+}
+
+/**
+ * The general ledger grouped by account, in chart order: each account's
+ * opening balance, its lines in the range with the balance after each, its
+ * closing balance and the totals of the lines shown. Pick several accounts
+ * (each with its sub-accounts) or none for every account with lines.
+ *
+ * Filters (fund, program, tag, counterparty, source, amount) only decide
+ * which lines are shown. Opening, running and closing balances always come
+ * from every line on the account, so a filtered ledger still shows the
+ * account's true balance beside each line.
+ */
+export function buildGroupedGeneralLedger(input: LedgerSetInput & LedgerLineQuery & {
+  from: string;
+  to: string;
+  accountIds?: string[] | null;
+  counterpartyNames?: Map<string, string>;
+  transactionCounterparties?: Map<string, string>;
+  /** Archived account ids, marked on their group. */
+  archivedAccountIds?: ReadonlySet<string>;
+}): GroupedGeneralLedger {
+  if (!isIsoDate(input.from) || !isIsoDate(input.to) || input.from > input.to) throw new Error("Choose a valid ledger date range.");
+  const set = ledgerSet(input);
+  const scope = input.accountIds?.length
+    ? new Set(input.accountIds.flatMap((id) => [...accountWithDescendants(input.accounts, String(id))]))
+    : null;
+  const byEntry = new Map<string, Posted[]>();
+  for (const row of set.all) {
+    const list = byEntry.get(String(row.entry._id)) ?? [];
+    list.push(row);
+    byEntry.set(String(row.entry._id), list);
+  }
+  const shownLines = new Set(set.filtered.map((row) => row.line));
+  const counterparties = new Set((input.counterpartyIds ?? []).map(String));
+  const sources = new Set(input.sources ?? []);
+  const passes = (row: Posted) => {
+    if (!shownLines.has(row.line)) return false;
+    if (sources.size && !sources.has(ledgerSourceKind(row.entry.source))) return false;
+    if (input.minAmountCents != null && row.line.amountCents < input.minAmountCents) return false;
+    if (input.maxAmountCents != null && row.line.amountCents > input.maxAmountCents) return false;
+    if (counterparties.size) {
+      const siblings = byEntry.get(String(row.entry._id)) ?? [row];
+      if (!siblings.some((other) => other.line.counterpartyId && counterparties.has(String(other.line.counterpartyId)))) return false;
+    }
+    return true;
+  };
+  const counterpartyOf = (row: Posted, siblings: Posted[]) => {
+    for (const candidate of [row, ...siblings]) {
+      const named = candidate.line.counterpartyId ? input.counterpartyNames?.get(String(candidate.line.counterpartyId)) : undefined;
+      if (named) return named;
+      const payee = candidate.line.financialTransactionId ? input.transactionCounterparties?.get(String(candidate.line.financialTransactionId)) : undefined;
+      if (payee) return payee;
+    }
+    return undefined;
+  };
+  const ordered = [...set.all].sort((a, b) => a.entry.date.localeCompare(b.entry.date) || String(a.entry.createdAtISO ?? "").localeCompare(String(b.entry.createdAtISO ?? "")) || String(a.entry._id).localeCompare(String(b.entry._id)) || (a.line.lineOrder ?? 0) - (b.line.lineOrder ?? 0));
+  type Working = GeneralLedgerAccountGroup & { running: number; natural: (signed: number) => number };
+  const groups = new Map<string, Working>();
+  const partyOptions = new Map<string, string>();
+  const groupFor = (account: BooksAccount) => {
+    const id = String(account._id);
+    let group = groups.get(id);
+    if (!group) {
+      const creditNormal = isCreditNormal(account);
+      group = {
+        account: { ...accountRef(account), accountType: account.accountType, creditNormal, archived: Boolean(input.archivedAccountIds?.has(id)) },
+        openingBalanceCents: 0,
+        closingBalanceCents: 0,
+        debitCents: 0,
+        creditCents: 0,
+        rows: [],
+        running: 0,
+        natural: (signed: number) => (creditNormal ? -signed : signed),
+      };
+      groups.set(id, group);
+    }
+    return group;
+  };
+  for (const row of ordered) {
+    const accountId = String(row.account._id);
+    if (scope && !scope.has(accountId)) continue;
+    if (row.entry.date > input.to) continue;
+    const group = groupFor(row.account);
+    const amount = group.natural(row.signed);
+    if (row.entry.date < input.from) {
+      group.openingBalanceCents += amount;
+      group.running += amount;
+      continue;
+    }
+    group.running += amount;
+    const siblings = (byEntry.get(String(row.entry._id)) ?? []).filter((other) => other.line._id !== row.line._id);
+    for (const candidate of [row, ...siblings]) {
+      const id = candidate.line.counterpartyId ? String(candidate.line.counterpartyId) : null;
+      if (id && !partyOptions.has(id)) partyOptions.set(id, input.counterpartyNames?.get(id) ?? "Unnamed");
+    }
+    if (!passes(row)) continue;
+    const opposite = siblings.filter((other) => other.line.side !== row.line.side);
+    const contra = (opposite.length ? opposite : siblings).map((other) => other.account);
+    const debit = row.line.side === "debit" ? row.line.amountCents : 0;
+    const credit = row.line.side === "credit" ? row.line.amountCents : 0;
+    group.debitCents += debit;
+    group.creditCents += credit;
+    group.rows.push({
+      lineId: String(row.line._id),
+      entryId: String(row.entry._id),
+      date: row.entry.date,
+      entryNumber: row.entry.entryNumber ?? undefined,
+      memo: row.entry.memo ?? "",
+      description: row.line.description ?? undefined,
+      source: row.entry.source ?? undefined,
+      account: accountRef(row.account),
+      contraAccounts: [...new Map(contra.map((account) => [String(account._id), accountRef(account)])).values()],
+      counterparty: counterpartyOf(row, siblings),
+      debitCents: debit,
+      creditCents: credit,
+      balanceCents: group.running,
+      fundRestrictionId: row.line.fundRestrictionId ? String(row.line.fundRestrictionId) : undefined,
+      programCode: row.line.programCode ?? undefined,
+      financialTransactionId: row.line.financialTransactionId ? String(row.line.financialTransactionId) : undefined,
+      tagIds: row.line.tagIds?.length ? row.line.tagIds.map(String) : undefined,
+    });
+  }
+  // Explicitly chosen accounts show even without lines, with their balance.
+  if (scope) {
+    for (const id of input.accountIds ?? []) {
+      const account = set.accountById.get(String(id));
+      if (account && (account.currency ?? set.currency) === set.currency) groupFor(account);
+    }
+  }
+  const filtered = isFilterActive(input.filter) || ledgerQueryActive(input);
+  const chosen = new Set((input.accountIds ?? []).map(String));
+  const list = [...groups.values()]
+    .map((group): GeneralLedgerAccountGroup => ({ account: group.account, openingBalanceCents: group.openingBalanceCents, closingBalanceCents: group.running, debitCents: group.debitCents, creditCents: group.creditCents, rows: group.rows }))
+    .filter((group) => group.rows.length > 0 || chosen.has(group.account.accountId))
+    .sort((a, b) => compareAccounts({ _id: a.account.accountId, code: a.account.code, name: a.account.name, accountType: "" }, { _id: b.account.accountId, code: b.account.code, name: b.account.name, accountType: "" }));
+  const totals = list.reduce((sum, group) => ({ debitCents: sum.debitCents + group.debitCents, creditCents: sum.creditCents + group.creditCents, lineCount: sum.lineCount + group.rows.length }), { debitCents: 0, creditCents: 0, lineCount: 0 });
+  return {
+    basis: input.basis,
+    currency: set.currency,
+    currencies: reportCurrencies(input.accounts),
+    from: input.from,
+    to: input.to,
+    groups: list,
+    totals,
+    counterparties: [...partyOptions.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+    filtered,
+    warnings: [...set.warnings],
+    dimensionValues: set.dimensionValues,
+  };
+}
+
 /* ------------------------------------------------ journal-entry register */
 
 export type JournalRegisterRow = {
