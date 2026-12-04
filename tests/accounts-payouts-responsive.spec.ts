@@ -597,7 +597,8 @@ test("accounts and payouts: import a bank statement and review payout matches", 
   await expect(dialog.getByRole("checkbox", { name: /same real account/ })).toBeChecked();
   await press(dialog.getByRole("button", { name: "Merge", exact: true }), testInfo);
   await expect(dialog).toBeHidden();
-  dialog = page.getByRole("dialog", { name: WAVE_ACCOUNT, exact: true });
+  // The kept account opens on the shared record panel ("Account <name> <status>").
+  dialog = page.getByRole("dialog", { name: new RegExp(`^Account ${WAVE_ACCOUNT.replace(/[()]/g, "\\$&")}`) });
   await press(dialog.getByRole("region", { name: "Merged into this account" }).getByRole("button", { name: "Undo", exact: true }), testInfo);
   await press(page.getByRole("dialog", { name: /^Undo merging/ }).getByRole("button", { name: "Undo merge", exact: true }), testInfo);
   await press(dialog.getByRole("button", { name: "Close drawer", exact: true }), testInfo);
