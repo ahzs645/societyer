@@ -6,6 +6,7 @@ import { Drawer, Field } from "../../../components/ui";
 import { Select } from "../../../components/Select";
 import { DatePicker } from "../../../components/DatePicker";
 import { useToast } from "../../../components/Toast";
+import { SaveAndAddButton, useSaveAndAddShortcut } from "../../../components/SaveAndAddAnother";
 import { DocumentPreviewByIdButton } from "../../../components/DocumentFilePreview";
 import { formatMoney } from "../../../lib/money";
 import { todayDateOnly } from "../../../../shared/dateOnly";
@@ -78,7 +79,10 @@ export function AddBankTransactionDrawer({
     onClose();
   };
 
-  const saveManualTxn = async () => {
+  // A typed-in bank line (not a receipt) can be followed by the next: the
+  // drawer stays open with the same date, account, currency and direction.
+  const canAddAnother = canWrite && !receipt;
+  const saveManualTxn = async (another = false) => {
     if (!canWrite || savingRef.current) return;
     if (validation || !form.description.trim() || !form.date) {
       toast.warn(validation ?? "Enter a date and description.");
@@ -113,19 +117,27 @@ export function AddBankTransactionDrawer({
       savingRef.current = false;
       setSaving(false);
     }
-    toast.success(expense ? "Expense recorded" : "Transaction added");
+    toast.success(expense ? "Expense recorded" : "Transaction added", another ? "Enter the next one." : undefined);
+    if (another) {
+      setForm((current) => ({ ...initialForm(), date: current.date, accountId: current.accountId, currency: current.currency, direction: current.direction }));
+      return;
+    }
     close();
     onSaved?.(id);
   };
+
+  useSaveAndAddShortcut({ enabled: open && canAddAnother && !saving, scope: ".bank-line-form", onSaveAndAdd: () => void saveManualTxn(true) });
 
   return (
     <Drawer
       open={open}
       onClose={close}
       title={receipt ? "Record company card charge" : expense ? "Record expense" : "Add bank transaction"}
+      className="bank-line-form"
       footer={
         <>
           <button className="btn" type="button" onClick={close} disabled={saving}>Cancel</button>
+          {canAddAnother && <SaveAndAddButton onClick={() => void saveManualTxn(true)} disabled={saving} title="Add this one, then enter the next" />}
           <button className="btn btn--accent" type="button" onClick={() => void saveManualTxn()} disabled={!canWrite || saving} aria-busy={saving || undefined}>
             {saving ? "Saving…" : expense ? "Record expense" : "Add transaction"}
           </button>
