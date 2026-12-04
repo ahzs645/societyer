@@ -39,6 +39,7 @@ import {
 } from "../payrollLedgerAccounts";
 import type { PayrollCalculationPreview } from "../payrollCalculation";
 import { refreshPayrollRegister } from "./businessRegisters";
+import { periodLabel } from "../businessRegisters";
 import { payrollApprovalCheck, payrollPreparer } from "./payrollSignoff";
 const AMOUNTS = [
   "grossCents",
@@ -108,7 +109,7 @@ async function postCalculationAccrual(
     date: row.payDate,
     source: "payroll_accrual",
     key: `payroll:${row._id}:accrual`,
-    memo: `Payroll accrued ${row.periodStart}–${row.periodEnd}`,
+    memo: `Payroll accrued, ${periodLabel(String(row.periodStart), String(row.periodEnd))}`,
     basis: "accrual-only",
     lines: payrollLinesFromAmounts(amounts, accounts),
   });

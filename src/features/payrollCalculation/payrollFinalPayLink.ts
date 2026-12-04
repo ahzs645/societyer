@@ -26,3 +26,41 @@ export function finalPayDraft(params: URLSearchParams, today: string): { key: st
     },
   };
 }
+
+/** `?tab=calculate&payDate=&periodStart=&periodEnd=`: the payroll home's "Calculate this pay run". */
+export const SCHEDULED_PAY_PARAMS = ["payDate", "periodStart", "periodEnd"] as const;
+
+/** The calculator link for one scheduled pay date and its work period. */
+export function scheduledPayHref(next: { payDate: string; periodStart: string | null; periodEnd: string | null }) {
+  const params = new URLSearchParams({ tab: "calculate", payDate: next.payDate });
+  if (next.periodStart && next.periodEnd) {
+    params.set("periodStart", next.periodStart);
+    params.set("periodEnd", next.periodEnd);
+  }
+  return `/app/payroll/calculator?${params.toString()}`;
+}
+
+/**
+ * The regular run a scheduled pay date asks for: its work period and pay
+ * date, with everyone currently employed ticked. The treasurer still checks
+ * the people and amounts before previewing.
+ */
+export function scheduledPayDraft(params: URLSearchParams, employees: ReadonlyArray<{ _id: string; status?: string }>): { key: string; input: CalculationInput; consumed: string[] } | null {
+  const payDate = params.get("payDate") ?? "";
+  if (!DATE.test(payDate)) return null;
+  const start = params.get("periodStart") ?? "";
+  const end = params.get("periodEnd") ?? "";
+  const hasPeriod = DATE.test(start) && DATE.test(end) && start <= end;
+  return {
+    key: `scheduled:${payDate}:${start}:${end}`,
+    consumed: [...SCHEDULED_PAY_PARAMS],
+    input: {
+      periodStart: hasPeriod ? start : payDate,
+      periodEnd: hasPeriod ? end : payDate,
+      payDate,
+      runType: "regular",
+      employeeIds: employees.filter((employee) => !employee.status || employee.status === "active").map((employee) => employee._id),
+      method: "option1",
+    },
+  };
+}

@@ -158,11 +158,17 @@ function PayRunApprovalSection({ societyId, data }: { societyId: string; data: A
         The person who prepares a calculated pay run can't also approve it while someone else here can approve payroll (owners, admins and treasurers).
         In a one-person office they can, and the run shows it was approved by the preparer.
       </p>
-      <label className="payroll-posting__toggle">
-        <input type="checkbox" checked={allowed} disabled={!isOwner || busy || data === undefined} onChange={(event) => void toggle(event.target.checked)} />
-        <span>Let the preparer approve their own pay runs</span>
-      </label>
-      {!isOwner && <p className="register-hint">Only an owner can change this.</p>}
+      {/* The switch is the owner's; everyone else sees how it is set. */}
+      {isOwner ? (
+        <label className="payroll-posting__toggle">
+          <input type="checkbox" checked={allowed} disabled={busy || data === undefined} onChange={(event) => void toggle(event.target.checked)} />
+          <span>Let the preparer approve their own pay runs</span>
+        </label>
+      ) : data ? (
+        <p className="register-hint">
+          <strong>{allowed ? "Preparers may approve their own pay runs here." : "Someone other than the preparer approves each pay run."}</strong> Only an owner can change this.
+        </p>
+      ) : null}
       {data && <p className="register-hint">{data.approverCount === 1 ? "1 person" : `${data.approverCount} people`} in this workspace can approve payroll.</p>}
     </section>
   );

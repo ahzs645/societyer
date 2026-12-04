@@ -44,6 +44,7 @@ import { PayrollRuleEditionPicker } from "./PayrollRuleEditionPicker";
 import { PAYROLL_STATUS, payrollRunTypeLabel } from "./payrollStatus";
 import type { PayrollCalculationCosts } from "../../../shared/payrollReports";
 import { formatDate } from "../../lib/format";
+import { humanizeCode } from "../../../shared/payrollLabels";
 
 export type PayrollRecordSummary = {
   _id: string;
@@ -72,7 +73,8 @@ type AdjustmentDraft = {
   hours: string;
   rate: string;
 };
-const EMPLOYEE_STATUS_LABEL: Record<string, string> = { active: "active", upcoming: "starts later", ended: "former employee" };
+// Only the exceptions are named beside a person; current staff need no label.
+const EMPLOYEE_STATUS_LABEL: Record<string, string> = { active: "", upcoming: "starts later", ended: "former employee" };
 
 /**
  * People whose employment has ended are left out of new runs. They stay
@@ -417,7 +419,7 @@ export function PayrollRunForm({
                   }
                 />{" "}
                 {pickerName(employee)}
-                {employee.status ? ` · ${EMPLOYEE_STATUS_LABEL[employee.status] ?? employee.status}` : ""}
+                {employee.status && EMPLOYEE_STATUS_LABEL[employee.status] !== "" ? ` · ${EMPLOYEE_STATUS_LABEL[employee.status] ?? humanizeCode(employee.status).toLowerCase()}` : ""}
               </label>
             ))}
           </div>

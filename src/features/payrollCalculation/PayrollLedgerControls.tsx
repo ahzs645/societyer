@@ -66,7 +66,7 @@ export function PayrollPostingToggle({
       {readiness && !readiness.cadBooks && <p className="muted">Payroll posts only to books kept in Canadian dollars.</p>}
       {readiness?.cadBooks && !readiness.ready && (
         <p className="muted">
-          Off by default until the payroll accounts are chosen ({readiness.missingCore.join(", ").toLowerCase()} not chosen yet).{" "}
+          Off by default until the payroll accounts are chosen ({readiness.missingCore.map((name) => name.replace(/^(?!CRA\b)./, (letter) => letter.toLowerCase())).join(", ")} not chosen yet).{" "}
           <Link to={PAYROLL_ACCOUNTS_HREF}>Choose payroll accounts</Link>. If you post anyway, accounts with those names are added to your chart of accounts.
         </p>
       )}

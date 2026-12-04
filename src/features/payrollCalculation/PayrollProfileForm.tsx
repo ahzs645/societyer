@@ -252,19 +252,19 @@ export function PayrollProfileForm({
           name="provinceOfEmployment"
           value={current?.provinceOfEmployment ?? "BC"}
           choices={[
-            "BC",
-            "AB",
-            "SK",
-            "MB",
-            "ON",
-            "QC",
-            "NB",
-            "NS",
-            "PE",
-            "NL",
-            "YT",
-            "NT",
-            "NU",
+            { value: "BC", label: "British Columbia" },
+            { value: "AB", label: "Alberta" },
+            { value: "SK", label: "Saskatchewan" },
+            { value: "MB", label: "Manitoba" },
+            { value: "ON", label: "Ontario" },
+            { value: "QC", label: "Quebec" },
+            { value: "NB", label: "New Brunswick" },
+            { value: "NS", label: "Nova Scotia" },
+            { value: "PE", label: "Prince Edward Island" },
+            { value: "NL", label: "Newfoundland and Labrador" },
+            { value: "YT", label: "Yukon" },
+            { value: "NT", label: "Northwest Territories" },
+            { value: "NU", label: "Nunavut" },
           ]}
         />
         <SelectInput
@@ -272,20 +272,22 @@ export function PayrollProfileForm({
           name="employmentKind"
           value={current?.employmentKind ?? "ordinary"}
           choices={[
-            "ordinary",
-            "commission",
-            "pension",
-            "nonresident",
-            "quebec_transfer",
+            { value: "ordinary", label: "Ordinary employment" },
+            { value: "commission", label: "Commission pay" },
+            { value: "pension", label: "Pension income" },
+            { value: "nonresident", label: "Non-resident of Canada" },
+            { value: "quebec_transfer", label: "Transferred from Quebec" },
           ]}
         />
         <Field label="Compensation basis">
           <Select<EmployeeProfileFields["compensation"]>
             value={compensation}
             onChange={setCompensation}
-            options={(["hourly", "monthly", "annual"] as const).map(
-              (basis) => ({ value: basis, label: basis }),
-            )}
+            options={[
+              { value: "hourly", label: "Hourly wage" },
+              { value: "monthly", label: "Monthly salary" },
+              { value: "annual", label: "Annual salary" },
+            ]}
           />
         </Field>
         <MoneyInput

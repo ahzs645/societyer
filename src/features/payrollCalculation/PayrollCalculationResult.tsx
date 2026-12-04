@@ -1,7 +1,9 @@
+import { craMethodLabel } from "../../../shared/payrollLabels";
 import { Money } from "../../components/Money";
 import { StatTile } from "../../components/StatTile";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { PayrollStatusBadge } from "./payrollStatus";
+import { PayrollIssueList } from "./payrollUi";
 import type { PayrollStatement } from "../../../shared/payrollReporting";
 
 export function PayrollCalculationResult({
@@ -39,7 +41,7 @@ export function PayrollCalculationResult({
         Province of employment:{" "}
         <strong>{statement.employee.provinceOfEmployment}</strong>. Rule
         edition: <strong>{statement.rules.edition}</strong> · Method:{" "}
-        <strong>{statement.rules.method}</strong>.
+        <strong>{craMethodLabel(statement.rules.method)}</strong>.
       </p>
       {statement.status === "reversed" && (
         <p className="payroll-calculator__notice">
@@ -54,11 +56,7 @@ export function PayrollCalculationResult({
           aria-label="Calculation blockers"
         >
           <h3>Fix before approval</h3>
-          <ul>
-            {blockers.map((blocker, index) => (
-              <li key={`${index}:${blocker}`}>{blocker}</li>
-            ))}
-          </ul>
+          <PayrollIssueList items={blockers} />
         </section>
       )}
       {warnings.length + statement.warnings.length > 0 && (
@@ -366,7 +364,7 @@ export function PayrollCalculationResult({
         </div>
         <div className="card__body">
           <p>
-            {statement.rules.edition} · {statement.rules.method}. Earnings use
+            {statement.rules.edition} · {craMethodLabel(statement.rules.method)}. Earnings use
             work dates; deduction rules use the payment date.
           </p>
           <ol>

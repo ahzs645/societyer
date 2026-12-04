@@ -1,4 +1,5 @@
 import { loadPublishedPayrollRulePortable } from "./payrollRules";
+import { recordedPayRunName as recordedRunName } from "../businessRegisters";
 import { resolvePayrollTd1Portable } from "./payrollTd1";
 import type { PortableQueryCtx } from "../portable/ctx";
 import type {
@@ -337,7 +338,7 @@ export async function buildPayrollPreview(
       run.lines.some((line: any) => !line.classifiedBases)
     ) {
       preview.blockers.push(
-        `Recorded run ${run._id} has no complete EHT classifications. Explicitly reconcile it in the employer EHT opening.`,
+        `The ${recordedRunName(run)} has no Employer Health Tax breakdown. Count it in the EHT opening under Employer setup.`,
       );
       continue;
     }
@@ -461,7 +462,7 @@ export async function buildPayrollPreview(
           vacationHistoryComplete = false;
         if (!line.deductionYtdDelta || !line.classifiedBases) {
           localBlockers.push(
-            `Run ${run._id} is missing exact classified/YTD deduction history; include it in a confirmed opening instead of guessing bonus/CPP bases.`,
+            `The ${recordedRunName(run)} has no year-to-date deduction detail. Cover it with a confirmed opening balance (Opening balances) rather than guessing the CPP and bonus amounts.`,
           );
           continue;
         }
@@ -474,7 +475,7 @@ export async function buildPayrollPreview(
         priorNet = sum([priorNet, line.netCents]);
         if (line.insurableHours === undefined)
           warnings.push(
-            `Recorded run ${run._id} has no actual insurable hours; ROE history remains incomplete.`,
+            `The ${recordedRunName(run)} has no insurable hours recorded, so the record of employment history is incomplete.`,
           );
         else priorHours += line.insurableHours;
         wcbBefore = sum([wcbBefore, line.classifiedBases.workSafeCents]);

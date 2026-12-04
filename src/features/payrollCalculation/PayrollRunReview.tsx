@@ -13,6 +13,7 @@ import type {
 } from "../../../shared/payrollCalculation";
 import { Money } from "../../components/Money";
 import { Field } from "../../components/ui";
+import { useToast } from "../../components/Toast";
 import { Select } from "../../components/Select";
 import { formatDate } from "../../lib/format";
 import { usePermissions } from "../../hooks/usePermissions";
@@ -24,7 +25,7 @@ import { PayrollEhtReconciliationPanel } from "./PayrollEhtReconciliationPanel";
 import { PayrollRunSignoff } from "./PayrollRunSignoff";
 import { PayrollRunStatementsPanel } from "../payrollSelfService/RunStatementActions";
 import { journalEntryHref, PayrollCalculationLedgerStatus, PayrollPostingToggle, usePayrollPostingReadiness } from "./PayrollLedgerControls";
-import { payrollFailure, usePayrollPages } from "./payrollUi";
+import { PayrollIssueList, payrollFailure, usePayrollPages } from "./payrollUi";
 import {
   formCheck,
   formText,
@@ -130,11 +131,7 @@ export function PayrollResultReview({
       {result.blockers.length > 0 && (
         <div role="alert" className="payroll-calculator__blockers">
           <h2>Fix before approval</h2>
-          <ul>
-            {result.blockers.map((blocker, index) => (
-              <li key={index}>{blocker}</li>
-            ))}
-          </ul>
+          <PayrollIssueList items={result.blockers} />
         </div>
       )}
       {result.warnings.length > 0 && (
@@ -211,6 +208,7 @@ export function PayrollPreview({
       input,
     }) as PayrollCalculationPreview | undefined,
     save = useMutation(api.payrollCalculation.saveDraft),
+    toast = useToast(),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   return (
@@ -234,6 +232,7 @@ export function PayrollPreview({
               setError("");
               try {
                 const id = await save({ societyId, id: draftId, input });
+                toast.success("Payroll draft saved", "Check each person's pay, then ask someone who can approve payroll to approve it.");
                 onSaved(String(id));
               } catch (cause) {
                 setError(payrollFailure(cause));
@@ -472,6 +471,7 @@ export function PayrollSavedReview({
     [reversing, setReversing] = useState(false),
     [payment, setPayment] = useState(false);
   const navigate = useNavigate();
+  const toast = useToast();
   const canReadEmployees = usePermissions().can("employees:read");
   const postingReadiness = usePayrollPostingReadiness(societyId, response?.detail?.input?.payDate);
   const postToLedger = post ?? Boolean(postingReadiness?.ready);
@@ -482,6 +482,7 @@ export function PayrollSavedReview({
     try {
       await operation();
       setNotice(message);
+      toast.success(message.split(". ")[0].replace(/\.$/, ""));
     } catch (cause) {
       setError(payrollFailure(cause));
     } finally {

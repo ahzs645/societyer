@@ -1,3 +1,4 @@
+import { craMethodLabel } from "../../../shared/payrollLabels";
 import { useState, type FormEvent } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -145,7 +146,7 @@ export function PayrollRulesPanel({ societyId }: { societyId: string }) {
                   <h3 className="card__title">{edition.id}</h3>
                   <p className="card__subtitle">
                     {edition.effectiveFrom}–{edition.effectiveTo} ·{" "}
-                    {edition.province} · {edition.method}
+                    {edition.province} · {craMethodLabel(edition.method)}
                   </p>
                 </div>
               </div>
@@ -316,7 +317,7 @@ function RuleCard({
           </h4>
           <p className="card__subtitle">
             {edition.rateSet.year} · {edition.rateSet.province} ·{" "}
-            {edition.rateSet.method} · {edition.rateSet.effectiveFrom}–
+            {craMethodLabel(edition.rateSet.method)} · {edition.rateSet.effectiveFrom}–
             {edition.rateSet.effectiveTo}
           </p>
         </div>

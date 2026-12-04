@@ -3,7 +3,7 @@ import type { PayrollT4AnnualRecord } from "../payrollReporting";
 import { getOwned } from "./access";
 import { payrollBounded, payrollOrganization, payrollRead, type PayrollRow } from "./payrollCalculationData";
 import { payrollYear } from "../payrollCalculationValidation";
-import { providerHandlesSlips } from "../businessRegisters";
+import { providerHandlesSlips, recordedPayRunName } from "../businessRegisters";
 
 type AnnualRecord = PayrollT4AnnualRecord & { sourceCount: number; complete: boolean };
 type RoeSource = { employeeId: string; employeeName: string; payFrequency: string; periods: Array<{ periodStart: string; periodEnd: string; payDate: string; insurableEarningsCents: number; insurableHours: number }>; complete: boolean };
@@ -64,14 +64,14 @@ export async function exportContextPortable(ctx: PortableQueryCtx, args: { socie
     sourceCount++;
     // The provider issued and filed this run's slips: it adds no annual T4 figures here (its ROE periods still count).
     const providerFiled = providerHandlesSlips(run);
-    if (providerFiled) warnings.add(`Recorded run ${run._id}: year-end slips were filed by ${String(run.providerName || "the payroll provider")}; left out of annual figures.`);
-    if (!Array.isArray(run.lines) || !run.lines.length) { if (!providerFiled) blockers.add(`Recorded run ${run._id} has no employee allocations. Allocate its actual amounts before filing.`); continue; }
+    if (providerFiled) warnings.add(`The ${recordedPayRunName(run)}: ${String(run.providerName || "the payroll provider")} filed its year-end slips, so it is left out of the annual figures.`);
+    if (!Array.isArray(run.lines) || !run.lines.length) { if (!providerFiled) blockers.add(`The ${recordedPayRunName(run)} has no amounts by employee. Split its amounts by employee before filing.`); continue; }
     // Public register writes already bound this to 5,000; retain an explicit
     // completeness failure for malformed/imported records rather than truncate.
     if (run.lines.length > 5000) throw new Error("A recorded run exceeds the complete 5,000-line filing bound. Reconcile its source records before export.");
-    if (Array.isArray(run.sourceMissingFields) && run.sourceMissingFields.length && !run.missingValuesConfirmed) blockers.add(`Recorded run ${run._id} has unreviewed missing provider fields.`);
+    if (Array.isArray(run.sourceMissingFields) && run.sourceMissingFields.length && !run.missingValuesConfirmed) blockers.add(`The ${recordedPayRunName(run)} has fields the provider's file left blank that no one has confirmed yet.`);
     for (const [index, line] of run.lines.entries()) {
-      const label = `Recorded run ${run._id}, employee line ${index + 1}`;
+      const label = `The ${recordedPayRunName(run)}, ${String(line?.employeeName || `employee line ${index + 1}`)}`;
       if (!line?.employeeId) { blockers.add(`${label} needs an owned employee link; provider IDs and names alone cannot identify a filing recipient.`); continue; }
       const employee = await ownedEmployee(line.employeeId), opening = await openingFor(line.employeeId);
       const represented = Boolean(opening?.representedPayRunIds?.includes(run._id));

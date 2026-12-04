@@ -15,7 +15,7 @@ import {
   payrollText,
 } from "../payrollCalculationValidation";
 import { payrollFingerprint } from "../payrollProvenance";
-import { addCraPayrollWorkingDays, providerHandlesRemittances } from "../businessRegisters";
+import { addCraPayrollWorkingDays, periodLabel, providerHandlesRemittances } from "../businessRegisters";
 import {
   assertPayrollBooksOpen,
   payrollMirror,
@@ -805,7 +805,7 @@ async function settlementJournal(
     date,
     source: "payroll_remittance",
     key,
-    memo: `CRA payroll remittance ${row.source.payrollAccountNumber} ${row.source.periodStart}–${row.source.periodEnd}`,
+    memo: `CRA payroll remittance ${row.source.payrollAccountNumber}, ${periodLabel(String(row.source.periodStart), String(row.source.periodEnd))}`,
     basis: "both",
     lines: [
       {

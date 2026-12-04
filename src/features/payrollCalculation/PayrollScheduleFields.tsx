@@ -58,6 +58,8 @@ export function PayrollScheduleFields({
   const setOverride = (scheduled: string, actual: string) =>
     setOverrides((old) => [...old.filter((row) => row.scheduled !== scheduled), ...(actual && actual !== scheduled ? [{ scheduled, actual }] : [])]);
   const visible = showAll ? preview.periods : preview.periods.slice(0, 6);
+  // A date moved (or changed) to before its period ends can't be calculated as a regular run.
+  const early = preview.periods.filter((period) => period.payDate < period.periodEnd);
 
   return (
     <fieldset className="payroll-schedule">
@@ -97,12 +99,19 @@ export function PayrollScheduleFields({
       ) : (
         <section className="payroll-schedule__preview" aria-label="Preview pay periods">
           <h3>Preview pay periods, {year}</h3>
-          <p className="muted">{preview.periods.length} pay dates. Change any single date if your organization pays on another day that time.</p>
+          <p className="muted">{preview.periods.length === 1 ? "1 pay date" : `${preview.periods.length} pay dates`}. Change any single date if your organization pays on another day that time.</p>
+          {early.length > 0 && (
+            <p className="payroll-schedule__warning" role="status">
+              {early.length === 1 ? "1 pay date falls" : `${early.length} pay dates fall`} before the end of {early.length === 1 ? "its" : "their"} pay period ({early.slice(0, 3).map((period) => formatDate(period.payDate)).join(", ")}{early.length > 3 ? " and others" : ""}).
+              The calculator pays regular wages only after a period ends, so allow a day or more between the period end and pay day, or change {early.length === 1 ? "that date" : "those dates"}.
+            </p>
+          )}
           <ol className="payroll-schedule__list">
             {visible.map((period) => (
               <li key={period.scheduledDate} className="payroll-schedule__row">
                 <span className="payroll-schedule__period">
-                  <strong>Pay {period.index}</strong> · Work {formatDate(period.periodStart)} to {formatDate(period.periodEnd)}
+                  <strong>Pay {period.index}: {formatDate(period.payDate)}</strong>
+                  <span>Work {formatDate(period.periodStart)} to {formatDate(period.periodEnd)}</span>
                   {period.moved && <small className="payroll-schedule__moved">{MOVED_LABEL[period.moved]} ({formatDate(period.scheduledDate)})</small>}
                 </span>
                 <label className="payroll-schedule__date">

@@ -278,7 +278,7 @@ export function PayrollTimesheet({
                         <tr key={row.line} className={row.problem ? "payroll-timesheet__csv-bad" : undefined}>
                           <td>{row.line}</td>
                           <th scope="row">{row.employeeName}</th>
-                          <td>{row.date}</td>
+                          <td>{/^\d{4}-\d{2}-\d{2}$/.test(row.date) ? formatDate(row.date) : row.date}</td>
                           <td className="num">{formatTimesheetHours(row.minutes) || "0"}</td>
                           <td>{TIMESHEET_KIND_LABELS[row.kind]}</td>
                           <td>{row.problem ?? "Ready"}</td>
