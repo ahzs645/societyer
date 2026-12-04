@@ -1360,7 +1360,17 @@ export async function saveApprovalRulesPortable(ctx: PortableMutationCtx, { soci
     await notifyApprovalRuleChangePending(ctx, { societyId, proposedByName: actor.name, proposedByUserId: actor.id });
     return { saved: 0, pending: true, changeId };
   }
-  return { saved: await applyApprovalRules(ctx, societyId, cleaned), pending: false };
+  const saved = await applyApprovalRules(ctx, societyId, cleaned);
+  // Without second-approver review the change takes effect at once, so it is always in the audit log:
+  // someone could otherwise turn off self-approval blocking, approve their own item and turn it back on unseen.
+  const changes = diffApprovalRules(policy.rules, cleaned.length ? cleaned : DEFAULT_APPROVAL_RULES);
+  if (changes.length) {
+    const actor = await actorFor(ctx, societyId);
+    const money = (cents: number) => `$${(cents / 100).toLocaleString("en-CA", { maximumFractionDigits: 2 })}`;
+    const detail = changes.slice(0, 6).map((line) => `${money(line.thresholdCents)}: ${line.kind === "added" ? `added (${line.after})` : line.kind === "removed" ? `removed (${line.before})` : `${line.before} → ${line.after}`}`).join("; ");
+    await logPolicyActivity(ctx, societyId, actor.name, "approval-rules-changed", `Changed the expense approval rules. ${detail}`.slice(0, 1000));
+  }
+  return { saved, pending: false };
 }
 
 const APPROVER_ACCESS_LABEL: Record<ApproverAccess, string> = {

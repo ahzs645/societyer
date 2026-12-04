@@ -187,6 +187,16 @@ const row = async (table: string, id: string) => (await db.get(id, table)) as Ro
   }
 }
 
+/* ------------------------------------------ approval rule changes are audited */
+{
+  // Without second-approver review a rule change applies at once; it must still leave a trace.
+  await treasurer.runMutation("expenseReports:saveApprovalRules", { societyId, rules: [{ minAmountCents: 0, requiredApprovals: 1, approverRoles: [], approverUserIds: [], blockSelfApproval: false, enabled: true, label: "Anyone" }] });
+  const logged = (await db.query("activity").collect()).filter((entry) => entry.action === "approval-rules-changed");
+  assert.equal(logged.length, 1, "a direct change to the approval rules is in the audit log");
+  assert.equal(logged[0].actorUserId, "users_treasurer", "stamped with who made it");
+  assert.match(String(logged[0].summary), /\$0/, "and says what changed");
+}
+
 /* --------------------------------------------- spreadsheet formulas in exports */
 {
   const name = '=HYPERLINK("https://example.test/x","Pay me")';
