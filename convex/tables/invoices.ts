@@ -278,13 +278,16 @@ export const invoiceTables = {
   invoiceSeries: defineTable({
     societyId: v.id("societies"),
     name: v.string(),
-    frequency: v.string(), // monthly | quarterly | annually
+    frequency: v.string(), // weekly | every_2_weeks | every_4_weeks | monthly | quarterly | annually
     startDate: v.string(),
     nextIssueDate: v.optional(v.string()),
     endKind: v.string(), // never | after_count | on_date
     endAfterCount: v.optional(v.number()),
     endDate: v.optional(v.string()),
     issuedCount: v.number(),
+    // Occurrences skipped on purpose ("Skip next"): they move the date on, not the count.
+    skippedCount: v.optional(v.number()),
+    skippedDates: v.optional(v.array(v.string())),
     // Stored for when an email path exists; issuing stays a manual "mark sent".
     autoSend: v.boolean(),
     status: v.string(), // active | paused | ended

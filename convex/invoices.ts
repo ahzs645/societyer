@@ -32,6 +32,7 @@ import {
   issueFromSeriesPortable,
   saveSettingsPortable,
   linkDepositPortable,
+  skipSeriesOccurrencePortable,
   saveAccountMappingPortable,
   postingPreviewPortable,
   postExistingPortable,
@@ -449,6 +450,11 @@ export const send = authorizedMutation("invoices:send", mutation)({
   args: { id: v.id("invoices"), to: v.string(), cc: v.optional(v.array(v.string())), subject: v.string(), message: v.string(), sendDate: v.optional(v.string()) },
   returns: v.any(),
   handler: async (ctx, args) => sendInvoicePortable(await toPortableMutationCtx(ctx), args),
+});
+export const skipSeriesOccurrence = authorizedMutation("invoices:skipSeriesOccurrence", mutation)({
+  args: { id: v.id("invoiceSeries") },
+  returns: v.any(),
+  handler: async (ctx, args) => skipSeriesOccurrencePortable(await toPortableMutationCtx(ctx), args),
 });
 export const cancelScheduledSend = authorizedMutation("invoices:cancelScheduledSend", mutation)({
   args: { id: v.id("invoices") },

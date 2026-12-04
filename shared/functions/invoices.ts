@@ -2148,7 +2148,7 @@ export async function upsertSeriesPortable(ctx: PortableMutationCtx, args: Serie
     if (source.seriesId && source.seriesId !== args.id) throw new Error("This invoice already belongs to a series.");
     if (!existing) issuedCount = source.issueDate === args.startDate ? 1 : 0;
   }
-  const nextIssueDate = seriesNextIssueDate(schedule, issuedCount);
+  const nextIssueDate = seriesNextIssueDate(schedule, issuedCount, Number(existing?.skippedCount) || 0);
   const status = existing?.status === "paused" ? "paused" : nextIssueDate ? "active" : "ended";
   const settings = await loadSettings(ctx, args.societyId);
   const defaults = defaultInvoicePayments(settings);
@@ -2186,6 +2186,17 @@ export async function setSeriesStatusPortable(ctx: PortableMutationCtx, { id, st
   if (!["active", "paused"].includes(status)) throw new Error("Unknown series status.");
   if (status === "active" && !series.nextIssueDate) throw new Error("This series has ended. Edit its end to continue it.");
   await ctx.db.patch(id, { status, updatedAtISO: nowISO() });
+}
+
+/** Skip the next occurrence of a series: nothing is issued and the series moves to the one after. */
+export async function skipSeriesOccurrencePortable(ctx: PortableMutationCtx, { id }: { id: string }) {
+  const series = await requireOwnedRow<Row>(ctx, "invoiceSeries", id);
+  await requireFinancePermission(ctx, series.societyId, "financials:write");
+  if (!series.nextIssueDate || series.status === "ended") throw new Error("This series has no next invoice to skip.");
+  const skippedCount = (Number(series.skippedCount) || 0) + 1;
+  const next = seriesNextIssueDate({ frequency: String(series.frequency), startDate: String(series.startDate), endKind: String(series.endKind), endAfterCount: series.endAfterCount, endDate: series.endDate }, Number(series.issuedCount) || 0, skippedCount);
+  await ctx.db.patch(series._id, { skippedCount, skippedDates: [...(series.skippedDates ?? []), series.nextIssueDate].slice(-50), nextIssueDate: next ?? undefined, status: next ? series.status : "ended", updatedAtISO: nowISO() });
+  return next;
 }
 
 /** Issue the next invoice of a series as a draft dated its scheduled issue date. */
@@ -2234,7 +2245,7 @@ export async function issueFromSeriesPortable(ctx: PortableMutationCtx, { id }: 
     updatedAtISO: at,
   });
   const issuedCount = (Number(series.issuedCount) || 0) + 1;
-  const next = seriesNextIssueDate(series as any, issuedCount);
+  const next = seriesNextIssueDate(series as any, issuedCount, Number(series.skippedCount) || 0);
   await ctx.db.patch(series._id, { issuedCount, nextIssueDate: next ?? undefined, status: next ? series.status : "ended", lastIssuedAtISO: at, updatedAtISO: at });
   return invoiceId;
 }

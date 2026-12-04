@@ -99,6 +99,11 @@ const line = (quantity: number, unitPriceCents: number, taxRatePercent?: number,
   assert.deepEqual([0, 1, 2].map((i) => seriesOccurrenceDate(monthly, i)), ["2026-01-31", "2026-02-28", "2026-03-31"]);
   assert.equal(seriesNextIssueDate({ frequency: "quarterly", startDate: "2026-01-15", endKind: "never" }, 2), "2026-07-15");
   assert.equal(seriesNextIssueDate({ frequency: "annually", startDate: "2024-02-29", endKind: "never" }, 1), "2025-02-28");
+  // Week-based series keep the weekday: weekly, every 2 weeks and every 4 weeks.
+  assert.deepEqual([0, 1, 2].map((i) => seriesOccurrenceDate({ frequency: "weekly", startDate: "2026-12-28" }, i)), ["2026-12-28", "2027-01-04", "2027-01-11"]);
+  assert.equal(seriesNextIssueDate({ frequency: "every_2_weeks", startDate: "2026-02-20", endKind: "never" }, 1), "2026-03-06");
+  assert.equal(seriesNextIssueDate({ frequency: "every_4_weeks", startDate: "2026-01-05", endKind: "after_count", endAfterCount: 3 }, 2), "2026-03-02");
+  assert.equal(seriesNextIssueDate({ frequency: "every_4_weeks", startDate: "2026-01-05", endKind: "after_count", endAfterCount: 3 }, 3), null);
   assert.equal(seriesNextIssueDate({ ...monthly, endKind: "after_count", endAfterCount: 3 }, 3), null);
   assert.equal(seriesNextIssueDate({ ...monthly, endKind: "after_count", endAfterCount: 3 }, 2), "2026-03-31");
   assert.equal(seriesNextIssueDate({ ...monthly, endKind: "on_date", endDate: "2026-03-30" }, 2), null);

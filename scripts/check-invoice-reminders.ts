@@ -5,7 +5,8 @@
 // portable handlers on the demo seed: turning reminders on schedules the next
 // reminder, the delivery pipeline prepares one run per slot (idempotent on a
 // second scan), a paid invoice stops them, sending needs a configured sender,
-// and an invoice is recorded as sent only once the provider accepts it.
+// and an invoice is recorded as sent only once the provider accepts it; "Send
+// reminder" emails one reminder a day at most; a recurring series can skip one occurrence.
 import assert from "node:assert/strict";
 import {
   cleanCcEmails,
@@ -185,5 +186,14 @@ const settings = (await inv.workspacePortable(ctx, { societyId: S })).settings;
 assert.deepEqual([settings.autoRemindersDefault, settings.reminderOffsets], [true, [-3, 5]]);
 const defaulted = await inv.upsertPortable(ctx, { societyId: S, partyKind: "custom", billToName: "Default On", billToEmail: "x@example.org", issueDate: today, terms: "net_14", lines: [{ item: "Room", quantity: 1, unitPriceCents: 5000 }] });
 assert.equal((await db.get(String(defaulted)))!.autoReminders, true, "new invoices take the default");
+
+// Recurring series: skipping one occurrence moves the date on without counting it as issued.
+const seriesId = String(await db.insert("invoiceSeries", { societyId: S, name: "Fortnightly room rental", frequency: "every_2_weeks", startDate: "2026-01-05", nextIssueDate: "2026-01-19", endKind: "after_count", endAfterCount: 3, issuedCount: 1, autoSend: false, status: "active", partyKind: "custom", billToName: "Room renter", terms: "net_14", currency: "CAD", lines: [{ key: "l1", item: "Room", quantity: 1, unitPriceCents: 5000 }], createdAtISO: today, updatedAtISO: today }));
+assert.equal(await inv.skipSeriesOccurrencePortable(ctx, { id: seriesId }), "2026-02-02", "skipping the 19th moves to two weeks later");
+const skipped = (await db.get(seriesId))!;
+assert.deepEqual([skipped.issuedCount, skipped.skippedCount, skipped.skippedDates], [1, 1, ["2026-01-19"]], "a skip isn't an issued invoice");
+const issuedId = await inv.issueFromSeriesPortable(ctx, { id: seriesId });
+assert.equal((await db.get(String(issuedId)))!.issueDate, "2026-02-02", "the next invoice is dated the occurrence after the skip");
+assert.equal((await db.get(seriesId))!.nextIssueDate, "2026-02-16");
 
 console.log("invoice reminders: ok");

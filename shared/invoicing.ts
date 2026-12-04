@@ -106,14 +106,19 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   other: "Other",
 };
 
-export const SERIES_FREQUENCIES = ["monthly", "quarterly", "annually"] as const;
+export const SERIES_FREQUENCIES = ["weekly", "every_2_weeks", "every_4_weeks", "monthly", "quarterly", "annually"] as const;
 export type SeriesFrequency = (typeof SERIES_FREQUENCIES)[number];
 export const SERIES_FREQUENCY_LABEL: Record<SeriesFrequency, string> = {
+  weekly: "Weekly",
+  every_2_weeks: "Every 2 weeks",
+  every_4_weeks: "Every 4 weeks",
   monthly: "Monthly",
   quarterly: "Quarterly",
   annually: "Annually",
 };
-const FREQUENCY_MONTHS: Record<SeriesFrequency, number> = { monthly: 1, quarterly: 3, annually: 12 };
+const FREQUENCY_MONTHS: Partial<Record<SeriesFrequency, number>> = { monthly: 1, quarterly: 3, annually: 12 };
+/** Week-based series step by whole weeks from the start date (same weekday). */
+const FREQUENCY_WEEKS: Partial<Record<SeriesFrequency, number>> = { weekly: 1, every_2_weeks: 2, every_4_weeks: 4 };
 
 export type InvoiceLine = {
   /** Versioned, evidenced guidance; collection and exemption are separate decisions. */
@@ -332,14 +337,17 @@ export type SeriesSchedule = {
 
 /** Issue date of the n-th invoice in a series (0 = the first), anchored to the start date. */
 export function seriesOccurrenceDate(schedule: Pick<SeriesSchedule, "frequency" | "startDate">, index: number): string {
+  const weeks = FREQUENCY_WEEKS[schedule.frequency as SeriesFrequency];
+  if (weeks) return addDays(schedule.startDate, weeks * 7 * index);
   const months = FREQUENCY_MONTHS[schedule.frequency as SeriesFrequency] ?? 1;
   return addMonthsClamped(schedule.startDate, months * index);
 }
 
 /** The next issue date after `issuedCount` invoices, or null when the series has ended. */
-export function seriesNextIssueDate(schedule: SeriesSchedule, issuedCount: number): string | null {
+/** `skippedCount` occurrences were skipped on purpose: they move the date on but don't count toward "after N invoices". */
+export function seriesNextIssueDate(schedule: SeriesSchedule, issuedCount: number, skippedCount = 0): string | null {
   if (schedule.endKind === "after_count" && issuedCount >= Math.max(1, Number(schedule.endAfterCount) || 1)) return null;
-  const next = seriesOccurrenceDate(schedule, issuedCount);
+  const next = seriesOccurrenceDate(schedule, issuedCount + Math.max(0, Math.floor(skippedCount)));
   if (schedule.endKind === "on_date" && schedule.endDate && next > schedule.endDate) return null;
   return next;
 }

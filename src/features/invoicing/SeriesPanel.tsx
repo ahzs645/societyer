@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { CalendarClock, FilePlus2, List, MoreHorizontal, Pause, Pencil, Play, Repeat } from "lucide-react";
+import { CalendarClock, FilePlus2, List, MoreHorizontal, Pause, Pencil, Play, Repeat, SkipForward } from "lucide-react";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { api } from "@/lib/convexApi";
 import { Badge, Drawer, EmptyState, Field } from "../../components/ui";
 import { Select } from "../../components/Select";
@@ -29,6 +30,7 @@ type ScheduleDraft = { row: InvoiceSeriesRow; frequency: string; startDate: stri
 export function SeriesPanel({ series, societyId, today, canWrite, focusId, onShowInvoices, onOpenInvoice }: Props) {
   const issue = useMutation(api.invoices.issueFromSeries);
   const setStatus = useMutation(api.invoices.setSeriesStatus);
+  const skip = useMutation(api.invoices.skipSeriesOccurrence);
   const upsertSeries = useMutation(api.invoices.upsertSeries);
   const toast = useToast();
   const [schedule, setSchedule] = useState<ScheduleDraft | null>(null);
@@ -113,6 +115,9 @@ export function SeriesPanel({ series, societyId, today, canWrite, focusId, onSho
                 items: [
                   { id: "invoices", label: "View its invoices", icon: <List size={14} />, onSelect: () => onShowInvoices(row) },
                   { id: "schedule", label: "Edit schedule", icon: <Pencil size={14} />, disabled: !canWrite, onSelect: () => { setError(null); setSchedule({ row, frequency: row.frequency, startDate: row.startDate, endKind: row.endKind, endAfterCount: String(row.endAfterCount ?? 12), endDate: row.endDate ?? "", autoSend: row.autoSend }); } },
+                  ...(row.nextIssueDate && row.status !== "ended"
+                    ? [{ id: "skip", label: `Skip the ${formatDate(row.nextIssueDate)} invoice`, icon: <SkipForward size={14} />, disabled: !canWrite, onSelect: () => void skip({ id: row._id as Id<"invoiceSeries"> }).then((next: string | null) => toast.success(next ? `Skipped; next invoice ${formatDate(next)}` : "Skipped; the series has ended")).catch((err: unknown) => toast.error("Could not skip", err instanceof Error ? err.message : undefined)) }]
+                    : []),
                   ...(row.status === "active"
                     ? [{ id: "pause", label: "Pause", icon: <Pause size={14} />, disabled: !canWrite, onSelect: () => void setStatus({ id: row._id as any, status: "paused" }).then(() => toast.success("Series paused")) }]
                     : row.status === "paused"

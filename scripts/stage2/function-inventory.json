@@ -17000,6 +17000,22 @@
     ]
   },
   {
+    "key": "convex:invoices:skipSeriesOccurrence",
+    "surface": "convex",
+    "name": "invoices:skipSeriesOccurrence",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoiceSeries",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:invoices:undoDuesBatch",
     "surface": "convex",
     "name": "invoices:undoDuesBatch",
@@ -49725,6 +49741,22 @@
     "key": "portable:invoices:setSeriesStatus",
     "surface": "portable",
     "name": "invoices:setSeriesStatus",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoiceSeries",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:invoices:skipSeriesOccurrence",
+    "surface": "portable",
+    "name": "invoices:skipSeriesOccurrence",
     "kind": "mutation",
     "access": "authenticated",
     "source": "shared/functions/registry.ts",

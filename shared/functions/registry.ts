@@ -574,6 +574,7 @@ const MONEY_IN_MATCHING_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "invoices:sendDraft", handler: invoiceRemindersFns.sendDraftPortable }),
   definePortableMutation({ name: "invoices:send", handler: invoiceRemindersFns.sendInvoicePortable }),
   definePortableMutation({ name: "invoices:cancelScheduledSend", handler: invoiceRemindersFns.cancelScheduledSendPortable }),
+  definePortableMutation({ name: "invoices:skipSeriesOccurrence", handler: invoicesFns.skipSeriesOccurrencePortable }),
 ];
 
 export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
