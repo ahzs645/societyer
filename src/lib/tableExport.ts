@@ -42,12 +42,13 @@ export function rememberExportFormat(format: TableExportFormat) {
   }
 }
 
-const NUMERIC = /^-?\d+(\.\d+)?$/;
+// Plain numbers and percentages ("-36.8%", "+12.0%") cannot run as formulas.
+const NUMERIC = /^[-+]?\d+(\.\d+)?%?$/;
 
 /**
  * Text that a spreadsheet would run as a formula (=, +, -, @, tab, CR) is
- * prefixed with an apostrophe. Plain numbers, including negatives, are left
- * alone so amounts stay numeric.
+ * prefixed with an apostrophe. Plain numbers and percentages, including
+ * negatives, are left alone so amounts and changes stay numeric.
  */
 function neutraliseFormula(value: string): string {
   if (!value || NUMERIC.test(value)) return value;
