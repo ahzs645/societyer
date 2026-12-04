@@ -212,6 +212,7 @@
 /* ----------------------------------- approval-rule scope, group and payees */
 .approval-rule__scope { width: 220px; flex: none; }
 .approval-rule__summary { margin: 0; font-size: token(fs-sm); color: token(text-secondary); }
+.approval-rule__scope-note { margin: 0; font-size: token(fs-xs); }
 .approval-rule__capacity {
   margin: 0;
   padding: token(s-1) token(s-2);

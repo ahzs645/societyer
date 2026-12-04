@@ -25,6 +25,7 @@ import type { ReceiptCategorySuggestion } from "./receiptSuggestions";
 import { merchantSimilarity } from "./receiptMatching";
 import { businessNumberDigits, type BillDocumentDetails } from "./billReading";
 import { splitLineTax, type SalesTaxCodeId } from "./salesTax/taxCodes";
+import { normalizeVendorName } from "./payeeNames";
 
 function money(cents: number, currency?: string): string {
   const sign = cents < 0 ? "-" : "";
@@ -77,20 +78,8 @@ const SHARED_MAIL_DOMAINS = new Set([
   "icloud.com", "me.com", "mac.com", "aol.com", "protonmail.com", "proton.me", "shaw.ca", "telus.net", "rogers.com", "sympatico.ca", "bell.net",
 ]);
 
-const COMPANY_WORDS = /\b(?:the|inc|incorporated|ltd|limited|corp|corporation|co|company|llc|llp|lp|plc|ltee|ltée|enr|society|association)\b/g;
-
-/** "Coastal Hydro Inc." and "COASTAL HYDRO" are the same name. */
-export function normalizeVendorName(name: string | null | undefined): string {
-  return String(name ?? "")
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/[^a-z0-9 ]+/g, " ")
-    .replace(COMPANY_WORDS, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+// One name comparison for vendors and payees (shared/payeeNames.ts).
+export { normalizeVendorName };
 
 function emailDomain(email: string | null | undefined): string | undefined {
   const domain = String(email ?? "").trim().toLowerCase().split("@")[1];

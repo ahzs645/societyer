@@ -12,6 +12,8 @@
  * without those fields apply to everything, as they always have.
  */
 
+import { normalizeVendorName } from "./payeeNames";
+
 /** Roles that may hold an approval vote; a Treasurer is a director who approves. */
 export const APPROVER_ROLES = ["Owner", "Admin", "Director", "Treasurer"] as const;
 export type ApproverRole = (typeof APPROVER_ROLES)[number];
@@ -154,8 +156,17 @@ export function hasPayeeCondition(rule: Pick<ApprovalRule, "payee">): boolean {
   return !!payee && (payee.ids.length + payee.names.length) > 0;
 }
 
-/** Names compared without case, accents or punctuation. */
+/**
+ * Payee names compared the way bills are matched to vendors
+ * (shared/payeeNames.ts): without case, accents, punctuation or words like
+ * "Inc." and "Ltd.", so a rule for "Coastal Hydro" covers "COASTAL HYDRO INC.".
+ */
 export function payeeKey(value: unknown): string {
+  return normalizeVendorName(typeof value === "string" ? value : value == null ? "" : String(value));
+}
+
+/** Officer positions compared without case, accents or punctuation (company words are kept: "Co-Chair" is not "Chair"). */
+export function titleKey(value: unknown): string {
   return String(value ?? "")
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
@@ -384,6 +395,9 @@ export const ITEM_NOUNS: Record<ApprovalItemKind, { singular: string; plural: st
   payment: { singular: "payment", plural: "payment releases", capital: "Payment releases", enteredBy: "the person who prepared it" },
 };
 
+/** What a payment release is, wherever "payment releases" are described. */
+export const PAYMENT_RELEASES_NOTE = "Payment releases are payment batches sent as a bank file and manual payment runs of e-Transfers and cheques.";
+
 /** The plural noun for what a rule covers: "bills", "claims, bills and payments". */
 export function appliesToNoun(appliesTo: ApprovalAppliesTo | undefined): { plural: string; capital: string; enteredBy: string } {
   const scope = normalizeAppliesTo(appliesTo);
@@ -456,7 +470,10 @@ export function describeApprovalRule(
     ...(rule.payee?.ids ?? []).map((id) => payeeNames[String(id)] ?? peopleNames[String(id)] ?? "a chosen payee"),
     ...(rule.payee?.names ?? []),
   ];
-  const subject = payees.length ? `${noun.capital} for ${listOr(payees)}` : noun.capital;
+  // A payment release is a bank-file batch or a manual run of e-Transfers and cheques; say so.
+  const capital = normalizeAppliesTo(rule.appliesTo) === "payments" ? `${noun.capital} (bank files, e-Transfers and cheques)` : noun.capital;
+  const plural = normalizeAppliesTo(rule.appliesTo) === "payments" ? `${noun.plural} (bank files, e-Transfers and cheques)` : noun.plural;
+  const subject = payees.length ? `${capital} for ${listOr(payees)}` : capital;
   const amount = rule.minAmountCents === 0 ? (payees.length ? "of any amount" : "") : `of ${money(rule.minAmountCents)} or more`;
   const who = [
     ...(rule.approverRoles ?? []).map((role) => `${role.toLowerCase()}s`),
@@ -466,7 +483,7 @@ export function describeApprovalRule(
   const including = hasRequiredFrom(rule) ? `, including ${describeRequiredFrom(rule, peopleNames)}` : "";
   const self = rule.blockSelfApproval ? `; ${noun.enteredBy} can't approve` : `; ${noun.enteredBy} may approve`;
   const off = rule.enabled ? "" : " (off)";
-  const lead = rule.minAmountCents === 0 && !payees.length ? `All ${noun.plural}` : `${subject} ${amount}`.trim();
+  const lead = rule.minAmountCents === 0 && !payees.length ? `All ${plural}` : `${subject} ${amount}`.trim();
   return `${lead} need ${rule.requiredApprovals} approval${rule.requiredApprovals === 1 ? "" : "s"}${from}${including}${self}${off}`;
 }
 
@@ -517,13 +534,13 @@ export type ApproverPerson = {
 export function requiredFromUserIdsAmong(rule: ApprovalRule, people: readonly ApproverPerson[]): string[] | undefined {
   if (!hasRequiredFrom(rule)) return undefined;
   const group = rule.requiredFrom!;
-  const wanted = new Set(group.officerTitles.map(payeeKey).filter(Boolean));
+  const wanted = new Set(group.officerTitles.map(titleKey).filter(Boolean));
   return people
     .filter((person) => !person.status || person.status === "Active")
     .filter((person) =>
       group.roles.includes(person.role)
       || group.userIds.map(String).includes(person._id)
-      || person.officerTitles.some((title) => wanted.has(payeeKey(title))))
+      || person.officerTitles.some((title) => wanted.has(titleKey(title))))
     .map((person) => person._id);
 }
 

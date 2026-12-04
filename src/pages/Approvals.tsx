@@ -365,7 +365,7 @@ export function ApprovalsPage() {
             <div className="card__head">
               <div>
                 <h2 className="card__title">Approval rules</h2>
-                <span className="card__subtitle">Expense claims, bills and payment releases follow these rules. The rule with the highest threshold an item meets applies.</span>
+                <span className="card__subtitle">Expense claims, bills and payment releases (bank-file batches and manual runs of e-Transfers and cheques) follow these rules. The rule with the highest threshold an item meets applies.</span>
               </div>
             </div>
             <div className="card__body">

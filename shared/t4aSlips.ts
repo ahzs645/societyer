@@ -19,6 +19,7 @@
  *
  * Pure TypeScript.
  */
+import { normalizeVendorName } from "./payeeNames";
 
 export const T4A_PAYMENT_KINDS = ["fees_for_services", "honorarium", "other_income", "commissions"] as const;
 export type T4aPaymentKind = (typeof T4A_PAYMENT_KINDS)[number];
@@ -90,9 +91,9 @@ export function billPaymentsInYear(bills: ReadonlyArray<{ vendorId?: string | nu
   return out;
 }
 
-/** "Coastal Hydro Inc." and "coastal hydro" are the same payee. */
+/** "Coastal Hydro Inc." and "coastal hydro" are the same payee: the vendor-matching comparison (shared/payeeNames.ts). */
 export function payeeKey(name: string | null | undefined): string {
-  return String(name ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").replace(/\b(?:inc|ltd|corp|co|llc)\b/g, " ").replace(/\s+/g, " ").trim();
+  return normalizeVendorName(name);
 }
 
 export type T4aYearRow = {

@@ -20,12 +20,16 @@ import {
   capacityAmong,
   describeApprovalRule,
   diffApprovalRules,
+  payeeKey,
+  titleKey,
   ruleForAmount,
   ruleForItem,
   validateApprovalRules,
   type ApprovalRule,
   type ApproverPerson,
 } from "../shared/expenseApprovals";
+import { normalizeVendorName } from "../shared/payeeNames";
+import { payeeKey as t4aPayeeKey } from "../shared/t4aSlips";
 
 const base = { approverRoles: [], approverUserIds: [], blockSelfApproval: true, enabled: true } satisfies Partial<ApprovalRule>;
 
@@ -68,6 +72,17 @@ assert.equal(ruleForItem(payeeRules, { kind: "bill", amountCents: 5_00, payeeNam
 assert.equal(ruleForItem(payeeRules, { kind: "payment", amountCents: 5_00, payeeNames: ["Coastal Hydro Ltd."] })?.requiredApprovals, 1, "the payee rule is for bills only");
 const batchPayees = ruleForItem([...payeeRules, { ...base, minAmountCents: 0, requiredApprovals: 3, appliesTo: "payments", payee: { ids: ["paymentPayees_x"], names: [] } }], { kind: "payment", amountCents: 1, payeeIds: ["paymentPayees_a", "paymentPayees_x"] });
 assert.equal(batchPayees?.requiredApprovals, 3, "a batch that pays the payee falls under the payee's rule");
+// One name comparison everywhere: the rule's payee condition matches names the way bills are matched to
+// vendors and payouts to T4A vendors ("Inc.", "Ltd.", "&" and accents don't matter).
+assert.equal(ruleForItem(payeeRules, { kind: "bill", amountCents: 5_00, payeeNames: ["COASTAL HYDRO INC."] })?.requiredApprovals, 2, "Coastal Hydro Ltd. and COASTAL HYDRO INC. are the same payee");
+for (const name of ["Coastal Hydro Inc.", "Smith & Sons Ltd.", "Café Rémy", "The Print Shop Co."]) {
+  assert.equal(payeeKey(name), normalizeVendorName(name), `approval rules compare ${name} as vendor matching does`);
+  assert.equal(t4aPayeeKey(name), normalizeVendorName(name), `T4A matching compares ${name} as vendor matching does`);
+}
+// Officer positions keep their own comparison: a Co-Chair is not the Chair.
+assert.notEqual(titleKey("Co-Chair"), titleKey("Chair"));
+// A manual run of e-Transfers and cheques is a payment release: the summary says so.
+assert.match(describeApprovalRule({ ...base, minAmountCents: 0, requiredApprovals: 2, appliesTo: "payments" }), /^All payment releases \(bank files, e-Transfers and cheques\) need 2 approvals/);
 
 /* ------------------------------- any two, one of whom is Treasurer or President */
 const bylaw: ApprovalRule = {
@@ -110,7 +125,7 @@ assert.equal(describeApprovalRule({ ...base, minAmountCents: 0, requiredApproval
 assert.equal(describeApprovalRule({ ...base, minAmountCents: 0, requiredApprovals: 1, appliesTo: "claims", blockSelfApproval: false }), "All expense claims need 1 approval; the person who submitted it may approve");
 assert.equal(
   describeApprovalRule({ ...base, minAmountCents: 0, requiredApprovals: 2, appliesTo: "payments", payee: { ids: [], names: ["Coastal Hydro"] }, approverRoles: ["Director"] }),
-  "Payment releases for Coastal Hydro of any amount need 2 approvals from directors; the person who prepared it can't approve",
+  "Payment releases (bank files, e-Transfers and cheques) for Coastal Hydro of any amount need 2 approvals from directors; the person who prepared it can't approve",
 );
 // The change diff tells apart rules at the same threshold for different records.
 assert.deepEqual(diffApprovalRules(twoSignaturesOnRelease.slice(0, 1), twoSignaturesOnRelease).map((line) => line.kind), ["added"]);

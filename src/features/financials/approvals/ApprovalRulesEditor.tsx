@@ -20,6 +20,8 @@ import {
   hasPayeeCondition,
   hasRequiredFrom,
   normalizeAppliesTo,
+  PAYMENT_RELEASES_NOTE,
+  payeeKey,
   validateApprovalRules,
   type ApprovalAppliesTo,
   type ApprovalRule,
@@ -192,7 +194,8 @@ export function ApprovalRulesEditor({ queue, societyId, canWrite }: { queue: App
   const addPayee = (draft: RuleDraft) => {
     const name = draft.payeeInput.trim();
     if (!name) return;
-    if (draft.payeeNames.some((existing) => existing.toLowerCase() === name.toLowerCase())) {
+    // The same name as the rules compare it ("Coastal Hydro Inc." is "Coastal Hydro").
+    if (draft.payeeNames.some((existing) => payeeKey(existing) === payeeKey(name))) {
       update(draft.key, { payeeInput: "" });
       return;
     }
@@ -268,6 +271,9 @@ export function ApprovalRulesEditor({ queue, societyId, canWrite }: { queue: App
                 />
                 <span>approval{draft.requiredApprovals === 1 ? "" : "s"} from</span>
               </div>
+              {draft.appliesTo === "payments" && (
+                <p className="muted approval-rule__scope-note">{PAYMENT_RELEASES_NOTE}</p>
+              )}
               <div className="approval-rule__who" role="group" aria-label={`Rule ${index + 1} approvers`}>
                 {APPROVER_ROLES.map((role) => (
                   <button

@@ -10,7 +10,7 @@
  */
 
 import type { PortableDoc, PortableQueryCtx } from "../portable/ctx";
-import { hasRequiredFrom, payeeKey, type ApprovalRule } from "../expenseApprovals";
+import { hasRequiredFrom, titleKey, type ApprovalRule } from "../expenseApprovals";
 
 /** Positions that are not officer positions on their own. */
 const PLAIN_POSITIONS = new Set(["director", "board member", "member", "member at large", "trustee", "directors"]);
@@ -25,8 +25,8 @@ export type OfficerDirectory = {
 
 function addTitle(list: string[], title: unknown) {
   const text = String(title ?? "").trim();
-  if (!text || PLAIN_POSITIONS.has(payeeKey(text))) return;
-  if (!list.some((existing) => payeeKey(existing) === payeeKey(text))) list.push(text);
+  if (!text || PLAIN_POSITIONS.has(titleKey(text))) return;
+  if (!list.some((existing) => titleKey(existing) === titleKey(text))) list.push(text);
 }
 
 export async function officerDirectory(ctx: PortableQueryCtx, societyId: string, users: readonly PortableDoc[], asOf: string): Promise<OfficerDirectory> {
@@ -74,12 +74,12 @@ export async function officerDirectory(ctx: PortableQueryCtx, societyId: string,
 export function resolveRequiredFromUserIds(rule: ApprovalRule, users: readonly PortableDoc[], directory: OfficerDirectory): string[] | undefined {
   if (!hasRequiredFrom(rule)) return undefined;
   const group = rule.requiredFrom!;
-  const wanted = new Set(group.officerTitles.map(payeeKey).filter(Boolean));
+  const wanted = new Set(group.officerTitles.map(titleKey).filter(Boolean));
   return users
     .filter((user) => !user.status || user.status === "Active")
     .filter((user) =>
       group.roles.includes(String(user.role ?? ""))
       || group.userIds.map(String).includes(String(user._id))
-      || (directory.byUser.get(String(user._id)) ?? []).some((title) => wanted.has(payeeKey(title))))
+      || (directory.byUser.get(String(user._id)) ?? []).some((title) => wanted.has(titleKey(title))))
     .map((user) => String(user._id));
 }
