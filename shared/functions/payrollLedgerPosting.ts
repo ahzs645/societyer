@@ -37,6 +37,7 @@ import {
 } from "../payrollLedgerAccounts";
 import { payRunDifferenceCents } from "../businessRegisters";
 import { payrollApprovers } from "./payrollSignoff";
+import { pickableAccounts } from "../accountPicker";
 
 export const REGISTER_RUN_SOURCE = "payroll_register_run";
 export const CALCULATED_RUN_SOURCE = "payroll_accrual";
@@ -104,9 +105,10 @@ export async function ledgerAccountsPortable(ctx: PortableQueryCtx, args: { soci
     3000,
     "Chart of accounts",
   );
-  const options = chart
+  // Archived chart accounts are offered only where a role already uses one (shared/accountPicker.ts).
+  const options = pickableAccounts(chart, Object.values(chosen))
     .filter((account) => account.currency === "CAD" && (account.accountType === "Expense" || account.accountType === "Liability") && account.isActive !== false)
-    .map((account) => ({ _id: account._id, name: String(account.name ?? "Unnamed account"), code: account.code ? String(account.code) : null, accountType: String(account.accountType) }))
+    .map((account) => ({ _id: account._id, name: String(account.name ?? "Unnamed account"), code: account.code ? String(account.code) : null, accountType: String(account.accountType), ...(account.archivedAtISO ? { archivedAtISO: String(account.archivedAtISO) } : {}) }))
     .sort((a, b) => (a.code ?? "").localeCompare(b.code ?? "") || a.name.localeCompare(b.name));
   let states: PayrollLedgerAccountState[] = [];
   if (books.baseCurrency === "CAD") {

@@ -394,7 +394,7 @@ export async function budgetYearPortable(ctx: PortableQueryCtx, { societyId }: {
 }
 
 export type ReferenceNames = {
-  accounts: Array<{ _id: string; name: string; code?: string; accountType?: string; isRestricted?: boolean }>;
+  accounts: Array<{ _id: string; name: string; code?: string; accountType?: string; isRestricted?: boolean; archivedAtISO?: string }>;
   fundRestrictions: Array<{ _id: string; name: string; purpose?: string }>;
   archivedFunds: Array<{ _id: string; name: string }>;
 };
@@ -408,7 +408,7 @@ export async function referenceNamesPortable(ctx: PortableQueryCtx, { societyId 
   ]);
   return {
     accounts: accounts
-      .map((account) => ({ _id: String(account._id), name: String(account.name ?? ""), code: account.code as string | undefined, accountType: account.accountType as string | undefined, isRestricted: Boolean(account.isRestricted) }))
+      .map((account) => ({ _id: String(account._id), name: String(account.name ?? ""), code: account.code as string | undefined, accountType: account.accountType as string | undefined, isRestricted: Boolean(account.isRestricted), ...(account.archivedAtISO ? { archivedAtISO: String(account.archivedAtISO) } : {}) }))
       .sort((a, b) => String(a.code ?? a.name).localeCompare(String(b.code ?? b.name))),
     fundRestrictions: funds
       .filter((fund) => fund.status !== "archived")

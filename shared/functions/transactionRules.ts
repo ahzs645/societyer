@@ -239,7 +239,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
     pendingMatches: [...firstMatch.values()].reduce((sum, n) => sum + n, 0),
     categories,
     accounts: accounts
-      .map((a) => ({ _id: String(a._id), name: String(a.name), code: a.code as string | undefined, accountType: a.accountType as string | undefined, isRestricted: Boolean(a.isRestricted) }))
+      .map((a) => ({ _id: String(a._id), name: String(a.name), code: a.code as string | undefined, accountType: a.accountType as string | undefined, isRestricted: Boolean(a.isRestricted), ...(a.archivedAtISO ? { archivedAtISO: String(a.archivedAtISO) } : {}) }))
       .sort((a, b) => String(a.code ?? a.name).localeCompare(String(b.code ?? b.name))),
     fundRestrictions: restrictions
       .filter((r) => r.status !== "archived")

@@ -7,12 +7,13 @@ import { useToast } from "../../components/Toast";
 import { usePermissions } from "../../hooks/usePermissions";
 import { PAYROLL_LEDGER_ROLES, type PayrollLedgerRoleKey } from "../../../shared/payrollLedgerAccounts";
 import "./payroll-controls.scss";
+import { accountChoiceLabel } from "../../../shared/accountPicker";
 
 type AccountsResponse = {
   cadBooks: boolean;
   chosen: Partial<Record<PayrollLedgerRoleKey, string>>;
   states: Array<{ key: PayrollLedgerRoleKey; accountId: string | null; accountName: string; source: "chosen" | "found" | "new" }>;
-  options: Array<{ _id: string; name: string; code: string | null; accountType: string }>;
+  options: Array<{ _id: string; name: string; code: string | null; accountType: string; archivedAtISO?: string }>;
   allowPayrollSelfApproval: boolean;
   approverCount: number;
   agencyAccounts: { cra: string | null; workSafe: string | null; workSafeBoard: string | null; eht: string | null };
@@ -207,7 +208,7 @@ function PayrollAccountsSection({ societyId, data }: { societyId: string; data: 
           <div className="payroll-accounts">
             {PAYROLL_LEDGER_ROLES.map((role) => {
               const state = data.states.find((item) => item.key === role.key);
-              const options = data.options.filter((option) => option.accountType === role.accountType).map((option) => ({ value: option._id, label: option.code ? `${option.code} · ${option.name}` : option.name }));
+              const options = data.options.filter((option) => option.accountType === role.accountType).map((option) => ({ value: option._id, label: accountChoiceLabel(option, option.code ? `${option.code} · ${option.name}` : option.name) }));
               const fallback = state?.source === "found" ? `Using ${state.accountName}` : `New account: ${role.name}`;
               return (
                 <Field key={role.key} label={role.name} hint={role.core ? `${role.hint} Needed to post calculated runs automatically.` : role.hint}>

@@ -1,3 +1,4 @@
+import { accountChoiceLabel, pickableAccounts } from "../../../shared/accountPicker";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Pencil, ReceiptText } from "lucide-react";
@@ -286,7 +287,7 @@ export function VendorDrawer({
           </Field>
           <div className="register-field-row">
             <Field label="Default account" hint="New bill lines from this vendor start here.">
-              <Select value={form.defaultAccountId} onChange={(value) => set("defaultAccountId", value)} options={workspace.accounts.expense.map((account) => ({ value: account._id, label: account.label }))} placeholder="None" searchable clearable clearLabel="None" disabled={!canWrite} />
+              <Select value={form.defaultAccountId} onChange={(value) => set("defaultAccountId", value)} options={pickableAccounts(workspace.accounts.expense, form.defaultAccountId).map((account) => ({ value: account._id, label: accountChoiceLabel(account, account.label) }))} placeholder="None" searchable clearable clearLabel="None" disabled={!canWrite} />
             </Field>
             <Field label="Default terms">
               <Select<BillTerms> value={form.defaultTerms} onChange={(value) => set("defaultTerms", value)} options={BILL_TERMS.filter((terms) => terms !== "custom").map((terms) => ({ value: terms, label: BILL_TERMS_LABEL[terms] }))} placeholder="Net 30" clearable clearLabel="Net 30" disabled={!canWrite} />

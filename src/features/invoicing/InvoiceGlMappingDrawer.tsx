@@ -7,12 +7,13 @@ import { Drawer, Field } from "../../components/ui";
 import { Select } from "../../components/Select";
 import { useToast } from "../../components/Toast";
 import { normalizeRevenueCategory, normalizeTaxLabel } from "../../../shared/invoiceLedger";
+import { accountChoiceLabel, pickableAccounts } from "../../../shared/accountPicker";
 import type { InvoiceWorkspace, LedgerAccountOption } from "./types";
 
 type Props = { open: boolean; onClose: () => void; workspace: InvoiceWorkspace; societyId: string; canWrite: boolean };
 
 const TAX_TYPES = ["GST", "HST", "PST", "QST"];
-const options = (accounts: LedgerAccountOption[]) => accounts.map((account) => ({ value: account._id, label: account.label }));
+const options = (accounts: LedgerAccountOption[]) => accounts.map((account) => ({ value: account._id, label: accountChoiceLabel(account, account.label) }));
 
 /**
  * "Edit GL account mapping": where invoices land in the books. Revenue goes
@@ -37,7 +38,10 @@ export function InvoiceGlMappingDrawer({ open, onClose, workspace, societyId, ca
   const [error, setError] = useState<string | null>(null);
 
   const taxLabels = [...new Set([...TAX_TYPES, ...Object.keys(taxAccounts)])];
-  const revenue = useMemo(() => options(ledger.accounts.revenue), [ledger.accounts.revenue]);
+  // Archived chart accounts only where this mapping still uses one (shared/accountPicker.ts).
+  const chosen = [receivable, taxPayable, defaultRevenue, deposit, ...Object.values(categories), ...Object.values(taxAccounts), ...Object.values(items)];
+  const pick = (accounts: LedgerAccountOption[]) => options(pickableAccounts(accounts, chosen));
+  const revenue = pick(ledger.accounts.revenue);
   const labelOf = (id: string | undefined) => ledger.accounts.revenue.find((account) => account._id === id)?.label;
   const defaultLabel = labelOf(defaultRevenue);
   const fallbackFor = (category: string | undefined) => {
@@ -100,13 +104,13 @@ export function InvoiceGlMappingDrawer({ open, onClose, workspace, societyId, ca
             <Select value={defaultRevenue} onChange={setDefaultRevenue} options={revenue} placeholder="Not set" clearable clearLabel="Not set" searchable />
           </Field>
           <Field label="Accounts receivable">
-            <Select value={receivable} onChange={setReceivable} options={options(ledger.accounts.receivable)} placeholder={fallbackLabel(ledger.defaults.receivable, "Accounts receivable")} clearable clearLabel="Use the default" searchable />
+            <Select value={receivable} onChange={setReceivable} options={pick(ledger.accounts.receivable)} placeholder={fallbackLabel(ledger.defaults.receivable, "Accounts receivable")} clearable clearLabel="Use the default" searchable />
           </Field>
           <Field label="Sales tax collected" hint="GST, HST and PST charged on invoices.">
-            <Select value={taxPayable} onChange={setTaxPayable} options={options(ledger.accounts.taxPayable)} placeholder={fallbackLabel(ledger.defaults.taxPayable, "GST/HST payable")} clearable clearLabel="Use the default" searchable />
+            <Select value={taxPayable} onChange={setTaxPayable} options={pick(ledger.accounts.taxPayable)} placeholder={fallbackLabel(ledger.defaults.taxPayable, "GST/HST payable")} clearable clearLabel="Use the default" searchable />
           </Field>
           <Field label="Payments not linked to a deposit" hint="Where a payment sits until it's linked to the bank deposit.">
-            <Select value={deposit} onChange={setDeposit} options={options(ledger.accounts.deposit)} placeholder={fallbackLabel(ledger.defaults.deposit, "Undeposited funds")} clearable clearLabel="Use the default" searchable />
+            <Select value={deposit} onChange={setDeposit} options={pick(ledger.accounts.deposit)} placeholder={fallbackLabel(ledger.defaults.deposit, "Undeposited funds")} clearable clearLabel="Use the default" searchable />
           </Field>
         </div>
       </section>
@@ -121,7 +125,7 @@ export function InvoiceGlMappingDrawer({ open, onClose, workspace, societyId, ca
               <Select
                 value={taxAccounts[taxLabel] ?? ""}
                 onChange={(value) => setTaxAccounts((current) => ({ ...current, [taxLabel]: value }))}
-                options={options(ledger.accounts.taxPayable)}
+                options={pick(ledger.accounts.taxPayable)}
                 placeholder="Use Sales tax collected"
                 clearable
                 clearLabel="Use Sales tax collected"

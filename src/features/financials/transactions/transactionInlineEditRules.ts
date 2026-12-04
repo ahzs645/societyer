@@ -6,6 +6,7 @@
 import type { GridOption } from "../../../components/EditableGrid/types";
 import type { InlineEditRecord } from "../../../platform/record-engine/record-table/contexts/RecordTableInlineEditContext";
 import { isSplitTransaction, type LineTransaction } from "../../../../shared/transactionLines";
+import { accountChoiceLabel } from "../../../../shared/accountPicker";
 
 /**
  * The panel's "update" field for choosing a single line's ledger account: it
@@ -17,7 +18,7 @@ export const LEDGER_ACCOUNT_FIELD = "ledgerAccount";
 /** Bank and card accounts hold the money; a category is the other side of the entry. */
 const BANK_TYPES = new Set(["Bank", "Credit"]);
 
-export type InlineEditAccount = { _id: string; name: string; code?: string; accountType?: string };
+export type InlineEditAccount = { _id: string; name: string; code?: string; accountType?: string; archivedAtISO?: string };
 export type InlineEditFund = { _id: string; name: string; purpose?: string };
 
 export type TransactionRow = InlineEditRecord & LineTransaction & { _id: string; date?: string; reconciledAtISO?: string };
@@ -40,7 +41,7 @@ export function categoryAccountOptions(accounts: readonly InlineEditAccount[]): 
     .filter((account) => !BANK_TYPES.has(String(account.accountType ?? "")))
     .map((account) => ({
       value: account._id,
-      label: `${account.code ? `${account.code} ` : ""}${account.name}`,
+      label: accountChoiceLabel(account),
       hint: account.accountType,
       keywords: [account.name, ...(account.code ? [account.code] : [])],
     }))

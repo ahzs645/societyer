@@ -1,3 +1,4 @@
+import { pickableAccounts } from "../../../shared/accountPicker";
 import { useState, type FormEvent } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -25,7 +26,7 @@ export function BillAdjustments({ bill, workspace, canWrite }: { bill: BillRow; 
     ...payment, refundableCents: payment.amountCents + bill.payments.filter((refund) => refund.kind === "refund" && refund.sourcePaymentKey === payment.key && !refund.reversedDate).reduce((sum, refund) => sum + refund.amountCents, 0),
   })).filter((payment) => payment.refundableCents > 0);
   const paymentAccounts = workspace.accounts.payment.filter((account) => !account.currency || account.currency === bill.currency);
-  const adjustmentAccounts = (workspace.accounts.adjustment ?? workspace.accounts.expense).filter((account) => !account.currency || account.currency === bill.currency);
+  const adjustmentAccounts = pickableAccounts(workspace.accounts.adjustment ?? workspace.accounts.expense, accountId).filter((account) => !account.currency || account.currency === bill.currency);
   const money = (cents: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: bill.currency }).format(cents / 100);
   const chooseSource = (key: string) => {
     setSourceKey(key);

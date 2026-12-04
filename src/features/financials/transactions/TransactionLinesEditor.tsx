@@ -20,6 +20,7 @@ import { booksLockedNote } from "./booksLockNote";
 import { TaxCodeControls } from "../salesTax/TaxCodeControls";
 import { LedgerAccountSelect, type CreatedLedgerAccount } from "../rules/NewLedgerAccountDialog";
 import { taxCodeLabel } from "../../../../shared/salesTax/taxCodes";
+import { accountChoiceLabel, pickableAccounts } from "../../../../shared/accountPicker";
 
 export type LineEditorTransaction = {
   _id: string;
@@ -31,7 +32,7 @@ export type LineEditorTransaction = {
   lines?: TransactionLine[];
 };
 
-type AccountOption = { _id: string; name: string; code?: string; accountType?: string };
+type AccountOption = { _id: string; name: string; code?: string; accountType?: string; archivedAtISO?: string };
 type FundOption = { _id: string; name: string; purpose?: string };
 
 type DraftLine = {
@@ -159,11 +160,12 @@ export function TransactionLinesEditor({
   const accountOptions = useMemo<SelectOption[]>(
     () => [
       { value: "", label: "From the category" },
-      ...accounts
+      // Archived chart accounts only while one of these lines still uses them.
+      ...pickableAccounts(accounts, [...lines.map((line) => line.accountingAccountId), ...(draft ?? []).map((line) => line.accountingAccountId)])
         .filter((account) => !BANK_TYPES.has(String(account.accountType ?? "")))
-        .map((account) => ({ value: account._id, label: `${account.code ? `${account.code} ` : ""}${account.name}`, hint: account.accountType })),
+        .map((account) => ({ value: account._id, label: accountChoiceLabel(account), hint: account.accountType })),
     ],
-    [accounts],
+    [accounts, lines, draft],
   );
   const fundOptions = useMemo<SelectOption[]>(
     () => [{ value: "", label: "Unrestricted" }, ...funds.map((fund) => ({ value: fund._id, label: fund.name, hint: fund.purpose }))],

@@ -1,3 +1,4 @@
+import { pickableAccounts } from "../../../../shared/accountPicker";
 import { DocumentPreviewByIdButton } from "../../../components/DocumentFilePreview";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
@@ -185,7 +186,8 @@ export function ClaimDetailDrawer({
       payment.expenseAccountId && payment.bankAccountId ? "The reimbursement was posted to the ledger." : undefined,
     );
 
-  const expenseAccounts = (accounts ?? []).filter((account) => account.accountType === "Expense" && account.currency === row.currency);
+  // New payments post to accounts not archived in the chart (shared/accountPicker.ts).
+  const expenseAccounts = pickableAccounts(accounts ?? [], payment.expenseAccountId).filter((account) => account.accountType === "Expense" && account.currency === row.currency);
   const bankAccounts = (accounts ?? []).filter((account) => (account.accountType === "Bank" || account.accountType === "Credit" || account.accountType === "Cash") && account.currency === row.currency);
 
   const footer = (

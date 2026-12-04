@@ -5,6 +5,8 @@ import { useCreateIntent } from "@/hooks/useCreateIntent";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { pickableAccounts } from "../../../../shared/accountPicker";
+import type { GridAccount } from "../registers/JournalEntryEditor";
 import { CreateMenu } from "../../../components/CreateMenu";
 import { MoreActionsMenu } from "../../../components/MoreActionsMenu";
 import { useMutation, useQuery } from "convex/react";
@@ -257,7 +259,7 @@ export function AccountingWorkbenchPage() {
   const fundOptions = useMemo(() => (fundRestrictions ?? []).map((row: any) => ({ value: String(row._id), label: row.name })), [fundRestrictions]);
   const grantOptions = useMemo(() => (grants ?? []).map((row: any) => ({ value: String(row._id), label: row.title })), [grants]);
   // Pickers leave out accounts archived in the chart of accounts; reports still show their activity.
-  const chartAccounts = useMemo(() => (accounts ?? []).filter((account: { archivedAtISO?: string | null }) => !account.archivedAtISO), [accounts]);
+  const chartAccounts = useMemo(() => pickableAccounts<GridAccount & { currency?: string }>(accounts ?? []), [accounts]);
   const journalGrid = useJournalLinesGrid({ accounts: chartAccounts, counterparties: counterpartyOptions, fundRestrictions: fundOptions, grants: grantOptions });
   const openingGrid = useJournalLinesGrid({ accounts: chartAccounts, variant: "opening", fundRestrictions: fundOptions });
   useBeforeUnloadGuard((drawer === "journal" && journalGrid.changeset.dirty) || (drawer === "opening" && openingGrid.changeset.dirty));

@@ -58,6 +58,8 @@ export type LedgerAccount = {
   currency?: string;
   accountType: string;
   subtype?: string;
+  /** Archived in the chart of accounts: pickers leave it out (shared/accountPicker.ts). */
+  archivedAtISO?: string;
 };
 
 export type LedgerEntry = {

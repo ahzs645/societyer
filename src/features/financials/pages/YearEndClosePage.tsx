@@ -1,3 +1,4 @@
+import { pickableAccounts } from "../../../../shared/accountPicker";
 import { useMemo, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useConvex, useMutation, useQuery } from "convex/react";
@@ -542,7 +543,7 @@ function AdjustmentsSection({ societyId, fiscalYear, range }: { societyId: strin
 }
 
 function ProposeAdjustmentDrawer({ societyId, defaultDate, onClose }: { societyId: string; defaultDate: string; onClose: () => void }) {
-  const accounts = useQuery(api.accounting.chartAccounts, { societyId: societyId as Id<"societies"> }) as Array<{ _id: string; code?: string; name: string; isActive?: boolean }> | undefined;
+  const accounts = useQuery(api.accounting.chartAccounts, { societyId: societyId as Id<"societies"> }) as Array<{ _id: string; code?: string; name: string; isActive?: boolean; archivedAtISO?: string }> | undefined;
   const funds = useQuery(api.accounting.fundRestrictions, { societyId: societyId as Id<"societies"> }) as Array<{ _id: string; name: string; status: string }> | undefined;
   const propose = useMutation(api.yearEndClose.proposeAdjustment);
   const toast = useToast();
@@ -555,7 +556,8 @@ function ProposeAdjustmentDrawer({ societyId, defaultDate, onClose }: { societyI
   ]);
   const [saving, setSaving] = useState(false);
   const accountOptions = useMemo(
-    () => (accounts ?? []).filter((account) => account.isActive !== false).map((account) => ({ value: account._id, label: `${account.code ? `${account.code} ` : ""}${account.name}` })),
+    // Archived chart accounts are not offered for a new adjustment (shared/accountPicker.ts).
+    () => pickableAccounts(accounts ?? []).filter((account) => account.isActive !== false).map((account) => ({ value: account._id, label: `${account.code ? `${account.code} ` : ""}${account.name}` })),
     [accounts],
   );
   const fundOptions = useMemo(() => (funds ?? []).filter((fund) => fund.status !== "archived").map((fund) => ({ value: fund._id, label: fund.name })), [funds]);

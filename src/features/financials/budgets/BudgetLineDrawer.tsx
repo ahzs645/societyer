@@ -10,6 +10,7 @@ import { parseMoneyInput } from "../../../lib/money";
 import { BUDGET_PHASINGS, PHASING_LABELS, budgetMonths, phaseByPattern, type BudgetPhasing } from "../../../../shared/budgetPhasing";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { BudgetPlanLine, BudgetPageData } from "./types";
+import { accountChoiceLabel, pickableAccounts } from "../../../../shared/accountPicker";
 
 type Draft = {
   category: string;
@@ -115,7 +116,8 @@ export function BudgetLineDrawer({ open, line, fiscalYear, data, onClose }: { op
     }
   };
 
-  const accountOptions = data.accounts.filter((account) => account.accountType === "Income" || account.accountType === "Expense").map((account) => ({ value: account._id, label: `${account.code ? `${account.code} ` : ""}${account.name}` }));
+  // Archived chart accounts only while this line still uses one (shared/accountPicker.ts).
+  const accountOptions = pickableAccounts(data.accounts, draft.accountId).filter((account) => account.accountType === "Income" || account.accountType === "Expense").map((account) => ({ value: account._id, label: accountChoiceLabel(account) }));
   return (
     <Drawer
       open={open}

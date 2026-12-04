@@ -1,3 +1,4 @@
+import { pickableAccounts } from "../../../../shared/accountPicker";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -59,7 +60,7 @@ export function StartReconciliationModal({
   const [fileNote, setFileNote] = useState<{ tone: "info" | "warn" | "danger"; text: string } | null>(null);
 
   // Archived accounts are not offered for a new statement, unless the page opened this one for that account.
-  const pickable = useMemo(() => accounts.filter((row) => !row.archived || row._id === initialAccountId), [accounts, initialAccountId]);
+  const pickable = useMemo(() => pickableAccounts(accounts, initialAccountId), [accounts, initialAccountId]);
   const account = pickable.find((row) => row._id === accountId);
   const openPeriod = Boolean(account?.openPeriodId);
 

@@ -244,6 +244,8 @@ type AccountRow = {
   accountType: string;
   subtype?: string;
   normalBalance?: string;
+  /** Archived in the chart of accounts: pickers leave it out (shared/accountPicker.ts). */
+  archivedAtISO?: string;
 };
 
 type TransactionRow = {
@@ -679,15 +681,15 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
     accounts: {
       expense: accounts
         .filter((account) => account.accountType === "Expense" || (account.accountType === "Asset" && !CASH_SUBTYPES.has(String(account.subtype)) && account.subtype !== "receivable"))
-        .map((account) => ({ _id: account._id, label: accountLabel(account)!, accountType: account.accountType, currency: account.currency }))
+        .map((account) => ({ _id: account._id, label: accountLabel(account)!, accountType: account.accountType, currency: account.currency, archivedAtISO: account.archivedAtISO ?? undefined }))
         .sort((a, b) => a.label.localeCompare(b.label)),
       adjustment: accounts
         .filter((account) => ["Expense", "Income", "Revenue", "Asset"].includes(account.accountType) && !CASH_SUBTYPES.has(String(account.subtype)) && account.subtype !== "receivable")
-        .map((account) => ({ _id: account._id, label: accountLabel(account)!, accountType: account.accountType, currency: account.currency }))
+        .map((account) => ({ _id: account._id, label: accountLabel(account)!, accountType: account.accountType, currency: account.currency, archivedAtISO: account.archivedAtISO ?? undefined }))
         .sort((a, b) => a.label.localeCompare(b.label)),
       payment: accounts
         .filter((account) => MONEY_ACCOUNT_TYPES.has(account.accountType) || (account.accountType === "Asset" && CASH_SUBTYPES.has(String(account.subtype))))
-        .map((account) => ({ _id: account._id, label: accountLabel(account)!, accountType: account.accountType, currency: account.currency }))
+        .map((account) => ({ _id: account._id, label: accountLabel(account)!, accountType: account.accountType, currency: account.currency, archivedAtISO: account.archivedAtISO ?? undefined }))
         .sort((a, b) => Number(b.accountType === "Bank") - Number(a.accountType === "Bank") || a.label.localeCompare(b.label)),
       payables: payables ? { _id: payables._id, label: accountLabel(payables)! } : null,
     },

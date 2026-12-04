@@ -14,6 +14,7 @@ import { fiscalYearOfDate } from "../../../../shared/fiscalYearWindow";
 import { booksErrorMessage, useBooksSettings } from "../settings/booksSettings";
 import { formatPeriodRange } from "../reports/reportPeriods";
 import { JournalLinesGrid, blankJournalRow, tagColumnKey, useJournalLinesGrid, type JournalGridRow } from "../components/JournalLinesGrid";
+import { pickableAccounts } from "../../../../shared/accountPicker";
 import { JournalAttachmentsField } from "./JournalAttachmentsField";
 import type { JournalEntryDetail, JournalLineDetail } from "./JournalEntryDrawer";
 import type { JournalLinkOptions } from "./useJournalLinkOptions";
@@ -98,10 +99,7 @@ export function JournalEntryEditor({ open, entry, copyOf = null, societyId, acco
   const toast = useToast();
   // Archived accounts leave the picker, unless a line of this entry already uses one.
   const source = entry ?? copyOf;
-  const pickable = useMemo(() => {
-    const used = new Set((source?.lines ?? []).map((line) => String(line.accountId)));
-    return accounts.filter((account) => !account.archivedAtISO || used.has(String(account._id)));
-  }, [accounts, source]);
+  const pickable = useMemo(() => pickableAccounts(accounts, (source?.lines ?? []).map((line) => String(line.accountId))), [accounts, source]);
   const grid = useJournalLinesGrid({ accounts: pickable, fundRestrictions: links.fundRestrictions, counterparties: links.counterparties, grants: links.grants, tagGroups: links.tagGroups });
   const startDate = today ?? todayDateOnly();
   const [form, setForm] = useState<EntryForm>(() => formFor(null, null, startDate));

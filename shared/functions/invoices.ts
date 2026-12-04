@@ -416,7 +416,7 @@ function partyFromCounterparty(row: Row) {
 
 function ledgerView(lctx: InvoiceLedgerContext, catalog: Row[]) {
   const options = (filter: (account: LedgerAccount) => boolean) =>
-    lctx.accounts.filter(filter).map((account) => ({ _id: account._id, label: accountLabel(account)!, accountType: account.accountType, currency: account.currency ?? lctx.workspaceCurrency })).sort((a, b) => a.label.localeCompare(b.label));
+    lctx.accounts.filter(filter).map((account) => ({ _id: account._id, label: accountLabel(account)!, accountType: account.accountType, currency: account.currency ?? lctx.workspaceCurrency, archivedAtISO: account.archivedAtISO ?? undefined })).sort((a, b) => a.label.localeCompare(b.label));
   const fallback = (account: LedgerAccount | undefined) => (account ? { _id: account._id, label: accountLabel(account)! } : null);
   const categories = [...new Map(
     [...catalog.map((item) => String(item.category ?? "").trim()).filter(Boolean), DUES_REVENUE_CATEGORY, ...(lctx.mapping.categoryAccounts ?? []).map((row) => row.category)]

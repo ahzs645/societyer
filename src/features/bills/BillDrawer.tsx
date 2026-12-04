@@ -1,3 +1,4 @@
+import { accountChoiceLabel, pickableAccounts } from "../../../shared/accountPicker";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Send, Trash2 } from "lucide-react";
@@ -163,7 +164,8 @@ export function BillDrawer({
     () => (createdVendor && !workspace.vendors.some((vendor) => vendor._id === createdVendor._id) ? [...workspace.vendors, createdVendor] : workspace.vendors),
     [workspace.vendors, createdVendor],
   );
-  const accountOptions = workspace.accounts.expense.map((account) => ({ value: account._id, label: account.label }));
+  // Archived chart accounts only while a line of this bill still uses one (shared/accountPicker.ts).
+  const accountOptions = pickableAccounts(workspace.accounts.expense, form.lines.map((line) => line.accountId)).map((account) => ({ value: account._id, label: accountChoiceLabel(account, account.label) }));
   const fundOptions = workspace.funds.map((fund) => ({ value: fund._id, label: fund.name }));
   const budgetOptions = workspace.spendBudgets
     .filter((budget) => !budget.archived || form.lines.some((line) => line.spendBudgetId === budget._id))
