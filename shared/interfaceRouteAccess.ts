@@ -168,6 +168,16 @@ export const INTERFACE_FALLBACK_ROUTES: Readonly<Record<string, "not-found-in-sh
  * scope of the prefix in INTERFACE_ROUTE_READ_PERMISSIONS. */
 export const INTERFACE_EMBEDDED_ROUTES: readonly string[] = ["/app/procurement-review/*"];
 
+/**
+ * Whether someone may open a route, by the table above: the rule
+ * RouteAccessGate applies to the page, and the sidebar to its rows, so the
+ * sidebar never offers a page that would then say "Access restricted".
+ */
+export function interfaceRouteReadable(pathname: string, can: (permission: Permission) => boolean): boolean {
+  const permission = interfaceRouteReadPermission(pathname);
+  return !permission || can(permission);
+}
+
 export function interfaceRouteReadPermission(pathname: string): Permission | undefined {
   let decoded = pathname;
   try { decoded = decodeURIComponent(pathname); } catch { /* Match malformed paths without throwing in the shell. */ }
