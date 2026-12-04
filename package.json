@@ -461,7 +461,7 @@
     "test:payroll-earnings": "tsx scripts/check-payroll-earnings.ts && tsx scripts/check-payroll-wage-history.ts",
     "test:payroll-deductions": "tsx scripts/check-payroll-deductions.ts",
     "test:payroll-reporting": "tsx scripts/check-payroll-reporting.tsx && tsx scripts/check-payroll-statement-layout.tsx",
-    "test:payroll-review-reports": "tsx scripts/check-payroll-run-summary.ts",
+    "test:payroll-review-reports": "tsx scripts/check-payroll-run-summary.ts && tsx scripts/check-payroll-reports.ts",
     "test:wave-statement": "tsx scripts/check-wave-statement.ts",
     "test:imported-bills": "tsx scripts/check-imported-bills.ts",
     "test:payroll-calculation-ui": "playwright test --config playwright.payroll-calculation.config.ts",

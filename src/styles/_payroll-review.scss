@@ -1,0 +1,131 @@
+@use "tokens" as *;
+@use "mixins" as *;
+
+// ============================================================
+// Payroll: Reports tab (PayrollReportsPanel), the payroll home summary
+// (PayrollHomePanel), the period timesheet (PayrollTimesheet) and the pay
+// schedule preview (PayrollScheduleFields).
+// ============================================================
+
+.payroll-report {
+  display: grid;
+  gap: token(s-3);
+  min-width: 0;
+  margin-top: token(s-3);
+
+  &__controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: token(s-2) token(s-3);
+  }
+  &__downloads {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: token(s-2);
+    margin-left: auto;
+  }
+  &__description,
+  &__title {
+    margin: 0;
+  }
+  &__title {
+    font-size: token(fs-md);
+  }
+  &__scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    border: 1px solid token(border);
+    border-radius: token(r-card);
+  }
+  &__table {
+    min-width: 100%;
+    th[scope="row"] {
+      font-weight: 400;
+      min-width: 200px;
+    }
+    .num {
+      white-space: nowrap;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  &__section th {
+    background: token(bg-subtle);
+    font-weight: 600;
+    text-align: left;
+  }
+  &__subtotal th,
+  &__subtotal td {
+    font-weight: 600;
+  }
+  &__total th,
+  &__total td {
+    font-weight: 700;
+    border-top: 2px solid token(border);
+  }
+  &__notes {
+    margin: 0;
+    padding-left: token(s-4);
+    color: token(text-secondary);
+    font-size: token(fs-sm);
+  }
+
+  // Phones: one card per row, name and main amount on the first line.
+  &__cards {
+    display: grid;
+    gap: token(s-2);
+  }
+  &__card-section {
+    margin: token(s-3) 0 0;
+    font-size: token(fs-sm);
+    color: token(text-secondary);
+  }
+  &__card {
+    border: 1px solid token(border);
+    border-radius: token(r-card);
+    background: token(bg-panel);
+    summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: token(s-2);
+      min-height: 44px;
+      padding: token(s-2) token(s-3);
+      cursor: pointer;
+    }
+    dl {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: token(s-1) token(s-3);
+      margin: 0;
+      padding: 0 token(s-3) token(s-3);
+      font-size: token(fs-sm);
+    }
+    dt {
+      color: token(text-secondary);
+    }
+    dd {
+      margin: 0;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    &--subtotal,
+    &--total {
+      font-weight: 600;
+    }
+    &--total {
+      border-width: 2px;
+    }
+  }
+  &__card-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  &__card-amount {
+    flex: none;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Calculator, CalendarClock, ClipboardCheck, FileText, FileUp, Landmark, Plus, Settings2, Users, Wallet } from "lucide-react";
@@ -9,7 +9,7 @@ import { useSociety } from "../hooks/useSociety";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { useUrlTab } from "../hooks/useUrlTab";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Badge } from "../components/ui";
+import { Badge, SkeletonRows } from "../components/ui";
 import { Tabs } from "../components/primitives";
 import { StatStrip, StatTile } from "../components/StatTile";
 import { MobileFold } from "../components/MobileFold";
@@ -25,7 +25,9 @@ import type { PayrollWorkspace } from "../features/businessRegisters/types";
 import { PayrollSetupPanel } from "../features/financials/planning/PayrollSetupPanel";
 import { PAY_RUN_PARAM, REMITTANCE_PARAM } from "../features/businessRegisters/payrollLinks";
 
-const TABS = ["runs", "remittances", "slips", "roes"] as const;
+const PayrollReportsPanel = lazy(() => import("../features/payrollCalculation/PayrollReportsPanel").then((module) => ({ default: module.PayrollReportsPanel })));
+
+const TABS = ["runs", "remittances", "slips", "roes", "reports"] as const;
 type PayrollTab = (typeof TABS)[number];
 
 type DrawerState =
@@ -287,6 +289,7 @@ export function PayrollPage() {
           { id: "remittances", label: "Remittances", count: summary?.openRemittanceCount || null },
           { id: "slips", label: "Year-end slips", count: workspace?.slips.length ?? null },
           { id: "roes", label: "Records of employment", count: workspace?.roes.length ?? null },
+          { id: "reports", label: "Reports" },
         ]}
       />
 
@@ -384,6 +387,12 @@ export function PayrollPage() {
           }}
           emptyState={<RecordTableEmpty title="No records of employment" description="When someone stops working or has an interruption in earnings, record the ROE you issue and its due date." />}
         />
+      )}
+
+      {tab === "reports" && (
+        <Suspense fallback={<SkeletonRows rows={6} columns={4} />}>
+          <PayrollReportsPanel societyId={society._id} workspace={workspace} />
+        </Suspense>
       )}
 
       <PayRunDrawer open={openDrawer?.kind === "run" && (!openDrawer.id || Boolean(activeRun))} onClose={close} societyId={society._id} run={activeRun} employees={employees} canWrite={canWrite} today={workspace?.today ?? ""} clearingAccount={workspace?.clearingAccount ?? null} />

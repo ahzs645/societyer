@@ -42,6 +42,7 @@ import {
 } from "./PayrollRunEmployerCostsFields";
 import { PayrollRuleEditionPicker } from "./PayrollRuleEditionPicker";
 import { PAYROLL_STATUS, payrollRunTypeLabel } from "./payrollStatus";
+import type { PayrollCalculationCosts } from "../../../shared/payrollReports";
 import { formatDate } from "../../lib/format";
 
 export type PayrollRecordSummary = {
@@ -55,6 +56,12 @@ export type PayrollRecordSummary = {
   employeeIds: string[];
   totals?: { netCents: number; employerCostCents: number };
   blockerCount?: number;
+  payRunId?: string;
+  reversedDate?: string;
+  /** Employer costs beyond CPP and EI (shared/payrollReports.ts). */
+  employerCosts?: PayrollCalculationCosts;
+  /** The finalized run's journal reached the books. */
+  posted?: boolean;
 };
 type AdjustmentDraft = {
   employeeId: string;
