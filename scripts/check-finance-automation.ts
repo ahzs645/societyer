@@ -47,6 +47,15 @@ const { societyId, prepaid, expense, fixed, assetId, bankId, connectionId: books
 assert.deepEqual(spreadCents(100, 3), [33, 33, 34]);
 assert.equal(nextOccurrence({ frequency: "monthly", startDate: "2024-01-31", endKind: "never" }, 1)?.date, "2024-02-29");
 assert.equal(nextOccurrence({ frequency: "monthly", startDate: "2024-01-31", endKind: "never" }, 2)?.date, "2024-03-31");
+// Weekly and every-two-weeks schedules, and moving a date off a weekend or bank holiday.
+assert.equal(nextOccurrence({ frequency: "weekly", startDate: "2026-12-04", endKind: "never" }, 3)?.date, "2026-12-25");
+assert.equal(nextOccurrence({ frequency: "biweekly", startDate: "2026-12-04", endKind: "never" }, 2)?.date, "2027-01-01");
+assert.equal(nextOccurrence({ frequency: "weekly", startDate: "2026-12-04", endKind: "never", businessDay: "next_business_day" }, 3)?.date, "2026-12-29", "Christmas Friday, then the weekend, then Boxing Day observed Monday");
+assert.equal(nextOccurrence({ frequency: "biweekly", startDate: "2026-12-04", endKind: "never", businessDay: "next_business_day" }, 2)?.date, "2027-01-04", "New Year's Day, then the weekend");
+assert.equal(nextOccurrence({ frequency: "monthly", startDate: "2026-08-03", endKind: "never", businessDay: "next_business_day" }, 0)?.date, "2026-08-04", "B.C. Day (first Monday of August)");
+assert.equal(nextOccurrence({ frequency: "monthly", startDate: "2026-04-03", endKind: "never", businessDay: "next_business_day" }, 0)?.date, "2026-04-06", "Good Friday, then the weekend");
+assert.equal(nextOccurrence({ frequency: "monthly", startDate: "2026-11-15", endKind: "never", businessDay: "next_business_day" }, 0)?.date, "2026-11-16", "Sunday moves to Monday");
+assert.equal(nextOccurrence({ frequency: "monthly", startDate: "2026-11-16", endKind: "never", businessDay: "next_business_day" }, 1)?.date, "2026-12-16", "a weekday stays put");
 const depreciation = { method: "straight_line", frequency: "monthly", costCents: 10_001, residualCents: 1_000, inServiceDate: "2026-01-01", usefulLifeMonths: 3, halfYearRule: false, fiscalYearEnd: "12-31" } as const;
 assert.equal(depreciationSchedule(depreciation).at(-1)?.netBookValueCents, 1_000);
 assert.deepEqual(depreciationSchedule({ ...depreciation, disposalDate: "2026-03-01" }), depreciationSchedule(depreciation).slice(0, 2));

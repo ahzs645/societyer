@@ -30,8 +30,10 @@ export const recurringScheduleTables = {
     // draft: made for review · post: posted (journal / spread), approved-ready (bill) or issued (invoice).
     mode: v.union(v.literal("draft"), v.literal("post")),
     status: v.union(v.literal("active"), v.literal("paused"), v.literal("ended")),
-    frequency: v.union(v.literal("monthly"), v.literal("quarterly"), v.literal("annually")),
+    frequency: v.union(v.literal("monthly"), v.literal("quarterly"), v.literal("annually"), v.literal("weekly"), v.literal("biweekly")),
     startDate: v.string(),
+    // next_business_day: an occurrence on a weekend or bank holiday moves to the next business day.
+    businessDay: v.optional(v.string()),
     endKind: v.union(v.literal("never"), v.literal("after_count"), v.literal("on_date")),
     endAfterCount: v.optional(v.number()),
     endDate: v.optional(v.string()),
