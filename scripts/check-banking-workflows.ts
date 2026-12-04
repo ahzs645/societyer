@@ -23,6 +23,7 @@ import * as hub from "../shared/functions/financialHub";
 import { DEMO_MILEAGE_RATE_CENTS } from "../shared/demoData/banking";
 import { todayDateOnly } from "../shared/dateOnly";
 import { previewReceiptEmail } from "../src/lib/emailReceipt";
+import { DEMO_RECONCILIATION, feedTransactionId } from "../src/lib/staticFinanceWorkflowFixtures";
 
 /* ------------------------------------------------ file-name prefill */
 
@@ -316,12 +317,16 @@ assert.ok(months.detail?.autoReconcile?.ready, "March can be auto-reconciled");
 const first = months.detail!.lines[0];
 assert.equal(first.balanceCents, months.detail!.openingBalanceCents + first.amountCents, "running balance from the month's opening balance");
 assert.equal(months.detail!.lines.at(-1)!.balanceCents, months.detail!.feedEndingBalanceCents);
+// February's balances no longer match, and March starts from its ending balance: fix February first.
+assert.equal(months.detail!.period!.blockedBy?.periodId, DEMO_RECONCILIATION.febPeriodId);
+await assert.rejects(recon.autoReconcilePeriodPortable(mina, { id: months.detail!.period!._id }), /Fix the Feb 1 – Feb 28, 2026 statement first/);
+await recon.markManualPortable(mina, { txnId: feedTransactionId(DEMO_RECONCILIATION.febUnmatchedKey), note: "On the statement" });
 const result = await recon.autoReconcilePeriodPortable(mina, { id: months.detail!.period!._id });
 assert.equal(result.cleared, months.detail!.autoReconcile!.toClearIds.length);
 months = await recon.accountMonthsPortable(mina, { societyId: S, accountId: "static_financial_cash", year, month: "2026-03" });
 assert.deepEqual([months.months[2].kind, months.months[2].label], ["reconciled", "Auto-reconciled"]);
 await assert.rejects(recon.autoReconcilePeriodPortable(mina, { id: months.detail!.period!._id }), /already closed/);
-assert.equal(months.months[1].kind, "difference", "February still reads out of balance");
+assert.equal(months.months[1].kind, "reconciled", "February balances again once its line is cleared");
 
 // Add account: a manual account is its own ledger account under the next free code
 // (1050 when free; the invoices demo may already hold it for Undeposited funds).
