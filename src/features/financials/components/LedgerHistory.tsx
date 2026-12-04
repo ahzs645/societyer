@@ -45,18 +45,37 @@ const FIELD_LABELS: Record<string, string> = {
   status: "Status",
   t3010Line: "T3010 line",
   tagIds: "Tags",
+  accountType: "Type",
+  subtype: "Subtype",
+  subtypeId: "Subtype",
+  subtypeConfirmedAtISO: "Subtype confirmed",
+  normalBalance: "Normal balance",
+  archivedAtISO: "Archived",
+  archivedByUserId: "Archived by",
+  code: "Code",
 };
 
 export function actionLabel(action: string): string {
   return ACTION_LABELS[action as LedgerChangeAction] ?? action;
 }
 
+/** A stored field name in words: "postedAtISO" reads "Posted at", "approvedByUserId" reads "Approved by". */
 function fieldLabel(field: string): string {
-  return FIELD_LABELS[field] ?? field.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (letter) => letter.toUpperCase());
+  if (FIELD_LABELS[field]) return FIELD_LABELS[field];
+  const words = field
+    .replace(/ISO$/, "")
+    .replace(/(UserId|Ids|Id|Cents)$/, "")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .toLowerCase();
+  return words.replace(/^./, (letter) => letter.toUpperCase());
 }
 
 function valueText(field: string, value: unknown): string {
   if (value === null || value === undefined || value === "") return "none";
+  // Times read as times; record ids mean nothing to a reader, so say only whether one is set.
+  if (/ISO$/.test(field) && typeof value === "string") return formatDateTime(value);
+  if (/(Id|Ids)$/.test(field)) return Array.isArray(value) ? `${value.length} set` : "set";
+  if (/Cents$/.test(field) && typeof value === "number") return (value / 100).toLocaleString("en-CA", { style: "currency", currency: "CAD" });
   if (field === "amountCents" && typeof value === "number") return (value / 100).toLocaleString("en-CA", { style: "currency", currency: "CAD" });
   if (field === "lines" && Array.isArray(value)) {
     return value
@@ -80,7 +99,7 @@ function field(snapshot: unknown, key: string): unknown {
 export function LedgerChangeItem({ change, showRecord = false }: { change: LedgerChangeRow & { subjectTable?: string | null; subjectId?: string | null }; showRecord?: boolean }) {
   const hasSnapshots = change.changedFields.length > 0 && (change.before !== null || change.after !== null);
   // The record the change is about (a bill or invoice behind its posting, else the record itself), as a link.
-  const recordHref = showRecord ? financeRecordHref(change.subjectTable ?? change.recordTable, change.subjectId ?? change.recordId) : null;
+  const recordHref = showRecord ? financeRecordHref(change.subjectTable || change.recordTable, change.subjectId || change.recordId) : null;
   return (
     <li className="ledger-history__item">
       <div className="ledger-history__head">

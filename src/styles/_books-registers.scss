@@ -23,6 +23,11 @@
     margin-top: 3px;
     color: token('info');
   }
+  > span { flex: 1 1 auto; min-width: 0; }
+  .books-register__notice-close {
+    flex: none;
+    svg { margin-top: 0; color: token('text-tertiary'); }
+  }
 }
 
 // ---------- Register cells ----------
@@ -55,6 +60,12 @@
     font-variant-numeric: tabular-nums;
   }
 }
+// A locked entry's padlock after its description on a phone card.
+.books-register__card-lock {
+  margin-inline-start: token('s-1');
+  vertical-align: -1px;
+  color: token('text-tertiary');
+}
 .books-register__lock {
   @include inline-flex-center;
   flex: none;
@@ -71,8 +82,10 @@
   &[data-depth="2"] { padding-inline-start: calc(#{token('s-4')} * 2); }
   &[data-depth="3"] { padding-inline-start: calc(#{token('s-4')} * 3); }
 }
+// The parent's name gives way first, so a sub-account keeps its own name.
 .books-register__account-parent {
-  flex: none;
+  flex: 0 6 auto;
+  min-width: 0;
   max-width: 45%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -213,6 +226,25 @@
 
 .books-register__lines {
   overflow-x: auto;
+  // The account cell carries the line's description and tags under it, so
+  // the debit and credit stay in view in a side panel or on a phone.
+  .num { width: 1%; white-space: nowrap; }
+}
+.books-register__line-account {
+  white-space: normal;
+  // Takes the width the amounts leave, and wraps inside it.
+  width: 100%;
+  max-width: 0;
+  overflow-wrap: anywhere;
+  padding-block: token('s-2') !important;
+  > span:not(.books-register__tags) { display: block; }
+  .books-register__tags { margin-top: 2px; min-width: 0; }
+  // A long tag shortens with an ellipsis; its full text is the title.
+  .books-register__tag { display: inline-flex; max-width: 100%; min-width: 0; }
+  .books-register__tag .badge { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.books-register__line-description {
+  font-size: token('fs-xs');
 }
 
 .books-register__blocked {

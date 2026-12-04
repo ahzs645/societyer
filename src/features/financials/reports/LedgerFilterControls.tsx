@@ -5,6 +5,7 @@ import { Select, type SelectOption } from "../../../components/Select";
 import { useIsMobile } from "../../../lib/useIsMobile";
 import { LEDGER_SOURCE_KINDS, LEDGER_SOURCE_LABELS, type LedgerSourceKind } from "../../../../shared/booksReports";
 import { ReportControl } from "../components/FinanceReportControls";
+import { useInReportOptions } from "./ReportToolbar";
 
 const ADD = "";
 
@@ -143,6 +144,7 @@ export function LedgerFilterControls({ accounts, counterparties, values, onAccou
   extra?: ReactNode;
 }) {
   const isMobile = useIsMobile();
+  const inOptions = useInReportOptions();
   const controls = (
     <>
       <ChipPicker label="Accounts" addLabel="All accounts" options={accounts} value={values.accountIds} onChange={onAccounts} />
@@ -158,7 +160,7 @@ export function LedgerFilterControls({ accounts, counterparties, values, onAccou
   const active = values.accountIds.length + values.counterpartyIds.length + values.sources.length + (values.minAmountCents != null ? 1 : 0) + (values.maxAmountCents != null ? 1 : 0);
   return (
     <div className="books-report-toolbar" role="group" aria-label="Ledger filters">
-      {isMobile ? (
+      {isMobile && !inOptions ? (
         <details className="books-report-filters">
           <summary className="btn btn--sm">
             <SlidersHorizontal size={12} aria-hidden="true" /> Accounts and lines{active > 0 && <span className="books-report-filters__count">{active}</span>}

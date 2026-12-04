@@ -4,7 +4,7 @@ import { useQuery } from "convex/react";
 import { Lock, NotebookPen, Plus } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { ObjectRecordTable, RecordTableEmpty, saveAndAddShortcutSection, type RecordTableCellRenderer } from "@/platform/record-engine";
+import { ObjectRecordTable, RecordTableEmpty, RecordTablePhoneCard, saveAndAddShortcutSection, type RecordTableCardHelpers, type RecordTableCellRenderer } from "@/platform/record-engine";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useCreateIntent } from "@/hooks/useCreateIntent";
 import { useSociety } from "../../../hooks/useSociety";
@@ -75,6 +75,28 @@ const renderJournalCell: RecordTableCellRenderer = ({ record, field }) => {
       return undefined;
   }
 };
+
+/**
+ * Phones: the description and amount on the first line, then the date, the
+ * accounts debited and credited, and the status when it isn't "Posted".
+ */
+function renderJournalPhoneCard(record: JournalRecord, helpers?: RecordTableCardHelpers) {
+  return (
+    <RecordTablePhoneCard
+      title={<>{record.memo}{record.locked && <Lock size={12} aria-label="Closed period" className="books-register__card-lock" />}</>}
+      recordName={record.memo}
+      badge={<Money cents={record.amountCents} currency={record.currency ?? undefined} />}
+      meta={[
+        formatDate(record.date),
+        record.entryNumber ? `#${record.entryNumber}` : "",
+        record.status === "posted" ? "" : <Badge key="status" tone={STATUS_TONE[record.status] ?? "neutral"}>{humanise(record.status)}</Badge>,
+      ]}
+      detail={[`${record.debitAccountNames || "—"} → ${record.creditAccountNames || "—"}`]}
+      onOpen={helpers?.open}
+      selecting={helpers?.selecting}
+    />
+  );
+}
 
 /**
  * Journal entries register: every entry with its debit and credit accounts,
@@ -207,6 +229,7 @@ export function JournalEntriesPage() {
         sumColumns={JOURNAL_SUM_COLUMNS}
         shortcuts={JOURNAL_FORM_SHORTCUTS}
         renderCell={renderJournalCell}
+        renderPhoneCard={renderJournalPhoneCard}
         emptyState={
           records.length === 0 ? (
             <RecordTableEmpty

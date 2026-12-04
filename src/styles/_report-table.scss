@@ -318,6 +318,26 @@
   }
 }
 
+// Phones: a comparison stacks in one column: the amount, then "vs" the
+// compared amount, then the change in dollars and percent.
+.report-table__stack,
+.report-table__stack-head {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  padding-block: token('s-1');
+}
+.report-table__stack-head {
+  padding-block: 0;
+}
+.report-table__stack-sub {
+  color: token('text-tertiary');
+  font-size: token('fs-xs');
+  font-weight: token('fw-regular');
+  .money { font-size: inherit; }
+}
+
 @media (pointer: coarse) {
   .report-table__toggle-spacer {
     width: 32px;

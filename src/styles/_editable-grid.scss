@@ -459,6 +459,19 @@ $actions-w: 36px;
   color: token('text-tertiary');
   text-align: center;
 }
+// Phones: the totals and the balance line stick to the foot of the scrolling
+// sheet while any line is in view, so the difference is never out of sight.
+.egrid-list__footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  gap: token('s-1');
+  padding-block: token('s-2');
+  background: token('bg-panel');
+  border-top: 1px solid token('border-color-light');
+  > .egrid__status { margin: 0; }
+}
 .egrid-list__totals {
   display: flex;
   flex-wrap: wrap;

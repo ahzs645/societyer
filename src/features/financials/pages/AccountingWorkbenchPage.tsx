@@ -1,5 +1,6 @@
 import { FinancialVersionCard } from "../../../components/FinancialVersionCard";
 import { AccountingStatementsCard } from "../components/AccountingStatementsCard";
+import { humanise } from "../registers/registerModel";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useCreateIntent } from "@/hooks/useCreateIntent";
 import { useEffect, useMemo, useState } from "react";
@@ -270,6 +271,7 @@ export function AccountingWorkbenchPage() {
   const cashAccounts = chartAccounts.filter((account: any) => ["Asset", "Bank", "Credit"].includes(account.accountType));
   const totalDebit = (postedLines ?? []).reduce((sum, line) => sum + (line.side === "debit" ? line.amountCents : 0), 0);
   const totalCredit = (postedLines ?? []).reduce((sum, line) => sum + (line.side === "credit" ? line.amountCents : 0), 0);
+  const postedEntryCount = useMemo(() => new Set((postedLines ?? []).map((line) => line.journalEntryId)).size, [postedLines]);
   const restrictedBalances = useMemo(() => {
     if (!postedLines || !fundRestrictions) return undefined;
     const totals = new Map<string, number>();
@@ -592,7 +594,8 @@ export function AccountingWorkbenchPage() {
 
       <div className="stat-grid">
         <StatTile label="Chart accounts" value={accounts?.length ?? 0} />
-        <StatTile label="Posted entries" value={journalEntries?.filter((e: any) => e.status === "posted").length ?? 0} />
+        {/* Every posted entry on the books' basis, from the complete ledger (the recent-entries list below holds only 25). */}
+        <StatTile label="Posted entries" value={postedLines ? postedEntryCount : <Skeleton variant="text" width={48} />} />
         <StatTile label="Debit total" value={postedLines ? <Money variant="hero" trimWholeCents cents={totalDebit} /> : <Skeleton variant="text" width={96} />} />
         <StatTile label="Credit total" value={postedLines ? <Money variant="hero" trimWholeCents cents={totalCredit} /> : <Skeleton variant="text" width={96} />} />
       </div>
@@ -732,7 +735,8 @@ export function AccountingWorkbenchPage() {
                 <span className="row" style={{ gap: 4 }}>
                   {(entry.reviewFlags ?? []).includes("before_opening_balance") && <Badge tone="warn">Before opening balances</Badge>}
                   {(entry.reviewFlags ?? []).includes("unmapped_suspense") && <Badge tone="warn">Suspense</Badge>}
-                  <Badge tone={entry.status === "posted" ? "success" : "warn"}>{entry.status}</Badge>
+                  <Money cents={(entry.lines ?? []).reduce((sum: number, line: { side: string; amountCents: number }) => sum + (line.side === "debit" ? line.amountCents : 0), 0)} />
+                  <Badge tone={entry.status === "posted" ? "success" : entry.status === "void" ? "neutral" : "warn"}>{humanise(String(entry.status))}</Badge>
                 </span>
               </summary>
               <ResponsiveTable>

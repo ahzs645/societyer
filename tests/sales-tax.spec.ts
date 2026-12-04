@@ -36,7 +36,8 @@ test("sales tax settings, returns and filing history work in a local workspace",
   await page.clock.setFixedTime(new Date("2026-12-01T20:00:00Z"));
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/app/financials/accounting", { waitUntil: "domcontentloaded" });
+  // Sales tax now sits with Books settings and the change log, not on the accounting tabs.
+  await page.goto("/app/financials/books-settings", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Sales tax", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sales tax", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Settings", exact: true }).click();

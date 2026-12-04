@@ -18,7 +18,8 @@ import { budgetTableColumns, budgetTableRows, type BudgetRowMeta } from "./budge
 import { BASIS_LABELS, describeFilter, isFiltered, toReportFilter } from "./reportFilters";
 import { REPORT_PRESETS, booksFiscalCalendar, formatPeriodRange, rangeProblem } from "./reportPeriods";
 import type { FiscalYearBasis } from "../../../../shared/fiscalYearWindow";
-import { PeriodControl, ReportFilterControls, ReportToolbar } from "./ReportToolbar";
+import { PeriodControl, ReportFilterControls, ReportOptions, ReportToolbar, reportOptionsActive } from "./ReportToolbar";
+import { useIsMobile } from "../../../lib/useIsMobile";
 import type { ReportState, ReportStateActions } from "./useReportState";
 import type { BooksSettingsView, ReportContext } from "./types";
 
@@ -65,6 +66,7 @@ export function BudgetVsActualReport({ context, settings, state, actions }: { co
   const [params, setParams] = useSearchParams();
   const mode: BudgetMode = isMode(params.get("bmode")) ? (params.get("bmode") as BudgetMode) : "month";
   const groupBy: BudgetGroupBy = isGroup(params.get("bgroup")) ? (params.get("bgroup") as BudgetGroupBy) : "none";
+  const isMobile = useIsMobile();
   const rawMonth = params.get("bmonth") ?? "";
   const month = /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : state.today.slice(0, 7);
   const setParam = (key: string, value: string | null) => setParams((current) => {
@@ -119,12 +121,24 @@ export function BudgetVsActualReport({ context, settings, state, actions }: { co
     setDrill({ accountIds: target.accountIds, scope: "period", from: range.start, to: range.end, title: `${row.code ? `${row.code} · ` : ""}${row.title ?? String(row.label)}`, columnLabel: String(column.label), totalCents: row.values?.[column.id] ?? null });
   };
 
+  const groupControl = (
+    <ReportControl label="Group">
+      <Select<BudgetGroupBy> size="sm" value={groupBy} onChange={(next) => setParam("bgroup", next === "none" ? null : next)} options={GROUPS} aria-label="Group rows" />
+    </ReportControl>
+  );
+
   return (
     <section className="books-report budget-report" aria-label={title}>
       <ReportToolbar label="Budget period">
-        <div className="books-report-toolbar__group" role="group" aria-label="Compare">
-          <Segmented<BudgetMode> value={mode} onChange={(next) => setParam("bmode", next === "month" ? null : next)} items={MODES} />
-        </div>
+        {isMobile ? (
+          <ReportControl label="Compare">
+            <Select<BudgetMode> size="sm" value={mode} onChange={(next) => setParam("bmode", next === "month" ? null : next)} options={MODES.map((item) => ({ value: item.id, label: item.label }))} aria-label="Compare" />
+          </ReportControl>
+        ) : (
+          <div className="books-report-toolbar__group" role="group" aria-label="Compare">
+            <Segmented<BudgetMode> value={mode} onChange={(next) => setParam("bmode", next === "month" ? null : next)} items={MODES} />
+          </div>
+        )}
         {mode === "custom" ? (
           <PeriodControl presets={REPORT_PRESETS} preset={state.preset} range={state.range} onPreset={actions.setPreset} onRange={actions.setRange} />
         ) : (
@@ -138,10 +152,10 @@ export function BudgetVsActualReport({ context, settings, state, actions }: { co
             />
           </ReportControl>
         )}
-        <ReportControl label="Group">
-          <Select<BudgetGroupBy> size="sm" value={groupBy} onChange={(next) => setParam("bgroup", next === "none" ? null : next)} options={GROUPS} aria-label="Group rows" />
-        </ReportControl>
+        {!isMobile && groupControl}
       </ReportToolbar>
+      <ReportOptions active={reportOptionsActive(state.basis, state.defaultBasis, state.filter) + (groupBy === "none" ? 0 : 1)}>
+      {isMobile && <ReportToolbar label="Rows">{groupControl}</ReportToolbar>}
       <ReportFilterControls
         basis={state.basis}
         defaultBasis={state.defaultBasis}
@@ -161,6 +175,7 @@ export function BudgetVsActualReport({ context, settings, state, actions }: { co
         </span>
         <button className="btn btn--sm" onClick={complete.refresh}><span>Refresh<span className="finance-label-wide"> report</span></span></button>
       </div>
+      </ReportOptions>
       {complete.error && <p className="field__error" role="alert">{complete.error}</p>}
       {problem ? (
         <p className="books-report__note books-report__note--warn" role="alert">{problem}</p>

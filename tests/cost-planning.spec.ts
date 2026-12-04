@@ -7,6 +7,10 @@ async function pick(page: Page, scope: Locator, label: string, value: string) {
   if (await control.evaluate(element => element.tagName === "SELECT")) await control.selectOption({ label: value });
   else { await control.click(); await page.getByRole("option", { name: value, exact: true }).click(); }
 }
+/** A whole-dollar summary figure: tiles drop ".00" (Money's trimmed hero style), statements keep it. */
+function dollars(amount: string) {
+  return new RegExp(`\\$${amount.replace(/[.,]/g, (c) => `\\${c}`)}(?:\\.00)?(?![\\d,])`);
+}
 async function setChecked(scope: Locator, label: string, checked: boolean) {
   const checkbox = scope.getByRole("checkbox", { name: label, exact: true });
   if (await checkbox.isChecked() !== checked) await scope.getByText(label, { exact: true }).click();
@@ -112,7 +116,7 @@ test("semester funding, recurring costs and confirmed staff assumptions persist 
   await expect(summary).toContainText("$4,570.12");
   await page.getByRole("button", { name: "Costs", exact: true }).click();
   const insurance = page.getByRole("row").filter({ hasText: ANNUAL.name });
-  await expect(insurance).toContainText("$394.52"); await expect(insurance).toContainText("$0.00");
+  await expect(insurance).toContainText("$394.52"); await expect(insurance).toContainText(dollars("0"));
   const monthly = page.getByRole("region", { name: "Monthly forecast", exact: true });
   await expect(monthly).toContainText("$1,212.87"); await expect(monthly).toContainText("$1,157.26");
   await expect(monthly).toContainText("$1,304.40"); await expect(monthly).toContainText("$1,255.35");
@@ -168,13 +172,13 @@ test("complete source pages recalculate planned exclusions and next-term duplica
   }, { period: WINTER, base: MONTHLY });
   await page.goto(`/app/financials/planning?period=${seeded.periodId}`);
   const summary = page.getByRole("region", { name: "Budget summary", exact: true });
-  await expect(summary).toContainText("$105.00");
-  await expect(summary).toContainText("$9,395.00");
+  await expect(summary).toContainText(dollars("105"));
+  await expect(summary).toContainText(dollars("9,395"));
   await expect(page.getByRole("region", { name: "Reusable costs", exact: true })).toContainText("Committed sample 104");
   await expect(page.getByText(/foreign.*exclud|exclud.*currenc/i).first()).toBeVisible();
   await setChecked(page.locator("body"), "Include planned costs", true);
-  await expect(summary).toContainText("$125.00"); await expect(summary).toContainText("$9,375.00");
-  await page.reload(); await expect(summary).toContainText("$125.00");
+  await expect(summary).toContainText(dollars("125")); await expect(summary).toContainText(dollars("9,375"));
+  await page.reload(); await expect(summary).toContainText(dollars("125"));
   await expect(page.getByRole("checkbox", { name: "Include planned costs", exact: true })).toBeChecked();
   await page.getByRole("button", { name: "Duplicate next term", exact: true }).click();
   const dialog = page.getByRole("dialog");
@@ -182,7 +186,7 @@ test("complete source pages recalculate planned exclusions and next-term duplica
   await expect(dialog.getByLabel("End date", { exact: true })).toHaveValue("2027-08-31");
   await expect(dialog.getByLabel("Allocation", { exact: true })).toHaveValue("10000.00");
   await dialog.getByRole("button", { name: "Save period", exact: true }).click();
-  await expect(dialog).toBeHidden(); await expect(summary).toContainText("$0.00");
+  await expect(dialog).toBeHidden(); await expect(summary).toContainText(dollars("0"));
   const persisted = await page.evaluate(async ({ societyId }) => {
     const { localDataClient: client } = await import("/src/lib/localDataClient.ts");
     const periods = await client.query("costPlanning:workspace", { societyId });
@@ -219,7 +223,7 @@ test("finance readers can inspect forecasts while saves, source imports and expo
     return { societyId, periodId, costId, employeeId, subscriptionId };
   }, { period: WINTER, cost: MONTHLY });
   await page.goto(`/app/financials/planning?period=${seeded.periodId}`);
-  await expect(page.getByRole("region", { name: "Budget summary", exact: true })).toContainText("$400.00");
+  await expect(page.getByRole("region", { name: "Budget summary", exact: true })).toContainText(dollars("400"));
   for (const name of ["New period", "Edit period", "Duplicate next term", "Export CSV", "Export Excel", "Download planning PDF"]) {
     const button = page.getByRole("button", { name, exact: true });
     if (await button.count()) await expect(button).toBeDisabled();
@@ -244,5 +248,5 @@ test("finance readers can inspect forecasts while saves, source imports and expo
   for (const field of ["email", "phone", "birthDate", "addressLine1", "addressLine2", "city", "province", "postalCode", "country", "sinSecretVaultItemId", "notes"]) expect(checks.employee).not.toHaveProperty(field);
   expect(checks.failures).toHaveLength(3);
   expect(checks.failures.every(message => /permission|authoriz|forbidden/i.test(message))).toBe(true);
-  await expect(page.getByRole("region", { name: "Budget summary", exact: true })).toContainText("$400.00");
+  await expect(page.getByRole("region", { name: "Budget summary", exact: true })).toContainText(dollars("400"));
 });

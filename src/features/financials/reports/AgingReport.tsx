@@ -27,7 +27,7 @@ import { isIsoDate } from "../../../../shared/booksReports";
 import { ReportControl } from "../components/FinanceReportControls";
 import { AGING_PARTY, AGING_TITLES, agingAgeLabel, agingPdfData, agingSheet } from "./agingExport";
 import { ReportPdfDownload } from "./ReportPdfDownload";
-import { ReportToolbar } from "./ReportToolbar";
+import { ReportOptions, ReportToolbar } from "./ReportToolbar";
 import { SheetDownloadMenu } from "./SheetDownloadMenu";
 import { useCompleteDocuments } from "./useCompleteDocuments";
 import type { ReportContext } from "./types";
@@ -252,25 +252,35 @@ export function AgingReport({ kind, context, today }: { kind: AgingKind; context
   const fileName = `${title} ${asOf}`;
   const emptyLink = kind === "payable" ? { to: "/app/financials/bills", label: "Open bills" } : { to: "/app/invoices", label: "Open invoices" };
 
+  const bucketControls = (
+    <>
+      <div className="books-report-toolbar__group" role="group" aria-label="Age by">
+        <span className="finance-report-control__label">Age by</span>
+        <Segmented<AgingAgeBy> value={ageBy} onChange={(value) => update({ age: value === "document" ? "document" : null })} items={AGE_BY_ITEMS} />
+      </div>
+      <ReportControl label="Periods">
+        <Select size="sm" value={String(layout.periods)} onChange={(value) => update({ periods: Number(value) === AGING_DEFAULT_PERIODS ? null : value })} options={PERIOD_OPTIONS} />
+      </ReportControl>
+      <PeriodDaysInput value={layout.periodDays} onChange={(days) => update({ days: days === AGING_DEFAULT_PERIOD_DAYS ? null : String(days) })} />
+    </>
+  );
+  const partyControl = (
+    <ReportControl label={party}>
+      <input className="input input--sm aging-report__search" type="search" placeholder={`Search ${party.toLowerCase()}s`} value={partySearch} onChange={(event) => update({ party: event.target.value || null })} />
+    </ReportControl>
+  );
+
   return (
     <section className="books-report aging-report" aria-label={title}>
       <ReportToolbar label="Aging options">
         <ReportControl label="As of">
           <DatePicker size="sm" clearable={false} value={asOf} onChange={(value) => update({ asof: value && value !== today ? value : null })} />
         </ReportControl>
-        <div className="books-report-toolbar__group" role="group" aria-label="Age by">
-          <span className="finance-report-control__label">Age by</span>
-          <Segmented<AgingAgeBy> value={ageBy} onChange={(value) => update({ age: value === "document" ? "document" : null })} items={AGE_BY_ITEMS} />
-        </div>
-        <ReportControl label="Periods">
-          <Select size="sm" value={String(layout.periods)} onChange={(value) => update({ periods: Number(value) === AGING_DEFAULT_PERIODS ? null : value })} options={PERIOD_OPTIONS} />
-        </ReportControl>
-        <PeriodDaysInput value={layout.periodDays} onChange={(days) => update({ days: days === AGING_DEFAULT_PERIOD_DAYS ? null : String(days) })} />
+        {isMobile ? partyControl : bucketControls}
       </ReportToolbar>
-      <ReportToolbar label="Aging filters">
-        <ReportControl label={party}>
-          <input className="input input--sm aging-report__search" type="search" placeholder={`Search ${party.toLowerCase()}s`} value={partySearch} onChange={(event) => update({ party: event.target.value || null })} />
-        </ReportControl>
+      <ReportOptions active={(ageBy === "due" ? 0 : 1) + (layout.periods === AGING_DEFAULT_PERIODS ? 0 : 1) + (layout.periodDays === AGING_DEFAULT_PERIOD_DAYS ? 0 : 1) + (params.get("currency") ? 1 : 0)}>
+      <ReportToolbar label={isMobile ? "Age buckets" : "Aging filters"}>
+        {isMobile ? bucketControls : partyControl}
         {report && report.currencies.length > 1 && (
           <ReportControl label="Currency">
             <Select size="sm" value={currency} onChange={(value) => update({ currency: value })} options={report.currencies.map((code) => ({ value: code, label: code }))} />
@@ -278,16 +288,19 @@ export function AgingReport({ kind, context, today }: { kind: AgingKind; context
         )}
       </ReportToolbar>
 
-      <div className="financials-snapshot books-report__note" role="status">
-        <span className="financials-snapshot__text">
-          {complete.documents
-            ? <>{kind === "payable" ? "Bills" : "Invoices"} loaded at {formatDateTime(complete.documents.loadedAtISO)}.<span className="finance-label-wide"> Refresh after recording payments.</span></>
-            : `Loading ${kind === "payable" ? "bills" : "invoices"}: ${complete.progress.toLocaleString()}…`}
-        </span>
-        <button className="btn btn--sm" onClick={complete.refresh}><span>Refresh<span className="finance-label-wide"> report</span></span></button>
+      <div className="books-report__meta">
+        <div className="financials-snapshot books-report__note" role="status">
+          <span className="financials-snapshot__text">
+            {complete.documents
+              ? <>{kind === "payable" ? "Bills" : "Invoices"} loaded at {formatDateTime(complete.documents.loadedAtISO)}.<span className="finance-label-wide"> Refresh after recording payments.</span></>
+              : `Loading ${kind === "payable" ? "bills" : "invoices"}: ${complete.progress.toLocaleString()}…`}
+          </span>
+          <button className="btn btn--sm" onClick={complete.refresh}><span>Refresh<span className="finance-label-wide"> report</span></span></button>
+        </div>
+        {context.canExport && <ReportPdfDownload societyId={context.societyId} report={pdfReport} filename={fileName} />}
       </div>
+      </ReportOptions>
       {complete.error && <p className="field__error" role="alert">{complete.error}</p>}
-      {context.canExport && <ReportPdfDownload societyId={context.societyId} report={pdfReport} filename={fileName} />}
 
       {report && (
         <div className="stat-grid aging-report__tiles">

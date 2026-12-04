@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
-import { DatePicker } from "@/components/DatePicker";
 import { Field, EmptyState, SkeletonRows } from "@/components/ui";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useToast } from "@/components/Toast";
@@ -14,7 +13,11 @@ import { budgetVariance, formatMoney } from "@/lib/money";
 import { escapeCsvCell } from "@/lib/csv";
 import { buildAccountingStatements, buildProgramSummary } from "../../../../shared/accountingStatements";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { todayDateOnly } from "../../../../shared/dateOnly";
+import { useSociety } from "../../../hooks/useSociety";
+import { organizationTodayISO } from "../../../lib/dateRanges";
+import { useBooksSettings } from "../settings/booksSettings";
+import { PeriodControl } from "../reports/ReportToolbar";
+import { REPORT_PRESETS, booksFiscalCalendar, presetRange, type DateRange, type RangePreset } from "../reports/reportPeriods";
 import { FinancialStatementsReport } from "./FinancialStatementsReport";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { downloadXlsx } from "@/lib/xlsx";
@@ -32,9 +35,14 @@ import {
 } from "../lib/ledgerReports";
 
 export function AccountingStatementsCard({ societyId }: { societyId: Id<"societies"> }) {
-  const today = todayDateOnly();
-  const [from, setFrom] = useState(`${today.slice(0, 4)}-01-01`);
-  const [to, setTo] = useState(today);
+  const society = useSociety();
+  const today = organizationTodayISO(society);
+  const settings = useBooksSettings(societyId);
+  const fiscal = useMemo(() => booksFiscalCalendar(settings ?? {}), [settings]);
+  // The reports' period control: fiscal year to date unless another preset or a custom range is picked.
+  const [preset, setPreset] = useState<RangePreset>("fiscal-ytd");
+  const [custom, setCustom] = useState<DateRange | null>(null);
+  const { from, to } = preset === "custom" && custom ? custom : presetRange(preset === "custom" ? "fiscal-ytd" : preset, today, fiscal);
   const [compare, setCompare] = useState(true);
   const [fund, setFund] = useState<FundFilter>("all");
   const { canExport, canWrite } = useFinancePermissions();
@@ -120,7 +128,21 @@ export function AccountingStatementsCard({ societyId }: { societyId: Id<"societi
   return <section className="card" aria-label="Financial statements">
     <div className="card__head"><h2 className="card__title">Financial statements</h2><InfoPopover label="About financial statements"><p>Balance sheet as at the end date and income statement for the selected period, from posted journals. The prior-year columns repeat the same dates one year earlier (statutory comparatives). Select any amount to see the journal lines behind it. Import and reconcile source records before comparing with historical statements. Currencies are reported separately.</p></InfoPopover><Link className="btn-action books-card-link" to="/app/financials/reports/balance-sheet">Monthly reports</Link><div className="accounting-statements__download" role="group" aria-label="Download statements"><button className="btn-action" onClick={() => void downloadExcel()} disabled={downloadDisabled || exporting} aria-label="Download statements Excel"><FileSpreadsheet size={12} aria-hidden="true" /> Excel</button><button className="btn-action" onClick={download} disabled={downloadDisabled} aria-label="Download statements CSV"><Download size={12} aria-hidden="true" /> CSV</button></div></div>
     <div className="card__body col accounting-statements__body">
-    <div className="financials-control-row"><Field label="Report from"><DatePicker value={from} onChange={setFrom} /></Field><Field label="Report to"><DatePicker value={to} onChange={setTo} /></Field></div>
+    <div className="books-report-toolbar" role="group" aria-label="Statement period">
+      <PeriodControl
+        presets={REPORT_PRESETS}
+        preset={preset}
+        range={{ from, to }}
+        onPreset={(next) => {
+          if (next === "custom") setCustom({ from, to });
+          setPreset(next);
+        }}
+        onRange={(next) => {
+          setCustom(next);
+          setPreset("custom");
+        }}
+      />
+    </div>
     <div className="finance-report-toolbar">
       <CompareToggle checked={compare} onChange={setCompare} />
       <FundFilterChips funds={funds} value={fund} onChange={setFund} showUnrestricted={hasUnrestrictedLines(ledger ?? [])} />

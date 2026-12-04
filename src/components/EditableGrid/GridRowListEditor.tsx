@@ -160,6 +160,9 @@ export function GridRowListEditor<R extends GridRow>({
         {rows.length === 0 && <li className="egrid-list__empty">No {rowNoun}s yet.</li>}
       </ul>
 
+      {/* Totals and the balance stay in view at the foot of the sheet while lines are edited. */}
+      {(totals.length > 0 || summary) && (
+      <div className="egrid-list__footer">
       {totals.length > 0 && (
         <dl className="egrid-list__totals">
           {totals.map((col) => (
@@ -171,6 +174,8 @@ export function GridRowListEditor<R extends GridRow>({
         </dl>
       )}
       {summary && <div className="egrid__status">{summary}</div>}
+      </div>
+      )}
 
       <Modal
         open={Boolean(editing)}
