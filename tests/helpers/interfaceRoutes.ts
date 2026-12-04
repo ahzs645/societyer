@@ -50,6 +50,7 @@ export const INTERFACE_ROUTES: InterfaceRoute[] = [
   { pattern: "/account/link/confirm", path: "/demo/account/link/confirm", kind: "public", fixture: "route", redirectTo: "/demo/app" },
   { pattern: "/handoff", path: "/demo/handoff", kind: "public", fixture: "route", redirectTo: "/demo/app" },
   { pattern: "/pay/:token", path: "/demo/pay/interface-audit-missing", kind: "public", fixture: "invalid-token" },
+  { pattern: "/my-pay/:token", path: "/demo/my-pay/interface-audit-missing", kind: "public", fixture: "invalid-token" },
   {
     "pattern": "/invite/:token",
     "path": "/demo/invite/interface-audit-missing",

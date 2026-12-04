@@ -19,9 +19,10 @@ test('qualified physical EHT locations persist, reconcile exact annual cents and
   await tabs.getByRole('tab', { name: 'Employer setup', exact: true }).click();
   await page.getByRole('button', { name: 'Configure employer year', exact: true }).click();
   let form = page.getByRole('form', { name: 'Employer setup', exact: true });
-  await form.getByLabel('Pay frequency', { exact: true }).click();
-  await page.getByRole('option', { name: 'semimonthly', exact: true }).click();
-  await form.getByLabel('Actual pay dates', { exact: true }).fill(Array.from({ length: 12 }, (_, i) => [7, 22].map(day => `2026-${String(i + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`)).flat().join('\n'));
+  await form.getByLabel('How often people are paid', { exact: true }).click();
+  await page.getByRole('option', { name: 'Twice a month', exact: true }).click();
+  await form.getByRole('button', { name: 'Enter dates by hand instead', exact: true }).click();
+  await form.getByLabel('Pay dates', { exact: true }).fill(Array.from({ length: 12 }, (_, i) => [7, 22].map(day => `2026-${String(i + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`)).flat().join('\n'));
   await form.getByLabel('EHT employer class', { exact: true }).click();
   await page.getByRole('option', { name: 'charitable nonprofit', exact: true }).click();
   for (const [label, value] of [

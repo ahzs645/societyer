@@ -81,6 +81,7 @@ import { procurementAnalyticsTables } from "./tables/procurementAnalytics";
 import { taskAttachmentTables } from "./tables/taskAttachments";
 import { listViewTables } from "./tables/listViews";
 import { payStatementTables } from "./tables/payStatements";
+import { payrollSelfServiceTables } from "./tables/payrollSelfService";
 import { payableTables } from "./tables/payables";
 import { fundAccountingTables } from "./tables/fundAccounting";
 import { ledgerChangeTables } from "./tables/ledgerChanges";
@@ -117,6 +118,7 @@ export default defineSchema({
   ...taskAttachmentTables,
   ...listViewTables,
   ...payStatementTables,
+  ...payrollSelfServiceTables,
   ...fundAccountingTables,
   ...payableTables,
   ...ledgerChangeTables,

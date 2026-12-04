@@ -6,6 +6,7 @@ import type {
 } from "./payrollDeductions";
 import type { PayrollRuleProvenance } from "./payrollRules";
 import type { PayrollTd1Declaration } from "./payrollTd1Settings";
+import type { PayScheduleSettings } from "./payrollPaySchedule";
 import type { PayrollStatement } from "./payrollReporting";
 import type {
   BcEarningsInput,
@@ -19,7 +20,9 @@ export type PayrollFrequency =
   | "weekly"
   | "biweekly"
   | "semimonthly"
-  | "monthly";
+  | "monthly"
+  | "quarterly"
+  | "annual";
 export type PayrollRunType =
   | "regular"
   | "bonus"
@@ -86,6 +89,8 @@ export type PayrollEmployerSettingsFields = {
   year: number;
   payFrequency: PayrollFrequency;
   payDates: string[];
+  /** How `payDates` was generated; absent on calendars typed in by hand. */
+  paySchedule?: PayScheduleSettings;
   eiEmployerMultiplier: number;
   reducedEiRateEvidence?: string;
   uniformEmployerAssumptionsConfirmed?: boolean;

@@ -152,7 +152,7 @@ test("reviewed settings propagate through native money, freshness guard, frozen 
   await expect(preview).toContainText(ruleName);
   await activate(preview.getByRole("button", { name: "Save payroll draft", exact: true }));
   const saved = page.getByRole("region", { name: "Saved payroll calculation", exact: true });
-  await expect(saved).toContainText("draft · version");
+  await expect(saved).toContainText("Draft Version");
   const id = new URL(page.url()).searchParams.get("calculation")!;
   expect(id).toBeTruthy();
   const readRecord = () => page.evaluate(async ({ societyId, id }) => {
@@ -180,16 +180,16 @@ test("reviewed settings propagate through native money, freshness guard, frozen 
   await expect(preview.getByRole("alert")).toHaveCount(0);
   await expect(preview).toContainText("$142.78");
   await activate(preview.getByRole("button", { name: "Save payroll draft", exact: true }));
-  await expect(saved).toContainText("draft · version 2");
+  await expect(saved).toContainText("Draft Version 2");
   const fresh = await readRecord();
   expect(fresh._id).toBe(id);
   expect(fresh.sourceFingerprint).not.toBe(draft.sourceFingerprint);
   expect(fresh.result.employees[0].deductions.additionalIncomeTaxCents).toBe(5000);
   await activate(saved.getByRole("button", { name: "Approve calculation", exact: true }));
-  await expect(saved).toContainText("approved · version");
-  await saved.getByRole("checkbox", { name: "Post balanced accrual journal", exact: true }).check();
+  await expect(saved).toContainText("Approved Version");
+  await saved.getByRole("checkbox", { name: /^Post this run to the ledger/ }).check();
   await activate(saved.getByRole("button", { name: "Finalize calculation", exact: true }));
-  await expect(saved).toContainText("finalized · version");
+  await expect(saved).toContainText("Finalized Version");
   const finalized = await readRecord();
   expect(finalized.result.totals.netCents).toBe(14278);
   expect(finalized.journalEntryIds).toHaveLength(1);
@@ -217,7 +217,7 @@ test("reviewed settings propagate through native money, freshness guard, frozen 
   expect(currentDeclarations.find((row: any) => row.effectiveFrom === "2026-05-14").additionalTaxCents).toBe(7500);
   await page.goto(`/app/payroll/calculator?tab=records&calculation=${id}`);
   await page.reload();
-  await expect(saved).toContainText("finalized · version");
+  await expect(saved).toContainText("Finalized Version");
   await expect(saved).toContainText("$142.78");
   await expect(saved.getByRole("button", { name: "Edit draft inputs", exact: true })).toHaveCount(0);
   const frozen = await readRecord();

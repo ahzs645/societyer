@@ -484,12 +484,12 @@ export function bcSalaryCalendarBounds(input: { periodStart: string; payPeriodsP
   return day <= 15 ? { calendarPeriodStart: `${month}-01`, calendarPeriodEnd: `${month}-15` } : { calendarPeriodStart: `${month}-16`, calendarPeriodEnd: `${month}-${end}` };
 }
 
-export function validateBcPayTiming(input: { periodStart: string; periodEnd: string; payDate: string; frequency: 'weekly' | 'biweekly' | 'semimonthly' | 'monthly'; termination?: { by: 'employer' | 'employee'; at: string; paidAt?: string } }) {
+export function validateBcPayTiming(input: { periodStart: string; periodEnd: string; payDate: string; frequency: 'weekly' | 'biweekly' | 'semimonthly' | 'monthly' | 'quarterly' | 'annual'; termination?: { by: 'employer' | 'employee'; at: string; paidAt?: string } }) {
   dateMs(input.periodStart); dateMs(input.periodEnd); dateMs(input.payDate);
   const blockers: string[] = [];
   const days = daysBetween(input.periodStart, input.periodEnd) + 1;
   if (days <= 0 || days > 16) blockers.push('Ordinary B.C. pay periods must cover no more than 16 days.');
-  if (input.frequency === 'monthly') blockers.push('Ordinary B.C. wages must be paid at least twice monthly.');
+  if (input.frequency === 'monthly' || input.frequency === 'quarterly' || input.frequency === 'annual') blockers.push('Ordinary B.C. wages must be paid at least twice monthly.');
   const dueDate = addDays(input.periodEnd, 8);
   if (input.payDate < input.periodEnd || input.payDate > dueDate) blockers.push(`Regular wages are due by ${dueDate}, within eight days after period end.`);
   let finalPayDueAt: string | undefined;

@@ -17,6 +17,16 @@ import {
 } from "../shared/functions/businessRegisters";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 import { linkProviderDrawsPortable } from "../shared/functions/payrollProviderDraws";
+import { saveSelfApprovalPortable } from "../shared/functions/payrollSignoff";
+import {
+  ledgerAccountsPortable,
+  ledgerStatusPortable,
+  postRegisterRunPortable,
+  registerRunPostingPortable,
+  saveEhtAccountPortable,
+  saveLedgerAccountsPortable,
+} from "../shared/functions/payrollLedgerPosting";
+import { payrollLedgerAccountsValidator } from "./tables/payrollLedgerFields";
 import { payRunLineValidator, payrollLiveUseValidator, providerHandlesValidator } from "./tables/businessRegisters";
 import { payrollProviderCatalog, readPayrollProvider } from "./providers/payroll/service";
 
@@ -212,4 +222,50 @@ export const linkProviderDraws = authorizedMutation("payroll:linkProviderDraws",
   args: { societyId: v.id("societies") },
   returns: v.object({ linked: v.number(), alreadyLinked: v.number(), ambiguous: v.number(), unmatched: v.number(), clearingEntries: v.number() }),
   handler: async (ctx, args) => linkProviderDrawsPortable(await toPortableMutationCtx(ctx), args),
+});
+
+// Which pay runs are in the books, and whether calculated runs post by default.
+export const ledgerStatus = authorizedQuery("payroll:ledgerStatus", query)({
+  args: { societyId: v.id("societies"), year: v.optional(v.number()) },
+  returns: v.any(),
+  handler: async (ctx, args) => ledgerStatusPortable(await toPortableQueryCtx(ctx), args),
+});
+
+// The payroll accounts: one payable per party owed.
+export const ledgerAccounts = authorizedQuery("payroll:ledgerAccounts", query)({
+  args: { societyId: v.id("societies") },
+  returns: v.any(),
+  handler: async (ctx, args) => ledgerAccountsPortable(await toPortableQueryCtx(ctx), args),
+});
+
+export const saveLedgerAccounts = authorizedMutation("payroll:saveLedgerAccounts", mutation)({
+  args: { societyId: v.id("societies"), accounts: payrollLedgerAccountsValidator },
+  returns: v.null(),
+  handler: async (ctx, args) => saveLedgerAccountsPortable(await toPortableMutationCtx(ctx), args),
+});
+
+// Posting a run entered by hand or imported, from its totals.
+export const registerRunPosting = authorizedQuery("payroll:registerRunPosting", query)({
+  args: { societyId: v.id("societies"), id: v.id("payRuns") },
+  returns: v.any(),
+  handler: async (ctx, args) => registerRunPostingPortable(await toPortableQueryCtx(ctx), args),
+});
+
+export const postRegisterRun = authorizedMutation("payroll:postRegisterRun", mutation)({
+  args: { societyId: v.id("societies"), id: v.id("payRuns"), confirmNotInBooks: v.optional(v.boolean()) },
+  returns: v.id("journalEntries"),
+  handler: async (ctx, args) => postRegisterRunPortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const saveEhtAccount = authorizedMutation("payroll:saveEhtAccount", mutation)({
+  args: { societyId: v.id("societies"), ehtAccountNumber: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => saveEhtAccountPortable(await toPortableMutationCtx(ctx), args),
+});
+
+// Owners only: let the person who prepared a pay run approve it too.
+export const saveSelfApproval = authorizedMutation("payroll:saveSelfApproval", mutation)({
+  args: { societyId: v.id("societies"), allowPayrollSelfApproval: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => saveSelfApprovalPortable(await toPortableMutationCtx(ctx), args),
 });

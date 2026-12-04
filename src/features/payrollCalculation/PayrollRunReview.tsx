@@ -17,10 +17,13 @@ import { Select } from "../../components/Select";
 import { formatDate } from "../../lib/format";
 import { usePermissions } from "../../hooks/usePermissions";
 import { employeeHref, payRunHref } from "../businessRegisters/payrollLinks";
-import { PayrollCalculationResult } from "./PayrollCalculationResult";
 import { PayrollRuleSnapshot } from "./PayrollRuleSnapshot";
-import { PayrollStatementActions } from "./PayrollStatementActions";
+import { PayrollPayTable } from "./PayrollPayTable";
+import { PayrollStatusBadge, payrollRunTypeLabel } from "./payrollStatus";
 import { PayrollEhtReconciliationPanel } from "./PayrollEhtReconciliationPanel";
+import { PayrollRunSignoff } from "./PayrollRunSignoff";
+import { PayrollRunStatementsPanel } from "../payrollSelfService/RunStatementActions";
+import { journalEntryHref, PayrollCalculationLedgerStatus, PayrollPostingToggle, usePayrollPostingReadiness } from "./PayrollLedgerControls";
 import { payrollFailure, usePayrollPages } from "./payrollUi";
 import {
   formCheck,
@@ -126,7 +129,7 @@ export function PayrollResultReview({
       )}
       {result.blockers.length > 0 && (
         <div role="alert" className="payroll-calculator__blockers">
-          <h2>Resolve before approval</h2>
+          <h2>Fix before approval</h2>
           <ul>
             {result.blockers.map((blocker, index) => (
               <li key={index}>{blocker}</li>
@@ -136,7 +139,7 @@ export function PayrollResultReview({
       )}
       {result.warnings.length > 0 && (
         <div className="payroll-calculator__notice">
-          <h2>Review warnings</h2>
+          <h2>Check before approval</h2>
           <ul>
             {result.warnings.map((warning, index) => (
               <li key={index}>{warning}</li>
@@ -146,245 +149,25 @@ export function PayrollResultReview({
       )}
       <section
         className="payroll-calculator__notice"
-        aria-label="Scheduled payroll period evidence"
+        aria-label="Pay schedule"
       >
-        <strong>Applicable regular pay date:</strong>{" "}
+        <strong>Regular pay date this run counts as:</strong>{" "}
         {result.input.regularPayDate
           ? formatDate(result.input.regularPayDate)
           : deductionSchedule
-            ? "Automatic from the reviewed regular calendar or exact prior regular period"
-            : "Not yet resolved"}
+            ? "Taken from the pay schedule"
+            : "Not found yet"}
         {deductionSchedule && (
           <p>
-            CRA regular period {deductionSchedule.periodNumber} of{" "}
-            {deductionSchedule.payPeriodsPerYear}. Actual payment date:{" "}
+            Pay period {deductionSchedule.periodNumber} of{" "}
+            {deductionSchedule.payPeriodsPerYear} for tax tables. Paid on{" "}
             {formatDate(result.input.payDate)}.
           </p>
         )}
       </section>
-      <p>
-        <strong>Run totals:</strong> Cash{" "}
-        <Money cents={result.totals.cashCents} currency="CAD" /> · Net{" "}
-        <Money cents={result.totals.netCents} currency="CAD" /> · Full employer
-        cost <Money cents={result.totals.employerCostCents} currency="CAD" />
-      </p>
-      {result.employees.map((employee) => (
-        <div key={employee.employeeId}>
-          {(employee.vacationBalanceComplete !== undefined ||
-            result.input.vacationPayouts?.some(
-              (payout) => payout.employeeId === employee.employeeId,
-            )) && (
-            <section
-              className="payroll-calculator__notice"
-              aria-label={`${employee.employeeName} vacation liability and payouts`}
-            >
-              <h3>Reviewed vacation pay · {employee.employeeName}</h3>
-              <p>
-                Server-derived prior vacation liability:{" "}
-                {employee.vacationBalanceComplete === true &&
-                employee.vacationBalanceBeforeCents !== undefined ? (
-                  <Money
-                    cents={employee.vacationBalanceBeforeCents}
-                    currency="CAD"
-                  />
-                ) : (
-                  "Unknown — review the complete monetary opening and prior payroll."
-                )}
-              </p>
-              {result.input.vacationPayouts
-                ?.filter((payout) => payout.employeeId === employee.employeeId)
-                .map((payout, index) => (
-                  <div key={index}>
-                    <p>
-                      <Money cents={payout.amountCents} currency="CAD" /> ·{" "}
-                      {payout.treatment.replaceAll("_", " ")} ·{" "}
-                      {payout.sourceReference}
-                    </p>
-                    <p>
-                      Actual insurable hours:{" "}
-                      {payout.insurableMinutes === undefined
-                        ? "Unknown"
-                        : (payout.insurableMinutes / 60).toLocaleString(
-                            undefined,
-                            { maximumFractionDigits: 6 },
-                          )}
-                      {payout.vacationRequestId
-                        ? ` · Approved/taken request ${payout.vacationRequestId}`
-                        : " · Reviewed manual source"}
-                      .
-                    </p>
-                  </div>
-                ))}
-              {employee.priorVacationLiabilityReleasedCents !== undefined && (
-                <p>
-                  Prior liability released in this calculation:{" "}
-                  <Money
-                    cents={employee.priorVacationLiabilityReleasedCents}
-                    currency="CAD"
-                  />
-                  .
-                </p>
-              )}
-            </section>
-          )}
-          {result.input.employerCostOverrides
-            ?.filter((override) => override.employeeId === employee.employeeId)
-            .map((override, index) => (
-              <details
-                key={`run-cost:${index}`}
-                className="payroll-calculator__notice"
-              >
-                <summary>
-                  Retained actual employer-cost instruction ·{" "}
-                  {employee.employeeName}
-                </summary>
-                <p>{override.evidence}</p>
-                <dl className="payroll-calculator__amounts">
-                  {(
-                    [
-                      ["Employer benefits", override.benefitsCents],
-                      ["Employer pension", override.pensionCents],
-                      [
-                        "Benefits already in earnings",
-                        override.benefitsAlreadyInEarningsCents,
-                      ],
-                      [
-                        "Pension already in earnings",
-                        override.pensionAlreadyInEarningsCents,
-                      ],
-                    ] as const
-                  ).map(([label, amount]) => (
-                    <div key={label}>
-                      <dt>{label}</dt>
-                      <dd>
-                        {amount === undefined ? (
-                          "Applicable server defaults"
-                        ) : (
-                          <Money cents={amount} currency="CAD" />
-                        )}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </details>
-            ))}
-          {employee.ehtLocationId && (
-            <details className="payroll-calculator__notice">
-              <summary>
-                Retained EHT location attribution · {employee.employeeName}
-              </summary>
-              <p>
-                {employee.ehtLocationId} ·{" "}
-                {employee.ehtAttributionBasis?.replaceAll("_", " ")}
-              </p>
-              <p>{employee.ehtAttributionEvidence}</p>
-            </details>
-          )}
-          {employee.earningsInput?.salary?.proration && (
-            <details className="payroll-calculator__notice">
-              <summary>
-                Retained salary proration evidence · {employee.employeeName}
-              </summary>
-              <p>
-                {employee.earningsInput.salary.proration.reviewed
-                  ? "Reviewed"
-                  : "Review required"}{" "}
-                · {employee.earningsInput.salary.proration.basis} ·{" "}
-                {employee.earningsInput.salary.proration.evidence}
-              </p>
-              <p>
-                Covered period {formatDate(result.input.periodStart)}–
-                {formatDate(result.input.periodEnd)}.
-              </p>
-            </details>
-          )}
-          {employee.statement ? (
-            <>
-              <PayrollCalculationResult
-                statement={employee.statement}
-                warnings={employee.warnings}
-                blockers={employee.blockers}
-                frozen={frozen}
-              />
-              <PayrollStatementActions
-                societyId={societyId}
-                statement={employee.statement}
-              />
-            </>
-          ) : (
-            <section
-              className="card payroll-calculator__panel"
-              aria-label={`${employee.employeeName} calculation blockers`}
-            >
-              <div className="card__head">
-                <h2 className="card__title">{employee.employeeName}</h2>
-              </div>
-              <div className="card__body">
-                <p className="muted">
-                  Complete the required source assumptions before a calculated
-                  statement is available.
-                </p>
-                <ul>
-                  {employee.blockers.map((blocker, index) => (
-                    <li key={index}>{blocker}</li>
-                  ))}
-                  {employee.warnings.map((warning, index) => (
-                    <li key={`warning:${index}`}>{warning}</li>
-                  ))}
-                </ul>
-              </div>
-            </section>
-          )}
-          {employee.allocations && employee.allocations.length > 0 && (
-            <section
-              className="card payroll-calculator__panel"
-              aria-label="Calculated employer cost allocations"
-            >
-              <div className="card__head">
-                <h3 className="card__title">
-                  Employer cost allocations · {employee.employeeName}
-                </h3>
-              </div>
-              <div className="card__body">
-                <div className="payroll-calculator__table-wrap">
-                  <table className="table table--report">
-                    <thead>
-                      <tr>
-                        <th>Allocation</th>
-                        <th>Share</th>
-                        <th>Fund / program / grant</th>
-                        <th>Full cost</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {employee.allocations.map((allocation, index) => (
-                        <tr key={index}>
-                          <th scope="row">{allocation.label}</th>
-                          <td>{(allocation.shareBps / 100).toFixed(2)}%</td>
-                          <td>
-                            {[
-                              allocation.fundRestrictionId,
-                              allocation.programCode,
-                              allocation.grantId,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ") || "Unrestricted"}
-                          </td>
-                          <td>
-                            <Money cents={allocation.totalCents} currency="CAD" />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </section>
-          )}
-        </div>
-      ))}
+      <PayrollPayTable societyId={societyId} result={result} frozen={frozen} />
       <details className="payroll-calculator__panel">
-        <summary>Run rule editions and source fingerprint</summary>
+        <summary>Rules and sources used for this run</summary>
         <p>
           {result.rules.editions.join(" · ") ||
             "No supported rule edition selected"}
@@ -433,7 +216,7 @@ export function PayrollPreview({
   return (
     <section aria-label="Live payroll preview">
       {!result ? (
-        <p role="status">Calculating from saved payroll sources…</p>
+        <p role="status">Calculating pay…</p>
       ) : (
         <>
           <PayrollResultReview societyId={societyId} result={result} />
@@ -462,8 +245,8 @@ export function PayrollPreview({
             {busy ? "Saving payroll draft…" : "Save payroll draft"}
           </button>
           <p className="muted">
-            Saving recomputes on the server. Drafts may retain blockers for
-            later correction; approval requires complete supported inputs.
+            Saving checks the numbers again. A draft can be saved with things
+            still to fix; approval needs everything above resolved.
           </p>
         </>
       )}
@@ -684,11 +467,14 @@ export function PayrollSavedReview({
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [post, setPost] = useState(false),
+    // null: not chosen, so it follows whether the payroll accounts are set up.
+    [post, setPost] = useState<boolean | null>(null),
     [reversing, setReversing] = useState(false),
     [payment, setPayment] = useState(false);
   const navigate = useNavigate();
   const canReadEmployees = usePermissions().can("employees:read");
+  const postingReadiness = usePayrollPostingReadiness(societyId, response?.detail?.input?.payDate);
+  const postToLedger = post ?? Boolean(postingReadiness?.ready);
   async function action(operation: () => Promise<unknown>, message: string) {
     setBusy(true);
     setError("");
@@ -702,12 +488,13 @@ export function PayrollSavedReview({
       setBusy(false);
     }
   }
-  if (!response) return <p role="status">Loading frozen payroll record…</p>;
+  if (!response) return <p role="status">Loading pay run…</p>;
   const record = response.detail;
   if (!record)
     return (
       <p role="alert">
-        This payroll calculation is unavailable in the current organization.
+        This pay run isn't available. It may have been removed, or it belongs
+        to another workspace.
       </p>
     );
   const mutable = record.status === "draft",
@@ -722,9 +509,12 @@ export function PayrollSavedReview({
     <section aria-label="Saved payroll calculation">
       <div className="payroll-calculator__heading">
         <div>
-          <h2>Saved calculation · {formatDate(record.input.payDate)}</h2>
-          <p>
-            {record.status} · version {record.version} · {record._id}
+          <h2>
+            {payrollRunTypeLabel(record.input.runType)} paid{" "}
+            {formatDate(record.input.payDate)}
+          </h2>
+          <p className="payroll-calculator__status-line">
+            <PayrollStatusBadge status={record.status} /> Version {record.version}
           </p>
         </div>
         {mutable && (
@@ -748,6 +538,7 @@ export function PayrollSavedReview({
           {notice}
         </p>
       )}
+      {finalized && <PayrollRunStatementsPanel societyId={societyId} calculationId={record._id} />}
       <PayrollResultReview
         societyId={societyId}
         result={record.result}
@@ -768,10 +559,13 @@ export function PayrollSavedReview({
         </div>
         <div className="card__body">
           <p className="muted">
-            Review this concrete saved result before approval. Finalization
-            creates the payroll register record and optional accrual journal.
-            Payments and external filings are separate actions.
+            {mutable
+              ? "Check each person's pay above. Approving locks these amounts; nothing is paid or recorded yet, and the draft can still be edited until it's approved."
+              : approved
+                ? "Finalizing records this run in the payroll register and, if you choose, posts its journal to the books. It doesn't send money or file anything with the CRA; you pay people and remit separately."
+                : "This run is finished. Link the bank payment when people have been paid, and post it to the books if it isn't there yet."}
           </p>
+          <PayrollRunSignoff societyId={societyId} calculationId={id} />
           <div className="payroll-calculator__actions">
             {mutable && (
               <button
@@ -798,15 +592,7 @@ export function PayrollSavedReview({
             )}
             {approved && (
               <>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={post}
-                    onChange={(e) => setPost(e.target.checked)}
-                    disabled={!canWrite || busy}
-                  />{" "}
-                  Post balanced accrual journal
-                </label>
+                <PayrollPostingToggle checked={postToLedger} onChange={setPost} readiness={postingReadiness} disabled={!canWrite || busy} />
                 <button
                   type="button"
                   className="btn btn--accent"
@@ -818,9 +604,11 @@ export function PayrollSavedReview({
                           societyId,
                           id,
                           idempotencyKey: `payroll-finalize:${id}:v${record.version}`,
-                          postToLedger: post,
+                          postToLedger,
                         }),
-                      "Payroll finalized. No deposit or external filing was initiated.",
+                      postToLedger
+                        ? "Payroll finalized and posted to the ledger. No deposit or external filing was initiated."
+                        : "Payroll finalized. It isn't in the books yet; post it to the ledger when you're ready. No deposit or external filing was initiated.",
                     )
                   }
                 >
@@ -871,19 +659,22 @@ export function PayrollSavedReview({
           </div>
           {record.payRunId && (
             <p>
-              Recorded pay run: {record.payRunId} ·{" "}
-              <Link to={payRunHref(record.payRunId)}>Open in payroll register</Link>
+              Recorded in the payroll register ·{" "}
+              <Link to={payRunHref(record.payRunId)}>Open pay run</Link>
             </p>
           )}
-          {record.journalEntryIds?.length ? (
-            <details>
-              <summary>Retained journal references</summary>
+          <PayrollCalculationLedgerStatus societyId={societyId} calculationId={id} status={record.status} journalEntryIds={record.journalEntryIds} hasPayments={linkedPayments.length > 0} canWrite={canWrite} />
+          {record.journalEntryIds && record.journalEntryIds.length > 1 ? (
+            <div>
+              <p className="muted">Other journal entries for this run</p>
               <ul>
-                {record.journalEntryIds.map((entry) => (
-                  <li key={entry}>{entry}</li>
+                {record.journalEntryIds.slice(1).map((entry, index) => (
+                  <li key={entry}>
+                    <Link to={journalEntryHref(entry)}>Journal entry {index + 2}</Link>
+                  </li>
                 ))}
               </ul>
-            </details>
+            </div>
           ) : null}
         </div>
       </section>
@@ -929,7 +720,7 @@ export function PayrollSavedReview({
                     </>
                   );
                 if (field.name === "journalEntryId")
-                  return payment.journalEntryId ? <Link to={`/app/financials/journal-entries?entry=${encodeURIComponent(payment.journalEntryId)}`}>{payment.journalEntryId}</Link> : <span className="muted">—</span>;
+                  return payment.journalEntryId ? <Link to={journalEntryHref(payment.journalEntryId)}>Open journal entry</Link> : <span className="muted">—</span>;
                 return undefined;
               }}
               renderPhoneCard={(payment, { open, selecting }) => (

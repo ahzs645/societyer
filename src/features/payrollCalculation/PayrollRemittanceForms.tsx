@@ -150,6 +150,10 @@ export function RemittancePlanForm({
     [notes, setNotes] = useState(initial?.notes ?? ""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  // The CRA payable Societyer created for payroll journals, if any.
+  const suggestedCraPayable = liabilities.rows.find(
+    (row) => (row as { subtype?: string }).subtype === "payroll_cra",
+  );
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || !preview) return;
@@ -303,7 +307,14 @@ export function RemittancePlanForm({
               onChange={(e) => setDestination(e.target.value)}
             />
           </Field>
-          <Field label="Source-deductions liability for posting">
+          <Field
+            label="CRA source deductions payable"
+            hint={
+              !initial?.liabilityAccountId && !liability && suggestedCraPayable
+                ? `Payroll journals credit ${suggestedCraPayable.name}; choose it so this payment clears it.`
+                : "The payable this payment clears. Use the one payroll journals credit for CRA amounts."
+            }
+          >
             <Select
               value={liability}
               onChange={setLiability}

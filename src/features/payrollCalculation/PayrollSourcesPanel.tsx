@@ -20,6 +20,9 @@ import {
   type PayrollPickerRow,
 } from "./PayrollSourceForms";
 import { payrollFields, usePayrollPages, type PayrollRow } from "./payrollUi";
+import { PayrollTimesheet } from "./PayrollTimesheet";
+import { Segmented } from "../../components/primitives";
+import { PAY_FREQUENCY_LABELS } from "../../../shared/payrollPaySchedule";
 
 export type PayrollSourceTab =
   | "employer"
@@ -63,14 +66,18 @@ export function PayrollSourcesPanel({
   canWrite: boolean;
 }) {
   const permissions = usePermissions();
+  // Work & leave opens on the whole-period timesheet; single days stay one tap away.
+  const [workMode, setWorkMode] = useState<"period" | "day">("period");
   const records = usePayrollPages<PayrollRow<Fields>>(
-    {
-      societyId,
-      collection: tab,
-      ...(tab === "employer" || tab === "openings" || tab === "work"
-        ? { year }
-        : {}),
-    },
+    tab === "work" && workMode === "period"
+      ? undefined
+      : {
+          societyId,
+          collection: tab,
+          ...(tab === "employer" || tab === "openings" || tab === "work"
+            ? { year }
+            : {}),
+        },
     SOURCE_LABELS[tab],
   );
   const accounts = usePayrollPages<PayrollPickerRow>(
@@ -123,8 +130,21 @@ export function PayrollSourcesPanel({
     row.employeeName ??
     row.employeeId ??
     "Employer";
+  if (tab === "work" && workMode === "period")
+    return (
+      <section aria-label={SOURCE_LABELS[tab]}>
+        <div className="payroll-calculator__heading">
+          <h2>{SOURCE_LABELS[tab]}</h2>
+          <Segmented<"period" | "day"> aria-label="Enter hours" value={workMode} onChange={setWorkMode} items={[{ id: "period", label: "Whole period" }, { id: "day", label: "One day" }]} />
+        </div>
+        <PayrollTimesheet societyId={societyId} year={year} today={today} employees={employees} canWrite={canWrite} />
+      </section>
+    );
   return (
     <section aria-label={SOURCE_LABELS[tab]}>
+      {tab === "work" && (
+        <Segmented<"period" | "day"> aria-label="Enter hours" value={workMode} onChange={setWorkMode} items={[{ id: "period", label: "Whole period" }, { id: "day", label: "One day" }]} />
+      )}
       {records.loader}
       {accounts.loader}
       {runs.loader}
@@ -246,9 +266,11 @@ export function PayrollSourcesPanel({
                       {(fields as EmployerSettingsFields).year}
                     </strong>
                     <p>
-                      {(fields as EmployerSettingsFields).payFrequency} ·{" "}
+                      {PAY_FREQUENCY_LABELS[(fields as EmployerSettingsFields).payFrequency] ?? (fields as EmployerSettingsFields).payFrequency} ·{" "}
                       {(fields as EmployerSettingsFields).payDates.length}{" "}
-                      actual pay dates · WorkSafe{" "}
+                      pay dates
+                      {(fields as EmployerSettingsFields).paySchedule ? " from the pay schedule" : ""} ·
+                      WorkSafeBC class{" "}
                       {
                         (fields as EmployerSettingsFields)
                           .workSafeClassificationCode

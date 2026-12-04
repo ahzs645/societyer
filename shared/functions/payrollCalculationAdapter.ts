@@ -228,7 +228,11 @@ export async function buildPayrollPreview(
       "This payment year exceeds the complete 100-run/4 MB calculation source bound. Reconcile through explicit same-employer opening balances or an approved provider; no partial YTD was used.",
     );
   const runs = runPage.page
-    .filter((run) => run.calculationId !== excludeCalculationId)
+    // Leave out only this calculation's own run. With no calculation yet (a new
+    // draft, a preview), every recorded run counts, entered and imported ones
+    // included; comparing undefined to undefined used to drop all of those,
+    // so a new draft's sources never matched the same draft at approval.
+    .filter((run) => !excludeCalculationId || run.calculationId !== excludeCalculationId)
     .sort(
       (a, b) =>
         a.payDate.localeCompare(b.payDate) || a._id.localeCompare(b._id),

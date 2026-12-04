@@ -1,7 +1,7 @@
 import { authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
 import { query, mutation } from "./lib/untypedServer";
 import { v } from "convex/values";
-import { employeesList, employeeCreate, employeeUpdate, employeeRemove } from "../shared/functions/employees";
+import { employeesList, employeeCreate, employeeUpdate, employeeRemove, employeePayrollHistory, employeeEndEmployment } from "../shared/functions/employees";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 
 export const list = authorizedQuery("employees:list", query)({
@@ -80,4 +80,22 @@ export const remove = authorizedMutation("employees:remove", mutation)({
   args: { id: v.id("employees") },
   returns: v.any(),
   handler: async (ctx, args) => employeeRemove(await toPortableMutationCtx(ctx), args),
+});
+
+export const payrollHistory = authorizedQuery("employees:payrollHistory", query)({
+  args: { id: v.id("employees") },
+  returns: v.any(),
+  handler: async (ctx, args) => employeePayrollHistory(await toPortableQueryCtx(ctx), args),
+});
+
+export const endEmployment = authorizedMutation("employees:endEmployment", mutation)({
+  args: {
+    id: v.id("employees"),
+    lastDay: v.string(),
+    reason: v.string(),
+    notes: v.optional(v.string()),
+    addRecordOfEmployment: v.optional(v.boolean()),
+  },
+  returns: v.object({ recordOfEmploymentId: v.union(v.string(), v.null()) }),
+  handler: async (ctx, args) => employeeEndEmployment(await toPortableMutationCtx(ctx), args),
 });

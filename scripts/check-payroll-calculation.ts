@@ -781,13 +781,23 @@ for (const runtime of ["memory", "indexed-local"] as const) {
     ),
     0,
   );
+  // Prior vacation liability is released from its own payable (created on
+  // first use, since this workspace didn't choose one), not the benefits one.
+  const vacationPayable = (await db.query("financialAccounts").collect()).find(
+    (a) => a.subtype === "payroll_vacation",
+  );
+  assert.ok(vacationPayable, "vacation pay payable created on demand");
   assert.ok(
     finalJournalLines.some(
       (l) =>
-        l.accountId === "benefits" &&
+        l.accountId === vacationPayable!._id &&
         l.side === "debit" &&
         l.amountCents === 10000,
     ),
+  );
+  assert.ok(
+    !finalJournalLines.some((l) => l.accountId === "benefits" && l.side === "debit"),
+    "the benefits payable no longer carries vacation",
   );
   const salaryEmployee = await db.transaction(() =>
     db.insert("employees", {

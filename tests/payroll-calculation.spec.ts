@@ -223,8 +223,9 @@ test("reviewed employer and employee setup produces a persisted, approved, froze
   await tab("Employer setup").click();
   await page.getByRole("button", { name: "Configure employer year", exact: true }).click();
   let form = page.getByRole("form", { name: "Employer setup", exact: true });
-  await pick(form, "Pay frequency", "semimonthly");
-  await form.getByLabel("Actual pay dates", { exact: true }).fill(Array.from({ length: 12 }, (_, month) => [7, 22].map(day => `2026-${String(month + 1).padStart(2, "0")}-${day.toString().padStart(2, "0")}`)).flat().join("\n"));
+  await pick(form, "How often people are paid", "Twice a month");
+  await form.getByRole("button", { name: "Enter dates by hand instead", exact: true }).click();
+  await form.getByLabel("Pay dates", { exact: true }).fill(Array.from({ length: 12 }, (_, month) => [7, 22].map(day => `2026-${String(month + 1).padStart(2, "0")}-${day.toString().padStart(2, "0")}`)).flat().join("\n"));
   for (const [label, value] of [["EI employer multiplier", "1.4"], ["Permanent establishment days in year", "365"], ["EHT opening covered through", "2025-12-31"], ["EHT opening source reference", "Reviewed synthetic opening; no earlier pay"], ["WorkSafe rate per $100", "1"], ["Annual WorkSafe assessable earnings limit", "127500.00"], ["WorkSafe classification code", "Reviewed synthetic class"], ["WorkSafe rate evidence", "Actual synthetic net-rate evidence"], ["Employer benefits per pay", "10.00"]]) await form.getByLabel(label, { exact: true }).fill(value);
   await checked(form, "EHT opening remuneration is complete and confirmed");
   await checked(form, "Default employer EI, benefits and pension assumptions reviewed for employees without overrides");
@@ -257,7 +258,7 @@ test("reviewed employer and employee setup produces a persisted, approved, froze
     const { localDataClient: client } = await import("/src/lib/localDataClient.ts");
     for (const day of [1, 4, 5, 6, 7, 8, 11, 12, 13, 14]) await client.mutation("payrollCalculation:saveWorkDay", { societyId, employeeId, fields: { date: `2026-05-${String(day).padStart(2, "0")}`, minutes: 480 } });
   }, seeded);
-  await tab("Work & leave").click(); await page.getByRole("button", { name: "Add work day", exact: true }).click();
+  await tab("Work & leave").click(); await page.getByRole("button", { name: "One day", exact: true }).click(); await page.getByRole("button", { name: "Add work day", exact: true }).click();
   form = page.getByRole("form", { name: "Work day", exact: true });
   await pick(form, "Employee", "Avery Payroll browser");
   await form.getByLabel("Work date", { exact: true }).fill("2026-05-15");
@@ -272,25 +273,32 @@ test("reviewed employer and employee setup produces a persisted, approved, froze
   await checked(form, /Avery Payroll browser/);
   await form.getByRole("button", { name: "Preview calculation", exact: true }).click();
   const live = page.getByRole("region", { name: "Live payroll preview", exact: true });
-  await expect(live.getByRole("region", { name: "Payroll calculation result", exact: true })).toContainText("$2,200.00");
+  // The pay table shows one row per employee; the row opens the full breakdown.
+  await expect(live.getByRole("region", { name: "Pay table", exact: true })).toContainText("$2,200.00");
   await expect(live).toContainText("$2,492.42");
-  await expect(live).toContainText("Province of employment: BC");
   await expect(live.getByRole("alert")).toHaveCount(0);
+  await live.getByText("Avery Payroll browser", { exact: true }).first().click();
+  const breakdown = page.getByRole("dialog", { name: "Avery Payroll browser", exact: true });
+  await expect(breakdown.getByRole("region", { name: "Payroll calculation result", exact: true })).toContainText("$2,200.00");
+  await expect(breakdown).toContainText("Province of employment: BC");
+  await page.keyboard.press("Escape");
   await live.getByRole("button", { name: "Save payroll draft", exact: true }).click();
   const saved = page.getByRole("region", { name: "Saved payroll calculation", exact: true });
-  await expect(saved).toContainText("draft · version");
+  await expect(saved).toContainText("Draft Version");
   await saved.getByRole("button", { name: "Approve calculation", exact: true }).click();
-  await expect(saved).toContainText("approved · version");
-  await checked(saved, "Post balanced accrual journal");
+  await expect(saved).toContainText("Approved Version");
+  await checked(saved, /^Post this run to the ledger/);
   await saved.getByRole("button", { name: "Finalize calculation", exact: true }).click();
-  await expect(saved).toContainText("finalized · version");
+  await expect(saved).toContainText("Finalized Version");
   await expect(saved.getByRole("button", { name: "Edit draft inputs", exact: true })).toHaveCount(0);
+  // The run's statement panel above also lists people; open the row in the pay table.
+  await saved.getByRole("region", { name: "Pay table", exact: true }).getByText("Avery Payroll browser", { exact: true }).first().click();
   const downloading = page.waitForEvent("download");
-  await saved.getByRole("button", { name: "Download pay statement PDF", exact: true }).click();
+  await page.getByRole("dialog", { name: "Avery Payroll browser", exact: true }).getByRole("button", { name: "Download pay statement PDF", exact: true }).click();
   const download = await downloading; await download.saveAs(testInfo.outputPath("finalized-pay-statement.pdf"));
   const pdf = await inspectPdf(download); expect(pdf.pages).toBeGreaterThan(0);
   for (const text of ["Pay statement", "Avery Payroll browser", "Payroll browser branded statement", "$2,200.00", "$2,492.42", "Employee CPP2", "finalized"]) expect(pdf.text).toContain(text);
-  await page.reload(); await expect(saved).toContainText("finalized · version");
+  await page.reload(); await expect(saved).toContainText("Finalized Version");
   const stored = await page.evaluate(async ({ societyId }) => {
     const { localDataClient: client } = await import("/src/lib/localDataClient.ts");
     return { runs: (await client.query("payroll:workspace", { societyId })).runs, records: (await client.query("payrollCalculation:workspace", { societyId, collection: "calculations", year: 2026 })).page };

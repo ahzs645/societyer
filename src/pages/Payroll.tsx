@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Calculator, CalendarClock, ClipboardCheck, FileText, FileUp, Landmark, Plus, Settings2, Users, Wallet } from "lucide-react";
@@ -9,7 +9,7 @@ import { useSociety } from "../hooks/useSociety";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { useUrlTab } from "../hooks/useUrlTab";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Badge } from "../components/ui";
+import { Badge, SkeletonRows } from "../components/ui";
 import { Tabs } from "../components/primitives";
 import { StatStrip, StatTile } from "../components/StatTile";
 import { MobileFold } from "../components/MobileFold";
@@ -24,8 +24,12 @@ import { useOnceWhen } from "../features/businessRegisters/formHelpers";
 import type { PayrollWorkspace } from "../features/businessRegisters/types";
 import { PayrollSetupPanel } from "../features/financials/planning/PayrollSetupPanel";
 import { PAY_RUN_PARAM, REMITTANCE_PARAM } from "../features/businessRegisters/payrollLinks";
+import { PAY_RUN_STATUS_LABELS, PAY_RUN_STATUS_TONES, payRunAwaitingBooks, payRunSourceLabel, payRunStatus, payRunTypeLabel } from "../../shared/payrollLabels";
 
-const TABS = ["runs", "remittances", "slips", "roes"] as const;
+const PayrollHomePanel = lazy(() => import("../features/payrollCalculation/PayrollHomePanel").then((module) => ({ default: module.PayrollHomePanel })));
+const PayrollReportsPanel = lazy(() => import("../features/payrollCalculation/PayrollReportsPanel").then((module) => ({ default: module.PayrollReportsPanel })));
+
+const TABS = ["runs", "remittances", "slips", "roes", "reports"] as const;
 type PayrollTab = (typeof TABS)[number];
 
 type DrawerState =
@@ -52,6 +56,8 @@ export function PayrollPage() {
   const isMobile = useIsMobile();
   const { canWrite } = useFinancePermissions();
   const workspace = useQuery(api.payroll.workspace, society ? { societyId: society._id } : "skip") as PayrollWorkspace | undefined;
+  // Which runs have their payroll journal in the books.
+  const ledger = useQuery(api.payroll.ledgerStatus, society ? { societyId: society._id } : "skip") as { runs: Record<string, string>; calculations: Record<string, string> } | undefined;
   const generateSlips = usePermissionedMutation(api.payroll.generateSlips, canWrite);
   const linkProviderDraws = usePermissionedMutation(api.payroll.linkProviderDraws, canWrite);
   // Imported provider runs, paid by now, whose bank draw isn't linked yet.
@@ -120,7 +126,11 @@ export function PayrollPage() {
     deductionsCents: run.cppEmployeeCents + (run.cpp2EmployeeCents ?? 0) + run.eiEmployeeCents + run.incomeTaxCents + (run.otherDeductionsCents ?? 0),
     employerCents: run.cppEmployerCents + (run.cpp2EmployerCents ?? 0) + run.eiEmployerCents,
     balanced: run.differenceCents === 0,
-  })), [workspace?.runs]);
+    status: payRunStatus(run, workspace?.today ?? ""),
+    runType: run.runType || "regular",
+    // Unknown (null) until the ledger status loads.
+    posted: ledger ? Boolean(run.calculationId ? ledger.calculations[run.calculationId] : ledger.runs[run._id]) : null,
+  })), [workspace?.runs, workspace?.today, ledger]);
   const slipRecords = workspace?.slips ?? [];
   const roeRecords = useMemo(() => (workspace?.roes ?? []).map((roe) => ({
     ...roe,
@@ -216,6 +226,10 @@ export function PayrollPage() {
         }
       />
 
+      <Suspense fallback={<SkeletonRows rows={3} columns={3} />}>
+        <PayrollHomePanel societyId={society._id} workspace={workspace} />
+      </Suspense>
+
       <StatStrip className="payroll-stats" ariaLabel="Payroll summary">
         <StatTile
           label={`Gross pay, ${currentYear}`}
@@ -287,6 +301,7 @@ export function PayrollPage() {
           { id: "remittances", label: "Remittances", count: summary?.openRemittanceCount || null },
           { id: "slips", label: "Year-end slips", count: workspace?.slips.length ?? null },
           { id: "roes", label: "Records of employment", count: workspace?.roes.length ?? null },
+          { id: "reports", label: "Reports" },
         ]}
       />
 
@@ -303,7 +318,17 @@ export function PayrollPage() {
           renderCell={({ record, field }) => {
             if (field.name === "payDate") return <span className="num">{formatDate(record.payDate)}{workspace && isScheduledPayRun(record, workspace.today) && <> <Badge tone="info">Scheduled</Badge></>}</span>;
             if (field.name === "balanced") return record.balanced ? <Badge tone="success">Adds up</Badge> : <Badge tone="warn">Check amounts</Badge>;
-            if (field.name === "source") return <Badge tone={record.source === "import" ? "info" : "neutral"}>{record.source === "import" ? (record.providerName ? record.providerName : "Imported") : "Entered"}</Badge>;
+            if (field.name === "status") return <Badge tone={PAY_RUN_STATUS_TONES[record.status]}>{PAY_RUN_STATUS_LABELS[record.status]}</Badge>;
+            if (field.name === "runType") return <span>{payRunTypeLabel(record.runType)}</span>;
+            if (field.name === "posted") {
+              if (record.posted === null) return <span className="muted">…</span>;
+              if (record.posted) return <Badge tone="success">Posted</Badge>;
+              // A scheduled run isn't due in the books yet; a reversal follows its
+              // original; a run reversed before posting needs nothing. The payroll
+              // home's to-do counts the same runs.
+              return payRunAwaitingBooks(record.status, false) ? <Badge tone="warn">Not posted</Badge> : <span className="muted">—</span>;
+            }
+            if (field.name === "source") return <Badge tone={record.source === "import" ? "info" : "neutral"}>{payRunSourceLabel(record)}</Badge>;
             if (field.name === "remittableCents" && record.providerHandles?.remittances) return <span className="muted">Remitted by {record.providerName ?? "provider"}</span>;
             return undefined;
           }}
@@ -384,6 +409,12 @@ export function PayrollPage() {
           }}
           emptyState={<RecordTableEmpty title="No records of employment" description="When someone stops working or has an interruption in earnings, record the ROE you issue and its due date." />}
         />
+      )}
+
+      {tab === "reports" && (
+        <Suspense fallback={<SkeletonRows rows={6} columns={4} />}>
+          <PayrollReportsPanel societyId={society._id} workspace={workspace} />
+        </Suspense>
       )}
 
       <PayRunDrawer open={openDrawer?.kind === "run" && (!openDrawer.id || Boolean(activeRun))} onClose={close} societyId={society._id} run={activeRun} employees={employees} canWrite={canWrite} today={workspace?.today ?? ""} clearingAccount={workspace?.clearingAccount ?? null} />

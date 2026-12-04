@@ -33,7 +33,7 @@ export type NotificationKindId =
   | "deadline" | "filing" | "commitment" | "grant"
   | "minutes" | "transcript" | "notice"
   | "bot" | "task_assigned" | "task_due_soon" | "task_overdue"
-  | "budget" | "balance" | "approval" | "finance_sync"
+  | "budget" | "balance" | "approval" | "finance_sync" | "payroll_request"
   | "approval_waiting" | "approval_outcome" | "payee_bank_changed" | "edit_after_close" | "approval_rule_change" | "finance_role"
   | "payment_returned"
   | "signature" | "retention"
@@ -81,6 +81,7 @@ export const NOTIFICATION_KINDS: readonly NotificationKindDef[] = [
   { id: "edit_after_close", group: "finance", label: "Changes after close", description: "An entry is changed in a period that was already closed, locked or reported. Sent to the treasurer and owners.", permission: "financials:read" },
   { id: "approval_rule_change", group: "finance", label: "Approval rule changes", description: "A change to the approval rules is waiting for a second approver. Sent to the treasurer and owners.", permission: "financials:read" },
   { id: "finance_role", group: "finance", label: "Finance access changes", description: "Someone is given a finance role (treasurer, bookkeeper or accountant), or theirs changes. Sent to owners.", permission: "users:write" },
+  { id: "payroll_request", group: "finance", label: "Requests from employees", description: "An employee sends a tax form, address or direct deposit change from their pay page, or their pay page link locks.", permission: "employees:write" },
 
   { id: "signature", group: "documents", label: "Signatures", description: "Someone signs a document, minutes or a resolution.", permission: "documents:read" },
   { id: "retention", group: "documents", label: "Records retention", description: "Records pass their retention period and need a decision.", permission: "documents:read" },

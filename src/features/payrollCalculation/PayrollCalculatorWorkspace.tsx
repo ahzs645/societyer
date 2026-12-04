@@ -1,6 +1,7 @@
 import {
   Suspense,
   lazy,
+  useEffect,
   useState,
   type ComponentType,
   type LazyExoticComponent,
@@ -35,6 +36,7 @@ import {
   usePayrollViewPreferences,
 } from "./payrollViewPreferences";
 import "./payroll-calculator.scss";
+import { finalPayDraft } from "./payrollFinalPayLink";
 
 type PanelRenderer = Exclude<
   PayrollRendererKey,
@@ -156,6 +158,26 @@ export function PayrollCalculatorWorkspace({
     setInitial(value);
     navigate("calculate");
   }
+  // `?finalPay=<employee>&lastDay=<date>` (from ending employment) opens a
+  // final pay run for that person, once; the parameters are then dropped.
+  const finalPay = metadata.ready ? finalPayDraft(params, today) : null;
+  useEffect(() => {
+    if (!finalPay) return;
+    setInput(undefined);
+    setDraftId(undefined);
+    setFormVersion((old) => old + 1);
+    setInitial(finalPay.input);
+    setAttempt(0);
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set("tab", "calculate");
+      next.delete("calculation");
+      for (const key of finalPay.consumed) next.delete(key);
+      return next;
+    }, { replace: true });
+    // Only when the link's parameters change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finalPay?.key]);
   const core = {
     calculate: () => (
       <PayrollCalculateView
@@ -206,6 +228,7 @@ export function PayrollCalculatorWorkspace({
         recordId={recordId}
         canWrite={canWrite}
         onOpen={(id) => navigate("records", id)}
+        onNew={() => navigate("calculate")}
         onEdit={prepare}
         onReplacement={(value) => prepare(value)}
       />
@@ -274,7 +297,7 @@ export function PayrollCalculatorWorkspace({
     <div className="page payroll-calculator">
       <PageHeader
         title="Payroll calculator"
-        subtitle={`${organizationName} · Reviewed earnings, source-backed deductions, and retained payroll records.`}
+        subtitle={`${organizationName} · Calculate pay, deductions and employer costs, then approve and keep each pay run.`}
         info={COVERAGE_INFO}
         actions={
           <>

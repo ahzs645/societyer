@@ -41,6 +41,9 @@ import {
   readRunCostDrafts,
 } from "./PayrollRunEmployerCostsFields";
 import { PayrollRuleEditionPicker } from "./PayrollRuleEditionPicker";
+import { PAYROLL_STATUS, payrollRunTypeLabel } from "./payrollStatus";
+import type { PayrollCalculationCosts } from "../../../shared/payrollReports";
+import { formatDate } from "../../lib/format";
 
 export type PayrollRecordSummary = {
   _id: string;
@@ -53,6 +56,12 @@ export type PayrollRecordSummary = {
   employeeIds: string[];
   totals?: { netCents: number; employerCostCents: number };
   blockerCount?: number;
+  payRunId?: string;
+  reversedDate?: string;
+  /** Employer costs beyond CPP and EI (shared/payrollReports.ts). */
+  employerCosts?: PayrollCalculationCosts;
+  /** The finalized run's journal reached the books. */
+  posted?: boolean;
 };
 type AdjustmentDraft = {
   employeeId: string;
@@ -63,6 +72,20 @@ type AdjustmentDraft = {
   hours: string;
   rate: string;
 };
+const EMPLOYEE_STATUS_LABEL: Record<string, string> = { active: "active", upcoming: "starts later", ended: "former employee" };
+
+/**
+ * People whose employment has ended are left out of new runs. They stay
+ * available for final pay and corrections, when already chosen, or on request.
+ */
+function pickableEmployees(employees: PayrollPickerRow[], runType: CalculationInput["runType"], selected: string[], showFormer: boolean) {
+  if (showFormer || runType === "final" || runType === "correction") return employees;
+  return employees.filter((employee) => employee.status !== "ended" || selected.includes(employee._id));
+}
+function hiddenFormerCount(employees: PayrollPickerRow[], runType: CalculationInput["runType"], selected: string[], showFormer: boolean) {
+  return employees.length - pickableEmployees(employees, runType, selected, showFormer).length;
+}
+
 export function PayrollRunForm({
   societyId,
   today,
@@ -84,6 +107,7 @@ export function PayrollRunForm({
   onChanged: () => void;
   canWrite: boolean;
 }) {
+  const [showFormer, setShowFormer] = useState(false);
   const [selected, setSelected] = useState<string[]>(value?.employeeIds ?? []),
     [adjustments, setAdjustments] = useState<AdjustmentDraft[]>(
       (value?.adjustments ?? []).map((row) => ({
@@ -272,7 +296,7 @@ export function PayrollRunForm({
               }}
               options={(
                 ["regular", "bonus", "off_cycle", "final", "correction"] as const
-              ).map((kind) => ({ value: kind, label: kind.replaceAll("_", " ") }))}
+              ).map((kind) => ({ value: kind, label: payrollRunTypeLabel(kind) }))}
             />
           </Field>
           <Field label="CRA calculation method">
@@ -289,7 +313,7 @@ export function PayrollRunForm({
             />
           </Field>
           <SelectInput
-            label="Correction of calculation"
+            label="Corrects pay run"
             name="correctionOfId"
             value={value?.correctionOfId}
             optional
@@ -302,14 +326,14 @@ export function PayrollRunForm({
                 )
                 .map((row) => ({
                   value: row._id,
-                  label: `${row.payDate} · ${row.runType} · ${row._id}`,
+                  label: `${formatDate(row.payDate)} · ${payrollRunTypeLabel(row.runType)} · ${row.employeeIds.length} ${row.employeeIds.length === 1 ? "employee" : "employees"} · ${PAYROLL_STATUS[row.status as keyof typeof PAYROLL_STATUS]?.label ?? row.status}`,
                 })),
               ...(value?.correctionOfId &&
               !records.some((row) => row._id === value.correctionOfId)
                 ? [
                     {
                       value: value.correctionOfId,
-                      label: `Retained correction source · ${value.correctionOfId}`,
+                      label: "The pay run being corrected (from an earlier year)",
                     },
                   ]
                 : []),
@@ -379,7 +403,7 @@ export function PayrollRunForm({
         <fieldset className="payroll-calculator__fieldset">
           <legend>Employees in this run</legend>
           <div className="payroll-calculator__employee-picker">
-            {employees.map((employee) => (
+            {pickableEmployees(employees, runType, selected, showFormer).map((employee) => (
               <label key={employee._id}>
                 <input
                   type="checkbox"
@@ -393,10 +417,16 @@ export function PayrollRunForm({
                   }
                 />{" "}
                 {pickerName(employee)}
-                {employee.status ? ` · ${employee.status}` : ""}
+                {employee.status ? ` · ${EMPLOYEE_STATUS_LABEL[employee.status] ?? employee.status}` : ""}
               </label>
             ))}
           </div>
+          {hiddenFormerCount(employees, runType, selected, showFormer) > 0 && (
+            <button type="button" className="link-button" onClick={() => setShowFormer(true)}>
+              Show {hiddenFormerCount(employees, runType, selected, showFormer)} former{" "}
+              {hiddenFormerCount(employees, runType, selected, showFormer) === 1 ? "employee" : "employees"}
+            </button>
+          )}
           {!employees.length && (
             <p>
               Create an employee in the{" "}
@@ -420,7 +450,10 @@ export function PayrollRunForm({
                 label="Termination initiated by"
                 name="initiatedBy"
                 value={value?.termination?.initiatedBy ?? "employer"}
-                choices={["employer", "employee"]}
+                choices={[
+                  { value: "employer", label: "The employer ended it" },
+                  { value: "employee", label: "The employee resigned" },
+                ]}
                 onChange={onChanged}
               />
               <TextInput

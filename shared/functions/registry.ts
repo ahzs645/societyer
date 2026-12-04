@@ -125,8 +125,11 @@ const payrollRoeWorkflowFns = lazyHandlers(() => import("./payrollRoeWorkflow"),
 const payrollRemittanceFns = lazyHandlers(() => import("./payrollRemittance"), "payrollRemittance");
 const payrollLeaveFns = lazyHandlers(() => import("./payrollLeave"), "payrollLeave");
 const payStatementsFns = lazyHandlers(() => import("./payStatements"), "payStatements");
+const payrollSelfServiceFns = lazyHandlers(() => import("./payrollSelfService"), "payrollSelfService");
 const recordLinksFns = lazyHandlers(() => import("./recordLinks"), "recordLinks");
 const payrollProviderDrawsFns = lazyHandlers(() => import("./payrollProviderDraws"), "payrollProviderDraws");
+const payrollSignoffFns = lazyHandlers(() => import("./payrollSignoff"), "payrollSignoff");
+const payrollLedgerPostingFns = lazyHandlers(() => import("./payrollLedgerPosting"), "payrollLedgerPosting");
 const financialProviderRefreshFns = lazyHandlers(() => import("./financialProviderRefresh"), "financialProviderRefresh");
 import * as signaturesFns from "./signatures";
 import * as bylawRulesFns from "./bylawRules";
@@ -258,6 +261,25 @@ const BILLING_COMMERCE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "payrollLeave:transitionRequest", handler: payrollLeaveFns.transitionRequestPortable }),
   definePortableQuery({ name: "payStatements:forPayRun", handler: payStatementsFns.forPayRunPortable }),
   definePortableQuery({ name: "payStatements:forEmployee", handler: payStatementsFns.forEmployeePortable }),
+  definePortableQuery({ name: "payrollSelfService:employeeAccess", handler: payrollSelfServiceFns.employeeAccessPortable }),
+  definePortableQuery({ name: "payrollSelfService:pendingRequests", handler: payrollSelfServiceFns.pendingRequestsPortable }),
+  definePortableQuery({ name: "payrollSelfService:pendingRequestCount", handler: payrollSelfServiceFns.pendingRequestCountPortable }),
+  definePortableMutation({ name: "payrollSelfService:invite", handler: payrollSelfServiceFns.invitePortable }),
+  definePortableMutation({ name: "payrollSelfService:renewLink", handler: payrollSelfServiceFns.renewLinkPortable }),
+  definePortableMutation({ name: "payrollSelfService:revokeLink", handler: payrollSelfServiceFns.revokeLinkPortable }),
+  definePortableMutation({ name: "payrollSelfService:approveRequest", handler: payrollSelfServiceFns.approveRequestPortable }),
+  definePortableMutation({ name: "payrollSelfService:declineRequest", handler: payrollSelfServiceFns.declineRequestPortable }),
+  definePortableQuery({ name: "payrollSelfService:runStatements", handler: payrollSelfServiceFns.runStatementsPortable }),
+  definePortableMutation({ name: "payrollSelfService:publishT4Copies", handler: payrollSelfServiceFns.publishT4CopiesPortable }),
+  definePortableQuery({ name: "payrollSelfService:publishedT4Copies", handler: payrollSelfServiceFns.publishedT4CopiesPortable }),
+  definePortableQuery({ name: "employeePay:page", access: { audience: "public" }, handler: payrollSelfServiceFns.pagePortable }),
+  definePortableMutation({ name: "employeePay:verify", access: { audience: "public" }, handler: payrollSelfServiceFns.verifyPortable }),
+  definePortableMutation({ name: "employeePay:endSession", access: { audience: "public" }, handler: payrollSelfServiceFns.endSessionPortable }),
+  definePortableQuery({ name: "employeePay:olderStatements", access: { audience: "public" }, handler: payrollSelfServiceFns.olderStatementsPortable }),
+  definePortableMutation({ name: "employeePay:openStatement", access: { audience: "public" }, handler: payrollSelfServiceFns.openStatementPortable }),
+  definePortableMutation({ name: "employeePay:openT4", access: { audience: "public" }, handler: payrollSelfServiceFns.openT4Portable }),
+  definePortableMutation({ name: "employeePay:submitTd1", access: { audience: "public" }, handler: payrollSelfServiceFns.submitTd1Portable }),
+  definePortableMutation({ name: "employeePay:submitAddress", access: { audience: "public" }, handler: payrollSelfServiceFns.submitAddressPortable }),
   definePortableQuery({ name: "recordLinks:sourceRecords", handler: recordLinksFns.sourceRecordsPortable }),
   definePortableQuery({ name: "recordLinks:transactionLinks", handler: recordLinksFns.transactionLinksPortable }),
   definePortableQuery({ name: "recordLinks:documentLinks", handler: recordLinksFns.documentLinksPortable }),
@@ -268,10 +290,12 @@ const BILLING_COMMERCE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "payrollCalculation:workspace", handler: payrollCalculationFns.workspacePortable }),
   definePortableQuery({ name: "payrollCalculation:preview", handler: payrollCalculationFns.previewPortable }),
   definePortableQuery({ name: "payrollCalculation:exportContext", handler: payrollCalculationFns.exportContextPortable }),
+  definePortableQuery({ name: "payrollCalculation:home", handler: payrollCalculationFns.homePortable }),
   definePortableMutation({ name: "payrollCalculation:saveEmployerSettings", handler: payrollCalculationFns.saveEmployerSettingsPortable }),
   definePortableMutation({ name: "payrollCalculation:saveProfile", handler: payrollCalculationFns.saveProfilePortable }),
   definePortableMutation({ name: "payrollCalculation:saveEarningCode", handler: payrollCalculationFns.saveEarningCodePortable }),
   definePortableMutation({ name: "payrollCalculation:saveWorkDay", handler: payrollCalculationFns.saveWorkDayPortable }),
+  definePortableMutation({ name: "payrollCalculation:saveTimesheet", handler: payrollCalculationFns.saveTimesheetPortable }),
   definePortableMutation({ name: "payrollCalculation:saveOpeningBalance", handler: payrollCalculationFns.saveOpeningBalancePortable }),
   definePortableMutation({ name: "payrollCalculation:saveDraft", handler: payrollCalculationFns.saveDraftPortable }),
   definePortableMutation({ name: "payrollCalculation:approve", handler: payrollCalculationFns.approvePortable }),
@@ -421,6 +445,21 @@ const PAYROLL_PROVIDER_DRAW_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "payroll:linkProviderDraws", handler: payrollProviderDrawsFns.linkProviderDrawsPortable }),
   // A bank line's grant entries (transaction panel).
   definePortableQuery({ name: "grants:linksForTransaction", handler: grantsFns.linksForTransactionPortable }),
+];
+
+// Payroll controls: ending employment, pay run sign-off and ledger posting.
+const PAYROLL_CONTROL_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "employees:payrollHistory", handler: employeesFns.employeePayrollHistory }),
+  definePortableMutation({ name: "employees:endEmployment", handler: employeesFns.employeeEndEmployment }),
+  definePortableQuery({ name: "payrollCalculation:signoff", handler: payrollSignoffFns.signoffPortable }),
+  definePortableMutation({ name: "payroll:saveSelfApproval", handler: payrollSignoffFns.saveSelfApprovalPortable }),
+  definePortableMutation({ name: "payrollCalculation:postToLedger", handler: payrollCalculationFns.postToLedgerPortable }),
+  definePortableQuery({ name: "payroll:ledgerStatus", handler: payrollLedgerPostingFns.ledgerStatusPortable }),
+  definePortableQuery({ name: "payroll:ledgerAccounts", handler: payrollLedgerPostingFns.ledgerAccountsPortable }),
+  definePortableMutation({ name: "payroll:saveLedgerAccounts", handler: payrollLedgerPostingFns.saveLedgerAccountsPortable }),
+  definePortableQuery({ name: "payroll:registerRunPosting", handler: payrollLedgerPostingFns.registerRunPostingPortable }),
+  definePortableMutation({ name: "payroll:postRegisterRun", handler: payrollLedgerPostingFns.postRegisterRunPortable }),
+  definePortableMutation({ name: "payroll:saveEhtAccount", handler: payrollLedgerPostingFns.saveEhtAccountPortable }),
 ];
 
 const INSURANCE_CLAUSE_FUNCTIONS: PortableFunctionDef[] = [
@@ -1148,6 +1187,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   ...DASHBOARD_DISMISSAL_FUNCTIONS,
   ...GOVERNING_EVIDENCE_FUNCTIONS,
   ...PAYROLL_PROVIDER_DRAW_FUNCTIONS,
+  ...PAYROLL_CONTROL_FUNCTIONS,
   ...EXPORT_MANIFEST_FUNCTIONS,
   ...BOOKS_CLOSE_FUNCTIONS,
   // invoices

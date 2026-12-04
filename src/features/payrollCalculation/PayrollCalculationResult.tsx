@@ -1,6 +1,7 @@
 import { Money } from "../../components/Money";
 import { StatTile } from "../../components/StatTile";
 import { formatDate, formatDateTime } from "../../lib/format";
+import { PayrollStatusBadge } from "./payrollStatus";
 import type { PayrollStatement } from "../../../shared/payrollReporting";
 
 export function PayrollCalculationResult({
@@ -29,10 +30,10 @@ export function PayrollCalculationResult({
             {formatDate(statement.payDate)} · {statement.currency}
           </p>
         </div>
-        <strong className="payroll-calculator__status">
-          {statement.status}
-          {frozen ? " · frozen snapshot" : " · calculated preview"}
-        </strong>
+        <span className="payroll-calculator__status">
+          <PayrollStatusBadge status={statement.status} />
+          {frozen ? " Saved" : " Preview, not saved yet"}
+        </span>
       </div>
       <p>
         Province of employment:{" "}
@@ -42,8 +43,8 @@ export function PayrollCalculationResult({
       </p>
       {statement.status === "reversed" && (
         <p className="payroll-calculator__notice">
-          This retained statement shows the original calculation. Its dated
-          reversal and any replacement are separate records.
+          This statement shows the pay as first calculated. Its reversal and
+          any replacement are kept as separate records.
         </p>
       )}
       {blockers.length > 0 && (
@@ -52,7 +53,7 @@ export function PayrollCalculationResult({
           role="alert"
           aria-label="Calculation blockers"
         >
-          <h3>Resolve before approval</h3>
+          <h3>Fix before approval</h3>
           <ul>
             {blockers.map((blocker, index) => (
               <li key={`${index}:${blocker}`}>{blocker}</li>

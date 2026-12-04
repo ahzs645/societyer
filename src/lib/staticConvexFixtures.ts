@@ -3539,6 +3539,22 @@ const tables: Record<string, any[]> = {
       startDate: "2022-09-06",
       employmentType: "FullTime",
       annualSalaryCents: 5800000,
+      // Fictional: the pay page asks for the date of birth before it shows anything.
+      birthDate: "1991-06-14",
+      email: "avery.santos@example.org",
+    },
+  ],
+  // A change sent from Avery's pay page, waiting on the Employees page for approval.
+  payrollEmployeeRequests: [
+    {
+      _id: "static_employee_address_request",
+      societyId: SOCIETY_ID,
+      employeeId: "static_employee",
+      kind: "address",
+      status: "pending",
+      submittedAtISO: "2026-11-30T17:05:00.000Z",
+      receivedOn: "2026-11-30",
+      address: { line1: "214 Fern Street", line2: "Unit 3", city: "Victoria", province: "BC", postalCode: "V8T 2K6", country: "CA" },
     },
   ],
   orgChartAssignments: [],

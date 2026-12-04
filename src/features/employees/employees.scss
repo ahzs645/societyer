@@ -1,0 +1,72 @@
+@use "../../styles/tokens" as *;
+
+/* Employees: the current / former filter, ending employment and the delete
+ * check. Phones: everything stacks in one column and buttons keep a full
+ * touch target. */
+
+.employees-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token(s-2);
+  margin-bottom: token(s-3);
+}
+
+.end-employment {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+
+  &__heading {
+    font-size: token(fs-md);
+    margin: token(s-4) 0 token(s-2);
+  }
+
+  &__steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: token(s-3);
+
+    li {
+      display: grid;
+      gap: token(s-1);
+    }
+  }
+
+  &__step {
+    justify-self: start;
+    min-height: token(tap-target);
+    display: inline-flex;
+    align-items: center;
+    gap: token(s-1);
+  }
+
+  &__check {
+    margin-top: token(s-2);
+  }
+
+  &__error {
+    color: token(danger-text);
+    margin-top: token(s-2);
+  }
+}
+
+.employee-delete {
+  display: grid;
+  gap: token(s-2);
+
+  ul {
+    margin: 0;
+    padding-left: token(s-5);
+  }
+}
+
+@media (max-width: 640px) {
+  .end-employment__step {
+    justify-self: stretch;
+    justify-content: center;
+  }
+}

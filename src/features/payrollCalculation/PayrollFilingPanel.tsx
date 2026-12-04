@@ -36,6 +36,7 @@ import {
 
 import type { RoeWorkflowView } from "../../../shared/payrollRoeWorkflow";
 import { VendorT4aImport } from "../bills/VendorT4aImport";
+import { T4EmployeeCopiesFromEditor } from "../payrollSelfService/T4EmployeeCopies";
 
 export type RoeCaseExportProps = {
   roeCase?: RoeWorkflowView;
@@ -629,6 +630,84 @@ function FilingEditor({
     setResult(null);
   }, [context]);
   const sourceBlocked = !context.complete || context.blockers.length > 0;
+  // The reviewed T4 slip data: the XML export and the employee copies use the same records.
+  const t4Limits = () =>
+    reviewedT4AnnualLimits(year) ?? {
+              earningsYear: year,
+              pensionableMaximumCents: money(
+                earningsLimits.pensionable,
+                "Reviewed annual pensionable maximum",
+              ),
+              insurableMaximumCents: money(
+                earningsLimits.insurable,
+                "Reviewed annual insurable maximum",
+              ),
+              source: earningsLimits.source,
+            };
+  const reviewedT4Records = (): PayrollT4AnnualRecord[] =>
+    context.annualRecords.map((row) => ({
+              ...row,
+              pensionableEarningsCents: boxEarnings[
+                `${row.employeeId}:${row.provinceOfEmployment}`
+              ]?.pensionable
+                ? money(
+                    boxEarnings[`${row.employeeId}:${row.provinceOfEmployment}`]
+                      .pensionable,
+                    "Reviewed box 26",
+                  )
+                : row.pensionableEarningsCents,
+              insurableEarningsCents: boxEarnings[
+                `${row.employeeId}:${row.provinceOfEmployment}`
+              ]?.insurable
+                ? money(
+                    boxEarnings[`${row.employeeId}:${row.provinceOfEmployment}`]
+                      .insurable,
+                    "Reviewed box 24",
+                  )
+                : row.insurableEarningsCents,
+              dentalBenefitsCode: dental[row.employeeId] as PayrollT4AnnualRecord["dentalBenefitsCode"],
+              cppExempt:
+                cpp[row.employeeId] === "" || !cpp[row.employeeId]
+                  ? undefined
+                  : cpp[row.employeeId] === "yes",
+              eiExempt:
+                ei[row.employeeId] === "" || !ei[row.employeeId]
+                  ? undefined
+                  : ei[row.employeeId] === "yes",
+              rppClassificationConfirmed:
+                rpp[row.employeeId]?.confirmed ?? false,
+              rppContributionsCents: rpp[row.employeeId]?.amount
+                ? money(rpp[row.employeeId].amount, "Reviewed RPP box 20")
+                : row.rppContributionsCents,
+              rppRegistrationNumber:
+                rpp[row.employeeId]?.registration || row.rppRegistrationNumber,
+              unionDuesCents: rpp[row.employeeId]?.union
+                ? money(rpp[row.employeeId].union, "Reviewed union dues")
+                : row.unionDuesCents,
+              pensionAdjustmentCents: rpp[row.employeeId]?.pension
+                ? money(
+                    rpp[row.employeeId].pension,
+                    "Reviewed pension adjustment",
+                  )
+                : row.pensionAdjustmentCents,
+              otherInformation: [
+                ...(row.otherInformation ?? []).filter(
+                  (info) =>
+                    !(t4Extras[row.employeeId] ?? []).some(
+                      (extra) => extra.code === info.code,
+                    ),
+                ),
+                ...(t4Extras[row.employeeId] ?? []).map((extra) => ({
+                  code: extra.code,
+                  amountCents: informationMoney(
+                    extra.amount,
+                    extra.code,
+                    "t4",
+                    submissionVersion,
+                  ),
+                })),
+              ],
+            }));
   const generate = async () => {
     if (generating) return;
     setGenerating(true);
@@ -675,81 +754,8 @@ function FilingEditor({
         await safeDownload(
           exportT4Xml({
             ...base,
-            annualLimits: reviewedT4AnnualLimits(year) ?? {
-              earningsYear: year,
-              pensionableMaximumCents: money(
-                earningsLimits.pensionable,
-                "Reviewed annual pensionable maximum",
-              ),
-              insurableMaximumCents: money(
-                earningsLimits.insurable,
-                "Reviewed annual insurable maximum",
-              ),
-              source: earningsLimits.source,
-            },
-            records: context.annualRecords.map((row) => ({
-              ...row,
-              pensionableEarningsCents: boxEarnings[
-                `${row.employeeId}:${row.provinceOfEmployment}`
-              ]?.pensionable
-                ? money(
-                    boxEarnings[`${row.employeeId}:${row.provinceOfEmployment}`]
-                      .pensionable,
-                    "Reviewed box 26",
-                  )
-                : row.pensionableEarningsCents,
-              insurableEarningsCents: boxEarnings[
-                `${row.employeeId}:${row.provinceOfEmployment}`
-              ]?.insurable
-                ? money(
-                    boxEarnings[`${row.employeeId}:${row.provinceOfEmployment}`]
-                      .insurable,
-                    "Reviewed box 24",
-                  )
-                : row.insurableEarningsCents,
-              dentalBenefitsCode: dental[row.employeeId] as any,
-              cppExempt:
-                cpp[row.employeeId] === "" || !cpp[row.employeeId]
-                  ? undefined
-                  : cpp[row.employeeId] === "yes",
-              eiExempt:
-                ei[row.employeeId] === "" || !ei[row.employeeId]
-                  ? undefined
-                  : ei[row.employeeId] === "yes",
-              rppClassificationConfirmed:
-                rpp[row.employeeId]?.confirmed ?? false,
-              rppContributionsCents: rpp[row.employeeId]?.amount
-                ? money(rpp[row.employeeId].amount, "Reviewed RPP box 20")
-                : row.rppContributionsCents,
-              rppRegistrationNumber:
-                rpp[row.employeeId]?.registration || row.rppRegistrationNumber,
-              unionDuesCents: rpp[row.employeeId]?.union
-                ? money(rpp[row.employeeId].union, "Reviewed union dues")
-                : row.unionDuesCents,
-              pensionAdjustmentCents: rpp[row.employeeId]?.pension
-                ? money(
-                    rpp[row.employeeId].pension,
-                    "Reviewed pension adjustment",
-                  )
-                : row.pensionAdjustmentCents,
-              otherInformation: [
-                ...(row.otherInformation ?? []).filter(
-                  (info) =>
-                    !(t4Extras[row.employeeId] ?? []).some(
-                      (extra) => extra.code === info.code,
-                    ),
-                ),
-                ...(t4Extras[row.employeeId] ?? []).map((extra) => ({
-                  code: extra.code,
-                  amountCents: informationMoney(
-                    extra.amount,
-                    extra.code,
-                    "t4",
-                    submissionVersion,
-                  ),
-                })),
-              ],
-            })),
+            annualLimits: t4Limits(),
+            records: reviewedT4Records(),
             identities: Object.values(identities),
             employerContributions: context.employerContributions,
           }),
@@ -1362,6 +1368,15 @@ function FilingEditor({
               />
             </fieldset>
           ))}
+          <T4EmployeeCopiesFromEditor
+            societyId={societyId}
+            year={year}
+            review={() => ({ records: reviewedT4Records(), annualLimits: t4Limits() })}
+            identities={Object.values(identities)}
+            employer={{ name: employerName, payrollAccount, address: employerAddress }}
+            names={names}
+            blocked={sourceBlocked}
+          />
         </section>
       )}
       {form === "T4A" && (

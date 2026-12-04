@@ -56,6 +56,8 @@ export const EXPLICIT_SERVER_ONLY = new Set([
   // Stripe keys and bank details are read from the hosted access vault; a local runtime has none.
   "onlinePayments:connect", "onlinePayments:disconnect", "onlinePayments:webhookAddress",
   "paymentBatches:savePayeeBanking", "paymentBatches:saveReturnBanking", "paymentBatches:generateFile",
+  // Employee direct deposit changes are sealed into the hosted access vault.
+  "employeePayBanking:submit", "employeePayBanking:approve",
 ]);
 // These are deliberate local demo implementations, not hosted delegations.
 // Require the exact registry handler and a surviving Convex counterpart so
