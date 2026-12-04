@@ -32,19 +32,22 @@ export function useRecentRuleJobs(societyId: string | undefined, limit = 5): Rul
 export function useRuleJobDriver(job: RuleJob | null | undefined) {
   const continueJob = useMutation(api.transactionRules.continueJob);
   const toast = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   const inFlight = useRef(false);
   const [now, setNow] = useState(() => Date.now());
   const running = job?.status === "running";
 
+  // One call at a time; each new step (the job row changing) asks for the next.
   useEffect(() => {
     if (!running || job?.driver !== "client" || inFlight.current) return;
     inFlight.current = true;
     void continueJob({ jobId: job._id as Id<"transactionBatchJobs"> })
-      .catch((error: unknown) => toast.error("The job stopped", error instanceof Error ? error.message : undefined))
+      .catch((error: unknown) => toastRef.current.error("The job stopped", error instanceof Error ? error.message : undefined))
       .finally(() => {
         inFlight.current = false;
       });
-  }, [continueJob, job?._id, job?.driver, job?.step, running, toast]);
+  }, [continueJob, job?._id, job?.driver, job?.step, running]);
 
   // Re-check staleness while a server job runs.
   useEffect(() => {
