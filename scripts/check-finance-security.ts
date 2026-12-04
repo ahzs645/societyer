@@ -195,6 +195,9 @@ const row = async (table: string, id: string) => (await db.get(id, table)) as Ro
   for (const value of ["+1", "-cmd", "@SUM(A1)", "\tx"]) assert.ok(!/^"?[=+\-@\t]/.test(escapeCsvCell(value)), `defused: ${value}`);
   const panel = readFileSync(new URL("../src/features/financials/automation/PaymentBatchPanel.tsx", import.meta.url), "utf8");
   assert.match(panel, /const quote = \(value: string\) => escapeCsvCell\(value\)/, "the manual run CSV uses the shared spreadsheet-safe cell");
+  // The pay page's link token is in the address: the page sets a no-referrer policy in the document head.
+  const payPage = readFileSync(new URL("../src/features/payrollSelfService/EmployeePayPage.tsx", import.meta.url), "utf8");
+  assert.match(payPage, /meta\.name = "referrer";\s*meta\.content = "no-referrer";\s*document\.head\.appendChild\(meta\)/, "the employee pay page sets no-referrer in the head");
 }
 
 /* ------------------------------ API tokens end with a finance seat's access */
@@ -221,6 +224,63 @@ const row = async (table: string, id: string) => (await db.get(id, table)) as Ro
   assert.deepEqual(await verify("hash_ended"), { valid: false, reason: "principal_access_ended" }, "an ended finance seat's API token stops working");
   assert.equal((await verify("hash_current")).valid, true, "a finance seat inside its dates keeps its token");
   assert.ok(ids.society);
+}
+
+/* ----------- the pay page's bank details on the hosted runtime (vault, Convex) */
+{
+  const issuer = "https://pay-page-fixture.clerk.accounts.dev";
+  process.env.AUTH_MODE = "clerk";
+  process.env.CLERK_JWT_ISSUER_DOMAIN = issuer;
+  process.env.SECRET_VAULT_ENCRYPTION_KEY = "pay-page-fixture-only";
+  const t = convexTest(schema, {
+    "./_generated/server.js": () => import("../convex/_generated/server"),
+    "./employeePay.js": () => import("../convex/employeePay"),
+    "./employeePayBanking.js": () => import("../convex/employeePayBanking"),
+    "./payrollSelfService.js": () => import("../convex/payrollSelfService"),
+    "./payrollSelfServiceActions.js": () => import("../convex/payrollSelfServiceActions"),
+  });
+  const { society, employee } = await t.run(async ({ db: convexDb }) => {
+    const society = await convexDb.insert("societies", { name: "Pay Page Society", isCharity: false, isMemberFunded: false, updatedAt: 0, fiscalYearEnd: "12-31" });
+    for (const [subject, role] of [["owner", "Owner"], ["treasurer", "Treasurer"], ["director", "Director"]]) {
+      await convexDb.insert("users", { societyId: society, displayName: subject, role, status: "Active", email: `${subject}@example.test`, authSubject: subject, authIssuer: issuer, authProvider: "clerk", createdAtISO: now });
+    }
+    const employee = await convexDb.insert("employees", { societyId: society, firstName: "Ana", lastName: "Lee", birthDate: "1990-04-02", role: "Editor", startDate: "2025-01-01", employmentType: "PartTime", cppExempt: false, eiExempt: false });
+    return { society, employee };
+  });
+  const payOwner = t.withIdentity({ issuer, subject: "owner" });
+  const payTreasurer = t.withIdentity({ issuer, subject: "treasurer" });
+  const issued = await payOwner.mutation(api.payrollSelfService.invite, { societyId: society, employeeId: employee, sendEmail: false }) as { token: string };
+  const opened = await t.mutation(api.employeePay.verify, { token: issued.token, birthDate: "1990-04-02" }) as { ok: true; session: string };
+  assert.ok(opened.ok);
+  const fullAccount = "987654321012";
+  await assert.rejects(() => t.mutation(api.employeePayBanking.submit, { token: issued.token, session: "f".repeat(64), institution: "003", transit: "12345", account: fullAccount, ownAccountConfirmed: true }), /session ended/, "a made-up session sends nothing");
+  const sent = await t.mutation(api.employeePayBanking.submit, { token: issued.token, session: opened.session, institution: "003", transit: "12345", account: fullAccount, ownAccountConfirmed: true });
+  assert.equal(JSON.stringify(sent).includes(fullAccount), false, "the employee gets back a masked summary");
+  const stored = await t.run(async ({ db: convexDb }) => ({
+    requests: await convexDb.query("payrollEmployeeRequests").collect(),
+    vault: await convexDb.query("secretVaultItems").collect(),
+    payees: await convexDb.query("paymentPayees").collect(),
+    notifications: await convexDb.query("notifications").collect(),
+  }));
+  assert.equal(JSON.stringify(stored).includes(fullAccount), false, "the account number is stored only sealed");
+  assert.equal(stored.payees.length, 0, "nothing about the payee changes until approval");
+  const requestId = stored.requests[0]._id;
+  // Only a payroll administrator approves; finance and governance roles can't.
+  await assert.rejects(() => payTreasurer.mutation(api.employeePayBanking.approve, { societyId: society, requestId }), /Permission|employees:write/i, "a Treasurer can't approve an employee's bank change");
+  const pending = await payOwner.query(api.payrollSelfService.pendingRequests, { societyId: society }) as { requests: unknown[] };
+  assert.equal(JSON.stringify(pending).includes(fullAccount), false, "the administrator's queue shows the masked account only");
+  await payOwner.mutation(api.employeePayBanking.approve, { societyId: society, requestId });
+  await assert.rejects(() => payOwner.mutation(api.employeePayBanking.approve, { societyId: society, requestId }), /already decided/, "a request is applied once");
+  const after = await t.run(async ({ db: convexDb }) => ({
+    payee: (await convexDb.query("paymentPayees").collect())[0],
+    requestVault: await convexDb.get(stored.requests[0].bankVaultItemId!),
+    request: await convexDb.get(requestId),
+  }));
+  assert.equal(after.payee?.bankingMasked?.accountMasked, "••••1012", "the approved account is on the payee, masked");
+  assert.equal(after.requestVault?.secretEncrypted, undefined, "the request's own sealed copy is dropped once applied");
+  assert.equal(after.request?.bankVaultItemId, undefined);
+  const page = await t.query(api.employeePay.page, { token: issued.token, session: opened.session });
+  assert.equal(JSON.stringify(page).includes(fullAccount), false, "the pay page shows the new account masked");
 }
 
 console.log("Finance security checks passed: batch, bill and claim separation of duties, payees, CSV formulas and API token access windows.");
