@@ -327,4 +327,48 @@ await assert.rejects(() => selfService.submitAddressPortable(anonymous, { token:
 await assert.rejects(() => selfService.renewLinkPortable(owner, { societyId: "s1", linkId: link.linkId }), /new link/);
 await assert.rejects(() => selfService.revokeLinkPortable(as("owner2", "s2"), { societyId: "s2", linkId: link.linkId }), /not found/, "another workspace can't touch this link");
 
+/* ------------------------------- security review: leaks, scoping and limits */
+{
+  const benLink = await selfService.invitePortable(owner, { societyId: "s1", employeeId: "ben" });
+  // Wrong answers are counted on the server; nothing a caller can send resets the count.
+  for (let attempt = 0; attempt < EMPLOYEE_PAY_MAX_ATTEMPTS - 1; attempt += 1) await selfService.verifyPortable(anonymous, { token: benLink.token, birthDate: "2000-01-01" });
+  await selfService.endSessionPortable(anonymous, { token: benLink.token, session: "a".repeat(64) });
+  await selfService.pagePortable(anonymous, { token: benLink.token, session: "b".repeat(64) });
+  assert.equal((await db.get(benLink.linkId))!.failedAttempts, EMPLOYEE_PAY_MAX_ATTEMPTS - 1, "ending a made-up session or reading the page doesn't reset wrong answers");
+  const benVerified = await selfService.verifyPortable(anonymous, { token: benLink.token, birthDate: "1985-01-01" });
+  assert.ok(benVerified.ok, "the right answer before the fifth wrong one opens the page");
+  const benSession = benVerified.session;
+
+  // One employee's session reads nothing of a coworker's, by any reference.
+  const anaT4 = (await rows("payrollT4EmployeeCopies")).find((row) => row.employeeId === "ana")!;
+  await assert.rejects(() => selfService.openStatementPortable(anonymous, { token: benLink.token, session: benSession, ref: "imported:imp-ana" }), /isn't available/, "Ben can't open Ana's imported statement");
+  await assert.rejects(() => selfService.openT4Portable(anonymous, { token: benLink.token, session: benSession, copyId: String(anaT4._id) }), /isn't available/, "Ben can't open Ana's T4");
+  // References naming the wrong table, or another workspace's run, open nothing.
+  for (const ref of ["native:imp-ben", "imported:calc1", "native:calc2", "native:" + String(anaT4._id)]) {
+    await assert.rejects(() => selfService.openStatementPortable(anonymous, { token: benLink.token, session: benSession, ref }), /isn't available|not found/i, `Ben's session can't open ${ref}`);
+  }
+  // A session belongs to its own link only.
+  assert.deepEqual(await selfService.pagePortable(anonymous, { token: catLink.token, session: benSession }), { state: "verify" });
+
+  // Submissions are bounded and refuse control characters (they reach administrators' screens and the T4).
+  const address = { line1: "1 Main Street", city: "Victoria", province: "BC", postalCode: "V8V 1A1", country: "CA" };
+  await assert.rejects(() => selfService.submitAddressPortable(anonymous, { token: benLink.token, session: benSession, address: { ...address, line1: "x".repeat(161) } }), /too long/);
+  await assert.rejects(() => selfService.submitAddressPortable(anonymous, { token: benLink.token, session: benSession, address: { ...address, city: "Victoria\u0000\u001b[2J" } }), /characters that can't be saved/);
+  await assert.rejects(() => selfService.submitTd1Portable(anonymous, { token: benLink.token, session: benSession, td1: { year, federal: { totalClaimCents: 1, multipleEmployers: false, totalIncomeLessThanClaims: false, additionalTaxCents: 0 }, residentOfCanada: true, signedName: "B".repeat(121) } }), /too long/);
+  // At most three of a kind wait at once: a stolen session can't flood the administrators.
+  for (let index = 0; index < 3; index += 1) await selfService.submitAddressPortable(anonymous, { token: benLink.token, session: benSession, address });
+  await assert.rejects(() => selfService.submitAddressPortable(anonymous, { token: benLink.token, session: benSession, address }), /already have requests/);
+
+  // No token or session is ever stored or written into activity, notifications or requests.
+  const storedText = JSON.stringify(await Promise.all(["payrollEmployeeLinks", "payrollEmployeeLinkEvents", "notifications", "activity", "payrollEmployeeRequests", "payrollStatementDeliveries"].map(rows)));
+  for (const secret of [first.token, link.token, catLink.token, benLink.token, session, renewed.session, benSession]) {
+    assert.equal(storedText.includes(secret), false, "a link token or session appears nowhere in stored rows");
+  }
+
+  // Removing the employee ends their session and their link.
+  await db.delete("ben");
+  assert.deepEqual(await selfService.pagePortable(anonymous, { token: benLink.token, session: benSession }), { state: "unavailable" }, "a removed employee's link reads nothing");
+  assert.deepEqual(await selfService.verifyPortable(anonymous, { token: benLink.token, birthDate: "1985-01-01" }), { ok: false, state: "unavailable" });
+}
+
 console.log("Payroll self-service checks passed: links, second fact, scoping, requests, deliveries, T4 copies and roles.");
