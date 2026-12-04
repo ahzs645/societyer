@@ -3,14 +3,14 @@ import { InvoicePdfExportDialog } from "./InvoicePdfExportDialog";
 import type { InvoiceDocumentData } from "./InvoiceDocument";
 import { InvoicePdfPreview } from "./InvoicePdfPreview";
 import { InvoiceAdjustmentsPanel } from "./InvoiceAdjustmentsPanel";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { useConvex, useMutation } from "convex/react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Ban, Bell, BookCheck, CheckCircle2, CircleDashed, Copy, Download, Eye, FileCheck2, FilePlus2, Landmark, Link2, MessageSquare, MoreHorizontal, Pencil, Printer, Repeat, RotateCcw, Send, Trash2, Undo2, Wallet } from "lucide-react";
+import { AlertTriangle, Ban, Bell, BookCheck, CheckCircle2, CircleDashed, Copy, Download, Eye, FileCheck2, FilePlus2, Landmark, Link2, MessageSquare, Pencil, Printer, Repeat, RotateCcw, Send, Trash2, Undo2, Wallet } from "lucide-react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { api } from "@/lib/convexApi";
-import { Drawer } from "../../components/ui";
-import { Menu } from "../../components/Menu";
+import { RecordPanel } from "@/platform/record-engine";
+
 import { Money } from "../../components/Money";
 import { Modal, useConfirm, usePrompt } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
@@ -255,20 +255,87 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
     ...(invoice.lifecycle === "draft" && !invoice.issuerSnapshot && !invoice.issuerTaxRegistrationsSnapshot && !invoice.reopenedAtISO && !invoice.payments.length ? [{ id: "delete", label: "Delete draft", icon: <Trash2 size={14} />, destructive: true, disabled: documentBusy || !canWrite, onSelect: () => void doDelete() }] : []),
   ];
 
+  // The footer's actions follow the invoice's status: a draft is finalized,
+  // an issued one sent, an open one paid. Edit and the next most useful
+  // action sit beside it; everything else is in the "…" menu.
+  const editable = invoice.lifecycle === "draft" && !invoice.issuerSnapshot && !invoice.issuerTaxRegistrationsSnapshot;
+  const canRecordPayment = (open || invoice.lifecycle === "draft") && invoice.balanceCents > 0;
+  const canRemind = open && invoice.lifecycle === "sent";
+  const sendButton = (accent: boolean) => (
+    <button type="button" className={`btn${accent ? " btn--accent" : ""}`} disabled={documentBusy || !canWrite} onClick={() => setSending(true)}>
+      <Send size={14} aria-hidden="true" /> {invoice.lifecycle === "draft" ? "Finalize and send…" : "Send by email…"}
+    </button>
+  );
+  const finalizeButton = (accent: boolean) => (
+    <button type="button" className={`btn${accent ? " btn--accent" : ""}`} disabled={documentBusy || !canWrite || !canExport} onClick={() => void finalize(true)}>
+      <Download size={14} aria-hidden="true" /> {documentBusy ? "Preparing…" : "Finalize & download"}
+    </button>
+  );
+  const paymentButton = (accent: boolean) => (
+    <button type="button" className={`btn${accent ? " btn--accent" : ""}`} aria-label="Record payment" disabled={documentBusy || !canWrite} aria-expanded={paying} onClick={() => setPaying((v) => !v)}>
+      <Wallet size={14} aria-hidden="true" /> Record payment
+    </button>
+  );
+  const remind = () =>
+    void sendReminders({ societyId: invoice.societyId as Id<"societies">, ids: [invoice._id as Id<"invoices">] }).then(async (r: { emailed?: number; created?: number }) => {
+      if (r.emailed) {
+        await reminderDelivery.runDue().catch(() => null);
+        toast.success("Reminder sent", "It's recorded when the email provider accepts it.");
+      } else toast.success(r.created ? "Reminder drafted in the Outbox" : "No reminder drafted", r.created ? "Review and send it from the Outbox." : undefined);
+    }).catch((err: unknown) => toast.error("Could not send a reminder", err instanceof Error ? err.message : undefined));
+  const reminderButton = (
+    <button
+      type="button"
+      className="btn"
+      disabled={!canWrite || !invoice.billToEmail}
+      title={invoice.billToEmail ? undefined : "Add an email address to send reminders"}
+      onClick={remind}
+    >
+      <Bell size={14} aria-hidden="true" /> {senderReady ? "Send reminder now" : "Draft reminder email"}
+    </button>
+  );
+  const draftSendable = invoice.lifecycle === "draft" || invoice.lifecycle === "issued";
+  const primaryAction = invoice.lifecycle === "draft"
+    ? (senderReady ? sendButton(true) : finalizeButton(true))
+    : invoice.lifecycle === "issued" && senderReady
+      ? sendButton(true)
+      : canRecordPayment
+        ? paymentButton(true)
+        : null;
+  const primaryIs = invoice.lifecycle === "draft" ? (senderReady ? "send" : "finalize") : invoice.lifecycle === "issued" && senderReady ? "send" : canRecordPayment ? "payment" : null;
+  // Up to two secondary actions, in order of use; the rest go to the menu.
+  const secondaryCandidates: { id: string; node: ReactNode }[] = [
+    ...(editable ? [{ id: "edit", node: (
+      <button type="button" className="btn" aria-label="Edit" disabled={documentBusy || !canWrite} onClick={() => onEdit(invoice._id)}>
+        <Pencil size={14} aria-hidden="true" /> Edit
+      </button>
+    ) }] : []),
+    ...(invoice.lifecycle === "draft" && primaryIs !== "finalize" ? [{ id: "finalize", node: finalizeButton(false) }] : []),
+    ...(senderReady && draftSendable && primaryIs !== "send" ? [{ id: "send", node: sendButton(false) }] : []),
+    ...(canRecordPayment && primaryIs !== "payment" ? [{ id: "payment", node: paymentButton(false) }] : []),
+    ...(canRemind ? [{ id: "remind", node: reminderButton }] : []),
+  ];
+  const secondary = secondaryCandidates.slice(0, 2);
+  const overflow = secondaryCandidates.slice(2).map((candidate) => candidate.id);
+  const overflowItems = [
+    ...(overflow.includes("send") ? [{ id: "send-overflow", label: invoice.lifecycle === "draft" ? "Finalize and send…" : "Send by email…", icon: <Send size={14} />, disabled: documentBusy || !canWrite, onSelect: () => setSending(true) }] : []),
+    ...(overflow.includes("payment") ? [{ id: "payment-overflow", label: "Record payment", icon: <Wallet size={14} />, disabled: documentBusy || !canWrite, onSelect: () => setPaying(true) }] : []),
+    ...(overflow.includes("remind") ? [{ id: "remind-overflow", label: senderReady ? "Send reminder now" : "Draft reminder email", icon: <Bell size={14} />, disabled: !canWrite || !invoice.billToEmail, onSelect: remind }] : []),
+  ];
+
   return (
-    <Drawer
-      open
+    <RecordPanel
+      recordId={invoice._id}
+      kind="Invoice"
+      noun="invoice"
+      title={invoice.number}
+      titleText={`Invoice ${invoice.number}`}
+      status={<><InvoiceStatusPill status={invoice.status} daysOverdue={invoice.daysOverdue} partial={invoice.paidCents > 0} /><NeedsActionPill flags={invoice.needsAction} /></>}
       onClose={onClose}
-      size="wide"
-      title={`Invoice ${invoice.number}`}
+      menu={[...overflowItems, ...moreItems]}
+      primaryAction={primaryAction}
+      secondaryActions={secondary.map((candidate) => <Fragment key={candidate.id}>{candidate.node}</Fragment>)}
       className="invoice-drawer"
-      header={
-        <div className="invoice-drawer__head">
-          <span className="invoice-drawer__number">{invoice.number}</span>
-          <InvoiceStatusPill status={invoice.status} daysOverdue={invoice.daysOverdue} partial={invoice.paidCents > 0} />
-          <NeedsActionPill flags={invoice.needsAction} />
-        </div>
-      }
     >
       <section className="invoice-drawer__summary">
         <div>
@@ -287,56 +354,6 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
           </div>
         </dl>
       </section>
-
-      <div className="invoice-drawer__actions">
-        {invoice.lifecycle === "draft" && !invoice.issuerSnapshot && !invoice.issuerTaxRegistrationsSnapshot && (
-          <button type="button" className="btn btn--sm invoice-drawer__action-edit" aria-label="Edit" disabled={documentBusy || !canWrite} onClick={() => onEdit(invoice._id)}>
-            <Pencil size={14} aria-hidden="true" /> <span className="invoice-drawer__action-wide">Edit</span>
-          </button>
-        )}
-        {senderReady && (invoice.lifecycle === "draft" || invoice.lifecycle === "issued") && (
-          <button type="button" className="btn btn--sm btn--accent" disabled={documentBusy || !canWrite} onClick={() => setSending(true)}>
-            <Send size={14} aria-hidden="true" /> {invoice.lifecycle === "draft" ? "Finalize and send…" : "Send by email…"}
-          </button>
-        )}
-        {invoice.lifecycle === "draft" && (
-          <button type="button" className={`btn btn--sm${senderReady ? "" : " btn--accent"}`} disabled={documentBusy || !canWrite || !canExport} onClick={() => void finalize(true)}>
-            <Download size={14} aria-hidden="true" /> {documentBusy ? "Preparing…" : "Finalize & download"}
-          </button>
-        )}
-        {invoice.lifecycle !== "draft" && <button type="button" className="btn btn--sm" disabled={documentBusy || !canExport} onClick={() => void downloadPdf()}><Download size={14} aria-hidden="true" />Download PDF</button>}
-        <button type="button" className="btn btn--sm" disabled={documentBusy || !canExport} onClick={() => void openPdfOptions()}>PDF options</button>
-        {(open || invoice.lifecycle === "draft") && invoice.balanceCents > 0 && (
-          <button type="button" className={`btn btn--sm${invoice.lifecycle === "draft" ? "" : " btn--accent"}`} aria-label="Record payment" disabled={documentBusy || !canWrite} aria-expanded={paying} onClick={() => setPaying((v) => !v)}>
-            <Wallet size={14} aria-hidden="true" /> <span className="invoice-drawer__action-wide">Record payment</span><span className="invoice-drawer__action-short">Payment</span>
-          </button>
-        )}
-        {open && invoice.lifecycle === "sent" && (
-          <button
-            type="button"
-            className="btn btn--sm"
-            disabled={!canWrite || !invoice.billToEmail}
-            title={invoice.billToEmail ? undefined : "Add an email address to send reminders"}
-            onClick={() => void sendReminders({ societyId: invoice.societyId as any, ids: [invoice._id as any] }).then(async (r: any) => {
-              if (r.emailed) {
-                await reminderDelivery.runDue().catch(() => null);
-                toast.success("Reminder sent", "It's recorded when the email provider accepts it.");
-              } else toast.success(r.created ? "Reminder drafted in the Outbox" : "No reminder drafted", r.created ? "Review and send it from the Outbox." : undefined);
-            }).catch((err: any) => toast.error("Could not send a reminder", err?.message))}
-          >
-            <Bell size={14} aria-hidden="true" /> {senderReady ? "Send reminder now" : "Draft reminder email"}
-          </button>
-        )}
-        <Menu
-          align="right"
-          trigger={
-            <button type="button" className="btn btn--ghost btn--sm btn--icon" aria-label={`More actions for ${invoice.number}`}>
-              <MoreHorizontal size={14} />
-            </button>
-          }
-          sections={[{ id: "more", items: moreItems }]}
-        />
-      </div>
 
       <InvoiceWorkflowPanel invoice={invoice} today={workspace.today} canWrite={canWrite && !documentBusy} />
       {invoice.lifecycle !== "void" && <InvoiceRemindersCard key={`reminders-${invoice._id}`} invoiceId={invoice._id} />}
@@ -489,6 +506,6 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
       <InvoicePrintPortal invoice={invoice} organization={organization} paymentInstructions={workspace.settings.paymentInstructions} />
       {receiptKey && receipt && <BillingDocumentPreview title={`Receipt ${invoice.number} · ${invoice.payments.find((payment) => payment.key === receiptKey)?.date}`} document={receipt} organization={organization} downloadLabel="Download receipt PDF" canExport={canExport} onClose={() => setReceiptKey(null)} />}
       {receiptKey && receiptError && <Modal open title="Receipt unavailable" onClose={() => setReceiptKey(null)} footer={<button className="btn" onClick={() => setReceiptKey(null)}>Close</button>}><p className="field__error" role="alert">{receiptError}</p></Modal>}
-    </Drawer>
+    </RecordPanel>
   );
 }

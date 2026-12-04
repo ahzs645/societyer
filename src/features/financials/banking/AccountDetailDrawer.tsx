@@ -3,7 +3,8 @@ import { useQuery } from "convex/react";
 import { Link } from "react-router-dom";
 import { Archive, ArchiveRestore, ChevronLeft, ChevronRight, GitMerge, Paperclip, Scale, Undo2 } from "lucide-react";
 import { api } from "@/lib/convexApi";
-import { Badge, Drawer } from "../../../components/ui";
+import { Badge } from "../../../components/ui";
+import { RecordPanel } from "@/platform/record-engine";
 import { Money } from "../../../components/Money";
 import { formatDate, pluralize } from "../../../lib/format";
 import { transactionFilterHref } from "../insights/transactionFilterLink";
@@ -46,32 +47,31 @@ export function AccountDetailDrawer({
   const merged = account.mergedInto;
   const society = useSociety();
 
+  const live = !merged && !account.archived;
+  const canImport = canWrite && (!account.archived || merged);
+  // Reconcile moves an open account along; an archived one is restored, a merged one has statements to import.
+  const primaryAction = live ? (
+    <Link className="btn btn--accent" to={`/app/reconciliation?account=${encodeURIComponent(account._id)}`}><Scale size={12} aria-hidden="true" /> Reconcile</Link>
+  ) : !merged && canWrite && account.archived ? (
+    <button className="btn btn--accent" type="button" onClick={() => void onSetArchived(account, false)}><ArchiveRestore size={12} aria-hidden="true" /> Restore account</button>
+  ) : null;
+  const menu = [
+    ...(live ? [{ id: "merge", label: "Merge into…", icon: <GitMerge size={14} />, disabled: !canWrite, onSelect: () => onMerge(account) }] : []),
+    ...(!merged && canWrite && !account.archived ? [{ id: "archive", label: "Archive account…", icon: <Archive size={14} />, onSelect: () => void onSetArchived(account, true) }] : []),
+  ];
+
   return (
-    <Drawer
-      open
-      onClose={onClose}
+    <RecordPanel
+      recordId={account._id}
+      kind="Account"
+      noun="account"
       title={account.name}
-      size="wide"
+      status={<Badge tone={BANK_ACCOUNT_STATUS_TONE[account.status]}>{account.statusLabel}</Badge>}
+      onClose={onClose}
+      menu={menu}
+      primaryAction={primaryAction}
+      secondaryActions={canImport ? <button className="btn" type="button" onClick={() => onImport(account)}>Import statement</button> : null}
       className="bank-account-detail"
-      footer={
-        <>
-          <button className="btn drawer-footer-close" type="button" onClick={onClose}>Close</button>
-          {canWrite && (!account.archived || merged) && (
-            <button className="btn" type="button" onClick={() => onImport(account)}>Import statement</button>
-          )}
-          {!merged && canWrite && (account.archived ? (
-            <button className="btn" type="button" onClick={() => void onSetArchived(account, false)}><ArchiveRestore size={12} aria-hidden="true" /> Restore account</button>
-          ) : (
-            <button className="btn" type="button" onClick={() => void onSetArchived(account, true)}><Archive size={12} aria-hidden="true" /> Archive account…</button>
-          ))}
-          {!merged && !account.archived && (
-            <>
-              <button className="btn" type="button" disabled={!canWrite} onClick={() => onMerge(account)}><GitMerge size={12} aria-hidden="true" /> Merge into…</button>
-              <Link className="btn btn--accent" to={`/app/reconciliation?account=${encodeURIComponent(account._id)}`}><Scale size={12} aria-hidden="true" /> Reconcile</Link>
-            </>
-          )}
-        </>
-      }
     >
       {merged && (
         <div className="callout bank-account-detail__merged">
@@ -94,7 +94,6 @@ export function AccountDetailDrawer({
           <Money cents={account.balanceCents} currency={account.currency} variant="hero" />
           <div className="muted bank-account-detail__meta">{bankAccountMeta(account)}</div>
         </div>
-        <Badge tone={BANK_ACCOUNT_STATUS_TONE[account.status]}>{account.statusLabel}</Badge>
       </div>
       <p className="muted bank-account-detail__note">
         {account.statusNote}
@@ -144,7 +143,7 @@ export function AccountDetailDrawer({
       {society && !merged && <AccountHistorySection account={account} societyId={society._id} />}
 
       <AccountTransactions account={account} />
-    </Drawer>
+    </RecordPanel>
   );
 }
 

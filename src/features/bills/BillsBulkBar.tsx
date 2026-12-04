@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Ban, Check, CircleDollarSign, Download, Send } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { RecordTableBulkBar, useRecordTableStoreHandle, type BulkAction } from "@/platform/record-engine";
+import { RecordTableBulkBar, formatCurrencyTotals, useRecordTableStoreHandle, type BulkAction } from "@/platform/record-engine";
 import { usePermissionedMutation } from "../../hooks/usePermissionedMutation";
 import { Modal, useConfirm, usePrompt } from "../../components/Modal";
 import { Field } from "../../components/ui";
@@ -17,6 +17,16 @@ import { BILL_PAYMENT_METHODS, BILL_PAYMENT_METHOD_LABEL, canPayStatus, type Bil
 import { MANUAL_PAYMENT_METHODS, MANUAL_PAYMENT_METHOD_LABELS, PAYMENT_BATCH_FORMATS, PAYMENT_BATCH_FORMAT_LABELS, type ManualPaymentMethod, type PaymentBatchFormat } from "../../../shared/paymentFiles";
 import { exportBillsCsv } from "./billExport";
 import { errorMessage, type BillRow, type BillsWorkspace } from "./types";
+
+/** What the bills still owe, per currency (a CAD and a USD bill are never added together). */
+function owedByCurrency(bills: readonly BillRow[]): Array<{ currency: string; cents: number }> {
+  const totals = new Map<string, number>();
+  for (const bill of bills) {
+    const currency = bill.currency || "CAD";
+    totals.set(currency, (totals.get(currency) ?? 0) + bill.balanceCents);
+  }
+  return [...totals.entries()].map(([currency, cents]) => ({ currency, cents })).sort((a, b) => (a.currency === "CAD" ? -1 : b.currency === "CAD" ? 1 : a.currency.localeCompare(b.currency)));
+}
 
 /**
  * The floating selection island for the bills table: the selection's total
@@ -181,7 +191,7 @@ export function BillsBulkBar({ societyId, workspace, canWrite, exportName }: { s
     <>
       <RecordTableBulkBar
         actions={actions}
-        summary={(records) => <Money cents={records.reduce((sum, record) => sum + (byId.get(String(record._id))?.balanceCents ?? 0), 0)} />}
+        summary={(records) => <>{formatCurrencyTotals(owedByCurrency(records.map((record) => byId.get(String(record._id))).filter((bill): bill is BillRow => Boolean(bill))))} owed</>}
       />
       <Modal
         open={batching !== null}

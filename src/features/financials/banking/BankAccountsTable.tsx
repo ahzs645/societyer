@@ -26,7 +26,7 @@ function bankAccountsTable(sourceLabels: string[]) {
     density: "comfortable",
     groupBy: { field: "groupName" },
     fields: [
-      { name: "name", label: "Account", fieldType: FIELD_TYPES.TEXT, size: 240, config: { groupable: false } },
+      { name: "name", label: "Account", fieldType: FIELD_TYPES.TEXT, size: 240, config: { groupable: false }, keepWhenPanelOpen: true },
       { name: "kindLabel", label: "Type", fieldType: FIELD_TYPES.TEXT, size: 130, isVisible: false },
       { name: "institution", label: "Institution", fieldType: FIELD_TYPES.TEXT, size: 150, isVisible: false },
       { name: "groupName", label: "Account group", fieldType: FIELD_TYPES.TEXT, isVisible: false, config: { hideEmptyGroupHeader: true } },
@@ -43,6 +43,7 @@ function bankAccountsTable(sourceLabels: string[]) {
         label: "Status",
         fieldType: FIELD_TYPES.SELECT,
         size: 150,
+        keepWhenPanelOpen: true,
         config: {
           options: [
             { value: "connected", label: "Connected", color: "green" },
@@ -53,13 +54,13 @@ function bankAccountsTable(sourceLabels: string[]) {
           ],
         },
       },
-      { name: "lastActivity", label: "Last activity", fieldType: FIELD_TYPES.DATE, size: 170 },
+      { name: "lastActivity", label: "Last activity", fieldType: FIELD_TYPES.DATE, size: 170, keepWhenPanelOpen: true },
       { name: "transactionCount", label: "Transactions", fieldType: FIELD_TYPES.NUMBER, size: 120, isVisible: false },
       { name: "reconciledThrough", label: "Reconciled to", fieldType: FIELD_TYPES.DATE, size: 130, isVisible: false },
       { name: "ledgerAccount", label: "Ledger account", fieldType: FIELD_TYPES.TEXT, size: 180 },
       { name: "isRestricted", label: "Restricted", fieldType: FIELD_TYPES.BOOLEAN, size: 110, isVisible: false },
       { name: "currency", label: "Currency", fieldType: FIELD_TYPES.TEXT, size: 100, isVisible: false },
-      { name: "balanceCents", label: "Balance", fieldType: FIELD_TYPES.CURRENCY, size: 140, config: { isCents: true } },
+      { name: "balanceCents", label: "Balance", fieldType: FIELD_TYPES.CURRENCY, size: 140, config: { isCents: true }, keepWhenPanelOpen: true },
     ],
   });
 }
@@ -188,6 +189,7 @@ export function BankAccountsTable({
       records={records}
       loading={loading}
       highlightedRecordId={openId}
+      openRecordId={openId}
       onOpen={(record) => onOpen(record.account)}
       selectRowsOnShiftClick
       bulkActions={canWrite && !archived ? [{

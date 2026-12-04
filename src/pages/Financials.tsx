@@ -12,7 +12,7 @@ import { FinanceCreateMenu } from "../features/financials/components/FinanceCrea
 import { MarkdownEditor } from "../components/MarkdownEditor";
 import { DatePicker } from "../components/DatePicker";
 import { Select } from "../components/Select";
-import { formatDate, formatDateTime, formatShortDate, pluralize } from "../lib/format";
+import { formatDate, formatDateTime, pluralize } from "../lib/format";
 import { organizationTodayISO } from "../lib/dateRanges";
 import { formatMoney } from "../lib/money";
 import { Money } from "../components/Money";
@@ -104,8 +104,10 @@ import {
   RecordTableFilterChips,
   RecordTableFilterPopover,
   useObjectRecordTableData,
+  TableDate,
 } from "@/platform/record-engine";
 import { useRecordTableState } from "@/platform/record-engine/record-table/state/recordTableStore";
+import { withColumnDefaults } from "@/platform/record-engine/record-table/hooks/useRecordTableColumns";
 import type { Id } from "../../convex/_generated/dataModel";
 import { openGlobalAssetCreate } from "@/features/assets/GlobalAssetCreate";
 import { assetCategoryFromTransaction, isAssetPurchaseTransaction } from "../features/assets/assetUtils";
@@ -120,6 +122,8 @@ import { BudgetGridDrawer } from "../features/financials/components/BudgetGridDr
 const FinanceImportsRegisters = lazy(() => import("./EvidenceRegisters").then((m) => ({ default: m.FinanceImportsRegisters })));
 
 const FINANCIALS_TABS = ["overview", "transactions", "imported", "subscriptions"] as const;
+/** Beside the open transaction the table keeps these; the other columns fold (useRecordTableColumns). */
+const TRANSACTION_KEEP_COLUMNS = ["date", "description", "amountCents", "status"];
 
 /** "Restricted" means three different figures; each says which it is. */
 const RESTRICTED_BANK_HELP = (
@@ -285,6 +289,8 @@ export function FinancialsPage() {
     } : column);
     // The amount column totals what is shown (the filtered net) in the table's footer.
     columns = columns.map((column) => column.field.name === "amountCents" && !column.aggregateOperation ? { ...column, aggregateOperation: "sum" as const } : column);
+    // Beside the open transaction the table keeps the date, description, amount and status; the rest fold.
+    columns = withColumnDefaults({ ...tableData.hydratedView, columns }, { keep: TRANSACTION_KEEP_COLUMNS })?.columns ?? columns;
     if (isMobile) {
       const ordered = [...columns].sort((a, b) => a.position - b.position);
       const amount = ordered.find((column) => column.field.name === "amountCents");
@@ -1041,7 +1047,7 @@ export function FinancialsPage() {
                   // Phones show one text column: the payee reads better than "e-Transfer debit Ref 20…".
                   if (field.name === "description" && isMobile && t.counterparty && t.counterparty !== t.description) return <span title={t.description}>{t.counterparty}</span>;
                   if (field.name === "counterparty") return t.payeeRenamed ? <span title={t.counterparty || t.description}>{t.payeeName}</span> : undefined;
-                  if (field.name === "date") return <span title={formatDate(t.date, "EEEE, MMMM d, yyyy")}>{formatShortDate(t.date, todayISO)}</span>;
+                  if (field.name === "date") return <TableDate value={t.date} />;
                   if (field.name === "account") return <span className="muted">{t.account || "—"}</span>;
                   if (field.name === "category") return <TransactionCategoryCell txn={t} societyId={society._id} canWrite={canWrite} accountLabel={(value) => txnSurface.accountLabels.get(value)} tags={financeTags} />;
                   if (field.name === "amountCents") return <Money cents={t.amountCents} currency={t.currency} tone={t.amountCents > 0 ? "in" : "auto"} />;

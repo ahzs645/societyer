@@ -35,6 +35,9 @@ function AccountNameCell({ record }: { record: ChartAccountRecord }) {
   );
 }
 
+/** Beside an open panel the chart keeps each account's name, code and balance. */
+const CHART_KEEP_COLUMNS = ["name", "code", "balanceCents"] as const;
+
 const renderChartCell: RecordTableCellRenderer = ({ record, field }) => {
   const row = record as ChartAccountRecord;
   if (field.name === "name") return <AccountNameCell record={row} />;
@@ -170,6 +173,7 @@ export function ChartOfAccountsPage() {
         records={visible}
         loading={rows === undefined}
         onRecordClick={openAccount}
+        keepColumns={CHART_KEEP_COLUMNS}
         renderCell={renderChartCell}
         emptyState={
           noAccounts ? (

@@ -4,7 +4,8 @@ import { Ban, CalendarCheck, Check, CircleDollarSign, Landmark, Link2, Pencil, U
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { usePermissionedMutation } from "../../hooks/usePermissionedMutation";
-import { Drawer, Field, InspectorNote } from "../../components/ui";
+import { Field, InspectorNote } from "../../components/ui";
+import { RecordPanel } from "@/platform/record-engine";
 import { DatePicker } from "../../components/DatePicker";
 import { Money } from "../../components/Money";
 import { usePrompt } from "../../components/Modal";
@@ -149,54 +150,64 @@ export function BillDetailDrawer({
     finally { setBusy(false); }
   };
 
-  const footer = (
+  // Who may approve is the server's call (a rule may let the submitter approve, and an editor may not).
+  const deciding = awaiting && (bill.canApprove || bill.canDecline);
+  const canEdit = (awaiting || bill.status === "draft") && canWrite;
+  const canCancel = canWrite && bill.status !== "canceled" && !bill.payments.some((payment) => !payment.reversedDate);
+  const canTakeBack = awaiting && bill.isMine && canWrite;
+
+  // The footer's one primary action follows the bill's status: approve it,
+  // send it for approval, or record what was paid.
+  const primaryAction = deciding ? (
+    <button type="button" className="btn btn--accent" disabled={busy || !bill.canApprove} title={bill.cannotApproveReason} onClick={() => void approve()}>
+      <Check size={12} aria-hidden="true" /> Approve
+    </button>
+  ) : bill.status === "draft" && canWrite ? (
+    <button type="button" className="btn btn--accent" disabled={busy} onClick={() => void run("send the bill for approval", () => submit({ id: bill._id as Id<"bills"> }), "Sent for approval")}>
+      Send for approval
+    </button>
+  ) : payable && !paying && canWrite ? (
+    <button type="button" className="btn btn--accent" disabled={busy} onClick={() => setPaying(true)}>
+      {unposted ? <><Link2 size={12} aria-hidden="true" /> Link bank payment</> : <><CircleDollarSign size={12} aria-hidden="true" /> Record payment</>}
+    </button>
+  ) : null;
+
+  const secondaryActions = (
     <>
-      {canWrite && bill.status !== "canceled" && !bill.payments.some((payment) => !payment.reversedDate) && (
-        <button type="button" className="btn btn--ghost btn--danger-text" aria-label="Cancel bill" disabled={busy} onClick={() => void cancelBill()}>
-          <Ban size={12} aria-hidden="true" /> <span className="bill-detail__action-label">Cancel bill</span>
+      {deciding && (
+        <button type="button" className="btn btn--danger" disabled={busy || !bill.canDecline} onClick={() => void decline()}>
+          <X size={12} aria-hidden="true" /> Decline
         </button>
       )}
-      <span className="register-drawer__spacer" />
-      {awaiting && bill.isMine && canWrite && (
-        <button type="button" className="btn" disabled={busy} onClick={() => void run("take the bill back", () => recall({ id: bill._id as Id<"bills"> }), "Bill taken back to draft")}>
-          <Undo2 size={12} aria-hidden="true" /> Take back
-        </button>
-      )}
-      {(awaiting || bill.status === "draft") && canWrite && (
-        <button type="button" className="btn" aria-label="Edit" disabled={busy} onClick={onEdit}>
-          <Pencil size={12} aria-hidden="true" /> <span className="bill-detail__action-label">Edit</span>
-        </button>
-      )}
-      {/* Who may approve is the server's call (a rule may let the submitter approve, and an editor may not). */}
-      {awaiting && (bill.canApprove || bill.canDecline) && (
-        <>
-          <button type="button" className="btn btn--danger" disabled={busy || !bill.canDecline} onClick={() => void decline()}>
-            <X size={12} aria-hidden="true" /> Decline
-          </button>
-          <button type="button" className="btn btn--accent" disabled={busy || !bill.canApprove} title={bill.cannotApproveReason} onClick={() => void approve()}>
-            <Check size={12} aria-hidden="true" /> Approve
-          </button>
-        </>
-      )}
-      {bill.status === "draft" && canWrite && (
-        <button type="button" className="btn btn--accent" disabled={busy} onClick={() => void run("send the bill for approval", () => submit({ id: bill._id as Id<"bills"> }), "Sent for approval")}>
-          Send for approval
-        </button>
-      )}
-      {payable && !paying && canWrite && (
-        <button type="button" className="btn btn--accent" disabled={busy} onClick={() => setPaying(true)}>
-          {unposted ? <><Link2 size={12} aria-hidden="true" /> Link bank payment</> : <><CircleDollarSign size={12} aria-hidden="true" /> Record payment</>}
+      {canEdit && (
+        <button type="button" className="btn" disabled={busy} onClick={onEdit}>
+          <Pencil size={12} aria-hidden="true" /> Edit
         </button>
       )}
     </>
   );
 
+  const menu = [
+    ...(canTakeBack ? [{ id: "take-back", label: "Take back to draft", icon: <Undo2 size={14} />, disabled: busy, onSelect: () => void run("take the bill back", () => recall({ id: bill._id as Id<"bills"> }), "Bill taken back to draft") }] : []),
+    ...(canCancel ? [{ id: "cancel", label: "Cancel bill…", icon: <Ban size={14} />, destructive: true, disabled: busy, onSelect: () => void cancelBill() }] : []),
+  ];
+
   return (
-    <Drawer open onClose={onClose} title={`${bill.vendorName ?? "Bill"}${bill.billNumber ? ` · ${bill.billNumber}` : ""}`} footer={footer} size="wide" className="bill-detail">
+    <RecordPanel
+      recordId={bill._id}
+      kind="Bill"
+      noun="bill"
+      title={`${bill.vendorName ?? "Bill"}${bill.billNumber ? ` · ${bill.billNumber}` : ""}`}
+      status={<><BillStatusPill status={bill.status} daysOverdue={bill.daysOverdue} />{bill.provider && <ImportedBadge provider={bill.provider} posted={!unposted} />}</>}
+      meta={bill.dueDate ? `Due ${formatDate(bill.dueDate)}` : undefined}
+      onClose={onClose}
+      menu={menu}
+      primaryAction={primaryAction}
+      secondaryActions={secondaryActions}
+      className="bill-detail"
+    >
       <div className="claim-drawer__hero">
         <Money cents={bill.status === "canceled" ? bill.totalCents : bill.balanceCents} currency={bill.currency} variant="hero" struck={bill.status === "canceled"} />
-        <BillStatusPill status={bill.status} daysOverdue={bill.daysOverdue} />
-        {bill.provider && <ImportedBadge provider={bill.provider} posted={!unposted} />}
       </div>
       <dl className="claim-drawer__facts">
         <div><dt>Vendor</dt><dd>{bill.vendorName ?? <span className="muted">Not set</span>}</dd></div>
@@ -410,6 +421,6 @@ export function BillDetailDrawer({
           ))}
         </ol>
       </section>
-    </Drawer>
+    </RecordPanel>
   );
 }
