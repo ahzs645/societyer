@@ -116,6 +116,7 @@ export function RecordTableToolbar({
   leading,
   compactTools = false,
   viewTypeNames,
+  quickFilters,
 }: {
   icon?: ReactNode;
   label: string;
@@ -195,6 +196,11 @@ export function RecordTableToolbar({
    * shows icons only.
    */
   viewTypeNames?: { table?: string; kanban?: string; calendar?: string };
+  /**
+   * The page's quick filters (a queue choice, a few pick lists), right after
+   * the view picker in the same row. Phones give them the row under it.
+   */
+  quickFilters?: ReactNode;
 }) {
   const searchTerm = useRecordTableState((s) => s.searchTerm);
   const columns = useRecordTableState((s) => s.columns);
@@ -615,6 +621,8 @@ export function RecordTableToolbar({
           </div>
         )}
       </div>
+
+      {quickFilters && <div className="record-table__quick-filters">{quickFilters}</div>}
 
       {showSearch && (
       <div className="record-table__toolbar-center">

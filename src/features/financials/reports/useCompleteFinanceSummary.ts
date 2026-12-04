@@ -4,9 +4,9 @@ import { useCompleteBankTransactions } from "./useCompleteBankTransactions";
 import { financeSourceSummary } from "../../../../shared/financeSourceSummary";
 import { todayDateOnly } from "../../../lib/format";
 
-export function useFinanceSources(societyId?: string, enabled = true) {
+export function useFinanceSources(societyId?: string, enabled = true, options: { watchTransactionIds?: readonly string[] } = {}) {
   const books = useCompleteBooks(societyId ?? "", enabled);
-  const bank = useCompleteBankTransactions(societyId, enabled);
+  const bank = useCompleteBankTransactions(societyId, enabled, options.watchTransactionIds);
   const refresh = useCallback(() => {
     books.refresh();
     bank.refresh();

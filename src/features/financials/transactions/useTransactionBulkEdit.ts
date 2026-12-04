@@ -4,6 +4,7 @@ import { api } from "@/lib/convexApi";
 import { useToast } from "../../../components/Toast";
 import { pluralize } from "../../../lib/format";
 import { booksLockedNote, joinNotes, restoredMessage } from "./booksLockNote";
+import { notifyTransactionsChanged, optimisticBulkPatch, trackTransactionWrite } from "./transactionSnapshotSync";
 
 export type BulkTransactionPatch = { category?: string; fundRestrictionId?: string | null; reviewed?: boolean; spendBudgetId?: string | null };
 
@@ -23,7 +24,8 @@ export function useTransactionBulkEdit(societyId: string | undefined) {
     async (ids: string[], patch: BulkTransactionPatch, describe: (count: number) => string) => {
       if (!societyId || ids.length === 0) return;
       try {
-        const result = (await bulkUpdate({ societyId: societyId as any, ids: ids as any, patch: patch as any })) as BulkResult;
+        // The table shows the change at once and re-reads these lines when the server has it.
+        const result = (await trackTransactionWrite(societyId, ids, optimisticBulkPatch(patch, new Date().toISOString()), () => bulkUpdate({ societyId: societyId as any, ids: ids as any, patch: patch as any }))) as BulkResult;
         // A category is never forced onto a split; say so rather than skip it silently.
         const splitNote = result.splitSkipped ? `${pluralize(result.splitSkipped, "split transaction")} kept ${result.splitSkipped === 1 ? "its" : "their"} lines.` : undefined;
         // Lines inside the books close date are skipped too; say how many.
@@ -40,7 +42,10 @@ export function useTransactionBulkEdit(societyId: string | undefined) {
             label: "Undo",
             onClick: () => {
               void restore({ societyId: societyId as any, rows: result.previous as any })
-                .then((undone: any) => toast.info(...restoredMessage(undone)))
+                .then((undone: any) => {
+                  notifyTransactionsChanged(societyId, result.previous.map((row) => row.id));
+                  toast.info(...restoredMessage(undone));
+                })
                 .catch((error: any) => toast.error("Could not undo", error?.message));
             },
           },

@@ -1,15 +1,22 @@
 import { isUncategorized } from "../../../../shared/transactionRules";
 import { isSplitTransaction, transactionHasTag, type TransactionLine } from "../../../../shared/transactionLines";
 import { needsStatementReview } from "../../../../shared/transactionAttention";
+import type { ViewFilter } from "../../../platform/record-engine/types/View";
 
 /**
- * The transactions tab's own filters, applied before the record table's:
- * the To review / Reviewed queue, how a line was categorised, and a tag.
- * Kept in the URL (`review`, `method`, `tag`) so a filtered list can be
- * linked and survives a reload. Pure, so the gate script runs it too.
+ * The transactions tab's quick filters: the All / To review / Reviewed
+ * queue, how a line was categorised, and a tag. They are record-table
+ * filters on three derived fields (`reviewState`, `categorisationMethods`,
+ * `tagIds`), so they show as chips, clear with the table's "Clear filters"
+ * and save with a view. A link carries them in the URL (`review`, `method`,
+ * `tag`); the page turns those into table filters on arrival. A workspace
+ * whose table setup predates the fields filters the rows before the table
+ * instead (the same predicates). Pure, so the gate script runs it too.
  */
 
 export type ReviewSegment = "to_review" | "reviewed";
+/** The toolbar's review choice: both queues, or one. */
+export type ReviewChoice = "all" | ReviewSegment;
 
 export type CategorisationMethod = "rule" | "auto" | "manual" | "matched" | "uncategorised" | "flagged";
 
@@ -34,7 +41,7 @@ export type FilterableTransaction = {
 };
 
 export type TransactionFilterState = {
-  review: ReviewSegment;
+  review: ReviewChoice;
   method?: CategorisationMethod;
   tagId?: string;
 };
@@ -58,7 +65,7 @@ export function categorisationMethods(txn: FilterableTransaction): Categorisatio
 }
 
 export function matchesTransactionFilters(txn: FilterableTransaction, state: TransactionFilterState, options: { ignoreReview?: boolean } = {}): boolean {
-  if (!options.ignoreReview && reviewSegmentOf(txn) !== state.review) return false;
+  if (!options.ignoreReview && state.review !== "all" && reviewSegmentOf(txn) !== state.review) return false;
   if (state.method && !categorisationMethods(txn).includes(state.method)) return false;
   if (state.tagId && !transactionHasTag(txn, state.tagId)) return false;
   return true;
@@ -69,19 +76,27 @@ export function filterTransactions<T extends FilterableTransaction>(rows: readon
 }
 
 /** How many rows each queue holds under the other filters (for the segment labels). */
-export function reviewCounts(rows: readonly FilterableTransaction[], state: TransactionFilterState): Record<ReviewSegment, number> {
-  const counts: Record<ReviewSegment, number> = { to_review: 0, reviewed: 0 };
-  for (const row of rows) if (matchesTransactionFilters(row, state, { ignoreReview: true })) counts[reviewSegmentOf(row)] += 1;
+export function reviewCounts(rows: readonly FilterableTransaction[], state: TransactionFilterState): Record<ReviewChoice, number> {
+  const counts: Record<ReviewChoice, number> = { all: 0, to_review: 0, reviewed: 0 };
+  for (const row of rows) {
+    if (!matchesTransactionFilters(row, state, { ignoreReview: true })) continue;
+    counts[reviewSegmentOf(row)] += 1;
+    counts.all += 1;
+  }
   return counts;
 }
 
 const METHOD_VALUES = new Set<string>(CATEGORISATION_METHOD_OPTIONS.map((option) => option.value));
 
+function readReviewChoice(value: string | null): ReviewChoice | undefined {
+  return value === "all" || value === "reviewed" || value === "to_review" ? value : undefined;
+}
+
 export function readTransactionFilters(params: URLSearchParams): TransactionFilterState {
   const method = params.get("method");
   const tagId = params.get("tag");
   return {
-    review: params.get("review") === "reviewed" ? "reviewed" : "to_review",
+    review: readReviewChoice(params.get("review")) ?? "to_review",
     ...(method && METHOD_VALUES.has(method) ? { method: method as CategorisationMethod } : {}),
     ...(tagId ? { tagId } : {}),
   };
@@ -90,11 +105,120 @@ export function readTransactionFilters(params: URLSearchParams): TransactionFilt
 /** The search params with `state` written in (defaults are left out of the URL). */
 export function withTransactionFilters(params: URLSearchParams, state: TransactionFilterState): URLSearchParams {
   const next = new URLSearchParams(params);
-  if (state.review === "reviewed") next.set("review", "reviewed");
-  else next.delete("review");
+  if (state.review === "to_review") next.delete("review");
+  else next.set("review", state.review);
   if (state.method) next.set("method", state.method);
   else next.delete("method");
   if (state.tagId) next.set("tag", state.tagId);
   else next.delete("tag");
   return next;
+}
+
+/* ------------------------------------------------- record-table filters */
+
+/** The derived record fields the quick filters filter on. */
+export const QUICK_FILTER_FIELDS = { review: "reviewState", method: "categorisationMethods", tag: "tagIds" } as const;
+
+export type QuickFilterKind = keyof typeof QUICK_FILTER_FIELDS;
+
+/** Field metadata ids of the three quick-filter fields. */
+export type QuickFilterFieldIds = Record<QuickFilterKind, string>;
+
+/** The quick-filter fields' ids, or null when the table setup lacks one (it predates them). */
+export function quickFilterFieldIds(fields: ReadonlyArray<{ _id: unknown; name: string }>): QuickFilterFieldIds | null {
+  const byName = new Map(fields.map((field) => [field.name, String(field._id)]));
+  const review = byName.get(QUICK_FILTER_FIELDS.review);
+  const method = byName.get(QUICK_FILTER_FIELDS.method);
+  const tag = byName.get(QUICK_FILTER_FIELDS.tag);
+  return review && method && tag ? { review, method, tag } : null;
+}
+
+/** The values a row carries for the quick-filter fields. */
+export function quickFilterValues(txn: FilterableTransaction, tagIds: readonly string[]) {
+  return { reviewState: reviewSegmentOf(txn), categorisationMethods: categorisationMethods(txn), tagIds: [...tagIds] };
+}
+
+function singleValue(filter: ViewFilter | undefined): string | undefined {
+  if (!filter) return undefined;
+  if (filter.operator !== "eq" && filter.operator !== "in") return undefined;
+  const value = Array.isArray(filter.value) ? (filter.value.length === 1 ? filter.value[0] : undefined) : filter.value;
+  return typeof value === "string" && value ? value : undefined;
+}
+
+/**
+ * The quick-filter state the table's filters amount to. A filter the quick
+ * controls can't show (several methods, "is not") leaves that control blank;
+ * it still shows and clears as a chip.
+ */
+export function quickStateFromFilters(filters: readonly ViewFilter[], ids: QuickFilterFieldIds): TransactionFilterState {
+  const review = singleValue(filters.find((filter) => filter.fieldMetadataId === ids.review));
+  const method = singleValue(filters.find((filter) => filter.fieldMetadataId === ids.method));
+  const tagId = singleValue(filters.find((filter) => filter.fieldMetadataId === ids.tag));
+  return {
+    review: review === "to_review" || review === "reviewed" ? review : "all",
+    ...(method && METHOD_VALUES.has(method) ? { method: method as CategorisationMethod } : {}),
+    ...(tagId ? { tagId } : {}),
+  };
+}
+
+/** `filters` with one quick filter replaced (or removed when `value` is empty or "all"); other fields' filters are kept. */
+export function withQuickFilter(filters: readonly ViewFilter[], ids: QuickFilterFieldIds, kind: QuickFilterKind, value: string | undefined): ViewFilter[] {
+  const fieldMetadataId = ids[kind];
+  const rest = filters.filter((filter) => filter.fieldMetadataId !== fieldMetadataId);
+  if (!value || (kind === "review" && value === "all")) return rest;
+  const filter: ViewFilter = kind === "review"
+    ? { id: `quick-${kind}`, fieldMetadataId, operator: "eq", value }
+    : { id: `quick-${kind}`, fieldMetadataId, operator: "in", value: [value] };
+  return [...rest, filter];
+}
+
+/** `filters` with the whole quick state written in. */
+export function withQuickState(filters: readonly ViewFilter[], ids: QuickFilterFieldIds, state: TransactionFilterState): ViewFilter[] {
+  let next = withQuickFilter(filters, ids, "review", state.review);
+  next = withQuickFilter(next, ids, "method", state.method);
+  return withQuickFilter(next, ids, "tag", state.tagId);
+}
+
+/** Whether a link names any quick filter (`review`, `method`, `tag`). */
+export function hasQuickFilterParams(params: URLSearchParams): boolean {
+  return params.has("review") || params.has("method") || params.has("tag");
+}
+
+/** The link's quick filters; a parameter it leaves out keeps what the table has. */
+export function quickStateFromParams(params: URLSearchParams, current: TransactionFilterState): TransactionFilterState {
+  const method = params.get("method");
+  const tagId = params.get("tag");
+  const nextMethod = params.has("method") ? (method && METHOD_VALUES.has(method) ? (method as CategorisationMethod) : undefined) : current.method;
+  const nextTag = params.has("tag") ? tagId || undefined : current.tagId;
+  return {
+    review: readReviewChoice(params.get("review")) ?? current.review,
+    ...(nextMethod ? { method: nextMethod } : {}),
+    ...(nextTag ? { tagId: nextTag } : {}),
+  };
+}
+
+/** The link without its quick-filter parameters (once they are table filters). */
+export function withoutQuickFilterParams(params: URLSearchParams): URLSearchParams {
+  const next = new URLSearchParams(params);
+  next.delete("review");
+  next.delete("method");
+  next.delete("tag");
+  return next;
+}
+
+export type TransactionsEmptyKind = "caught_up" | "categorised" | "no_match";
+
+/**
+ * Which empty state the table shows when its filters leave no rows: the
+ * review queue (or the uncategorised filter) emptied on its own is good news;
+ * any other combination offers to clear the filters.
+ */
+export function transactionsEmptyKind(filters: readonly ViewFilter[], ids: QuickFilterFieldIds | null, searchTerm: string): TransactionsEmptyKind {
+  if (searchTerm.trim() || !ids) return "no_match";
+  const state = quickStateFromFilters(filters, ids);
+  const others = filters.filter((filter) => filter.fieldMetadataId !== ids.review && filter.fieldMetadataId !== ids.method);
+  if (others.length || state.tagId) return "no_match";
+  if (state.review === "to_review" && !state.method) return "caught_up";
+  if (state.method === "uncategorised" && state.review !== "reviewed") return "categorised";
+  return "no_match";
 }

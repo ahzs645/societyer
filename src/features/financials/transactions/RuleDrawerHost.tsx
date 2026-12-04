@@ -33,8 +33,9 @@ export function useRuleDrawer(): RuleDrawerApi | null {
  * or edited where the work happens (the transactions table, its panel, the
  * bulk island and the provenance popover) instead of on the rules page.
  */
-export function useRuleDrawerHost(societyId: string | undefined, canWrite: boolean) {
-  const workspace = useQuery(api.transactionRules.workspace, societyId ? { societyId: societyId as any } : "skip") as RulesWorkspace | undefined;
+export function useRuleDrawerHost(societyId: string | undefined, canWrite: boolean, enabled = true) {
+  // The rules workspace carries every transaction: load it only where rules are worked on.
+  const workspace = useQuery(api.transactionRules.workspace, societyId && enabled ? { societyId: societyId as any } : "skip") as RulesWorkspace | undefined;
   const upsert = useMutation(api.transactionRules.upsert);
   const remove = useMutation(api.transactionRules.remove);
   const reorder = useMutation(api.transactionRules.reorder);
