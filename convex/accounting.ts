@@ -18,6 +18,7 @@ import {
   seedSocietyChartOfAccountsPortable,
   upsertFiscalPeriodPortable,
   closeFiscalPeriodPortable,
+  reconciliationRunsPortable,
   reopenFiscalPeriodPortable,
   upsertCounterpartyPortable,
   setAccountParentPortable,
@@ -153,7 +154,7 @@ export const upsertFiscalPeriod = authorizedMutation("accounting:upsertFiscalPer
 });
 
 export const closeFiscalPeriod = authorizedMutation("accounting:closeFiscalPeriod", mutation)({
-  args: { id: v.id("accountingFiscalPeriods"), lockBooks: v.optional(v.boolean()), actingUserId: v.optional(v.id("users")) },
+  args: { id: v.id("accountingFiscalPeriods"), lockBooks: v.optional(v.boolean()), overrideReason: v.optional(v.string()), actingUserId: v.optional(v.id("users")) },
   returns: v.any(),
   handler: async (ctx, args) => closeFiscalPeriodPortable(await toPortableMutationCtx(ctx), args),
 });
@@ -380,6 +381,13 @@ export const createReconciliationRun = authorizedMutation("accounting:createReco
   },
   returns: v.any(),
   handler: async (ctx, args) => createReconciliationRunPortable(await toPortableMutationCtx(ctx), args),
+});
+
+// Earlier ledger reconciliations, read-only; statements are reconciled on the Bank reconciliation page.
+export const reconciliationRuns = authorizedQuery("accounting:reconciliationRuns", query)({
+  args: { societyId: v.id("societies") },
+  returns: v.any(),
+  handler: async (ctx, args) => reconciliationRunsPortable(await toPortableQueryCtx(ctx), args),
 });
 
 export const setReconciliationRunStatus = authorizedMutation("accounting:setReconciliationRunStatus", mutation)({

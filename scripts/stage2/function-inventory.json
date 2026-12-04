@@ -691,6 +691,22 @@
     ]
   },
   {
+    "key": "convex:accounting:reconciliationRuns",
+    "surface": "convex",
+    "name": "accounting:reconciliationRuns",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/accounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:accounting:reopenFiscalPeriod",
     "surface": "convex",
     "name": "accounting:reopenFiscalPeriod",
@@ -28040,6 +28056,22 @@
     ]
   },
   {
+    "key": "convex:reconciliation:closeReadiness",
+    "surface": "convex",
+    "name": "reconciliation:closeReadiness",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/reconciliation.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:reconciliation:completePeriod",
     "surface": "convex",
     "name": "reconciliation:completePeriod",
@@ -35712,6 +35744,22 @@
         "table": "users",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:accounting:reconciliationRuns",
+    "surface": "portable",
+    "name": "accounting:reconciliationRuns",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
       }
     ]
   },
@@ -57619,6 +57667,22 @@
       {
         "path": "id",
         "table": "reconciliationPeriods",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:reconciliation:closeReadiness",
+    "surface": "portable",
+    "name": "reconciliation:closeReadiness",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
         "array": false,
         "optional": false
       }

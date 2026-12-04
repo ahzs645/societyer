@@ -42,6 +42,8 @@ import { cashLedgerAccountId } from "./bankAccounts";
 import { compareStatementWithBooks, type BookComparison, type BookLine, type ManualClearing } from "../reconciliationBooks";
 import { entryCountsForBasis } from "../booksReports";
 import { booksAccountingBasis } from "./booksLock";
+import { closeReadinessItems, type ReadinessAccount, type ReadinessItem } from "../closeReadiness";
+import { isUncategorized } from "../transactionRules";
 import { assertNativePayrollBankPatch } from "./payrollPaymentGuard";
 import { assertPeriodOpen } from "./accounting";
 import { assertBooksOpen } from "./booksLock";
@@ -1194,4 +1196,68 @@ export async function setBookLineClearedPortable(ctx: PortableMutationCtx, { id,
   const next = cleared ? [...new Set([...current, journalLineId])] : current.filter((value) => value !== journalLineId);
   if (next.length > 2000) throw new Error("A statement can hold at most 2,000 entries cleared by hand.");
   await ctx.db.patch(id, { clearedBookLineIds: next.length ? next : undefined, updatedAtISO: new Date().toISOString() });
+}
+
+/* ------------------------------------------------ ready to close? */
+
+const READINESS_ROW_LIMIT = 5000;
+
+/**
+ * The readiness list for closing a period or locking the books through
+ * `endDate`: reconciliation of each bank or card account through that date,
+ * uncategorized bank lines, and drafts dated in the period (`startDate`
+ * onwards; everything up to `endDate` when it is left out).
+ */
+export async function computeCloseReadiness(ctx: PortableQueryCtx, societyId: string, startDate: string | undefined, endDate: string): Promise<{ items: ReadinessItem[]; warningCount: number }> {
+  const from = startDate && isDateOnly(startDate) ? startDate : "0000-01-01";
+  const [accounts, profiles, bankRows, draftEntries, draftBills, draftInvoices] = await Promise.all([
+    ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(1000),
+    ctx.db.query("bankAccountProfiles").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(1000),
+    ctx.db.query("financialTransactions").withIndex("by_society_date", (q) => q.eq("societyId", societyId).gte("date", from).lte("date", endDate)).take(READINESS_ROW_LIMIT + 1),
+    ctx.db.query("journalEntries").withIndex("by_society_status_date", (q) => q.eq("societyId", societyId).eq("status", "draft").gte("date", from).lte("date", endDate)).take(1000),
+    ctx.db.query("bills").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "draft")).take(1000),
+    ctx.db.query("invoices").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "draft")).take(1000),
+  ]);
+  const archived = new Set(profiles.filter((row) => row.archivedAtISO).map((row) => String(row.accountId)));
+  const readinessAccounts: ReadinessAccount[] = [];
+  for (const account of accounts) {
+    const accountId = String(account._id);
+    if (!RECONCILABLE_ACCOUNT_TYPES.has(String(account.accountType ?? "").toLowerCase()) || archived.has(accountId) || account.mergedIntoAccountId) continue;
+    const ordered = await accountPeriods(ctx, accountId);
+    const txns = await accountTransactions(ctx, accountId);
+    if (!ordered.length && !txns.some((row) => row.date <= endDate)) continue;
+    const described = ordered.map((_, index) => describePeriod(ordered, index, txns));
+    const reconciledThrough = [...described].reverse().find((entry) => entry.status === "completed" || entry.status === "auto_reconciled")?.period.endDate;
+    const problem = described.find((entry) => entry.period.startDate <= endDate && (entry.status === "in_progress" || entry.status === "out_of_balance"));
+    readinessAccounts.push({
+      _id: accountId,
+      name: String(account.name ?? "Account"),
+      ...(reconciledThrough ? { reconciledThrough } : {}),
+      ...(problem ? { problem: { periodId: String(problem.period._id), startDate: problem.period.startDate, endDate: problem.period.endDate, status: problem.status === "in_progress" ? "in_progress" : "out_of_balance" } } : {}),
+    });
+  }
+  const rows = bankRows.slice(0, READINESS_ROW_LIMIT);
+  const uncategorized = rows.filter((row) =>
+    isUncategorized({ category: row.category as string | undefined }) &&
+    !row.accountingAccountId &&
+    !(Array.isArray(row.lines) && row.lines.length) &&
+    !isPaymentLinkKind(row.matchedKind) &&
+    row.matchedKind !== "journal");
+  const inPeriod = (date: unknown) => typeof date === "string" && date >= from && date <= endDate;
+  const items = closeReadinessItems({
+    endDate,
+    accounts: readinessAccounts.sort((a, b) => a.name.localeCompare(b.name)),
+    uncategorizedCount: uncategorized.length,
+    uncategorizedCapped: bankRows.length > READINESS_ROW_LIMIT,
+    draftEntryCount: draftEntries.length,
+    draftBillCount: draftBills.filter((row) => inPeriod(row.billDate)).length,
+    draftInvoiceCount: draftInvoices.filter((row) => inPeriod(row.issueDate)).length,
+  });
+  return { items, warningCount: items.filter((item) => item.status === "warn").length };
+}
+
+export async function closeReadinessPortable(ctx: PortableQueryCtx, { societyId, startDate, endDate }: { societyId: string; startDate?: string; endDate: string }) {
+  await requirePermissionPortable(ctx, societyId, "financials:read");
+  if (!isDateOnly(endDate)) throw new Error("Choose the date to close through.");
+  return computeCloseReadiness(ctx, societyId, startDate, endDate);
 }

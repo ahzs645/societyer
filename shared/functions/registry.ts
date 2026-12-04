@@ -335,6 +335,8 @@ const RECONCILIATION_BOOKS_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "reconciliation:matchBookEntry", handler: reconciliationFns.matchBookEntryPortable }),
   definePortableMutation({ name: "reconciliation:unmatchBookEntry", handler: reconciliationFns.unmatchBookEntryPortable }),
   definePortableMutation({ name: "reconciliation:setBookLineCleared", handler: reconciliationFns.setBookLineClearedPortable }),
+  definePortableQuery({ name: "reconciliation:closeReadiness", handler: reconciliationFns.closeReadinessPortable }),
+  definePortableQuery({ name: "accounting:reconciliationRuns", handler: accountingFns.reconciliationRunsPortable }),
 ];
 
 const TASK_ATTACHMENT_FUNCTIONS: PortableFunctionDef[] = [

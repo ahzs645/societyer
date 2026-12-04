@@ -12,6 +12,9 @@ import * as recon from "../shared/functions/reconciliation";
 import * as accounting from "../shared/functions/accounting";
 import { fiscalYearLabelForDate, fiscalYearWindowForDate, fiscalYearWindowForLabel, inFiscalYear } from "../shared/fiscalYearWindow";
 import { NOT_RECORDED_REASONS, compareStatementWithBooks, type BookLine } from "../shared/reconciliationBooks";
+import { closeReadinessItems, overrideNote } from "../shared/closeReadiness";
+import { reconciliationReportCsv, reconciliationReportDocument, reconciliationReportView, reportFigures } from "../src/features/financials/reconciliation/reconciliationReport";
+import type { StatementData } from "../src/features/financials/reconciliation/types";
 import { earlierStatementBlocker, statementDateOf, statementRangeLabel, transactionsInPeriod } from "../shared/reconciliationPeriods";
 
 type Row = Record<string, unknown> & { _id: string };
@@ -393,5 +396,67 @@ console.log("reconciliation ledger: book comparison ok");
   await assert.rejects(() => recon.moveTransactionPortable(owner, { txnId: lastApril._id, direction: "previous" }), /isn't on a statement yet/);
   await bookDb.patch(lastApril._id, { reconciliationDate: undefined });
   await assert.rejects(() => recon.moveTransactionPortable(owner, { txnId: lastApril._id, direction: "previous" }), /Mar 1 – Mar 31, 2026 statement is completed. Reopen it/);
+
+  // The report on screen, as CSV and as PDF data, from the stored report.
+  const view = reconciliationReportView(march as unknown as StatementData);
+  assert.equal(view.rebuilt, false);
+  assert.equal(view.books?.outstandingPaymentsCents, 50_000);
+  assert.deepEqual(reportFigures(view).map((row) => row.key), ["beginning", "cleared-deposits", "cleared-payments", "cleared-balance", "ending", "outstanding-payments", "deposits-in-transit", "adjusted", "book", "difference"]);
+  const csv = reconciliationReportCsv(view);
+  assert.ok(csv.some((row) => row[1] === "Cheque 1042 to Harbour Printing" && row[2] === "-500.00"), "the CSV lists the outstanding cheque");
+  assert.ok(csv.some((row) => row[0] === "Adjusted bank balance"));
+  const pdf = reconciliationReportDocument(view);
+  assert.equal(pdf.sections?.[1]?.title, "Outstanding items");
+  assert.match(pdf.filterSummary[2], /^Completed \d{4}-\d{2}-\d{2} by /);
+  // An older completed statement is rebuilt from its stored figures and says so.
+  const januaryView = reconciliationReportView(january as unknown as StatementData);
+  assert.equal(januaryView.rebuilt, true);
+  assert.equal(januaryView.statement.clearedBalanceCents, january.period.clearedBalanceCents);
+  assert.ok(reconciliationReportDocument(januaryView).warnings?.[0]?.startsWith("This statement was completed before reconciliation reports were kept"));
   console.log("reconciliation ledger: statement against the books ok");
+}
+
+/* ------------------------------------------------ ready to close */
+
+{
+  const items = closeReadinessItems({
+    endDate: "2026-03-31",
+    accounts: [
+      { _id: "a", name: "Chequing", reconciledThrough: "2026-03-31" },
+      { _id: "b", name: "Visa", reconciledThrough: "2026-01-31" },
+      { _id: "c", name: "Savings" },
+      { _id: "d", name: "Grants", reconciledThrough: "2026-01-31", problem: { periodId: "p", startDate: "2026-02-01", endDate: "2026-02-28", status: "out_of_balance" } },
+    ],
+    uncategorizedCount: 3,
+    draftEntryCount: 1,
+    draftBillCount: 0,
+    draftInvoiceCount: 2,
+  });
+  assert.deepEqual(items.map((item) => [item.key, item.status]), [
+    ["account:a", "ok"], ["account:b", "warn"], ["account:c", "warn"], ["account:d", "warn"],
+    ["uncategorized", "warn"], ["draft-entries", "warn"], ["draft-bills", "ok"], ["draft-invoices", "warn"],
+  ]);
+  assert.equal(items[1].label, "Visa: reconciled only through Jan 31, 2026");
+  assert.equal(items[2].label, "Savings: not reconciled yet");
+  assert.equal(items[3].href, "/app/reconciliation?account=d&period=p", "a statement that no longer balances links straight to it");
+  assert.equal(items[4].label, "3 bank lines not categorized yet");
+  assert.match(overrideNote(items, "Card statement late"), /^Card statement late \(closed with 6 open items: Visa: reconciled only/);
+
+  // On the demo: February no longer balances, so closing FY 2025-2026 asks for a reason.
+  const { db: closeDb, seed: closeSeed } = freshDb();
+  const society = String(closeSeed.users[0].societyId);
+  const owner = { ...ctxFor(String(closeSeed.users[0]._id)), db: closeDb } as PortableMutationCtx;
+  const readiness = await recon.closeReadinessPortable(owner, { societyId: society, startDate: "2025-04-01", endDate: "2026-03-31" });
+  const cash = readiness.items.find((item) => item.key === `account:${cashId}`);
+  assert.equal(cash?.status, "warn");
+  assert.match(String(cash?.label), /Feb 1 – Feb 28, 2026 statement no longer balances/);
+  assert.equal(cash?.href, `/app/reconciliation?account=${cashId}&period=${R.febPeriodId}`);
+  const year = (await closeDb.query("accountingFiscalPeriods").collect()).find((row) => row.fiscalYear === "2025-2026")!;
+  await assert.rejects(() => accounting.closeFiscalPeriodPortable(owner, { id: String(year._id) }), /FY 2025-2026 isn't ready to close: .*Fix them, or give a reason to close anyway/);
+  assert.equal((await closeDb.get(String(year._id)))?.status, "open", "a refused close changes nothing");
+  await accounting.closeFiscalPeriodPortable(owner, { id: String(year._id), overrideReason: "Card statements reconciled on paper" });
+  assert.equal((await closeDb.get(String(year._id)))?.status, "closed");
+  const closeLog = (await closeDb.query("ledgerChanges").withIndex("by_society", (q) => q.eq("societyId", society)).collect()).find((row) => row.recordId === year._id && row.action === "closed");
+  assert.match(String(closeLog?.reason), /^Card statements reconciled on paper \(closed with \d+ open items?: /, "the reason and the open items are in the books change log");
+  console.log("reconciliation ledger: close readiness ok");
 }

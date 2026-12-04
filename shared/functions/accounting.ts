@@ -69,6 +69,8 @@ import { todayDateOnly } from "../dateOnly";
 import { RESTRICTED_FUND_CLASSES } from "../fundStatements";
 import { claimsItc, loadSalesTaxSettings } from "./salesTaxLock";
 import { fiscalYearLabelForDate, fiscalYearSelection, inFiscalYear, type FiscalPeriodLike, type FiscalYearSelection } from "../fiscalYearWindow";
+import { computeCloseReadiness } from "./reconciliation";
+import { overrideNote, readinessWarnings } from "../closeReadiness";
 
 const ACCOUNT_TYPES = ["Asset", "Liability", "Equity", "Income", "Expense"] as const;
 const NORMAL_BALANCES = ["debit", "credit"] as const;
@@ -471,13 +473,14 @@ export async function boardAuditorPackagePortable(
   // Exporting the books is its own finance permission (Directors, Treasurers, Bookkeepers, Accountants, Admins).
   await requirePermissionPortable(ctx, societyId, "financials:export");
   await requirePermissionPortable(ctx, societyId, "financials:read");
-  const [society, trial, ledger, entries, restrictions, reconciliations] = await Promise.all([
+  const [society, trial, ledger, entries, restrictions, reconciliations, statements] = await Promise.all([
     ctx.db.get(societyId),
     buildTrialBalance(ctx, societyId, fiscalYear),
     buildGeneralLedger(ctx, societyId, fiscalYear),
     ctx.db.query("journalEntries").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "posted")).collect(),
     ctx.db.query("fundRestrictions").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
     ctx.db.query("reconciliationRuns").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
+    ctx.db.query("reconciliationPeriods").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(2000),
   ]);
   if (!society) throw new Error("Society not found.");
   const selection = await fiscalYearSelectionFor(ctx, societyId, fiscalYear);
@@ -504,9 +507,25 @@ export async function boardAuditorPackagePortable(
   for (const line of ledger) {
     ledgerRows.push([line.entry.date, line.entry.entryNumber ?? "", line.entry.memo, line.account?.code ?? "", line.account?.name ?? "", line.side, line.amountCents, line.description ?? "", (line.documentIds ?? []).join(";")]);
   }
-  const reconciliationRows = [["statement_date", "account_id", "statement_balance_cents", "book_balance_cents", "status"]];
+  // Statement reconciliations (the Bank reconciliation page) and the earlier ledger reconciliation runs.
+  const reconciliationRows = [["statement_date", "account_id", "statement_balance_cents", "book_balance_cents", "status", "kind", "start_date", "adjusted_bank_balance_cents", "outstanding_items", "completed_by"]];
+  for (const statement of statements.filter((row) => inFiscalYear({ date: row.endDate }, selection)).sort((a, b) => String(a.endDate).localeCompare(String(b.endDate)))) {
+    const report = statement.report && typeof statement.report === "object" ? statement.report : null;
+    reconciliationRows.push([
+      statement.endDate,
+      String(statement.accountId),
+      statement.endingBalanceCents,
+      report?.bookBalanceCents ?? "",
+      statement.status,
+      "statement",
+      statement.startDate,
+      report?.adjustedBankBalanceCents ?? "",
+      report?.outstandingCount ?? "",
+      statement.completedByName ?? "",
+    ]);
+  }
   for (const run of reconciliations.filter((row) => inFiscalYear({ date: row.statementDate }, selection))) {
-    reconciliationRows.push([run.statementDate, String(run.financialAccountId), run.statementBalanceCents, run.bookBalanceCents ?? "", run.status]);
+    reconciliationRows.push([run.statementDate, String(run.financialAccountId), run.statementBalanceCents, run.bookBalanceCents ?? "", run.status, "ledger", "", "", "", ""]);
   }
   const manifest = {
     packageVersion: 1,
@@ -661,7 +680,7 @@ export async function upsertFiscalPeriodPortable(
  */
 export async function closeFiscalPeriodPortable(
   ctx: PortableMutationCtx,
-  { id, lockBooks, actingUserId }: { id: string; lockBooks?: boolean; actingUserId?: string },
+  { id, lockBooks, overrideReason, actingUserId }: { id: string; lockBooks?: boolean; overrideReason?: string; actingUserId?: string },
 ) {
   const period = await requireOwnedRow(ctx, "accountingFiscalPeriods", id);
   const societyId = String(period.societyId);
@@ -670,6 +689,14 @@ export async function closeFiscalPeriodPortable(
   if (lockBooks && String(period.endDate) > todayDateOnly()) {
     throw new Error(`${period.periodLabel} hasn't ended yet, so the books can't be locked through ${period.endDate}. Close it without locking the books, or lock them once it ends.`);
   }
+  // Readiness: unreconciled accounts, uncategorized bank lines and drafts in the period.
+  // Closing past them is allowed with a reason, kept in the books change log.
+  const readiness = await computeCloseReadiness(ctx, societyId, String(period.startDate), String(period.endDate));
+  const reason = String(overrideReason ?? "").trim();
+  if (readiness.warningCount > 0 && reason.length < 3) {
+    throw new Error(`${period.periodLabel} isn't ready to close: ${readiness.warningCount === 1 ? "one item needs" : `${readiness.warningCount} items need`} attention (${readinessWarnings(readiness.items).map((item) => item.label).join("; ")}). Fix them, or give a reason to close anyway.`);
+  }
+  const closeReason = readiness.warningCount > 0 ? overrideNote(readiness.items, reason) : undefined;
   const now = new Date().toISOString();
   const userId = await principalUserId(ctx, societyId);
   await ctx.db.patch(id, {
@@ -685,6 +712,7 @@ export async function closeFiscalPeriodPortable(
     recordLabel: String(period.periodLabel),
     action: "closed",
     summary: `Closed ${period.periodLabel}`,
+    reason: closeReason,
     ledgerDates: [period.startDate, period.endDate],
     before: period,
     after: await ctx.db.get(id, "accountingFiscalPeriods"),
@@ -699,6 +727,7 @@ export async function closeFiscalPeriodPortable(
         recordId: settingsId,
         action: "locked",
         summary: `Locked the books through ${period.endDate}`,
+        reason: closeReason,
         ledgerDates: [period.endDate],
         before: { closeDate: settings?.closeDate ?? null },
         after: { closeDate: period.endDate },
@@ -1721,6 +1750,40 @@ export async function setReconciliationRunStatusPortable(
     updatedAtISO: new Date().toISOString(),
   });
   return id;
+}
+
+/**
+ * Ledger reconciliations made before the statement reconciliation compared
+ * statements with the books, kept readable. New reconciliations are made on
+ * the Bank reconciliation page.
+ */
+export async function reconciliationRunsPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
+  await requirePermissionPortable(ctx, societyId, "financials:read");
+  const runs = await ctx.db.query("reconciliationRuns").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(500);
+  const accounts = new Map<string, PortableDoc | null>();
+  for (const run of runs) {
+    const id = String(run.financialAccountId);
+    if (!accounts.has(id)) {
+      const account = await ctx.db.get(id, "financialAccounts");
+      accounts.set(id, account && String(account.societyId) === societyId ? account : null);
+    }
+  }
+  return runs
+    .map((run) => {
+      const account = accounts.get(String(run.financialAccountId));
+      return {
+        _id: String(run._id),
+        statementDate: String(run.statementDate),
+        accountId: String(run.financialAccountId),
+        accountLabel: account ? (account.code ? `${String(account.code)} · ${String(account.name)}` : String(account.name)) : "Removed account",
+        statementBalanceCents: Number(run.statementBalanceCents),
+        bookBalanceCents: typeof run.bookBalanceCents === "number" ? run.bookBalanceCents : null,
+        status: String(run.status),
+        reconciledAtISO: typeof run.reconciledAtISO === "string" ? run.reconciledAtISO : null,
+        notes: typeof run.notes === "string" ? run.notes : null,
+      };
+    })
+    .sort((a, b) => b.statementDate.localeCompare(a.statementDate));
 }
 
 function reconciliationLedgerFingerprint(lines: any[], entries: Map<string, any>): string {

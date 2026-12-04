@@ -21,6 +21,7 @@ import {
   matchBookEntryPortable,
   unmatchBookEntryPortable,
   setBookLineClearedPortable,
+  closeReadinessPortable,
 } from "../shared/functions/reconciliation";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 
@@ -194,4 +195,11 @@ export const setBookLineCleared = authorizedMutation("reconciliation:setBookLine
   args: { id: v.id("reconciliationPeriods"), journalLineId: v.id("journalLines"), cleared: v.boolean() },
   returns: v.any(),
   handler: async (ctx, args) => setBookLineClearedPortable(await toPortableMutationCtx(ctx), args),
+});
+
+// What to look at before closing a period or locking the books through a date.
+export const closeReadiness = authorizedQuery("reconciliation:closeReadiness", query)({
+  args: { societyId: v.id("societies"), startDate: v.optional(v.string()), endDate: v.string() },
+  returns: v.any(),
+  handler: async (ctx, args) => closeReadinessPortable(await toPortableQueryCtx(ctx), args),
 });
