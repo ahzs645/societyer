@@ -60,10 +60,13 @@ export async function payrollApprovalCheck(ctx: PortableQueryCtx, societyId: str
   if (!others.length) return { allowed: true, selfApproved: true };
   if (await payrollSelfApprovalAllowed(ctx, societyId)) return { allowed: true, selfApproved: true };
   const count = others.length === 1 ? "1 other person" : `${others.length} other people`;
+  // Name who can approve (a few at most), so the preparer knows whom to ask.
+  const names = others.slice(0, 3).map((user) => `${String(user.displayName ?? user.name ?? "Unnamed member")} (${String(user.role ?? "member")})`);
+  const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")}${others.length > names.length ? ", " : " or "}${names[names.length - 1]}${others.length > names.length ? " or someone else who can" : ""}`;
   return {
     allowed: false,
     selfApproved: false,
-    reason: `You can't approve your own pay run. You prepared it, and ${count} in this workspace can approve payroll; ask one of them to approve it.`,
+    reason: `You can't approve your own pay run. You prepared it, and ${count} in this workspace can approve payroll; ask ${who} to approve it.`,
   };
 }
 

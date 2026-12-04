@@ -576,6 +576,8 @@ function FilingEditor({
     [payCode, setPayCode] = useState<keyof typeof ROE_PAY_PERIODS>(
       roeCase?.facts.payPeriodCode ?? "B",
     ),
+    // The chosen person's pay frequency when a record of employment can't express it (quarterly, annual).
+    [roeFrequency, setRoeFrequency] = useState<string | null>(null),
     [separationReviewed, setSeparationReviewed] = useState(false),
     [vacationCode, setVacationCode] = useState(""),
     [vacationAmount, setVacationAmount] = useState(""),
@@ -715,6 +717,8 @@ function FilingEditor({
     setResult(null);
     try {
       if (!canExport) throw new Error("Payroll export permission is required.");
+      if (form === "ROE" && !roeCase && roeFrequency)
+        throw new Error(roeFrequencyMessage(roeFrequency));
       const employer = {
         name: employerName,
         payrollAccount,
@@ -902,11 +906,12 @@ function FilingEditor({
         hours: String(row.insurableHours),
       })) ?? [],
     );
-    setPayCode(
-      ({ weekly: "W", biweekly: "B", semimonthly: "S", monthly: "M" } as const)[
-        source?.payFrequency as "weekly"
-      ] ?? "B",
-    );
+    const code = ({ weekly: "W", biweekly: "B", semimonthly: "S", monthly: "M" } as const)[
+      source?.payFrequency as "weekly"
+    ];
+    // ROE Web has no pay-period type for quarterly or yearly pay; never guess one.
+    setRoeFrequency(code || !source?.payFrequency ? null : String(source.payFrequency));
+    setPayCode(code ?? "B");
     setFinal(source?.periods[0]?.periodEnd ?? "");
     setLast("");
     setFirst("");
@@ -1602,6 +1607,9 @@ function FilingEditor({
               set={setAmendedSerial}
               disabled={Boolean(roeCase)}
             />
+            {roeFrequency && !roeCase && (
+              <p role="alert" className="payroll-calculator__blockers">{roeFrequencyMessage(roeFrequency)}</p>
+            )}
             <Field label="ROE pay-period frequency">
               <Select
                 value={payCode}
@@ -2005,7 +2013,7 @@ function FilingEditor({
         type="button"
         className="btn btn--accent"
         onClick={generate}
-        disabled={generating || !canExport || (form === "T4" && sourceBlocked)}
+        disabled={generating || !canExport || (form === "T4" && sourceBlocked) || (form === "ROE" && !roeCase && Boolean(roeFrequency))}
       >
         Download {form} XML
       </button>
@@ -2117,4 +2125,10 @@ export function PayrollFilingPanel({
       )}
     </section>
   );
+}
+
+/** Why no ROE file is made for someone paid quarterly or once a year. */
+function roeFrequencyMessage(frequency: string) {
+  const how = frequency === "quarterly" ? "every three months" : frequency === "annual" ? "once a year" : "on this schedule";
+  return `A record of employment can only describe weekly, every-two-weeks, twice-a-month, monthly or 13-a-year pay. This person is paid ${how}, so Societyer won't guess a pay period type. Prepare their ROE directly in ROE Web, or call Service Canada's employer contact centre.`;
 }

@@ -97,7 +97,8 @@ async function downloadAllStatements(statements: PayrollStatement[], payDate: st
   const files: Record<string, Uint8Array> = {};
   for (const [index, statement] of statements.entries()) {
     files[names[index]] = await buildBrandedReportPdf({
-      report: payrollStatementReport(statement),
+      // The copies handed to employees: the plain wage statement.
+      report: payrollStatementReport(statement, { audience: "employee" }),
       template,
       organization: { ...branding?.organization, name: statement.employer.name, address: statement.employer.address },
       includeGraphs: false,

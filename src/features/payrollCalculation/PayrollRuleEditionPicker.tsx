@@ -1,3 +1,4 @@
+import { craMethodLabel } from "../../../shared/payrollLabels";
 import { useCallback, useEffect, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -144,7 +145,7 @@ export function PayrollRuleEditionPicker({
           options={[
             ...available.map((row) => ({
               value: row._id,
-              label: `${row.name} · revision ${row.revision} · ${row.rateSet.method}`,
+              label: `${row.name} · revision ${row.revision} · ${craMethodLabel(row.rateSet.method)}`,
             })),
             ...(value && !available.some((row) => row._id === value)
               ? [

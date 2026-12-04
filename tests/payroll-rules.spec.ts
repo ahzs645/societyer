@@ -224,7 +224,7 @@ test("manual payroll edition is edited, reviewed, published, selected and frozen
       id: edition._id,
       hash: edition.contentHash,
       employeeId,
-      label: `${edition.name} · revision ${edition.revision} · ${edition.rateSet.method}`,
+      label: `${edition.name} · revision ${edition.revision} · ${edition.rateSet.method === "option2" ? "Option 2, cumulative average" : "Option 1, annualized current pay"}`,
     };
   }, societyId);
   await page.goto("/app/payroll/calculator?tab=calculate");
@@ -246,7 +246,12 @@ test("manual payroll edition is edited, reviewed, published, selected and frozen
     exact: true,
   });
   await expect(preview.getByRole("alert")).toHaveCount(0);
-  await expect(preview).toContainText("$4.00");
+  // Each person's breakdown opens from their row in the pay table.
+  await preview.locator(".payroll-pay-table").getByText(/Casey Rules QA/).first().click();
+  const breakdown = page.getByRole("dialog", { name: /Casey Rules QA/ });
+  await expect(breakdown).toContainText("$4.00");
+  await page.keyboard.press("Escape");
+  await expect(breakdown).toBeHidden();
   await preview
     .getByRole("button", { name: "Save payroll draft", exact: true })
     .click();

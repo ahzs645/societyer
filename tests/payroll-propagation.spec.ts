@@ -142,7 +142,7 @@ test("reviewed settings propagate through native money, freshness guard, frozen 
   await form.getByLabel("Pay period start", { exact: true }).fill("2026-05-01");
   await form.getByLabel("Pay period end", { exact: true }).fill("2026-05-15");
   await form.getByLabel("Payment date", { exact: true }).fill("2026-05-15");
-  await pick(form, "Payroll rule edition", `${edition.name} · revision ${edition.revision} · ${edition.rateSet.method}`, activate);
+  await pick(form, "Payroll rule edition", `${edition.name} · revision ${edition.revision} · ${edition.rateSet.method === "option2" ? "Option 2, cumulative average" : "Option 1, annualized current pay"}`, activate);
   await form.getByRole("checkbox", { name: /Taylor Propagation QA/ }).check();
   await activate(form.getByRole("button", { name: "Preview calculation", exact: true }));
   const preview = page.getByRole("region", { name: "Live payroll preview", exact: true });
@@ -232,8 +232,11 @@ test("reviewed settings propagate through native money, freshness guard, frozen 
   expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport + 2);
   if (phone) expect(dimensions.touch).toBeGreaterThan(0);
   await page.screenshot({ path: info.outputPath("finalized-payroll.png"), fullPage: true });
+  // The statement downloads from the person's breakdown, opened from their pay table row.
+  await activate(saved.locator(".payroll-pay-table").getByText(/Taylor Propagation QA/).first());
+  const breakdown = page.getByRole("dialog", { name: /Taylor Propagation QA/ });
   const downloading = page.waitForEvent("download");
-  await activate(saved.getByRole("button", { name: "Download pay statement PDF", exact: true }));
+  await activate(breakdown.getByRole("button", { name: "Download pay statement PDF", exact: true }));
   const downloaded = await downloading;
   const pdfPath = info.outputPath("propagated-frozen-pay-statement.pdf");
   await downloaded.saveAs(pdfPath);

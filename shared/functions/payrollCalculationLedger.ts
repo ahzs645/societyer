@@ -5,6 +5,7 @@ import type {
   PayrollCalculatedEmployee,
 } from "../payrollCalculation";
 import { getOwned } from "./access";
+import { periodLabel } from "../businessRegisters";
 import {
   payrollActor,
   payrollBounded,
@@ -496,6 +497,13 @@ export async function payrollMirror(
     })),
   });
 }
+/** "Payroll net pay paid, Nov 16–30, 2026": the run's period, never its record id. */
+async function payrollPaymentMemo(ctx: PortableMutationCtx, societyId: string, payRunId: string) {
+  const run = await ctx.db.get(payRunId, "payRuns");
+  if (!run || run.societyId !== societyId || typeof run.periodStart !== "string" || typeof run.periodEnd !== "string") return "Payroll net pay paid";
+  return `Payroll net pay paid, ${periodLabel(run.periodStart, run.periodEnd)}`;
+}
+
 export async function payrollPaymentJournal(
   ctx: PortableMutationCtx,
   args: {
@@ -567,7 +575,7 @@ export async function payrollPaymentJournal(
     date: args.date,
     source: "payroll_payment",
     key: args.key,
-    memo: `Recorded payroll payment ${args.payRunId}`,
+    memo: await payrollPaymentMemo(ctx, args.societyId, args.payRunId),
     basis: "both",
     lines: [
       {

@@ -209,11 +209,12 @@ export const NEEDS_YOU_LINES: readonly NeedsYouLine[] = [
     sentence: (n, p) => `${n} approved pay ${noun(p, "run", "runs")} not finalized yet`,
   },
   {
-    // Finished runs the pay runs list marks "Not posted" (payRunAwaitingBooks).
+    // Finished runs the pay runs list marks "Not posted" (payRunBooksState),
+    // opened on the list filtered to them.
     key: "payrollNotInBooks",
     group: "payroll",
     route: "/app/payroll",
-    href: "/app/payroll?tab=runs",
+    href: "/app/payroll?tab=runs&filter=unposted",
     module: "payroll",
     permissions: ["financials:read", "employees:read"],
     sentence: (n, p) => `${n} finished pay ${noun(p, "run", "runs")} not posted to the books`,

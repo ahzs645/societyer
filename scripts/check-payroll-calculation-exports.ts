@@ -72,11 +72,11 @@ for (const runtime of ["memory", "indexed-local"] as const) {
     await db.insert("payRuns", run("missing-hours", "2026-03-15", [amountLine("b", 100000, { insurableHours: undefined })]));
     const withoutHours = await allPages(db);
     assert.ok(withoutHours.every(page => page.complete), "ROE-only missing hours does not invalidate known T4 bases");
-    const hourPage = withoutHours.find(page => page.warnings.some(warning => /missing-hours.*ROE period omitted/.test(warning)))!;
+    const hourPage = withoutHours.find(page => page.warnings.some(warning => /Mar 15, 2026 pay run.*ROE period omitted/.test(warning)))!;
     assert.ok(hourPage); assert.equal(hourPage.roeSources[0].complete, false); assert.equal(hourPage.roeSources[0].periods.length, 0);
     await db.insert("payRuns", run("missing-bases", "2026-04-15", [amountLine("b", 100000, { classifiedBases: undefined })]));
     const missing = await allPages(db);
-    assert.ok(missing.some(page => !page.complete && page.blockers.some(blocker => /missing-bases.*taxable earnings/.test(blocker))));
+    assert.ok(missing.some(page => !page.complete && page.blockers.some(blocker => /Apr 15, 2026 pay run.*taxable earnings/.test(blocker))));
     await db.insert("payRuns", run("unlinked", "2026-05-15", [amountLine("", 100000, { providerEmployeeId: "provider-not-owned-id" })]));
     assert.ok((await allPages(db)).some(page => page.blockers.some(blocker => /owned employee link/.test(blocker))));
     await db.insert("payRuns", run("bad-foreign-link", "2026-06-15", [amountLine("foreign-employee", 100000)]));

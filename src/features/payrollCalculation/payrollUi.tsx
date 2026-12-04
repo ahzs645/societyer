@@ -265,3 +265,27 @@ export function usePayrollPages<T extends { _id: string }>(
       : { rows: [] as T[], ready: !args, error: "", metadata: undefined };
   return { ...current, loader, retry };
 }
+
+/**
+ * A list of blockers or warnings: the first few, then "Show all N" so a long
+ * history of imported runs doesn't push the pay table off the screen.
+ */
+export function PayrollIssueList({ items, limit = 6 }: { items: readonly string[]; limit?: number }) {
+  const [all, setAll] = useState(false);
+  const unique = [...new Set(items)];
+  const shown = all ? unique : unique.slice(0, limit);
+  return (
+    <>
+      <ul>
+        {shown.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+      {unique.length > limit && (
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setAll((old) => !old)}>
+          {all ? "Show fewer" : `Show all ${unique.length}`}
+        </button>
+      )}
+    </>
+  );
+}

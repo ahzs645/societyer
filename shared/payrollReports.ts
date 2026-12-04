@@ -17,6 +17,7 @@
  */
 import {
   employerCostCents,
+  humanDate,
   periodLabel,
   providerHandlesRemittances,
   providerHandlesSlips,
@@ -171,7 +172,7 @@ export function runsInRange<T extends { payDate: string }>(runs: readonly T[], r
 const RUN_TYPE_LABELS: Record<string, string> = { regular: "Regular", bonus: "Bonus", off_cycle: "Off-cycle", final: "Final pay", correction: "Correction", reversal: "Reversal" };
 function runLabel(run: PayrollReportRun) {
   const type = run.runType && run.runType !== "regular" ? ` (${RUN_TYPE_LABELS[run.runType] ?? run.runType})` : "";
-  return `${run.payDate} pay run${type} · ${periodLabel(run.periodStart, run.periodEnd)}`;
+  return `Paid ${humanDate(run.payDate)}${type} · ${periodLabel(run.periodStart, run.periodEnd)}`;
 }
 
 /** The same employee key the T4 slips use: employee record, provider employee, else name. */
@@ -574,7 +575,7 @@ export function payrollReportTextRows(report: PayrollReport): string[][] {
       return String(value);
     }),
   );
-  return [[report.title], [`${report.subtitle} · ${report.range.from} to ${report.range.to}`], [], header, ...body, ...(report.notes.length ? [[], ...report.notes.map((note) => [note])] : [])];
+  return [[report.title], [`${report.subtitle} · ${humanDate(report.range.from)} to ${humanDate(report.range.to)}`], [], header, ...body, ...(report.notes.length ? [[], ...report.notes.map((note) => [note])] : [])];
 }
 
 /* --------------------------------------------------- payroll home chart */

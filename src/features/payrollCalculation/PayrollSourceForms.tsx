@@ -1,9 +1,12 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useMutation } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { Banner, Field } from "../../components/ui";
 import { Select } from "../../components/Select";
+import { useToast } from "../../components/Toast";
+import { humanizeCode } from "../../../shared/payrollLabels";
+import { formatDate } from "../../lib/format";
 import { type PayrollDeductionYtd } from "../../../shared/payrollDeductions";
 import type {
   EmployerSettingsFields,
@@ -145,7 +148,7 @@ export function SelectInput({
 }) {
   const options = choices.map((choice) =>
     typeof choice === "string"
-      ? { value: choice, label: choice.replaceAll("_", " ") }
+      ? { value: choice, label: humanizeCode(choice) }
       : choice,
   );
   // Uncontrolled like the rest of this form: the hidden input carries the
@@ -175,11 +178,13 @@ export function MoneyInput({
   name,
   value,
   hint,
+  required,
 }: {
   label: string;
   name: string;
   value?: number;
   hint?: string;
+  required?: boolean;
 }) {
   return (
     <TextInput
@@ -187,8 +192,28 @@ export function MoneyInput({
       name={name}
       value={amountInput(value)}
       hint={hint}
+      required={required}
     />
   );
+}
+
+const FIELD_ACRONYMS: Record<string, string> = { eht: "EHT", ei: "EI", cpp: "CPP", cpp2: "CPP2", td1: "TD1", roe: "ROE", rrsp: "RRSP", bc: "B.C." };
+/**
+ * A form field's name as words for an error message, never the code:
+ * "workSafeAssessableLimitCents" → "WorkSafe assessable limit",
+ * "employerBenefitsCentsPerPay" → "Employer benefits per pay".
+ */
+export function payrollFieldLabel(name: string): string {
+  const words = name
+    .replace(/WorkSafe/g, "Worksafe")
+    .replace(/Cents/g, "")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => FIELD_ACRONYMS[word] ?? (word === "worksafe" ? "WorkSafe" : word));
+  const text = words.join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 export const formText = (data: FormData, name: string) =>
   String(data.get(name) ?? "").trim();
@@ -196,17 +221,9 @@ export const formOptional = (data: FormData, name: string) =>
   formText(data, name) || undefined;
 export const formCheck = (data: FormData, name: string) => data.has(name);
 export const formMoney = (data: FormData, name: string, optional = false) =>
-  payrollMoney(
-    formText(data, name),
-    name.replaceAll(/([A-Z])/g, " $1"),
-    optional,
-  );
+  payrollMoney(formText(data, name), payrollFieldLabel(name), optional);
 export const formNumber = (data: FormData, name: string, optional = false) =>
-  payrollNumber(
-    formText(data, name),
-    name.replaceAll(/([A-Z])/g, " $1"),
-    optional,
-  );
+  payrollNumber(formText(data, name), payrollFieldLabel(name), optional);
 export function SourceForm({
   title,
   children,
@@ -218,6 +235,7 @@ export function SourceForm({
   onSave: (data: FormData) => Promise<unknown>;
   onCancel: () => void;
 }) {
+  const toast = useToast();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -227,6 +245,8 @@ export function SourceForm({
     setError("");
     try {
       await onSave(data);
+      // Every payroll source form confirms its save the same way.
+      toast.success(`${title} saved`);
     } catch (cause) {
       setError(payrollFailure(cause));
     } finally {
@@ -257,6 +277,35 @@ export function SourceForm({
     </form>
   );
 }
+/**
+ * Recorded pay runs to tick (the ones an opening balance already covers), as
+ * a grid of "Nov 30, 2026 · Avery Santos" with Select all and Clear, since a
+ * workspace that imported its history may tick a whole year of runs.
+ */
+function RecordedRunsPicker({ name, runs, chosen }: { name: string; runs: PayrollPickerRow[]; chosen: readonly string[] }) {
+  const box = useRef<HTMLDivElement>(null);
+  const setAll = (checked: boolean) => {
+    for (const input of box.current?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`) ?? []) input.checked = checked;
+  };
+  if (!runs.length) return <p className="muted">No recorded pay runs this year.</p>;
+  return (
+    <div className="payroll-runs-picker" ref={box}>
+      <div className="payroll-runs-picker__actions">
+        <button type="button" className="btn btn--sm" onClick={() => setAll(true)}>Select all {runs.length}</button>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setAll(false)}>Clear</button>
+      </div>
+      <div className="payroll-runs-picker__grid">
+        {runs.map((run) => (
+          <label key={run._id} className="checkbox-label">
+            <input type="checkbox" name={name} value={run._id} defaultChecked={chosen.includes(run._id)} />{" "}
+            {run.payDate ? formatDate(run.payDate) : "No pay date"} · {pickerName(run)}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function EmployeeInput({
   employees,
   employeeId,
@@ -420,7 +469,10 @@ export function PayrollEmployerForm({
           label="EHT employer class"
           name="ehtEmployerClass"
           value={current?.ehtEmployerClass ?? "ordinary"}
-          choices={["ordinary", "charitable_nonprofit"]}
+          choices={[
+            { value: "ordinary", label: "Ordinary employer" },
+            { value: "charitable_nonprofit", label: "Charity or nonprofit" },
+          ]}
         />
         <TextInput
           label="EHT qualification evidence"
@@ -509,6 +561,8 @@ export function PayrollEmployerForm({
           label="Annual WorkSafe assessable earnings limit"
           name="workSafeAssessableLimitCents"
           value={current?.workSafeAssessableLimitCents}
+          hint="WorkSafeBC's maximum assessable earnings for the year, from its rate notice."
+          required
         />
         <TextInput
           label="WorkSafe classification code"
@@ -553,15 +607,7 @@ export function PayrollEmployerForm({
           Select only records included in the stated opening; other runs are
           added separately.
         </p>
-        {runs.map((run) => (
-          <CheckInput
-            key={run._id}
-            label={`${run.payDate ?? ""} ${pickerName(run)}`}
-            name="ehtOpeningRepresentedPayRunIds"
-            value={run._id}
-            checked={current?.ehtOpeningRepresentedPayRunIds.includes(run._id)}
-          />
-        ))}
+        <RecordedRunsPicker name="ehtOpeningRepresentedPayRunIds" runs={runs} chosen={current?.ehtOpeningRepresentedPayRunIds ?? []} />
       </details>
       <h3>Ledger accounts for this year</h3>
       <p className="muted">
@@ -979,17 +1025,7 @@ export function PayrollOpeningForm({
         Only select existing runs already included above. Unselected runs are
         added separately.
       </p>
-      {runs.map((run) => (
-        <label key={run._id}>
-          <input
-            type="checkbox"
-            name="representedPayRunIds"
-            value={run._id}
-            defaultChecked={current?.representedPayRunIds.includes(run._id)}
-          />{" "}
-          {run.payDate} {pickerName(run)}
-        </label>
-      ))}
+      <RecordedRunsPicker name="representedPayRunIds" runs={runs} chosen={current?.representedPayRunIds ?? []} />
     </SourceForm>
   );
 }

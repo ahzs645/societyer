@@ -10,7 +10,8 @@ import { Skeleton } from "../../components/ui";
 import { formatDate, pluralize } from "../../lib/format";
 import type { PayrollWorkspace } from "../businessRegisters/types";
 import { payRunHref, payrollRemittanceHref } from "../businessRegisters/payrollLinks";
-import { payRunAwaitingBooks, payRunStatus } from "../../../shared/payrollLabels";
+import { payRunBooksState, type PayrollLedgerStatus } from "../../../shared/payrollLabels";
+import { scheduledPayHref } from "./payrollFinalPayLink";
 
 const PayrollCostChart = lazy(() => import("./PayrollCostChart").then((module) => ({ default: module.PayrollCostChart })));
 
@@ -30,10 +31,8 @@ function runsLink(todo: { count: number; latestId: string | null }) {
  * period it covers, a short list of things to do (each a link), and payroll
  * cost by month for the last year.
  */
-export function PayrollHomePanel({ societyId, workspace }: { societyId: string; workspace: PayrollWorkspace | undefined }) {
+export function PayrollHomePanel({ societyId, workspace, ledger, children }: { societyId: string; workspace: PayrollWorkspace | undefined; ledger: PayrollLedgerStatus | undefined; children?: ReactNode }) {
   const home = useQuery(api.payrollCalculation.home, { societyId }) as PayrollHomeSummary | undefined;
-  // Which runs are in the books: the same answer the pay runs list's "In the books" column gives.
-  const ledger = useQuery(api.payroll.ledgerStatus, { societyId }) as { runs: Record<string, string>; calculations: Record<string, string> } | undefined;
   // TD1, address and bank detail changes employees asked for on their pay page.
   const requests = useQuery(api.payrollSelfService.pendingRequestCount, { societyId }) as { count: number; capped: boolean; href: string } | undefined;
   const today = home?.today ?? workspace?.today ?? "";
@@ -51,15 +50,16 @@ export function PayrollHomePanel({ societyId, workspace }: { societyId: string; 
     if (approved.count) todos.push({ key: "approved", tone: "warn", text: `${pluralize(approved.count, "approved pay run")} not finalized yet`, to: runsLink(approved) });
   }
   if (workspace && ledger && today) {
-    // Calculated, entered and imported runs alike, as the pay runs list marks them "Not posted".
-    const notInBooks = workspace.runs.filter((run) => payRunAwaitingBooks(payRunStatus(run, today), Boolean(run.calculationId ? ledger.calculations[run.calculationId] : ledger.runs[run._id])));
+    // The runs the pay runs list marks "Not posted": calculated and entered runs, and
+    // imported ones from the first posted run on (imported history isn't a to-do).
+    const notInBooks = workspace.runs.filter((run) => payRunBooksState(run, today, ledger) === "awaiting");
     if (notInBooks.length) {
       const only = notInBooks.length === 1 ? notInBooks[0] : null;
       todos.push({
         key: "unposted",
         tone: "warn",
         text: `${pluralize(notInBooks.length, "finished pay run")} not posted to the books`,
-        to: only ? (only.calculationId ? `${CALCULATOR}?tab=records&calculation=${encodeURIComponent(only.calculationId)}` : payRunHref(only._id)) : "/app/payroll?tab=runs",
+        to: only ? (only.calculationId ? `${CALCULATOR}?tab=records&calculation=${encodeURIComponent(only.calculationId)}` : payRunHref(only._id)) : "/app/payroll?tab=runs&filter=unposted",
       });
     }
   }
@@ -94,6 +94,8 @@ export function PayrollHomePanel({ societyId, workspace }: { societyId: string; 
   const lastRun = today ? runs.find((run) => run.payDate < today) : undefined;
   const next = home?.nextPay ?? (scheduledRun ? { payDate: scheduledRun.payDate, periodStart: scheduledRun.periodStart, periodEnd: scheduledRun.periodEnd, frequency: null } : null);
   const days = next && today ? daysUntil(today, next.payDate) : null;
+  // A regular run already recorded for that pay date (not a reversal).
+  const nextRun = next ? runs.find((run) => run.payDate === next.payDate && !run.reversedDate && run.source !== "native_reversal" && (run.runType ?? "regular") === "regular") ?? null : null;
   return (
     <section className="payroll-home" aria-label="Payroll at a glance">
       <div className="card payroll-home__next">
@@ -109,6 +111,7 @@ export function PayrollHomePanel({ societyId, workspace }: { societyId: string; 
               <p className="muted">
                 {days === 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`}
                 {next.frequency ? ` · ${PAY_FREQUENCY_LABELS[next.frequency] ?? next.frequency}` : " · From the payroll register"}
+                {nextRun ? " · Pay run recorded" : ""}
               </p>
               <p>
                 {next.periodStart && next.periodEnd
@@ -117,7 +120,12 @@ export function PayrollHomePanel({ societyId, workspace }: { societyId: string; 
                     ? `Covers work since the last pay date, ${formatDate(home.previousPayDate)}.`
                     : "The first pay date on the schedule."}
               </p>
-              <Link className="btn btn--sm" to={`${CALCULATOR}?tab=calculate`}>Calculate this pay run</Link>
+              {/* Already calculated and finalized for this pay date: open it rather than start another. */}
+              {nextRun ? (
+                <Link className="btn btn--sm" to={nextRun.calculationId ? `${CALCULATOR}?tab=records&calculation=${encodeURIComponent(nextRun.calculationId)}` : payRunHref(nextRun._id)}>Open this pay run</Link>
+              ) : (
+                <Link className="btn btn--sm" to={scheduledPayHref(next)}>Calculate this pay run</Link>
+              )}
             </>
           ) : (
             <>
@@ -152,6 +160,7 @@ export function PayrollHomePanel({ societyId, workspace }: { societyId: string; 
           )}
         </div>
       </div>
+      {children && <div className="payroll-home__wide">{children}</div>}
       <div className="payroll-home__chart">
         <Suspense fallback={<Skeleton height={220} />}>
           <PayrollCostChart runs={workspace?.runs ?? []} today={today} loading={workspace === undefined} />

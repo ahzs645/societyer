@@ -33,8 +33,8 @@ import {
 import { waitingForMePortable } from "./financeNotifications";
 import { pendingRequestCountPortable } from "./payrollSelfService";
 import { payrollCalculationTodos } from "./payrollHome";
-import { CALCULATED_RUN_SOURCE, REGISTER_RUN_SOURCE, registerRunKey } from "./payrollLedgerPosting";
-import { payRunAwaitingBooks, payRunStatus } from "../payrollLabels";
+import { CALCULATED_RUN_SOURCE, REGISTER_RUN_SOURCE, payrollPostingStart, registerRunKey } from "./payrollLedgerPosting";
+import { payRunAwaitingBooks, payRunExpectedInBooks, payRunStatus } from "../payrollLabels";
 import { deriveInvoiceStatus, paidCents } from "../invoicing";
 import { billPaidCents, deriveBillStatus } from "../bills";
 import { isUncategorized } from "../transactionRules";
@@ -293,8 +293,9 @@ const NOT_IN_BOOKS_RUN_LIMIT = NEEDS_YOU_CAP + 1;
 
 /**
  * Finished pay runs whose journal is not in the books, the way the pay runs
- * list marks them "Not posted" (payRunAwaitingBooks): calculated runs by
+ * list marks them "Not posted" (payRunBooksState): calculated runs by
  * their accrual entry, entered and imported runs by their register entry.
+ * Imported runs dated before the first posted run are history, not a to-do.
  * Bounded: the newest paid-out runs up to the cap, each checked with one
  * indexed lookup of its posting key (no scan of the journal).
  */
@@ -306,7 +307,11 @@ async function payRunsNotInBooks(ctx: PortableQueryCtx, societyId: string, today
     .take(REGISTER_READ_LIMIT);
   const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
   const amount = (value: unknown) => (typeof value === "number" ? value : undefined);
+  // Imported history before the first posted run isn't expected in the books
+  // (payRunExpectedInBooks); the start date is read only when imported runs are in view.
+  const postingStart = runs.some((run) => run.source === "import" && !run.calculationId) ? await payrollPostingStart(ctx, societyId) : null;
   const finished = runs
+    .filter((run) => payRunExpectedInBooks({ source: text(run.source), calculationId: text(run.calculationId), payDate: String(run.payDate ?? "") }, postingStart))
     .filter((run) => payRunAwaitingBooks(payRunStatus({
       payDate: String(run.payDate ?? ""),
       source: text(run.source),

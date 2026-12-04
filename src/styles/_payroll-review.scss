@@ -16,13 +16,14 @@
   &__controls {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
+    // The controls carry their labels inline, so they line up on their centres.
+    align-items: center;
     gap: token(s-2) token(s-3);
   }
   &__downloads {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
+    align-items: center;
     gap: token(s-2);
     margin-left: auto;
   }
@@ -193,9 +194,13 @@
     margin: 0;
     color: token(text-secondary);
   }
-  &__chart {
+  &__chart,
+  &__wide {
     grid-column: 1 / -1;
     min-width: 0;
+  }
+  &__wide > .stat-grid {
+    margin: 0;
   }
 
   @media (max-width: 760px) {

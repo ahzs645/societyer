@@ -249,6 +249,8 @@ export function EmployeesPage() {
           hydratedView={tableData.hydratedView}
           records={records}
           onRecordClick={(id) => setEmployeeParam(id)}
+          // A row opens the employee straight away, not the generic preview first.
+          openRecordId={linkedEmployee ? String(linkedEmployee._id) : null}
         >
           <RecordTableViewToolbar
             societyId={society._id}

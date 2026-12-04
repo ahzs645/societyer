@@ -213,6 +213,7 @@ export function PayrollTimesheet({
   const nameOf = (person: Person) => person.name ?? person.employeeName ?? "Employee";
   const selectedPerson = people.find((person) => person._id === phonePerson) ?? people[0];
   const locked = (person: Person, date: string) => !employed(person, date) || saved.get(key(person._id, date))?.posted === true;
+  const anyFinalized = people.some((person) => days.some((date) => employed(person, date) && saved.get(key(person._id, date))?.posted === true));
   const loading = !employer.ready || !work.ready || loadedFor !== periodKey;
 
   return (
@@ -247,6 +248,11 @@ export function PayrollTimesheet({
       <p className="muted payroll-timesheet__help">
         Type hours (7.5 or 7:30). Type S for a paid sick day or U for an unpaid one. Statutory holidays are marked and saved for everyone, with any hours worked that day. Paste a block from a spreadsheet to fill several cells.
       </p>
+      {anyFinalized && (
+        <p className="muted payroll-timesheet__help" role="note">
+          Greyed days are already in a finalized pay run and can't be changed here. To change them, reverse that run or start a correction from its saved calculation.
+        </p>
+      )}
       {error && <Banner tone="danger">{error}</Banner>}
       {csv && (
         <div className="card payroll-timesheet__csv" role="region" aria-label="CSV import preview">
@@ -278,7 +284,7 @@ export function PayrollTimesheet({
                         <tr key={row.line} className={row.problem ? "payroll-timesheet__csv-bad" : undefined}>
                           <td>{row.line}</td>
                           <th scope="row">{row.employeeName}</th>
-                          <td>{row.date}</td>
+                          <td>{/^\d{4}-\d{2}-\d{2}$/.test(row.date) ? formatDate(row.date) : row.date}</td>
                           <td className="num">{formatTimesheetHours(row.minutes) || "0"}</td>
                           <td>{TIMESHEET_KIND_LABELS[row.kind]}</td>
                           <td>{row.problem ?? "Ready"}</td>

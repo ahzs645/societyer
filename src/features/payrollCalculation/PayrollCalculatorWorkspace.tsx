@@ -6,8 +6,9 @@ import {
   type ComponentType,
   type LazyExoticComponent,
 } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { Star } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { CalendarClock, Star, Wallet } from "lucide-react";
+import { MoreActionsMenu } from "../../components/MoreActionsMenu";
 import type {
   CalculationInput,
   EarningCodeFields,
@@ -36,7 +37,7 @@ import {
   usePayrollViewPreferences,
 } from "./payrollViewPreferences";
 import "./payroll-calculator.scss";
-import { finalPayDraft } from "./payrollFinalPayLink";
+import { finalPayDraft, scheduledPayDraft } from "./payrollFinalPayLink";
 
 type PanelRenderer = Exclude<
   PayrollRendererKey,
@@ -104,7 +105,8 @@ export function PayrollCalculatorWorkspace({
 }) {
   const permissions = usePermissions(),
     canWrite = permissions.can("financials:write"),
-    [params, setParams] = useSearchParams();
+    [params, setParams] = useSearchParams(),
+    routerNavigate = useNavigate();
   const view = payrollView(params.get("tab")),
     canAccess = view.permissions.every(permissions.can),
     presentation = usePayrollViewPreferences(societyId);
@@ -160,7 +162,9 @@ export function PayrollCalculatorWorkspace({
   }
   // `?finalPay=<employee>&lastDay=<date>` (from ending employment) opens a
   // final pay run for that person, once; the parameters are then dropped.
-  const finalPay = metadata.ready ? finalPayDraft(params, today) : null;
+  // `?payDate=…&periodStart=…&periodEnd=…` (the payroll home's next pay date)
+  // opens a regular run for that period the same way.
+  const finalPay = metadata.ready ? finalPayDraft(params, today) ?? (employees.ready ? scheduledPayDraft(params, employees.rows) : null) : null;
   useEffect(() => {
     if (!finalPay) return;
     setInput(undefined);
@@ -300,14 +304,13 @@ export function PayrollCalculatorWorkspace({
         subtitle={`${organizationName} · Calculate pay, deductions and employer costs, then approve and keep each pay run.`}
         info={COVERAGE_INFO}
         actions={
-          <>
-            <Link className="btn-action" to="/app/payroll">
-              Payroll register
-            </Link>
-            <Link className="btn-action" to="/app/financials/planning">
-              Semester cost planner
-            </Link>
-          </>
+          // The sidebar reaches the payroll page; these stay one tap away under More.
+          <MoreActionsMenu
+            items={[
+              { id: "register", label: "Pay runs and remittances", icon: <Wallet size={14} />, onSelect: () => routerNavigate("/app/payroll?tab=runs") },
+              { id: "planner", label: "Semester cost planner", icon: <CalendarClock size={14} />, onSelect: () => routerNavigate("/app/financials/planning") },
+            ]}
+          />
         }
       />
       {!canWrite && (
@@ -365,8 +368,10 @@ export function PayrollCalculatorWorkspace({
       {!ready && !sourceError && <SkeletonRows rows={6} columns={4} />}
       {!canAccess ? (
         <Banner tone="info" title={`${view.label} needs more access`}>
-          This payroll view requires {missingPermissions.join(" and ")}.
-          Authorized supporting calculators remain available under Tools.
+          {missingPermissions.some((permission) => permission.startsWith("employees:"))
+            ? "This part of payroll shows employee pay records, which your role can't open. Ask an owner or admin if you need it."
+            : "Your role can't open this part of payroll. Ask an owner or admin if you need it."}{" "}
+          The calculators under Tools stay available.
         </Banner>
       ) : (
         ready && (

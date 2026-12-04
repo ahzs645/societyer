@@ -115,6 +115,8 @@ export function PayrollPayTable({
         records={records}
         showTotals
         onOpen={(record) => setOpenId(record.employeeId)}
+        // Rows open the breakdown straight away, not the generic preview first.
+        openRecordId={openId}
         renderCell={({ record, field }) => {
           if (field.name === "status") return <Statuses row={record.row} />;
           if (field.name === "regularHours")

@@ -77,11 +77,11 @@ export function EmployeePayStatements({ societyId, employeeId }: { societyId: st
   if (!allowed) return null;
   return (
     <section className="register-section">
-      <h3 className="register-section__title">Pay statements</h3>
+      <h3 className="register-section__title">Imported pay statements</h3>
       {statements === undefined ? (
         <p className="register-hint">Loading pay statements…</p>
       ) : statements.length === 0 ? (
-        <p className="register-hint">No pay statements yet. Statements imported from a payroll provider show here.</p>
+        <p className="register-hint">None imported. Statements for pay runs calculated here are on each finished run in the payroll calculator, and on this person's pay page.</p>
       ) : (
         statements.map((row) => (
           <fieldset className="register-employee" key={row._id}>

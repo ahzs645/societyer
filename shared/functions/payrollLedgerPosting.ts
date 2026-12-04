@@ -35,7 +35,7 @@ import {
   type PayrollLedgerRoleKey,
   type RegisterRunTotals,
 } from "../payrollLedgerAccounts";
-import { payRunDifferenceCents } from "../businessRegisters";
+import { payRunDifferenceCents, periodLabel } from "../businessRegisters";
 import { payrollApprovers } from "./payrollSignoff";
 import { pickableAccounts } from "../accountPicker";
 
@@ -55,14 +55,36 @@ async function settingsRow(ctx: PortableQueryCtx, societyId: string): Promise<Pa
   return rows.sort((a, b) => String(a._id).localeCompare(String(b._id)))[0] ?? null;
 }
 
-async function postedBySource(ctx: PortableQueryCtx, societyId: string, source: string) {
+async function postedEntriesBySource(ctx: PortableQueryCtx, societyId: string, source: string) {
   const entries = await ctx.db
     .query<PayrollRow>("journalEntries")
     .withIndex("by_society_source_external", (q) => q.eq("societyId", societyId).eq("source", source))
     .take(5000);
+  return entries.filter((entry) => entry.status === "posted" && typeof entry.sourceExternalId === "string");
+}
+
+async function postedBySource(ctx: PortableQueryCtx, societyId: string, source: string) {
   const byKey = new Map<string, string>();
-  for (const entry of entries) if (entry.status === "posted" && typeof entry.sourceExternalId === "string") byKey.set(entry.sourceExternalId, entry._id);
+  for (const entry of await postedEntriesBySource(ctx, societyId, source)) byKey.set(String(entry.sourceExternalId), entry._id);
   return byKey;
+}
+
+/**
+ * The pay date of the earliest pay run posted to the books (calculated,
+ * entered or imported), or null before the workspace has posted any. Imported
+ * runs from this date on are expected in the books (payRunExpectedInBooks).
+ */
+export async function payrollPostingStart(ctx: PortableQueryCtx, societyId: string): Promise<string | null> {
+  const entries = [
+    ...(await postedEntriesBySource(ctx, societyId, REGISTER_RUN_SOURCE)),
+    ...(await postedEntriesBySource(ctx, societyId, CALCULATED_RUN_SOURCE)),
+  ];
+  let start: string | null = null;
+  for (const entry of entries) {
+    const date = typeof entry.date === "string" ? entry.date : "";
+    if (date && (start === null || date < start)) start = date;
+  }
+  return start;
 }
 
 /** Can a calculated run post on its own: CAD books and the four core accounts chosen. */
@@ -79,17 +101,22 @@ async function postingReadiness(ctx: PortableQueryCtx, societyId: string, year: 
  */
 export async function ledgerStatusPortable(ctx: PortableQueryCtx, args: { societyId: string; year?: number }) {
   await payrollRead(ctx, args.societyId, false);
-  const registered = await postedBySource(ctx, args.societyId, REGISTER_RUN_SOURCE);
-  const calculated = await postedBySource(ctx, args.societyId, CALCULATED_RUN_SOURCE);
+  const registered = await postedEntriesBySource(ctx, args.societyId, REGISTER_RUN_SOURCE);
+  const calculated = await postedEntriesBySource(ctx, args.societyId, CALCULATED_RUN_SOURCE);
   const runs: Record<string, string> = {};
-  for (const [key, id] of registered) if (key.startsWith("payroll-run:")) runs[key.slice("payroll-run:".length)] = id;
   const calculations: Record<string, string> = {};
-  for (const [key, id] of calculated) {
-    const match = /^payroll:(.+):accrual$/.exec(key);
-    if (match) calculations[match[1]] = id;
+  // The earliest posted run's pay date (payrollPostingStart, from the entries already read).
+  let postingStart: string | null = null;
+  for (const entry of [...registered, ...calculated]) {
+    const key = String(entry.sourceExternalId);
+    if (entry.source === REGISTER_RUN_SOURCE && key.startsWith("payroll-run:")) runs[key.slice("payroll-run:".length)] = entry._id;
+    const match = entry.source === CALCULATED_RUN_SOURCE ? /^payroll:(.+):accrual$/.exec(key) : null;
+    if (match) calculations[match[1]] = entry._id;
+    const date = typeof entry.date === "string" ? entry.date : "";
+    if (date && (postingStart === null || date < postingStart)) postingStart = date;
   }
   const year = Number.isInteger(args.year) ? Number(args.year) : new Date().getUTCFullYear();
-  return { runs, calculations, readiness: await postingReadiness(ctx, args.societyId, year) };
+  return { runs, calculations, postingStart, readiness: await postingReadiness(ctx, args.societyId, year) };
 }
 
 /* ------------------------------------------------------- account mapping */
@@ -314,7 +341,7 @@ export async function postRegisterRunPortable(ctx: PortableMutationCtx, args: { 
     date: run.payDate,
     source: REGISTER_RUN_SOURCE,
     key: registerRunKey(run._id),
-    memo: `Payroll ${run.periodStart}–${run.periodEnd}${run.providerName ? ` (${run.providerName})` : ""}`,
+    memo: `Payroll ${periodLabel(String(run.periodStart), String(run.periodEnd))}${run.providerName ? ` (${run.providerName})` : ""}`,
     basis: "both",
     lines,
   });

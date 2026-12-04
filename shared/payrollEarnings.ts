@@ -168,7 +168,7 @@ export function calculateBcEarnings(input: BcEarningsInput): BcEarningsResult {
     const firstSunday = addDays(input.periodStart, -new Date(dateMs(input.periodStart)).getUTCDay());
     const lastSaturday = addDays(input.periodEnd, 6 - new Date(dateMs(input.periodEnd)).getUTCDay());
     dateMs(input.context.from); dateMs(input.context.to);
-    if (!adjustmentsOnly && (!input.context.complete || input.context.from > firstSunday || input.context.to < lastSaturday)) throw new Error(`Complete Sunday–Saturday work context from ${firstSunday} through ${lastSaturday} is required, including days outside this pay period.`);
+    if (!adjustmentsOnly && (!input.context.complete || input.context.from > firstSunday || input.context.to < lastSaturday)) throw new Error(`Enter the hours worked for every day from Sunday, ${spokenDate(firstSunday)} through Saturday, ${spokenDate(lastSaturday)} (Work & leave), including the days just outside this pay period, and set the employee profile's complete work history to cover them: overtime is counted by the full week.`);
     if (input.context.to < input.context.from || daysBetween(input.context.from, input.context.to) > 430) throw new Error('Work context must be an ordered range of at most 431 days.');
     if (!['accrue', 'pay_each_cheque'].includes(input.vacation.mode)) throw new Error('Choose accrued vacation or vacation paid each cheque.');
     if (input.vacation.mode === 'pay_each_cheque' && input.vacation.eachChequeAgreementConfirmed !== true) throw new Error('Vacation paid each cheque requires the employee’s written agreement.');
@@ -484,6 +484,13 @@ export function bcSalaryCalendarBounds(input: { periodStart: string; payPeriodsP
   return day <= 15 ? { calendarPeriodStart: `${month}-01`, calendarPeriodEnd: `${month}-15` } : { calendarPeriodStart: `${month}-16`, calendarPeriodEnd: `${month}-${end}` };
 }
 
+const SPOKEN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "Dec 23, 2026" for a message; anything else as it is. */
+function spokenDate(date: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  return match ? `${SPOKEN_MONTHS[Number(match[2]) - 1]} ${Number(match[3])}, ${match[1]}` : date;
+}
+
 export function validateBcPayTiming(input: { periodStart: string; periodEnd: string; payDate: string; frequency: 'weekly' | 'biweekly' | 'semimonthly' | 'monthly' | 'quarterly' | 'annual'; termination?: { by: 'employer' | 'employee'; at: string; paidAt?: string } }) {
   dateMs(input.periodStart); dateMs(input.periodEnd); dateMs(input.payDate);
   const blockers: string[] = [];
@@ -491,7 +498,8 @@ export function validateBcPayTiming(input: { periodStart: string; periodEnd: str
   if (days <= 0 || days > 16) blockers.push('Ordinary B.C. pay periods must cover no more than 16 days.');
   if (input.frequency === 'monthly' || input.frequency === 'quarterly' || input.frequency === 'annual') blockers.push('Ordinary B.C. wages must be paid at least twice monthly.');
   const dueDate = addDays(input.periodEnd, 8);
-  if (input.payDate < input.periodEnd || input.payDate > dueDate) blockers.push(`Regular wages are due by ${dueDate}, within eight days after period end.`);
+  if (input.payDate < input.periodEnd) blockers.push(`The pay date (${spokenDate(input.payDate)}) is before the pay period ends (${spokenDate(input.periodEnd)}). Pay regular wages after the period ends, by ${spokenDate(dueDate)}.`);
+  else if (input.payDate > dueDate) blockers.push(`Regular wages for a period ending ${spokenDate(input.periodEnd)} are due by ${spokenDate(dueDate)}, within eight days; this pay date is later.`);
   let finalPayDueAt: string | undefined;
   if (input.termination) {
     const at = Date.parse(input.termination.at);

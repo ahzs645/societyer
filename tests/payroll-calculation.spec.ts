@@ -60,6 +60,8 @@ test("manual payroll records save and reopen in a workspace with no setup or pro
   const societyId = await createRegisterWorkspace(page);
   await page.reload();
   await expect(page.getByText("Manual entry is available without setup.", { exact: true })).toBeVisible();
+  // The page opens on its Overview; the pay runs list (and its empty state) is the next tab.
+  await page.getByRole("tab", { name: /^Pay runs/ }).click();
   const enter = page.getByRole("button", { name: "Enter pay run manually" });
   await expect(enter).toBeVisible();
   await assertPayrollFits(page);
@@ -78,7 +80,7 @@ test("manual payroll records save and reopen in a workspace with no setup or pro
   expect(runs[0]).toMatchObject({ source: "manual", grossCents: 10000, incomeTaxCents: 1200, netCents: 8800 });
   expect(runs[0].providerName).toBeUndefined();
   await page.goto(payRunHref(runs[0]._id));
-  const edit = page.getByRole("dialog", { name: "Pay run", exact: true });
+  const edit = page.getByRole("dialog", { name: /^Pay run\b/ });
   await expect(edit.getByLabel("Notes", { exact: true })).toHaveValue("October payroll register");
   await edit.getByLabel("Notes", { exact: true }).fill("Checked against the October register");
   await edit.getByRole("button", { name: "Save", exact: true }).click();
@@ -163,7 +165,7 @@ test("the register imports same-date provider runs, preserves employee lines on 
   expect(importedRun.lines).toHaveLength(2);
 
   await page.goto(`/app/payroll?run=${encodeURIComponent(importedRun._id)}`);
-  const editor = page.getByRole("dialog", { name: "Pay run", exact: true });
+  const editor = page.getByRole("dialog", { name: /^Pay run\b/ });
   await expect(editor.getByRole("table", { name: "Employees on this pay run" })).toContainText("Alex Example");
   await expect(editor.getByRole("button", { name: "Remove", exact: true })).toHaveCount(0);
   await editor.getByLabel("Register note", { exact: true }).fill("Reviewed against provider statement");
@@ -229,12 +231,11 @@ test("reviewed employer and employee setup produces a persisted, approved, froze
   for (const [label, value] of [["EI employer multiplier", "1.4"], ["Permanent establishment days in year", "365"], ["EHT opening covered through", "2025-12-31"], ["EHT opening source reference", "Reviewed synthetic opening; no earlier pay"], ["WorkSafe rate per $100", "1"], ["Annual WorkSafe assessable earnings limit", "127500.00"], ["WorkSafe classification code", "Reviewed synthetic class"], ["WorkSafe rate evidence", "Actual synthetic net-rate evidence"], ["Employer benefits per pay", "10.00"]]) await form.getByLabel(label, { exact: true }).fill(value);
   await checked(form, "EHT opening remuneration is complete and confirmed");
   await checked(form, "Default employer EI, benefits and pension assumptions reviewed for employees without overrides");
-  for (const [label, account] of [["Wages expense account", "PBWAGES Browser wages"], ["Employer cost expense account", "PBEMPLOYER Browser employer costs"], ["Net pay liability account", "PBNET Browser net payable"], ["Deductions liability account", "PBDEDUCTIONS Browser deductions"], ["Benefits liability account", "PBBENEFITS Browser benefits"]]) {
-    if (!await form.getByLabel(label, { exact: true }).isVisible()) await form.getByText("Optional accrual ledger mappings", { exact: true }).click();
+  for (const [label, account] of [["Wages and salaries expense", "PBWAGES Browser wages"], ["Employer payroll costs expense", "PBEMPLOYER Browser employer costs"], ["Net wages payable", "PBNET Browser net payable"], ["CRA source deductions payable", "PBDEDUCTIONS Browser deductions"], ["Benefits and pension payable", "PBBENEFITS Browser benefits"]]) {
     await pick(form, label, account);
   }
   await form.getByRole("button", { name: "Save employer setup", exact: true }).click(); await expect(form).toBeHidden();
-  await expect(page.getByRole("region", { name: "Employer setup", exact: true })).toContainText("24 actual pay dates");
+  await expect(page.getByRole("region", { name: "Employer setup", exact: true })).toContainText("24 pay dates");
 
   await tab("Employee profiles").click(); await page.getByRole("button", { name: "New employee profile", exact: true }).click();
   form = page.getByRole("form", { name: "Employee profile", exact: true });

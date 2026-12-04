@@ -13,6 +13,7 @@ import type {
 } from "../../../shared/payrollCalculation";
 import { Money } from "../../components/Money";
 import { Field } from "../../components/ui";
+import { useToast } from "../../components/Toast";
 import { Select } from "../../components/Select";
 import { formatDate } from "../../lib/format";
 import { usePermissions } from "../../hooks/usePermissions";
@@ -22,9 +23,10 @@ import { PayrollPayTable } from "./PayrollPayTable";
 import { PayrollStatusBadge, payrollRunTypeLabel } from "./payrollStatus";
 import { PayrollEhtReconciliationPanel } from "./PayrollEhtReconciliationPanel";
 import { PayrollRunSignoff } from "./PayrollRunSignoff";
+import type { PayrollSignoff } from "../../../shared/functions/payrollSignoff";
 import { PayrollRunStatementsPanel } from "../payrollSelfService/RunStatementActions";
 import { journalEntryHref, PayrollCalculationLedgerStatus, PayrollPostingToggle, usePayrollPostingReadiness } from "./PayrollLedgerControls";
-import { payrollFailure, usePayrollPages } from "./payrollUi";
+import { PayrollIssueList, payrollFailure, usePayrollPages } from "./payrollUi";
 import {
   formCheck,
   formText,
@@ -130,11 +132,7 @@ export function PayrollResultReview({
       {result.blockers.length > 0 && (
         <div role="alert" className="payroll-calculator__blockers">
           <h2>Fix before approval</h2>
-          <ul>
-            {result.blockers.map((blocker, index) => (
-              <li key={index}>{blocker}</li>
-            ))}
-          </ul>
+          <PayrollIssueList items={result.blockers} />
         </div>
       )}
       {result.warnings.length > 0 && (
@@ -211,6 +209,7 @@ export function PayrollPreview({
       input,
     }) as PayrollCalculationPreview | undefined,
     save = useMutation(api.payrollCalculation.saveDraft),
+    toast = useToast(),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   return (
@@ -234,6 +233,7 @@ export function PayrollPreview({
               setError("");
               try {
                 const id = await save({ societyId, id: draftId, input });
+                toast.success("Payroll draft saved", "Check each person's pay, then ask someone who can approve payroll to approve it.");
                 onSaved(String(id));
               } catch (cause) {
                 setError(payrollFailure(cause));
@@ -472,8 +472,11 @@ export function PayrollSavedReview({
     [reversing, setReversing] = useState(false),
     [payment, setPayment] = useState(false);
   const navigate = useNavigate();
+  const toast = useToast();
   const canReadEmployees = usePermissions().can("employees:read");
   const postingReadiness = usePayrollPostingReadiness(societyId, response?.detail?.input?.payDate);
+  // Who may approve this draft (the same query the sign-off card reads).
+  const signoff = useQuery(api.payrollCalculation.signoff, response?.detail?.status === "draft" ? { societyId, id } : "skip") as PayrollSignoff | undefined;
   const postToLedger = post ?? Boolean(postingReadiness?.ready);
   async function action(operation: () => Promise<unknown>, message: string) {
     setBusy(true);
@@ -482,6 +485,7 @@ export function PayrollSavedReview({
     try {
       await operation();
       setNotice(message);
+      toast.success(message.split(". ")[0].replace(/\.$/, ""));
     } catch (cause) {
       setError(payrollFailure(cause));
     } finally {
@@ -563,7 +567,9 @@ export function PayrollSavedReview({
               ? "Check each person's pay above. Approving locks these amounts; nothing is paid or recorded yet, and the draft can still be edited until it's approved."
               : approved
                 ? "Finalizing records this run in the payroll register and, if you choose, posts its journal to the books. It doesn't send money or file anything with the CRA; you pay people and remit separately."
-                : "This run is finished. Link the bank payment when people have been paid, and post it to the books if it isn't there yet."}
+                : record.status === "reversed"
+                  ? "This run was reversed. Its reversal is kept beside it in the payroll register and the books; start a correction draft to pay the right amounts."
+                  : "This run is finished. Link the bank payment when people have been paid, and post it to the books if it isn't there yet."}
           </p>
           <PayrollRunSignoff societyId={societyId} calculationId={id} />
           <div className="payroll-calculator__actions">
@@ -571,9 +577,12 @@ export function PayrollSavedReview({
               <button
                 type="button"
                 className="btn btn--accent"
+                // The preparer can't approve while someone else can (the note above says who).
+                title={signoff && !signoff.viewer.canApprove ? signoff.viewer.reason ?? "Your role can't approve payroll." : undefined}
                 disabled={
                   !canWrite ||
                   busy ||
+                  (signoff !== undefined && !signoff.viewer.canApprove) ||
                   record.result.blockers.length > 0 ||
                   record.result.employees.some(
                     (employee) => employee.blockers.length > 0,

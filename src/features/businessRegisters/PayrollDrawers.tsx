@@ -25,6 +25,7 @@ import {
   monthEnd,
   monthStart,
   payRunDifferenceCents,
+  periodLabel,
   remittableCents,
   slipFilingDeadline,
 } from "../../../shared/businessRegisters";
@@ -33,7 +34,8 @@ import type { PayRunRow, PayrollEmployee, RemittanceRow, RoeRow, SlipRow } from 
 import { ImportedPayStatements } from "./ImportedPayStatements";
 import { ImportedPayRunDetails, isProviderImportedRun } from "./ImportedPayRun";
 import { PayRunLedgerPanel } from "../payrollCalculation/PayrollLedgerControls";
-import { payRunTypeLabel } from "../../../shared/payrollLabels";
+import { PAY_RUN_STATUS_LABELS, payRunSourceLabel, payRunStatus, payRunTypeLabel, type PayRunStatus } from "../../../shared/payrollLabels";
+import { StatusPill, type StatusMeaning } from "../../components/StatusPill";
 
 const AMOUNT_FIELDS = [
   ["grossCents", "Taxable gross pay"],
@@ -67,6 +69,22 @@ function errorMessage(error: unknown) {
 }
 
 /* ------------------------------------------------------------------ pay run */
+
+/** What each pay run status means; its colour comes from StatusPill's one map. */
+const PAY_RUN_STATUS_MEANING: Record<PayRunStatus, StatusMeaning> = {
+  scheduled: "scheduled",
+  recorded: "open",
+  finalized: "open",
+  partly_paid: "partial",
+  paid: "paid",
+  reversed: "void",
+  reversal: "void",
+};
+
+/** A pay run's status as the list, its phone card and its panel show it. */
+export function PayRunStatusPill({ status }: { status: PayRunStatus }) {
+  return <StatusPill meaning={PAY_RUN_STATUS_MEANING[status]}>{PAY_RUN_STATUS_LABELS[status]}</StatusPill>;
+}
 
 export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrite, today, clearingAccount }: {
   open: boolean; onClose: () => void; societyId: string; run: PayRunRow | null; employees: PayrollEmployee[] | null; canWrite: boolean; today: string;
@@ -162,9 +180,9 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
       recordId={run._id}
       kind="Pay run"
       noun="pay run"
-      title={`Paid ${formatDate(run.payDate)}`}
-      status={run.calculationId ? <Badge tone="info">Finalized</Badge> : isProviderImportedRun(run) ? <Badge tone="info">Imported</Badge> : undefined}
-      meta={`Period ${formatDate(run.periodStart)} – ${formatDate(run.periodEnd)} · ${payRunTypeLabel(run.runType || "regular")}`}
+      title={periodLabel(run.periodStart, run.periodEnd)}
+      status={<PayRunStatusPill status={payRunStatus(run, today)} />}
+      meta={`Pay date ${formatDate(run.payDate)} · ${payRunTypeLabel(run.runType || "regular")} · ${payRunSourceLabel(run)}`}
       onClose={onClose}
       beforeStep={holdUnsaved}
       primaryAction={primaryAction}

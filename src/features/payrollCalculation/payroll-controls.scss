@@ -79,7 +79,9 @@
   .agency-accounts__buttons .btn { min-height: token(tap-target); }
 }
 
-// Payroll accounts: two columns of account pickers on wide drawers, one on phones.
+// Payroll accounts: two columns of account pickers once the settings panel is
+// widened (or expanded), one at its default width and on phones, where two
+// would cut the account names short.
 .payroll-accounts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -92,6 +94,11 @@
   gap: token(s-2);
   margin-block: token(s-2);
   min-width: 0;
+
+  // The grid gap spaces the parts; a paragraph's own margins would double it.
+  > p {
+    margin: 0;
+  }
 
   &__toggle {
     display: flex;

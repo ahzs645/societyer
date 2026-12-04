@@ -106,8 +106,43 @@ export function payRunStatus(
  * reversed. The pay runs list's "Not posted" badge and the payroll home's
  * to-do both use it.
  */
-export function payRunAwaitingBooks(status: PayRunStatus, posted: boolean): boolean {
-  return !posted && status !== "scheduled" && status !== "reversal" && status !== "reversed";
+export function payRunAwaitingBooks(status: PayRunStatus, posted: boolean, expected = true): boolean {
+  return expected && !posted && status !== "scheduled" && status !== "reversal" && status !== "reversed";
+}
+
+/**
+ * Whether Societyer's own payroll journal is expected to put a run in the
+ * books. Runs calculated or entered in Societyer are. An imported run is only
+ * once the workspace has started posting payroll: on or after the pay date of
+ * the earliest run it has posted (`postingStart`). Imported history before
+ * that usually reached the books through the categorized bank payment or
+ * imported books, so it is shown as not posted but isn't a to-do.
+ */
+export function payRunExpectedInBooks(run: { source?: string; calculationId?: string; payDate: string }, postingStart: string | null | undefined): boolean {
+  if (run.calculationId || run.source !== "import") return true;
+  return Boolean(postingStart) && run.payDate >= String(postingStart);
+}
+
+/** Which runs are in the books: by run id, by calculation id, and the first posted run's pay date. */
+export type PayrollLedgerStatus = { runs: Record<string, string>; calculations: Record<string, string>; postingStart?: string | null };
+
+/** Is this run's payroll journal posted. */
+export function payRunPosted(run: { _id: string; calculationId?: string }, ledger: PayrollLedgerStatus): boolean {
+  return Boolean(run.calculationId ? ledger.calculations[run.calculationId] : ledger.runs[run._id]);
+}
+
+/**
+ * A run's place in the books, as the pay runs list, the payroll home's to-do
+ * and the finance "Needs you" card all count it: posted, awaiting its journal,
+ * or not expected (scheduled, a reversal, reversed, or imported history).
+ */
+export function payRunBooksState(
+  run: Parameters<typeof payRunStatus>[0] & { _id: string },
+  today: string,
+  ledger: PayrollLedgerStatus,
+): "posted" | "awaiting" | "not_expected" {
+  if (payRunPosted(run, ledger)) return "posted";
+  return payRunAwaitingBooks(payRunStatus(run, today), false, payRunExpectedInBooks(run, ledger.postingStart)) ? "awaiting" : "not_expected";
 }
 
 /**
@@ -134,3 +169,10 @@ export function employmentState(employee: { endDate?: string | null }, today: st
   if (!employee.endDate) return "current";
   return employee.endDate < today ? "former" : "leaving";
 }
+
+/** The CRA's two ways of working out income tax (T4127), as a person reads them. */
+export const CRA_METHOD_LABELS: Record<string, string> = {
+  option1: "Option 1, annualized current pay",
+  option2: "Option 2, cumulative average",
+};
+export const craMethodLabel = (value: string | undefined | null) => labelFrom(CRA_METHOD_LABELS, value);
