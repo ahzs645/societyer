@@ -7,7 +7,7 @@
  * Everything here is money in integer cents.
  */
 import { accountSection } from "./accountHierarchy";
-import { entryCountsForBasis, journalBasisOf, YEAR_END_CLOSE_SOURCE, type AccountingBasis, type BooksAccount, type BooksEntry, type BooksLine } from "./booksReports";
+import { buildBooksReport, entryCountsForBasis, journalBasisOf, singlePeriod, YEAR_END_CLOSE_SOURCE, type AccountingBasis, type BooksAccount, type BooksEntry, type BooksLine, type BooksReportKind, type BooksReportRow } from "./booksReports";
 import {
   effectiveGifiCode,
   effectiveT3010Line,
@@ -395,6 +395,30 @@ export type HandoffInput = {
   generatedAtISO: string;
 };
 
+const STATEMENT_COLUMN = "year";
+
+/** One statement for the fiscal year as CSV rows: each line indented under its section, with its amount. */
+export function statementCsvRows(kind: BooksReportKind, ledger: CloseLedger, range: { start: string; end: string }, fiscalYear: string): unknown[][] {
+  const report = buildBooksReport(kind, {
+    accounts: ledger.accounts,
+    entries: ledger.entries,
+    lines: ledger.lines,
+    basis: ledger.basis,
+    periods: [singlePeriod(STATEMENT_COLUMN, fiscalYear, range.start, range.end)],
+  });
+  const out: unknown[][] = [["line", "account_code", "amount", "currency"]];
+  const walk = (rows: BooksReportRow[], depth: number) => {
+    for (const row of rows) {
+      if (row.kind === "note") continue;
+      const cents = row.values?.[STATEMENT_COLUMN];
+      out.push([`${"  ".repeat(depth)}${row.title ?? row.label}`, row.code ?? "", typeof cents === "number" && row.kind !== "section" ? dollars(cents) : "", report.currency]);
+      if (row.children) walk(row.children, depth + 1);
+    }
+  };
+  walk(report.rows, 0);
+  return out;
+}
+
 /** The files of the accountant's hand-off pack, as CSV text. */
 export function handoffPackFiles(input: HandoffInput): Array<{ path: string; content: string }> {
   const accountById = new Map(input.ledger.accounts.map((account) => [String(account._id), account]));
@@ -422,6 +446,8 @@ export function handoffPackFiles(input: HandoffInput): Array<{ path: string; con
         `Fiscal year ${input.fiscalYear}: ${input.range.start} to ${input.range.end} (${input.basis} basis)`,
         `Prepared ${input.generatedAtISO.slice(0, 10)} from the books in Societyer.`,
         "",
+        "statement-of-financial-position.csv  Balance sheet at the year end",
+        "statement-of-operations.csv    Revenue and expenses for the year",
         "trial-balance.csv              Trial balance before the closing entry",
         "post-closing-trial-balance.csv Trial balance after the closing entry (when it is posted)",
         "general-ledger.csv             Every posted line in the year",
@@ -435,6 +461,8 @@ export function handoffPackFiles(input: HandoffInput): Array<{ path: string; con
         "Codes are suggestions until the treasurer or accountant confirms them on the chart of accounts.",
       ].join("\n") + "\n",
     },
+    { path: "statement-of-financial-position.csv", content: csv(statementCsvRows("balance_sheet", input.ledger, input.range, input.fiscalYear)) },
+    { path: "statement-of-operations.csv", content: csv(statementCsvRows("operations", input.ledger, input.range, input.fiscalYear)) },
     { path: "trial-balance.csv", content: csv(tbRows(input.preClosing)) },
     ...(input.postClosing ? [{ path: "post-closing-trial-balance.csv", content: csv(tbRows(input.postClosing)) }] : []),
     {

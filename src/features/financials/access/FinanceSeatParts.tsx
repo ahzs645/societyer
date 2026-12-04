@@ -50,14 +50,16 @@ const SEAT_SCOPE: Record<string, { can: string[]; cannot: string[] }> = {
 export function FinanceSeatScope({ role }: { role: string }) {
   const scope = SEAT_SCOPE[role];
   if (!scope) return null;
+  // "An accountant", "A bookkeeper".
+  const someone = `${/^[aeiou]/i.test(role) ? "An" : "A"} ${role.toLowerCase()}`;
   return (
     <div className="finance-seat-scope" aria-label={`What the ${role} role can do`}>
       <div>
-        <p className="finance-seat-scope__title">A {role.toLowerCase()} can</p>
+        <p className="finance-seat-scope__title">{someone} can</p>
         <ul>{scope.can.map((line) => <li key={line}>{line}</li>)}</ul>
       </div>
       <div>
-        <p className="finance-seat-scope__title">A {role.toLowerCase()} can&apos;t</p>
+        <p className="finance-seat-scope__title">{someone} can&apos;t</p>
         <ul>{scope.cannot.map((line) => <li key={line}>{line}</li>)}</ul>
       </div>
     </div>

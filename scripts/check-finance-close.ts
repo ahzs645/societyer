@@ -77,7 +77,10 @@ await assert.rejects(() => treasurer.runMutation("yearEndClose:postClosingEntry"
 
 const pack = await accountant.runQuery("yearEndClose:handoffPack", { societyId, fiscalYear: "2025" }) as { files: Array<{ path: string; content: string }> };
 assert.ok(pack.files.find((file) => /trial-balance/.test(file.path)));
-const worksheets = await accountant.runQuery("yearEndClose:worksheets", { societyId, fiscalYear: "2025" }) as { t3010: unknown; gifi: { balanced: boolean } };
+// The statements travel with the pack, and the closing entry does not empty the year's operations.
+const operations = pack.files.find((file) => file.path === "statement-of-operations.csv");
+assert.ok(operations && pack.files.some((file) => file.path === "statement-of-financial-position.csv"), "the hand-off pack carries both statements");
+assert.ok(operations.content.split(/\r?\n/).some((row) => /revenues over expenses/i.test(row) && row.includes("75.00")), "the operations statement shows the year's 75.00 surplus");const worksheets = await accountant.runQuery("yearEndClose:worksheets", { societyId, fiscalYear: "2025" }) as { t3010: unknown; gifi: { balanced: boolean } };
 assert.equal(worksheets.t3010, null);
 assert.equal(worksheets.gifi.balanced, true);
 assert.ok(db.dump("ledgerChanges").length >= 4);
