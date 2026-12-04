@@ -18,6 +18,7 @@ import { addDaysToDateOnly, todayDateOnly } from "../../../../shared/dateOnly";
 import { ExchangeRatesSection } from "../dataImports/ExchangeRatesSection";
 import { BooksNav } from "../components/BooksNav";
 import { CloseDateSection } from "../settings/CloseDateSection";
+import { StoredBalancesSection } from "../settings/StoredBalancesSection";
 import { CloseReadinessList } from "../reconciliation/CloseReadinessList";
 import { booksErrorMessage, canMoveCloseDate, useBooksSettings, type BooksSettingsView } from "../settings/booksSettings";
 import { AccessReviewButton, FinanceSeatScope, InviteAccountantAction } from "../access/FinanceSeatParts";
@@ -218,6 +219,7 @@ export function BooksSettingsPage() {
         </section>
       )}
       <ExchangeRatesSection key={society._id} societyId={society._id} canWrite={canWrite} />
+      <StoredBalancesSection societyId={society._id} canWrite={canWrite} />
       <section className="card settings-section books-settings__card" aria-labelledby="books-access-title">
         <h2 className="settings-section__title" id="books-access-title">Your accountant</h2>
         <p className="settings-section__hint">

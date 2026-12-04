@@ -10,6 +10,32 @@
 .books-settings__card {
   max-width: 640px;
 }
+// "Faster reports": the stored monthly balances' status and actions.
+.stored-balances__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: token('s-2');
+}
+.stored-balances {
+  display: flex;
+  flex-direction: column;
+  gap: token('s-2');
+  font-size: token('fs-sm');
+  p { margin: 0; }
+}
+.stored-balances__progress {
+  display: flex;
+  align-items: center;
+  gap: token('s-1');
+}
+.stored-balances__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token('s-2');
+  .btn { min-height: 44px; }
+}
 .books-settings__label {
   display: flex;
   align-items: center;
