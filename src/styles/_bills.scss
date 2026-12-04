@@ -192,17 +192,21 @@
   .money-status-filter__chip > button { width: 32px; height: 32px; }
 }
 
-// Phone card: vendor, amount and status share the first line; the vendor shrinks.
+// Phone card (shared by the finance lists): name, amount and status on the first
+// line when they fit. When they don't, the name keeps the line and the amount
+// and status wrap below it, the amount still at the right, instead of the name
+// being cut to "Harbour J…".
 .bill-card__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: token(s-2);
+  gap: 2px token(s-2);
   min-width: 0;
   white-space: nowrap;
-  > .money { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
-  > .bill-pill { flex: 0 0 auto; }
+  > .money { flex: 0 0 auto; margin-left: auto; font-variant-numeric: tabular-nums; }
+  > .bill-pill, > .status-pill, > .ui-tag { flex: 0 0 auto; }
 }
-.bill-card__vendor { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bill-card__vendor { flex: 1 0 auto; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* ------------------------------------------------- bill from a document */
 

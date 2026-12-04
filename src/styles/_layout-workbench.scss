@@ -1,6 +1,10 @@
 @use "tokens" as *;
 @use "mixins" as *;
 
+/* Page-header actions on phones (the bare +, ⋯ and compact icon buttons, and
+ * text actions): a full 44px touch target, not the 32–36px row-action size. */
+$page-header-touch: 44px;
+
 .workbench {
   flex: 1;
   min-height: 0;
@@ -647,10 +651,10 @@
   .settings-shell__actions :is(.btn, .btn-action):has(> svg.lucide-plus:first-child),
   .settings-shell__actions .btn:has(> .btn__icon:first-child > svg.lucide-plus) {
     justify-content: center;
-    width: token('control-h-touch-icon');
-    min-width: token('control-h-touch-icon');
-    height: token('control-h-touch-icon');
-    min-height: token('control-h-touch-icon');
+    width: $page-header-touch;
+    min-width: $page-header-touch;
+    height: $page-header-touch;
+    min-height: $page-header-touch;
     padding: 0;
     gap: 0;
     font-size: 0;
@@ -668,10 +672,10 @@
    * the accessible name is unchanged) and become square icon targets. */
   .page__header[data-actions-fit="compact"] .page__actions :is(.btn, .btn-action):has(> svg) {
     justify-content: center;
-    width: token('control-h-touch-icon');
-    min-width: token('control-h-touch-icon');
-    height: token('control-h-touch-icon');
-    min-height: token('control-h-touch-icon');
+    width: $page-header-touch;
+    min-width: $page-header-touch;
+    height: $page-header-touch;
+    min-height: $page-header-touch;
     padding: 0;
     gap: 0;
     font-size: 0;
@@ -935,7 +939,7 @@
     padding-left: 30px;
   }
   .page__header[data-actions-fit] .page__actions :is(.btn, .btn-action) {
-    min-height: token('control-h-touch');
+    min-height: $page-header-touch;
   }
 
   /* Pages that put "← Section" among their header actions get the same
@@ -969,10 +973,10 @@
   /* "⋯ More" is just "⋯" on phones. */
   .page__header .page__actions :is(.btn, .btn-action):has(> svg.lucide-ellipsis:first-child) {
     justify-content: center;
-    width: token('control-h-touch-icon');
-    min-width: token('control-h-touch-icon');
-    height: token('control-h-touch-icon');
-    min-height: token('control-h-touch-icon');
+    width: $page-header-touch;
+    min-width: $page-header-touch;
+    height: $page-header-touch;
+    min-height: $page-header-touch;
     padding: 0;
     gap: 0;
     font-size: 0;

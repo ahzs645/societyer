@@ -4,6 +4,7 @@ import { useMutation } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { Banner, Field } from "../../components/ui";
 import { Select } from "../../components/Select";
+import { DatePicker } from "../../components/DatePicker";
 import { useToast } from "../../components/Toast";
 import { humanizeCode } from "../../../shared/payrollLabels";
 import { formatDate } from "../../lib/format";
@@ -85,6 +86,13 @@ export function TextInput({
   hint?: string;
   required?: boolean;
 }) {
+  if (type === "date") {
+    return (
+      <Field label={label} hint={hint}>
+        <FormDatePicker name={name} value={value === undefined ? "" : String(value)} required={required} />
+      </Field>
+    );
+  }
   return (
     <Field label={label} hint={hint}>
       <input
@@ -102,6 +110,29 @@ export function TextInput({
         }
       />
     </Field>
+  );
+}
+/**
+ * The shared date picker in a payroll form that reads FormData and listens for
+ * changes on the form: the date travels in an unseen input named `name`, which
+ * announces each pick as an input event so the form's onChange (clearing a
+ * stale preview) still runs.
+ */
+export function FormDatePicker({ name, value, required = false }: { name: string; value: string; required?: boolean }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [date, setDate] = useState(value);
+  const choose = (next: string) => {
+    setDate(next);
+    const node = input.current;
+    if (!node) return;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(node, next);
+    node.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  return (
+    <>
+      <DatePicker value={date} onChange={choose} clearable={!required} />
+      <input ref={input} type="text" name={name} defaultValue={value} hidden aria-hidden="true" tabIndex={-1} />
+    </>
   );
 }
 export function CheckInput({
