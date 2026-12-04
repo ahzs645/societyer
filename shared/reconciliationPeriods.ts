@@ -188,6 +188,39 @@ export function statementRangeLabel(startDate: string, endDate: string): string 
   return `${part(startDate, !sameYear)} – ${part(endDate, true)}`;
 }
 
+/**
+ * A statement file whose dates don't follow on from the previous statement:
+ * `expectedStart` is the day after the previous statement ended. Null when
+ * they follow on, or when there's nothing to compare.
+ */
+export function statementWindowCheck(expectedStart: string | undefined, fileStart: string | undefined): { kind: "gap" | "overlap"; message: string } | null {
+  if (!expectedStart || !fileStart || fileStart === expectedStart) return null;
+  const label = (iso: string) => statementRangeLabel(iso, iso).split(" – ")[1];
+  if (fileStart > expectedStart) {
+    return {
+      kind: "gap",
+      message: `This statement starts ${label(fileStart)}, but the previous one ended the day before ${label(expectedStart)}. Lines in between wouldn't be on any statement: check that no statement is missing.`,
+    };
+  }
+  return {
+    kind: "overlap",
+    message: `This statement starts ${label(fileStart)}, before the previous one ended. The reconciliation still starts ${label(expectedStart)}, so lines already on the previous statement aren't counted twice.`,
+  };
+}
+
+/** The end date, ending balance and start date a statement file (OFX, QFX or QBO) gives, from its first statement with a balance. */
+export function statementFileFigures(statements: ReadonlyArray<{ startDate?: string; endDate?: string; ledgerBalanceCents?: number; ledgerBalanceDate?: string; transactions: readonly unknown[] }>): { startDate?: string; endDate?: string; endingBalanceCents?: number; transactionCount: number } | null {
+  const statement = statements.find((row) => row.ledgerBalanceCents !== undefined) ?? statements[0];
+  if (!statement) return null;
+  const endDate = statement.ledgerBalanceDate ?? statement.endDate;
+  return {
+    ...(statement.startDate ? { startDate: statement.startDate } : {}),
+    ...(endDate ? { endDate } : {}),
+    ...(statement.ledgerBalanceCents !== undefined ? { endingBalanceCents: statement.ledgerBalanceCents } : {}),
+    transactionCount: statement.transactions.length,
+  };
+}
+
 /** An earlier statement that has to be finished before a later one can be completed. */
 export type EarlierStatementBlocker = { periodId: string; startDate: string; endDate: string; status: "in_progress" | "out_of_balance"; message: string };
 

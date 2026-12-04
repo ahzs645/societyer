@@ -15,7 +15,8 @@ import { NOT_RECORDED_REASONS, compareStatementWithBooks, type BookLine } from "
 import { closeReadinessItems, overrideNote } from "../shared/closeReadiness";
 import { reconciliationReportCsv, reconciliationReportDocument, reconciliationReportView, reportFigures } from "../src/features/financials/reconciliation/reconciliationReport";
 import type { StatementData } from "../src/features/financials/reconciliation/types";
-import { earlierStatementBlocker, statementDateOf, statementRangeLabel, transactionsInPeriod } from "../shared/reconciliationPeriods";
+import { earlierStatementBlocker, statementDateOf, statementFileFigures, statementRangeLabel, statementWindowCheck, transactionsInPeriod } from "../shared/reconciliationPeriods";
+import { parseOfx } from "../shared/financeImport/ofx";
 
 type Row = Record<string, unknown> & { _id: string };
 
@@ -459,4 +460,22 @@ console.log("reconciliation ledger: book comparison ok");
   const closeLog = (await closeDb.query("ledgerChanges").withIndex("by_society", (q) => q.eq("societyId", society)).collect()).find((row) => row.recordId === year._id && row.action === "closed");
   assert.match(String(closeLog?.reason), /^Card statements reconciled on paper \(closed with \d+ open items?: /, "the reason and the open items are in the books change log");
   console.log("reconciliation ledger: close readiness ok");
+}
+
+/* ------------------------------------------------ starting from a statement file */
+
+{
+  const ofx = `OFXHEADER:100
+DATA:OFXSGML
+<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>CAD<BANKACCTFROM><BANKID>001<ACCTID>123456789<ACCTTYPE>CHECKING</BANKACCTFROM>
+<BANKTRANLIST><DTSTART>20260401<DTEND>20260430
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260403<TRNAMT>-500.00<FITID>1<NAME>Cheque 1042</STMTTRN>
+</BANKTRANLIST><LEDGERBAL><BALAMT>12345.67<DTASOF>20260430</LEDGERBAL></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`;
+  const figures = statementFileFigures(parseOfx(ofx).statements);
+  assert.deepEqual(figures, { startDate: "2026-04-01", endDate: "2026-04-30", endingBalanceCents: 1_234_567, transactionCount: 1 });
+  assert.equal(statementWindowCheck("2026-04-01", figures?.startDate), null, "follows on from March");
+  assert.equal(statementWindowCheck("2026-03-01", "2026-04-01")?.kind, "gap");
+  assert.match(String(statementWindowCheck("2026-03-01", "2026-04-01")?.message), /starts Apr 1, 2026, but the previous one ended the day before Mar 1, 2026/);
+  assert.equal(statementWindowCheck("2026-05-01", "2026-04-01")?.kind, "overlap");
+  console.log("reconciliation ledger: statement file prefill ok");
 }
