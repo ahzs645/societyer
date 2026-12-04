@@ -63,10 +63,12 @@ type CounterEnv = {
   user: MemberRow;
 };
 
+type CounterResult = Partial<Record<NeedsYouKey, NeedsYouCount>> & { receivables?: NeedsYouResult["receivables"] };
+
 type Counter = {
   /** Permissions the person needs before the source is read at all. */
   permissions: readonly Permission[];
-  count: (env: CounterEnv) => Promise<Partial<Record<NeedsYouKey, NeedsYouCount>>>;
+  count: (env: CounterEnv) => Promise<CounterResult>;
 };
 
 const withAmounts = (found: number, amounts: NeedsYouAmount[], partial: boolean): NeedsYouCount => ({
@@ -138,19 +140,28 @@ const invoicesCounter: Counter = {
   async count({ ctx, societyId, today }) {
     let count = 0;
     let partial = false;
+    let outstandingCount = 0;
     const amounts: NeedsYouAmount[] = [];
+    const outstanding: NeedsYouAmount[] = [];
     for (const status of ["issued", "sent"]) {
       const rows = await ctx.db.query("invoices").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", status)).order("desc").take(MONEY_READ_LIMIT + 1);
       if (rows.length > MONEY_READ_LIMIT) partial = true;
       for (const invoice of rows.slice(0, MONEY_READ_LIMIT)) {
         if (invoice.voidedAtISO || !invoice.dueDate) continue;
         const derived = deriveInvoiceStatus({ status: invoice.status, dueDate: invoice.dueDate, totalCents: invoice.totalCents ?? 0, payments: invoice.payments }, today);
+        if (derived === "paid" || derived === "void" || derived === "draft") continue;
+        const balance = Math.max(0, (invoice.totalCents ?? 0) - paidCents(invoice.payments));
+        outstandingCount += 1;
+        addNeedsYouAmount(outstanding, invoice.currency, balance);
         if (derived !== "overdue") continue;
         count += 1;
-        addNeedsYouAmount(amounts, invoice.currency, Math.max(0, (invoice.totalCents ?? 0) - paidCents(invoice.payments)));
+        addNeedsYouAmount(amounts, invoice.currency, balance);
       }
     }
-    return { invoicesOverdue: withAmounts(count, amounts, partial) };
+    return {
+      invoicesOverdue: withAmounts(count, amounts, partial),
+      receivables: { outstanding, outstandingCount, overdue: amounts.map((row) => ({ ...row })), overdueCount: count, partial },
+    };
   },
 };
 
@@ -287,8 +298,12 @@ export async function needsYouPortable(ctx: PortableQueryCtx, { societyId }: { s
   const allowed = NEEDS_YOU_COUNTERS.filter((counter) => counter.permissions.every((permission) => principalHasPermission(ctx, user, permission)));
   const results = await Promise.all(allowed.map((counter) => counter.count(env)));
   const counts: NeedsYouCounts = {};
-  for (const result of results) Object.assign(counts, result);
-  return { today, counts };
+  let receivables: NeedsYouResult["receivables"];
+  for (const { receivables: owed, ...result } of results) {
+    Object.assign(counts, result);
+    if (owed) receivables = owed;
+  }
+  return { today, counts, ...(receivables ? { receivables } : {}) };
 }
 
 /**

@@ -243,3 +243,92 @@
     }
   }
 }
+
+/* ------------------------------------------------------- dashboard finance card */
+
+.finance-snapshot__compare {
+  color: token(text-secondary);
+  font-size: token(fs-xs);
+  font-weight: normal;
+}
+
+.finance-snapshot__receivables {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px token(s-2);
+  min-height: 44px;
+  padding: token(s-2) token(s-3);
+  border-radius: token(r-md);
+  background: token(bg-hover-alpha);
+  color: inherit;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+
+  > .finance-snapshot__label { grid-column: 1 / -1; }
+  > svg { grid-row: 2; grid-column: 2; color: token(text-secondary); }
+
+  &:hover,
+  &:focus-visible {
+    background: token(bg-hover);
+  }
+}
+
+.finance-snapshot__overdue {
+  color: token(warn);
+}
+
+.finance-snapshot .needs-you--compact {
+  margin-top: 0;
+}
+
+/* ------------------------------------------------------- account panel history */
+
+.account-history__balance {
+  display: grid;
+  gap: token(s-1);
+  margin-bottom: token(s-3);
+}
+
+.account-history__note {
+  margin: 0 0 token(s-2);
+  font-size: token(fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.account-history__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-history__row {
+  display: flex;
+  align-items: center;
+  gap: token(s-2);
+  min-height: 44px;
+  padding: token(s-1) token(s-2);
+  border-radius: token(r-sm);
+  color: inherit;
+  text-decoration: none;
+
+  > svg { flex: none; color: token(text-secondary); }
+
+  &:not(.account-history__row--static):hover,
+  &:not(.account-history__row--static):focus-visible {
+    background: token(bg-hover);
+  }
+}
+
+.account-history__what {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  font-size: token(fs-sm);
+
+  > span { overflow-wrap: anywhere; }
+  .muted { font-size: token(fs-xs); }
+}

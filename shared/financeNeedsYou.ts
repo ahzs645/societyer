@@ -54,6 +54,11 @@ export type NeedsYouResult = {
   /** The organization's local date the counts were taken against. */
   today: string;
   counts: NeedsYouCounts;
+  /**
+   * Money owed to the organization on sent invoices (not a to-do; the
+   * dashboard's finance card shows it beside the overdue part).
+   */
+  receivables?: { outstanding: NeedsYouAmount[]; outstandingCount: number; overdue: NeedsYouAmount[]; overdueCount: number; partial: boolean };
 };
 
 export type NeedsYouGroup = "approvals" | "banking" | "money_in" | "money_out" | "payroll";

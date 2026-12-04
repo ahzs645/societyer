@@ -274,6 +274,7 @@ assert.equal(c.receiptsUnmatched?.count, 1);
 assert.equal(c.cardPaymentsToReview?.count, 1);
 assert.equal(c.invoicesOverdue?.count, 1, "paid, future and draft invoices are not overdue");
 assert.deepEqual(c.invoicesOverdue?.amounts, [{ currency: "CAD", cents: 20_000 }], "the overdue total is what is still owed");
+assert.deepEqual(treasurer.receivables, { outstanding: [{ currency: "CAD", cents: 28_000 }], outstandingCount: 2, overdue: [{ currency: "CAD", cents: 20_000 }], overdueCount: 1, partial: false }, "receivables: everything still owed on sent invoices, and the overdue part");
 assert.equal(c.billsOverdue?.count, 1);
 assert.equal(c.billsDueSoon?.count, 1, "due within seven days of today (the organization's date)");
 assert.equal(c.payrollDrafts?.count, 1);
