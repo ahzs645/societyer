@@ -3,6 +3,7 @@ import { query, mutation } from "./lib/untypedServer";
 import { v } from "convex/values";
 import {
   listPortable,
+  unmatchedCountPortable,
   addPortable,
   updatePortable,
   confirmMatchPortable,
@@ -14,9 +15,21 @@ import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 
 // Receipt inbox: uploaded receipt documents with suggested bank transactions.
 export const list = authorizedQuery("receiptInbox:list", query)({
-  args: { societyId: v.id("societies") },
+  args: {
+    societyId: v.id("societies"),
+    // One tab at a time: the receipts to match, or a page of linked or discarded ones.
+    view: v.optional(v.union(v.literal("unmatched"), v.literal("matched"), v.literal("discarded"))),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
   returns: v.any(),
   handler: async (ctx, args) => listPortable(await toPortableQueryCtx(ctx), args),
+});
+
+// The "Match receipts" badge: waiting receipts, counted up to 99.
+export const unmatchedCount = authorizedQuery("receiptInbox:unmatchedCount", query)({
+  args: { societyId: v.id("societies") },
+  returns: v.any(),
+  handler: async (ctx, args) => unmatchedCountPortable(await toPortableQueryCtx(ctx), args),
 });
 
 export const add = authorizedMutation("receiptInbox:add", mutation)({

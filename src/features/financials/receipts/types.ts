@@ -48,11 +48,20 @@ export type InboxItem = {
   reading: ReceiptReading | null;
 };
 
+export type InboxView = "unmatched" | "matched" | "discarded";
+
+/** One tab of the inbox: the receipts to match (up to 300), or a page of linked or discarded ones. */
 export type ReceiptInboxData = {
+  view: InboxView;
   rows: InboxItem[];
-  counts: { unmatched: number; matched: number; discarded: number };
+  /** Receipts waiting to be matched; `unmatchedMore` when more wait than are counted or listed. */
+  counts: { unmatched: number; unmatchedMore: boolean };
   highConfidenceCount: number;
+  page: { isDone: boolean; continueCursor: string };
 };
+
+/** The "Match receipts" badge: waiting receipts, at most 99 (`more` past that). */
+export type UnmatchedReceiptCount = { count: number; more: boolean };
 
 export type ReceiptEmailMessage = {
   _id: string;

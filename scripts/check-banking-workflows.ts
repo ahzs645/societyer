@@ -283,14 +283,20 @@ const newEmailReceipt = async () => {
 };
 
 // Receipt inbox: two exact matches are high confidence; match all attaches them through updateTransaction.
-let box = await inbox.listPortable(mina, { societyId: S });
-assert.equal(box.counts.unmatched, 4);
-assert.equal(box.highConfidenceCount, 2);
+// The list reads one tab at a time; this reads all three, as the page does tab by tab.
+const inboxAll = async (who: typeof mina, societyId: string) => {
+  const views = await Promise.all((["unmatched", "matched", "discarded"] as const).map((view) => inbox.listPortable(who, { societyId, view })));
+  return { rows: views.flatMap((view) => view.rows), counts: { unmatched: views[0].rows.length, matched: views[1].rows.length, discarded: views[2].rows.length } };
+};
+let box = await inboxAll(mina, S);
+assert.equal((await inbox.listPortable(mina, { societyId: S })).counts.unmatched, 4);
+assert.deepEqual(await inbox.unmatchedCountPortable(mina, { societyId: S }), { count: 4, more: false }, "the badge counts the receipts waiting");
+assert.equal((await inbox.listPortable(mina, { societyId: S })).highConfidenceCount, 2);
 const photo = box.rows.find((row) => row.fileName === "IMG_2041.jpg")!;
 assert.deepEqual(photo.candidates, [], "nothing to go on yet");
 const bulk = await inbox.matchAllHighConfidencePortable(mina, { societyId: S });
 assert.equal(bulk.matched, 2);
-box = await inbox.listPortable(mina, { societyId: S });
+box = await inboxAll(mina, S);
 const matched = box.rows.filter((row) => row.status === "matched");
 for (const row of matched) {
   const txn = await db.get(row.matchedTransaction!._id);
@@ -305,13 +311,13 @@ assert.equal(released?.receiptStatus, "missing");
 const hydro = box.rows.find((row) => row.fileName.startsWith("coastal-hydro"))!;
 const hydroLine = seed.financialTransactions.find((row) => row._id === hydro.candidates[0].transactionId)!;
 await inbox.updatePortable(mina, { id: hydro._id, amountCents: Math.abs(Number(hydroLine.amountCents)) });
-box = await inbox.listPortable(mina, { societyId: S });
+box = await inboxAll(mina, S);
 const hydroAfter = box.rows.find((row) => row._id === hydro._id)!;
 assert.equal(hydroAfter.candidates[0].confidence, "high", "the amount makes the hydro bill a confident match");
 await inbox.confirmMatchPortable(mina, { id: hydro._id, transactionId: hydroAfter.candidates[0].transactionId });
 await assert.rejects(inbox.confirmMatchPortable(mina, { id: photo._id, transactionId: hydroAfter.candidates[0].transactionId }), /already has a receipt/);
 await inbox.setDiscardedPortable(mina, { id: photo._id, discarded: true });
-box = await inbox.listPortable(mina, { societyId: S });
+box = await inboxAll(mina, S);
 assert.deepEqual(box.counts, { unmatched: 1, matched: 2, discarded: 1 });
 // Removing the receipt from the transaction panel puts its inbox item back; the inbox won't take a document already used as a receipt.
 {
@@ -326,7 +332,7 @@ assert.deepEqual(box.counts, { unmatched: 1, matched: 2, discarded: 1 });
   await hub.updateTransactionPortable(mina, { id: line._id, patch: { receiptDocumentId: document._id } });
   const added = await inbox.addPortable(mina, { societyId: S, items: [{ documentId: document._id, fileName: "already-attached.pdf" }] });
   assert.deepEqual([added.added, added.skipped, added.alreadyAttached], [0, 1, 1], "a document that is already a transaction's receipt is skipped");
-  assert.deepEqual((await inbox.listPortable(mina, { societyId: S })).counts, { unmatched: 1, matched: 2, discarded: 1 });
+  assert.deepEqual((await inboxAll(mina, S)).counts, { unmatched: 1, matched: 2, discarded: 1 });
   await hub.updateTransactionPortable(mina, { id: line._id, patch: { receiptDocumentId: null } });
 }
 
@@ -485,7 +491,7 @@ await assert.rejects(budgets.removePortable(mina, { id: "static_spend_budget_fin
   const claimId = await exp.upsertPortable(mina, claimInput);
   const saved = await db.get(claimId);
   assert.deepEqual([saved?.amountCents, saved?.currency, saved?.receiptDocumentId, saved?.originalExpense], [26107, "USD", receipt.documentId, undefined]);
-  assert.equal((await inbox.listPortable(mina, { societyId: S })).rows.find((row) => row._id === receipt.id)?.matchedClaim?._id, claimId);
+  assert.equal((await inboxAll(mina, S)).rows.find((row) => row._id === receipt.id)?.matchedClaim?._id, claimId);
   await assert.rejects(exp.upsertPortable(mina, claimInput), /no longer available/);
   const { receiptInboxItemId: _usedInboxId, ...editableClaim } = claimInput;
   await exp.upsertPortable(mina, { ...editableClaim, id: claimId, conversion: { currency: "CAD", rate: "1.375" } });
