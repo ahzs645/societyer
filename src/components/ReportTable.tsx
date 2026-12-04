@@ -5,12 +5,14 @@ import { InfoPopover } from "./InfoPopover";
 import { Skeleton } from "./ui";
 import { ReportTableDownload, type ReportDownload } from "./ReportTableDownload";
 import type { NegativeStyle } from "../lib/money";
+import { useIsMobile } from "../lib/useIsMobile";
 
 /**
  * Financial report table: hierarchical rows (sections → accounts →
  * sub-accounts), several value columns (periods), optional prior-period
  * comparison with Δ and Δ% columns, collapsible sections, and drilldown on
- * any amount. Amounts render through <Money> with accounting parentheses by
+ * any amount. On phones a comparison stacks in one column (the amount, then
+ * the compared amount and the change under it) instead of four. Amounts render through <Money> with accounting parentheses by
  * default so every statement in the app reads the same way.
  */
 
@@ -184,12 +186,30 @@ export function ReportTable<M = unknown>({
   const visible = useMemo(() => flat.filter((entry) => !entry.hidden), [flat]);
   const focusId = activeId && visible.some((entry) => entry.row.id === activeId) ? activeId : visible[0]?.row.id ?? null;
 
+  // Phones: a comparison reads as one stacked column, so the label column and
+  // the figures fit without scrolling sideways. Downloads keep every column.
+  const isMobile = useIsMobile();
+  const stacked = Boolean(comparison) && isMobile;
   const allColumns: ReportColumn[] = useMemo(() => {
     if (!comparison) return columns;
+    if (stacked) {
+      const prior = columns.find((column) => column.id === comparison.prior);
+      return columns
+        .filter((column) => column.id === comparison.current)
+        .map((column) => ({
+          ...column,
+          label: (
+            <span className="report-table__stack-head">
+              <span>{column.label}</span>
+              {prior && <span className="report-table__stack-sub">vs {prior.label}</span>}
+            </span>
+          ),
+        }));
+    }
     const extra: ReportColumn[] = [{ id: DELTA_ID, label: comparison.deltaLabel ?? "Change", title: "Change" }];
     if (comparison.percent !== false) extra.push({ id: DELTA_PCT_ID, label: "Change %", title: "Change percent" });
     return [...columns, ...extra];
-  }, [columns, comparison]);
+  }, [columns, comparison, stacked]);
   const defaultDrill = drillColumn ?? comparison?.current ?? columns[0]?.id;
 
   const toggle = useCallback((id: string, next?: boolean) => {
@@ -281,12 +301,13 @@ export function ReportTable<M = unknown>({
       return <Money cents={delta.cents} currency={rowCurrency} signDisplay="exceptZero" tone={deltaTone(row, delta.cents)} />;
     }
     const value = row.values?.[column.id];
-    if (value == null) return row.kind === "section" ? null : <span className="money money--empty">—</span>;
-    const money = zeroAsDash && value === 0
+    if (value == null && !(stacked && comparison && column.id === comparison.current && row.values?.[comparison.prior] != null)) {
+      return row.kind === "section" ? null : <span className="money money--empty">—</span>;
+    }
+    const money = value == null || (zeroAsDash && value === 0)
       ? <span className="money money--empty">—</span>
       : <Money cents={value} currency={rowCurrency} negativeStyle={negativeStyle} />;
-    if (!canDrill(row, column.id)) return money;
-    return (
+    const amount = !canDrill(row, column.id) ? money : (
       <button
         type="button"
         tabIndex={-1}
@@ -299,6 +320,25 @@ export function ReportTable<M = unknown>({
       >
         {money}
       </button>
+    );
+    if (!stacked || !comparison || column.id !== comparison.current || row.kind === "section") return amount;
+    const delta = deltaFor(row, comparison);
+    const prior = row.values?.[comparison.prior];
+    return (
+      <span className="report-table__stack">
+        {amount}
+        <span className="report-table__stack-sub">
+          vs {prior == null ? "—" : <Money cents={prior} currency={rowCurrency} negativeStyle={negativeStyle} />}
+        </span>
+        {delta && (
+          <span className="report-table__stack-sub">
+            <Money cents={delta.cents} currency={rowCurrency} signDisplay="exceptZero" tone={deltaTone(row, delta.cents)} />
+            {comparison.percent !== false && delta.percent != null && (
+              <> · <span className={`report-table__pct money--${deltaTone(row, delta.cents)}`}>{formatPercentChange(delta.percent)}</span></>
+            )}
+          </span>
+        )}
+      </span>
     );
   };
 
