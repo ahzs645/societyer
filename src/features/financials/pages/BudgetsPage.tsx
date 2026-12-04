@@ -204,7 +204,7 @@ const BUDGET_LINES_TABLE = staticRecordTable({
   fields: [
     { name: "category", label: "Line", fieldType: FIELD_TYPES.TEXT, size: 220 },
     { name: "tiedTo", label: "Tied to", fieldType: FIELD_TYPES.TEXT, size: 300, config: { groupable: false, shrinkToFit: true } },
-    { name: "phasing", label: "Spread", fieldType: FIELD_TYPES.TEXT, size: 200 },
+    { name: "phasing", label: "Spread", fieldType: FIELD_TYPES.TEXT, size: 250 },
     { name: "plannedCents", label: "Planned", fieldType: FIELD_TYPES.CURRENCY, size: 140, config: { isCents: true }, aggregate: "sum" },
   ],
 });

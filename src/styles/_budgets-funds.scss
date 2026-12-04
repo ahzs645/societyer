@@ -141,7 +141,7 @@
   flex-direction: row;
   align-items: center;
   gap: token('s-2');
-  .budget-lines__bars { flex: 0 0 96px; height: 18px; }
+  .budget-lines__bars { flex: 0 0 84px; height: 18px; }
   .budget-lines__phasing { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 .budget-lines__phasing {
