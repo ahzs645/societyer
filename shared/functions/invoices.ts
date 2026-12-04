@@ -72,8 +72,8 @@ import {
 } from "./invoiceLedger";
 import { assertInvoiceTaxPeriodOpen } from "./salesTaxLock";
 import { storedAllocations, type MatchAllocation } from "../bankMatching";
-import { cleanCcEmails, cleanReminderOffsets, reminderOffsetsOf } from "../invoiceReminders";
-import { senderStatus, syncAutoReminderSchedule } from "./invoiceReminders";
+import { cleanCcEmails, cleanReminderOffsets, invoiceRecipients, reminderOffsetsOf } from "../invoiceReminders";
+import { queueReminderEmail, senderStatus, syncAutoReminderSchedule } from "./invoiceReminders";
 import { tagGroupLookup } from "../financeTags";
 import { validateBalancedJournalLines } from "../accountingCore";
 import {
@@ -1795,20 +1795,30 @@ export async function sendRemindersPortable(ctx: PortableMutationCtx, { societyI
   const today = await organizationToday(ctx, societyId);
   const actor = await actorName(ctx, societyId);
   let created = 0;
+  let emailed = 0;
   let skippedNoEmail = 0;
   let skippedNotOpen = 0;
+  // With a sender set up, reminders are emailed through the delivery pipeline; otherwise drafted in the Outbox.
+  const sender = senderStatus((await ctx.db.query("billingAutomationSettings").withIndex("by_society", (q) => q.eq("societyId", societyId)).first()) as Row | null);
+  const userId = sender.ready ? await actingUser(ctx, societyId) : undefined;
   for (const row of rows) {
     const total = computeInvoiceTotals(row.lines ?? [], row.discount, row.money).totalCents;
     const status = deriveInvoiceStatus({ status: row.status, dueDate: row.dueDate, totalCents: total, payments: row.payments }, today);
     if (row.status !== "sent" || !isOpenStatus(status)) { skippedNotOpen += 1; continue; }
     if (!row.billToEmail) { skippedNoEmail += 1; continue; }
     const balance = total - sumPaid(row.payments);
-    await draftOutboxEmail(ctx, row, "reminder", balance);
     const at = nowISO();
+    if (sender.ready && userId) {
+      await queueReminderEmail(ctx, row, { today, balanceCents: balance, userId, at });
+      await ctx.db.patch(row._id, { updatedAtISO: at, timeline: [...(row.timeline ?? []), event("reminder", `Reminder email queued to ${invoiceRecipients({ billToEmail: row.billToEmail, ccEmails: row.ccEmails }).join(", ")}`, actor)] });
+      emailed += 1;
+      continue;
+    }
+    await draftOutboxEmail(ctx, row, "reminder", balance);
     await ctx.db.patch(row._id, { lastReminderAtISO: at, updatedAtISO: at, timeline: [...(row.timeline ?? []), event("reminder", "Reminder drafted in Outbox", actor)] });
     created += 1;
   }
-  return { created, skippedNoEmail, skippedNotOpen };
+  return { created, emailed, skippedNoEmail, skippedNotOpen };
 }
 
 async function membershipContext(ctx: PortableQueryCtx, societyId: string) {

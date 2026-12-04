@@ -28,6 +28,7 @@ import type { InvoiceRow, InvoiceWorkspace } from "./types";
 import { InvoiceWorkflowPanel } from "./InvoiceWorkflowPanel";
 import { InvoiceRemindersCard } from "./InvoiceReminderSchedule";
 import { SendInvoiceDrawer } from "./SendInvoiceDrawer";
+import { useDeliveryRunner } from "./useDeliveryRunner";
 import { invoiceDraftReopenBlocker } from "../../../shared/invoiceDraftCorrection";
 
 const TIMELINE_ICONS: Record<string, typeof CircleDashed> = {
@@ -81,6 +82,7 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
   const toast = useToast();
   const [paying, setPaying] = useState(false);
   const [sending, setSending] = useState(false);
+  const reminderDelivery = useDeliveryRunner(invoice.societyId, canWrite);
   const senderReady = Boolean(workspace.delivery?.ready);
   const [showPreview, setShowPreview] = useState(false);
   const [linkingKey, setLinkingKey] = useState<string | null>(null);
@@ -315,9 +317,14 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
             className="btn btn--sm"
             disabled={!canWrite || !invoice.billToEmail}
             title={invoice.billToEmail ? undefined : "Add an email address to send reminders"}
-            onClick={() => void sendReminders({ societyId: invoice.societyId as any, ids: [invoice._id as any] }).then((r: any) => toast.success(r.created ? "Reminder drafted in the Outbox" : "No reminder drafted", r.created ? "Review and send it from the Outbox." : undefined)).catch((err: any) => toast.error("Could not draft a reminder", err?.message))}
+            onClick={() => void sendReminders({ societyId: invoice.societyId as any, ids: [invoice._id as any] }).then(async (r: any) => {
+              if (r.emailed) {
+                await reminderDelivery.runDue().catch(() => null);
+                toast.success("Reminder sent", "It's recorded when the email provider accepts it.");
+              } else toast.success(r.created ? "Reminder drafted in the Outbox" : "No reminder drafted", r.created ? "Review and send it from the Outbox." : undefined);
+            }).catch((err: any) => toast.error("Could not send a reminder", err?.message))}
           >
-            <Bell size={14} aria-hidden="true" /> Draft reminder email
+            <Bell size={14} aria-hidden="true" /> {senderReady ? "Send reminder now" : "Draft reminder email"}
           </button>
         )}
         <Menu

@@ -216,7 +216,7 @@ await inv.removePortable(ctx, { id: dup });
 await assert.rejects(() => inv.removePortable(ctx, { id }), /drafts/);
 // reminders: open invoices with an email only
 result = await inv.sendRemindersPortable(ctx, { societyId: S, ids: ["static_invoice_dues_grace", "static_invoice_dues_liam", "static_invoice_dues_mina"] });
-assert.deepEqual(result, { created: 1, skippedNoEmail: 0, skippedNotOpen: 2 });
+assert.deepEqual(result, { created: 1, emailed: 0, skippedNoEmail: 0, skippedNotOpen: 2 }, "without a sender set up, reminders are drafted in the Outbox");
 
 // dues: generate for this month's renewals, refuse duplicates, undo gives numbers back
 const settingsBefore = (await inv.workspacePortable(ctx, { societyId: S })).settings.nextNumber;

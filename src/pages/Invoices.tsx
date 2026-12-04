@@ -2,6 +2,7 @@ import { Select } from "../components/Select";
 import { InvoiceTemplatesPanel } from "../features/invoicing/InvoiceTemplatesPanel";
 import { PriceListsPanel } from "../features/invoicing/PriceListsPanel";
 import { QuotesPanel } from "../features/invoicing/QuotesPanel";
+import { useDeliveryRunner } from "../features/invoicing/useDeliveryRunner";
 import { CustomerStatementsPanel } from "../features/invoicing/CustomerStatementsPanel";
 import { BillingAutomationPanel } from "../features/invoicing/BillingAutomationPanel";
 import { RepairJobsPanel } from "../features/invoicing/RepairJobsPanel";
@@ -98,6 +99,8 @@ export function InvoicesPage() {
   const markSent = useMutation(api.invoices.markSent);
   const issue = useMutation(api.invoices.issue);
   const sendReminders = useMutation(api.invoices.sendReminders);
+  const delivery = useDeliveryRunner(society?._id ?? "", canWrite);
+  const senderReady = Boolean(queriedWorkspace?.delivery?.ready);
   const voidInvoices = useMutation(api.invoices.voidInvoices);
   const confirm = useConfirm();
   const toast = useToast();
@@ -253,7 +256,11 @@ export function InvoicesPage() {
     try {
       const result: any = await sendReminders({ societyId: society._id, ids: open.map((row) => row._id) as any });
       const notes = [result.skippedNoEmail ? `${result.skippedNoEmail} without an email` : ""].filter(Boolean).join(", ");
-      toast.success(result.created ? `${pluralize(result.created, "reminder")} drafted in the Outbox` : "No reminders drafted", notes ? `Skipped ${notes}.` : "Review and send them from the Outbox.");
+      if (result.emailed) {
+        // Sent through the delivery pipeline now rather than at the next scheduled check.
+        await delivery.runDue().catch(() => null);
+        toast.success(`${pluralize(result.emailed, "reminder")} sent`, notes ? `Skipped ${notes}. Each is recorded when the email provider accepts it.` : "Each is recorded when the email provider accepts it.");
+      } else toast.success(result.created ? `${pluralize(result.created, "reminder")} drafted in the Outbox` : "No reminders drafted", notes ? `Skipped ${notes}.` : "Review and send them from the Outbox.");
     } catch (err: any) {
       toast.error("Could not draft reminders", err?.message);
     } finally {
@@ -304,7 +311,7 @@ export function InvoicesPage() {
   const bulkActions: BulkAction[] = [
     ...(canWrite
       ? [
-          { id: "remind", label: "Draft reminder email", icon: <Bell size={12} aria-hidden="true" />, onRun: (ids: string[]) => bulkRemind(rowsFor(ids)) },
+          { id: "remind", label: senderReady ? "Send reminder" : "Draft reminder email", icon: <Bell size={12} aria-hidden="true" />, onRun: (ids: string[]) => bulkRemind(rowsFor(ids)) },
           { id: "finalize", label: "Finalize drafts", icon: <FileCheck2 size={12} aria-hidden="true" />, onRun: (ids: string[]) => bulkFinalize(rowsFor(ids)) },
           { id: "mark-sent", label: "Record external sending", icon: <Send size={12} aria-hidden="true" />, onRun: (ids: string[]) => bulkMarkSent(rowsFor(ids)) },
         ]

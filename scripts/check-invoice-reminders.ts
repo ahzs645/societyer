@@ -167,6 +167,18 @@ assert.equal((await schedulesFor(String(withAddress))).find((row) => row.autoRem
 await reminders.setAutoRemindersPortable(ctx, { id: String(withAddress), enabled: false });
 assert.equal((await schedulesFor(String(withAddress))).find((row) => row.autoReminder)?.active, false, "turning them off pauses the schedule");
 
+// "Send reminder" with a sender set up emails one reminder (not an Outbox draft), once a day at most.
+const manual = await inv.sendRemindersPortable(ctx, { societyId: S, ids: [String(withAddress)] });
+assert.deepEqual([manual.emailed, manual.created], [1, 0], "a reminder is emailed, not drafted");
+await inv.sendRemindersPortable(ctx, { societyId: S, ids: [String(withAddress)] });
+const manualSchedules = (await schedulesFor(String(withAddress))).filter((row) => !row.autoReminder && row.kind === "invoice_reminder");
+assert.equal(manualSchedules.length, 1, "asking twice the same day queues one reminder");
+await automation.prepareDuePortable(ctx, { societyId: S, atISO: new Date(Date.now() + 120_000).toISOString() });
+const manualRuns = await runsFor(manualSchedules[0]._id);
+assert.deepEqual(manualRuns.map((run) => run.occurrenceKey), [`manual:${today}`]);
+assert.match(String(manualRuns[0].emailSubject), /invoice/i);
+assert.equal((await db.get(manualSchedules[0]._id))!.active, false, "and it runs once");
+
 // Invoice settings: the default switch and the reminder days.
 await inv.saveSettingsPortable(ctx, { societyId: S, prefix: ws.settings.prefix, nextNumber: (await inv.workspacePortable(ctx, { societyId: S })).settings.nextNumber, defaultTerms: "net_30", autoRemindersDefault: true, reminderOffsets: [-3, 5] });
 const settings = (await inv.workspacePortable(ctx, { societyId: S })).settings;

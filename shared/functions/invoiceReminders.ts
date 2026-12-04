@@ -26,6 +26,7 @@ import {
   reminderBlock,
   reminderOffsetsOf,
   reminderSchedule,
+  reminderEmail,
   reminderSlotKey,
   type ReminderInvoiceState,
 } from "../invoiceReminders";
@@ -243,6 +244,30 @@ export async function sendInvoicePortable(ctx: PortableMutationCtx, args: { id: 
     emailSubject: subject, emailMessage: message, createdByUserId: owner, createdAtISO: at, updatedAtISO: at,
   });
   return { scheduleId, sendDate, now: sendDate === today };
+}
+
+/**
+ * "Send reminder" (one invoice or a bulk selection) when a sender is set up:
+ * one reminder email queued on the delivery pipeline, to the customer and
+ * CC, with the PDF. A second click the same day doesn't queue another.
+ */
+export async function queueReminderEmail(ctx: PortableMutationCtx, invoice: Row, input: { today: string; balanceCents: number; userId: string; at: string }) {
+  const existing = ((await ctx.db.query("billingAutomationSchedules").withIndex("by_society_kind_source", (q) => q.eq("societyId", invoice.societyId).eq("kind", "invoice_reminder").eq("sourceId", invoice._id)).take(20)) as Row[])
+    .find((row) => !row.autoReminder && row.emailMessage && row.nextLocalDate === input.today);
+  if (existing) return existing._id;
+  const organization = await organizationOf(ctx, invoice.societyId);
+  const email = reminderEmail({
+    number: String(invoice.number), organizationName: String(organization?.name ?? "Our organization"), customerName: String(invoice.billToName),
+    balanceText: `${invoice.currency} ${(input.balanceCents / 100).toFixed(2)}`, dueDateText: String(invoice.dueDate),
+    offset: input.today > String(invoice.dueDate) ? 1 : input.today === String(invoice.dueDate) ? 0 : -1,
+  });
+  return ctx.db.insert("billingAutomationSchedules", {
+    societyId: invoice.societyId, name: `Reminder ${invoice.number}`, kind: "invoice_reminder", sourceId: invoice._id,
+    recipients: invoiceRecipients({ billToEmail: invoice.billToEmail, ccEmails: invoice.ccEmails }), recipientsConfirmed: true, active: true,
+    timezone: timeZoneOf(organization), localTime: REMINDER_LOCAL_TIME, cadence: "daily", anchorDay: Number(input.today.slice(8, 10)),
+    nextLocalDate: input.today, nextRunAtISO: input.at, emailSubject: email.subject, emailMessage: email.text,
+    createdByUserId: input.userId, createdAtISO: input.at, updatedAtISO: input.at,
+  });
 }
 
 /** Cancel a scheduled send that hasn't gone out. */
