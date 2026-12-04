@@ -10,7 +10,7 @@ import { ReportDrilldown, type DrillTarget } from "./ReportDrilldown";
 import { ReportPdfDownload } from "./ReportPdfDownload";
 import { BASIS_LABELS, describeFilter, isFiltered, toReportFilter } from "./reportFilters";
 import { REPORT_PRESETS, formatPeriodRange, rangeProblem, shownRange } from "./reportPeriods";
-import { PeriodControl, ReportFilterControls, ReportToolbar } from "./ReportToolbar";
+import { PeriodControl, ReportFilterControls, ReportOptions, ReportToolbar, reportOptionsActive } from "./ReportToolbar";
 import { useCompleteBooks } from "./useCompleteBooks";
 import type { ReportState, ReportStateActions } from "./useReportState";
 import type { ReportContext } from "./types";
@@ -97,6 +97,7 @@ export function TrialBalanceTab({ context, state, actions }: { context: ReportCo
       <ReportToolbar label="Report period">
         <PeriodControl presets={REPORT_PRESETS} preset={state.preset} range={state.range} onPreset={actions.setPreset} onRange={actions.setRange} />
       </ReportToolbar>
+      <ReportOptions active={reportOptionsActive(state.basis, state.defaultBasis, state.filter)}>
       <ReportFilterControls
         basis={state.basis}
         defaultBasis={state.defaultBasis}
@@ -108,16 +109,19 @@ export function TrialBalanceTab({ context, state, actions }: { context: ReportCo
         currency={currency}
         actions={actions}
       />
-      <div className="financials-snapshot books-report__note" role="status">
-        <span className="financials-snapshot__text">
-          {complete.books
-            ? <>Complete source snapshot loaded at {formatDateTime(complete.books.loadedAtISO)}.<span className="finance-label-wide"> Refresh after posting or editing entries.</span></>
-            : `Loading complete ledger: ${complete.progress.toLocaleString()} records…`}
-        </span>
-        <button className="btn btn--sm" onClick={complete.refresh}><span>Refresh<span className="finance-label-wide"> complete report</span></span></button>
+      <div className="books-report__meta">
+        <div className="financials-snapshot books-report__note" role="status">
+          <span className="financials-snapshot__text">
+            {complete.books
+              ? <>Complete source snapshot loaded at {formatDateTime(complete.books.loadedAtISO)}.<span className="finance-label-wide"> Refresh after posting or editing entries.</span></>
+              : `Loading complete ledger: ${complete.progress.toLocaleString()} records…`}
+          </span>
+          <button className="btn btn--sm" onClick={complete.refresh}><span>Refresh<span className="finance-label-wide"> complete report</span></span></button>
+        </div>
+        {context.canExport && !problem && <ReportPdfDownload societyId={context.societyId} report={pdfReport} filename={`${title} ${range.from} to ${range.to}`} />}
       </div>
+      </ReportOptions>
       {complete.error && <p className="field__error" role="alert">{complete.error}</p>}
-      {context.canExport && !problem && <ReportPdfDownload societyId={context.societyId} report={pdfReport} filename={`${title} ${range.from} to ${range.to}`} />}
 
       {problem ? (
         <p className="books-report__note books-report__note--warn" role="alert">{problem}</p>

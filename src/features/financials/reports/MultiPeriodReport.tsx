@@ -14,7 +14,8 @@ import { comparisonPdfData, statementPdfData } from "./brandedReportData";
 import { ReportDrilldown, type DrillTarget } from "./ReportDrilldown";
 import { BASIS_LABELS, REPORT_TITLES, STATEMENT_KINDS, describeFilter, isFiltered, toReportFilter, type StatementSlug } from "./reportFilters";
 import { REPORT_PRESETS, booksFiscalCalendar, comparisonRange, compareParam, formatPeriodRange, shownRange, statementRangeProblem, type CompareMode } from "./reportPeriods";
-import { ComparisonControl, FrequencyControl, PeriodControl, ReportFilterControls, ReportToolbar } from "./ReportToolbar";
+import { ComparisonControl, FrequencyControl, PeriodControl, ReportFilterControls, ReportOptions, ReportToolbar, reportOptionsActive } from "./ReportToolbar";
+import { useIsMobile } from "../../../lib/useIsMobile";
 import type { ReportState, ReportStateActions } from "./useReportState";
 import type { BooksSettingsView, ReportContext } from "./types";
 
@@ -128,6 +129,8 @@ export function MultiPeriodReport({
     return next;
   }, { replace: true });
   const comparing = !compareBudget && state.compare !== "none";
+  const showFrequency = !compareBudget && !comparing;
+  const isMobile = useIsMobile();
   const ranges = useMemo(() => {
     if (state.compare === "none" || problem) return null;
     const current = shownRange(state.range, state.today);
@@ -247,13 +250,15 @@ export function MultiPeriodReport({
     <section className="books-report" aria-label={title}>
       <ReportToolbar label="Report period">
         <PeriodControl presets={REPORT_PRESETS} preset={state.preset} range={state.range} onPreset={actions.setPreset} onRange={actions.setRange} />
-        {!compareBudget && !comparing && <FrequencyControl value={state.frequency} onChange={actions.setFrequency} />}
+        {!isMobile && showFrequency && <FrequencyControl value={state.frequency} onChange={actions.setFrequency} />}
         <ComparisonControl<"budget">
           value={compareBudget ? "budget" : state.compare}
           onChange={setComparison}
           extra={slug === "operations" ? BUDGET_CHOICE : []}
         />
       </ReportToolbar>
+      <ReportOptions active={reportOptionsActive(state.basis, state.defaultBasis, state.filter) + (showFrequency && state.frequency !== "month" ? 1 : 0)}>
+      {isMobile && showFrequency && <ReportToolbar label="Columns"><FrequencyControl value={state.frequency} onChange={actions.setFrequency} /></ReportToolbar>}
       <ReportFilterControls
         basis={state.basis}
         defaultBasis={state.defaultBasis}
@@ -266,16 +271,19 @@ export function MultiPeriodReport({
         actions={actions}
       />
 
-      <div className="financials-snapshot books-report__note" role="status">
-        <span className="financials-snapshot__text">
-          {complete.books
-            ? <>Complete source snapshot loaded at {formatDateTime(complete.books.loadedAtISO)}.<span className="finance-label-wide"> Refresh after posting or editing entries.</span></>
-            : `Loading complete ledger: ${complete.progress.toLocaleString()} records…`}
-        </span>
-        <button className="btn btn--sm" onClick={complete.refresh}><span>Refresh<span className="finance-label-wide"> complete report</span></span></button>
+      <div className="books-report__meta">
+        <div className="financials-snapshot books-report__note" role="status">
+          <span className="financials-snapshot__text">
+            {complete.books
+              ? <>Complete source snapshot loaded at {formatDateTime(complete.books.loadedAtISO)}.<span className="finance-label-wide"> Refresh after posting or editing entries.</span></>
+              : `Loading complete ledger: ${complete.progress.toLocaleString()} records…`}
+          </span>
+          <button className="btn btn--sm" onClick={complete.refresh}><span>Refresh<span className="finance-label-wide"> complete report</span></span></button>
+        </div>
+        {context.canExport && !problem && <ReportPdfDownload societyId={context.societyId} report={pdfReport} filename={`${title} ${state.range.from} to ${state.range.to}`} />}
       </div>
+      </ReportOptions>
       {complete.error && <p className="field__error" role="alert">{complete.error}</p>}
-      {context.canExport && !problem && <ReportPdfDownload societyId={context.societyId} report={pdfReport} filename={`${title} ${state.range.from} to ${state.range.to}`} />}
 
       {problem ? (
         <p className="books-report__note books-report__note--warn" role="alert">{problem}</p>

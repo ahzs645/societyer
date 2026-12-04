@@ -13,7 +13,8 @@ import { useCompleteBooks } from "./useCompleteBooks";
 import { ReportDrilldown, type DrillTarget } from "./ReportDrilldown";
 import { BASIS_LABELS } from "./reportFilters";
 import { REPORT_PRESETS, formatPeriodRange, rangeProblem } from "./reportPeriods";
-import { BasisControl, PeriodControl, ReportToolbar } from "./ReportToolbar";
+import { BasisControl, PeriodControl, ReportOptions, ReportToolbar } from "./ReportToolbar";
+import { useIsMobile } from "../../../lib/useIsMobile";
 import { InterfundTransfersCard } from "./InterfundTransfersCard";
 import type { ReportState, ReportStateActions } from "./useReportState";
 import type { ReportContext } from "./types";
@@ -65,6 +66,7 @@ export function FundStatementsReport({ context, state, actions }: { context: Rep
   const [params, setParams] = useSearchParams();
   const kind: FundStatementKind = isStatement(params.get("statement")) ? (params.get("statement") as FundStatementKind) : "operations";
   const mode: FundColumnMode = params.get("columns") === "fund" ? "fund" : "class";
+  const isMobile = useIsMobile();
   const setParam = (key: string, value: string | null) => setParams((current) => {
     const next = new URLSearchParams(current);
     if (value) next.set(key, value);
@@ -109,6 +111,17 @@ export function FundStatementsReport({ context, state, actions }: { context: Rep
     setDrillFilter(fund);
   };
 
+  const secondary = (
+    <>
+      {kind !== "functional" && (
+        <div className="books-report-toolbar__group" role="group" aria-label="Columns">
+          <Segmented<FundColumnMode> value={mode} onChange={(next) => setParam("columns", next === "class" ? null : next)} items={MODES} />
+        </div>
+      )}
+      <BasisControl basis={state.basis} defaultBasis={state.defaultBasis} onChange={actions.setBasis} />
+    </>
+  );
+
   return (
     <section className="books-report fund-report" aria-label="Statements by fund">
       <ReportToolbar label="Statement">
@@ -116,13 +129,10 @@ export function FundStatementsReport({ context, state, actions }: { context: Rep
           <Select<FundStatementKind> size="sm" value={kind} onChange={(next) => setParam("statement", next === "operations" ? null : next)} options={STATEMENTS} aria-label="Statement" />
         </ReportControl>
         <PeriodControl presets={REPORT_PRESETS} preset={state.preset} range={state.range} onPreset={actions.setPreset} onRange={actions.setRange} />
-        {kind !== "functional" && (
-          <div className="books-report-toolbar__group" role="group" aria-label="Columns">
-            <Segmented<FundColumnMode> value={mode} onChange={(next) => setParam("columns", next === "class" ? null : next)} items={MODES} />
-          </div>
-        )}
-        <BasisControl basis={state.basis} defaultBasis={state.defaultBasis} onChange={actions.setBasis} />
+        {!isMobile && secondary}
       </ReportToolbar>
+      <ReportOptions active={(state.basis === state.defaultBasis ? 0 : 1) + (kind !== "functional" && mode !== "class" ? 1 : 0)}>
+      {isMobile && <ReportToolbar label="Columns and basis">{secondary}</ReportToolbar>}
       <div className="financials-snapshot books-report__note" role="status">
         <span className="financials-snapshot__text">
           {complete.books
@@ -131,6 +141,7 @@ export function FundStatementsReport({ context, state, actions }: { context: Rep
         </span>
         <button className="btn btn--sm" onClick={complete.refresh}><span>Refresh<span className="finance-label-wide"> report</span></span></button>
       </div>
+      </ReportOptions>
       {complete.error && <p className="field__error" role="alert">{complete.error}</p>}
       {problem ? (
         <p className="books-report__note books-report__note--warn" role="alert">{problem}</p>

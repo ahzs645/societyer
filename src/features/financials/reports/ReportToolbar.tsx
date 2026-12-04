@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Check, ChevronDown, SlidersHorizontal, X } from "lucide-react";
 import { DatePicker } from "../../../components/DatePicker";
@@ -24,6 +24,43 @@ export function ReportToolbar({ label, children }: { label: string; children: Re
       {children}
     </div>
   );
+}
+
+/** True inside a phone's Options panel, where the filters show in place rather than behind their own button. */
+const InReportOptions = createContext(false);
+
+/**
+ * Phones: the controls after a report's first row (columns, basis, filters,
+ * refresh, PDF) open from one Options button, so the toolbar is at most two
+ * rows and the report starts near the top. Wider screens render the
+ * children in place. `active` counts choices that differ from the defaults,
+ * shown on the button so a hidden filter is never forgotten.
+ */
+export function ReportOptions({ active = 0, children }: { active?: number; children: ReactNode }) {
+  const isMobile = useIsMobile();
+  if (!isMobile) return <>{children}</>;
+  return (
+    <details className="books-report-options">
+      <summary className="btn btn--sm">
+        <SlidersHorizontal size={12} aria-hidden="true" /> Options
+        {active > 0 && <span className="books-report-filters__count" aria-label={`${active} changed`}>{active}</span>}
+        <ChevronDown size={12} aria-hidden="true" className="books-report-options__chevron" />
+      </summary>
+      <div className="books-report-options__body">
+        <InReportOptions.Provider value>{children}</InReportOptions.Provider>
+      </div>
+    </details>
+  );
+}
+
+/** True for controls rendered inside a phone's Options panel (they show in place, not behind a second button). */
+export function useInReportOptions() {
+  return useContext(InReportOptions);
+}
+
+/** How many basis and filter choices differ from the defaults (the Options button's count). */
+export function reportOptionsActive(basis: AccountingBasis, defaultBasis: AccountingBasis, filter: ReportFilterState) {
+  return (basis === defaultBasis ? 0 : 1) + (filter.dimensions.programCode?.length ? 1 : 0) + (filter.dimensions.tag?.length ?? 0) + (filter.fund === "all" ? 0 : 1);
 }
 
 /** Range preset picker, plus From / To date pickers for a custom range. */
@@ -219,6 +256,7 @@ export function ReportFilterControls({
   children?: ReactNode;
 }) {
   const isMobile = useIsMobile();
+  const inOptions = useContext(InReportOptions);
   const secondary = (
     <>
       <ProgramControl programs={programs} value={filter.dimensions.programCode?.[0] ?? null} onChange={(value) => actions.setDimension("programCode", value)} />
@@ -234,7 +272,7 @@ export function ReportFilterControls({
       {children}
       <BasisControl basis={basis} defaultBasis={defaultBasis} onChange={actions.setBasis} />
       {/* Phones keep the report itself near the top: the narrower filters open from one button. */}
-      {isMobile && hasSecondary ? (
+      {isMobile && hasSecondary && !inOptions ? (
         <details className="books-report-filters">
           <summary className="btn btn--sm">
             <SlidersHorizontal size={12} aria-hidden="true" /> Filters{activeCount > 0 && <span className="books-report-filters__count">{activeCount}</span>}
