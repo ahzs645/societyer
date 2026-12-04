@@ -62,12 +62,18 @@ export function parsePastedBlock(text: string): string[][] {
  * minutes for every cell it covers and the cells it couldn't read.
  */
 export function applyPastedHours(block: string[][], startRow: number, startColumn: number, rowCount: number, columnCount: number) {
-  const cells: Array<{ row: number; column: number; minutes: number }> = [];
+  const cells: Array<{ row: number; column: number; minutes: number; sick?: "sick_paid" | "sick_unpaid" }> = [];
   const unreadable: string[] = [];
   block.forEach((values, rowOffset) =>
     values.forEach((value, columnOffset) => {
       const row = startRow + rowOffset, column = startColumn + columnOffset;
       if (row >= rowCount || column >= columnCount) return;
+      // S and U, as typed into a cell: a paid or an unpaid sick day.
+      const code = value.trim().toLowerCase();
+      if (code === "s" || code === "sick" || code === "u" || code === "unpaid") {
+        cells.push({ row, column, minutes: 0, sick: code.startsWith("s") ? "sick_paid" : "sick_unpaid" });
+        return;
+      }
       const minutes = parseTimesheetHours(value);
       if (minutes === null) unreadable.push(value);
       else cells.push({ row, column, minutes });
