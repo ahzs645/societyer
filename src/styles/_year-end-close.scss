@@ -52,6 +52,8 @@
 .year-end-close__adjustment-meta,
 .ledger-history__meta,
 .ledger-history__when { color: token(text-secondary); }
+// The record a change is about reads as a link, not as more grey text.
+.ledger-history__meta a { color: token(accent-text); text-decoration: underline; text-underline-offset: 2px; }
 
 .year-end-close__draft-lines {
   display: grid;

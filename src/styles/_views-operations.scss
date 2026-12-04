@@ -304,7 +304,14 @@
 .change-log__reason { overflow: hidden; text-overflow: ellipsis; }
 .change-log__more { display: flex; justify-content: center; padding: token(s-3) 0; }
 @media (max-width: 560px) {
-  .change-log-filters { grid-template-columns: 1fr; }
+  // Phones: From beside To and Record beside Who, so the filters take three
+  // short rows instead of a screen; the switch and Clear run across.
+  .change-log-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: token(s-2);
+    > .field { margin: 0; }
+    > .change-log-filters__toggle, > .change-log-filters__clear { grid-column: 1 / -1; }
+  }
   .change-log-filters__toggle, .change-log__more .btn { min-height: 44px; }
 }
 
