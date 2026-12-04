@@ -30,9 +30,11 @@ import {
   type NeedsYouKey,
   type NeedsYouResult,
 } from "../financeNeedsYou";
-import { approverEligibility } from "../expenseApprovals";
-import { actorFor, approverAccessFor, loadApprovalPolicy, ruleFor } from "./expenseReports";
-import { eligibilityFor as billEligibilityFor } from "./bills";
+import { waitingForMePortable } from "./financeNotifications";
+import { pendingRequestCountPortable } from "./payrollSelfService";
+import { payrollCalculationTodos } from "./payrollHome";
+import { CALCULATED_RUN_SOURCE, REGISTER_RUN_SOURCE, registerRunKey } from "./payrollLedgerPosting";
+import { payRunAwaitingBooks, payRunStatus } from "../payrollLabels";
 import { deriveInvoiceStatus, paidCents } from "../invoicing";
 import { billPaidCents, deriveBillStatus } from "../bills";
 import { isUncategorized } from "../transactionRules";
@@ -77,25 +79,17 @@ const withAmounts = (found: number, amounts: NeedsYouAmount[], partial: boolean)
   ...(partial ? { amountsPartial: true } : {}),
 });
 
-/** Approvals: claims, bills and payment batches this person may approve now. */
+/**
+ * Approvals: claims, bills and payment batches waiting for this person under
+ * the approval rules (who may approve, "applies to", required approvers, an
+ * editor or the batch's maker not approving their own). One answer for the
+ * card and the approvals notifications: expenseReports:waitingForMe.
+ */
 const approvalsCounter: Counter = {
   permissions: ["financials:read"],
   async count({ ctx, societyId }) {
-    const [actor, policy] = await Promise.all([actorFor(ctx, societyId), loadApprovalPolicy(ctx, societyId)]);
-    const access = await approverAccessFor(ctx, societyId, policy.approverAccess);
-    const me = { _id: String(actor.user._id), role: actor.role, status: actor.user.status as string | undefined };
-    const [claims, bills, batches] = await Promise.all([
-      ctx.db.query("expenseReports").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "Submitted")).take(REGISTER_READ_LIMIT),
-      ctx.db.query("bills").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "awaiting_approval")).take(REGISTER_READ_LIMIT),
-      ctx.db.query("paymentBatches").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "awaiting_approval")).take(REGISTER_READ_LIMIT),
-    ]);
-    const claimCount = claims.filter((report) => approverEligibility(ruleFor(policy.rules, report.amountCents ?? 0), me, { amountCents: report.amountCents ?? 0, claimantUserId: report.claimantUserId ?? null, approvals: report.approvals ?? [] }, access).eligible).length;
-    const billCount = bills.filter((bill) => billEligibilityFor(ruleFor(policy.rules, bill.totalCents ?? 0), actor, bill as Parameters<typeof billEligibilityFor>[2], access).eligible).length;
-    const batchCount = batches.filter((batch) => {
-      const rule = ruleFor(policy.rules, batch.totalCents ?? 0);
-      return approverEligibility({ ...rule, blockSelfApproval: true }, me, { amountCents: batch.totalCents ?? 0, claimantUserId: batch.makerKey ?? batch.createdByUserId ?? null, approvals: batch.approvals ?? [] }, access).eligible;
-    }).length;
-    return { claimsToApprove: cappedCount(claimCount), billsToApprove: cappedCount(billCount), batchesToApprove: cappedCount(batchCount) };
+    const waiting = await waitingForMePortable(ctx, { societyId });
+    return { claimsToApprove: cappedCount(waiting.claims), billsToApprove: cappedCount(waiting.bills), batchesToApprove: cappedCount(waiting.payments) };
   },
 };
 
@@ -270,21 +264,81 @@ const cardPaymentsCounter: Counter = {
   },
 };
 
-/** Calculated pay runs waiting to be approved or posted, and remittances due within a week (or late). */
+/**
+ * Payroll, as the payroll home's to-do list says it: draft pay runs this
+ * person may approve (the preparer rule), approved runs not finalized,
+ * finished runs not in the books, and remittances due within a week (or late).
+ */
 const payrollCounter: Counter = {
   permissions: ["financials:read", "employees:read"],
   async count({ ctx, societyId, today }) {
-    const [calculations, remittances] = await Promise.all([
-      ctx.db.query("payrollCalculations").withIndex("by_society_pay_date", (q) => q.eq("societyId", societyId)).order("desc").take(REGISTER_READ_LIMIT),
+    const [calculations, remittances, notInBooks] = await Promise.all([
+      payrollCalculationTodos(ctx, societyId, Number(today.slice(0, 4))),
       ctx.db.query("payrollRemittances").withIndex("by_society", (q) => q.eq("societyId", societyId)).order("desc").take(REGISTER_READ_LIMIT),
+      payRunsNotInBooks(ctx, societyId, today),
     ]);
     const weekOut = addCalendarDays(today, 7);
     const due = remittances.filter((row) => !row.paidOn && (row.amountDueCents ?? 0) > (row.paidCents ?? 0) && row.dueDate && String(row.dueDate) <= weekOut);
     return {
-      payrollDrafts: cappedCount(calculations.filter((row) => row.status === "draft").length),
-      payrollToPost: cappedCount(calculations.filter((row) => row.status === "approved").length),
+      payrollDrafts: cappedCount(calculations.drafts.count),
+      payrollToPost: cappedCount(calculations.approved.count),
+      payrollNotInBooks: notInBooks,
       payrollRemittancesDue: cappedCount(due.length),
     };
+  },
+};
+
+/** Finished pay runs looked at for "not in the books": the most recent ones, newest first. */
+const NOT_IN_BOOKS_RUN_LIMIT = NEEDS_YOU_CAP + 1;
+
+/**
+ * Finished pay runs whose journal is not in the books, the way the pay runs
+ * list marks them "Not posted" (payRunAwaitingBooks): calculated runs by
+ * their accrual entry, entered and imported runs by their register entry.
+ * Bounded: the newest paid-out runs up to the cap, each checked with one
+ * indexed lookup of its posting key (no scan of the journal).
+ */
+async function payRunsNotInBooks(ctx: PortableQueryCtx, societyId: string, today: string): Promise<NeedsYouCount> {
+  const runs = await ctx.db
+    .query("payRuns")
+    .withIndex("by_society_pay_date", (q) => q.eq("societyId", societyId).lte("payDate", today))
+    .order("desc")
+    .take(REGISTER_READ_LIMIT);
+  const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+  const amount = (value: unknown) => (typeof value === "number" ? value : undefined);
+  const finished = runs
+    .filter((run) => payRunAwaitingBooks(payRunStatus({
+      payDate: String(run.payDate ?? ""),
+      source: text(run.source),
+      runType: text(run.runType),
+      reversedDate: text(run.reversedDate),
+      calculationId: text(run.calculationId),
+      transactionId: text(run.transactionId),
+      netCents: amount(run.netCents),
+      paidNetCents: amount(run.paidNetCents),
+    }, today), false))
+    .slice(0, NOT_IN_BOOKS_RUN_LIMIT);
+  const posted = await Promise.all(finished.map(async (run) => {
+    const calculated = typeof run.calculationId === "string" && run.calculationId;
+    const entries = await ctx.db
+      .query("journalEntries")
+      .withIndex("by_society_source_external", (q) =>
+        q.eq("societyId", societyId)
+          .eq("source", calculated ? CALCULATED_RUN_SOURCE : REGISTER_RUN_SOURCE)
+          .eq("sourceExternalId", calculated ? `payroll:${run.calculationId}:accrual` : registerRunKey(String(run._id))))
+      .take(5);
+    return entries.some((entry) => entry.status === "posted");
+  }));
+  return cappedCount(posted.filter((isPosted) => !isPosted).length);
+}
+
+/** Pay page requests (TD1, address, bank details) waiting for a payroll administrator. */
+const employeeRequestsCounter: Counter = {
+  permissions: ["financials:read", "employees:read"],
+  async count({ ctx, societyId }) {
+    // Counts only for people who may open payroll records; 0 for anyone else.
+    const pending = await pendingRequestCountPortable(ctx, { societyId });
+    return { employeeRequests: pending.capped ? { count: NEEDS_YOU_CAP + 1, capped: true } : cappedCount(pending.count) };
   },
 };
 
@@ -301,6 +355,7 @@ export const NEEDS_YOU_COUNTERS: readonly Counter[] = [
   reconciliationCounter,
   cardPaymentsCounter,
   payrollCounter,
+  employeeRequestsCounter,
 ];
 
 /** The "Needs you" counts for the signed-in person (only sources they may see). */

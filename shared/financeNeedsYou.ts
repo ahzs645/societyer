@@ -31,7 +31,9 @@ export const NEEDS_YOU_KEYS = [
   "cardPaymentsToReview",
   "payrollDrafts",
   "payrollToPost",
+  "payrollNotInBooks",
   "payrollRemittancesDue",
+  "employeeRequests",
 ] as const;
 
 export type NeedsYouKey = (typeof NEEDS_YOU_KEYS)[number];
@@ -112,16 +114,16 @@ export const NEEDS_YOU_LINES: readonly NeedsYouLine[] = [
   {
     key: "transactionsToReview",
     group: "banking",
-    route: "/app/financials",
-    href: "/app/financials?tab=transactions",
+    route: "/app/financials/transactions",
+    href: "/app/financials/transactions",
     permissions: ["financials:read"],
     sentence: (n, p) => `${n} bank ${noun(p, "transaction", "transactions")} to review`,
   },
   {
     key: "transactionsUncategorized",
     group: "banking",
-    route: "/app/financials",
-    href: "/app/financials?tab=transactions&review=all&method=uncategorised",
+    route: "/app/financials/transactions",
+    href: "/app/financials/transactions?review=all&method=uncategorised",
     permissions: ["financials:read"],
     sentence: (n, p) => `${n} bank ${noun(p, "transaction has", "transactions have")} no category`,
   },
@@ -129,16 +131,16 @@ export const NEEDS_YOU_LINES: readonly NeedsYouLine[] = [
     // Learned suggestions (shared/categorySuggestions.ts) waiting for Accept in the Category column.
     key: "suggestionsToAccept",
     group: "banking",
-    route: "/app/financials",
-    href: "/app/financials?tab=transactions&review=all&method=uncategorised",
+    route: "/app/financials/transactions",
+    href: "/app/financials/transactions?review=all&method=uncategorised",
     permissions: ["financials:read"],
     sentence: (n, p) => `${n} suggested ${noun(p, "category", "categories")} to accept`,
   },
   {
     key: "receiptsUnmatched",
     group: "banking",
-    route: "/app/financials/receipts",
-    href: "/app/financials/receipts",
+    route: "/app/financials/receipt-inbox",
+    href: "/app/financials/receipt-inbox",
     permissions: ["financials:read"],
     sentence: (n, p) => `${n} ${noun(p, "receipt", "receipts")} not yet matched to a transaction`,
   },
@@ -185,23 +187,36 @@ export const NEEDS_YOU_LINES: readonly NeedsYouLine[] = [
     permissions: ["financials:read"],
     sentence: (n, p) => `${n} ${noun(p, "bill", "bills")} due in the next 7 days`,
   },
+  // The payroll lines say what the payroll home's to-do list says
+  // (PayrollHomePanel): the same counts, from the same rules.
   {
+    // Drafts this person may approve: the preparer waits for someone else.
     key: "payrollDrafts",
     group: "payroll",
     route: "/app/payroll/calculator",
-    href: "/app/payroll/calculator",
+    href: "/app/payroll/calculator?tab=records",
     module: "payroll",
     permissions: ["financials:read", "employees:read"],
-    sentence: (n, p) => `${n} draft pay ${noun(p, "run", "runs")} to approve`,
+    sentence: (n, p) => `${n} draft pay ${noun(p, "run is", "runs are")} waiting for your approval`,
   },
   {
     key: "payrollToPost",
     group: "payroll",
     route: "/app/payroll/calculator",
-    href: "/app/payroll/calculator",
+    href: "/app/payroll/calculator?tab=records",
     module: "payroll",
     permissions: ["financials:read", "employees:read"],
-    sentence: (n, p) => `${n} approved pay ${noun(p, "run", "runs")} not yet posted`,
+    sentence: (n, p) => `${n} approved pay ${noun(p, "run", "runs")} not finalized yet`,
+  },
+  {
+    // Finished runs the pay runs list marks "Not posted" (payRunAwaitingBooks).
+    key: "payrollNotInBooks",
+    group: "payroll",
+    route: "/app/payroll",
+    href: "/app/payroll?tab=runs",
+    module: "payroll",
+    permissions: ["financials:read", "employees:read"],
+    sentence: (n, p) => `${n} finished pay ${noun(p, "run", "runs")} not posted to the books`,
   },
   {
     key: "payrollRemittancesDue",
@@ -211,6 +226,17 @@ export const NEEDS_YOU_LINES: readonly NeedsYouLine[] = [
     module: "payroll",
     permissions: ["financials:read", "employees:read"],
     sentence: (n, p) => `${n} payroll ${noun(p, "remittance", "remittances")} due within 7 days`,
+  },
+  {
+    // TD1, address and bank detail changes sent from the employee pay page.
+    // Only people who may open payroll records (employees:write) are counted.
+    key: "employeeRequests",
+    group: "payroll",
+    route: "/app/employees",
+    href: "/app/employees",
+    module: "employees",
+    permissions: ["financials:read", "employees:read", "employees:write"],
+    sentence: (n, p) => `${n} ${noun(p, "request", "requests")} from employees waiting for review`,
   },
 ];
 
