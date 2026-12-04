@@ -10129,6 +10129,109 @@
     "idArguments": []
   },
   {
+    "key": "convex:employeePay:endSession",
+    "surface": "convex",
+    "name": "employeePay:endSession",
+    "kind": "mutation",
+    "access": "public",
+    "source": "convex/employeePay.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:employeePay:olderStatements",
+    "surface": "convex",
+    "name": "employeePay:olderStatements",
+    "kind": "query",
+    "access": "public",
+    "source": "convex/employeePay.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:employeePay:openStatement",
+    "surface": "convex",
+    "name": "employeePay:openStatement",
+    "kind": "mutation",
+    "access": "public",
+    "source": "convex/employeePay.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:employeePay:openT4",
+    "surface": "convex",
+    "name": "employeePay:openT4",
+    "kind": "mutation",
+    "access": "public",
+    "source": "convex/employeePay.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:employeePay:page",
+    "surface": "convex",
+    "name": "employeePay:page",
+    "kind": "query",
+    "access": "public",
+    "source": "convex/employeePay.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:employeePay:submitAddress",
+    "surface": "convex",
+    "name": "employeePay:submitAddress",
+    "kind": "mutation",
+    "access": "public",
+    "source": "convex/employeePay.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:employeePay:submitTd1",
+    "surface": "convex",
+    "name": "employeePay:submitTd1",
+    "kind": "mutation",
+    "access": "public",
+    "source": "convex/employeePay.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:employeePay:verify",
+    "surface": "convex",
+    "name": "employeePay:verify",
+    "kind": "mutation",
+    "access": "public",
+    "source": "convex/employeePay.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:employeePayBanking:approve",
+    "surface": "convex",
+    "name": "employeePayBanking:approve",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/employeePayBanking.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "requestId",
+        "table": "payrollEmployeeRequests",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:employeePayBanking:submit",
+    "surface": "convex",
+    "name": "employeePayBanking:submit",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/employeePayBanking.ts",
+    "idArguments": []
+  },
+  {
     "key": "convex:employees:create",
     "surface": "convex",
     "name": "employees:create",
@@ -25266,6 +25369,256 @@
     "access": "authenticated",
     "source": "convex/payrollRules.ts",
     "idArguments": []
+  },
+  {
+    "key": "convex:payrollSelfService:approveRequest",
+    "surface": "convex",
+    "name": "payrollSelfService:approveRequest",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/payrollSelfService.ts",
+    "idArguments": [
+      {
+        "path": "requestId",
+        "table": "payrollEmployeeRequests",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payrollSelfService:declineRequest",
+    "surface": "convex",
+    "name": "payrollSelfService:declineRequest",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/payrollSelfService.ts",
+    "idArguments": [
+      {
+        "path": "requestId",
+        "table": "payrollEmployeeRequests",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payrollSelfService:employeeAccess",
+    "surface": "convex",
+    "name": "payrollSelfService:employeeAccess",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/payrollSelfService.ts",
+    "idArguments": [
+      {
+        "path": "employeeId",
+        "table": "employees",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payrollSelfService:invite",
+    "surface": "convex",
+    "name": "payrollSelfService:invite",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/payrollSelfService.ts",
+    "idArguments": [
+      {
+        "path": "employeeId",
+        "table": "employees",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payrollSelfService:inviteEmailContext",
+    "surface": "convex",
+    "name": "payrollSelfService:inviteEmailContext",
+    "kind": "query",
+    "access": "service",
+    "source": "convex/payrollSelfService.ts",
+    "idArguments": [
+      {
+        "path": "linkId",
+        "table": "payrollEmployeeLinks",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payrollSelfService:pendingRequestCount",
+    "surface": "convex",
+    "name": "payrollSelfService:pendingRequestCount",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/payrollSelfService.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:payrollSelfService:pendingRequests",
+    "surface": "convex",
+    "name": "payrollSelfService:pendingRequests",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/payrollSelfService.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:payrollSelfService:prepareStatementEmails",
+    "surface": "convex",
+    "name": "payrollSelfService:prepareStatementEmails",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/payrollSelfService.ts",
+    "idArguments": [
+      {
+        "path": "calculationId",
+        "table": "payrollCalculations",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payrollSelfService:publishedT4Copies",
+    "surface": "convex",
+    "name": "payrollSelfService:publishedT4Copies",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/payrollSelfService.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:payrollSelfService:publishT4Copies",
+    "surface": "convex",
+    "name": "payrollSelfService:publishT4Copies",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/payrollSelfService.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:payrollSelfService:recordInviteEmail",
+    "surface": "convex",
+    "name": "payrollSelfService:recordInviteEmail",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/payrollSelfService.ts",
+    "idArguments": [
+      {
+        "path": "linkId",
+        "table": "payrollEmployeeLinks",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payrollSelfService:recordStatementEmail",
+    "surface": "convex",
+    "name": "payrollSelfService:recordStatementEmail",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/payrollSelfService.ts",
+    "idArguments": [
+      {
+        "path": "deliveryId",
+        "table": "payrollStatementDeliveries",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payrollSelfService:renewLink",
+    "surface": "convex",
+    "name": "payrollSelfService:renewLink",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/payrollSelfService.ts",
+    "idArguments": [
+      {
+        "path": "linkId",
+        "table": "payrollEmployeeLinks",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payrollSelfService:revokeLink",
+    "surface": "convex",
+    "name": "payrollSelfService:revokeLink",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/payrollSelfService.ts",
+    "idArguments": [
+      {
+        "path": "linkId",
+        "table": "payrollEmployeeLinks",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payrollSelfService:runStatements",
+    "surface": "convex",
+    "name": "payrollSelfService:runStatements",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/payrollSelfService.ts",
+    "idArguments": [
+      {
+        "path": "calculationId",
+        "table": "payrollCalculations",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payrollSelfServiceActions:deliverInvite",
+    "surface": "convex",
+    "name": "payrollSelfServiceActions:deliverInvite",
+    "kind": "action",
+    "access": "service",
+    "source": "convex/payrollSelfServiceActions.ts",
+    "idArguments": [
+      {
+        "path": "linkId",
+        "table": "payrollEmployeeLinks",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payrollSelfServiceActions:sendStatements",
+    "surface": "convex",
+    "name": "payrollSelfServiceActions:sendStatements",
+    "kind": "action",
+    "access": "authenticated",
+    "source": "convex/payrollSelfServiceActions.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "calculationId",
+        "table": "payrollCalculations",
+        "array": false,
+        "optional": false
+      }
+    ]
   },
   {
     "key": "convex:payrollTd1:applyReviewed",
@@ -43576,6 +43929,78 @@
     ]
   },
   {
+    "key": "portable:employeePay:endSession",
+    "surface": "portable",
+    "name": "employeePay:endSession",
+    "kind": "mutation",
+    "access": "public",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:employeePay:olderStatements",
+    "surface": "portable",
+    "name": "employeePay:olderStatements",
+    "kind": "query",
+    "access": "public",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:employeePay:openStatement",
+    "surface": "portable",
+    "name": "employeePay:openStatement",
+    "kind": "mutation",
+    "access": "public",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:employeePay:openT4",
+    "surface": "portable",
+    "name": "employeePay:openT4",
+    "kind": "mutation",
+    "access": "public",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:employeePay:page",
+    "surface": "portable",
+    "name": "employeePay:page",
+    "kind": "query",
+    "access": "public",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:employeePay:submitAddress",
+    "surface": "portable",
+    "name": "employeePay:submitAddress",
+    "kind": "mutation",
+    "access": "public",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:employeePay:submitTd1",
+    "surface": "portable",
+    "name": "employeePay:submitTd1",
+    "kind": "mutation",
+    "access": "public",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:employeePay:verify",
+    "surface": "portable",
+    "name": "employeePay:verify",
+    "kind": "mutation",
+    "access": "public",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
     "key": "portable:employees:create",
     "surface": "portable",
     "name": "employees:create",
@@ -56309,6 +56734,154 @@
     "access": "authenticated",
     "source": "shared/functions/registry.ts",
     "idArguments": []
+  },
+  {
+    "key": "portable:payrollSelfService:approveRequest",
+    "surface": "portable",
+    "name": "payrollSelfService:approveRequest",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "requestId",
+        "table": "payrollEmployeeRequests",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:payrollSelfService:declineRequest",
+    "surface": "portable",
+    "name": "payrollSelfService:declineRequest",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "requestId",
+        "table": "payrollEmployeeRequests",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:payrollSelfService:employeeAccess",
+    "surface": "portable",
+    "name": "payrollSelfService:employeeAccess",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "employeeId",
+        "table": "employees",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:payrollSelfService:invite",
+    "surface": "portable",
+    "name": "payrollSelfService:invite",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "employeeId",
+        "table": "employees",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:payrollSelfService:pendingRequestCount",
+    "surface": "portable",
+    "name": "payrollSelfService:pendingRequestCount",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:payrollSelfService:pendingRequests",
+    "surface": "portable",
+    "name": "payrollSelfService:pendingRequests",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:payrollSelfService:publishedT4Copies",
+    "surface": "portable",
+    "name": "payrollSelfService:publishedT4Copies",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:payrollSelfService:publishT4Copies",
+    "surface": "portable",
+    "name": "payrollSelfService:publishT4Copies",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:payrollSelfService:renewLink",
+    "surface": "portable",
+    "name": "payrollSelfService:renewLink",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "linkId",
+        "table": "payrollEmployeeLinks",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:payrollSelfService:revokeLink",
+    "surface": "portable",
+    "name": "payrollSelfService:revokeLink",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "linkId",
+        "table": "payrollEmployeeLinks",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:payrollSelfService:runStatements",
+    "surface": "portable",
+    "name": "payrollSelfService:runStatements",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "calculationId",
+        "table": "payrollCalculations",
+        "array": false,
+        "optional": false
+      }
+    ]
   },
   {
     "key": "portable:payrollTd1:applyReviewed",

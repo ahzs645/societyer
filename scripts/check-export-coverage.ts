@@ -36,6 +36,8 @@ if (JSON.stringify(portableTables) !== JSON.stringify(exportTables)) {
 // exportable; device-authored pending work uses the offline recovery export.
 const NON_WORKSPACE_EXPORT_TABLES = new Set([
   "documentUploadHandles", "storageOwnership", "externalIdentities", "powersync_checkpoints",
+  // Employee pay page links: bearer credentials (token and session hashes) for this deployment.
+  "payrollEmployeeLinks",
   "offlineMeetingAggregates", "offlineMeetingReceipts", "offlineMeetingDownloads", "offlineMeetingScopes",
   // Sign-in throttle buckets for the Convex-hosted broker; transient, not workspace records.
   "authRateLimits",

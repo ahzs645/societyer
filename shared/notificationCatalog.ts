@@ -33,7 +33,7 @@ export type NotificationKindId =
   | "deadline" | "filing" | "commitment" | "grant"
   | "minutes" | "transcript" | "notice"
   | "bot" | "task_assigned" | "task_due_soon" | "task_overdue"
-  | "budget" | "balance" | "approval" | "finance_sync"
+  | "budget" | "balance" | "approval" | "finance_sync" | "payroll_request"
   | "signature" | "retention"
   | "governance" | "billing" | "volunteer"
   | "communication" | "general";
@@ -70,6 +70,7 @@ export const NOTIFICATION_KINDS: readonly NotificationKindDef[] = [
   { id: "balance", group: "finance", label: "Low balance", description: "A bank account balance falls below the amount set under Alert thresholds.", permission: "financials:read", rule: "low_balance" },
   { id: "approval", group: "finance", label: "Claims waiting for approval", description: "An expense claim has waited for approval longer than the time set under Alert thresholds.", permission: "financials:read", rule: "claim_waiting" },
   { id: "finance_sync", group: "finance", label: "Bank and accounting sync", description: "Accounts or transactions finish importing from a connected source.", permission: "financials:read" },
+  { id: "payroll_request", group: "finance", label: "Requests from employees", description: "An employee sends a tax form, address or direct deposit change from their pay page, or their pay page link locks.", permission: "employees:write" },
 
   { id: "signature", group: "documents", label: "Signatures", description: "Someone signs a document, minutes or a resolution.", permission: "documents:read" },
   { id: "retention", group: "documents", label: "Records retention", description: "Records pass their retention period and need a decision.", permission: "documents:read" },

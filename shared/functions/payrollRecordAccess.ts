@@ -8,12 +8,19 @@
  * employee records — the `employees:write` permission, Owners and Admins in
  * the role matrix — open them. Every other role can read pay-run totals in
  * the payroll register, but not these source records.
+ *
+ * Pay statements follow the same rule (requirePayStatementAccess): finance
+ * roles without payroll access (Treasurer, Bookkeeper, Accountant) read run
+ * totals only. The one other reader is the employee themselves, on their
+ * personal pay page (shared/functions/payrollSelfService.ts): a link tied to
+ * that one employee plus a correct date of birth opens their own statements
+ * and nothing else.
  */
 
 import type { PortableQueryCtx } from "../portable/ctx";
 import { normalizeDocumentCategory } from "../documentCategories";
 import { requireSocietyMembership } from "./access";
-import { principalHasPermission, type Permission } from "./permissions";
+import { principalHasPermission, requirePermissionPortable, type Permission } from "./permissions";
 
 export const PAYROLL_RECORD_PERMISSION: Permission = "employees:write";
 
@@ -44,6 +51,17 @@ export function canReadPayrollRecordsAs(ctx: PortableQueryCtx, user: { role?: un
 /** The current principal may open payroll records in this workspace. */
 export async function canReadPayrollRecords(ctx: PortableQueryCtx, societyId: string) {
   return canReadPayrollRecordsAs(ctx, await requireSocietyMembership(ctx, societyId));
+}
+
+/**
+ * Pay statements (imported or calculated) and anything built from them: run
+ * statement bundles, delivery records, T4 employee copies. Finance read,
+ * employee read and the payroll-record permission, from the current membership.
+ */
+export async function requirePayStatementAccess(ctx: PortableQueryCtx, societyId: string) {
+  await requirePermissionPortable(ctx, societyId, "financials:read");
+  await requirePermissionPortable(ctx, societyId, "employees:read");
+  return requirePermissionPortable(ctx, societyId, PAYROLL_RECORD_PERMISSION);
 }
 
 /** A restricted evidence row without its excerpt, unless the reader may open payroll records. */
