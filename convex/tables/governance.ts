@@ -84,6 +84,8 @@ export const governanceTables = {
     }))),
     requiredApprovals: v.optional(v.number()),
     declinedReason: v.optional(v.string()),
+    // Sent back for changes (the claim reads "Changes requested", not "Declined"); cleared on resubmit.
+    changesRequested: v.optional(v.boolean()),
     declinedByUserId: v.optional(v.id("users")),
     declinedAtISO: v.optional(v.string()),
     approvalTrail: v.optional(v.array(v.object({

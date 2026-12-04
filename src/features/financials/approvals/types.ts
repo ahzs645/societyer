@@ -24,6 +24,8 @@ export type QueueRow = {
   paymentReference?: string;
   notes?: string;
   declinedReason?: string;
+  /** Sent back for changes rather than declined. */
+  changesRequested?: boolean;
   declinedAtISO?: string;
   journalEntryId?: string;
   receiptDocument?: { _id: string; title: string } | null;

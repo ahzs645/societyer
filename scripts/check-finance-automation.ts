@@ -319,6 +319,13 @@ const approved = await t.run(({ db }) => db.get(importedClaim));
 assert.equal(reimbursementBalances(approved ? [approved] : [])[0]?.owedCents, 2_500);
 await maker.mutation(api.expenseReports.upsert, { ...reportArgs, id: importedClaim, status: "Approved", lines: [line, { ...line, amountCents: 500 }] });
 assert.equal((await t.run(({ db }) => db.get(importedClaim)))?.status, "Submitted", "Changing line details resets approval even when the total is unchanged");
+// Asking for changes sends the claim back marked as a request, not a decline; resubmitting clears it.
+await assert.rejects(reviewer.mutation(api.expenseReports.decide, { id: importedClaim, decision: "request_changes", reason: "" }), /what needs to change/i);
+await reviewer.mutation(api.expenseReports.decide, { id: importedClaim, decision: "request_changes", reason: "Attach the invoice" });
+const sentBack = await t.run(({ db }) => db.get(importedClaim));
+assert.deepEqual([sentBack?.status, sentBack?.changesRequested, sentBack?.declinedReason, sentBack?.approvalTrail?.at(-1)?.action], ["Rejected", true, "Attach the invoice", "changes_requested"]);
+await maker.mutation(api.expenseReports.setStatus, { id: importedClaim, status: "Submitted" });
+assert.deepEqual([(await t.run(({ db }) => db.get(importedClaim)))?.status, (await t.run(({ db }) => db.get(importedClaim)))?.changesRequested], ["Submitted", undefined]);
 await maker.mutation(api.expenseReports.remove, { id: importedClaim });
 assert.ok((await maker.query(api.expenseReports.history, { societyId, state: "review" })).entries.some((entry) => entry._id === purchase._id));
 

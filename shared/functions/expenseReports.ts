@@ -359,6 +359,7 @@ export async function setStatusPortable(
     patch.declinedReason = undefined;
     patch.declinedByUserId = undefined;
     patch.declinedAtISO = undefined;
+    patch.changesRequested = undefined;
   }
   if (status === "Recalled" || status === "Draft") {
     patch.approvals = [];
@@ -669,6 +670,8 @@ export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }
         notes: report.notes,
         declinedReason: report.declinedReason,
         declinedAtISO: report.declinedAtISO,
+        // Sent back for changes rather than declined: the claimant fixes it and resubmits.
+        changesRequested: report.changesRequested === true,
         journalEntryId: report.journalEntryId,
         receiptDocument: report.receiptDocumentId ? await getAccessibleDocument(ctx, { id: String(report.receiptDocumentId) }) : null,
         approvals,
@@ -1100,24 +1103,27 @@ export async function decidePortable(
   const policy = await loadApprovalPolicy(ctx, societyId);
   const access = await approverAccessFor(ctx, societyId, policy.approverAccess);
   if (decision === "approve") return approveOne(ctx, report, actor, policy.rules, access);
-  if (decision !== "decline") throw new Error("Choose approve or decline.");
-  if (report.status !== "Submitted" && report.status !== "Approved") throw new Error("Only submitted or approved claims can be declined.");
+  if (decision !== "decline" && decision !== "request_changes") throw new Error("Choose approve, decline or ask for changes.");
+  const changes = decision === "request_changes";
+  if (report.status !== "Submitted" && report.status !== "Approved") throw new Error(changes ? "Only submitted or approved claims can be sent back for changes." : "Only submitted or approved claims can be declined.");
   const rule = ruleFor(policy.rules, report.amountCents ?? 0);
   // Anyone who could approve this claim may decline it.
   const eligibility = approverEligibility(rule, { _id: String(actor.user._id), role: actor.role, status: actor.user.status }, { ...report, approvals: [] }, access);
   if (!eligibility.eligible) throw new Error(eligibility.reason.replace("approve", "decline").replace("Approving", "Declining"));
   const text = String(reason ?? "").trim();
-  if (text.length < 3) throw new Error("Give a reason for declining.");
+  if (text.length < 3) throw new Error(changes ? "Say what needs to change." : "Give a reason for declining.");
   const nowISO = new Date().toISOString();
+  // Asking for changes uses the declined state (the claimant edits and resubmits), marked so it reads as a request.
   await ctx.db.patch(id, {
     status: "Rejected",
     declinedReason: text,
     declinedByUserId: actor.id,
     declinedAtISO: nowISO,
-    approvalTrail: withTrail(report, trailEntry(actor, "declined", text)),
+    changesRequested: changes ? true : undefined,
+    approvalTrail: withTrail(report, trailEntry(actor, changes ? "changes_requested" : "declined", text)),
     updatedAtISO: nowISO,
   });
-  return { status: "Rejected" };
+  return { status: "Rejected", changesRequested: changes };
 }
 
 /** Approve several claims at once. Claims the current person may not approve are skipped with a reason. */

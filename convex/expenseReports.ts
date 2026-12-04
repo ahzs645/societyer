@@ -138,7 +138,7 @@ export const approvalQueue = authorizedQuery("expenseReports:approvalQueue", que
 export const decide = authorizedMutation("expenseReports:decide", mutation)({
   args: {
     id: v.id("expenseReports"),
-    decision: v.union(v.literal("approve"), v.literal("decline")),
+    decision: v.union(v.literal("approve"), v.literal("decline"), v.literal("request_changes")),
     reason: v.optional(v.string()),
   },
   returns: v.any(),
