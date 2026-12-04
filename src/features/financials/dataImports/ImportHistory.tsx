@@ -83,7 +83,7 @@ export function ImportResultActions({ result, fileName, onUndone, onNavigate }: 
         </Link>
         {left > 0 && (
           <Link className="btn btn--sm" to={importLinesHref(result.importId, { uncategorisedOnly: true })} onClick={onNavigate}>
-            Categorise the {count(left)} left
+            Categorize the {count(left)} left
           </Link>
         )}
         <button

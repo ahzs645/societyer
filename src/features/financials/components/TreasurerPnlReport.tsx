@@ -268,7 +268,7 @@ export function TreasurerPnlReport({
             <p>Loading transactions…</p>
           ) : !coverage.complete ? (
             <p>
-              This amount is the sum of every bank transaction categorised “{drill.category}” in the period
+              This amount is the sum of every bank transaction categorized “{drill.category}” in the period
               {drill.totalCents != null ? ` (${formatMoney(drill.totalCents)})` : ""}. {viewDisabledReason} Open
               Financials → Transactions to review them.
             </p>

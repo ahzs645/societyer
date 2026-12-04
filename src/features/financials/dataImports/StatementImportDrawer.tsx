@@ -349,7 +349,7 @@ export function StatementImportDrawer({ account: initialAccount, societyId, onCl
       )}
       {result && (
         <Banner tone="success" title={`Imported ${pluralize(result.inserted, "transaction")}`}>
-          {result.accountName} · {result.categorized} categorised by rules · {result.duplicates + result.possibleDuplicates} duplicates skipped · {result.closedBooks} in closed books · {result.invalid} invalid
+          {result.accountName} · {result.categorized} categorized by rules · {result.duplicates + result.possibleDuplicates} duplicates skipped · {result.closedBooks} in closed books · {result.invalid} invalid
         </Banner>
       )}
       {result && file && <ImportResultActions result={{ ...result, importId: String(result.importId) }} fileName={file.name} onUndone={onImported} onNavigate={onClose} />}

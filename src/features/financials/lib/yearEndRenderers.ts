@@ -122,7 +122,7 @@ export function renderOrgStatementHtml(statement: OrgRevenueStatement, society?:
         ${totalRow("Excess of Revenues over Expenses", statement.excess, true)}
       </tbody>
     </table>
-    <p class="meta"><sup>1</sup> Organisation-wide statement covering all programs and services for the fiscal year, derived from the finance ledger. Restricted Funds are amounts held in restricted-purpose funds or accounts; everything else is unrestricted General Fund activity.</p>
+    <p class="meta"><sup>1</sup> Organization-wide statement covering all programs and services for the fiscal year, derived from the finance ledger. Restricted Funds are amounts held in restricted-purpose funds or accounts; everything else is unrestricted General Fund activity.</p>
   `;
 }
 

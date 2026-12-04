@@ -209,7 +209,7 @@ export function autoReconcileReadiness(
   const projectedDifferenceCents = endingBalanceCents - cleared;
   let reason: string | undefined;
   if (!lines.length) reason = "There are no transactions in this statement.";
-  else if (blockingCount) reason = `${blockingCount} transaction${blockingCount === 1 ? " is" : "s are"} neither matched nor categorised.`;
-  else if (projectedDifferenceCents !== 0) reason = `Clearing every categorised line still leaves a difference of ${formatDifference(projectedDifferenceCents)}.`;
+  else if (blockingCount) reason = `${blockingCount} transaction${blockingCount === 1 ? " is" : "s are"} neither matched nor categorized.`;
+  else if (projectedDifferenceCents !== 0) reason = `Clearing every categorized line still leaves a difference of ${formatDifference(projectedDifferenceCents)}.`;
   return { ready: !reason, projectedDifferenceCents, toClearIds, blockingCount, reason };
 }

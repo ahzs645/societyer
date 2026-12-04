@@ -21,11 +21,11 @@ export type ReviewChoice = "all" | ReviewSegment;
 export type CategorisationMethod = "rule" | "auto" | "manual" | "matched" | "uncategorised" | "flagged";
 
 export const CATEGORISATION_METHOD_OPTIONS: ReadonlyArray<{ value: CategorisationMethod; label: string; hint: string }> = [
-  { value: "rule", label: "Rule", hint: "Categorised by one of your rules" },
-  { value: "auto", label: "Suggestion / auto", hint: "Suggested, or categorised by the bank feed or sync" },
-  { value: "manual", label: "Manual", hint: "Categorised or split by hand" },
+  { value: "rule", label: "Rule", hint: "Categorized by one of your rules" },
+  { value: "auto", label: "Suggestion / auto", hint: "Suggested, or categorized by the bank feed or sync" },
+  { value: "manual", label: "Manual", hint: "Categorized or split by hand" },
   { value: "matched", label: "Matched", hint: "Matched to a receipt, invoice, claim, payroll run or filing" },
-  { value: "uncategorised", label: "Uncategorised", hint: "No category yet" },
+  { value: "uncategorised", label: "Uncategorized", hint: "No category yet" },
   { value: "flagged", label: "Flagged for review", hint: "A statement import flagged it for review (its reconciliation note says why)" },
 ];
 

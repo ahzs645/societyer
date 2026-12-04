@@ -161,11 +161,11 @@ export function BooksSettingsPage() {
             <div className="books-settings__label">
               <span className="field__label" id={basisLabelId}>Accounting basis</span>
               <InfoPopover label="About the accounting basis">
-                <p><strong>Accrual</strong> recognises revenue and expenses when they are invoiced or billed.</p>
-                <p><strong>Cash</strong> recognises them when the money moves.</p>
+                <p><strong>Accrual</strong> recognizes revenue and expenses when they are invoiced or billed.</p>
+                <p><strong>Cash</strong> recognizes them when the money moves.</p>
                 <p>
                   Reports default to this basis and can be switched for a single report. Under the cash basis, invoice and bill accruals are left
-                  out and recognised when they are paid.
+                  out and recognized when they are paid.
                 </p>
               </InfoPopover>
             </div>

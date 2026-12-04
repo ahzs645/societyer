@@ -26,14 +26,14 @@ export function ClaimMileageFields({ value, rateCentsPerKm, onChange }: { value:
     <div className="claim-mileage">
       {!rateCentsPerKm && (
         <Banner tone="warn" title="No mileage rate yet">
-          Set your organisation's rate per kilometre under <Link to="/app/approvals?tab=policy">Approvals → Claim policy</Link> before submitting mileage claims.
+          Set your organization's rate per kilometre under <Link to="/app/approvals?tab=policy">Approvals → Claim policy</Link> before submitting mileage claims.
         </Banner>
       )}
       <div className="claim-editor__grid">
         <Field label="Distance (km)" required>
           <input className="input" inputMode="decimal" placeholder="0" value={value.distanceKm} onChange={(event) => onChange({ distanceKm: event.target.value })} />
         </Field>
-        <Field label="Rate" hint="Your organisation's rate, set in the claim policy.">
+        <Field label="Rate" hint="Your organization's rate, set in the claim policy.">
           <input className="input" readOnly value={rateCentsPerKm ? formatMileageRate(rateCentsPerKm) : "Not set"} />
         </Field>
       </div>

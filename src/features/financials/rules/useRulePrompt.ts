@@ -78,8 +78,8 @@ export function useRulePromptAfterCategorise({
       ).length;
       if (others < 2) return;
       offered.current.add(offerKey);
-      toast.info(`Categorise all ${payee} transactions as ${category}?`, {
-        description: `${pluralize(others, "other transaction")} from this payee. A rule also categorises future imports.`,
+      toast.info(`Categorize all ${payee} transactions as ${category}?`, {
+        description: `${pluralize(others, "other transaction")} from this payee. A rule also categorizes future imports.`,
         duration: 12_000,
         dedupeKey,
         action: { label: "Create rule", onClick: () => openDraft(draftFromTransaction(previous, category)) },
@@ -114,8 +114,8 @@ export function useRuleOfferAfterAccept({ openDraft, canWrite }: { openDraft: ((
       offered.current.add(key);
       const payee = transactionPayee(lines[0]).trim();
       const category = lines[0].category;
-      toast.info(`Categorise all ${payee} transactions as ${category}?`, {
-        description: `You accepted ${pluralize(lines.length, "suggestion")} for this payee. A rule also categorises future imports.`,
+      toast.info(`Categorize all ${payee} transactions as ${category}?`, {
+        description: `You accepted ${pluralize(lines.length, "suggestion")} for this payee. A rule also categorizes future imports.`,
         duration: 12_000,
         dedupeKey: `rule-prompt:${normalizeRuleText(payee)}`,
         action: {

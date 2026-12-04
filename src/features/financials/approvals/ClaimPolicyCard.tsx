@@ -161,7 +161,7 @@ export function ClaimPolicyCard({ queue, societyId }: { queue: ApprovalQueue; so
             <span>per kilometre</span>
           </PolicyLine>
           <p className="muted claim-policy__hint">
-            Your organisation's own rate: enter the rate your board approved. Mileage claims are distance × this rate and don't need a receipt.
+            Your organization's own rate: enter the rate your board approved. Mileage claims are distance × this rate and don't need a receipt.
           </p>
         </fieldset>
 

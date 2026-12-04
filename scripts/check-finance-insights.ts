@@ -32,7 +32,7 @@ assert.deepEqual(categories.rows.map((row) => row.label), ["Rent", "Facilities"]
 assert.equal(categories.groupCount, 3);
 assert.equal(categories.otherCents, 2000, "the rest of the total is reported as other");
 const uncategorised = topFlows(txns, range, "category", "out").rows.find((row) => row.filter.value === null);
-assert.equal(uncategorised?.label, "Uncategorised");
+assert.equal(uncategorised?.label, "Uncategorized");
 assert.deepEqual(topFlows(txns, range, "payee", "in").rows.map((row) => row.label), ["Donor"]);
 
 // --- Operating reserve ----------------------------------------------------------

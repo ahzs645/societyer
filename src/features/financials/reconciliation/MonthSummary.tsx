@@ -70,7 +70,7 @@ export function MonthSummary({
     if (!period || !auto?.ready) return;
     const ok = await confirm({
       title: "Auto-reconcile this statement?",
-      message: `${pluralize(auto.toClearIds.length, "categorised transaction")} will be cleared as categorised and the statement completed as auto-reconciled. The difference is ${formatMoney(0)} once they are.`,
+      message: `${pluralize(auto.toClearIds.length, "categorized transaction")} will be cleared as categorized and the statement completed as auto-reconciled. The difference is ${formatMoney(0)} once they are.`,
       confirmLabel: "Auto-reconcile",
     });
     if (!ok) return;
@@ -149,7 +149,7 @@ export function MonthSummary({
             {balanced
               ? "The difference is $0.00: mark it reconciled to complete the statement."
               : auto.ready
-                ? `Ready to auto-reconcile: every line is matched or categorised, and clearing the ${pluralize(auto.toClearIds.length, "categorised line")} brings the difference to $0.00.`
+                ? `Ready to auto-reconcile: every line is matched or categorized, and clearing the ${pluralize(auto.toClearIds.length, "categorized line")} brings the difference to $0.00.`
                 : `Not ready to auto-reconcile: ${auto.reason}`}
           </span>
         )}

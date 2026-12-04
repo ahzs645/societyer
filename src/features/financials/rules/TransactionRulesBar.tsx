@@ -60,10 +60,10 @@ export function useApplyRules(societyId: string | undefined) {
     }
     const sampled = Boolean(workspace.sample?.sampled);
     const ok = await confirm({
-      title: sampled ? "Apply rules to uncategorised transactions?" : `Apply rules to ${pluralize(pending, "transaction")}?`,
+      title: sampled ? "Apply rules to uncategorized transactions?" : `Apply rules to ${pluralize(pending, "transaction")}?`,
       message: (
         <div>
-          <p>{sampled ? `Of the latest ${workspace.transactions.length.toLocaleString("en-CA")} transactions, these match a rule (older ones are included when the rules run):` : "These uncategorised transactions match a rule:"}</p>
+          <p>{sampled ? `Of the latest ${workspace.transactions.length.toLocaleString("en-CA")} transactions, these match a rule (older ones are included when the rules run):` : "These uncategorized transactions match a rule:"}</p>
           <ul className="rules-apply-preview">
             {[...byRule.values()].map((entry) => (
               <li key={entry.name}><strong>{entry.count}</strong> by {entry.name}</li>
@@ -95,22 +95,22 @@ function RulesBar({ societyId, onlyWhenActionable = false }: { societyId: string
   if (onlyWhenActionable && (activeRules === 0 || pending === 0)) return null;
 
   return (
-    <div className="rules-bar" role="region" aria-label="Categorisation rules">
+    <div className="rules-bar" role="region" aria-label="Categorization rules">
       <Zap size={14} aria-hidden="true" className="rules-bar__icon" />
       <div className="rules-bar__text">
         {activeRules === 0 ? (
-          <span>No categorisation rules yet. Rules categorise recurring payees on import.</span>
+          <span>No categorization rules yet. Rules categorize recurring payees on import.</span>
         ) : pending > 0 ? (
-          <span><strong>{pluralize(pending, "uncategorised transaction")}</strong> {pending === 1 ? "matches" : "match"} your rules.</span>
+          <span><strong>{pluralize(pending, "uncategorized transaction")}</strong> {pending === 1 ? "matches" : "match"} your rules.</span>
         ) : (
-          <span>{pluralize(workspace.uncategorizedCount, "uncategorised transaction")}; none match your {pluralize(activeRules, "active rule")}.</span>
+          <span>{pluralize(workspace.uncategorizedCount, "uncategorized transaction")}; none match your {pluralize(activeRules, "active rule")}.</span>
         )}
       </div>
       <div className="rules-bar__actions">
         <Link className="btn btn--ghost btn--sm" to="/app/transaction-rules">{activeRules === 0 ? "Create a rule" : "Manage rules"}</Link>
         {activeRules > 0 && (
           <button type="button" className="btn btn--sm btn--accent" disabled={!canWrite || busy || pending === 0} onClick={() => void apply()}>
-            <span>Apply rules<span className="finance-label-wide"> to uncategorised</span></span>
+            <span>Apply rules<span className="finance-label-wide"> to uncategorized</span></span>
           </button>
         )}
       </div>

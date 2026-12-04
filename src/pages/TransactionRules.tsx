@@ -154,8 +154,8 @@ function TransactionRulesBody() {
     const invalid = workspace.invalidRuleCount ?? 0;
     const sampled = Boolean(workspace.sample?.sampled);
     const ok = await confirm({
-      title: sampled ? "Apply rules to uncategorised transactions?" : `Apply rules to ${pluralize(workspace.pendingMatches, "transaction")}?`,
-      message: `Uncategorised transactions that match a rule get that rule's ledger account and actions.${invalid ? ` ${pluralize(invalid, "rule")} that ${invalid === 1 ? "needs" : "need"} attention will be skipped.` : ""} Large books are done in batches; you can keep working, and undo the whole run after.`,
+      title: sampled ? "Apply rules to uncategorized transactions?" : `Apply rules to ${pluralize(workspace.pendingMatches, "transaction")}?`,
+      message: `Uncategorized transactions that match a rule get that rule's ledger account and actions.${invalid ? ` ${pluralize(invalid, "rule")} that ${invalid === 1 ? "needs" : "need"} attention will be skipped.` : ""} Large books are done in batches; you can keep working, and undo the whole run after.`,
       confirmLabel: "Apply rules",
     });
     if (!ok) return;
@@ -226,12 +226,12 @@ function TransactionRulesBody() {
         title="Transaction rules"
         icon={<Zap size={16} />}
         iconColor="green"
-        subtitle="Categorise recurring transactions automatically."
+        subtitle="Categorize recurring transactions automatically."
         info={
           <p>
-            Rules run, top to bottom, on every bank CSV import and when you apply them to uncategorised
+            Rules run, top to bottom, on every bank CSV import and when you apply them to uncategorized
             transactions. The first rule that matches wins, so put specific rules above broad ones.
-            Transactions a rule categorised show a bolt next to their category.
+            Transactions a rule categorized show a bolt next to their category.
           </p>
         }
         actions={
@@ -243,7 +243,7 @@ function TransactionRulesBody() {
                 disabled={!canWrite || shownJob?.status === "running" || (!workspace?.pendingMatches && !workspace?.sample?.sampled)}
                 onClick={() => void applyAll()}
               >
-                <Wand2 size={12} aria-hidden="true" /> Apply to uncategorised{workspace?.pendingMatches && !workspace.sample?.sampled ? ` (${workspace.pendingMatches})` : ""}
+                <Wand2 size={12} aria-hidden="true" /> Apply to uncategorized{workspace?.pendingMatches && !workspace.sample?.sampled ? ` (${workspace.pendingMatches})` : ""}
               </button>
             )}
             <button className="btn-action btn-action--primary" type="button" disabled={!canWrite} onClick={() => setEditing(emptyRuleDraft())}>
@@ -269,7 +269,7 @@ function TransactionRulesBody() {
           <div className="card__body">
             <EmptyState
               icon={<Zap size={20} />}
-              title="Categorise recurring transactions once"
+              title="Categorize recurring transactions once"
               description="A rule reads like a sentence: if the payee contains “BC Hydro” and money goes out, set the category to Utilities. Rules run on every bank import and you can apply them to what's already here."
               action={
                 <button className="btn btn--accent" type="button" disabled={!canWrite} onClick={() => setEditing(emptyRuleDraft())}>
@@ -286,7 +286,7 @@ function TransactionRulesBody() {
               <h2 className="card__title">Rules</h2>
               <span className="card__subtitle">
                 {workspace.uncategorizedCount > 0
-                  ? `${pluralize(workspace.uncategorizedCount, "uncategorised transaction")} · ${workspace.pendingMatches} match a rule`
+                  ? `${pluralize(workspace.uncategorizedCount, "uncategorized transaction")} · ${workspace.pendingMatches} match a rule`
                   : "Every transaction has a category."}
                 {workspace.sample?.sampled && workspace.sample.since ? ` · counts cover transactions since ${formatDate(workspace.sample.since)}` : ""}
               </span>
@@ -402,7 +402,7 @@ function TransactionRulesBody() {
                       { id: "down", label: "Move down", icon: <ArrowDown size={14} />, disabled: !canWrite || index === rules.length - 1, onSelect: () => move(index, 1) },
                       {
                         id: "apply",
-                        label: rule.pendingCount ? `Apply to ${rule.pendingCount} uncategorised` : "Nothing to apply",
+                        label: rule.pendingCount ? `Apply to ${rule.pendingCount} uncategorized` : "Nothing to apply",
                         icon: <Wand2 size={14} />,
                         disabled: !canWrite || !rule.enabled || rule.pendingCount === 0 || problems.length > 0,
                         onSelect: async () => {
@@ -422,7 +422,7 @@ function TransactionRulesBody() {
                         onSelect: async () => {
                           const ok = await confirm({
                             title: `Delete “${rule.name}”?`,
-                            message: "Transactions it already categorised keep their category.",
+                            message: "Transactions it already categorized keep their category.",
                             confirmLabel: "Delete rule",
                             tone: "danger",
                           });

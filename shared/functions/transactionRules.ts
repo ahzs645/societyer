@@ -382,7 +382,7 @@ export async function undoBatchPortable(ctx: PortableMutationCtx, { societyId, b
 /** Remove a rule's application from one transaction (refused inside the books close date or a closed fiscal period). */
 export async function removeApplicationPortable(ctx: PortableMutationCtx, { txnId }: { txnId: string }) {
   const txn = await requireOwnedRow<any>(ctx, "financialTransactions", txnId);
-  if (txn.categorizedBy !== "rule") throw new Error("This transaction was not categorised by a rule.");
+  if (txn.categorizedBy !== "rule") throw new Error("This transaction was not categorized by a rule.");
   await assertTransactionBooksOpen(ctx, String(txn.societyId), txnId);
   // A single edit: a closed fiscal period refuses it (and leaves the transaction as it was).
   await patchTransactionWithJournal(ctx, createTransactionJournalSync(ctx, String(txn.societyId)), txn, restoreRuleFieldsPatch(txn.ruleApplication?.previous), { onLocked: "throw" });

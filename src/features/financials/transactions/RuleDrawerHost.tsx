@@ -70,7 +70,7 @@ export function useRuleDrawerHost(societyId: string | undefined, canWrite: boole
         return;
       }
       toast.success(`Deleted rule “${rule.name}”`, {
-        description: "Lines it already categorised keep their category.",
+        description: "Lines it already categorized keep their category.",
         duration: 10_000,
         action: {
           label: "Undo",

@@ -294,7 +294,7 @@ export function RuleEditorDrawer({
       if (applyNow && draft.enabled) {
         const result = (await applyRules({ societyId: societyId as Id<"societies">, ruleId: id as Id<"transactionRules"> })) as ApplyRulesResult;
         if (!result.done || result.applied > 0) undoToast(result, result.done ? `Rule saved and applied to ${pluralize(result.applied, "transaction")}` : undefined);
-        else toast.success("Rule saved", skippedRulesNote(result) ?? "No uncategorised transactions were left for this rule to categorise.");
+        else toast.success("Rule saved", skippedRulesNote(result) ?? "No uncategorized transactions were left for this rule to categorize.");
       } else {
         toast.success(draft.id ? "Rule updated" : "Rule created", placeFirst ? "It's now first in the list." : undefined);
       }
@@ -521,7 +521,7 @@ export function RuleEditorDrawer({
                     ? `Matches ${pluralize(matches.length, "transaction")} of the latest ${workspace.transactions.length.toLocaleString("en-CA")}`
                     : `Matches ${pluralize(matches.length, "existing transaction")}`}
                 </strong>
-                <span className="muted"> · {uncategorizedMatches} uncategorised</span>
+                <span className="muted"> · {uncategorizedMatches} uncategorized</span>
               </>
             )}
           </div>
@@ -567,7 +567,7 @@ export function RuleEditorDrawer({
             <p className={`rule-editor__sample-result${sampleResult.matches ? " is-match" : ""}`} role="status">
               {sampleResult.matches ? <Check size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />}
               {sampleResult.matches
-                ? `This rule would ${describeActions(sampleActions(actions, sample.direction), textOptions) || "categorise it"}.`
+                ? `This rule would ${describeActions(sampleActions(actions, sample.direction), textOptions) || "categorize it"}.`
                 : complete.length === 0
                   ? "Complete a condition first."
                   : `No match: ${describeCondition(complete[sampleResult.failed])} isn't true for this sample.`}

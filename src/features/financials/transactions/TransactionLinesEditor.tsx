@@ -251,7 +251,7 @@ export function TransactionLinesEditor({
           canCreate={canWrite}
           disabled={!canWrite || busy}
           // Text from an import that names no ledger account stays visible until an account is chosen.
-          placeholder={record.category ? `${record.category} (choose its ledger account)` : "Uncategorised"}
+          placeholder={record.category ? `${record.category} (choose its ledger account)` : "Uncategorized"}
           defaultType={record.amountCents > 0 ? "Income" : "Expense"}
           onChange={(accountId, created) => {
             if (created) onCommitAccount(created);
@@ -318,7 +318,7 @@ function SingleCategoryInput({ category, recordId, listId, disabled, onCommit }:
       aria-label="Category"
       list={listId}
       value={value}
-      placeholder="Uncategorised"
+      placeholder="Uncategorized"
       disabled={disabled}
       onChange={(event) => setValue(event.target.value)}
       onBlur={commit}
@@ -364,7 +364,7 @@ function SplitSummary({
             <div className="txn-lines__row">
               <span className="txn-lines__number" aria-hidden="true">{index + 1}</span>
               <span className="txn-lines__read-category">
-                {line.category || <span className="muted">Uncategorised</span>}
+                {line.category || <span className="muted">Uncategorized</span>}
                 {line.accountingAccountId && <small> · {accountLabel(line.accountingAccountId)}</small>}
               </span>
               <Money cents={line.amountCents} tone={line.amountCents > 0 ? "in" : "auto"} />
