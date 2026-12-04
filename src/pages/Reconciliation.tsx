@@ -289,18 +289,22 @@ export function ReconciliationPage() {
         title="Bank reconciliation"
         icon={<Scale size={16} />}
         iconColor="green"
-        subtitle="Match imported bank transactions to internal records."
+        subtitle="Tick off each statement and compare it with the books."
         info={
-          <p>
-            Match imported bank transactions to internal records such as filings, donation receipts and payroll.
-            Anything unreconciled at year-end is a red flag for the auditor.
-          </p>
+          <>
+            <p>
+              Start a reconciliation for each bank or card statement, tick off its lines, and compare it with the books:
+              the statement balance, less cheques and payments not yet through the bank, plus deposits in transit, must
+              equal the book balance.
+            </p>
+            <p>Anything unreconciled at year-end is a red flag for the auditor.</p>
+          </>
         }
         actions={
           <>
             <MoreActionsMenu
               items={[
-                { id: "ledger-reconciliation", label: "Ledger reconciliation", icon: <Scale size={14} />, onSelect: () => navigate("/app/financials/accounting") },
+                { id: "ledger-reconciliation", label: "Earlier ledger reconciliations", icon: <Scale size={14} />, onSelect: () => navigate("/app/financials/accounting#reconciliation") },
                 { disabled: !canWrite, id: "add-transaction", label: "Add transaction", icon: <Plus size={14} />, onSelect: () => setAddOpen(true) },
               ]}
             />
