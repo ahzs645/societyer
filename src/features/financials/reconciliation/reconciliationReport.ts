@@ -1,5 +1,6 @@
 import { formatMoney } from "../../../lib/money";
 import type { BrandedReportData, BrandedReportSection } from "../reports/brandedReportTypes";
+import type { XlsxColumn, XlsxRowInput, XlsxSheet } from "../../../lib/xlsx/types";
 import { formatPeriodRange } from "./PeriodStatusPill";
 import type { StatementData } from "./types";
 
@@ -193,4 +194,29 @@ export function reconciliationReportCsv(view: ReconciliationReportView): string[
     if (view.outstandingCount > view.outstanding.length) rows.push(["", `${view.outstandingCount - view.outstanding.length} more items`, ""]);
   }
   return rows;
+}
+
+/**
+ * The report as a sheet, for the Excel / CSV download the other financial
+ * reports use (reports/SheetDownloadMenu): the figures, then the outstanding items.
+ */
+export function reconciliationReportSheet(view: ReconciliationReportView): XlsxSheet {
+  const columns: XlsxColumn[] = [
+    { header: "Date", type: "date" },
+    { header: "Figure or item" },
+    { header: "Amount", type: "accounting", cents: true, currency: view.currency },
+  ];
+  const rows: XlsxRowInput[] = reportFigures(view).map((row) => ({ cells: [null, row.label, row.cents], ...(row.kind ? { style: "subtotal" as const } : {}) }));
+  if (view.books) {
+    rows.push({ cells: [null, "Outstanding items", null], style: "section" });
+    for (const item of view.outstanding) rows.push([item.date || null, item.description, item.amountCents]);
+    if (view.outstandingCount > view.outstanding.length) rows.push([null, `${view.outstandingCount - view.outstanding.length} more items`, null]);
+  }
+  return {
+    name: "Bank reconciliation",
+    columns,
+    rows,
+    title: [view.title, view.accountLabel, `Statement ${view.startDate} to ${view.endDate}`, completedLine(view)],
+    autoFilter: false,
+  };
 }

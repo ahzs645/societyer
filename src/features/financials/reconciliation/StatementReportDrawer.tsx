@@ -1,14 +1,14 @@
 import { useMemo } from "react";
 import { createPortal } from "react-dom";
-import { Download, Printer } from "lucide-react";
+import { Printer } from "lucide-react";
 import { Banner, Drawer } from "../../../components/ui";
 import { Money } from "../../../components/Money";
 import { formatDate } from "../../../lib/format";
-import { downloadDelimitedText, exportFileName, toDelimitedText } from "@/lib/tableExport";
+import { SheetDownloadMenu } from "../reports/SheetDownloadMenu";
 import { ReportPdfDownload } from "../reports/ReportPdfDownload";
 import {
-  reconciliationReportCsv,
   reconciliationReportDocument,
+  reconciliationReportSheet,
   reconciliationReportView,
   reportFigures,
   type ReconciliationReportView,
@@ -17,7 +17,7 @@ import type { StatementData } from "./types";
 
 /**
  * The reconciliation report for one statement, on screen, printable, as a
- * branded PDF and as CSV. Kept with the statement when it was completed.
+ * branded PDF (the shared report header) and as Excel or CSV (the shared report download). Kept with the statement when it was completed.
  */
 export function StatementReportDrawer({
   open,
@@ -35,9 +35,7 @@ export function StatementReportDrawer({
   const view = useMemo(() => reconciliationReportView(data), [data]);
   const document = useMemo(() => reconciliationReportDocument(view), [view]);
   const fileName = `Bank reconciliation ${view.accountLabel} ${view.endDate}`;
-  const downloadCsv = () => {
-    downloadDelimitedText(exportFileName(fileName, "csv"), toDelimitedText(reconciliationReportCsv(view), "csv"), "csv");
-  };
+  const sheet = useMemo(() => () => reconciliationReportSheet(view), [view]);
   return (
     <Drawer
       open={open}
@@ -49,9 +47,7 @@ export function StatementReportDrawer({
           <button type="button" className="btn btn--sm" onClick={() => window.print()} disabled={!canExport}>
             <Printer size={14} aria-hidden="true" /> Print
           </button>
-          <button type="button" className="btn btn--sm" onClick={downloadCsv} disabled={!canExport}>
-            <Download size={14} aria-hidden="true" /> CSV
-          </button>
+          <SheetDownloadMenu fileName={fileName} sheet={sheet} label="Download the reconciliation report as Excel or CSV" disabled={!canExport} />
           <ReportPdfDownload societyId={societyId} report={document} filename={fileName} disabled={!canExport} label="Download PDF" />
         </div>
       }
