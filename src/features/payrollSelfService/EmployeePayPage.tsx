@@ -513,6 +513,13 @@ export function EmployeePayPage() {
       setEnded(data.state === "verify");
     }
   }, [session, data]);
+  const expiresAtISO = data?.state === "ok" ? data.sessionExpiresAtISO : null;
+  useEffect(() => {
+    // The server stops answering after 30 minutes; close the page here too.
+    if (!session || !expiresAtISO) return;
+    const timer = window.setTimeout(() => { setSession(null); setEnded(true); }, Math.max(0, Date.parse(expiresAtISO) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [session, expiresAtISO]);
 
   if (!valid) return <Notice title="This link isn't valid">Check that you opened the whole link from your email, or ask your payroll administrator for a new one.</Notice>;
   if (data === undefined) return <Shell><p className="employee-pay__muted employee-pay__loading" role="status">Loading…</p></Shell>;

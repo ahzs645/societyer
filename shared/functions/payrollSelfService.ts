@@ -746,7 +746,13 @@ async function vacationSummary(ctx: PortableQueryCtx, societyId: string, employe
     .withIndex("by_society_period", (q) => q.eq("societyId", societyId).eq("periodId", period._id))
     .take(501);
   if (requests.length > 500) return null;
-  const balance = vacationTimeBalance(period, requests, today);
+  let balance: ReturnType<typeof vacationTimeBalance>;
+  try {
+    balance = vacationTimeBalance(period, requests, today);
+  } catch {
+    // An entitlement that needs review shows nothing rather than a wrong balance.
+    return null;
+  }
   return { remainingHours: Math.round((balance.remainingMinutes / 60) * 100) / 100, remainingDays: Math.round(balance.remainingDays * 100) / 100, takeBy: balance.takeBy, earnedOn: balance.earnedOn, phase: balance.phase };
 }
 
