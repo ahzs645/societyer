@@ -59,7 +59,7 @@ assert.equal(typeof document.issuerLogoUrl, "string", "the hosted query resolves
 assert.equal((await owner.query(api.invoices.workspace, { societyId: ids.societyId })).invoices.find((row: any) => row._id === id).issuerLogoUrl, document.issuerLogoUrl);
 assert.equal(isOpenStatus(document.status), true);
 assert.equal(deriveInvoiceStatus({ status: "issued", dueDate: "2026-11-01", totalCents: 1000 }, "2026-11-08"), "overdue");
-assert.deepEqual(await owner.mutation(api.invoices.sendReminders, { societyId: ids.societyId, ids: [id] }), { created: 0, skippedNoEmail: 0, skippedNotOpen: 1 });
+assert.deepEqual(await owner.mutation(api.invoices.sendReminders, { societyId: ids.societyId, ids: [id] }), { created: 0, emailed: 0, skippedNoEmail: 0, skippedNotOpen: 1 });
 assert.deepEqual(await counts(), afterIssue, "a finalized but unsent invoice cannot create a reminder email");
 await assert.rejects(() => owner.mutation(api.invoices.upsert, { ...input, id, billToName: "Changed customer" }), /immutable/);
 await assert.rejects(() => owner.mutation(api.invoices.remove, { id }), /Only unpaid drafts/);
@@ -126,7 +126,7 @@ const paidDraft = await owner.mutation(api.invoices.upsert, input);
 await owner.mutation(api.invoices.recordPayment, { id: paidDraft, date: "2026-11-08", amountCents: 1000, method: "cash" });
 assert.deepEqual([(await get(paidDraft)).status, (await get(paidDraft)).sentAtISO], ["issued", undefined]);
 assert.ok((await get(paidDraft)).issuerSnapshot);
-assert.deepEqual(await owner.mutation(api.invoices.sendReminders, { societyId: ids.societyId, ids: [paidDraft] }), { created: 0, skippedNoEmail: 0, skippedNotOpen: 1 }, "a derived partially-paid status must not permit reminders before external sending");
+assert.deepEqual(await owner.mutation(api.invoices.sendReminders, { societyId: ids.societyId, ids: [paidDraft] }), { created: 0, emailed: 0, skippedNoEmail: 0, skippedNotOpen: 1 }, "a derived partially-paid status must not permit reminders before external sending");
 const duplicate = await owner.mutation(api.invoices.duplicate, { id });
 assert.deepEqual([(await get(duplicate)).status, (await get(duplicate)).issuerSnapshot, (await get(duplicate)).externalDelivery, (await get(duplicate)).clientResponse], ["draft", undefined, undefined, undefined]);
 assert.notEqual((await get(duplicate)).number, issued.number);
