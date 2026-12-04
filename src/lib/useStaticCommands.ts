@@ -11,7 +11,7 @@
 import { useMemo } from "react";
 import { useMutation } from "convex/react";
 import { useNavigate } from "react-router-dom";
-import { Calendar, ClipboardList, Download, Eye, FileCheck2, FileCog, FilePlus, FileSignature, Gavel, ListTodo, Package, PenLine, Settings, ShieldCheck, Sparkles, UserPlus, Zap } from "lucide-react";
+import { Calendar, ClipboardList, Download, Eye, EyeOff, FileCheck2, FileCog, FilePlus, FileSignature, Gavel, ListTodo, Package, PenLine, Settings, ShieldCheck, Sparkles, UserPlus, Zap } from "lucide-react";
 import type { ComponentType } from "react";
 import { api } from "./convexApi";
 import { setStoredSocietyId, useSociety } from "../hooks/useSociety";
@@ -20,6 +20,7 @@ import { isDemoMode } from "./demoMode";
 import { canSeedDemoData, maintenanceErrorMessage, seedDemoSociety } from "./maintenanceApi";
 import type { ModuleKey } from "./modules";
 import { organizationVocabulary } from "./organizationVocabulary";
+import { toggleAmountsHidden, useHideAmounts } from "./hideAmounts";
 
 export type StaticCommand = {
   id: string;
@@ -28,6 +29,8 @@ export type StaticCommand = {
   /** Module gate — command is hidden when the module is disabled. */
   module?: ModuleKey;
   permission?: string;
+  /** Extra search terms for the palette. */
+  keywords?: string[];
   run: () => void | Promise<void>;
 };
 
@@ -38,6 +41,7 @@ export function useStaticCommands(): StaticCommand[] {
   const seedSharedViews = useMutation(api.views.seedGovernanceDataTableViews);
   // "AGM" is society vocabulary; a corporation holds an annual meeting.
   const meetingLabel = society ? organizationVocabulary(society).annualMeeting : "AGM";
+  const [amountsAreHidden] = useHideAmounts();
 
   // Seeding is a demo/developer tool: keep it out of real workspaces.
   const showSeedCommands = (import.meta.env.DEV || isDemoMode()) && canSeedDemoData();
@@ -139,6 +143,15 @@ export function useStaticCommands(): StaticCommand[] {
         run: () => navigate("/app/transaction-rules?intent=new"),
       },
       {
+        // The eye switch (lib/hideAmounts): masks dollar amounts for screen sharing.
+        id: "action-toggle-hide-amounts",
+        permission: "financials:read",
+        label: amountsAreHidden ? "Show dollar amounts" : "Hide dollar amounts",
+        icon: amountsAreHidden ? Eye : EyeOff,
+        keywords: ["hide amounts", "show amounts", "private mode", "privacy", "screen sharing", "presentation", "mask balances"],
+        run: () => toggleAmountsHidden(),
+      },
+      {
         id: "action-invite-teammate",
         permission: "users:write",
         label: "Invite teammate",
@@ -206,6 +219,6 @@ export function useStaticCommands(): StaticCommand[] {
           ]
         : []),
     ],
-    [meetingLabel, navigate, seedSharedViews, showSeedCommands, society, toast],
+    [amountsAreHidden, meetingLabel, navigate, seedSharedViews, showSeedCommands, society, toast],
   );
 }

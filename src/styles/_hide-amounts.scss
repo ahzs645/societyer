@@ -1,0 +1,95 @@
+@use "tokens" as *;
+
+/* Hide amounts (lib/hideAmounts.ts): while <html data-hide-amounts="on">,
+ * amounts are masked on screen for a treasurer sharing it. The digits stay
+ * in the layout, unseen, so nothing changes width. Screen only: printing a
+ * page shows its figures. */
+@media screen {
+  html[data-hide-amounts="on"] {
+    .money:not(.money--empty),
+    .stat-tile--money .stat__value,
+    .chart-tooltip__value,
+    .budget-bar__values,
+    .ranked-bars__values {
+      color: transparent !important;
+      text-decoration-color: transparent;
+      text-shadow: none;
+      background: token('bg-tertiary');
+      border-radius: 4px;
+      user-select: none;
+    }
+    .money .money__cents,
+    .stat-tile--money .stat__value * {
+      color: transparent !important;
+      background: transparent;
+    }
+    .chart-axis-label--value,
+    .chart-ref-label,
+    .sankey__value {
+      fill: transparent;
+    }
+  }
+}
+
+/* The eye switch, in the sidebar header, the icon rail and the phone top bar. */
+.hide-amounts-toggle.is-on {
+  color: token('accent-text');
+  background: token('accent-soft');
+}
+.mobile-topbar .hide-amounts-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: token('control-h-touch');
+  min-height: token('control-h-touch');
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: token('text-secondary');
+  &.is-on {
+    color: token('accent-text');
+    background: token('accent-soft');
+  }
+}
+
+/* "Amounts hidden": shown while the switch is on, floating so it moves
+ * nothing; on phones it sits above the bottom bar. */
+.hidden-amounts-indicator {
+  position: fixed;
+  left: 50%;
+  bottom: token('s-4');
+  transform: translateX(-50%);
+  z-index: token('z-toast');
+  display: inline-flex;
+  align-items: center;
+  gap: token('s-2');
+  max-width: calc(100vw - 32px);
+  padding: token('s-1') token('s-1') token('s-1') token('s-3');
+  border: 1px solid token('border-color-medium');
+  border-radius: 999px;
+  background: token('bg-inverted-primary');
+  color: token('text-inverse');
+  box-shadow: token('shadow-md');
+  font-size: token('fs-sm');
+  white-space: nowrap;
+  .hidden-amounts-indicator__show {
+    min-height: 32px;
+    padding: 0 token('s-3');
+    border: 0;
+    border-radius: 999px;
+    background: token('bg-primary');
+    color: token('text-primary');
+    font: inherit;
+    font-weight: token('fw-medium');
+    cursor: pointer;
+  }
+  @media (max-width: 980px) {
+    bottom: calc(52px + env(safe-area-inset-bottom, 0px) + #{token('s-2')});
+    .hidden-amounts-indicator__show { min-height: token('control-h-touch'); }
+  }
+  @media print {
+    display: none;
+  }
+}

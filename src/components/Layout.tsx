@@ -187,6 +187,7 @@ import { SetupPill } from "./SetupPill";
 import { SetupReturnBanner } from "./SetupReturnBanner";
 import { GroupBySpotlight } from "./GroupBySpotlight";
 import { Tooltip } from "./Tooltip";
+import { HiddenAmountsIndicator, HideAmountsToggle } from "./HideAmountsToggle";
 import { ShortcutHint } from "./ShortcutHint";
 import { openShortcutHelp } from "./ShortcutHelp";
 import { navParentForPath, navRouteForPath } from "../lib/navTree";
@@ -720,6 +721,8 @@ export function Layout() {
   const pinnedRouteSet = useMemo(() => new Set(pinnedRoutes), [pinnedRoutes]);
   const pinnedNav = useMemo(() => getPinnedNav(pinnedRoutes), [pinnedRoutes]);
   const { can } = usePermissions();
+  // The hide-amounts switch is for people who see the books.
+  const canSeeFinance = can("financials:read");
   // Paperless is opt-in per workspace: its page joins the menu once it's connected
   // (until then, Integrations has the "Connect Paperless" entry).
   const paperlessConnected = usePaperlessConnected(society?._id, isModuleEnabled(society, "paperless") && can("documents:read"));
@@ -1371,6 +1374,8 @@ export function Layout() {
               {/* On mobile the bell + search live in the persistent top bar; keep
                * them out of the drawer to avoid duplicate controls. */}
               {!isMobileNav && <NotificationBellSafe />}
+              {/* Hide dollar amounts for screen sharing (on phones it sits in the top bar). */}
+              {!isMobileNav && canSeeFinance && <HideAmountsToggle variant="sidebar" />}
               {/* Opens the AI assistant chat over the page. Not a duplicate of
                 * the "AI agents" page (where agents are set up). */}
               {!aiChatHidden && (
@@ -1459,6 +1464,7 @@ export function Layout() {
                     </Tooltip>
                   )}
                   <span className="sidebar-rail__bell"><NotificationBellSafe /></span>
+                  {canSeeFinance && <HideAmountsToggle variant="rail" />}
                 </div>
                 <SidebarRail
                   favorites={railFavorites}
@@ -2079,9 +2085,11 @@ export function Layout() {
               <span>{t("common.search")}</span>
             </button>
             <SetupPill variant="topbar" />
+            {canSeeFinance && <HideAmountsToggle variant="topbar" />}
             <NotificationBellSafe />
           </header>
         )}
+        <HiddenAmountsIndicator />
 
         <div className="main" id="main-content" role="main" ref={mainRef} tabIndex={-1}>
           <div className="workbench">
