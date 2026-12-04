@@ -41,6 +41,9 @@ import {
   readRunCostDrafts,
 } from "./PayrollRunEmployerCostsFields";
 import { PayrollRuleEditionPicker } from "./PayrollRuleEditionPicker";
+import { PAYROLL_STATUS, payrollRunTypeLabel } from "./payrollStatus";
+import type { PayrollCalculationCosts } from "../../../shared/payrollReports";
+import { formatDate } from "../../lib/format";
 
 export type PayrollRecordSummary = {
   _id: string;
@@ -53,6 +56,12 @@ export type PayrollRecordSummary = {
   employeeIds: string[];
   totals?: { netCents: number; employerCostCents: number };
   blockerCount?: number;
+  payRunId?: string;
+  reversedDate?: string;
+  /** Employer costs beyond CPP and EI (shared/payrollReports.ts). */
+  employerCosts?: PayrollCalculationCosts;
+  /** The finalized run's journal reached the books. */
+  posted?: boolean;
 };
 type AdjustmentDraft = {
   employeeId: string;
@@ -289,7 +298,7 @@ export function PayrollRunForm({
             />
           </Field>
           <SelectInput
-            label="Correction of calculation"
+            label="Corrects pay run"
             name="correctionOfId"
             value={value?.correctionOfId}
             optional
@@ -302,14 +311,14 @@ export function PayrollRunForm({
                 )
                 .map((row) => ({
                   value: row._id,
-                  label: `${row.payDate} · ${row.runType} · ${row._id}`,
+                  label: `${formatDate(row.payDate)} · ${payrollRunTypeLabel(row.runType)} · ${PAYROLL_STATUS[row.status as keyof typeof PAYROLL_STATUS]?.label ?? row.status}`,
                 })),
               ...(value?.correctionOfId &&
               !records.some((row) => row._id === value.correctionOfId)
                 ? [
                     {
                       value: value.correctionOfId,
-                      label: `Retained correction source · ${value.correctionOfId}`,
+                      label: "The pay run being corrected (from an earlier year)",
                     },
                   ]
                 : []),

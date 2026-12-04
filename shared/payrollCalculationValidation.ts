@@ -1,3 +1,4 @@
+import { generatePaySchedule, payScheduleDates, validatePayScheduleSettings, type PayScheduleSettings } from "./payrollPaySchedule";
 import { emptyPayrollYtd, type PayrollDeductionYtd } from "./payrollDeductions";
 import type {
   CalculationInput,
@@ -124,7 +125,7 @@ export function cleanPayrollEmployer(raw: unknown): EmployerSettingsFields {
     year = payrollYear(row.year),
     payFrequency = choice(
       row.payFrequency,
-      ["weekly", "biweekly", "semimonthly", "monthly"] as const,
+      ["weekly", "biweekly", "semimonthly", "monthly", "quarterly", "annual"] as const,
       "pay frequency",
     );
   const payDates = idList(row.payDates, "Annual regular pay calendar", 54)
@@ -134,11 +135,24 @@ export function cleanPayrollEmployer(raw: unknown): EmployerSettingsFields {
     throw new Error(
       "Every regular pay date must belong to the employer schedule year.",
     );
+  if (row.paySchedule != null) {
+    // A generated schedule and its dates must agree, so regenerating never
+    // silently changes a reviewed calendar.
+    const generated = payScheduleDates(
+      generatePaySchedule(payFrequency, payrollObject(row.paySchedule) as PayScheduleSettings, year),
+    );
+    if (generated.join(",") !== payDates.join(","))
+      throw new Error(
+        "The pay dates don't match the pay schedule. Generate the dates again from the schedule, or change single dates in the preview.",
+      );
+  }
   const counts = {
     weekly: [52, 53],
     biweekly: [26, 27],
     semimonthly: [24],
     monthly: [12],
+    quarterly: [4],
+    annual: [1],
   }[payFrequency];
   if (!counts.includes(payDates.length))
     throw new Error(
@@ -288,6 +302,12 @@ export function cleanPayrollEmployer(raw: unknown): EmployerSettingsFields {
     year,
     payFrequency,
     payDates,
+    paySchedule:
+      row.paySchedule == null
+        ? undefined
+        : validatePayScheduleSettings(
+            payrollObject(row.paySchedule) as PayScheduleSettings,
+          ),
     eiEmployerMultiplier: multiplier,
     reducedEiRateEvidence,
     ehtEmployerClass: choice(

@@ -4,6 +4,7 @@ import type {
   PortableQuery,
 } from "../portable/ctx";
 import { getOwned, principalUserId } from "./access";
+import { payrollCalculationCosts } from "../payrollReports";
 import { requirePermissionPortable } from "./permissions";
 import {
   resolutionCalendarDate,
@@ -379,6 +380,10 @@ export async function workspacePortable(
           blockerCount: result.blockers.length,
           payRunId: row.payRunId,
           reversedDate: row.reversedDate,
+          // For payroll reports and the payroll home: employer costs beyond
+          // CPP and EI, and whether the run reached the books.
+          employerCosts: payrollCalculationCosts(result),
+          posted: Boolean(row.journalEntryIds?.length),
         };
       }
       if (args.collection === "recorded_runs") return payrollSafeRun(row);

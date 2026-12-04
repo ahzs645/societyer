@@ -7,6 +7,8 @@ const frequency = v.union(
   v.literal("biweekly"),
   v.literal("semimonthly"),
   v.literal("monthly"),
+  v.literal("quarterly"),
+  v.literal("annual"),
 );
 const runType = v.union(
   v.literal("regular"),
@@ -54,6 +56,16 @@ const employer = {
   year: v.number(),
   payFrequency: frequency,
   payDates: v.array(v.string()),
+  // How payDates was generated (shared/payrollPaySchedule.ts); absent on
+  // calendars typed in before schedules were generated.
+  paySchedule: v.optional(
+    v.object({
+      firstPayDate: v.string(),
+      payLagDays: v.number(),
+      shiftNonBusinessDays: v.boolean(),
+      overrides: v.optional(v.array(v.object({ scheduled: v.string(), actual: v.string() }))),
+    }),
+  ),
   eiEmployerMultiplier: v.number(),
   reducedEiRateEvidence: v.optional(v.string()),
   ehtEmployerClass: v.union(

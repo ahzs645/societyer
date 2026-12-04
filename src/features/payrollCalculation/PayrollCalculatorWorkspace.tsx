@@ -206,6 +206,7 @@ export function PayrollCalculatorWorkspace({
         recordId={recordId}
         canWrite={canWrite}
         onOpen={(id) => navigate("records", id)}
+        onNew={() => navigate("calculate")}
         onEdit={prepare}
         onReplacement={(value) => prepare(value)}
       />
@@ -274,7 +275,7 @@ export function PayrollCalculatorWorkspace({
     <div className="page payroll-calculator">
       <PageHeader
         title="Payroll calculator"
-        subtitle={`${organizationName} · Reviewed earnings, source-backed deductions, and retained payroll records.`}
+        subtitle={`${organizationName} · Calculate pay, deductions and employer costs, then approve and keep each pay run.`}
         info={COVERAGE_INFO}
         actions={
           <>

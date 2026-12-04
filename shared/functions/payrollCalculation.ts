@@ -4,3 +4,5 @@ export { workspacePortable, saveEmployerSettingsPortable, saveProfilePortable, s
 export { previewPortable } from "./payrollCalculationAdapter";
 export { saveDraftPortable, approvePortable, finalizePortable, reversePortable, recordPaymentPortable } from "./payrollCalculationLifecycle";
 export { exportContextPortable } from "./payrollCalculationExports";
+export { payrollHomePortable as homePortable } from "./payrollHome";
+export { saveTimesheetPortable } from "./payrollTimesheet";

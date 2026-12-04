@@ -13,6 +13,8 @@ export type StaticFieldDefinition = Pick<FieldMetadata, "name" | "label" | "fiel
   isReadOnly?: boolean;
   /** The column's footer total when the table shows totals (e.g. "sum" for money); none unless set. */
   aggregate?: AggregateOperation;
+  /** One line explaining the column, shown when pointing at its header. */
+  description?: string;
 };
 
 /** The default view's group-by, naming its field by `name` (the reader can still change it). */
@@ -65,6 +67,7 @@ export function staticRecordTable({
     objectMetadataId: id,
     name: definition.name,
     label: definition.label,
+    ...(definition.description ? { description: definition.description } : {}),
     fieldType: definition.fieldType,
     config: definition.config ?? {},
     defaultValue: undefined,
