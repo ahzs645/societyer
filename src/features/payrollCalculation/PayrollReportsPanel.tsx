@@ -19,6 +19,7 @@ import {
   type PayrollReportRange,
 } from "../../../shared/payrollReports";
 import type { EmployeeProfileFields } from "../../../shared/payrollCalculation";
+import { PAYROLL_PEOPLE_REPORT_REFUSAL, payrollReportListsPeople } from "../../../shared/payrollPeopleAccess";
 import { Menu } from "../../components/Menu";
 import { Money } from "../../components/Money";
 import { Select } from "../../components/Select";
@@ -271,7 +272,11 @@ export function PayrollReportsPanel({ societyId, workspace }: { societyId: strin
     }
   }, [canReadPeople, costs, deductionsBy, employees, range, rateChanges, registerBy, reportId, waiting, workspace]);
   const meta = REPORTS.find((entry) => entry.id === reportId)!;
-  const hasRows = Boolean(report?.rows.some((row) => row.kind === "data"));
+  // Reports that list people are refused without employee access: the server
+  // sends such a reader totals only (shared/payrollPeopleAccess.ts), and the
+  // screen says so rather than showing an empty or partial table.
+  const refusal = report?.refused ?? (!canReadPeople && payrollReportListsPeople(reportId, registerBy) ? PAYROLL_PEOPLE_REPORT_REFUSAL : null);
+  const hasRows = !refusal && Boolean(report?.rows.some((row) => row.kind === "data"));
   const periodText = range ? `${formatDate(range.from)} to ${formatDate(range.to)}` : "";
   const title = report ? [`${report.title}: ${report.subtitle}`, periodText] : [];
   const fileName = report && range ? `${report.title} ${range.from} to ${range.to}` : "Payroll report";
@@ -315,14 +320,19 @@ export function PayrollReportsPanel({ societyId, workspace }: { societyId: strin
         {range ? ` ${periodText}.` : ""}
       </p>
       {loadError && <Banner tone="danger" title="Couldn't load everything this report needs">{loadError}</Banner>}
-      {(reportId === "roster" || reportId === "employer_costs") && !canReadPeople && (
+      {refusal && (
         <Banner tone="info" title="This report needs access to employee records">
-          Ask an owner or admin for employee access to see {reportId === "roster" ? "the roster" : "EHT, WorkSafeBC and benefit costs"}.
+          {refusal}
+        </Banner>
+      )}
+      {reportId === "employer_costs" && !canReadPeople && (
+        <Banner tone="info" title="Some employer costs need access to employee records">
+          EHT, WorkSafeBC and benefit costs come from the calculated pay runs, which need employee access. Ask an owner or admin.
         </Banner>
       )}
       {preset === "custom" && !range && <p className="muted">Choose a start and end date, with the start first.</p>}
       {range && waiting && !loadError && <SkeletonRows rows={6} columns={4} />}
-      {report && !hasRows && (
+      {report && !hasRows && !refusal && (
         <EmptyState
           title="Nothing in this period"
           description={reportId === "roster" ? "No one was employed in this period. Add staff under Employees." : "No pay runs were paid in this period. Choose another period, or add a pay run from the Pay runs tab."}

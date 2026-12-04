@@ -300,6 +300,7 @@
     "test:authenticator-browser": "tsx scripts/check-authenticator-browser.ts",
     "test:document-security": "tsx scripts/check-document-security.ts",
     "test:payroll-document-access": "tsx scripts/check-payroll-document-access.ts",
+    "test:payroll-people-access": "tsx scripts/check-payroll-people-access.ts",
     "test:payroll-self-service": "tsx scripts/check-payroll-self-service.ts",
     "test:document-upload-binding": "tsx scripts/check-document-upload-binding.ts",
     "test:integration-settings": "tsx scripts/check-integration-settings.ts",

@@ -35,6 +35,7 @@ import { ImportedPayStatements } from "./ImportedPayStatements";
 import { ImportedPayRunDetails, isProviderImportedRun } from "./ImportedPayRun";
 import { PayRunLedgerPanel } from "../payrollCalculation/PayrollLedgerControls";
 import { PAY_RUN_STATUS_LABELS, payRunSourceLabel, payRunStatus, payRunTypeLabel, type PayRunStatus } from "../../../shared/payrollLabels";
+import { PAYROLL_TOTALS_ONLY_MESSAGE } from "../../../shared/payrollPeopleAccess";
 import { StatusPill, type StatusMeaning } from "../../components/StatusPill";
 
 const AMOUNT_FIELDS = [
@@ -100,6 +101,9 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
   const [loadedAt, setLoadedAt] = useState(0);
   const activeEmployees = useMemo(() => (employees || []).filter((employee) => employee.active), [employees]);
   const frozen = !!run?.calculationId, editable = canWrite && !frozen;
+  // Without employee access the run comes as totals only (shared/payrollPeopleAccess.ts):
+  // its amounts stay as they are; dates, provider details and notes can still change.
+  const detailHidden = Boolean(run?.employeeDetailWithheld), amountsEditable = editable && !detailHidden;
   const draftAmounts = (value?: Record<string, unknown>) => Object.fromEntries(AMOUNT_FIELDS.map(([key]) => [key, value ? ["federalTaxCents", "provincialTaxCents", "additionalIncomeTaxCents"].includes(key) && value[key] === undefined ? "" : centsToInput(Number(value[key] || 0)) : ""])) as Record<AmountKey, string>;
   useEffect(() => {
     if (!open) return;
@@ -161,7 +165,7 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
           ...(correctsRunId.trim() && { correctsRunId: correctsRunId.trim() }),
           // Unspecified responsibilities on a new correction inherit from its original run.
           ...(run || handles.remittances || handles.slips ? { providerHandles: handles } : {}),
-          ...(byEmployee ? { lines: lineTotals.lines } : { ...totals, ...(run?.lines.length ? { clearLines: true } : {}) }),
+          ...(detailHidden ? {} : byEmployee ? { lines: lineTotals.lines } : { ...totals, ...(run?.lines.length ? { clearLines: true } : {}) }),
         }),
         notes,
       });
@@ -212,14 +216,15 @@ export function PayRunDrawer({ open, onClose, societyId, run, employees, canWrit
       <Checkbox checked={handles.slips} onChange={(slips) => setHandles({ ...handles, slips })} label={`${identity.providerName.trim() || "The provider"} filed the year-end slips`} hint="No draft T4 or slip deadline is created for this run." disabled={!editable} />
     </FieldRow> : null}
     {['correction', 'reversal'].includes(identity.runType) && <FieldRow><Field label="Original pay run ID"><input className="input" value={identity.correctsRunId} onChange={(event) => setIdentity({ ...identity, correctsRunId: event.target.value })} disabled={!editable} /></Field><Field label="Or original provider run ID"><input className="input" value={identity.correctionOfProviderRunId} onChange={(event) => setIdentity({ ...identity, correctionOfProviderRunId: event.target.value })} disabled={!editable} /></Field></FieldRow>}
-    <Checkbox checked={byEmployee} onChange={(value) => { if (!value) setAmounts(draftAmounts(lineTotals)); setByEmployee(value); }} label={run?.lines.length ? "Keep employee detail (turn off to replace it with aggregate totals)" : "Enter amounts by employee"} disabled={!editable} />
+    {detailHidden ? <InspectorNote title="Totals only">{PAYROLL_TOTALS_ONLY_MESSAGE} This run has amounts for {run?.headcount === 1 ? "one employee" : `${run?.headcount ?? 0} employees`}, so its totals can only be changed by someone who can see them.</InspectorNote>
+      : <Checkbox checked={byEmployee} onChange={(value) => { if (!value) setAmounts(draftAmounts(lineTotals)); setByEmployee(value); }} label={run?.lines.length ? "Keep employee detail (turn off to replace it with aggregate totals)" : "Enter amounts by employee"} disabled={!editable} />}
     {byEmployee ? <section className="register-section"><h3 className="register-section__title">By employee</h3>{lines.map((line, index) => <fieldset className="register-employee" key={`${index}-${line.employeeId || line.providerEmployeeId || 'manual'}`}><legend>{line.employeeName || `Employee ${index + 1}`}</legend>
       <FieldRow>{employees?.length ? <Field label="Linked employee"><Select value={line.employeeId || ''} onChange={(employeeId) => updateLine(index, { employeeId: employeeId || undefined, employeeName: employees.find((employee) => employee._id === employeeId)?.name || line.employeeName })} options={employees.map((employee) => ({ value: employee._id, label: employee.name }))} clearable clearLabel="Unlinked provider employee" disabled={!editable} /></Field> : null}<Field label="Employee name"><input className="input" value={line.employeeName} onChange={(event) => updateLine(index, { employeeName: event.target.value })} disabled={!editable} /></Field><Field label="Provider employee ID"><input className="input" value={line.providerEmployeeId || ''} onChange={(event) => updateLine(index, { providerEmployeeId: event.target.value || undefined })} disabled={!editable} /></Field></FieldRow>
       <div className="register-money-grid">{AMOUNT_FIELDS.map(([key, label]) => <MoneyField key={key} label={label} value={line.amounts[key] || ''} onChange={(value) => updateLine(index, { amounts: { ...line.amounts, [key]: value } })} disabled={!editable} />)}</div>
       {editable && <button className="btn btn--sm" onClick={() => estimateStandard(index)}>Fill standard employer shares and net</button>}
       {editable && lines.length > 1 && <button className="btn btn--sm btn--ghost btn--danger-text" onClick={() => setLines((previous) => previous.filter((_, i) => i !== index))}>Remove employee line</button>}
     </fieldset>)}{editable && <button className="btn btn--sm" onClick={() => setLines([...lines, { employeeName: '', amounts: draftAmounts() }])}>Add employee line</button>}<p className="register-hint">Standard shares fill matching CPP/CPP2 and 1.4× EI only when selected. Keep actual provider amounts, including any approved reduced EI multiplier.</p></section>
-      : <section className="register-section"><h3 className="register-section__title">Run totals</h3><div className="register-money-grid">{AMOUNT_FIELDS.map(([key, label]) => <MoneyField key={key} label={label} value={amounts[key] || ''} onChange={(value) => setAmounts({ ...amounts, [key]: value })} disabled={!editable} />)}</div></section>}
+      : <section className="register-section"><h3 className="register-section__title">Run totals</h3><div className="register-money-grid">{AMOUNT_FIELDS.map(([key, label]) => <MoneyField key={key} label={label} value={amounts[key] || ''} onChange={(value) => setAmounts({ ...amounts, [key]: value })} disabled={!amountsEditable} />)}</div></section>}
     {run?.providerHandles && (run.providerHandles.remittances || run.providerHandles.slips) ? <InspectorNote title={providerHandledLabel(run)}>Kept for the register and employees' year-to-date figures. Societyer does not create {run.providerHandles.remittances && run.providerHandles.slips ? "remittances or slips" : run.providerHandles.remittances ? "remittances" : "slips"} for this run.</InspectorNote> : null}
     <dl className="register-summary"><div><dt>Taxable gross</dt><dd><Money cents={totals.grossCents} /></dd></div><div><dt>Net cash pay</dt><dd><Money cents={totals.netCents} /></dd></div><div><dt>Owed to the CRA, including CPP2</dt><dd><Money cents={remittableCents(totals)} /></dd></div></dl>
     {payRunDifferenceCents(totals) !== 0 && <InspectorNote tone="warn" title="The amounts don't add up">Taxable gross, less non-cash benefits, plus non-taxable cash, less employee deductions differs from the recorded net cash by <Money cents={payRunDifferenceCents(totals)} />.</InspectorNote>}

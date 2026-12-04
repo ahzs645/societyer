@@ -18,23 +18,27 @@ const SEAT_SCOPE: Record<string, { can: string[]; cannot: string[] }> = {
     can: [
       "Read the books, reports and reconciliations",
       "Open the receipts, bills and statements behind them",
+      "See payroll as totals for each pay run and period",
       "Propose adjusting entries for the treasurer to approve",
       "Download the year-end hand-off pack",
     ],
     cannot: [
       "Change transactions, approve anything or close the books",
-      "See people records, meetings, governance documents or payroll records",
+      "See people records, meetings or governance documents",
+      "See what any one person is paid, their pay statements or year-end slips",
     ],
   },
   Bookkeeper: {
     can: [
       "Enter and categorize transactions, bills and invoices",
       "Open the receipts, bills and statements behind them",
+      "See payroll as totals for each pay run and period",
       "Propose adjusting entries and export the books",
     ],
     cannot: [
       "Approve items, close periods or change finance settings",
-      "See people records, meetings, governance documents or payroll records",
+      "See people records, meetings or governance documents",
+      "See what any one person is paid, their pay statements or year-end slips",
     ],
   },
   Treasurer: {
