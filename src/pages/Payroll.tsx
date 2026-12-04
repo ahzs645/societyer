@@ -1,9 +1,9 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Calculator, CalendarClock, ClipboardCheck, FileText, FileUp, Landmark, Plus, Settings2, Users, Wallet } from "lucide-react";
+import { Calculator, CalendarClock, ClipboardCheck, FileText, FileUp, Landmark, Plus, Settings2, Users, Wallet, X } from "lucide-react";
 import { api } from "@/lib/convexApi";
-import { ObjectRecordTable, RecordTableEmpty, TableDate } from "@/platform/record-engine";
+import { ObjectRecordTable, RecordTableEmpty, RecordTablePhoneCard, TableDate } from "@/platform/record-engine";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useSociety } from "../hooks/useSociety";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
@@ -18,34 +18,28 @@ import { Money } from "../components/Money";
 import { MoreActionsMenu } from "../components/MoreActionsMenu";
 import { useToast } from "../components/Toast";
 import { formatDate, pluralize } from "../lib/format";
-import { isScheduledPayRun, periodLabel, REMITTANCE_STATUS_LABEL, ROE_REASONS, ROE_STATUS_LABEL, SLIP_STATUS_LABEL } from "../../shared/businessRegisters";
-import { PayrollImportDrawer, PayRunDrawer, PayrollSettingsDrawer, RemittanceDrawer, RoeDrawer, SlipDrawer } from "../features/businessRegisters/PayrollDrawers";
+import { periodLabel, REMITTANCE_STATUS_LABEL, ROE_REASONS, ROE_STATUS_LABEL, SLIP_STATUS_LABEL } from "../../shared/businessRegisters";
+import { StatusPill, type StatusMeaning } from "../components/StatusPill";
+import { PayrollImportDrawer, PayRunDrawer, PayRunStatusPill, PayrollSettingsDrawer, RemittanceDrawer, RoeDrawer, SlipDrawer } from "../features/businessRegisters/PayrollDrawers";
 import { useOnceWhen } from "../features/businessRegisters/formHelpers";
-import type { PayrollWorkspace } from "../features/businessRegisters/types";
+import type { PayrollWorkspace, RemittanceRow } from "../features/businessRegisters/types";
 import { PayrollSetupPanel } from "../features/financials/planning/PayrollSetupPanel";
 import { PAY_RUN_PARAM, REMITTANCE_PARAM } from "../features/businessRegisters/payrollLinks";
-import { PAY_RUN_STATUS_LABELS, payRunAwaitingBooks, payRunSourceLabel, payRunStatus, payRunTypeLabel, type PayRunStatus } from "../../shared/payrollLabels";
-import { StatusPill, type StatusMeaning } from "../components/StatusPill";
+import { payRunBooksState, payRunExpectedInBooks, payRunSourceLabel, payRunStatus, payRunTypeLabel, type PayrollLedgerStatus, type PayRunStatus } from "../../shared/payrollLabels";
+import type { PayrollHomeSummary } from "../../shared/functions/payrollHome";
 
 const PayrollHomePanel = lazy(() => import("../features/payrollCalculation/PayrollHomePanel").then((module) => ({ default: module.PayrollHomePanel })));
 const PayrollReportsPanel = lazy(() => import("../features/payrollCalculation/PayrollReportsPanel").then((module) => ({ default: module.PayrollReportsPanel })));
 
-const TABS = ["runs", "remittances", "slips", "roes", "reports"] as const;
+// Overview first, as the payroll home; the others are kinds of payroll records.
+const TABS = ["overview", "runs", "remittances", "slips", "roes", "reports"] as const;
 type PayrollTab = (typeof TABS)[number];
 
 /** Beside an open pay run the list keeps its period, pay date, gross and net pay, and its status. */
 const PAY_RUN_KEEP_COLUMNS = ["period", "payDate", "grossCents", "netCents", "status"] as const;
-/** What each pay run status means; its colour comes from StatusPill's one map. */
-const PAY_RUN_STATUS_MEANING: Record<PayRunStatus, StatusMeaning> = {
-  scheduled: "scheduled",
-  recorded: "open",
-  finalized: "open",
-  partly_paid: "partial",
-  paid: "paid",
-  reversed: "void",
-  reversal: "void",
-};
 const PAY_RUN_SUM_COLUMNS = ["grossCents", "deductionsCents", "employerCents", "netCents", "remittableCents"] as const;
+const REMITTANCE_SUM_COLUMNS = ["amountDueCents", "paidCents"] as const;
+const SLIP_SUM_COLUMNS = ["employmentIncomeCents", "cppCents", "eiCents", "incomeTaxCents"] as const;
 
 type DrawerState =
   | { kind: "run"; id: string | null }
@@ -56,8 +50,9 @@ type DrawerState =
   | { kind: "import" }
   | null;
 
-const REMITTANCE_TONE = { paid: "success", partial: "warn", overdue: "danger", due: "warn", unscheduled: "neutral" } as const;
-const SLIP_TONE: Record<string, "success" | "warn" | "neutral"> = { filed: "success", issued: "warn", draft: "neutral" };
+// Each register status by what it means, so its pill matches every other finance list.
+const REMITTANCE_MEANING: Record<string, StatusMeaning> = { paid: "paid", partial: "partial", overdue: "overdue", due: "open", unscheduled: "draft" };
+const SLIP_MEANING: Record<string, StatusMeaning> = { filed: "paid", issued: "open", draft: "draft" };
 
 /**
  * Payroll register: record-keeping for pay runs (entered or imported from a
@@ -72,7 +67,9 @@ export function PayrollPage() {
   const { canWrite } = useFinancePermissions();
   const workspace = useQuery(api.payroll.workspace, society ? { societyId: society._id } : "skip") as PayrollWorkspace | undefined;
   // Which runs have their payroll journal in the books.
-  const ledger = useQuery(api.payroll.ledgerStatus, society ? { societyId: society._id } : "skip") as { runs: Record<string, string>; calculations: Record<string, string> } | undefined;
+  const ledger = useQuery(api.payroll.ledgerStatus, society ? { societyId: society._id } : "skip") as PayrollLedgerStatus | undefined;
+  // Once an employer year (pay schedule) exists, "New pay run" starts a calculation.
+  const home = useQuery(api.payrollCalculation.home, society ? { societyId: society._id } : "skip") as PayrollHomeSummary | undefined;
   const generateSlips = usePermissionedMutation(api.payroll.generateSlips, canWrite);
   const linkProviderDraws = usePermissionedMutation(api.payroll.linkProviderDraws, canWrite);
   // Imported provider runs, paid by now, whose bank draw isn't linked yet.
@@ -93,8 +90,13 @@ export function PayrollPage() {
     }
   };
   const syncDeadlines = useMutation(api.payroll.syncDeadlines);
-  const [tab, setTab] = useUrlTab(TABS, "runs");
+  const [tabParam, setTab] = useUrlTab(TABS, "overview");
   const [searchParams, setSearchParams] = useSearchParams();
+  // A pay run linked without a tab (older links) opens on the pay runs list it steps through.
+  const tab: PayrollTab = !searchParams.get("tab") && searchParams.get(PAY_RUN_PARAM) ? "runs" : tabParam;
+  // ?filter=unposted: the to-do and the finance "Needs you" card open the runs not in the books.
+  const booksFilter = tab === "runs" && searchParams.get("filter") === "unposted";
+  const clearBooksFilter = () => setSearchParams((previous) => { const next = new URLSearchParams(previous); next.delete("filter"); return next; }, { replace: true });
   const [drawer, setDrawer] = useState<DrawerState>(() => searchParams.get("setup") === "1" ? { kind: "settings" } : null);
   // A pay run or remittance opened from its row, or linked from elsewhere,
   // lives in the URL (?run=<id>, ?remittance=<id>); new records stay local.
@@ -109,6 +111,8 @@ export function PayrollPage() {
       next.delete(PAY_RUN_PARAM);
       next.delete(REMITTANCE_PARAM);
       next.set(param, id);
+      // The list stays on its tab behind the open record.
+      if (!next.get("tab")) next.set("tab", param === PAY_RUN_PARAM ? "runs" : "remittances");
       return next;
     });
   };
@@ -135,7 +139,10 @@ export function PayrollPage() {
   }, [society, syncDeadlines]);
   useOnceWhen(Boolean(canWrite && workspace && workspace.deadlineChanges > 0), runSync);
 
-  const runRecords = useMemo(() => (workspace?.runs ?? []).map((run) => ({
+  const runRecords = useMemo(() => (workspace?.runs ?? []).map((run) => {
+    // Posted, awaiting its journal, or not expected (scheduled, reversed, imported history).
+    const books = ledger ? payRunBooksState(run, workspace?.today ?? "", ledger) : null;
+    return {
     ...run,
     period: periodLabel(run.periodStart, run.periodEnd),
     deductionsCents: run.cppEmployeeCents + (run.cpp2EmployeeCents ?? 0) + run.eiEmployeeCents + run.incomeTaxCents + (run.otherDeductionsCents ?? 0),
@@ -143,9 +150,14 @@ export function PayrollPage() {
     balanced: run.differenceCents === 0,
     status: payRunStatus(run, workspace?.today ?? ""),
     runType: run.runType || "regular",
-    // Unknown (null) until the ledger status loads.
-    posted: ledger ? Boolean(run.calculationId ? ledger.calculations[run.calculationId] : ledger.runs[run._id]) : null,
-  })), [workspace?.runs, workspace?.today, ledger]);
+    // "Not in the books" (false) only for runs awaiting their journal, so the
+    // saved view, the ?filter=unposted list and the to-do counts agree.
+    posted: books === "posted" ? true : books === "awaiting" ? false : null,
+    booksState: books,
+    importedHistory: Boolean(ledger) && !payRunExpectedInBooks(run, ledger?.postingStart),
+  };
+  }), [workspace?.runs, workspace?.today, ledger]);
+  const shownRunRecords = useMemo(() => (booksFilter ? runRecords.filter((run) => run.booksState === "awaiting") : runRecords), [booksFilter, runRecords]);
   const slipRecords = workspace?.slips ?? [];
   const roeRecords = useMemo(() => (workspace?.roes ?? []).map((roe) => ({
     ...roe,
@@ -165,6 +177,7 @@ export function PayrollPage() {
     setDrawer(null);
     if (searchParams.has("setup") || searchParams.has(PAY_RUN_PARAM) || searchParams.has(REMITTANCE_PARAM)) {
       const nextParams = new URLSearchParams(searchParams);
+      if (!nextParams.get("tab") && searchParams.has(PAY_RUN_PARAM)) nextParams.set("tab", "runs");
       nextParams.delete("setup");
       nextParams.delete(PAY_RUN_PARAM);
       nextParams.delete(REMITTANCE_PARAM);
@@ -182,10 +195,15 @@ export function PayrollPage() {
     }
   };
 
+  // With a pay schedule set up, a new pay run is calculated; without one (or
+  // for a provider's totals) it is entered by hand, which "More" always offers.
+  const calculates = home !== undefined && !home.scheduleMissing;
+  const enterRun = () => setDrawer({ kind: "run", id: null });
   const primary =
     tab === "slips" ? { label: "New slip", open: () => setDrawer({ kind: "slip", id: null }) }
     : tab === "roes" ? { label: "New record of employment", open: () => setDrawer({ kind: "roe", id: null }) }
-    : { label: "New pay run", open: () => setDrawer({ kind: "run", id: null }) };
+    : calculates ? { label: "New pay run", open: () => navigate("/app/payroll/calculator?tab=calculate") }
+    : { label: "New pay run", open: enterRun };
 
   const next = summary?.nextRemittance;
   const activeRun = openDrawer?.kind === "run" && openDrawer.id ? workspace?.runs.find((row) => row._id === openDrawer.id) ?? null : null;
@@ -214,24 +232,19 @@ export function PayrollPage() {
         }
         actions={
           <>
-            <Link className="btn-action" to="/app/payroll/calculator" aria-label="Payroll calculator">{isMobile ? "Calculator" : "Payroll calculator"}</Link>
-            {/* Phones: these two move into the menu so the header keeps to the title's row. */}
-            {!isMobile && <Link className="btn-action" to="/app/payroll/calculator?tab=tools">Payroll tools</Link>}
-            {!isMobile && <Link className="btn-action" to="/app/financials/planning"><CalendarClock size={12} aria-hidden="true" /> Semester cost planner</Link>}
             <MoreActionsMenu
+              label={isMobile ? "" : "More"}
               items={[
-                ...(isMobile
-                  ? [
-                      { id: "tools", label: "Payroll tools", icon: <Calculator size={14} />, onSelect: () => navigate("/app/payroll/calculator?tab=tools") },
-                      { id: "planner", label: "Semester cost planner", icon: <CalendarClock size={14} />, onSelect: () => navigate("/app/financials/planning") },
-                    ]
-                  : []),
+                ...(calculates ? [{ id: "enter", label: "Enter pay run totals", icon: <Plus size={14} />, disabled: !canWrite || !workspace, onSelect: enterRun }] : []),
                 { id: "import", label: "Import pay runs from CSV", icon: <FileUp size={14} />, disabled: !canWrite, onSelect: () => setDrawer({ kind: "import" }) },
                 ...(unlinkedDraws || workspace?.settings.clearingAccountId
                   ? [{ id: "draws", label: unlinkedDraws ? `Link bank draws (${unlinkedDraws} unlinked)` : "Link bank draws", icon: <Landmark size={14} />, disabled: !canWrite, onSelect: () => void linkDraws() }]
                   : []),
                 { id: "slips", label: `Prepare T4 slips for ${prepYear}`, icon: <FileText size={14} />, disabled: !canWrite || !workspace?.runs.some((run) => run.payDate.startsWith(String(prepYear)) && run.lines.length), onSelect: () => void generate(prepYear) },
                 { id: "settings", label: "Payroll settings", icon: <Settings2 size={14} />, onSelect: () => setDrawer({ kind: "settings" }) },
+                { id: "calculator", label: "Payroll calculator", icon: <Calculator size={14} />, onSelect: () => navigate("/app/payroll/calculator") },
+                { id: "tools", label: "Payroll tools", icon: <Calculator size={14} />, onSelect: () => navigate("/app/payroll/calculator?tab=tools") },
+                { id: "planner", label: "Semester cost planner", icon: <CalendarClock size={14} />, onSelect: () => navigate("/app/financials/planning") },
               ]}
             />
             <button type="button" className="btn-action btn-action--primary" disabled={!canWrite || !workspace} onClick={primary.open}>
@@ -241,70 +254,6 @@ export function PayrollPage() {
         }
       />
 
-      <Suspense fallback={<SkeletonRows rows={3} columns={3} />}>
-        <PayrollHomePanel societyId={society._id} workspace={workspace} />
-      </Suspense>
-
-      <StatStrip className="payroll-stats" ariaLabel="Payroll summary">
-        <StatTile
-          label={`Gross pay, ${currentYear}`}
-          icon={<Wallet size={14} />}
-          value={<Money variant="hero" trimWholeCents cents={summary ? summary.ytdGrossCents : null} />}
-          sub={summary ? `${pluralize(summary.ytdRunCount, "pay run")}${summary.scheduledRunCount ? ` + ${summary.scheduledRunCount} scheduled` : ""}` : undefined}
-          onClick={() => setTab("runs")}
-          pressed={tab === "runs"}
-          actionLabel="Show pay runs"
-        />
-        <StatTile
-          label="Owed to the CRA"
-          icon={<Landmark size={14} />}
-          value={<Money variant="hero" trimWholeCents cents={summary ? summary.outstandingCents : null} />}
-          tone={summary?.overdueRemittanceCount ? "danger" : "neutral"}
-          sub={next ? `Next due ${formatDate(next.dueDate)}` : summary ? "Nothing due" : undefined}
-          subTone={summary?.overdueRemittanceCount ? "danger" : undefined}
-          onClick={() => setTab("remittances")}
-          pressed={tab === "remittances"}
-          actionLabel="Show remittances"
-        />
-        <StatTile
-          label={`${slipYear} slips`}
-          icon={<FileText size={14} />}
-          compact
-          value={summary ? (summary.slipCount ? `${summary.slipsFiled} of ${summary.slipCount} filed` : "None yet") : "—"}
-          sub={summary ? `Due ${formatDate(summary.slipDeadline)}` : undefined}
-          subTone={summary && workspace && summary.slipsFiled < summary.slipCount && summary.slipDeadline < workspace.today ? "warn" : undefined}
-          onClick={() => setTab("slips")}
-          pressed={tab === "slips"}
-          actionLabel="Show year-end slips"
-        />
-        <StatTile
-          label={`Source deductions, ${currentYear}`}
-          icon={<CalendarClock size={14} />}
-          value={<Money variant="hero" trimWholeCents cents={summary ? summary.ytdRemittableCents : null} />}
-          sub={summary?.scheduledRunCount ? "CPP, CPP2, EI and income tax, paid runs only" : "CPP, CPP2, EI and income tax"}
-        />
-        <StatTile
-          label={`CPP2, ${currentYear}`}
-          icon={<Landmark size={14} />}
-          value={<Money variant="hero" trimWholeCents cents={summary ? summary.ytdCpp2EmployeeCents + summary.ytdCpp2EmployerCents : null} />}
-          sub="Employee and employer additional CPP"
-          onClick={() => setTab("runs")}
-          actionLabel="Show CPP2 pay run amounts"
-        />
-      </StatStrip>
-
-      {employees && employees.length === 0 && (
-        <p className="register-hint register-hint--banner">
-          <Users size={14} aria-hidden="true" /> You can enter totals for the whole pay run. Add staff in <Link to="/app/employees">Employees</Link> to track individual amounts and prepare T4 slips.
-        </p>
-      )}
-
-      <PayrollSetupPanel
-        societyId={society._id}
-        context="payroll"
-        onOpenSettings={() => setDrawer({ kind: "settings" })}
-        frame={(panel, summary) => <MobileFold title="Payroll setup" summary={summary}>{panel}</MobileFold>}
-      />
 
       <Tabs<PayrollTab>
         value={tab}
@@ -312,6 +261,7 @@ export function PayrollPage() {
         tabRoles
         ariaLabel="Payroll records"
         items={[
+          { id: "overview", label: "Overview" },
           { id: "runs", label: "Pay runs", count: workspace?.runs.length ?? null },
           { id: "remittances", label: "Remittances", count: summary?.openRemittanceCount || null },
           { id: "slips", label: "Year-end slips", count: workspace?.slips.length ?? null },
@@ -320,43 +270,139 @@ export function PayrollPage() {
         ]}
       />
 
+      {tab === "overview" && (
+        <>
+          <Suspense fallback={<SkeletonRows rows={3} columns={3} />}>
+            <PayrollHomePanel societyId={society._id} workspace={workspace} ledger={ledger}>
+              <StatStrip className="payroll-stats" ariaLabel="Payroll summary">
+                <StatTile
+                  label={`Gross pay, ${currentYear}`}
+                  icon={<Wallet size={14} />}
+                  value={<Money variant="hero" trimWholeCents cents={summary ? summary.ytdGrossCents : null} />}
+                  sub={summary ? `${pluralize(summary.ytdRunCount, "pay run")}${summary.scheduledRunCount ? ` + ${summary.scheduledRunCount} scheduled` : ""}` : undefined}
+                />
+                <StatTile
+                  label="Owed to the CRA"
+                  icon={<Landmark size={14} />}
+                  value={<Money variant="hero" trimWholeCents cents={summary ? summary.outstandingCents : null} />}
+                  tone={summary?.overdueRemittanceCount ? "danger" : "neutral"}
+                  sub={next ? `Next due ${formatDate(next.dueDate)}` : summary ? "Nothing due" : undefined}
+                  subTone={summary?.overdueRemittanceCount ? "danger" : undefined}
+                />
+                <StatTile
+                  label={`${slipYear} slips`}
+                  icon={<FileText size={14} />}
+                  compact
+                  value={summary ? (summary.slipCount ? `${summary.slipsFiled} of ${summary.slipCount} filed` : "None yet") : "—"}
+                  sub={summary ? `Due ${formatDate(summary.slipDeadline)}` : undefined}
+                  subTone={summary && workspace && summary.slipsFiled < summary.slipCount && summary.slipDeadline < workspace.today ? "warn" : undefined}
+                />
+                <StatTile
+                  label={`Source deductions, ${currentYear}`}
+                  icon={<CalendarClock size={14} />}
+                  value={<Money variant="hero" trimWholeCents cents={summary ? summary.ytdRemittableCents : null} />}
+                  sub={summary?.scheduledRunCount ? "CPP, CPP2, EI and income tax, paid runs only" : "CPP, CPP2, EI and income tax"}
+                />
+                <StatTile
+                  label={`CPP2, ${currentYear}`}
+                  icon={<Landmark size={14} />}
+                  value={<Money variant="hero" trimWholeCents cents={summary ? summary.ytdCpp2EmployeeCents + summary.ytdCpp2EmployerCents : null} />}
+                  sub="Employee and employer additional CPP"
+                />
+              </StatStrip>
+            </PayrollHomePanel>
+          </Suspense>
+
+          {employees && employees.length === 0 && (
+            <p className="register-hint register-hint--banner">
+              <Users size={14} aria-hidden="true" /> You can enter totals for the whole pay run. Add staff in <Link to="/app/employees">Employees</Link> to track individual amounts and prepare T4 slips.
+            </p>
+          )}
+
+          <PayrollSetupPanel
+            societyId={society._id}
+            context="payroll"
+            onOpenSettings={() => setDrawer({ kind: "settings" })}
+            frame={(panel, summary) => <MobileFold title="Payroll setup" summary={summary}>{panel}</MobileFold>}
+          />
+        </>
+      )}
+
+      {booksFilter && (
+        <p className="bills-page__filter" role="status">
+          Showing finished pay runs not posted to the books ({pluralize(shownRunRecords.length, "run")})
+          <button type="button" className="btn btn--ghost btn--sm" onClick={clearBooksFilter}>
+            <X size={12} aria-hidden="true" /> Clear
+          </button>
+        </p>
+      )}
+
       {tab === "runs" && (
         <ObjectRecordTable
           societyId={society._id}
           nameSingular="payRun"
-          label="All pay runs"
+          tableId={booksFilter ? "pay-runs-unposted" : undefined}
+          label={booksFilter ? "Not in the books" : "All pay runs"}
           objectLabel="pay run"
           icon={<Wallet size={14} />}
-          records={runRecords}
+          records={shownRunRecords}
           loading={workspace === undefined}
           onRecordClick={(id) => openLinked(PAY_RUN_PARAM, id)}
           openRecordId={openDrawer?.kind === "run" && activeRun ? activeRun._id : null}
           keepColumns={PAY_RUN_KEEP_COLUMNS}
           sumColumns={PAY_RUN_SUM_COLUMNS}
           renderCell={({ record, field }) => {
-            if (field.name === "payDate") return <span className="num"><TableDate value={record.payDate} />{workspace && isScheduledPayRun(record, workspace.today) && <> <Badge tone="info">Scheduled</Badge></>}</span>;
+            if (field.name === "payDate") return <span className="num"><TableDate value={record.payDate} /></span>;
             if (field.name === "balanced") return record.balanced ? <Badge tone="success">Adds up</Badge> : <Badge tone="warn">Check amounts</Badge>;
-            if (field.name === "status") return <StatusPill meaning={PAY_RUN_STATUS_MEANING[record.status as PayRunStatus]}>{PAY_RUN_STATUS_LABELS[record.status as PayRunStatus]}</StatusPill>;
+            if (field.name === "status") return <PayRunStatusPill status={record.status as PayRunStatus} />;
             if (field.name === "runType") return <span>{payRunTypeLabel(record.runType)}</span>;
             if (field.name === "posted") {
-              if (record.posted === null) return <span className="muted">…</span>;
-              if (record.posted) return <Badge tone="success">Posted</Badge>;
-              // A scheduled run isn't due in the books yet; a reversal follows its
-              // original; a run reversed before posting needs nothing. The payroll
-              // home's to-do counts the same runs.
-              return payRunAwaitingBooks(record.status, false) ? <Badge tone="warn">Not posted</Badge> : <span className="muted">—</span>;
+              if (record.booksState === null) return <span className="muted">…</span>;
+              if (record.booksState === "posted") return <Badge tone="success">Posted</Badge>;
+              if (record.booksState === "awaiting") return <Badge tone="warn">Not posted</Badge>;
+              // Imported before the workspace began posting payroll: its bank
+              // payment or imported books usually carry it, so it isn't a to-do.
+              // A scheduled run isn't due yet; a reversal follows its original.
+              if (record.importedHistory && record.status !== "scheduled" && record.status !== "reversed" && record.status !== "reversal")
+                return <span className="muted" title="Imported from before you started posting payroll to the books. Its bank payment or imported books usually carry it already.">Not posted</span>;
+              return <span className="muted">—</span>;
             }
             if (field.name === "source") return <Badge tone={record.source === "import" ? "info" : "neutral"}>{payRunSourceLabel(record)}</Badge>;
             if (field.name === "remittableCents" && record.providerHandles?.remittances) return <span className="muted">Remitted by {record.providerName ?? "provider"}</span>;
             return undefined;
           }}
-          emptyState={
+          renderPhoneCard={(record: (typeof runRecords)[number]) => (
+            <RecordTablePhoneCard
+              title={
+                <span className="bill-card__head">
+                  <span className="bill-card__vendor">{formatDate(record.payDate)}</span>
+                  <Money cents={record.netCents} />
+                  <PayRunStatusPill status={record.status} />
+                </span>
+              }
+              recordName={`Pay run ${record.period}`}
+              meta={[
+                record.period,
+                payRunTypeLabel(record.runType) !== "Regular" ? payRunTypeLabel(record.runType) : "",
+                pluralize(record.headcount, "employee"),
+                record.booksState === "awaiting" ? "Not posted" : record.booksState === "posted" ? "In the books" : "",
+              ]}
+              onOpen={() => openLinked(PAY_RUN_PARAM, record._id)}
+            />
+          )}
+          emptyState={booksFilter ? (
+            <RecordTableEmpty
+              title="Every finished pay run is in the books"
+              description="Runs calculated or entered here, and imported runs from your first posted run on, show here until their journal is posted."
+              action={<button type="button" className="btn btn--sm" onClick={clearBooksFilter}>Show all pay runs</button>}
+            />
+          ) : (
             <RecordTableEmpty
               title="No pay runs yet"
               description="Enter the dates and amounts from your payroll records, or import a payroll register from CSV."
-              action={canWrite ? <button type="button" className="btn btn--accent btn--sm" onClick={primary.open}><Plus size={12} aria-hidden="true" />Enter pay run manually</button> : undefined}
+              action={canWrite ? <button type="button" className="btn btn--accent btn--sm" onClick={enterRun}><Plus size={12} aria-hidden="true" />Enter pay run manually</button> : undefined}
             />
-          }
+          )}
         />
       )}
 
@@ -376,8 +422,27 @@ export function PayrollPage() {
             records={workspace?.remittances ?? []}
             loading={workspace === undefined}
             onRecordClick={(id) => openLinked(REMITTANCE_PARAM, id)}
+            sumColumns={REMITTANCE_SUM_COLUMNS}
+            renderPhoneCard={(record: RemittanceRow) => (
+              <RecordTablePhoneCard
+                title={
+                  <span className="bill-card__head">
+                    <span className="bill-card__vendor">{record.period}</span>
+                    <Money cents={record.amountDueCents} />
+                    <StatusPill meaning={REMITTANCE_MEANING[record.status] ?? "draft"}>{REMITTANCE_STATUS_LABEL[record.status] ?? record.status}</StatusPill>
+                  </span>
+                }
+                recordName={`Remittance ${record.period}`}
+                meta={[
+                  record.dueDate ? `Due ${formatDate(record.dueDate)}` : "No due date yet",
+                  record.paidOn ? `Paid ${formatDate(record.paidOn)}` : "",
+                  record.confirmationNumber ?? "",
+                ]}
+                onOpen={() => openLinked(REMITTANCE_PARAM, record._id)}
+              />
+            )}
             renderCell={({ record, field }) => {
-              if (field.name === "status") return <Badge tone={REMITTANCE_TONE[record.status as keyof typeof REMITTANCE_TONE] ?? "neutral"}>{REMITTANCE_STATUS_LABEL[record.status as keyof typeof REMITTANCE_STATUS_LABEL] ?? record.status}</Badge>;
+              if (field.name === "status") return <StatusPill meaning={REMITTANCE_MEANING[record.status] ?? "draft"}>{REMITTANCE_STATUS_LABEL[record.status as keyof typeof REMITTANCE_STATUS_LABEL] ?? record.status}</StatusPill>;
               if (field.name === "dueDate") return record.dueDate ? <span className="num"><TableDate value={record.dueDate} /></span> : <span className="muted">—</span>;
               return undefined;
             }}
@@ -396,8 +461,9 @@ export function PayrollPage() {
           records={slipRecords}
           loading={workspace === undefined}
           onRecordClick={(id) => setDrawer({ kind: "slip", id })}
+          sumColumns={SLIP_SUM_COLUMNS}
           renderCell={({ record, field }) => {
-            if (field.name === "status") return <Badge tone={SLIP_TONE[record.status] ?? "neutral"}>{SLIP_STATUS_LABEL[record.status as keyof typeof SLIP_STATUS_LABEL] ?? record.status}</Badge>;
+            if (field.name === "status") return <StatusPill meaning={SLIP_MEANING[record.status] ?? "draft"}>{SLIP_STATUS_LABEL[record.status as keyof typeof SLIP_STATUS_LABEL] ?? record.status}</StatusPill>;
             if (field.name === "year") return <span className="num">{record.year}</span>;
             return undefined;
           }}
@@ -422,7 +488,7 @@ export function PayrollPage() {
           loading={workspace === undefined}
           onRecordClick={(id) => setDrawer({ kind: "roe", id })}
           renderCell={({ record, field }) => {
-            if (field.name === "status") return <Badge tone={record.status === "issued" ? "success" : "warn"}>{ROE_STATUS_LABEL[record.status as keyof typeof ROE_STATUS_LABEL] ?? record.status}</Badge>;
+            if (field.name === "status") return <StatusPill meaning={record.status === "issued" ? "paid" : "open"}>{ROE_STATUS_LABEL[record.status as keyof typeof ROE_STATUS_LABEL] ?? record.status}</StatusPill>;
             return undefined;
           }}
           emptyState={<RecordTableEmpty title="No records of employment" description="When someone stops working or has an interruption in earnings, record the ROE you issue and its due date." />}

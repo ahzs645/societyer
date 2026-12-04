@@ -17,7 +17,7 @@ export function financeRecordHref(table: string | null | undefined, id: string |
     case "paymentBatches": return `/app/financials/payment-batches?batch=${encoded}`;
     case "expenseReports": return `/app/approvals?claim=${encoded}`;
     case "reconciliationPeriods": return `/app/reconciliation?period=${encoded}`;
-    case "payRuns": return `/app/payroll?run=${encoded}`;
+    case "payRuns": return `/app/payroll?tab=runs&run=${encoded}`;
     case "payrollCalculations": return `/app/payroll/calculator?tab=records&calculation=${encoded}`;
     case "adjustingEntries":
     case "yearEndCloses": return "/app/financials/year-end-close";

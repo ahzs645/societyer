@@ -366,7 +366,7 @@ export function remittanceStatus(
 
 export const REMITTANCE_STATUS_LABEL: Record<RemittanceStatus, string> = {
   paid: "Paid",
-  partial: "Part paid",
+  partial: "Partly paid",
   overdue: "Overdue",
   due: "Due",
   unscheduled: "Set the schedule",
@@ -922,6 +922,17 @@ export function periodLabel(start: string, end: string) {
   if (sy === ey && sm === em) return `${MONTH_ABBR[sm - 1]} ${sd}–${ed}, ${sy}`;
   if (sy === ey) return `${MONTH_ABBR[sm - 1]} ${sd} – ${MONTH_ABBR[em - 1]} ${ed}, ${sy}`;
   return `${MONTH_ABBR[sm - 1]} ${sd}, ${sy} – ${MONTH_ABBR[em - 1]} ${ed}, ${ey}`;
+}
+
+/**
+ * A recorded pay run as a person names it in a message, never by its record
+ * id: "Nov 13, 2026 pay run (imported from Brightwave Payroll)".
+ */
+export function recordedPayRunName(run: { readonly [field: string]: unknown }) {
+  const date = typeof run.payDate === "string" ? humanDate(run.payDate) : "earlier";
+  const provider = typeof run.providerName === "string" && run.providerName.trim() ? ` from ${run.providerName.trim()}` : "";
+  const from = run.source === "import" ? ` (imported${provider})` : run.source === "manual" ? " (entered by hand)" : "";
+  return `${date} pay run${from}`;
 }
 
 /** "Nov 28, 2026" for a calendar date. */

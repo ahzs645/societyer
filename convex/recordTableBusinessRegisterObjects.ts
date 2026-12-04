@@ -143,7 +143,7 @@ export const BUSINESS_REGISTER_RECORD_TABLE_OBJECTS: SeedObject[] = [
           options: [
             { value: "due", label: "Due", color: "amber" },
             { value: "overdue", label: "Overdue", color: "red" },
-            { value: "partial", label: "Part paid", color: "amber" },
+            { value: "partial", label: "Partly paid", color: "amber" },
             { value: "paid", label: "Paid", color: "green" },
             { value: "unscheduled", label: "Set the schedule", color: "gray" },
           ],

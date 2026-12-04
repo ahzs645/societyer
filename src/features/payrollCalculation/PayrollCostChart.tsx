@@ -8,7 +8,14 @@ const SERIES: ChartSeries[] = [{ key: "total", label: "Total payroll cost", colo
 
 /** Total payroll cost (gross plus employer CPP and EI) per month, last twelve months. */
 export function PayrollCostChart({ runs, today, loading }: { runs: PayRunRow[]; today: string; loading: boolean }) {
-  const months = useMemo(() => (today ? payrollMonthlyCost(runs, today) : []), [runs, today]);
+  const months = useMemo(() => {
+    if (!today) return [];
+    const withCurrent = payrollMonthlyCost(runs, today);
+    if (withCurrent[withCurrent.length - 1]?.runs) return withCurrent;
+    // Nothing paid yet this month: end at last month, or the line would read as a drop to zero.
+    const lastMonthEnd = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, 0)).toISOString().slice(0, 10);
+    return payrollMonthlyCost(runs, lastMonthEnd);
+  }, [runs, today]);
   const total = months.reduce((sum, month) => sum + month.totalCents, 0);
   return (
     <ChartCard

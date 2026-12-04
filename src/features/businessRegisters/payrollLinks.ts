@@ -5,7 +5,7 @@
 
 /** `/app/employees?employee=<id>` opens one employee. */
 export const EMPLOYEE_PARAM = "employee";
-/** `/app/payroll?run=<id>` opens one pay run in the payroll register. */
+/** `/app/payroll?tab=runs&run=<id>` opens one pay run in the payroll register. */
 export const PAY_RUN_PARAM = "run";
 /** `/app/payroll?tab=remittances&remittance=<id>` opens one CRA remittance. */
 export const REMITTANCE_PARAM = "remittance";
@@ -15,7 +15,7 @@ export function employeeHref(employeeId: string) {
 }
 
 export function payRunHref(payRunId: string) {
-  return `/app/payroll?${PAY_RUN_PARAM}=${encodeURIComponent(payRunId)}`;
+  return `/app/payroll?tab=runs&${PAY_RUN_PARAM}=${encodeURIComponent(payRunId)}`;
 }
 
 export function payrollRemittanceHref(remittanceId: string) {
