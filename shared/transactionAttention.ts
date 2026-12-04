@@ -19,6 +19,8 @@ export type AttentionTransaction = {
   reviewedAtISO?: string | null;
   reconciledAtISO?: string | null;
   reconciliationNote?: string | null;
+  /** A person accepted a suggested category (it was not set automatically). */
+  suggestionAcceptedAtISO?: string | null;
 };
 
 /** How the category was set; a category with no stamp came in with the import. */
@@ -51,7 +53,8 @@ export function attentionReasons(txn: AttentionTransaction): AttentionReason[] {
   const reasons: AttentionReason[] = [];
   if (isUncategorized(txn)) reasons.push("uncategorized");
   if (needsReceipt(txn)) reasons.push("receipt");
-  const automatic = txn.categorizedBy === "rule" || txn.categorizedBy === "suggestion";
+  // An accepted suggestion was chosen by a person, like a hand-picked category.
+  const automatic = txn.categorizedBy === "rule" || (txn.categorizedBy === "suggestion" && !txn.suggestionAcceptedAtISO);
   if (automatic && !txn.reviewedAtISO && !txn.reconciledAtISO) reasons.push("unreviewed");
   if (needsStatementReview(txn) && !txn.reviewedAtISO) reasons.push("flagged");
   return reasons;

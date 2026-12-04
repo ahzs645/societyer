@@ -281,8 +281,24 @@ export const accountingTables = {
     tagIds: v.optional(v.array(v.id("financeTags"))),
     // The spend budget a money-out line counts against (shared/spendBudgets.ts).
     spendBudgetId: v.optional(v.id("spendBudgets")),
+    // The statement import that added this line (bankStatementImports), so the import can be undone.
+    importId: v.optional(v.id("bankStatementImports")),
+    // A learned category suggestion for an uncategorised line (shared/categorySuggestions.ts):
+    // the ledger account most used for this payee. Not a category until someone accepts it.
+    suggestion: v.optional(v.object({
+      accountingAccountId: v.id("financialAccounts"),
+      category: v.string(),
+      uses: v.number(),
+      of: v.number(),
+      computedAtISO: v.string(),
+    })),
+    // Who accepted the suggestion (categorizedBy is then "suggestion").
+    suggestionAcceptedAtISO: v.optional(v.string()),
+    suggestionAcceptedByUserId: v.optional(v.id("users")),
+    suggestionAcceptedByName: v.optional(v.string()),
   })
     .index("by_society", ["societyId"])
+    .index("by_import", ["importId"])
     .index("by_account", ["accountId"])
     .index("by_account_match", ["accountId", "matchedKind"])
     .index("by_society_date", ["societyId", "date"])

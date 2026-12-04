@@ -73,7 +73,12 @@ export const financeImportTables = {
     statementBalanceCents: v.optional(v.number()),
     statementBalanceDate: v.optional(v.string()),
     importedByName: v.string(),
+    importedByUserId: v.optional(v.id("users")),
     createdAtISO: v.string(),
+    // Undo import: the lines it added were removed (lines carry importId).
+    undoneAtISO: v.optional(v.string()),
+    undoneByName: v.optional(v.string()),
+    removed: v.optional(v.number()),
   })
     .index("by_society", ["societyId"])
     .index("by_account", ["accountId"]),

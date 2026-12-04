@@ -32,12 +32,24 @@ export type RuleCondition =
   | { field: "category"; value: string };
 
 export type RuleActions = {
+  /**
+   * The category text written on the line. New rules derive it from
+   * `accountingAccountId` (the account's name, as the transactions table
+   * does); older rules may carry only this text (see `resolveRuleAccount`).
+   */
   category?: string;
-  /** Chart-of-accounts row (financialAccounts) to code the transaction to. */
+  /** Chart-of-accounts row (financialAccounts) to code the transaction to: the rule's one outcome. */
   accountingAccountId?: string;
   fundRestrictionId?: string;
+  /** Reporting tags, at most one per tag group (financeTags). */
+  tagIds?: string[];
+  /** The spend budget a money-out line counts against (spendBudgets). */
+  spendBudgetId?: string;
   markReviewed?: boolean;
 };
+
+/** Most tags one rule may set (one per tag group). */
+export const MAX_RULE_TAGS = 10;
 
 export type TransactionRuleLike = {
   _id?: string;
@@ -53,10 +65,12 @@ export type RuleTransaction = {
   description?: string | null;
   counterparty?: string | null;
   amountCents: number;
+  date?: string | null;
   accountId?: string | null;
   category?: string | null;
   categorizedBy?: string | null;
   ruleId?: string | null;
+  tagIds?: readonly string[] | null;
   /** Line items; two or more mean a split, which rules never change. */
   lines?: readonly unknown[] | null;
 };
@@ -208,16 +222,56 @@ export function hasAnyAction(actions: RuleActions | undefined): boolean {
     (actions.category && actions.category.trim()) ||
       actions.accountingAccountId ||
       actions.fundRestrictionId ||
+      (actions.tagIds && actions.tagIds.length > 0) ||
+      actions.spendBudgetId ||
       actions.markReviewed,
   );
 }
 
-/** Fields a rule writes, plus the provenance stamp. */
-export function ruleActionPatch(rule: TransactionRuleLike & { _id: string }, nowISO: string): Record<string, unknown> {
-  const patch: Record<string, unknown> = { categorizedBy: "rule", ruleId: rule._id };
+/** A spend budget as a rule sees it: whether a line may count against it. */
+export type RuleBudgetLike = { _id: string; startDate: string; endDate?: string | null; archivedAtISO?: string | null };
+
+/** Options for writing a rule's tags and budget onto a line. */
+export type RulePatchOptions = {
+  /** The tag group of a tag id (a rule's tag replaces another tag from its group). */
+  groupOf?: (tagId: string) => string | undefined;
+  /** The spend budget by id, so a rule only charges money-out lines inside the budget's dates. */
+  budgetOf?: (budgetId: string) => RuleBudgetLike | undefined;
+};
+
+/** Whether a line can count against a spend budget: money out, on a date the budget is active. */
+export function budgetTakesLine(budget: RuleBudgetLike | undefined, txn: Pick<RuleTransaction, "amountCents" | "date">): boolean {
+  if (!budget || budget.archivedAtISO) return false;
+  if (!(Number(txn.amountCents) < 0)) return false;
+  const on = String(txn.date ?? "").slice(0, 10);
+  if (!on) return false;
+  return budget.startDate <= on && (!budget.endDate || budget.endDate >= on);
+}
+
+/** `tagIds` with each of the rule's tags, replacing any other tag from the same group. */
+export function tagsWithRule(current: readonly string[] | null | undefined, ruleTags: readonly string[], groupOf?: (tagId: string) => string | undefined): string[] {
+  let tags = [...new Set((current ?? []).map(String))];
+  for (const tagId of ruleTags) {
+    const group = groupOf?.(tagId);
+    tags = tags.filter((id) => id !== tagId && (group === undefined || groupOf?.(id) !== group));
+    tags.push(tagId);
+  }
+  return tags;
+}
+
+/** Fields a rule writes, plus the provenance stamp. A suggestion the line carried is cleared: the rule decided. */
+export function ruleActionPatch(
+  rule: TransactionRuleLike & { _id: string },
+  nowISO: string,
+  txn?: Pick<RuleTransaction, "amountCents" | "date" | "tagIds">,
+  options: RulePatchOptions = {},
+): Record<string, unknown> {
+  const patch: Record<string, unknown> = { categorizedBy: "rule", ruleId: rule._id, suggestion: undefined };
   if (rule.actions.category?.trim()) patch.category = rule.actions.category.trim();
   if (rule.actions.accountingAccountId) patch.accountingAccountId = rule.actions.accountingAccountId;
   if (rule.actions.fundRestrictionId) patch.fundRestrictionId = rule.actions.fundRestrictionId;
+  if (rule.actions.tagIds?.length) patch.tagIds = tagsWithRule(txn?.tagIds, rule.actions.tagIds, options.groupOf);
+  if (rule.actions.spendBudgetId && txn && budgetTakesLine(options.budgetOf?.(rule.actions.spendBudgetId), txn)) patch.spendBudgetId = rule.actions.spendBudgetId;
   if (rule.actions.markReviewed) patch.reviewedAtISO = nowISO;
   return patch;
 }
@@ -228,23 +282,39 @@ export const RULE_TOUCHED_FIELDS = [
   "category",
   "accountingAccountId",
   "fundRestrictionId",
+  "tagIds",
+  "spendBudgetId",
+  "suggestion",
   "reviewedAtISO",
   "categorizedBy",
   "ruleId",
 ] as const;
+
+/**
+ * Fields added to rule snapshots later (rules that set tags and budgets, and
+ * learned suggestions). A snapshot taken before them has no `snapshotVersion`
+ * and never recorded them, so restoring it leaves them as they are.
+ */
+const LATER_SNAPSHOT_FIELDS: ReadonlySet<string> = new Set(["tagIds", "spendBudgetId", "suggestion"]);
+const SNAPSHOT_VERSION = 2;
 
 export function snapshotRuleFields(txn: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const field of RULE_TOUCHED_FIELDS) {
     if (txn[field] !== undefined && txn[field] !== null) out[field] = txn[field];
   }
+  out.snapshotVersion = SNAPSHOT_VERSION;
   return out;
 }
 
 /** Patch that restores a snapshot (fields absent from the snapshot are cleared). */
 export function restoreRuleFieldsPatch(previous: Record<string, unknown> | undefined): Record<string, unknown> {
   const patch: Record<string, unknown> = { ruleApplication: undefined };
-  for (const field of RULE_TOUCHED_FIELDS) patch[field] = previous?.[field] ?? undefined;
+  const complete = Number(previous?.snapshotVersion ?? 0) >= SNAPSHOT_VERSION;
+  for (const field of RULE_TOUCHED_FIELDS) {
+    if (!complete && LATER_SNAPSHOT_FIELDS.has(field)) continue;
+    patch[field] = previous?.[field] ?? undefined;
+  }
   return patch;
 }
 
@@ -291,6 +361,7 @@ export function validateRule(input: RuleValidationInput): string[] {
     }
   });
   if (!hasAnyAction(input.actions)) errors.push("Choose at least one action.");
+  if ((input.actions?.tagIds?.length ?? 0) > MAX_RULE_TAGS) errors.push(`A rule can set at most ${MAX_RULE_TAGS} tags.`);
   return errors;
 }
 
@@ -424,13 +495,14 @@ export function rulePatchForTransaction<T extends TransactionRuleLike & { _id: s
   nowISO: string,
   batchId: string,
   skip?: ReadonlySet<string>,
+  options: RulePatchOptions = {},
 ): { rule: T; patch: Record<string, unknown> } | null {
   const rule = findApplicableRule(rules, txn, skip);
   if (!rule) return null;
   return {
     rule,
     patch: {
-      ...ruleActionPatch(rule, nowISO),
+      ...ruleActionPatch(rule, nowISO, txn, options),
       ruleApplication: { ruleName: ruleDisplayName(rule), batchId, appliedAtISO: nowISO, previous: snapshotRuleFields(txn) },
     },
   };
@@ -441,6 +513,8 @@ export function rulePatchForTransaction<T extends TransactionRuleLike & { _id: s
 export type RuleTextOptions = {
   accountName?: (id: string) => string | undefined;
   fundName?: (id: string) => string | undefined;
+  tagName?: (id: string) => string | undefined;
+  budgetName?: (id: string) => string | undefined;
   formatCents?: (cents: number) => string;
 };
 
@@ -454,12 +528,18 @@ function displayText(value: string): string {
   return titleCase(lower);
 }
 
-/** What a rule's actions do, e.g. "category Facilities, account 5200 · Facilities, mark reviewed". */
+/**
+ * What a rule's actions do, e.g. "set ledger account Facilities, tag Spring
+ * gala, mark reviewed". An older rule that only names a category reads
+ * `set category "Utilities"` (the rules list marks it as needing an account).
+ */
 export function describeActions(actions: RuleActions, options: RuleTextOptions = {}): string {
   const parts: string[] = [];
-  if (actions.category?.trim()) parts.push(`category ${actions.category.trim()}`);
-  if (actions.accountingAccountId) parts.push(`account ${options.accountName?.(actions.accountingAccountId) ?? "(removed)"}`);
+  if (actions.accountingAccountId) parts.push(`set ledger account ${options.accountName?.(actions.accountingAccountId) ?? "(removed)"}`);
+  else if (actions.category?.trim()) parts.push(`set category "${actions.category.trim()}"`);
   if (actions.fundRestrictionId) parts.push(`fund ${options.fundName?.(actions.fundRestrictionId) ?? "(removed)"}`);
+  for (const tagId of actions.tagIds ?? []) parts.push(`tag ${options.tagName?.(tagId) ?? "(removed)"}`);
+  if (actions.spendBudgetId) parts.push(`budget ${options.budgetName?.(actions.spendBudgetId) ?? "(removed)"}`);
   if (actions.markReviewed) parts.push("mark reviewed");
   return parts.join(", ");
 }
@@ -505,9 +585,11 @@ export function autoRuleName(conditions: readonly RuleCondition[], actions: Rule
   if (!subject) subject = "Transactions";
 
   const outcome =
-    actions.category?.trim() ||
     (actions.accountingAccountId && options.accountName?.(actions.accountingAccountId)) ||
+    actions.category?.trim() ||
     (actions.fundRestrictionId && options.fundName?.(actions.fundRestrictionId)) ||
+    (actions.tagIds?.[0] && options.tagName?.(actions.tagIds[0])) ||
+    (actions.spendBudgetId && options.budgetName?.(actions.spendBudgetId)) ||
     (actions.markReviewed ? "Reviewed" : "");
   const name = outcome ? `${subject} → ${outcome}` : subject;
   return name.length > 80 ? `${name.slice(0, 79).trimEnd()}…` : name;
@@ -527,6 +609,12 @@ export type RuleReferenceIndex = {
   activeFundIds: ReadonlySet<string>;
   /** Funds that exist but are archived. */
   archivedFundIds?: ReadonlySet<string>;
+  /** Tags that exist and are not archived (left out: tags are not checked). */
+  activeTagIds?: ReadonlySet<string>;
+  archivedTagIds?: ReadonlySet<string>;
+  /** Spend budgets that exist and are not archived (left out: budgets are not checked). */
+  activeBudgetIds?: ReadonlySet<string>;
+  archivedBudgetIds?: ReadonlySet<string>;
 };
 
 /** Why a rule can no longer run (e.g. "the account was removed"); empty when it is fine. */
@@ -539,19 +627,90 @@ export function ruleProblems(rule: Pick<TransactionRuleLike, "conditions" | "act
   if (rule.conditions.some((condition) => condition.field === "account" && !refs.accountIds.has(String(condition.accountId)))) {
     problems.push("the bank account was removed");
   }
+  if (refs.activeTagIds) {
+    const missing = (rule.actions.tagIds ?? []).find((tagId) => !refs.activeTagIds!.has(String(tagId)));
+    if (missing) problems.push(refs.archivedTagIds?.has(String(missing)) ? "a tag was archived" : "a tag was removed");
+  }
+  if (refs.activeBudgetIds && rule.actions.spendBudgetId && !refs.activeBudgetIds.has(String(rule.actions.spendBudgetId))) {
+    problems.push(refs.archivedBudgetIds?.has(String(rule.actions.spendBudgetId)) ? "the spend budget was archived" : "the spend budget was removed");
+  }
   return problems;
 }
 
-/** The reference index for a workspace's accounts and fund restrictions. */
+type ArchivableRef = { _id: unknown; archivedAtISO?: unknown };
+
+/** The reference index for a workspace's accounts and fund restrictions, and its tags and spend budgets when given. */
 export function ruleReferenceIndex(
   accounts: readonly { _id: unknown }[],
   restrictions: readonly { _id: unknown; status?: unknown }[],
+  more: { tags?: readonly ArchivableRef[]; budgets?: readonly ArchivableRef[] } = {},
 ): RuleReferenceIndex {
+  const active = (rows: readonly ArchivableRef[]) => new Set(rows.filter((row) => !row.archivedAtISO).map((row) => String(row._id)));
+  const archived = (rows: readonly ArchivableRef[]) => new Set(rows.filter((row) => row.archivedAtISO).map((row) => String(row._id)));
   return {
     accountIds: new Set(accounts.map((a) => String(a._id))),
     activeFundIds: new Set(restrictions.filter((r) => r.status !== "archived").map((r) => String(r._id))),
     archivedFundIds: new Set(restrictions.filter((r) => r.status === "archived").map((r) => String(r._id))),
+    ...(more.tags ? { activeTagIds: active(more.tags), archivedTagIds: archived(more.tags) } : {}),
+    ...(more.budgets ? { activeBudgetIds: active(more.budgets), archivedBudgetIds: archived(more.budgets) } : {}),
   };
+}
+
+// ---------------------------------------------------- the ledger account outcome
+
+/** A chart account as the rule outcome sees it. */
+export type RuleOutcomeAccount = { _id: string; name: string; code?: string | null; accountType?: string | null };
+/** A saved category-to-account mapping (accountingAccountMappings). */
+export type RuleCategoryMapping = { status?: string | null; externalCategory?: string | null; externalAccountName?: string | null; financialAccountId: string };
+
+/** Bank and card accounts hold the money; a ledger account is the other side. */
+const MONEY_ACCOUNT_TYPES = /^(bank|credit)$/i;
+
+/** Chart accounts a rule may code to (not bank or card accounts). */
+export function ledgerAccountsOf<T extends Pick<RuleOutcomeAccount, "accountType">>(accounts: readonly T[]): T[] {
+  return accounts.filter((account) => !MONEY_ACCOUNT_TYPES.test(String(account.accountType ?? "")));
+}
+
+export type RuleAccountResolution =
+  /** The rule names its account. */
+  | { kind: "account"; accountId: string }
+  /** An older rule's category text that matches an account's name, or a saved category mapping. */
+  | { kind: "matched"; accountId: string; text: string; via: "name" | "mapping" }
+  /** An older rule's category text that matches no account: it keeps working as text until edited. */
+  | { kind: "needs_account"; text: string }
+  /** The rule sets no category or account (for example only a tag). */
+  | { kind: "none" };
+
+/**
+ * The ledger account a rule codes to. A rule names one (`accountingAccountId`);
+ * an older rule that only has category text is matched by account name
+ * ("Utilities", or "5200 Utilities") or a saved category mapping, and
+ * otherwise needs someone to choose its account.
+ */
+export function resolveRuleAccount(
+  actions: Pick<RuleActions, "category" | "accountingAccountId">,
+  accounts: readonly RuleOutcomeAccount[],
+  mappings: readonly RuleCategoryMapping[] = [],
+): RuleAccountResolution {
+  if (actions.accountingAccountId) return { kind: "account", accountId: String(actions.accountingAccountId) };
+  const text = String(actions.category ?? "").trim();
+  if (!text || isUncategorized({ category: text })) return { kind: "none" };
+  const key = normalizeRuleText(text);
+  const ledger = ledgerAccountsOf(accounts);
+  const byName = ledger.find((account) => normalizeRuleText(account.name) === key || (account.code && normalizeRuleText(`${account.code} ${account.name}`) === key));
+  if (byName) return { kind: "matched", accountId: String(byName._id), text, via: "name" };
+  const known = new Set(ledger.map((account) => String(account._id)));
+  const mapping = mappings.find((row) =>
+    (row.status ?? "active") === "active" &&
+    known.has(String(row.financialAccountId)) &&
+    (normalizeRuleText(row.externalCategory) === key || normalizeRuleText(row.externalAccountName) === key));
+  if (mapping) return { kind: "matched", accountId: String(mapping.financialAccountId), text, via: "mapping" };
+  return { kind: "needs_account", text };
+}
+
+/** The account a rule shows as its outcome, or undefined (none, or it still needs one). */
+export function ruleAccountId(resolution: RuleAccountResolution): string | undefined {
+  return resolution.kind === "account" || resolution.kind === "matched" ? resolution.accountId : undefined;
 }
 
 /** Rules that can no longer run (see `ruleProblems`), for the `skip` set of `rulePatchForTransaction`. */

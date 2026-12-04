@@ -104,9 +104,10 @@ assert.equal(findMatchingRule([broad], donation), null);
 
 // --- action patch, provenance and exact undo ---
 const patch = ruleActionPatch({ ...specific, actions: { category: " Utilities ", accountingAccountId: "acct_5200", markReviewed: true } }, "2026-10-14T00:00:00.000Z");
-assert.deepEqual(patch, { categorizedBy: "rule", ruleId: "specific", category: "Utilities", accountingAccountId: "acct_5200", reviewedAtISO: "2026-10-14T00:00:00.000Z" });
+// A rule clears any suggestion the line carried: the rule decided.
+assert.deepEqual(patch, { categorizedBy: "rule", ruleId: "specific", suggestion: undefined, category: "Utilities", accountingAccountId: "acct_5200", reviewedAtISO: "2026-10-14T00:00:00.000Z" });
 const before = snapshotRuleFields({ category: "Misc", categorizedBy: "manual", description: "x" });
-assert.deepEqual(before, { category: "Misc", categorizedBy: "manual" });
+assert.deepEqual(before, { category: "Misc", categorizedBy: "manual", snapshotVersion: 2 });
 const restore = restoreRuleFieldsPatch(before);
 assert.equal(restore.category, "Misc");
 assert.equal(restore.categorizedBy, "manual");
@@ -199,7 +200,12 @@ assert.equal(ruleDisplayName({ name: "  ", conditions: [{ field: "payee", operat
 assert.equal(ruleDisplayName({ name: "Mine", conditions: [], actions: {} }), "Mine");
 assert.equal(
   describeRule([{ field: "payee", operator: "contains", value: "coastal hydro" }, { field: "direction", value: "out" }], { category: "Facilities", markReviewed: true }),
-  'If payee contains "coastal hydro" and money goes out → category Facilities, mark reviewed',
+  'If payee contains "coastal hydro" and money goes out → set category "Facilities", mark reviewed',
+);
+// One outcome: the ledger account (its category text is derived from it), plus tags and a budget.
+assert.equal(
+  describeRule([{ field: "payee", operator: "contains", value: "coastal hydro" }], { category: "Facilities", accountingAccountId: "a1", tagIds: ["t1"], spendBudgetId: "b1" }, { accountName: () => "5200 Facilities", tagName: () => "Spring gala", budgetName: () => "Office" }),
+  'If payee contains "coastal hydro" → set ledger account 5200 Facilities, tag Spring gala, budget Office',
 );
 assert.equal(describeCondition(anyOf("payee", ["A", "B", "C", "D", "E"])), 'payee is any of "A", "B", "C" and 2 more');
 assert.equal(describeCondition({ field: "category", value: "Bank fees" }), 'category is "Bank fees"');

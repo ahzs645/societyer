@@ -17,9 +17,14 @@ export const transactionRuleConditionValidator = v.object({
 });
 
 export const transactionRuleActionsValidator = v.object({
+  // Derived from accountingAccountId (the account's name) on save; older
+  // rules may hold only this text until someone chooses their account.
   category: v.optional(v.string()),
   accountingAccountId: v.optional(v.id("financialAccounts")),
   fundRestrictionId: v.optional(v.id("fundRestrictions")),
+  // At most one tag per tag group.
+  tagIds: v.optional(v.array(v.id("financeTags"))),
+  spendBudgetId: v.optional(v.id("spendBudgets")),
   markReviewed: v.optional(v.boolean()),
 });
 
@@ -40,6 +45,57 @@ export const financeWorkflowTables = {
   })
     .index("by_society", ["societyId"])
     .index("by_society_priority", ["societyId", "priority"]),
+
+  /**
+   * Long-running work on bank lines, done a page at a time
+   * (shared/functions/transactionJobs.ts): applying rules to past lines,
+   * undoing such a run, suggesting categories for existing lines, and undoing
+   * a statement import. A job first counts what it will touch, then writes;
+   * each step records where it stopped (`cursor`), so a stopped job resumes
+   * without doing anything twice. Hosted Convex continues it with the
+   * scheduler (`driver` "server"); the local runtimes continue it from the
+   * screen that shows its progress (`driver` "client").
+   */
+  transactionBatchJobs: defineTable({
+    societyId: v.id("societies"),
+    kind: v.string(), // apply_rules | undo_rules | suggest | undo_import
+    status: v.string(), // running | done | blocked | failed
+    phase: v.string(), // count | write
+    driver: v.string(), // server | client
+    step: v.number(),
+    cursor: v.optional(v.string()),
+    ruleId: v.optional(v.id("transactionRules")),
+    // apply_rules: the batch stamped on each line's ruleApplication; undo_rules: the batch restored.
+    batchId: v.optional(v.string()),
+    undoesJobId: v.optional(v.id("transactionBatchJobs")),
+    undoneByJobId: v.optional(v.id("transactionBatchJobs")),
+    importId: v.optional(v.id("bankStatementImports")),
+    total: v.number(),
+    scanned: v.number(),
+    processed: v.number(),
+    changed: v.number(),
+    skippedLocked: v.number(),
+    byRule: v.optional(v.array(v.object({ ruleId: v.string(), name: v.string(), count: v.number() }))),
+    skippedRules: v.optional(v.array(v.object({ name: v.string(), problem: v.string() }))),
+    // undo_import: the lines that keep the import from being undone (at most 25 listed).
+    blockers: v.optional(v.array(v.object({
+      transactionId: v.id("financialTransactions"),
+      date: v.string(),
+      description: v.string(),
+      amountCents: v.number(),
+      reason: v.string(),
+    }))),
+    blockedCount: v.optional(v.number()),
+    error: v.optional(v.string()),
+    startedByUserId: v.optional(v.id("users")),
+    startedByName: v.string(),
+    startedAtISO: v.string(),
+    heartbeatAtISO: v.string(),
+    finishedAtISO: v.optional(v.string()),
+  })
+    .index("by_society", ["societyId"])
+    .index("by_society_status", ["societyId", "status"])
+    .index("by_import", ["importId"]),
 
   reconciliationPeriods: defineTable({
     societyId: v.id("societies"),

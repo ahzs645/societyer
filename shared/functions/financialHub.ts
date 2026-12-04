@@ -23,7 +23,7 @@ import { fiscalWindow } from "./treasury";
 import { todayDateOnly } from "../dateOnly";
 import { RULE_TOUCHED_FIELDS, snapshotRuleFields } from "../transactionRules";
 import { categoryAmounts, isSplitTransaction } from "../transactionLines";
-import { assertTransactionBooksOpen, createTransactionBooksLock, createTransactionJournalSync, patchTransactionWithJournal } from "./accounting";
+import { assertTransactionBooksOpen, createPostedJournalReader, createTransactionBooksLock, createTransactionJournalSync, patchTransactionWithJournal } from "./accounting";
 import { requireBudgetForTransaction } from "./spendBudgets";
 import { releaseInboxMatches } from "./receiptInbox";
 import { assertNativePayrollBankPatch } from "./payrollPaymentGuard";
@@ -614,8 +614,14 @@ export async function updateTransactionPortable(
   return id;
 }
 
-/** Most transactions one bulk edit (or its undo) may touch. */
-export const BULK_TRANSACTION_LIMIT = 500;
+/**
+ * Most transactions one bulk edit (or its undo) may touch. A posted line costs
+ * about five index ranges (its journal read once, the re-read after the patch,
+ * the change log), so 150 stays well inside the 4,096 a mutation may read
+ * (shared/workspaceTransfer/batchLimits.ts); the screen sends larger
+ * selections in chunks of this size.
+ */
+export const BULK_TRANSACTION_LIMIT = 150;
 
 const BULK_SNAPSHOT_FIELDS = [...RULE_TOUCHED_FIELDS, "ruleApplication", "lines", "tagIds", "spendBudgetId"] as const;
 
@@ -669,8 +675,10 @@ export async function bulkUpdateTransactionsPortable(
   if (patch.spendBudgetId) await getOwned(ctx, "spendBudgets", patch.spendBudgetId, societyId);
   const nowISO = new Date().toISOString();
   const previous: Array<{ id: string; values: Record<string, unknown> }> = [];
-  const sync = createTransactionJournalSync(ctx, societyId);
-  const lockedByBooks = createTransactionBooksLock(ctx, societyId);
+  // Each line's journal is read once, shared by the books lock and the sync.
+  const journal = createPostedJournalReader(ctx);
+  const sync = createTransactionJournalSync(ctx, societyId, journal);
+  const lockedByBooks = createTransactionBooksLock(ctx, societyId, journal);
   const log = createLedgerChangeRecorder(ctx, societyId);
   let skipped = 0;
   let splitSkipped = 0;
@@ -756,8 +764,9 @@ export async function restoreTransactionsPortable(
   let skipped = 0;
   let skippedLocked = 0;
   const restoreLog = createLedgerChangeRecorder(ctx, societyId);
-  const sync = createTransactionJournalSync(ctx, societyId);
-  const lockedByBooks = createTransactionBooksLock(ctx, societyId);
+  const journal = createPostedJournalReader(ctx);
+  const sync = createTransactionJournalSync(ctx, societyId, journal);
+  const lockedByBooks = createTransactionBooksLock(ctx, societyId, journal);
   for (const entry of rows) {
     const row: any = await ctx.db.get(String(entry.id), "financialTransactions");
     if (!row || String(row.societyId) !== String(societyId)) {
