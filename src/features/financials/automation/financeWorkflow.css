@@ -31,6 +31,64 @@
   min-height: 2.5rem;
 }
 
+/* The workflow forms use plain labelled controls; draw them like the app's
+ * Field, .input and select.input so a schedule or batch editor reads like the
+ * bill editor. The label text is the small secondary field label; the control
+ * inside it keeps body text. */
+.finance-workflow label:not(.check-row) {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.finance-workflow :is(input:not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea) {
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  transition: border-color var(--motion-fade-fast) var(--ease-fade), box-shadow var(--motion-fade-fast) var(--ease-fade);
+}
+/* The shared date picker's trigger, as tall as the controls beside it. */
+.finance-workflow label .select-trigger { min-height: 2.5rem; }
+@media (pointer: coarse) {
+  .finance-workflow label .select-trigger { min-height: 44px; }
+}
+.finance-workflow textarea {
+  padding-block: 8px;
+  line-height: 1.45;
+}
+.finance-workflow select {
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-tertiary) 50%),
+    linear-gradient(135deg, var(--text-tertiary) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%;
+  background-repeat: no-repeat;
+  background-size: 5px 5px, 5px 5px;
+  padding-right: 30px;
+  cursor: pointer;
+}
+.finance-workflow :is(input, select, textarea):hover:not(:disabled):not([readonly]) {
+  border-color: var(--border-strong);
+}
+.finance-workflow :is(input:not([type=checkbox]):not([type=radio]), select, textarea):focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.finance-workflow :is(input, select, textarea):is(:disabled, [readonly]) {
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+.finance-workflow :is(input, select, textarea):disabled {
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
 .finance-workflow__actions {
   display: flex;
   flex-wrap: wrap;

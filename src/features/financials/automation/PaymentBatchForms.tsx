@@ -3,7 +3,7 @@ import { useMutation } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { MANUAL_PAYMENT_METHODS, MANUAL_PAYMENT_METHOD_LABELS, PAYMENT_BATCH_FORMATS, PAYMENT_BATCH_FORMAT_LABELS } from "../../../../shared/paymentFiles";
 import type { ItemInput, workspacePortable } from "../../../../shared/functions/paymentBatches";
-import { AccountSelect, FinancePanel, money, readCents, useFinanceOperation } from "./financeWorkflow";
+import { AccountSelect, FinancePanel, FormDateField, money, readCents, useFinanceOperation } from "./financeWorkflow";
 import { formatDate } from "@/lib/format";
 import { isLocalDataRuntime } from "@/lib/staticRuntime";
 
@@ -186,7 +186,7 @@ export function BatchEditor({ societyId, data, batch, onClose, onSaved }: { soci
       });
     }}>
       <div className="finance-workflow__grid">
-        <label>Payment date<input name="date" type="date" required defaultValue={batch?.paymentDate ?? data.today} /></label>
+        <label>Payment date<FormDateField name="date" required defaultValue={batch?.paymentDate ?? data.today} /></label>
         <label>How it's paid<select name="format" value={format} onChange={(event) => { setFormat(event.target.value); if (event.target.value === "manual") setPayroll(""); }}>{PAYMENT_BATCH_FORMATS.map((option) => <option key={option} value={option}>{PAYMENT_BATCH_FORMAT_LABELS[option]}</option>)}</select></label>
         {manual && <label>Usually sent by<select name="method" defaultValue={batch?.items[0]?.method ?? "e_transfer"}>{MANUAL_PAYMENT_METHODS.map((method) => <option key={method} value={method}>{MANUAL_PAYMENT_METHOD_LABELS[method]}</option>)}</select></label>}
         {manual && <AccountSelect label="Paid from" accounts={data.bankAccounts} value={fundingAccountId} onChange={setFundingAccountId} required />}
