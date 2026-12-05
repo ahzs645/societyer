@@ -136,16 +136,15 @@ export const BOOKS_RECORD_TABLE_OBJECTS: SeedObject[] = [
         { fieldName: "createdAtISO", direction: "desc" },
       ],
       columns: [
-        { fieldName: "memo", size: 280 },
-        { fieldName: "entryNumber", size: 118 },
-        { fieldName: "createdAtISO", size: 150 },
-        { fieldName: "date", size: 120 },
-        { fieldName: "debitAccountNames", size: 230 },
-        { fieldName: "creditAccountNames", size: 230 },
-        { fieldName: "amountCents", size: 140 },
-        { fieldName: "status", size: 110 },
-        { fieldName: "source", size: 150 },
-        { fieldName: "reviewFlags", size: 180 },
+        // Sized to fit beside the sidebar at 1440px, so the description is readable rather than squeezed.
+        // Date created, Source and Review flags stay available under Options.
+        { fieldName: "memo", size: 290 },
+        { fieldName: "entryNumber", size: 112 },
+        { fieldName: "date", size: 100 },
+        { fieldName: "debitAccountNames", size: 195 },
+        { fieldName: "creditAccountNames", size: 195 },
+        { fieldName: "amountCents", size: 125 },
+        { fieldName: "status", size: 100 },
       ],
     },
     extraViews: [
