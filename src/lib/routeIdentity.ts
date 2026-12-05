@@ -323,6 +323,7 @@ export const ROUTE_IDENTITY: Record<string, RouteIdentity> = {
   "/app/meeting-templates": { icon: BookMarked, group: "meetings", label: "Meeting templates" },
   "/app/agendas": { icon: ListOrdered, group: "meetings", label: "Agendas" },
   "/app/motions": { icon: Gavel, group: "meetings", label: "Motions" },
+  "/app/motions/site-evidence": { icon: ClipboardCheck, group: "meetings", label: "Site evidence" },
   "/app/motion-backlog": { icon: Layers, group: "meetings", label: "Motion backlog" },
   "/app/motion-library": { icon: BookOpen, group: "meetings", label: "Motion library" },
   "/app/minutes": { icon: FileText, group: "meetings", label: "Minutes" },

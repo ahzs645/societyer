@@ -163,6 +163,7 @@ export default defineConfig({
       // The shared entries are linked with file: and live in lazy routes.
       "@ahzs645/legalkit/citation-react",
       "@ahzs645/legalkit/contract-react",
+      "@ahzs645/legalkit/site-evidence-react",
     ],
   },
   worker: { format: "es" },

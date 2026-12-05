@@ -65,6 +65,8 @@ The repo ships a `docker-compose.yml` that runs the official Convex backend/dash
 
 LegalKit is pinned in `vendor/legalkit`. Installation builds the shared package and stages the browser assets for **Agreements → Contract review**. After an install with lifecycle scripts disabled, run `npm run legalkit:prepare` before starting Societyer or running its legal checks.
 
+**Motions → Site evidence** accepts a GIS evidence file from PGMaps. Review a motion from the workspace's board minutes and confirm the site and boundary revision before exporting the recorded decision. The export includes the record ID, revision and outcome. On an authenticated HTTPS deployment you can also choose to include the meeting link, which opens through Societyer's workspace access checks.
+
 ### 1. Bring up the Convex backend
 
 ```bash
