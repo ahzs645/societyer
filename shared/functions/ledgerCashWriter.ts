@@ -109,7 +109,7 @@ export function cashFlowTracker(base: PortableDbWriter, deps: { stateFor: (socie
     const kept = await keptFor(societyId);
     if (!kept) return;
     const doc = entry !== undefined ? entry : await deps.entryFor(entryId);
-    const lines = fresh.has(entryId) ? [] : await base.query("journalLines").withIndex("by_entry", (q) => q.eq("journalEntryId", entryId)).collect();
+    const lines = fresh.has(entryId) ? [] : await base.query("journalLines").withIndex("by_entry", (q) => q.eq("journalEntryId", entryId)).omitFields("rawJson").collect();
     const item: Tracked = { societyId, entry: doc, lines: new Map(lines.map((line) => [String(line._id), line])), contribution: new Map() };
     item.contribution = contributionOf(item, kept);
     tracked.set(entryId, item);

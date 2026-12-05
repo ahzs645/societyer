@@ -147,13 +147,16 @@ export async function storedLedgerFor(ctx: PortableQueryCtx, societyId: string, 
   ]);
   // The cash movements count only while the cash accounts are the ones they were attributed with.
   const cashUsable = cash !== null && sameIdSet(cash.cashAccountIds, cashAccountIdsOf(accounts));
-  const cashRows = cashUsable ? await cashFlowRows(ctx, societyId, cash.generation) : null;
+  // Only the months the report's columns cover (before them the stored balances of the cash accounts serve).
+  const days = [...needs.boundaries].filter(isIsoDate).sort();
+  const months = { first: days[0]?.slice(0, 7) ?? "", last: days.length ? previousDay(days[days.length - 1]).slice(0, 7) : "" };
+  const cashRows = cashUsable ? await cashFlowRows(ctx, societyId, cash.generation, months) : null;
   const openingEntryIds = new Set<string>();
   if (cashRows && lines.length) {
     const opening = await ctx.db.query("journalEntries").withIndex("by_society_source", (q) => q.eq("societyId", societyId).eq("source", "opening_balance")).omitFields("rawJson").collect();
     for (const entry of opening) openingEntryIds.add(String(entry._id));
   }
-  return { accounts, balanceRows: rows as BalanceRow[], cashRows, edgeLines: lines, openingEntryIds, carved };
+  return { accounts, balanceRows: rows as BalanceRow[], cashRows, cashAccountIds: cash?.cashAccountIds ?? [], edgeLines: lines, openingEntryIds, carved };
 }
 
 /* ------------------------------------------------------------ statements */

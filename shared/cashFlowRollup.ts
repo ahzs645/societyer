@@ -50,7 +50,7 @@ import {
   type ReportLineFilter,
   type ReportPeriod,
 } from "./booksReports";
-import { monthOf, partialMonths, reportBoundaries, rollupReportInput, type BalanceRow, type DatedLine } from "./ledgerRollup";
+import { INVALID_MONTH, monthOf, partialMonths, reportBoundaries, rollupReportInput, type BalanceRow, type DatedLine } from "./ledgerRollup";
 
 /** Bump when the attribution changes: a workspace built with another version reads the lines until it is built again. */
 export const CASH_FLOW_VERSION = 1;
@@ -190,25 +190,44 @@ export function cashFlowDelta(before: ReadonlyMap<string, { key: CashFlowKey; am
 /** A month's line read for a report cut through it, with its entry's facts. */
 export type CashEdgeLine = DatedLine;
 
+/** The months a report's columns cover: from the first column's month through the last one's. */
+export function reportMonths(periods: ReadonlyArray<{ start: string; end: string }>) {
+  return { first: periods[0]?.start.slice(0, 7) ?? "", last: periods[periods.length - 1]?.end.slice(0, 7) ?? "" };
+}
+
 /**
- * The cash entries a report reads: stored rows for whole months, as one
- * stand-in entry per month, basis, opening flag and set of cash accounts
- * (with a zero line on each of those cash accounts, then each row's debit and
- * credit), and the real lines of the months the report's dates cut through,
- * on stand-in entries made from each line's copy of its entry (one per real
- * entry, so which entries touch cash is decided line by line as the
- * statement decides it).
+ * The cash entries a report reads, for the months its columns cover: stored
+ * rows for whole months, as one stand-in entry per month, basis, opening flag
+ * and set of cash accounts (with a zero line on each of those cash accounts,
+ * then each row's debit and credit), and the real lines of the months the
+ * report's dates cut through, on stand-in entries made from each line's copy
+ * of its entry (one per real entry, so which entries touch cash is decided
+ * line by line as the statement decides it).
+ *
+ * Before the first column the statement counts only the cash accounts' own
+ * lines (the cash carried in), which the stored balances of those accounts
+ * give: so only the covered months' cash rows are read.
  */
 export function cashFlowLedgerInput(
   accounts: readonly BooksAccount[],
   rows: readonly CashFlowRow[],
   edge: { lines: readonly CashEdgeLine[]; openingEntryIds: ReadonlySet<string> },
   partial: ReadonlySet<string>,
+  before: { months: { first: string; last: string }; balanceRows: readonly BalanceRow[]; cashAccountIds: ReadonlySet<string> },
 ) {
   const known = new Set(accounts.map((account) => String(account._id)));
   const entries = new Map<string, BooksEntry>();
   const lines: BooksLine[] = [];
+  const { first, last } = before.months;
+  before.balanceRows.forEach((row, index) => {
+    if (row.month === INVALID_MONTH || row.month >= first || row.status !== "posted" || row.lineCount <= row.invalidLineCount || !before.cashAccountIds.has(row.accountId)) return;
+    const entryId = `cashbefore:${row.month}:${row.basis}`;
+    if (!entries.has(entryId)) entries.set(entryId, { _id: entryId, date: `${row.month}-01`, status: "posted", basis: row.basis === "closing" ? "both" : row.basis, source: row.basis === "closing" ? YEAR_END_CLOSE_SOURCE : "rollup" });
+    lines.push({ _id: `cashbefore:${index}:d`, journalEntryId: entryId, accountId: row.accountId, side: "debit", amountCents: row.debitCents });
+    lines.push({ _id: `cashbefore:${index}:c`, journalEntryId: entryId, accountId: row.accountId, side: "credit", amountCents: row.creditCents });
+  });
   rows.forEach((row, index) => {
+    if (row.month < first || row.month > last) return;
     if (partial.has(row.month) || row.lineCount <= 0 || !isIsoDate(`${row.month}-01`)) return;
     const entryId = `cashflow:${row.month}:${row.basis}:${row.opening}:${row.cashKey}`;
     if (!entries.has(entryId)) {
@@ -250,12 +269,13 @@ export function rollupCashFlowReport(
   balanceRows: readonly BalanceRow[],
   cashRows: readonly CashFlowRow[],
   edge: { lines: readonly CashEdgeLine[]; openingEntryIds: ReadonlySet<string> },
+  cashAccountIds: ReadonlySet<string>,
 ): BooksReport {
   const boundaries = reportBoundaries(base.periods);
   const { input: balanceInput, postedLineCount } = rollupReportInput(base, balanceRows, edge.lines, boundaries);
   const facts = ledgerSet(balanceInput);
   const partial = new Set(partialMonths(boundaries));
-  const cash = cashFlowLedgerInput(base.accounts, cashRows, edge, partial);
+  const cash = cashFlowLedgerInput(base.accounts, cashRows, edge, partial, { months: reportMonths(base.periods), balanceRows, cashAccountIds });
   const cashInput = { accounts: base.accounts, entries: cash.entries, lines: cash.lines, basis: base.basis, currency: balanceInput.currency, filter: base.filter ?? null, periods: base.periods };
   return cashFlowReport(cashInput, ledgerSet(cashInput), { currency: facts.currency, warnings: facts.warnings, postedLineCount: postedLineCount(balanceInput), dimensionValues: facts.dimensionValues });
 }

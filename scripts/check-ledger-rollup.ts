@@ -235,6 +235,7 @@ async function booksOf(db: MemoryDb, societyId: string): Promise<LoadedBooks> {
       accounts: projectedAccounts,
       balanceRows: rows,
       cashRows: cashUsable ? [...(await storedCashRows(db, societyId, generation)).values()] : null,
+      cashAccountIds: ((state?.cashAccountIds ?? []) as string[]),
       edgeLines: dated,
       openingEntryIds: new Set(ownEntries.filter((entry) => entry.source === "opening_balance").map((entry) => String(entry._id))),
       carved,
@@ -274,7 +275,7 @@ function compareReports(books: LoadedBooks, label: string, options: { funds: str
             const where = `${label} ${fiscalYearEnd} ${basis} ${JSON.stringify(filter)} ${from}..${to} ${frequency}`;
             assert.deepEqual(rollupBooksReport("balance_sheet", base, books.rows, books.dated), buildBalanceSheet(base), `balance sheet: ${where}`);
             assert.deepEqual(rollupBooksReport("operations", base, books.rows, books.dated), buildStatementOfOperations(base), `operations: ${where}`);
-            assert.deepEqual(rollupCashFlowReport(base, books.rows, books.ledger.cashRows!, cashEdge), buildCashFlow(base), `cash flow: ${where}`);
+            assert.deepEqual(rollupCashFlowReport(base, books.rows, books.ledger.cashRows!, cashEdge, new Set(books.ledger.cashAccountIds)), buildCashFlow(base), `cash flow: ${where}`);
             reportsCompared += 3;
           }
           const trial = { accounts: books.accounts, entries: books.entries, lines: books.lines, basis, filter, from, to };

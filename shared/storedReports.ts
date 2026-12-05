@@ -41,8 +41,10 @@ import { rollupCashFlowReport, type CashFlowRow } from "./cashFlowRollup";
 export type StoredLedger = {
   accounts: BooksAccount[];
   balanceRows: readonly BalanceRow[];
-  /** Null when the stored cash movements can't be used (not built, stale or not checked). */
+  /** Null when the stored cash movements can't be used (not built, stale or not checked); else at least the report's months. */
   cashRows: readonly CashFlowRow[] | null;
+  /** The cash accounts the cash movements were attributed with (the chart's, when they are used). */
+  cashAccountIds: readonly string[];
   /** Posted lines of the months the report's dates cut through. */
   edgeLines: readonly DatedLine[];
   /** Opening-balance entries among the edge lines' entries (the cash flow statement starts cash with them). */
@@ -68,7 +70,7 @@ export function storedStatement(kind: BooksReportKind, base: StoredReportBase & 
   const full = { accounts: ledger.accounts, basis: base.basis, currency: base.currency ?? null, filter: base.filter ?? null, periods: base.periods };
   if (kind === "cash_flow") {
     if (!ledger.cashRows) throw new Error("The stored cash movements aren't ready.");
-    return rollupCashFlowReport(full, ledger.balanceRows, ledger.cashRows, { lines: ledger.edgeLines, openingEntryIds: ledger.openingEntryIds });
+    return rollupCashFlowReport(full, ledger.balanceRows, ledger.cashRows, { lines: ledger.edgeLines, openingEntryIds: ledger.openingEntryIds }, new Set(ledger.cashAccountIds));
   }
   const { input, postedLineCount } = rollupReportInput(full, ledger.balanceRows, ledger.edgeLines, reportBoundaries(base.periods));
   const report = buildBooksReport(kind, { ...input, periods: base.periods });

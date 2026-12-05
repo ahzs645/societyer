@@ -355,7 +355,7 @@ async function writeCashFlows(db: PortableDbWriter, state: StateRow, generation:
   const cash = new Set(state.cashAccountIds ?? []);
   const pageIds = new Set(page.map((line) => String(line._id)));
   const entryIds = [...new Set(page.map((line) => String(line.journalEntryId ?? "")).filter(Boolean))];
-  const linesByEntry = await Promise.all(entryIds.map((id) => db.query("journalLines").withIndex("by_entry", (q) => q.eq("journalEntryId", id)).collect()));
+  const linesByEntry = await Promise.all(entryIds.map((id) => db.query("journalLines").withIndex("by_entry", (q) => q.eq("journalEntryId", id)).omitFields("rawJson").collect()));
   const deltas = new Map<string, { key: CashFlowKey; amounts: CashFlowAmounts }>();
   entryIds.forEach((entryId, index) => {
     // The page's own copies, so a line is counted as this step saw it.
@@ -546,9 +546,9 @@ export async function readyCashFlows(ctx: PortableQueryCtx, societyId: string): 
   return { generation: state.generation, cashAccountIds: state.cashAccountIds ?? [] };
 }
 
-/** Every stored cash-movement row of a generation (one index range). */
-export async function cashFlowRows(ctx: PortableQueryCtx, societyId: string, generation: number): Promise<CashFlowRow[]> {
-  const rows = await ctx.db.query<CashDoc>("ledgerCashFlows").withIndex("by_society_gen_month", (q) => q.eq("societyId", societyId).eq("generation", generation)).collect();
+/** The stored cash-movement rows of a generation for months first..last (one index range). */
+export async function cashFlowRows(ctx: PortableQueryCtx, societyId: string, generation: number, months: { first: string; last: string }): Promise<CashFlowRow[]> {
+  const rows = await ctx.db.query<CashDoc>("ledgerCashFlows").withIndex("by_society_gen_month", (q) => q.eq("societyId", societyId).eq("generation", generation).gte("month", months.first).lte("month", months.last)).collect();
   return rows.map((row) => ({ ...keyOfCashRow(row), ...cashAmountsOf(row) }));
 }
 
