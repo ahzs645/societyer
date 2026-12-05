@@ -26,6 +26,7 @@ import {
   balanceSheetGroup,
   isZero,
   ledgerSet,
+  lineCountOf,
   minus,
   plus,
   reportCurrencies,
@@ -209,7 +210,7 @@ function statement(kind: FundStatementKind, input: FundStatementInput, prepared:
     totalColumn: FUND_TOTAL_COLUMN,
     rows,
     warnings: [...prepared.set.warnings, ...warnings],
-    postedLineCount: prepared.rows.length,
+    postedLineCount: lineCountOf(prepared.rows),
   };
 }
 
@@ -434,7 +435,7 @@ export function buildFunctionalExpenses(input: LedgerSetInput & { from: string; 
     totalColumn: FUND_TOTAL_COLUMN,
     rows: tableRows,
     warnings: [...set.warnings, ...warnings],
-    postedLineCount: rows.length,
+    postedLineCount: lineCountOf(rows),
   };
 }
 

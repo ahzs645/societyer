@@ -5,11 +5,12 @@ import { ReportTable, type ReportColumn, type ReportRow } from "../../../compone
 import { EmptyState } from "../../../components/ui";
 import { Segmented } from "../../../components/primitives";
 import { Select } from "../../../components/Select";
-import { formatDate, formatDateTime } from "../../../lib/format";
-import { buildFundStatement, type FundColumnMode, type FundStatement, type FundStatementKind } from "../../../../shared/fundStatements";
+import { formatDate } from "../../../lib/format";
+import type { FundColumnMode, FundStatement, FundStatementKind } from "../../../../shared/fundStatements";
 import type { BooksReportRow } from "../../../../shared/booksReports";
 import { ReportControl } from "../components/FinanceReportControls";
-import { useCompleteBooks } from "./useCompleteBooks";
+import { useFundStatementReport } from "./useStoredReports";
+import { ReportSourceNote } from "./ReportSourceNote";
 import { ReportDrilldown, type DrillTarget } from "./ReportDrilldown";
 import { BASIS_LABELS } from "./reportFilters";
 import { REPORT_PRESETS, formatPeriodRange, rangeProblem } from "./reportPeriods";
@@ -73,19 +74,10 @@ export function FundStatementsReport({ context, state, actions }: { context: Rep
     else next.delete(key);
     return next;
   }, { replace: true });
-  const complete = useCompleteBooks(context.societyId);
   const problem = rangeProblem(state.range);
-  const statement = useMemo(() => complete.books && !problem ? buildFundStatement(kind, {
-    accounts: complete.books.accounts,
-    entries: complete.books.entries,
-    lines: complete.books.lines,
-    funds: context.funds,
-    mode,
-    from: state.range.from,
-    to: state.range.to,
-    basis: state.basis,
-    currency: state.currency,
-  }) : undefined, [complete.books, problem, kind, context.funds, mode, state.range.from, state.range.to, state.basis, state.currency]);
+  // From the server's stored totals, else built here from the books snapshot (useStoredReports.ts).
+  const fund = useFundStatementReport({ societyId: context.societyId, kind, mode, range: state.range, basis: state.basis, currency: state.currency, funds: context.funds, enabled: !problem });
+  const statement: FundStatement | undefined = problem ? undefined : fund.statement;
   const [drill, setDrill] = useState<DrillTarget | null>(null);
   const [drillFilter, setDrillFilter] = useState("all");
   const columns = useMemo(() => (statement ? toColumns(statement) : []), [statement]);
@@ -133,16 +125,9 @@ export function FundStatementsReport({ context, state, actions }: { context: Rep
       </ReportToolbar>
       <ReportOptions active={(state.basis === state.defaultBasis ? 0 : 1) + (kind !== "functional" && mode !== "class" ? 1 : 0)}>
       {isMobile && <ReportToolbar label="Columns and basis">{secondary}</ReportToolbar>}
-      <div className="financials-snapshot books-report__note" role="status">
-        <span className="financials-snapshot__text">
-          {complete.books
-            ? <>Complete source snapshot loaded at {formatDateTime(complete.books.loadedAtISO)}.<span className="finance-label-wide"> Refresh after posting entries.</span></>
-            : `Loading complete ledger: ${complete.progress.toLocaleString()} records…`}
-        </span>
-        <button className="btn btn--sm" onClick={complete.refresh}><span>Refresh<span className="finance-label-wide"> report</span></span></button>
-      </div>
+      <ReportSourceNote source={fund.source} snapshot={fund.snapshot} refreshing={fund.refreshing} refreshLabel="report" />
       </ReportOptions>
-      {complete.error && <p className="field__error" role="alert">{complete.error}</p>}
+      {fund.snapshot.error && <p className="field__error" role="alert">{fund.snapshot.error}</p>}
       {problem ? (
         <p className="books-report__note books-report__note--warn" role="alert">{problem}</p>
       ) : statement && statement.postedLineCount === 0 ? (
@@ -167,6 +152,7 @@ export function FundStatementsReport({ context, state, actions }: { context: Rep
             rows={rows}
             currency={currency}
             loading={statement === undefined}
+            refreshing={fund.refreshing}
             onDrilldown={openDrill}
             drillColumn={statement?.totalColumn}
             maxHeight="none"
@@ -181,7 +167,7 @@ export function FundStatementsReport({ context, state, actions }: { context: Rep
       )}
       <InterfundTransfersCard context={context} />
       <ReportDrilldown
-        books={complete.books}
+        books={fund.source === "snapshot" ? fund.snapshot.books : undefined}
         context={context}
         target={drill}
         basis={state.basis}

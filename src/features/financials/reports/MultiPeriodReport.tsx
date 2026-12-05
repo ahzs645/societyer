@@ -3,11 +3,11 @@ import { Link, useSearchParams } from "react-router-dom";
 import { BookOpen } from "lucide-react";
 import { ReportTable, type ReportColumn, type ReportRow } from "../../../components/ReportTable";
 import { EmptyState } from "../../../components/ui";
-import { formatDate, formatDateTime } from "../../../lib/format";
-import { COMPARISON_CURRENT, COMPARISON_PRIOR, buildBooksReport, buildComparisonReport, buildReportPeriods, singlePeriod, type BooksReport, type BooksReportRow, type ComparisonReport, type ReportPeriod } from "../../../../shared/booksReports";
-import { useCompleteBooks } from "./useCompleteBooks";
-import { buildBudgetVsActual, type BudgetLineRow } from "../../../../shared/budgetVsActual";
+import { formatDate } from "../../../lib/format";
+import { COMPARISON_CURRENT, COMPARISON_PRIOR, type BooksReport, type BooksReportRow, type ComparisonReport, type ReportPeriod } from "../../../../shared/booksReports";
 import { budgetTableColumns, budgetTableRows } from "./budgetReportTable";
+import { useBudgetVsActualReport, useStatementReport } from "./useStoredReports";
+import { ReportSourceNote } from "./ReportSourceNote";
 import { ReportChartStrip } from "./ReportChartStrip";
 import { ReportPdfDownload } from "./ReportPdfDownload";
 import { comparisonPdfData, statementPdfData } from "./brandedReportData";
@@ -114,7 +114,6 @@ export function MultiPeriodReport({
     [fiscal, state.frequency, state.range, state.today],
   );
 
-  const complete = useCompleteBooks(context.societyId);
   // Statement of operations only: Actual, Budget and Difference ($ and %) over the whole range.
   const [params, setParams] = useSearchParams();
   const compareBudget = slug === "operations" && params.get("budget") === "1";
@@ -138,26 +137,42 @@ export function MultiPeriodReport({
     return { current, prior };
   }, [problem, state.compare, state.range, state.today]);
   const budgetRange = useMemo(() => ({ id: "range", label: formatPeriodRange(state.range.from, state.range.to), start: state.range.from, end: state.range.to }), [state.range.from, state.range.to]);
-  const budgetReport = useMemo(() => compareBudget && complete.books && !problem ? buildBudgetVsActual({
-    accounts: complete.books.accounts,
-    entries: complete.books.entries,
-    lines: complete.books.lines,
-    budgets: complete.books.budgets as BudgetLineRow[],
-    fiscalYearEnd: settings.fiscalYearEnd ?? null,
-    ranges: [budgetRange],
+  const budgetRanges = useMemo(() => [budgetRange], [budgetRange]);
+  const noNames = useMemo(() => ({}), []);
+  // The finished reports: from the server's stored totals, else built here from the books snapshot (useStoredReports.ts).
+  const budget = useBudgetVsActualReport({
+    societyId: context.societyId,
+    ranges: budgetRanges,
+    annual: null,
+    groupBy: "none",
     basis: state.basis,
     currency: state.currency,
     filter,
-  }) : undefined, [compareBudget, complete.books, problem, settings.fiscalYearEnd, budgetRange, state.basis, state.currency, filter]);
-  const comparison = useMemo<ComparisonReport | undefined>(() => comparing && ranges && complete.books ? buildComparisonReport(
+    fiscalYearEnd: settings.fiscalYearEnd ?? null,
+    names: noNames,
+    enabled: compareBudget && !problem,
+  });
+  const budgetReport = compareBudget ? budget.report : undefined;
+  const compare = useMemo(() => (comparing && ranges ? {
+    current: { ...ranges.current, label: formatPeriodRange(ranges.current.from, ranges.current.to) },
+    prior: { ...ranges.prior, label: formatPeriodRange(ranges.prior.from, ranges.prior.to) },
+  } : null), [comparing, ranges]);
+  const statement = useStatementReport({
+    societyId: context.societyId,
     kind,
-    { ...complete.books, basis: state.basis, currency: state.currency, filter },
-    singlePeriod(COMPARISON_CURRENT, formatPeriodRange(ranges.current.from, ranges.current.to), ranges.current.from, ranges.current.to),
-    singlePeriod(COMPARISON_PRIOR, formatPeriodRange(ranges.prior.from, ranges.prior.to), ranges.prior.from, ranges.prior.to),
-  ) : undefined, [comparing, ranges, complete.books, kind, state.basis, state.currency, filter]);
-  const report = useMemo(() => complete.books && !problem && !comparing ? buildBooksReport(kind, {
-    ...complete.books, periods: buildReportPeriods({ from: state.range.from, to: state.range.to, frequency: state.frequency, today: state.today, fiscalCalendar: fiscal }), basis: state.basis, currency: state.currency, filter,
-  }) : undefined, [complete.books, problem, comparing, kind, state.range.from, state.range.to, state.frequency, state.today, fiscal, state.basis, state.currency, filter]);
+    range: state.range,
+    frequency: state.frequency,
+    today: state.today,
+    fiscal,
+    basis: state.basis,
+    currency: state.currency,
+    filter,
+    compare,
+    enabled: !problem && !compareBudget && (!comparing || Boolean(compare)),
+  });
+  const comparison: ComparisonReport | undefined = comparing ? statement.comparison : undefined;
+  const report: BooksReport | undefined = !comparing && !compareBudget ? statement.report : undefined;
+  const active = compareBudget ? budget : statement;
 
   // Keep the last report's program and currency options while the next one loads.
   const [options, setOptions] = useState<ToolbarOptions>({ programs: [], currencies: [] });
@@ -272,18 +287,11 @@ export function MultiPeriodReport({
       />
 
       <div className="books-report__meta">
-        <div className="financials-snapshot books-report__note" role="status">
-          <span className="financials-snapshot__text">
-            {complete.books
-              ? <>Complete source snapshot loaded at {formatDateTime(complete.books.loadedAtISO)}.<span className="finance-label-wide"> Refresh after posting or editing entries.</span></>
-              : `Loading complete ledger: ${complete.progress.toLocaleString()} records…`}
-          </span>
-          <button className="btn btn--sm" onClick={complete.refresh}><span>Refresh<span className="finance-label-wide"> complete report</span></span></button>
-        </div>
+        <ReportSourceNote source={active.source} snapshot={active.snapshot} refreshing={active.refreshing} />
         {context.canExport && !problem && <ReportPdfDownload societyId={context.societyId} report={pdfReport} filename={`${title} ${state.range.from} to ${state.range.to}`} />}
       </div>
       </ReportOptions>
-      {complete.error && <p className="field__error" role="alert">{complete.error}</p>}
+      {active.snapshot.error && <p className="field__error" role="alert">{active.snapshot.error}</p>}
 
       {problem ? (
         <p className="books-report__note books-report__note--warn" role="alert">{problem}</p>
@@ -328,6 +336,7 @@ export function MultiPeriodReport({
             rows={rows}
             currency={currency}
             loading={compareBudget ? budgetReport === undefined : comparing ? comparison === undefined : report === undefined}
+            refreshing={active.refreshing}
             comparison={comparison ? { current: COMPARISON_CURRENT, prior: COMPARISON_PRIOR, deltaLabel: "Change $" } : null}
             onDrilldown={openDrill}
             drillColumn={columns.find((column) => column.emphasis)?.id}
@@ -338,7 +347,7 @@ export function MultiPeriodReport({
         </>
       )}
 
-      <ReportDrilldown books={complete.books} context={context} target={drill} basis={state.basis} filter={filter} filterText={filterText} currency={currency} onClose={() => setDrill(null)} />
+      <ReportDrilldown books={active.source === "snapshot" ? active.snapshot.books : undefined} context={context} target={drill} basis={state.basis} filter={filter} filterText={filterText} currency={currency} onClose={() => setDrill(null)} />
     </section>
   );
 }

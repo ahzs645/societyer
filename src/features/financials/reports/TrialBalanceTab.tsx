@@ -3,15 +3,16 @@ import { Link } from "react-router-dom";
 import { Scale } from "lucide-react";
 import { ReportTable, type ReportColumn, type ReportRow } from "../../../components/ReportTable";
 import { EmptyState } from "../../../components/ui";
-import { formatDate, formatDateTime } from "../../../lib/format";
-import { TRIAL_CREDIT, TRIAL_DEBIT, buildTrialBalanceReport, type BooksReportRow } from "../../../../shared/booksReports";
+import { formatDate } from "../../../lib/format";
+import { TRIAL_CREDIT, TRIAL_DEBIT, type BooksReportRow } from "../../../../shared/booksReports";
 import { trialBalancePdfData } from "./brandedReportData";
 import { ReportDrilldown, type DrillTarget } from "./ReportDrilldown";
 import { ReportPdfDownload } from "./ReportPdfDownload";
 import { BASIS_LABELS, describeFilter, isFiltered, toReportFilter } from "./reportFilters";
 import { REPORT_PRESETS, formatPeriodRange, rangeProblem, shownRange } from "./reportPeriods";
 import { PeriodControl, ReportFilterControls, ReportOptions, ReportToolbar, reportOptionsActive } from "./ReportToolbar";
-import { useCompleteBooks } from "./useCompleteBooks";
+import { useTrialBalanceReport } from "./useStoredReports";
+import { ReportSourceNote } from "./ReportSourceNote";
 import type { ReportState, ReportStateActions } from "./useReportState";
 import type { ReportContext } from "./types";
 
@@ -52,11 +53,9 @@ export function TrialBalanceTab({ context, state, actions }: { context: ReportCo
   );
   const problem = rangeProblem(state.range);
   const range = useMemo(() => shownRange(state.range, state.today), [state.range, state.today]);
-  const complete = useCompleteBooks(context.societyId);
-  const report = useMemo(
-    () => complete.books && !problem ? buildTrialBalanceReport({ ...complete.books, from: range.from, to: range.to, basis: state.basis, currency: state.currency, filter }) : undefined,
-    [complete.books, problem, range.from, range.to, state.basis, state.currency, filter],
-  );
+  // From the server's stored totals, else built here from the books snapshot (useStoredReports.ts).
+  const trial = useTrialBalanceReport({ societyId: context.societyId, range, basis: state.basis, currency: state.currency, filter, enabled: !problem });
+  const report = problem ? undefined : trial.report;
   const [drill, setDrill] = useState<DrillTarget | null>(null);
   const [options, setOptions] = useState<{ programs: string[]; currencies: string[] }>({ programs: [], currencies: [] });
   useEffect(() => {
@@ -110,18 +109,11 @@ export function TrialBalanceTab({ context, state, actions }: { context: ReportCo
         actions={actions}
       />
       <div className="books-report__meta">
-        <div className="financials-snapshot books-report__note" role="status">
-          <span className="financials-snapshot__text">
-            {complete.books
-              ? <>Complete source snapshot loaded at {formatDateTime(complete.books.loadedAtISO)}.<span className="finance-label-wide"> Refresh after posting or editing entries.</span></>
-              : `Loading complete ledger: ${complete.progress.toLocaleString()} records…`}
-          </span>
-          <button className="btn btn--sm" onClick={complete.refresh}><span>Refresh<span className="finance-label-wide"> complete report</span></span></button>
-        </div>
+        <ReportSourceNote source={trial.source} snapshot={trial.snapshot} refreshing={trial.refreshing} />
         {context.canExport && !problem && <ReportPdfDownload societyId={context.societyId} report={pdfReport} filename={`${title} ${range.from} to ${range.to}`} />}
       </div>
       </ReportOptions>
-      {complete.error && <p className="field__error" role="alert">{complete.error}</p>}
+      {trial.snapshot.error && <p className="field__error" role="alert">{trial.snapshot.error}</p>}
 
       {problem ? (
         <p className="books-report__note books-report__note--warn" role="alert">{problem}</p>
@@ -148,6 +140,7 @@ export function TrialBalanceTab({ context, state, actions }: { context: ReportCo
             rows={rows}
             currency={currency}
             loading={!report}
+            refreshing={trial.refreshing}
             onDrilldown={openDrill}
             drillColumn={TRIAL_DEBIT}
             maxHeight="none"
@@ -157,7 +150,7 @@ export function TrialBalanceTab({ context, state, actions }: { context: ReportCo
           />
         </>
       )}
-      <ReportDrilldown books={complete.books} context={context} target={drill} basis={state.basis} filter={filter} filterText={filterText} currency={currency} onClose={() => setDrill(null)} />
+      <ReportDrilldown books={trial.source === "snapshot" ? trial.snapshot.books : undefined} context={context} target={drill} basis={state.basis} filter={filter} filterText={filterText} currency={currency} onClose={() => setDrill(null)} />
     </section>
   );
 }

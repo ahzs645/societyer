@@ -117,6 +117,7 @@ import { FinancialInsightsLazy } from "../features/financials/insights/lazy";
 import type { FinanceMoreMetrics } from "../features/financials/insights/FinancialInsights";
 import { TransactionLinkFilters } from "../features/financials/insights/TransactionLinkFilters";
 import { useIsMobile } from "../lib/useIsMobile";
+import { StoredTotalsStarter } from "../features/financials/settings/StoredTotalsStarter";
 
 // Financials › Imported data › Statements to verify (formerly the Finance imports page).
 const FinanceImportsRegisters = lazy(() => import("./EvidenceRegisters").then((m) => ({ default: m.FinanceImportsRegisters })));
@@ -620,6 +621,7 @@ export function FinancialsPage() {
     // Rule runs and undone imports started on this page keep their progress toast while it is open.
     <RuleJobsProvider societyId={society._id}>
     <div className="page page--wide">
+      <StoredTotalsStarter />
       <PageHeader
         title={VIEW_TITLES[tab]}
         icon={<PiggyBank size={16} />}

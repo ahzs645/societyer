@@ -213,7 +213,7 @@ export function buildBudgetVsActual(input: BudgetCompareInput): BudgetReport {
       add(bucket(kind, groupKey(groupBy, row.line)).accounts, String(row.account._id), slotIndex.get(`${range.id}:actual`)!, natural);
       counted = true;
     });
-    if (counted) posted += 1;
+    if (counted) posted += row.line.standsFor ?? 1;
   }
 
   // Budgets: each line's share of every range, from its fiscal year's phasing.

@@ -81,6 +81,8 @@ type ReportTableProps<M> = {
   /** Extra controls rendered left of Expand / Collapse all (period selector, filters). */
   toolbar?: ReactNode;
   loading?: boolean;
+  /** The figures shown are the previous ones while new ones load: kept on screen, dimmed. */
+  refreshing?: boolean;
   empty?: ReactNode;
   /** Render zero as "—" instead of $0.00. */
   zeroAsDash?: boolean;
@@ -168,6 +170,7 @@ export function ReportTable<M = unknown>({
   defaultCollapsed,
   toolbar,
   loading,
+  refreshing,
   empty,
   zeroAsDash,
   className,
@@ -347,7 +350,7 @@ export function ReportTable<M = unknown>({
   const allCollapsed = collapsibleIds.length > 0 && collapsibleIds.every((id) => collapsed.has(id));
 
   return (
-    <div className={`report-table${className ? ` ${className}` : ""}`}>
+    <div className={`report-table${refreshing && !loading ? " report-table--refreshing" : ""}${className ? ` ${className}` : ""}`}>
       {showControls && (
         <div className="report-table__controls">
           {toolbar && <div className="report-table__toolbar">{toolbar}</div>}
@@ -385,7 +388,7 @@ export function ReportTable<M = unknown>({
         aria-label={ariaLabel}
         tabIndex={0}
       >
-        <table className="report-table__table" aria-busy={loading || undefined}>
+        <table className="report-table__table" aria-busy={loading || refreshing || undefined}>
           <thead>
             <tr>
               <th scope="col" className="report-table__label-head">{labelHeader}</th>

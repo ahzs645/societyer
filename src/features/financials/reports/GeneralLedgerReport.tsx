@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { BookOpen } from "lucide-react";
 import { EmptyState, SkeletonRows } from "../../../components/ui";
-import { formatDateTime, pluralize } from "../../../lib/format";
+import { pluralize } from "../../../lib/format";
 import type { SelectOption } from "../../../components/Select";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
-import { LEDGER_SOURCE_KINDS, LEDGER_SOURCE_LABELS, buildGroupedGeneralLedger, reportCurrencies, type LedgerSourceKind } from "../../../../shared/booksReports";
+import { LEDGER_SOURCE_KINDS, LEDGER_SOURCE_LABELS, reportCurrencies, type LedgerSourceKind } from "../../../../shared/booksReports";
 import { accountLabel, groupedLedgerSheet } from "./generalLedgerExport";
-import { useCompleteBooks } from "./useCompleteBooks";
+import { useGeneralLedgerReport } from "./useStoredReports";
+import { ReportSourceNote } from "./ReportSourceNote";
 import { GroupedLedgerTable } from "./GroupedLedgerTable";
 import { LedgerEntryPanel } from "./LedgerEntryPanel";
 import { LedgerFilterControls, type LedgerFilterValues } from "./LedgerFilterControls";
@@ -75,23 +76,10 @@ export function GeneralLedgerReport({
     return next;
   }, { replace: true });
 
-  const complete = useCompleteBooks(context.societyId);
   const archived = useMemo(() => new Set(accounts.filter((account) => account.archivedAtISO).map((account) => String(account._id))), [accounts]);
-  const report = useMemo(() => complete.books && !problem ? buildGroupedGeneralLedger({
-    ...complete.books,
-    from: state.range.from,
-    to: state.range.to,
-    basis: state.basis,
-    currency: state.currency,
-    filter,
-    accountIds: values.accountIds,
-    counterpartyIds: values.counterpartyIds,
-    sources: values.sources,
-    minAmountCents: values.minAmountCents,
-    maxAmountCents: values.maxAmountCents,
-    counterpartyNames: complete.books.counterpartyNames,
-    archivedAccountIds: archived,
-  }) : undefined, [complete.books, problem, state.range.from, state.range.to, state.basis, state.currency, filter, values, archived]);
+  // From the server (stored opening balances and the range's lines), else built here from the books snapshot (useStoredReports.ts).
+  const ledger = useGeneralLedgerReport({ societyId: context.societyId, range: state.range, basis: state.basis, currency: state.currency, filter, query: values, archivedAccountIds: archived, enabled: !problem });
+  const report = problem ? undefined : ledger.report;
   const [openEntry, setOpenEntry] = useState<string | null>(null);
 
   // Keep the last ledger's programs and counterparties while the next one loads.
@@ -158,18 +146,11 @@ export function GeneralLedgerReport({
       />
 
       <div className="books-report__meta">
-        <div className="financials-snapshot books-report__note" role="status">
-          <span className="financials-snapshot__text">
-            {complete.books
-              ? <>Complete ledger snapshot loaded at {formatDateTime(complete.books.loadedAtISO)}.<span className="finance-label-wide"> Downloads contain every matching line.</span></>
-              : `Loading complete ledger: ${complete.progress.toLocaleString()} records…`}
-          </span>
-          <button className="btn btn--sm" onClick={complete.refresh}><span>Refresh<span className="finance-label-wide"> complete report</span></span></button>
-        </div>
+        <ReportSourceNote source={ledger.source} snapshot={ledger.snapshot} refreshing={ledger.refreshing} />
         {context.canExport && !problem && <ReportPdfDownload societyId={context.societyId} report={pdfReport} filename={`General ledger ${state.range.from} to ${state.range.to}`} />}
       </div>
       </ReportOptions>
-      {complete.error && <p className="field__error" role="alert">{complete.error}</p>}
+      {ledger.snapshot.error && <p className="field__error" role="alert">{ledger.snapshot.error}</p>}
 
       {problem ? (
         <p className="books-report__note books-report__note--warn" role="alert">{problem}</p>
@@ -205,10 +186,11 @@ export function GeneralLedgerReport({
           )}
         </>
       )}
-      {openEntry && complete.books && (
+      {openEntry && (
         <LedgerEntryPanel
           societyId={context.societyId}
-          books={complete.books}
+          books={ledger.source === "snapshot" ? ledger.snapshot.books : undefined}
+          accounts={accounts}
           entryId={openEntry}
           closeDate={settings.closeDate ?? null}
           canWrite={canWrite}

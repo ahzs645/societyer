@@ -116,6 +116,7 @@ const exchangeRatesFns = lazyHandlers(() => import("./exchangeRates"), "exchange
 const receiptInboxFns = lazyHandlers(() => import("./receiptInbox"), "receiptInbox");
 const financeSnapshotsFns = lazyHandlers(() => import("./financeSnapshots"), "financeSnapshots");
 const ledgerRollupFns = lazyHandlers(() => import("./ledgerRollup"), "financeSnapshots");
+const storedReportsFns = lazyHandlers(() => import("./storedReports"), "storedReports");
 const receiptCaptureFns = lazyHandlers(() => import("./receiptCapture"), "receiptCapture");
 const spendBudgetsFns = lazyHandlers(() => import("./spendBudgets"), "spendBudgets");
 const fundAccountingFns = lazyHandlers(() => import("./fundAccounting"), "fundAccounting");
@@ -699,8 +700,20 @@ const PERFORMANCE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "receiptInbox:unmatchedCount", handler: receiptInboxFns.unmatchedCountPortable }),
 ];
 
+// Finished reports from the stored totals, and their first build without being asked (own list).
+const REPORT_TOTALS_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableMutation({ name: "financeSnapshots:ensureRollupBuilt", handler: ledgerRollupFns.ensureBuiltPortable }),
+  definePortableQuery({ name: "storedReports:statement", handler: storedReportsFns.statementPortable }),
+  definePortableQuery({ name: "storedReports:trialBalance", handler: storedReportsFns.trialBalanceReportPortable }),
+  definePortableQuery({ name: "storedReports:budgetVsActual", handler: storedReportsFns.budgetVsActualPortable }),
+  definePortableQuery({ name: "storedReports:fundStatement", handler: storedReportsFns.fundStatementPortable }),
+  definePortableQuery({ name: "storedReports:drillLines", handler: storedReportsFns.drillLinesPortable }),
+  definePortableQuery({ name: "storedReports:generalLedger", handler: storedReportsFns.generalLedgerPortable }),
+];
+
 export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   ...PERFORMANCE_FUNCTIONS,
+  ...REPORT_TOTALS_FUNCTIONS,
   ...MONEY_IN_MATCHING_FUNCTIONS,
   ...APPROVALS_ACCESS_AUDIT_FUNCTIONS,
   ...PAYMENTS_AND_SCHEDULES_FUNCTIONS,

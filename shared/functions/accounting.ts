@@ -45,6 +45,7 @@ import {
   REPORT_FREQUENCIES,
   buildBooksReport,
   buildChartRegister,
+  chartRegisterRows,
   buildGeneralLedgerReport,
   buildJournalRegister,
   buildReportPeriods,
@@ -72,7 +73,9 @@ import { claimsItc, loadSalesTaxSettings } from "./salesTaxLock";
 import { fiscalYearLabelForDate, fiscalYearSelection, inFiscalYear, type FiscalPeriodLike, type FiscalYearSelection } from "../fiscalYearWindow";
 import { computeCloseReadiness } from "./reconciliation";
 import { overrideNote, readinessWarnings } from "../closeReadiness";
-import { partialMonths, reportBoundaries, rollupAccountTotals, rollupBooksReport, rollupServesFilter, type DatedLine } from "../ledgerRollup";
+import { partialMonths, reportBoundaries, rollupAccountTotals, rollupChartTotals, rollupServesFilter, type DatedLine } from "../ledgerRollup";
+import { statementServed, storedStatement } from "../storedReports";
+import { storedLedgerFor } from "./storedReports";
 import { balanceRows, datedPostedLines, readyGeneration } from "./ledgerRollup";
 import { takeInIndexOrder } from "./indexOrder";
 
@@ -2418,16 +2421,14 @@ export async function booksReportPortable(
     today: requireDate(args.asOf, "Report date") ?? todayDateOnly(),
     fiscalCalendar,
   });
-  // The balance sheet and statement of operations come from the stored monthly
-  // balances once they are built and checked (filters by fund or program);
-  // the cash flow statement and other filters read every line.
-  if (generation !== null && args.report !== "cash_flow" && rollupServesFilter(filter)) {
-    const [accounts, rows, partialLines] = await Promise.all([
-      ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect(),
-      balanceRows(ctx, args.societyId, generation),
-      edgeMonthLines(ctx, args.societyId, reportBoundaries(periods)),
-    ]);
-    return rollupBooksReport(args.report as "balance_sheet" | "operations", { accounts: accounts as BooksAccount[], basis: requireBasis(args.basis, defaultBasis), currency: args.currency, filter, periods }, rows, partialLines as DatedLine[]);
+  // The statements come from the stored monthly balances (and, for the cash
+  // flow statement, the stored cash movements) once they are built and
+  // checked, with filters by fund or program; other filters read every line.
+  if (generation !== null && rollupServesFilter(filter)) {
+    const ledger = await storedLedgerFor(ctx, args.societyId, { boundaries: reportBoundaries(periods), cash: args.report === "cash_flow" });
+    if (ledger && !statementServed(args.report as BooksReportKind, filter, ledger)) {
+      return storedStatement(args.report as BooksReportKind, { basis: requireBasis(args.basis, defaultBasis), currency: args.currency, filter, periods }, ledger);
+    }
   }
   const books = await loadBooks(ctx, args.societyId);
   return buildBooksReport(args.report as BooksReportKind, {
@@ -2502,6 +2503,20 @@ export async function journalEntryRegisterPortable(ctx: PortableQueryCtx, { soci
 /** The chart of accounts with normal balance, opening balance and posted balance per account. */
 export async function chartOfAccountsRegisterPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
   await requireSocietyMembership(ctx, societyId);
+  // Balances and line counts from the stored balances once built and checked,
+  // with the opening amounts from the opening-balance entries; else every line.
+  const generation = await readyGeneration(ctx, societyId);
+  if (generation !== null) {
+    const [accounts, rows, basis, openingEntries] = await Promise.all([
+      ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
+      balanceRows(ctx, societyId, generation),
+      booksAccountingBasis(ctx, societyId),
+      ctx.db.query("journalEntries").withIndex("by_society_source", (q) => q.eq("societyId", societyId).eq("source", "opening_balance")).omitFields("rawJson").collect(),
+    ]);
+    const openingLines = (await Promise.all(openingEntries.map((entry) => ctx.db.query("journalLines").withIndex("by_entry", (q) => q.eq("journalEntryId", String(entry._id))).omitFields("rawJson").collect()))).flat();
+    const totals = rollupChartTotals(rows, basis, { entries: openingEntries as BooksEntry[], lines: openingLines as BooksLine[] });
+    if (totals) return chartRegisterRows(accounts as BooksAccount[], totals).sort((a, b) => String(a.code ?? "").localeCompare(String(b.code ?? "")) || a.name.localeCompare(b.name));
+  }
   const [books, basis] = await Promise.all([loadBooks(ctx, societyId), booksAccountingBasis(ctx, societyId)]);
   return buildChartRegister({ ...books, basis }).sort((a, b) => String(a.code ?? "").localeCompare(String(b.code ?? "")) || a.name.localeCompare(b.name));
 }
