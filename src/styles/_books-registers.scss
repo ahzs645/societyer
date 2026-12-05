@@ -252,3 +252,51 @@
   color: token('text-secondary');
   font-size: token('fs-xs');
 }
+
+// ---------- Entry numbers and the gaps report (JournalNumberGaps.tsx) ----------
+.journal-numbers {
+  margin-top: token('s-4');
+  border: 1px solid token('border-color-light');
+  border-radius: token('r-md');
+  background: token('bg-panel');
+}
+.journal-numbers__summary {
+  @include flex-center;
+  flex-wrap: wrap;
+  gap: token('s-1') token('s-2');
+  min-height: 44px;
+  padding: token('s-2') token('s-3');
+  cursor: pointer;
+  svg { flex: none; color: token('text-tertiary'); }
+}
+.journal-numbers__title {
+  font-weight: token('fw-medium');
+}
+.journal-numbers__line {
+  min-width: 0;
+  font-size: token('fs-sm');
+  font-variant-numeric: tabular-nums;
+}
+.journal-numbers__body {
+  display: grid;
+  gap: token('s-3');
+  padding: 0 token('s-3') token('s-3');
+  min-width: 0;
+}
+.journal-numbers__note,
+.journal-numbers__notice {
+  margin: 0;
+}
+.journal-numbers__window {
+  @include flex-center;
+  flex-wrap: wrap;
+  gap: token('s-2');
+  font-variant-numeric: tabular-nums;
+}
+.journal-numbers__finding {
+  font-size: token('fs-xs');
+  white-space: nowrap;
+}
+.journal-numbers__finding--unexplained {
+  color: token('danger');
+}

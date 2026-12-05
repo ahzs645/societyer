@@ -73,6 +73,7 @@ export function useRuleJobDriver(job: RuleJob | null | undefined) {
 /** "320 of 1,150 updated", or the counting message, for a running job. */
 export function jobProgressText(job: RuleJob): string {
   if (job.phase === "count") {
+    if (job.kind === "number_entries") return `Reading the journal (${count(job.scanned)} entries so far)…`;
     return job.kind === "undo_import" ? `Checking the lines this import added (${count(job.scanned)} so far)…` : `Counting the lines to change (${count(job.scanned)} read)…`;
   }
   switch (job.kind) {
@@ -86,6 +87,8 @@ export function jobProgressText(job: RuleJob): string {
       return `${count(job.changed)} of ${count(job.total)} removed`;
     case "cite_documents":
       return `${count(job.scanned)} records checked`;
+    case "number_entries":
+      return `${count(job.processed)} of ${count(job.total)} numbered`;
     default:
       return "";
   }
@@ -120,6 +123,11 @@ export function jobResultText(job: RuleJob): [string, string | undefined] {
       return [`Removed ${pluralize(job.changed, "line")}`, undefined];
     case "cite_documents":
       return [`Linked documents on ${pluralize(job.changed, "record")}`, "Finance seats can open the receipts and attachments these records cite."];
+    case "number_entries":
+      return [
+        job.processed === 0 ? "Every entry already had a number" : `Numbered ${pluralize(job.processed, "entry", "entries")}`,
+        job.skippedLocked > 0 ? `${pluralize(job.skippedLocked, "entry", "entries")} keep a number given before numbering began; the gaps report on Journal entries lists them.` : undefined,
+      ];
     default:
       return ["Done", undefined];
   }
