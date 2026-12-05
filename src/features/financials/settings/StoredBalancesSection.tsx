@@ -19,6 +19,9 @@ type RollupStatus = {
   stampMismatchCount?: number;
   error?: string;
   stale?: boolean;
+  /** The stored cash movements the cash flow statement reads. */
+  cashFlow?: "ready" | "missing" | "stale" | "mismatch" | "pending";
+  autoBuildAtISO?: string;
 };
 
 const PHASE_LABEL: Record<RollupStatus["phase"], { label: string; tone: "success" | "warn" | "danger" | "neutral" | "info" }> = {
@@ -75,8 +78,9 @@ export function StoredBalancesSection({ societyId, canWrite }: { societyId: stri
         {status && <Badge tone={badge.tone}>{badge.label}</Badge>}
       </h2>
       <p className="settings-section__hint">
-        Keep a running total for each account and month so the statements and the trial balance don't add up every journal line each time
-        they open. The totals are checked against the journal before any report uses them, and kept up to date as entries change.
+        Keep a running total for each account and month, and of the money in and out of each cash account, so the statements and the trial
+        balance don't add up every journal line each time they open. The totals are checked against the journal before any report uses
+        them, and kept up to date as entries change.
       </p>
       {status === undefined ? (
         <p className="muted" role="status">Loading…</p>
@@ -89,14 +93,27 @@ export function StoredBalancesSection({ societyId, canWrite }: { societyId: stri
               {status.linesScanned ? `: ${status.linesScanned.toLocaleString("en-CA")} lines so far` : "…"}
             </p>
           )}
-          {phase === "ready" && status.verifiedAtISO && <p className="muted">Checked {formatDate(status.verifiedAtISO)}. Reports use the stored totals.</p>}
+          {phase === "ready" && status.verifiedAtISO && (
+            <p className="muted">
+              {status.autoBuildAtISO ? `Built automatically ${formatDate(status.autoBuildAtISO)}, checked ${formatDate(status.verifiedAtISO)}.` : `Checked ${formatDate(status.verifiedAtISO)}.`} Reports use the stored totals.
+            </p>
+          )}
+          {phase === "ready" && status.cashFlow === "missing" && (
+            <Banner tone="info">These totals were built before cash movements were kept, so the cash flow statement still adds up every line. Build again to include it.</Banner>
+          )}
+          {phase === "ready" && status.cashFlow === "stale" && (
+            <Banner tone="info">An account with entries became, or stopped being, a cash or bank account, so the cash flow statement adds up every line until the totals are built again.</Banner>
+          )}
+          {phase === "ready" && status.cashFlow === "mismatch" && (
+            <Banner tone="warn">The stored cash totals didn't match the journal, so the cash flow statement adds up every line. Build them again.</Banner>
+          )}
           {phase === "mismatch" && (
             <Banner tone="warn">
               The stored totals didn't match the journal{status.differenceCount ? ` (${status.differenceCount.toLocaleString("en-CA")} differences)` : ""}, so reports add up every line as before. Build them again.
             </Banner>
           )}
           {phase === "failed" && <Banner tone="danger">Building stopped: {status.error ?? "unknown problem"}. Build them again.</Banner>}
-          {phase === "none" && <p className="muted">Not built yet. Reports add up every journal line, which gets slower as the books grow.</p>}
+          {phase === "none" && <p className="muted">Not built yet. Reports add up every journal line, which gets slower as the books grow. They are built in the background the first time someone who can edit the books opens a finance page.</p>}
         </div>
       )}
       {error && <Banner tone="danger">{error}</Banner>}

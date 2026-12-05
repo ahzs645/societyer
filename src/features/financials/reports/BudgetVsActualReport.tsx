@@ -7,12 +7,12 @@ import { ReportTable, type ReportColumn, type ReportRow } from "../../../compone
 import { EmptyState } from "../../../components/ui";
 import { Segmented } from "../../../components/primitives";
 import { Select } from "../../../components/Select";
-import { formatDateTime } from "../../../lib/format";
 import { addIsoDays, fiscalYearOf, isIsoDate } from "../../../../shared/booksReports";
 import { budgetFiscalYearLabelFor } from "../../../../shared/budgetPhasing";
-import { buildBudgetVsActual, type BudgetGroupBy, type BudgetLineRow, type BudgetRange } from "../../../../shared/budgetVsActual";
+import type { BudgetGroupBy, BudgetRange } from "../../../../shared/budgetVsActual";
 import { ReportControl } from "../components/FinanceReportControls";
-import { useCompleteBooks } from "./useCompleteBooks";
+import { useBudgetVsActualReport } from "./useStoredReports";
+import { ReportSourceNote } from "./ReportSourceNote";
 import { ReportDrilldown, type DrillTarget } from "./ReportDrilldown";
 import { budgetTableColumns, budgetTableRows, type BudgetRowMeta } from "./budgetReportTable";
 import { BASIS_LABELS, describeFilter, isFiltered, toReportFilter } from "./reportFilters";
@@ -77,7 +77,6 @@ export function BudgetVsActualReport({ context, settings, state, actions }: { co
   }, { replace: true });
 
   const grants = useQuery(api.grants.list, { societyId: context.societyId }) as Array<{ _id: string; title: string }> | undefined;
-  const complete = useCompleteBooks(context.societyId);
   const filter = useMemo(() => toReportFilter(state.filter, context.tags.groupOf), [state.filter, context.tags]);
   const filterText = useMemo(
     () => describeFilter(state.filter, context.fundNames, { tagName: context.tags.tagName, groupName: (id) => context.tags.group(context.tags.groupOf(id) ?? "")?.name }),
@@ -85,26 +84,22 @@ export function BudgetVsActualReport({ context, settings, state, actions }: { co
   );
   const problem = mode === "custom" ? rangeProblem(state.range) : null;
   const { ranges, annual } = useMemo(() => budgetRanges(mode, month, state.range, booksFiscalCalendar(settings)), [mode, month, state.range, settings]);
-  const report = useMemo(() => complete.books && !problem ? buildBudgetVsActual({
-    accounts: complete.books.accounts,
-    entries: complete.books.entries,
-    lines: complete.books.lines,
-    budgets: complete.books.budgets as BudgetLineRow[],
-    fiscalYearEnd: settings.fiscalYearEnd ?? null,
+  const names = useMemo(() => ({ funds: context.fundNames, grants: new Map((grants ?? []).map((grant) => [String(grant._id), grant.title])) }), [context.fundNames, grants]);
+  // From the server's stored totals, else built here from the books snapshot (useStoredReports.ts); grouping by grant reads the lines.
+  const budget = useBudgetVsActualReport({
+    societyId: context.societyId,
     ranges,
     annual,
     groupBy,
     basis: state.basis,
     currency: state.currency,
     filter,
-    names: { funds: context.fundNames, grants: new Map((grants ?? []).map((grant) => [String(grant._id), grant.title])) },
-  }) : undefined, [complete.books, problem, settings.fiscalYearEnd, ranges, annual, groupBy, state.basis, state.currency, filter, context.fundNames, grants]);
-  const programs = useMemo(() => {
-    const codes = new Set<string>();
-    for (const line of complete.books?.lines ?? []) if (line.programCode?.trim()) codes.add(line.programCode.trim());
-    for (const row of complete.books?.budgets ?? []) if (typeof row.programCode === "string" && row.programCode.trim()) codes.add(row.programCode.trim());
-    return [...codes].sort((a, b) => a.localeCompare(b));
-  }, [complete.books]);
+    fiscalYearEnd: settings.fiscalYearEnd ?? null,
+    names,
+    enabled: !problem && (groupBy !== "grant" || grants !== undefined),
+  });
+  const report = problem ? undefined : budget.report;
+  const programs = budget.programs;
   const [drill, setDrill] = useState<DrillTarget | null>(null);
   const columns: ReportColumn[] = useMemo(() => (report ? budgetTableColumns(report, ranges) : []), [report, ranges]);
   const rows: ReportRow<BudgetRowMeta>[] = useMemo(() => (report ? budgetTableRows(report.rows, report.columns) : []), [report]);
@@ -167,16 +162,9 @@ export function BudgetVsActualReport({ context, settings, state, actions }: { co
         currency={currency}
         actions={actions}
       />
-      <div className="financials-snapshot books-report__note" role="status">
-        <span className="financials-snapshot__text">
-          {complete.books
-            ? <>Complete source snapshot loaded at {formatDateTime(complete.books.loadedAtISO)}.<span className="finance-label-wide"> Refresh after posting entries or changing budgets.</span></>
-            : `Loading complete ledger: ${complete.progress.toLocaleString()} records…`}
-        </span>
-        <button className="btn btn--sm" onClick={complete.refresh}><span>Refresh<span className="finance-label-wide"> report</span></span></button>
-      </div>
+      <ReportSourceNote source={budget.source} snapshot={budget.snapshot} refreshing={budget.refreshing} refreshLabel="report" />
       </ReportOptions>
-      {complete.error && <p className="field__error" role="alert">{complete.error}</p>}
+      {budget.snapshot.error && <p className="field__error" role="alert">{budget.snapshot.error}</p>}
       {problem ? (
         <p className="books-report__note books-report__note--warn" role="alert">{problem}</p>
       ) : report && report.budgetLineCount === 0 && report.postedLineCount === 0 ? (
@@ -201,6 +189,7 @@ export function BudgetVsActualReport({ context, settings, state, actions }: { co
             rows={rows}
             currency={currency}
             loading={report === undefined}
+            refreshing={budget.refreshing}
             onDrilldown={openDrill}
             drillColumn={columns.find((column) => column.emphasis)?.id}
             maxHeight="none"
@@ -213,7 +202,7 @@ export function BudgetVsActualReport({ context, settings, state, actions }: { co
           />
         </>
       )}
-      <ReportDrilldown books={complete.books} context={context} target={drill} basis={state.basis} filter={filter} filterText={filterText} currency={currency} onClose={() => setDrill(null)} />
+      <ReportDrilldown books={budget.source === "snapshot" ? budget.snapshot.books : undefined} context={context} target={drill} basis={state.basis} filter={filter} filterText={filterText} currency={currency} onClose={() => setDrill(null)} />
     </section>
   );
 }

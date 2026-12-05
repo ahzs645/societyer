@@ -12255,6 +12255,22 @@
     ]
   },
   {
+    "key": "convex:financeSnapshots:ensureRollupBuilt",
+    "surface": "convex",
+    "name": "financeSnapshots:ensureRollupBuilt",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/financeSnapshots.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:financeSnapshots:ledgerEntries",
     "surface": "convex",
     "name": "financeSnapshots:ledgerEntries",
@@ -12339,6 +12355,24 @@
         "optional": false
       }
     ]
+  },
+  {
+    "key": "convex:financeSnapshots:startRollupEverywhere",
+    "surface": "convex",
+    "name": "financeSnapshots:startRollupEverywhere",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/financeSnapshots.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:financeSnapshots:startRollupEverywhereStep",
+    "surface": "convex",
+    "name": "financeSnapshots:startRollupEverywhereStep",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/financeSnapshots.ts",
+    "idArguments": []
   },
   {
     "key": "convex:financeSnapshots:startRollupVerify",
@@ -31890,6 +31924,120 @@
     "idArguments": []
   },
   {
+    "key": "convex:storedReports:budgetVsActual",
+    "surface": "convex",
+    "name": "storedReports:budgetVsActual",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/storedReports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:storedReports:drillLines",
+    "surface": "convex",
+    "name": "storedReports:drillLines",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/storedReports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountIds",
+        "table": "financialAccounts",
+        "array": true,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:storedReports:fundStatement",
+    "surface": "convex",
+    "name": "storedReports:fundStatement",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/storedReports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:storedReports:generalLedger",
+    "surface": "convex",
+    "name": "storedReports:generalLedger",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/storedReports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountIds",
+        "table": "financialAccounts",
+        "array": true,
+        "optional": true
+      },
+      {
+        "path": "counterpartyIds",
+        "table": "accountingCounterparties",
+        "array": true,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:storedReports:statement",
+    "surface": "convex",
+    "name": "storedReports:statement",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/storedReports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:storedReports:trialBalance",
+    "surface": "convex",
+    "name": "storedReports:trialBalance",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/storedReports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:subjectIdBackfill:backfillPage",
     "surface": "convex",
     "name": "subjectIdBackfill:backfillPage",
@@ -46797,6 +46945,22 @@
     "surface": "portable",
     "name": "financeSnapshots:dashboard",
     "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:financeSnapshots:ensureRollupBuilt",
+    "surface": "portable",
+    "name": "financeSnapshots:ensureRollupBuilt",
+    "kind": "mutation",
     "access": "authenticated",
     "source": "shared/functions/registry.ts",
     "idArguments": [
@@ -62491,6 +62655,120 @@
         "table": "users",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:storedReports:budgetVsActual",
+    "surface": "portable",
+    "name": "storedReports:budgetVsActual",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:storedReports:drillLines",
+    "surface": "portable",
+    "name": "storedReports:drillLines",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountIds",
+        "table": "financialAccounts",
+        "array": true,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:storedReports:fundStatement",
+    "surface": "portable",
+    "name": "storedReports:fundStatement",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:storedReports:generalLedger",
+    "surface": "portable",
+    "name": "storedReports:generalLedger",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "accountIds",
+        "table": "financialAccounts",
+        "array": true,
+        "optional": true
+      },
+      {
+        "path": "counterpartyIds",
+        "table": "accountingCounterparties",
+        "array": true,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:storedReports:statement",
+    "surface": "portable",
+    "name": "storedReports:statement",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:storedReports:trialBalance",
+    "surface": "portable",
+    "name": "storedReports:trialBalance",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
       }
     ]
   },

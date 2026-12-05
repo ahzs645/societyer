@@ -15,11 +15,17 @@ import {
   COMPARISON_PRIOR,
   addIsoDays,
   buildBooksReport,
+  buildGroupedGeneralLedger,
   buildTrialBalanceReport,
   comparisonOf,
+  ledgerSet,
   type AccountingBasis,
   type BooksAccount,
+  type BooksEntry,
+  type BooksLine,
   type BooksReport,
+  type GroupedGeneralLedger,
+  type LedgerLineQuery,
   type BooksReportKind,
   type ComparisonReport,
   type ReportLineFilter,
@@ -28,7 +34,7 @@ import {
 } from "./booksReports";
 import { buildBudgetVsActual, type BudgetGroupBy, type BudgetLineRow, type BudgetRange, type BudgetReport } from "./budgetVsActual";
 import { buildFundStatement, type FundColumnMode, type FundInfo, type FundStatement, type FundStatementKind } from "./fundStatements";
-import { reportBoundaries, rollupReportInput, rollupServesFilter, type BalanceRow, type CarvedEntries, type DatedLine } from "./ledgerRollup";
+import { INVALID_MONTH, reportBoundaries, rollupLedgerInput, rollupReportInput, rollupServesFilter, type BalanceRow, type CarvedEntries, type DatedLine } from "./ledgerRollup";
 import { rollupCashFlowReport, type CashFlowRow } from "./cashFlowRollup";
 
 /** What the server reads for a stored report. */
@@ -112,4 +118,34 @@ export function storedProgramCodes(ledger: Pick<StoredLedger, "balanceRows">, bu
 export function storedFundStatement(kind: FundStatementKind, input: StoredReportBase & { funds: FundInfo[]; mode?: FundColumnMode; from: string; to: string }, ledger: StoredLedger): FundStatement {
   const { input: ledgerInput } = rollupReportInput({ ...input, accounts: ledger.accounts }, ledger.balanceRows, ledger.edgeLines, rangeBoundaries([{ start: input.from, end: input.to }]), ledger.carved);
   return buildFundStatement(kind, { ...ledgerInput, funds: input.funds, mode: input.mode, from: input.from, to: input.to });
+}
+
+/* ------------------------------------------------------------ general ledger */
+
+/**
+ * The general ledger grouped by account for [from, to] (any filter: the lines
+ * shown are real ones). Every month before the one `from` falls in comes
+ * from the stored balances (only the opening balances read them); that month
+ * through `to` from the real lines and their entries. What the ledger says
+ * about the whole ledger (its currency, warnings and the programs offered)
+ * comes from the stored balances of every month, as the line-by-line ledger
+ * reads every line.
+ */
+export function storedGeneralLedger(
+  input: StoredReportBase & LedgerLineQuery & { from: string; to: string; accountIds?: string[] | null; counterpartyNames?: Map<string, string>; archivedAccountIds?: ReadonlySet<string> },
+  ledger: { accounts: BooksAccount[]; balanceRows: readonly BalanceRow[]; rangeLines: readonly BooksLine[]; rangeEntries: readonly BooksEntry[] },
+): GroupedGeneralLedger {
+  const whole = rollupReportInput({ ...input, accounts: ledger.accounts }, ledger.balanceRows, [], []);
+  const facts = ledgerSet(whole.input);
+  const firstMonth = input.from.slice(0, 7);
+  const before = rollupLedgerInput(ledger.balanceRows.filter((row) => row.month !== INVALID_MONTH && row.month < firstMonth), [], new Set());
+  const report = buildGroupedGeneralLedger({
+    ...input,
+    accounts: ledger.accounts,
+    entries: [...before.entries, ...ledger.rangeEntries],
+    lines: [...before.lines, ...ledger.rangeLines],
+    currency: facts.currency,
+    filter: input.filter ?? null,
+  });
+  return { ...report, warnings: [...facts.warnings], dimensionValues: facts.dimensionValues };
 }

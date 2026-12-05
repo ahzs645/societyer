@@ -32,9 +32,12 @@
  * the balances (shared/cashFlowRollup.ts).
  */
 import {
+  OPENING_SOURCES,
   YEAR_END_CLOSE_SOURCE,
   buildBooksReport,
   buildTrialBalanceReport,
+  chartTotals,
+  type ChartTotals,
   entryCountsForBasis,
   isIsoDate,
   journalBasisOf,
@@ -419,6 +422,32 @@ export function rollupAccountTotals(rows: readonly BalanceRow[], partialLines: r
     if (!id) continue;
     const amount = typeof line.amountCents === "number" && Number.isFinite(line.amountCents) ? line.amountCents : 0;
     add(id, line.side === "debit" ? amount : 0, line.side === "credit" ? amount : 0);
+  }
+  return totals;
+}
+
+/**
+ * The chart register's totals (shared/booksReports.ts chartTotals) from
+ * balance rows: each account's posted balance and line count on the basis,
+ * and the opening amounts from the opening-balance entries (read from the
+ * journal: a workspace has one or a few). Null when a counted row holds a
+ * line whose amount or side is not valid, which the register adds in its own
+ * way: the caller then reads the lines.
+ */
+export function rollupChartTotals(rows: readonly BalanceRow[], basis: AccountingBasis, opening: { entries: BooksEntry[]; lines: BooksLine[] }): ChartTotals | null {
+  const counts = (entryBasis: RollupBasis) => entryCountsForBasis({ basis: entryBasis === "closing" ? "both" : entryBasis, source: entryBasis === "closing" ? YEAR_END_CLOSE_SOURCE : undefined }, basis);
+  const totals: ChartTotals = new Map();
+  for (const row of rows) {
+    if (row.status !== "posted" || row.lineCount <= 0 || !counts(row.basis)) continue;
+    if (row.invalidLineCount > 0) return null;
+    const current = totals.get(row.accountId) ?? { opening: 0, balance: 0, count: 0 };
+    current.balance += row.debitCents - row.creditCents;
+    current.count += row.lineCount;
+    totals.set(row.accountId, current);
+  }
+  for (const [accountId, own] of chartTotals({ entries: opening.entries.filter((entry) => OPENING_SOURCES.has(String(entry.source ?? ""))), lines: opening.lines, basis })) {
+    const current = totals.get(accountId);
+    if (current) current.opening = own.opening;
   }
   return totals;
 }

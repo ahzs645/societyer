@@ -29,6 +29,7 @@ import {
   BOOKS_REPORT_KINDS,
   REPORT_FREQUENCIES,
   buildReportPeriods,
+  LEDGER_SOURCE_KINDS,
   isIsoDate,
   reportDrillLines,
   singlePeriod,
@@ -38,6 +39,7 @@ import {
   type BooksEntry,
   type BooksLine,
   type BooksReportKind,
+  type LedgerSourceKind,
   type ReportFrequency,
   type ReportLineFilter,
 } from "../booksReports";
@@ -52,6 +54,7 @@ import {
   storedBudgetVsActual,
   storedComparison,
   storedFundStatement,
+  storedGeneralLedger,
   storedProgramCodes,
   storedStatement,
   storedTrialBalance,
@@ -345,4 +348,59 @@ function previousDay(day: string) {
   const date = new Date(`${day}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() - 1);
   return date.toISOString().slice(0, 10);
+}
+
+/* ------------------------------------------------------------ general ledger */
+
+/**
+ * The general ledger grouped by account for [from, to], with any filter: the
+ * opening balances from the stored balances of the months before the one
+ * `from` falls in, then that month's and the range's posted lines and their
+ * entries, each read by date (two index ranges).
+ */
+export async function generalLedgerPortable(
+  ctx: PortableQueryCtx,
+  args: { societyId: string; from: string; to: string; basis?: string; currency?: string; filter?: ReportFilterArg; accountIds?: string[]; counterpartyIds?: string[]; sources?: string[]; minAmountCents?: number; maxAmountCents?: number },
+) {
+  await requirePermissionPortable(ctx, args.societyId, "financials:read");
+  if (!isIsoDate(args.from) || !isIsoDate(args.to) || args.from > args.to) throw new Error("Choose a valid ledger date range.");
+  // Ownership of every id the caller sent, so another workspace's reads as not found.
+  const accountIds = [...new Set((args.accountIds ?? []).map(String))].slice(0, 200);
+  for (const id of accountIds) await getOwned(ctx, "financialAccounts", id, args.societyId);
+  const counterpartyIds = [...new Set((args.counterpartyIds ?? []).map(String))].slice(0, 200);
+  for (const id of counterpartyIds) await getOwned(ctx, "accountingCounterparties", id, args.societyId);
+  const filter = lineFilter(args.filter);
+  const generation = await readyGeneration(ctx, args.societyId);
+  if (generation === null) return notStored("not_built");
+  const start = `${args.from.slice(0, 7)}-01`;
+  const [accountRows, rows, lines, entries, counterparties, defaultBasis] = await Promise.all([
+    ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect(),
+    balanceRows(ctx, args.societyId, generation),
+    datedPostedLines(ctx, args.societyId, start, args.to),
+    ctx.db.query("journalEntries").withIndex("by_society_status_date", (q) => q.eq("societyId", args.societyId).eq("status", "posted").gte("date", start).lte("date", args.to)).omitFields("rawJson").collect(),
+    ctx.db.query("accountingCounterparties").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect(),
+    booksAccountingBasis(ctx, args.societyId),
+  ]);
+  const accounts = accountRows.map((row) => projectCommerceSourceRow("financialAccounts", row) as unknown as BooksAccount);
+  const sources = (args.sources ?? []).filter((source): source is LedgerSourceKind => (LEDGER_SOURCE_KINDS as readonly string[]).includes(source));
+  const report = storedGeneralLedger({
+    basis: requireBasis(args.basis, defaultBasis),
+    currency: args.currency ?? null,
+    filter: filter ?? null,
+    from: args.from,
+    to: args.to,
+    accountIds,
+    counterpartyIds,
+    sources,
+    minAmountCents: typeof args.minAmountCents === "number" ? args.minAmountCents : null,
+    maxAmountCents: typeof args.maxAmountCents === "number" ? args.maxAmountCents : null,
+    counterpartyNames: new Map(counterparties.map((row) => [String(row._id), String(row.name)])),
+    archivedAccountIds: new Set(accounts.filter((account) => account.archivedAtISO).map((account) => String(account._id))),
+  }, {
+    accounts,
+    balanceRows: rows,
+    rangeLines: lines.map((line) => projectCommerceSourceRow("journalLines", line) as unknown as BooksLine),
+    rangeEntries: entries.map((entry) => projectCommerceSourceRow("journalEntries", entry) as unknown as BooksEntry),
+  });
+  return { available: true as const, report };
 }

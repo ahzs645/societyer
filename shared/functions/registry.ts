@@ -708,6 +708,7 @@ const REPORT_TOTALS_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "storedReports:budgetVsActual", handler: storedReportsFns.budgetVsActualPortable }),
   definePortableQuery({ name: "storedReports:fundStatement", handler: storedReportsFns.fundStatementPortable }),
   definePortableQuery({ name: "storedReports:drillLines", handler: storedReportsFns.drillLinesPortable }),
+  definePortableQuery({ name: "storedReports:generalLedger", handler: storedReportsFns.generalLedgerPortable }),
 ];
 
 export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [

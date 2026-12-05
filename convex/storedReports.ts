@@ -2,7 +2,7 @@ import { authorizedQuery } from "./lib/authorizedServer";
 import { query } from "./lib/untypedServer";
 import { v } from "convex/values";
 import { toPortableQueryCtx } from "./lib/portable";
-import { budgetVsActualPortable, drillLinesPortable, fundStatementPortable, statementPortable, trialBalanceReportPortable } from "../shared/functions/storedReports";
+import { budgetVsActualPortable, drillLinesPortable, fundStatementPortable, generalLedgerPortable, statementPortable, trialBalanceReportPortable } from "../shared/functions/storedReports";
 
 // Finished books reports from the stored monthly balances and cash movements
 // (shared/functions/storedReports.ts). Each answers `{ available: false }`
@@ -71,4 +71,22 @@ export const drillLines = authorizedQuery("storedReports:drillLines", query)({
   },
   returns: v.any(),
   handler: async (ctx, args) => drillLinesPortable(await toPortableQueryCtx(ctx), args),
+});
+
+export const generalLedger = authorizedQuery("storedReports:generalLedger", query)({
+  args: {
+    societyId: v.id("societies"),
+    from: v.string(),
+    to: v.string(),
+    basis: v.optional(v.string()),
+    currency: v.optional(v.string()),
+    filter: reportFilter,
+    accountIds: v.optional(v.array(v.id("financialAccounts"))),
+    counterpartyIds: v.optional(v.array(v.id("accountingCounterparties"))),
+    sources: v.optional(v.array(v.string())),
+    minAmountCents: v.optional(v.number()),
+    maxAmountCents: v.optional(v.number()),
+  },
+  returns: v.any(),
+  handler: async (ctx, args) => generalLedgerPortable(await toPortableQueryCtx(ctx), args),
 });

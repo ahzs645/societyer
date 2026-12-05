@@ -1,6 +1,7 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { Tabs } from "../../../components/primitives";
 import { booksTabForPath, type BooksArea } from "./financeTabs";
+import { StoredTotalsStarter } from "../settings/StoredTotalsStarter";
 
 /**
  * The row of sibling books pages for the page being shown (BOOKS_TAB_GROUPS):
@@ -12,9 +13,11 @@ export function BooksNav() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const found = booksTabForPath(pathname);
-  if (!found) return null;
+  // Every books page starts the stored totals' first build for someone who may write (once).
+  if (!found) return <StoredTotalsStarter />;
   return (
     <nav className="books-nav" aria-label={found.group.label}>
+      <StoredTotalsStarter />
       <Tabs<BooksArea>
         value={found.tab.id}
         onChange={(id) => navigate(found.group.tabs.find((tab) => tab.id === id)?.to ?? "/app/financials/accounting")}

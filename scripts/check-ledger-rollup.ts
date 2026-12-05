@@ -36,6 +36,7 @@ import {
   buildBalanceSheet,
   buildBooksReport,
   buildCashFlow,
+  buildGroupedGeneralLedger,
   buildComparisonReport,
   buildReportPeriods,
   buildStatementOfOperations,
@@ -72,8 +73,8 @@ import { buildBudgetVsActual, type BudgetLineRow, type BudgetRange } from "../sh
 import { CLOSING_ENTRY_SOURCES, INTERFUND_TRANSFER_SOURCE, buildFundStatement, type FundStatementKind } from "../shared/fundStatements";
 import { projectCommerceSourceRow } from "../shared/functions/commerceReports";
 import { continuePortable, ensureBuiltPortable, startBuildPortable, startVerifyPortable, statusPortable } from "../shared/functions/ledgerRollup";
-import { booksReportPortable, restrictedFundBalancesPortable, reverseJournalEntryPortable, trialBalancePortable, upsertJournalEntryPortable, updateBooksSettingsPortable } from "../shared/functions/accounting";
-import { budgetVsActualPortable, drillLinesPortable, fundStatementPortable, statementPortable, trialBalanceReportPortable } from "../shared/functions/storedReports";
+import { booksReportPortable, chartOfAccountsRegisterPortable, restrictedFundBalancesPortable, reverseJournalEntryPortable, trialBalancePortable, upsertJournalEntryPortable, updateBooksSettingsPortable } from "../shared/functions/accounting";
+import { budgetVsActualPortable, drillLinesPortable, fundStatementPortable, generalLedgerPortable, statementPortable, trialBalanceReportPortable } from "../shared/functions/storedReports";
 import { portableTestPrincipal, seedPortableTestMembership } from "./portable-test-fixture";
 
 /* ------------------------------------------------------------ runtime */
@@ -343,6 +344,7 @@ async function compareServerReports(h: ReturnType<typeof harness>, db: MemoryDb,
       out[`trial:${fiscalYear ?? "all"}`] = await trialBalancePortable(ctx, { societyId, fiscalYear });
       out[`funds:${fiscalYear ?? "all"}`] = await restrictedFundBalancesPortable(ctx, { societyId, fiscalYear });
     }
+    out.chart = await chartOfAccountsRegisterPortable(ctx, { societyId });
     for (const report of ["balance_sheet", "operations", "cash_flow"]) {
       for (const basis of ["accrual", "cash"]) {
         for (const frequency of ["month", "quarter", "year"]) {
@@ -411,6 +413,24 @@ async function compareServerReports(h: ReturnType<typeof harness>, db: MemoryDb,
       const expected = reportDrillLines({ ...books, basis, currency, accountIds: target.accountIds, scope: target.scope, start: target.from ?? null, end: options.asOf });
       const order = (rows: typeof all) => [...rows].sort((a, b) => a.entry.date.localeCompare(b.entry.date) || a.journalEntryId.localeCompare(b.journalEntryId) || a.lineOrder - b.lineOrder || a._id.localeCompare(b._id));
       assert.deepEqual(order(all), order(expected), `${label}: drill-down ${target.scope} ${basis}`);
+      reportsCompared += 1;
+    }
+    // The general ledger: opening and closing balances identical under every filter.
+    const counterpartyNames = new Map((await db.query("accountingCounterparties").collect()).filter((row) => row.societyId === societyId).map((row) => [String(row._id), String(row.name)]));
+    const archivedAccountIds = new Set(books.accounts.filter((account) => account.archivedAtISO).map((account) => String(account._id)));
+    const ledgerCases: Array<{ from: string; to: string; accountIds?: string[]; sources?: Array<"manual" | "invoice" | "bill" | "payroll" | "bank" | "other">; minAmountCents?: number; maxAmountCents?: number; filter?: ReportLineFilter | null }> = [
+      { from: "2025-04-01", to: "2025-06-30" },
+      { from: "2024-02-15", to: "2025-11-20", accountIds: [cashAccounts[0]] },
+      { from: "2025-01-10", to: "2025-03-05", accountIds: books.accounts.filter((account) => account.accountType === "Expense").slice(0, 2).map((account) => String(account._id)), filter: filters[filters.length - 1] },
+      { from: "2023-01-01", to: options.asOf, sources: ["manual", "payroll"], minAmountCents: 1_000, maxAmountCents: 250_000 },
+      ...filters.slice(1).map((filter) => ({ from: "2025-07-15", to: "2025-09-30", filter })),
+    ];
+    for (const ledgerCase of ledgerCases) {
+      const filterArg = ledgerCase.filter ? { ...(ledgerCase.filter.fund ? { fund: ledgerCase.filter.fund } : {}), ...(ledgerCase.filter.dimensions ? { dimensions: ledgerCase.filter.dimensions } : {}) } : undefined;
+      const served = await h.read((ctx) => generalLedgerPortable(ctx, { societyId, from: ledgerCase.from, to: ledgerCase.to, basis, accountIds: ledgerCase.accountIds, sources: ledgerCase.sources, minAmountCents: ledgerCase.minAmountCents, maxAmountCents: ledgerCase.maxAmountCents, filter: filterArg }));
+      assert.ok(served.available, `${label}: the general ledger is served`);
+      const expected = buildGroupedGeneralLedger({ ...books, basis, filter: ledgerCase.filter ?? null, from: ledgerCase.from, to: ledgerCase.to, accountIds: ledgerCase.accountIds, sources: ledgerCase.sources, minAmountCents: ledgerCase.minAmountCents, maxAmountCents: ledgerCase.maxAmountCents, counterpartyNames, archivedAccountIds });
+      assert.deepEqual(served.report, expected, `${label}: storedReports:generalLedger ${basis} ${JSON.stringify(ledgerCase)}`);
       reportsCompared += 1;
     }
   }

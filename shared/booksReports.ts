@@ -1703,8 +1703,15 @@ export type ChartRegisterRow = BooksAccount & {
 
 /** Balances on the books' basis: cash-only and accrual-only entries (invoices, bills) are counted once, never both. */
 export function buildChartRegister(input: { accounts: BooksAccount[]; entries: BooksEntry[]; lines: BooksLine[]; basis: AccountingBasis }): ChartRegisterRow[] {
+  return chartRegisterRows(input.accounts, chartTotals(input));
+}
+
+/** Each account's debit-positive opening amount, posted balance and line count on the basis (what the chart register shows). */
+export type ChartTotals = Map<string, { opening: number; balance: number; count: number }>;
+
+export function chartTotals(input: { entries: BooksEntry[]; lines: BooksLine[]; basis: AccountingBasis }): ChartTotals {
   const entryById = new Map(input.entries.filter((entry) => entry.status === "posted" && entryCountsForBasis(entry, input.basis)).map((entry) => [String(entry._id), entry]));
-  const totals = new Map<string, { opening: number; balance: number; count: number }>();
+  const totals: ChartTotals = new Map();
   for (const line of input.lines) {
     const entry = entryById.get(String(line.journalEntryId));
     if (!entry || !Number.isSafeInteger(line.amountCents)) continue;
@@ -1715,6 +1722,12 @@ export function buildChartRegister(input: { accounts: BooksAccount[]; entries: B
     if (OPENING_SOURCES.has(String(entry.source ?? ""))) current.opening += signed;
     totals.set(String(line.accountId), current);
   }
+  return totals;
+}
+
+/** The chart register's rows from each account's totals (from the lines, or from the stored balances). */
+export function chartRegisterRows(accounts: BooksAccount[], totals: ChartTotals): ChartRegisterRow[] {
+  const input = { accounts };
   const byId = new Map(input.accounts.map((account) => [String(account._id), account]));
   const depthOf = (account: BooksAccount) => {
     let depth = 0;
