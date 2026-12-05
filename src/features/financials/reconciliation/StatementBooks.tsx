@@ -14,6 +14,8 @@ import { formatDate, pluralize } from "../../../lib/format";
 import { NOT_RECORDED_REASONS } from "../../../../shared/reconciliationBooks";
 import type { StatementBookItem, StatementData, StatementUnrecordedRow } from "./types";
 import { JournalNumber } from "../components/JournalNumber";
+import { useOutstandingCheques } from "../cheques/useOutstandingCheques";
+import { chequeHref } from "../cheques/types";
 
 type BooksTab = "outstanding" | "unrecorded" | "cleared";
 
@@ -92,13 +94,15 @@ export function StatementBooks({
   const open = data.period.status === "in_progress";
   const currency = data.account.currency;
 
+  // Outstanding payments that are cheques link to their row in the cheque register.
+  const cheques = useOutstandingCheques(societyId, data.account._id);
   const outstanding = useMemo<OutstandingRecord[]>(
     () => (books?.outstanding ?? []).map((item) => ({
       ...item,
       _id: item.journalLineId,
-      clears: item.clearingDate ? `Cleared ${formatDate(item.clearingDate)}, on a later statement` : "Not through the bank yet",
+      clears: item.clearingDate ? `Cleared ${formatDate(item.clearingDate)}, on a later statement` : cheques.get(item.journalLineId) ? `Cheque ${cheques.get(item.journalLineId)!.number}, not through the bank yet` : "Not through the bank yet",
     })),
-    [books],
+    [books, cheques],
   );
   const unrecorded = useMemo<UnrecordedRecord[]>(
     () => (books?.notRecorded ?? []).map((row) => ({
@@ -180,6 +184,7 @@ export function StatementBooks({
     id: "item",
     items: [
       { id: "open", label: "Open the book entry", icon: <FileText size={14} />, onSelect: () => openEntry(item) },
+      ...(cheques.get(item.journalLineId) ? [{ id: "cheque", label: `Open cheque ${cheques.get(item.journalLineId)!.number} in the register`, icon: <FileText size={14} />, onSelect: () => navigate(chequeHref(cheques.get(item.journalLineId)!.chequeId)) }] : []),
       ...(open && !item.clearingTransactionId
         ? [{ id: "clear", label: "Mark cleared on this statement", icon: <Check size={14} />, disabled: !canWrite || busy, onSelect: () => void markCleared(item, true) }]
         : []),
@@ -285,6 +290,10 @@ export function StatementBooks({
             renderCell={({ record, field }) => {
               if (field.name === "amountCents") return <Money cents={record.amountCents} currency={currency} />;
               if (field.name === "description" && record.entryNumber) return <span className="recon-books__entry"><JournalNumber number={record.entryNumber} /> {record.description}</span>;
+              if (field.name === "clears" && cheques.get(record.journalLineId) && !record.clearingDate) {
+                const cheque = cheques.get(record.journalLineId)!;
+                return <span><Link to={chequeHref(cheque.chequeId)}>Cheque {cheque.number}</Link>, not through the bank yet</span>;
+              }
               return undefined;
             }}
             renderRowActions={(record) =>

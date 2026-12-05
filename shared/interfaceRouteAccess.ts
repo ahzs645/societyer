@@ -59,6 +59,8 @@ export const INTERFACE_ROUTE_READ_PERMISSIONS: Readonly<Record<string, Permissio
   "/app/financials/reports/catalog": "financials:read",
   "/app/financials/online-payments": "financials:read",
   "/app/financials/payment-batches": "financials:read",
+  "/app/financials/cheques": "financials:read",
+  "/app/financials/pre-authorized-debits": "financials:read",
   "/app/financials/recurring-schedules": "financials:read",
   "/app/financials/journal-entries": "financials:read",
   "/app/financials/chart-of-accounts": "financials:read",

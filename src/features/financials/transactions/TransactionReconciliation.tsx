@@ -2,6 +2,8 @@ import { CircleCheck, CircleDashed } from "lucide-react";
 import { formatDateTime } from "../../../lib/format";
 import { needsStatementReview } from "../../../../shared/transactionAttention";
 import { TransactionMatchSection } from "./TransactionMatchSection";
+import { TransactionChequeSection } from "../cheques/TransactionChequeSection";
+import { TransactionDebitCheck } from "../preauthorizedDebits/TransactionDebitCheck";
 
 /** The record a bank line is matched to, in the panel's words. */
 const MATCH_LABELS: Record<string, string> = {
@@ -14,6 +16,7 @@ const MATCH_LABELS: Record<string, string> = {
   claim: "an expense claim",
   bill: "a bill payment",
   payment_batch: "a payment batch",
+  journal: "an entry in the books",
 };
 
 /** The fields of a transactions-table row the reconciliation section reads. */
@@ -63,6 +66,8 @@ export function ReconciliationSection({ record, societyId }: { record: Reconcili
         </div>
       )}
       <TransactionMatchSection transactionId={record._id} societyId={societyId} />
+      <TransactionChequeSection transactionId={record._id} societyId={societyId} />
+      <TransactionDebitCheck transactionId={record._id} societyId={societyId} />
       {record.reconciliationNote && (
         <p className={`transaction-panel__meta${flagged ? " transaction-panel__review-note" : ""}`}>
           {flagged ? <strong>Needs review: </strong> : null}{record.reconciliationNote}

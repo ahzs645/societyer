@@ -88,6 +88,8 @@ import { cycleWindow, claimSpendEntries, type SpendBudgetLike } from "../spendBu
 import { loadSpendSources, requireBudgetForClaimant, type SpendBudgetRow } from "./spendBudgets";
 import { claimReceiptId, cleanExpenseReportLines, expenseLineSummary, type ExpenseReportLine, type ReimbursementImportEntry } from "../reimbursements";
 import { linkReimbursementEntry, releaseReimbursementEntries } from "./reimbursementHistory";
+import { assertChequeNumberFree, claimChequeKey, referenceChequeNumber, registerCheque } from "./chequeRecords";
+import { offerForClaim } from "./remittanceAdvice";
 
 /** Statuses only the approval workflow may set (never a plain edit). */
 const WORKFLOW_ONLY_STATUSES = new Set(["Approved", "Paid", "Rejected"]);
@@ -338,6 +340,10 @@ export async function setStatusPortable(
     expenseAccountId,
     bankAccountId,
     policyExceptionReason,
+    paymentMethod,
+    registerCheque: registerChequeArg,
+    chequeSigners,
+    offerRemittance,
   }: {
     id: string;
     status: string;
@@ -347,6 +353,14 @@ export async function setStatusPortable(
     bankAccountId?: string;
     /** Why a claim that misses the claim policy should be submitted anyway. */
     policyExceptionReason?: string;
+    /** How the reimbursement was paid (e_transfer | cheque | eft | cash | other). */
+    paymentMethod?: string;
+    /** Set false by callers that record the cheque themselves (a payment run, a hand-entered cheque). */
+    registerCheque?: boolean;
+    /** A cheque's signing officers, recorded in the cheque register. */
+    chequeSigners?: Array<{ name: string; userId?: string; title?: string }>;
+    /** Set false by a payment run, which offers one remittance advice per payee itself. */
+    offerRemittance?: boolean;
   },
 ) {
   const report = await requireOwnedRow(ctx, "expenseReports", id);
@@ -403,12 +417,24 @@ export async function setStatusPortable(
     patch.approverUserId = undefined;
     patch.approvedAtISO = undefined;
   }
+  // A reimbursement by cheque goes into the cheque register: it needs its number and both accounts, so it sits in the books until it clears.
+  let chequeNumber: string | null = null;
+  if (status === "Paid" && paymentMethod === "cheque" && registerChequeArg !== false) {
+    chequeNumber = referenceChequeNumber(paymentReference);
+    if (!chequeNumber) throw new Error("Enter the cheque number as the payment reference.");
+    if (!expenseAccountId || !bankAccountId) throw new Error("Choose the expense account and the bank account the cheque is drawn on.");
+    await assertChequeNumberFree(ctx, societyId, bankAccountId, chequeNumber);
+  }
+  // The organization's local date the reimbursement is paid (and posted) on.
+  let paidOn = "";
   if (status === "Paid") {
     patch.paidAtISO = nowISO;
     patch.paymentReference = paymentReference ?? report.paymentReference;
+    if (paymentMethod && PAYMENT_METHODS.has(paymentMethod)) patch.paymentMethod = paymentMethod;
 
     const organization = await ctx.db.get(societyId, "societies");
     const postingDate = resolutionCalendarDate(nowISO, resolutionTimeZone(organization as Parameters<typeof resolutionTimeZone>[0])) ?? nowISO.slice(0, 10);
+    paidOn = postingDate;
     if (report.taxCode) {
       if (!expenseAccountId || !bankAccountId) throw new Error("Choose the expense and bank accounts to record a reimbursement with sales tax.");
       await assertTaxPeriodsOpen(ctx, societyId, [postingDate], "pay a claim with sales tax");
@@ -471,8 +497,36 @@ export async function setStatusPortable(
     }
   }
   await ctx.db.patch(id, patch);
+  let chequeId: string | null = null;
+  if (chequeNumber && bankAccountId) {
+    chequeId = await registerCheque(ctx, {
+      societyId,
+      bankAccountId,
+      number: chequeNumber,
+      date: paidOn,
+      payeeName: String(report.claimantName),
+      ...(report.claimantUserId ? { claimantUserId: String(report.claimantUserId) } : {}),
+      amountCents: Math.abs(Number(report.amountCents ?? 0)),
+      currency: String(report.currency ?? "CAD"),
+      pays: "claim",
+      applications: [{ kind: "claim", expenseReportId: String(report._id), ...(expenseAccountId ? { accountId: expenseAccountId } : {}), amountCents: Math.abs(Number(report.amountCents ?? 0)), label: `${report.title} · ${report.claimantName}` }],
+      journalEntryIds: patch.journalEntryId ? [String(patch.journalEntryId)] : [],
+      source: "claim",
+      sourceKey: claimChequeKey(String(report._id), nowISO),
+      signers: chequeSigners,
+      actor,
+    });
+  }
   await notifyClaimStatus(ctx, id, report.status);
+  // The claimant is offered a remittance advice for the reimbursement (sent, asked or skipped by the workspace's setting).
+  if (status === "Paid" && report.status !== "Paid" && offerRemittance !== false) {
+    const remittance = await offerForClaim(ctx, id, { method: patch.paymentMethod ?? paymentMethod, reference: patch.paymentReference, date: paidOn, ...(chequeId ? { chequeId } : {}) });
+    return remittance ? { remittance } : undefined;
+  }
+  return undefined;
 }
+
+const PAYMENT_METHODS = new Set(["e_transfer", "cheque", "eft", "cash", "card", "other"]);
 
 export async function removePortable(ctx: PortableMutationCtx, { id }: { id: string }) {
   const row = await requireOwnedRow(ctx, "expenseReports", id);

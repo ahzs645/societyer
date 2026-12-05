@@ -70,6 +70,8 @@ export const NAV_ITEM_LABEL_KEYS: Record<string, string> = {
   Subscriptions: "nav.subscriptions",
   "Online payments": "nav.onlinePayments",
   "Payment batches": "nav.paymentBatches",
+  "Cheques": "nav.cheques",
+  "Pre-authorized debits": "nav.preauthorizedDebits",
   "Recurring schedules": "nav.recurringSchedules",
   "Sales tax": "nav.salesTax",
   Budgets: "nav.budgets",

@@ -4,6 +4,7 @@ import { operatorWaveBusinessId, providerDeploymentEnv } from "../providerWorksp
 import { getOwned, requireRolePortable } from "./access";
 import { assertNativePayrollBankPatch, nativePayrollBankLink } from "./payrollPaymentGuard";
 import { systemAccountKey } from "../providerSystemAccounts";
+import { watchDebits } from "./padWatch";
 
 export type ProviderAccountInput = {
   externalId: string; name: string; currency: string; accountType: string;
@@ -245,6 +246,11 @@ export async function refreshFinancialProviderDataPortable(ctx: PortableMutation
     if (!locallyCoded) for (const key of ["category", "categoryAccountExternalId"] as const) if (input[key] !== undefined && (!old || old[key] === undefined)) patch[key] = input[key];
     if (old) { await assertNativePayrollBankPatch(ctx, old, patch); await ctx.db.patch(old._id, patch); updatedTransactions++; }
     else { await ctx.db.insert("financialTransactions", patch); insertedTransactions++; }
+  }
+  // New withdrawals from the feed are checked against the vendors' pre-authorized debit agreements.
+  if (insertedTransactions) {
+    const earliest = [...incomingTransactions.values()].map((input) => String(input.date)).sort()[0];
+    if (earliest) await watchDebits(ctx, args.societyId, { from: earliest });
   }
   return { accounts: finalAccounts.length, foldedAccounts, importedAccounts: incomingAccounts.size, transactions: incomingTransactions.size, insertedAccounts, insertedTransactions, updatedTransactions, skippedTransactions: args.transactions.length - incomingTransactions.size, retainedAccounts: rows.accounts.filter(row => !incomingAccounts.has(row.externalId)).length, retainedTransactions: rows.transactions.filter(row => !incomingTransactions.has(row.externalId)).length };
 }

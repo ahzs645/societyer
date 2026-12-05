@@ -44,6 +44,8 @@ export const paymentBatchItemValidator = v.object({
   returnedDate: v.optional(v.string()),
   returnReason: v.optional(v.string()),
   returnedByName: v.optional(v.string()),
+  // The remittance advice sent to this item's payee (one per payee per batch).
+  remittanceAdviceId: v.optional(v.id("remittanceAdvices")),
 });
 
 export const paymentBatchTables = {
@@ -84,6 +86,8 @@ export const paymentBatchTables = {
     // CPA-005 file creation numbers run 1–9999 and must not repeat.
     nextFileCreationNumber: v.number(),
     defaultFormat: v.optional(v.string()),
+    // Remittance advice when a payment is confirmed, unless the vendor says otherwise: auto | ask | never (absent: ask).
+    remittanceDefault: v.optional(v.string()),
     updatedAtISO: v.string(),
   }).index("by_society", ["societyId"]),
 

@@ -10,6 +10,7 @@ import { cleanInvoiceTemplate } from "../invoiceCommerce";
 import { billingLocalDate, billingRetryAt, billingWallTime, cleanBillingEmail, cleanBillingRecipients, nextBillingDate, validateBillingTimezone, automationError, type BillingAutomationKind, type BillingCadence } from "../billingAutomation";
 import { dueReminderSlot, reminderBlock, reminderEmail, reminderOffsetLabel, reminderOffsetsOf } from "../invoiceReminders";
 import { invoiceReminderState, syncAutoReminderSchedule, takenReminderSlots } from "./invoiceReminders";
+import { markAdviceAccepted, remittanceSnapshot } from "./remittanceAdvice";
 
 const now = () => new Date().toISOString();
 const owned = async (ctx: PortableQueryCtx, table: string, id: string, societyId: string) => { const row = await ctx.db.get(id, table); if (!row || row.societyId !== societyId) throw new Error(`${table} not found.`); return row; };
@@ -148,6 +149,28 @@ async function prepareInvoiceEmail(ctx: PortableMutationCtx, schedule: Record<st
   return run?._id ?? null;
 }
 
+/** Prepare the one email of a remittance advice schedule: the advice's PDF content frozen, a delivery per recipient. */
+async function prepareRemittanceEmail(ctx: PortableMutationCtx, schedule: Record<string, any>, settings: Record<string, any> | null, at: string): Promise<string | null> {
+  const societyId = String(schedule.societyId);
+  // Prepared once: the schedule stays active (a paused schedule's run is refused when claimed) but is never due again.
+  const stop = () => ctx.db.patch(schedule._id, { nextRunAtISO: FAR_FUTURE, updatedAtISO: at });
+  const snapshot = await remittanceSnapshot(ctx, String(schedule.sourceId), societyId);
+  if (!snapshot) { await ctx.db.patch(schedule._id, { active: false, nextRunAtISO: FAR_FUTURE, updatedAtISO: at }); return null; }
+  let run = await ctx.db.query("billingAutomationRuns").withIndex("by_schedule_occurrence", (q) => q.eq("scheduleId", schedule._id).eq("occurrenceKey", "send")).unique();
+  if (!run && schedule.recipients.length) {
+    const deliveries: Array<{ to: string; status: string; pendingEmailId: string }> = [];
+    for (const to of schedule.recipients.slice(0, 20)) {
+      const pendingEmailId = await ctx.db.insert("pendingEmails", { societyId, to, fromName: settings?.fromName, fromEmail: settings?.fromEmail, replyTo: settings?.replyTo, subject: schedule.emailSubject ?? "Remittance advice", body: schedule.emailMessage ?? "Please find the attached remittance advice.", attachments: [], status: "ready", createdAtISO: at, automationScheduleId: schedule._id, providerState: "queued" });
+      deliveries.push({ to, status: "queued", pendingEmailId });
+    }
+    const id = await ctx.db.insert("billingAutomationRuns", { societyId, scheduleId: schedule._id, occurrenceKey: "send", dueAtISO: schedule.nextRunAtISO, status: "queued", attempts: 0, nextAttemptAtISO: at, createdAtISO: at, updatedAtISO: at, createdByUserId: schedule.createdByUserId, snapshot, deliveries, emailSubject: schedule.emailSubject, emailText: schedule.emailMessage, history: [{ atISO: at, event: "queued" }] });
+    for (const delivery of deliveries) await ctx.db.patch(delivery.pendingEmailId, { automationRunId: id });
+    run = (await ctx.db.get(id))!;
+  }
+  await stop();
+  return run?._id ?? null;
+}
+
 /** Atomic issuance and occurrence recording: overlapping cron scans cannot duplicate an invoice. */
 export async function prepareDuePortable(ctx: PortableMutationCtx, { societyId, atISO }: { societyId: string; atISO?: string }) {
   await writer(ctx, societyId); const clock = atISO ?? now();
@@ -172,6 +195,12 @@ export async function prepareDuePortable(ctx: PortableMutationCtx, { societyId, 
     // Revalidate the schedule owner every time, including service/cron execution.
     const ownerCtx = ctx.principal.assurance === "trusted-workspace" ? ctx : { ...ctx, principal: { kind: "service" as const, runtime: ctx.principal.runtime, assurance: "trusted-internal" as const, subject: "billing-automation", societyId, actorUserId: schedule.createdByUserId, scopes: ["financials:write"] } };
     try { await writer(ownerCtx, societyId); } catch { await ctx.db.patch(schedule._id, { active: false, updatedAtISO: now() }); continue; }
+    // A remittance advice to a payee: one email with its PDF, once (shared/functions/remittanceAdvice.ts).
+    if (schedule.kind === "remittance_advice") {
+      const id = await prepareRemittanceEmail(ctx, schedule, settings, at);
+      if (id) prepared.push(id);
+      continue;
+    }
     // Automatic reminders (one run per reminder date) and one-off invoice sends.
     if (schedule.autoReminder || schedule.kind === "invoice_send" || (schedule.kind === "invoice_reminder" && schedule.emailMessage)) {
       const id = await prepareInvoiceEmail(ctx, schedule, settings, at);
@@ -257,6 +286,7 @@ export async function workerUpdatePortable(ctx: PortableMutationCtx, args: { soc
 export async function finalizeRunPortable(ctx: PortableMutationCtx, { societyId, id }: { societyId: string; id: string }) {
   const run = await owned(ctx, "billingAutomationRuns", id, societyId);
   if (run.status !== "accepted" || run.finalizedAtISO) return null;
+  if (run.snapshot?.kind === "remittance" && run.snapshot.adviceId) await markAdviceAccepted(ctx, String(run.snapshot.adviceId));
   if (run.invoiceId) {
     const schedule = await owned(ctx, "billingAutomationSchedules", run.scheduleId, societyId);
     if (schedule.kind === "recurring_invoice" || schedule.kind === "invoice_send") {

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useQuery } from "convex/react";
+import { useSociety } from "@/hooks/useSociety";
 import { api } from "@/lib/convexApi";
 import { usePermissionedMutation } from "@/hooks/usePermissionedMutation";
 import { Badge, Field, InspectorNote, type ToneVariant } from "@/components/ui";
@@ -22,6 +24,8 @@ import {
 import type { Batch, BatchWorkspace } from "./PaymentBatchForms";
 import { Link } from "react-router-dom";
 import { financeRecordHref } from "../financeRecordLinks";
+import { RemittanceAdviceList } from "../remittance/RemittanceAdvice";
+import { offerRemittancePrompt, type RemittanceOffer } from "../remittance/remittanceEvents";
 
 /** The bill, claim or pay run a batch payment settles, where it opens. */
 function batchItemHref(item: { kind: string; billId?: string; expenseReportId?: string; payrollCalculationId?: string }): string | null {
@@ -178,7 +182,7 @@ export function PaymentBatchPanel({
     if (batch.isManual) setSending(true);
     else void (async () => {
       if (await confirm({ title: "Confirm the bank has the file", message: "Confirm only after uploading this batch's file to the bank. This records the payments and uses the file number.", confirmLabel: "Confirm sent" })) {
-        await run("confirm the batch was sent", () => sent({ id: batch._id }), "Payments recorded");
+        await run("confirm the batch was sent", async () => offerRemittancePrompt(((await sent({ id: batch._id })) as { remittance?: RemittanceOffer[] } | null)?.remittance), "Payments recorded");
       }
     })();
   };
@@ -322,6 +326,8 @@ export function PaymentBatchPanel({
         </section>
       )}
 
+      {(batch.status === "sent" || batch.status === "matched") && <RemittanceAdviceList batchId={batch._id} />}
+
       <section className="claim-drawer__section" aria-labelledby="batch-approvals-title">
         <h3 id="batch-approvals-title" className="claim-drawer__section-title">Approvals</h3>
         {batch.approvals.length ? (
@@ -365,7 +371,7 @@ export function PaymentBatchPanel({
       </section>
 
       {sending && <ConfirmManualRun batch={batch} busy={busy} onClose={() => setSending(false)} onConfirm={async (payments) => {
-        const ok = await run("record the payments", () => sent({ id: batch._id, payments }), "Payments recorded");
+        const ok = await run("record the payments", async () => offerRemittancePrompt(((await sent({ id: batch._id, payments })) as { remittance?: RemittanceOffer[] } | null)?.remittance), "Payments recorded");
         if (ok) setSending(false);
       }} />}
     </RecordPanel>
@@ -380,7 +386,15 @@ function ConfirmManualRun({ batch, busy, onClose, onConfirm }: {
   onConfirm: (payments: Array<{ key: string; method: string; reference: string }>) => Promise<void>;
 }) {
   const pending = batch.items.filter((item) => item.status === "pending");
+  // The cheque register suggests the next number on the run's bank account; each cheque gets the next one after.
+  const society = useSociety();
+  const next = useQuery(api.cheques.nextNumber, batch.fundingAccountId && society ? { societyId: society._id, bankAccountId: batch.fundingAccountId } : "skip") as { nextNumber: string } | undefined;
   const [rows, setRows] = useState(() => Object.fromEntries(pending.map((item) => [item.key, { method: (item.method as ManualPaymentMethod) ?? "e_transfer", reference: "" }])) as Record<string, { method: ManualPaymentMethod; reference: string }>);
+  const suggested = (key: string) => {
+    if (!next?.nextNumber) return "";
+    const index = pending.filter((item) => rows[item.key].method === "cheque").findIndex((item) => item.key === key);
+    return index < 0 ? "" : String(Number(next.nextNumber) + index).padStart(next.nextNumber.length, "0");
+  };
   const [tried, setTried] = useState(false);
   const problems = Object.fromEntries(pending.map((item) => [item.key, manualReferenceProblem(rows[item.key].method, rows[item.key].reference)]));
   const anyProblem = Object.values(problems).some(Boolean);
@@ -409,7 +423,7 @@ function ConfirmManualRun({ batch, busy, onClose, onConfirm }: {
               <Field label="How">
                 <Select<ManualPaymentMethod> value={rows[item.key].method} onChange={(method) => setRows({ ...rows, [item.key]: { ...rows[item.key], method } })} options={MANUAL_PAYMENT_METHODS.map((method) => ({ value: method, label: MANUAL_PAYMENT_METHOD_LABELS[method] }))} />
               </Field>
-              <Field label={rows[item.key].method === "cheque" ? "Cheque number" : "Confirmation"} error={tried ? problems[item.key] ?? undefined : undefined}>
+              <Field label={rows[item.key].method === "cheque" ? "Cheque number" : "Confirmation"} hint={rows[item.key].method === "cheque" && suggested(item.key) ? `Next in the cheque register: ${suggested(item.key)}` : undefined} error={tried ? problems[item.key] ?? undefined : undefined}>
                 <input className="input" inputMode={rows[item.key].method === "cheque" ? "numeric" : "text"} value={rows[item.key].reference} maxLength={60} onChange={(event) => setRows({ ...rows, [item.key]: { ...rows[item.key], reference: event.target.value } })} />
               </Field>
             </div>

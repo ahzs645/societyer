@@ -59,6 +59,8 @@ import { ensureLedgerAccount } from "./invoiceLedger";
 import { assertTaxPeriodsOpen, claimsItc, loadSalesTaxSettings } from "./salesTaxLock";
 import { cleanTaxCode } from "../salesTax/taxCodes";
 import { requirePermissionPortable } from "./permissions";
+import { offerForBillPayments, type OfferResult } from "./remittanceAdvice";
+import { addToCheque, assertChequeNumberFree, billPaymentChequeKey, chequeClearedBy, referenceChequeNumber, registerCheque, voidChequeForReversal } from "./chequeRecords";
 import {
   billPaymentsInYear,
   isT4aPaymentKind,
@@ -233,6 +235,8 @@ type VendorRow = {
   t4aAddress?: T4aAddress;
   t4aTaxNumberMasked?: string;
   t4aTaxNumberUpdatedAtISO?: string;
+  /** Remittance advice when this vendor is paid: auto | ask | never (absent: the workspace default). */
+  remittanceAdvice?: string;
   /** Where the vendor came from ("societyer" when added here, e.g. "wave" when imported). */
   provider?: string;
   externalId?: string;
@@ -678,6 +682,8 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
         defaultTerms: row.defaultTerms,
         paymentMethod: row.paymentMethod,
         paymentDetails: row.paymentDetails,
+        // Remittance advice when this vendor is paid: auto | ask | never (absent: the workspace default).
+        remittanceAdvice: row.remittanceAdvice,
         // T4A slip details; the SIN or business number itself stays in the vault.
         t4a: row.t4aIssue
           ? {
@@ -1119,6 +1125,15 @@ type PaymentArgs = {
    * on the line. Without it a linked payment must be the whole line.
    */
   shareBankLine?: boolean;
+  /** A cheque's signing officers, recorded in the cheque register (who signed, not who may). */
+  chequeSigners?: Array<{ name: string; userId?: string; title?: string }>;
+  /**
+   * Set false by callers that record the cheque themselves (a payment run, a
+   * hand-entered cheque). Otherwise a cheque payment goes into the register.
+   */
+  registerCheque?: boolean;
+  /** Set false by a payment run, which offers one remittance advice per payee itself. */
+  offerRemittance?: boolean;
 };
 
 /** Active bill payments linked to one bank line (the bills sharing a withdrawal), from the line's applications. */
@@ -1347,8 +1362,77 @@ export async function recordPaymentPortable(ctx: PortableMutationCtx, args: Paym
   const bill = await requireOwnedRow<BillRow>(ctx, "bills", args.id);
   const actor = await actorFor(ctx, bill.societyId);
   const today = await organizationToday(ctx, bill.societyId);
-  const { id: _id, ...payment } = args;
-  return payOne(ctx, bill, actor, payment, today);
+  const { id: _id, registerCheque, chequeSigners, offerRemittance: offer, ...payment } = args;
+  // A cheque goes into the cheque register: its number is checked before anything is posted.
+  const cheque = args.method === "cheque" && registerCheque !== false ? await billChequeIntent(ctx, bill.societyId, args) : null;
+  const result = await payOne(ctx, bill, actor, payment, today);
+  const chequeId = cheque ? await registerBillCheque(ctx, bill.societyId, [{ billId: bill._id, paymentKey: result.key }], { ...cheque, signers: chequeSigners }, actor) : null;
+  // The vendor is offered a remittance advice for the payment (sent, asked or skipped by their setting).
+  const remittance = offer === false ? null : await offerForBillPayments(ctx, bill.societyId, [{ billId: bill._id, paymentKey: result.key }], chequeId ? { chequeId } : {});
+  return { ...result, ...(remittance ? { remittance } : {}) };
+}
+
+type BillChequeIntent = { number: string; bankAccountId: string; signers?: PaymentArgs["chequeSigners"]; memo?: string; /** The cheque this withdrawal already cleared for another bill. */ joinChequeId?: string };
+
+/**
+ * The cheque a bill payment by cheque records: its number (from the
+ * reference) and the bank account it is drawn on. The number must not be
+ * used before on that account. A payment without a number (an older
+ * integration, a bulk "mark paid" with no reference) registers nothing; the
+ * screens ask for the number.
+ */
+async function billChequeIntent(ctx: PortableQueryCtx, societyId: string, args: { reference?: string; financialTransactionId?: string; cashAccountId?: string }): Promise<BillChequeIntent | null> {
+  const number = referenceChequeNumber(args.reference);
+  if (!number) return null;
+  let bankAccountId = args.cashAccountId;
+  if (args.financialTransactionId) {
+    const txn = await getOwned<TransactionRow>(ctx, "financialTransactions", args.financialTransactionId, societyId);
+    bankAccountId = await cashLedgerAccountId(ctx, societyId, txn.accountId);
+    // One withdrawal shared among several bills is one cheque.
+    const joined = await chequeClearedBy(ctx, societyId, txn._id);
+    if (joined) return { number, bankAccountId, joinChequeId: joined._id };
+  }
+  if (!bankAccountId) return null;
+  await assertChequeNumberFree(ctx, societyId, bankAccountId, number);
+  return { number, bankAccountId };
+}
+
+/** Put one cheque in the register for bill payments just recorded (one bill, or several of one vendor). */
+async function registerBillCheque(ctx: PortableMutationCtx, societyId: string, paid: ReadonlyArray<{ billId: string; paymentKey: string }>, intent: BillChequeIntent, actor: Actor) {
+  const rows: Array<{ bill: BillRow; payment: StoredPayment }> = [];
+  for (const row of paid) {
+    const bill = await getOwned<BillRow>(ctx, "bills", row.billId, societyId);
+    const payment = (bill.payments ?? []).find((entry) => entry.key === row.paymentKey);
+    if (payment) rows.push({ bill, payment });
+  }
+  if (!rows.length) return null;
+  const first = rows[0];
+  const applications = rows.map(({ bill, payment }) => ({ kind: "bill" as const, billId: bill._id, paymentKey: payment.key, amountCents: payment.amountCents, label: billLabel(bill) }));
+  if (intent.joinChequeId) {
+    await addToCheque(ctx, intent.joinChequeId, applications, rows.map((row) => row.payment.journalEntryId).filter((id): id is string => Boolean(id)));
+    return intent.joinChequeId;
+  }
+  const txnId = rows.map((row) => row.payment.financialTransactionId).find((id): id is string => Boolean(id));
+  const txn = txnId ? await ctx.db.get(txnId, "financialTransactions") : null;
+  return registerCheque(ctx, {
+    societyId,
+    bankAccountId: intent.bankAccountId,
+    number: intent.number,
+    date: first.payment.date,
+    payeeName: String(first.bill.vendorName ?? "Vendor"),
+    ...(first.bill.vendorId ? { vendorId: first.bill.vendorId } : {}),
+    amountCents: rows.reduce((sum, row) => sum + row.payment.amountCents, 0),
+    currency: first.bill.currency,
+    ...(intent.memo ? { memo: intent.memo } : {}),
+    pays: "bill",
+    applications,
+    journalEntryIds: rows.map((row) => row.payment.journalEntryId).filter((id): id is string => Boolean(id)),
+    source: "bill_payment",
+    sourceKey: billPaymentChequeKey(first.bill._id, first.payment.key),
+    signers: intent.signers,
+    ...(txn ? { clearedTransactionId: String(txn._id), clearedDate: String(txn.date) } : {}),
+    actor,
+  });
 }
 
 // The payment is addressed by its key inside the bill, not by a row id.
@@ -1464,6 +1548,8 @@ export async function removePaymentPortable(ctx: PortableMutationCtx, args: { id
   }
   const payments = bill.payments.map((row) => row.key === payment.key ? { ...row, reversedDate: date, reversedAtISO: nowISO(), reversalReason: reason, reversalJournalEntryId, cashBasisReversalJournalEntryId, restoredTransactionJournalEntryId } : row);
   await ctx.db.patch(id, { payments, paidCents: billPaidCents(payments), updatedAtISO: nowISO(), timeline: withEvents(bill, event("payment_reversed", `Payment reversed effective ${date}${transaction ? sharing.length ? " and taken off the shared bank transaction" : " and bank transaction unlinked" : ""} · ${reason}`, actor, -payment.amountCents)) });
+  // A cheque that paid only this is void in the register now.
+  if (payment.method === "cheque") await voidChequeForReversal(ctx, bill.societyId, { sourceKey: billPaymentChequeKey(bill._id, payment.key), billId: bill._id, paymentKey: payment.key, bankAccountId: payment.cashAccountId, reference: payment.reference }, reason ?? "Payment reversed", actor.name);
   return id;
 }
 
@@ -1569,10 +1655,19 @@ export async function markPaidPortable(
   let paid = 0;
   let paidCents = 0;
   const skipped: Array<{ id: string; error: string }> = [];
+  // One cheque pays one payee: several bills by cheque must share a vendor, and the cheque goes into the register once.
+  let cheque: BillChequeIntent | null = null;
+  if (args.method === "cheque") {
+    const vendors = new Set(bills.map((bill) => bill.vendorId ?? bill.vendorName ?? ""));
+    if (vendors.size > 1) throw new Error("One cheque pays one payee. Pay these vendors' bills separately.");
+    cheque = await billChequeIntent(ctx, args.societyId, { reference: args.reference, cashAccountId: args.cashAccountId });
+  }
+  const paidKeys: Array<{ billId: string; paymentKey: string }> = [];
   for (const bill of bills) {
     const balance = billTotalCents(bill.lines) - billPaidCents(bill.payments);
     try {
-      await payOne(ctx, bill, actor, { date: args.date, amountCents: balance, method: args.method, reference: args.reference, cashAccountId: args.cashAccountId }, today);
+      const result = await payOne(ctx, bill, actor, { date: args.date, amountCents: balance, method: args.method, reference: args.reference, cashAccountId: args.cashAccountId }, today);
+      paidKeys.push({ billId: bill._id, paymentKey: result.key });
       paid += 1;
       paidCents += balance;
     } catch (error) {
@@ -1581,7 +1676,20 @@ export async function markPaidPortable(
       skipped.push({ id: bill._id, error: error instanceof Error ? error.message : String(error) });
     }
   }
-  return { paid, paidCents, skipped };
+  const chequeId = cheque && paidKeys.length ? await registerBillCheque(ctx, args.societyId, paidKeys, cheque, actor) : null;
+  // One remittance advice per vendor for the bills paid together.
+  const byVendor = new Map<string, Array<{ billId: string; paymentKey: string }>>();
+  for (const row of paidKeys) {
+    const bill = bills.find((entry) => entry._id === row.billId);
+    const key = String(bill?.vendorId ?? bill?.vendorName ?? row.billId);
+    byVendor.set(key, [...(byVendor.get(key) ?? []), row]);
+  }
+  const remittance: OfferResult[] = [];
+  for (const group of byVendor.values()) {
+    const offered = await offerForBillPayments(ctx, args.societyId, group, chequeId ? { chequeId } : {});
+    if (offered) remittance.push(offered);
+  }
+  return { paid, paidCents, skipped, remittance };
 }
 
 /**

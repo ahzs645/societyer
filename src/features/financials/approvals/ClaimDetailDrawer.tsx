@@ -28,12 +28,24 @@ import {
   type ExpenseClaimPolicy,
 } from "../../../../shared/expensePolicy";
 import { todayDateOnly } from "../../../../shared/dateOnly";
+import { chequeNumberProblem } from "../../../../shared/cheques";
+import { RemittanceAdviceList } from "../remittance/RemittanceAdvice";
+import { offerRemittancePrompt, type RemittanceOffer } from "../remittance/remittanceEvents";
 import type { QueueRow } from "./types";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { spendBudgetHref } from "../spendBudgets/spendBudgetLinks";
 
 /** Reasons that come from the matching rule (who it names, self-approval) rather than workspace access. */
 const RULE_REASON = /approver for claims of this size|own claim/;
+
+/** How a reimbursement was paid; a cheque goes into the cheque register. */
+const CLAIM_PAYMENT_METHODS = [
+  { value: "e_transfer", label: "e-Transfer" },
+  { value: "cheque", label: "Cheque" },
+  { value: "eft", label: "Direct deposit (EFT)" },
+  { value: "cash", label: "Cash" },
+  { value: "other", label: "Other" },
+];
 
 const TRAIL_LABEL: Record<string, string> = {
   submitted: "Submitted",
@@ -80,14 +92,14 @@ export function ClaimDetailDrawer({
   const toast = useToast();
   const share = useClaimShareActions();
   const [busy, setBusy] = useState(false);
-  const [payment, setPayment] = useState({ reference: "", expenseAccountId: "", bankAccountId: "" });
+  const [payment, setPayment] = useState({ method: "e_transfer", reference: "", expenseAccountId: "", bankAccountId: "" });
   const [exceptionReason, setExceptionReason] = useState("");
   const [submitTried, setSubmitTried] = useState(false);
   const [duplicateAcknowledged, setDuplicateAcknowledged] = useState(false);
   const [duplicatePrompt, setDuplicatePrompt] = useState(false);
 
   useEffect(() => {
-    setPayment({ reference: row?.paymentReference ?? "", expenseAccountId: "", bankAccountId: "" });
+    setPayment({ method: "e_transfer", reference: row?.paymentReference ?? "", expenseAccountId: "", bankAccountId: "" });
   }, [row?._id, row?.paymentReference]);
   useEffect(() => {
     setExceptionReason("");
@@ -179,14 +191,15 @@ export function ClaimDetailDrawer({
   const markPaid = () =>
     run(
       "mark paid",
-      () =>
-        setStatus({
+      async () =>
+        offerRemittancePrompt(((await setStatus({
           id: row._id as any,
           status: "Paid",
           paymentReference: payment.reference.trim() || undefined,
+          paymentMethod: payment.method,
           expenseAccountId: (payment.expenseAccountId || undefined) as any,
           bankAccountId: (payment.bankAccountId || undefined) as any,
-        }),
+        })) as { remittance?: RemittanceOffer } | null)?.remittance),
       "Marked paid",
       payment.expenseAccountId && payment.bankAccountId ? "The reimbursement was posted to the ledger." : undefined,
     );
@@ -208,7 +221,7 @@ export function ClaimDetailDrawer({
       <Check size={12} aria-hidden="true" /> Approve
     </button>
   ) : row.status === "Approved" ? (
-    <button className="btn btn--accent" type="button" disabled={!canWrite || busy || Boolean(row.taxCode && (!payment.expenseAccountId || !payment.bankAccountId))} onClick={() => void markPaid()}>
+    <button className="btn btn--accent" type="button" disabled={!canWrite || busy || Boolean((row.taxCode || payment.method === "cheque") && (!payment.expenseAccountId || !payment.bankAccountId)) || (payment.method === "cheque" && Boolean(chequeNumberProblem(payment.reference)))} onClick={() => void markPaid()}>
       <CircleDollarSign size={12} aria-hidden="true" /> Mark paid
     </button>
   ) : row.status === "Rejected" || row.status === "Recalled" ? (
@@ -373,8 +386,15 @@ export function ClaimDetailDrawer({
       {row.status === "Approved" && (
         <section className="claim-drawer__section" aria-labelledby="claim-payment">
           <h3 id="claim-payment" className="claim-drawer__section-title">Payment</h3>
-          <Field label="Payment reference" hint="Cheque number, e-transfer or EFT reference.">
-            <input className="input" value={payment.reference} onChange={(event) => setPayment({ ...payment, reference: event.target.value })} />
+          <Field label="Paid by">
+            <Select value={payment.method} onChange={(method) => setPayment({ ...payment, method })} options={CLAIM_PAYMENT_METHODS} aria-label="How the reimbursement was paid" />
+          </Field>
+          <Field
+            label={payment.method === "cheque" ? "Cheque number" : "Payment reference"}
+            hint={payment.method === "cheque" ? "The cheque goes into the cheque register. Choose both accounts below so it is in the books until it clears." : "e-Transfer confirmation or EFT reference."}
+            error={payment.method === "cheque" && payment.reference.trim() ? chequeNumberProblem(payment.reference) ?? undefined : undefined}
+          >
+            <input className="input" inputMode={payment.method === "cheque" ? "numeric" : undefined} value={payment.reference} onChange={(event) => setPayment({ ...payment, reference: event.target.value })} />
           </Field>
           {row.taxCode && accounts?.length === 0 && <p className="muted">Add expense and bank accounts before recording this reimbursement.</p>}
           {(accounts ?? []).length > 0 && (
@@ -391,6 +411,8 @@ export function ClaimDetailDrawer({
           )}
         </section>
       )}
+
+      {row.status === "Paid" && <RemittanceAdviceList expenseReportId={row._id} />}
 
       <section className="claim-drawer__section" aria-labelledby="claim-activity">
         <h3 id="claim-activity" className="claim-drawer__section-title">Activity</h3>

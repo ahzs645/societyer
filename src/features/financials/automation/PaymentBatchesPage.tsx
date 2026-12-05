@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "convex/react";
-import { useSearchParams } from "react-router-dom";
-import { Landmark, Plus, Send, Settings2, Users } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { FileCheck2, Landmark, Mail, Plus, Send, Settings2, Users } from "lucide-react";
+import { RemittancePromptHost } from "../remittance/RemittanceAdvice";
+import { RemittanceDefaultSetting } from "../remittance/VendorRemittanceSetting";
 import { api } from "@/lib/convexApi";
 import { isLocalDataRuntime } from "@/lib/staticRuntime";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
@@ -119,7 +121,8 @@ export function PaymentBatchesPage() {
   const tab: BatchTab = rawTab && TABS.includes(rawTab) ? rawTab : "all";
   const openId = params.get("batch");
   const [editing, setEditing] = useState<string | null>(null);
-  const [side, setSide] = useState<"payees" | "settings" | null>(null);
+  const [side, setSide] = useState<"payees" | "settings" | "remittance" | null>(null);
+  const navigate = useNavigate();
 
   const setParam = (changes: Record<string, string | null>, replace = true) => setParams((prev) => {
     const next = new URLSearchParams(prev);
@@ -161,6 +164,8 @@ export function PaymentBatchesPage() {
             <MoreActionsMenu
               items={[
                 { id: "payees", label: "Payees", icon: <Users size={14} />, onSelect: () => setSide("payees") },
+                { id: "cheques", label: "Cheque register", icon: <FileCheck2 size={14} />, onSelect: () => navigate("/app/financials/cheques") },
+                { id: "remittance", label: "Remittance advice", icon: <Mail size={14} />, onSelect: () => setSide("remittance") },
                 ...(hosted && canManageIntegration ? [{ id: "settings", label: "Bank file settings", icon: <Settings2 size={14} />, onSelect: () => setSide("settings") }] : []),
               ]}
             />
@@ -243,6 +248,12 @@ export function PaymentBatchesPage() {
           <PayeeSetup societyId={society._id} data={data} canManage={hosted && canManageIntegration} />
         </Drawer>
       )}
+      {side === "remittance" && (
+        <Drawer open onClose={() => setSide(null)} title="Remittance advice" className="batch-side">
+          <RemittanceDefaultSetting societyId={society._id} />
+        </Drawer>
+      )}
+      <RemittancePromptHost />
       {data && side === "settings" && (
         <Drawer open onClose={() => setSide(null)} title="Bank file settings" className="batch-side">
           <BatchSettings societyId={society._id} data={data} />

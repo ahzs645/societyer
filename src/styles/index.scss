@@ -148,6 +148,7 @@
 @use "bills"; // Bills and Vendors (payables)
 @use "sales-tax";
 @use "payouts"; // Payouts: amounts owed in other apps matched to bank payments
+@use "money-out-records"; // Cheque register, pre-authorized debits and remittance advice
 
 @use "incorporation-setup"; // guided setup jurisdiction + governing Act questions
 @use "expense-policy"; // Claim policy, receipts, duplicate hints, reminders, rule change control

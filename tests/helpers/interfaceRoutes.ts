@@ -15,6 +15,8 @@ export const INTERFACE_ROUTES: InterfaceRoute[] = [
   { pattern: "/app/financials/budgets", path: "/demo/app/financials/budgets", kind: "app", fixture: "route" },
   { pattern: "/app/financials/online-payments", path: "/demo/app/financials/online-payments", kind: "app", fixture: "route" },
   { pattern: "/app/financials/payment-batches", path: "/demo/app/financials/payment-batches", kind: "app", fixture: "route" },
+  { pattern: "/app/financials/cheques", path: "/demo/app/financials/cheques", kind: "app", fixture: "route" },
+  { pattern: "/app/financials/pre-authorized-debits", path: "/demo/app/financials/pre-authorized-debits", kind: "app", fixture: "route" },
   { pattern: "/app/financials/recurring-schedules", path: "/demo/app/financials/recurring-schedules", kind: "app", fixture: "route" },
   { pattern: "/app/financials/reports/catalog", path: "/demo/app/financials/reports/catalog", kind: "app", fixture: "route" },
   { pattern: "/app/payroll/calculator", path: "/demo/app/payroll/calculator", kind: "app", fixture: "route" },

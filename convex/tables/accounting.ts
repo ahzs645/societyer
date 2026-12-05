@@ -121,6 +121,8 @@ export const accountingTables = {
     t4aTaxNumberVaultItemId: v.optional(v.id("secretVaultItems")),
     t4aTaxNumberMasked: v.optional(v.string()),
     t4aTaxNumberUpdatedAtISO: v.optional(v.string()),
+    // Remittance advice when this vendor is paid: auto | ask | never (absent: the workspace default).
+    remittanceAdvice: v.optional(v.string()),
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
   })
@@ -354,6 +356,18 @@ export const accountingTables = {
     suggestionAcceptedAtISO: v.optional(v.string()),
     suggestionAcceptedByUserId: v.optional(v.id("users")),
     suggestionAcceptedByName: v.optional(v.string()),
+    // Pre-authorized debit watch (shared/padAgreements.ts): covered by an
+    // agreement, flagged for attention, or resolved (agreement recorded, a
+    // confirmed one-off, or disputed), with why and who resolved it.
+    padStatus: v.optional(v.string()), // covered | flagged | resolved
+    padCheck: v.optional(v.object({
+      agreementId: v.optional(v.id("padAgreements")),
+      vendorId: v.optional(v.id("accountingCounterparties")),
+      vendorName: v.optional(v.string()),
+      reasons: v.array(v.string()),
+      checkedAtISO: v.string(),
+      resolution: v.optional(v.object({ kind: v.string(), note: v.string(), byName: v.string(), byUserId: v.optional(v.id("users")), atISO: v.string() })),
+    })),
   })
     .index("by_society", ["societyId"])
     .index("by_import", ["importId"])
@@ -374,7 +388,9 @@ export const accountingTables = {
     .index("by_account_date", ["accountId", "date"])
     .index("by_account_reconciliation_date", ["accountId", "reconciliationDate"])
     // Lines a merge moved from an account, for Undo.
-    .index("by_merged_from", ["mergedFromAccountId"]),
+    .index("by_merged_from", ["mergedFromAccountId"])
+    // Debits flagged by the pre-authorized debit watch, for "Debits to check" and "Needs you".
+    .index("by_society_pad_status", ["societyId", "padStatus", "date"]),
 
   reconciliationRuns: defineTable({
     societyId: v.id("societies"),

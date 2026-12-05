@@ -19,7 +19,7 @@ const RESOURCE_GROUPS: Record<string, readonly string[]> = {
   deadlines: ["deadlines", "complianceObligations", "postIncorporation", "significantIndividualSteps", "annualCycle", "dashboardRemediation", "continuity"],
   commitments: ["commitments", "goals"],
   agreements: ["agreements"],
-  financials: ["financials", "accounting", "financialReview", "treasury", "financialHub", "reconciliation", "transactionRules", "transactionLines", "financeTags", "payeeAliases", "payables", "invoices", "invoicePreferences", "billingDocuments", "commerceReports", "billingAutomation", "billingAutomationActions", "bills", "salesTax", "receipts", "expenseReports", "assets", "insurance", "inventoryHub", "fundingSources", "dividends", "yearEnd", "payroll", "corporateCards", "investments", "bankAccounts", "bankImports", "bankLines", "booksImport", "exchangeRates", "receiptInbox", "receiptCapture", "receiptCaptureActions", "spendBudgets", "fundAccounting", "costPlanning", "payrollCalculation", "payrollLeave", "payrollTd1", "payrollRules", "payrollRoeWorkflow", "payrollRemittance", "payStatements", "ledgerChanges", "yearEndClose", "onlinePayments", "paymentBatches", "recurringSchedules", "depreciation", "financeHome", "financeSnapshots", "storedReports"],
+  financials: ["financials", "accounting", "financialReview", "treasury", "financialHub", "reconciliation", "transactionRules", "transactionLines", "financeTags", "payeeAliases", "payables", "invoices", "invoicePreferences", "billingDocuments", "commerceReports", "billingAutomation", "billingAutomationActions", "bills", "salesTax", "receipts", "expenseReports", "assets", "insurance", "inventoryHub", "fundingSources", "dividends", "yearEnd", "payroll", "corporateCards", "investments", "bankAccounts", "bankImports", "bankLines", "booksImport", "exchangeRates", "receiptInbox", "receiptCapture", "receiptCaptureActions", "spendBudgets", "fundAccounting", "costPlanning", "payrollCalculation", "payrollLeave", "payrollTd1", "payrollRules", "payrollRoeWorkflow", "payrollRemittance", "payStatements", "ledgerChanges", "yearEndClose", "onlinePayments", "paymentBatches", "recurringSchedules", "depreciation", "financeHome", "financeSnapshots", "storedReports", "cheques", "padAgreements", "remittanceAdvice"],
   elections: ["elections"], grants: ["grants", "grantSources"],
   documents: ["documents", "documentSources", "documentVersions", "documentComments", "files", "paperless", "library", "policies", "starterPolicyTemplates", "constating", "bylawAmendments", "bylawRules", "evidenceRegisters", "shareCertificates", "signatures", "entitySigners", "retention", "recordsLocation", "inspections", "legalOperations", "representationGaps", "procurementReview", "procurementStatus", "procurementAnalytics", "procurementTriage"],
   users: ["users", "invitations"], tasks: ["pathways", "tasks", "workflows", "workflowPackages", "workflowCatalog", "notifications", "notes", "aiChat", "aiChatActions", "aiAgents", "aiFilterActions"],
@@ -207,6 +207,7 @@ export const FINANCE_ACTION_PERMISSIONS: Readonly<Record<string, Permission>> = 
   "expenseReports:saveApprovalRules": "financials:manage",
   "expenseReports:saveApproverAccess": "financials:manage",
   "expenseReports:saveClaimPolicy": "financials:manage",
+  "remittanceAdvice:setDefault": "financials:manage",
   "expenseReports:setRulesChangeControl": "financials:manage",
   "salesTax:saveSettings": "financials:manage",
   "salesTax:markFiled": "financials:close",
@@ -307,6 +308,8 @@ export function actionPermission(name: string, kind: "query" | "mutation" | "act
   if (name === "bills:decide" || name === "bills:bulkApprove") return "financials:read";
   // Payment batches use the approval policy to decide who may approve.
   if (name === "paymentBatches:approve") return "financials:read";
+  // Pre-authorized debit agreements are approved under the same rules; the handler decides who may.
+  if (name === "padAgreements:approve") return "financials:read";
   // A second owner/admin/director decides approval-rule changes (the handler
   // checks the role and that it isn't the proposer); requesters may remind
   // approvers about their own claims (the handler allows the requester or a

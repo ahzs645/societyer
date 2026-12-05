@@ -27,6 +27,7 @@ import { loadSuggestionContext, suggestionFor } from "./bankLines";
 import { aliasedCounterparty, type PayeeAliasLike } from "../payeeAliases";
 import { MAX_STATEMENT_LINES, planStatementImport, type StatementLine, type StatementLineStatus } from "../financeImport/bankImportPlan";
 import { cleanBankCsvMapping, validateBankCsvMapping, type BankCsvMapping } from "../financeImport/bankCsv";
+import { watchDebits } from "./padWatch";
 
 type AccountRow = PortableDoc & { societyId: string; connectionId: string; name: string; currency?: string; accountType: string; mergedIntoAccountId?: string };
 type TxnRow = PortableDoc & { accountId: string; externalId?: string; date: string; amountCents: number; description?: string };
@@ -230,6 +231,8 @@ export async function importStatementPortable(
   }
   // "Last applied" counts imports too.
   for (const ruleId of ruleUses) await ctx.db.patch(ruleId, { lastAppliedAtISO: nowISO });
+  // New withdrawals are checked against the vendors' pre-authorized debit agreements.
+  if (dates.length) await watchDebits(ctx, args.societyId, { from: [...dates].sort()[0] });
   // A completed reconciliation the new lines fall inside no longer balances: flag it.
   if (dates.length) {
     const periods = await ctx.db.query("reconciliationPeriods").withIndex("by_account", (q) => q.eq("accountId", accountId)).collect();

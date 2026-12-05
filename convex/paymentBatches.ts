@@ -146,7 +146,8 @@ export const cancel = authorizedMutation("paymentBatches:cancel", mutation)({
 export const confirmSent = authorizedMutation("paymentBatches:confirmSent", mutation)({
   // Manual runs: each payment's method and cheque number or e-Transfer confirmation.
   args: { id: v.id("paymentBatches"), payments: v.optional(v.array(v.object({ key: v.string(), method: v.optional(v.string()), reference: v.string() }))) },
-  returns: v.null(),
+  // The remittance advice offered to each payee ({ remittance }), or null when already sent.
+  returns: v.any(),
   handler: async (ctx: MutationCtx, args: ById & { payments?: Array<{ key: string; method?: string; reference: string }> }) => confirmSentPortable(await toPortableMutationCtx(ctx), args),
 });
 
