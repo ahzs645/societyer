@@ -145,6 +145,36 @@ export function cashPositionByAccount(input: LedgerSetInput, from: string, to: s
   return { currency: set.currency, rows, totals, warnings: [...set.warnings] };
 }
 
+/* ------------------------------------------------------------ fund movement */
+
+export type FundMovementRow = { key: string; name: string; restricted: boolean; openingCents: number; changeCents: number; closingCents: number };
+
+/**
+ * Net assets of each fund at the start of the period, the change over it and
+ * at the end, from the same net-asset figures the statements by fund use
+ * (shared/fundStatements.ts netAssetsByFund): restricted funds first, then the
+ * unrestricted fund, with totals. Funds with nothing at either end and no
+ * change are left out.
+ */
+export function fundMovement(input: LedgerSetInput & { funds: readonly FundInfo[]; from: string; to: string }): { rows: FundMovementRow[]; totals: { openingCents: number; changeCents: number; closingCents: number } } {
+  const dayBefore = new Date(Date.parse(`${input.from}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const opening = netAssetsByFund({ ...input, asOf: dayBefore });
+  const closing = netAssetsByFund({ ...input, asOf: input.to });
+  const names = new Map(input.funds.map((fund) => [String(fund._id), fund.name]));
+  const keys = new Set([...opening.keys(), ...closing.keys()]);
+  const rows: FundMovementRow[] = [];
+  for (const key of keys) {
+    const openingCents = opening.get(key)?.netAssetsCents ?? 0;
+    const closingCents = closing.get(key)?.netAssetsCents ?? 0;
+    if (!openingCents && !closingCents) continue;
+    const restricted = key !== UNRESTRICTED_FUND;
+    rows.push({ key, name: restricted ? names.get(key) ?? "Removed fund" : "Unrestricted", restricted, openingCents, changeCents: closingCents - openingCents, closingCents });
+  }
+  rows.sort((a, b) => Number(b.restricted) - Number(a.restricted) || a.name.localeCompare(b.name));
+  const totals = rows.reduce((sum, row) => ({ openingCents: sum.openingCents + row.openingCents, changeCents: sum.changeCents + row.changeCents, closingCents: sum.closingCents + row.closingCents }), { openingCents: 0, changeCents: 0, closingCents: 0 });
+  return { rows, totals };
+}
+
 /* --------------------------------------------------------- notable entries */
 
 export type NotableEntry = {

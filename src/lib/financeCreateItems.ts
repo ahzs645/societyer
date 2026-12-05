@@ -8,6 +8,7 @@
 import type { ComponentType } from "react";
 import {
   Building2,
+  CircleDollarSign,
   FileUp,
   GitCompareArrows,
   Landmark,
@@ -47,6 +48,9 @@ export const FINANCE_CREATE_ITEMS: readonly FinanceCreateItem[] = [
   { id: "create-journal-entry", section: "create", label: "Journal entry", commandLabel: "New journal entry", icon: GitCompareArrows, keywords: ["journal", "ledger entry", "post entry", "adjusting entry", "accounting"], to: "/app/financials/journal-entries?intent=new-journal" },
   { id: "create-invoice", section: "create", label: "Invoice", commandLabel: "New invoice", icon: ReceiptText, keywords: ["invoice a customer", "dues invoice", "create invoice", "receivable"], to: "/app/invoices?builder=new" },
   { id: "create-bill", section: "create", label: "Bill", commandLabel: "New bill", icon: ReceiptText, keywords: ["vendor bill", "accounts payable", "pay a vendor", "create bill"], to: "/app/bills?edit=new" },
+  // Moved from the Treasurer's report: the claim form opens on Claims and approvals, quick entry on the Financials overview.
+  { id: "create-expense-claim", section: "create", label: "Expense claim", commandLabel: "New expense claim", hint: "Claims and approvals", icon: Receipt, keywords: ["expense report", "reimbursement", "claim", "receipt", "add expense"], to: "/app/approvals?intent=new-claim" },
+  { id: "create-quick-entry", section: "create", label: "Quick entry", commandLabel: "Quick entry: record money in or out", hint: "Money in or out, no debits and credits", icon: CircleDollarSign, keywords: ["quick entry", "record income", "record expense", "cash entry", "simple entry"], to: "/app/financials?intent=quick-entry" },
   { id: "action-new-transaction-rule", section: "create", label: "Rule", commandLabel: "New transaction rule", icon: Zap, keywords: ["categorisation rule", "categorization rule", "auto categorise", "bank rule"], to: "/app/transaction-rules?intent=new" },
   { id: "create-finance-tag", section: "create", label: "Tag", commandLabel: "New finance tag", icon: Tag, keywords: ["tag", "reporting tag", "dimension", "label transactions"], to: "/app/financials/tags?intent=new-tag" },
   { id: "create-finance-tag-group", section: "create", label: "Tag group", commandLabel: "New finance tag group", icon: Tags, keywords: ["tag group", "dimension", "program", "grant", "event"], to: "/app/financials/tags?intent=new-tag-group" },

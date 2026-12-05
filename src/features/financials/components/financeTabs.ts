@@ -6,9 +6,13 @@
  * phone with the current tab in view.
  */
 
-/** The Financials page's own views. */
-export type FinancialsTab = "overview" | "transactions" | "imported" | "subscriptions";
-export const FINANCIALS_TABS = ["overview", "transactions", "imported", "subscriptions"] as const satisfies readonly FinancialsTab[];
+/**
+ * The Financials page's own views. The overview and the board report are the
+ * finance home (one tab row of their own, FinanceHomeTabs); the rest are the
+ * bank-line views (BANKING_TABS).
+ */
+export type FinancialsTab = "overview" | "board-report" | "transactions" | "imported" | "subscriptions";
+export const FINANCIALS_TABS = ["overview", "board-report", "transactions", "imported", "subscriptions"] as const satisfies readonly FinancialsTab[];
 
 /**
  * Each view's own address, so the sidebar highlights the one a person is on
@@ -16,12 +20,13 @@ export const FINANCIALS_TABS = ["overview", "transactions", "imported", "subscri
  * itself; older `?tab=` links move to these (`usePathTab`).
  */
 export const FINANCIALS_VIEW_PATHS: Partial<Record<FinancialsTab, string>> = {
+  "board-report": "/app/financials/board-report",
   transactions: "/app/financials/transactions",
   subscriptions: "/app/financials/subscriptions",
   imported: "/app/financials/imported",
 };
 
-export type BankingArea = Exclude<FinancialsTab, "overview"> | "rules" | "tags";
+export type BankingArea = Exclude<FinancialsTab, "overview" | "board-report"> | "rules" | "tags";
 
 /** Pages that work on the same bank lines, shown as tabs beside each other. */
 export const BANKING_TABS: ReadonlyArray<{ id: BankingArea; label: string; to: string }> = [

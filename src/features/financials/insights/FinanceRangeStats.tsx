@@ -3,6 +3,7 @@ import { formatMoney } from "../../../lib/money";
 import { Money } from "../../../components/Money";
 import { StatTile, type StatTileTrend } from "../../../components/StatTile";
 import type { FlowTotals } from "./series";
+import type { MonthlyAverages } from "../../../../shared/financeNarrative";
 
 type Direction = "up-good" | "up-bad";
 type TileKey = "balance" | "in" | "out" | "net" | "close";
@@ -43,6 +44,7 @@ export function FinanceRangeStats({
   headline = false,
   more,
   children,
+  averages,
 }: {
   /** Extra tiles after the range tiles (e.g. figures that do not follow the range). */
   children?: ReactNode;
@@ -58,13 +60,22 @@ export function FinanceRangeStats({
   headline?: boolean;
   /** Headline layout: renders the overflow tiles (e.g. into a "More metrics" fold). */
   more?: (tiles: ReactNode, count: number) => ReactNode;
+  /** Money in and out a month over the last three completed months (shared/financeNarrative.ts monthlyAverages). */
+  averages?: MonthlyAverages | null;
 }) {
   const closingIsBank = closingBalance != null && closingBalance === currentBalance;
   const countSub = (key: "in" | "out") =>
     plural(key === "in" ? totals.inCount : totals.outCount, key === "in" ? "deposit" : "payment");
   const closeTile: Tile = { key: "close", label: "Closing balance", value: closingBalance, prev: previous ? previousClosing : undefined, direction: "up-good" };
-  const inTile: Tile = { key: "in", label: "Money in", value: totals.inflow, prev: previous?.inflow, direction: "up-good", sub: previous ? undefined : countSub("in") };
-  const outTile: Tile = { key: "out", label: "Money out", value: totals.outflow, prev: previous?.outflow, direction: "up-bad", sub: previous ? undefined : countSub("out") };
+  // "Against the three-month average": the monthly average of the last three completed months, under the range's total.
+  const averageSub = (key: "in" | "out") => averages
+    ? <><Money currency={currency} cents={key === "in" ? averages.inflowCents : averages.outflowCents} trimWholeCents /> a month on average, {averages.label}</>
+    : undefined;
+  const averageInfo = averages
+    ? <p>The figure is the total for the range you chose. Underneath is the average a month over the last three fully completed months ({averages.label}), from bank and card transactions; transfers between your own accounts are left out.</p>
+    : undefined;
+  const inTile: Tile = { key: "in", label: "Money in", value: totals.inflow, prev: previous?.inflow, direction: "up-good", sub: averageSub("in") ?? (previous ? undefined : countSub("in")), info: averageInfo };
+  const outTile: Tile = { key: "out", label: "Money out", value: totals.outflow, prev: previous?.outflow, direction: "up-bad", sub: averageSub("out") ?? (previous ? undefined : countSub("out")), info: averageInfo };
   const netTile: Tile = {
     key: "net",
     label: "Net change",

@@ -9,7 +9,7 @@
  */
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Calendar, ListTodo, Receipt } from "lucide-react";
+import { Calendar, ListTodo } from "lucide-react";
 import type { ComponentType } from "react";
 import { usePermissions } from "../hooks/usePermissions";
 import type { ModuleKey } from "./modules";
@@ -38,14 +38,7 @@ export function useCreateCommands(): CreateCommand[] {
     const out: CreateCommand[] = [];
     if (finance) {
       out.push(
-        {
-          id: "create-expense-claim",
-          label: "New expense claim",
-          icon: Receipt,
-          keywords: ["expense report", "reimbursement", "claim", "receipt", "add expense"],
-          run: () => navigate("/app/treasurer?intent=new-claim"),
-        },
-        // The finance Create menu's items (lib/financeCreateItems.ts).
+        // The finance Create menu's items (lib/financeCreateItems.ts), "New expense claim" among them.
         ...FINANCE_CREATE_ITEMS.map((item) => ({
           id: item.id,
           label: item.commandLabel,

@@ -43,6 +43,7 @@ import { useFinancePermissions } from "../../../hooks/useFinancePermissions";
 import type { FinanceSources } from "../reports/useCompleteFinanceSummary";
 import { ReportPdfDownload } from "../reports/ReportPdfDownload";
 import { financialOverviewDocument } from "./financialOverviewDocument";
+import { monthlyAverages } from "../../../../shared/financeNarrative";
 
 type Society = { _id: string; fiscalYearEnd?: string | null };
 
@@ -77,13 +78,16 @@ export function FinancialInsights({
   sources,
   moreMetrics,
   hideBudgetChart = false,
+  afterStats,
 }: {
   society: Society;
   sources: FinanceSources;
   /** Phones: the page's own summary tiles, shown in the "More metrics" fold. */
   moreMetrics?: FinanceMoreMetrics;
-  /** Skip the budget bars (phones, where the page's budget table carries the same figures). */
+  /** Skip the budget bars (the overview's budget card carries the same figures). */
   hideBudgetChart?: boolean;
+  /** The page's own cards, between the range figures and the charts (what is owed, budget, restricted money). */
+  afterStats?: ReactNode;
 }) {
   const [currencyChoice, setCurrencyChoice] = useState<string | undefined>();
   const data = useFinanceInsightsData(sources, currencyChoice, society.fiscalYearEnd ?? undefined);
@@ -98,6 +102,7 @@ export function FinancialInsights({
   const range = useMemo(() => presetRange(preset, today, { earliest: data.earliest, fiscalYearEnd: society.fiscalYearEnd }), [data.earliest, preset, society.fiscalYearEnd, today]);
   const focus = selection ?? range;
   const view = useInsightSeries(data.txns, data.currentBalance, range, focus, selection, compareMode, data.currency);
+  const averages = useMemo(() => monthlyAverages(data.txns, today), [data.txns, today]);
   // "Compare to" also gives the top payees and categories a Change column (only against covered history).
   const flowComparison = useMemo(() => (compareMode !== "off" && view.previousCovered ? compareRange(focus, compareMode) : null), [compareMode, focus, view.previousCovered]);
   const flowComparisonLabel = compareMode === "off" ? undefined : compareLabel(compareMode).toLowerCase();
@@ -124,7 +129,12 @@ export function FinancialInsights({
   };
   if (!data.loading && !data.hasAnyFinance) {
     // No bank data: the page's own figures are all there is, so show them open.
-    return isMobile && moreMetrics ? <section className="insights" aria-label="Financial summary">{moreFold(null, 0, true)}</section> : null;
+    return (
+      <>
+        {isMobile && moreMetrics ? <section className="insights" aria-label="Financial summary">{moreFold(null, 0, true)}</section> : null}
+        {afterStats}
+      </>
+    );
   }
 
   return (
@@ -156,10 +166,12 @@ export function FinancialInsights({
           compareLabel={compareMode === "lastYear" ? "vs same period last year" : "vs previous period"}
           headline={isMobile}
           more={(tiles, count) => moreFold(tiles, count)}
+          averages={averages}
         >
           <OperatingReserveTile currency={data.currency} societyId={society._id} txns={data.txns} unrestrictedCents={data.unrestrictedBalance} today={today} />
         </FinanceRangeStats>
       )}
+      {afterStats}
       {showStats && (
         <NarrativeInsights txns={data.txns} balanceCents={data.currentBalance} range={focus} mode={compareMode === "off" ? "previous" : compareMode} today={today} />
       )}

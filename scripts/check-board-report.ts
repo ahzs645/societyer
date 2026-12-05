@@ -12,9 +12,9 @@
 import assert from "node:assert/strict";
 import { buildBooksReport, type BooksAccount, type BooksEntry, type BooksLine } from "../shared/booksReports";
 import { buildBudgetVsActual, type BudgetLineRow } from "../shared/budgetVsActual";
-import { cashPositionByAccount, claimsByPerson, largestBudgetDifferences, notableEntries, restrictedFundNetAssets, NOTABLE_MULTIPLE } from "../shared/boardReport";
+import { cashPositionByAccount, claimsByPerson, fundMovement, largestBudgetDifferences, notableEntries, restrictedFundNetAssets, NOTABLE_MULTIPLE } from "../shared/boardReport";
 import { monthlyAverages } from "../shared/financeNarrative";
-import { treasurerRedirectTarget } from "../src/features/financials/boardReport/treasurerRedirect";
+import { treasurerRedirectTarget } from "../src/features/financials/boardReport/treasurerRedirectTarget";
 
 const accounts: BooksAccount[] = [
   { _id: "bank", code: "1000", name: "Chequing", accountType: "Bank", currency: "CAD" },
@@ -156,6 +156,19 @@ const books = { accounts, entries, lines, basis: "accrual" as const, currency: "
   assert.equal(result.totalCents, 70_000);
   assert.equal(restrictedFundNetAssets({ ...books, funds, asOf: "2026-02-14" }).totalCents, 0, "as at a date before anything was tagged to a fund");
   console.log("PASS restricted fund net assets: posted lines tagged to each fund, unrestricted lines left out");
+
+  const movement = fundMovement({ ...books, funds, from: "2026-02-01", to: "2026-02-28" });
+  assert.deepEqual(
+    movement.rows.map((row) => [row.name, row.restricted, row.openingCents, row.changeCents, row.closingCents]),
+    [
+      ["Youth programs", true, 0, 70_000, 70_000],
+      // Opening net assets 700,000 plus January's 10,000 donation; February: 10,000 donated less 9,000 + 11,000 + 50,000 spent.
+      ["Unrestricted", false, 710_000, -60_000, 650_000],
+    ],
+    "restricted funds first, then the unrestricted fund",
+  );
+  assert.deepEqual(movement.totals, { openingCents: 710_000, changeCents: 10_000, closingCents: 720_000 });
+  console.log("PASS fund movement: each fund's net assets at the start, the change and the end of the period");
 }
 
 /* --------------------------------------------------- three-month average */

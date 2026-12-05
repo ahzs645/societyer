@@ -11,7 +11,8 @@ const DashboardFinanceSnapshotImpl = lazy(() => import("./DashboardFinanceSnapsh
 
 export function FinancialInsightsLazy(props: ComponentProps<typeof FinancialInsightsImpl>) {
   return (
-    <Suspense fallback={null}>
+    // The page's own cards (afterStats) show while the charts load.
+    <Suspense fallback={props.afterStats ?? null}>
       <FinancialInsightsImpl {...props} />
     </Suspense>
   );

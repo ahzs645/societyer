@@ -5,7 +5,7 @@ import { useSociety } from "../hooks/useSociety";
 import { useCurrentUserId } from "../hooks/useCurrentUser";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { ImportCandidatesNotice } from "../components/ImportCandidatesNotice";
-import { Drawer, Field, Flag } from "../components/ui";
+import { Drawer, Field, Flag, SkeletonRows } from "../components/ui";
 import { MoreActionsMenu } from "../components/MoreActionsMenu";
 import { useCreateIntent } from "../hooks/useCreateIntent";
 import { FinanceCreateMenu } from "../features/financials/components/FinanceCreateMenu";
@@ -17,8 +17,6 @@ import { organizationTodayISO } from "../lib/dateRanges";
 import { formatMoney } from "../lib/money";
 import { Money } from "../components/Money";
 import { usePathTab } from "../hooks/usePathTab";
-import { VARIANCE_HELP } from "../features/financials/components/VarianceCell";
-import { BudgetLinesTable, type BudgetLine } from "../features/financials/components/BudgetLinesTable";
 import { isDemoMode } from "../lib/demoMode";
 import { StatementImportDrawer } from "../features/financials/dataImports/StatementImportDrawer";
 import { useImportFilterChips } from "../features/financials/dataImports/ImportHistory";
@@ -61,28 +59,30 @@ import {
   type TransactionFilterState,
 } from "../features/financials/transactions/transactionFilters";
 import { isSplitTransaction, transactionTagIds } from "../../shared/transactionLines";
-import { Database, FileUp, KeyRound, Link2, PiggyBank, PlusCircle, RefreshCw, ShieldCheck, Table2, Trash2 } from "lucide-react";
+import { Database, FileUp, KeyRound, Link2, PiggyBank, PlusCircle, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 import { WaveCredentialDrawer } from "../features/financials/components/WaveCredentialDrawer";
-import { InfoPopover } from "../components/InfoPopover";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useToast } from "../components/Toast";
 import { appliesBcSocietyRules } from "../../shared/entityRuleScope";
-import { fiscalWindow } from "../../shared/functions/treasury";
-import { useConfirm } from "../components/Modal";
-import { hasErrors, validateBudgetLineInput, type FieldErrors } from "../../shared/recordValidation";
+import { isSociety } from "../../shared/organizationDomain";
 import {
   WaveHealthPanel,
   redactWaveHealthResult,
 } from "../features/financials/components/WaveHealthPanel";
 import { WaveResourceDrawer } from "../features/financials/components/WaveCacheExplorer";
-import { OperatingSubscriptionsCard, ProviderCard } from "../features/financials/components/FinancialDashboardCards";
+import { OperatingSubscriptionsCard } from "../features/financials/components/FinancialDashboardCards";
 import { StatTile } from "../components/StatTile";
 import { InvestedReservesTile, useInvestedReserves } from "../features/businessRegisters/InvestedReserves";
 import { MobileFold } from "../components/MobileFold";
-import { SortableTh } from "../components/SortableTh";
-import { useSortableRows } from "../hooks/useSortableRows";
 import { YearOverYearFinancialsCard } from "../features/financials/components/YearOverYearFinancialsCard";
+import { FinanceHomeTabs } from "../features/financials/overview/FinanceHomeTabs";
+import { OwedCard } from "../features/financials/overview/OwedCard";
+import { BudgetSummaryCard } from "../features/financials/overview/BudgetSummaryCard";
+import { RestrictedMoneyCard } from "../features/financials/overview/RestrictedMoneyCard";
+import { ConnectSourceCard } from "../features/financials/overview/ConnectSourceCard";
+import { RemunerationDisclosureCard } from "../features/financials/overview/RemunerationDisclosureCard";
+import { QuickEntryDrawer } from "../features/financials/overview/QuickEntryDrawer";
 import {
   OPERATING_SUBSCRIPTION_INTERVALS,
   OPERATING_SUBSCRIPTION_STATUSES,
@@ -117,10 +117,11 @@ import { FinancialInsightsLazy } from "../features/financials/insights/lazy";
 import type { FinanceMoreMetrics } from "../features/financials/insights/FinancialInsights";
 import { TransactionLinkFilters } from "../features/financials/insights/TransactionLinkFilters";
 import { useIsMobile } from "../lib/useIsMobile";
-import { BudgetGridDrawer } from "../features/financials/components/BudgetGridDrawer";
 
 // Financials › Imported data › Statements to verify (formerly the Finance imports page).
 const FinanceImportsRegisters = lazy(() => import("./EvidenceRegisters").then((m) => ({ default: m.FinanceImportsRegisters })));
+// Financials › Board report: loaded (code and data) only while that view is open.
+const BoardReportView = lazy(() => import("../features/financials/boardReport/BoardReportView").then((m) => ({ default: m.BoardReportView })));
 
 /** Beside the open transaction the table keeps these; the other columns fold (useRecordTableColumns). */
 const TRANSACTION_KEEP_COLUMNS = ["date", "description", "amountCents", "status"];
@@ -140,6 +141,7 @@ const TRANSACTION_DEFAULT_SIZES: Record<string, number> = { description: 240, da
 /** The page title for each view (the sidebar names the views the same way). */
 const VIEW_TITLES: Record<(typeof FINANCIALS_TABS)[number], string> = {
   overview: "Financials",
+  "board-report": "Board report",
   transactions: "Transactions",
   imported: "Imported data",
   subscriptions: "Subscriptions",
@@ -148,8 +150,8 @@ const VIEW_TITLES: Record<(typeof FINANCIALS_TABS)[number], string> = {
 /** "Restricted" means three different figures; each says which it is. */
 const RESTRICTED_BANK_HELP = (
   <p>
-    The balance of bank accounts flagged as restricted. Restricted grants (money received for a set purpose) are on
-    the Treasurer's report, and fund balances from the ledger are under Accounting.
+    The balance of bank accounts flagged as restricted. Restricted grants and restricted funds in the books are counted
+    differently; the Restricted money card below shows all three side by side.
   </p>
 );
 
@@ -162,6 +164,7 @@ export function FinancialsPage() {
   // Each view has its own address (/app/financials/transactions); older ?tab= links move there.
   const [tab, setTab] = usePathTab(FINANCIALS_TABS, "overview", "/app/financials", FINANCIALS_VIEW_PATHS);
   const onOverview = tab === "overview";
+  const onBoardReport = tab === "board-report";
   const onTransactions = tab === "transactions";
   const items = useQuery(api.financials.list, society ? { societyId: society._id } : "skip");
   const orgHistory = useQuery(api.organizationHistory.list, society && onOverview ? { societyId: society._id } : "skip");
@@ -197,8 +200,6 @@ export function FinancialsPage() {
   const sync = useAction(api.financialHub.sync);
   const syncWaveCache = useAction(api.waveCache.sync);
   const checkWaveHealth = useAction(api.waveCache.healthCheck);
-  const upsertBudget = useMutation(api.financialHub.upsertBudget);
-  const removeBudget = useMutation(api.financialHub.removeBudget);
   const upsertOperatingSubscription = useMutation(api.financialHub.upsertOperatingSubscription);
   const removeOperatingSubscription = useMutation(api.financialHub.removeOperatingSubscription);
   const [linkTxn, setLinkTxn] = useState<any>(null);
@@ -216,15 +217,14 @@ export function FinancialsPage() {
   const [linkItemId, setLinkItemId] = useState("");
   const actingUserId = useCurrentUserId() ?? undefined;
   const toast = useToast();
-  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [waveHealthBusy, setWaveHealthBusy] = useState(false);
   const [waveHealth, setWaveHealth] = useState<any>(null);
   // Connecting Wave with this workspace's own access token (kept in the access vault).
   const [waveCredentialOpen, setWaveCredentialOpen] = useState(false);
-  const [budgetForm, setBudgetForm] = useState<{ id?: string; category: string; planned: string } | null>(null);
-  const [budgetErrors, setBudgetErrors] = useState<FieldErrors>({});
-  const [budgetGridOpen, setBudgetGridOpen] = useState(false);
+  // Quick entry (from the Treasurer's report): a two-line entry from Create › Quick entry or ?intent=quick-entry.
+  const [quickEntryOpen, setQuickEntryOpen] = useState(false);
+  useCreateIntent("quick-entry", "financials:write", () => setQuickEntryOpen(true), Boolean(society));
   const [subscriptionForm, setSubscriptionForm] = useState<any>(null);
   const [selectedWaveResourceId, setSelectedWaveResourceId] = useState<string | null>(null);
   const [addTransactionOpen, setAddTransactionOpen] = useState(false);
@@ -248,11 +248,6 @@ export function FinancialsPage() {
 
   const sorted = (items ?? []).slice().sort((a, b) => b.fiscalYear.localeCompare(a.fiscalYear));
   const latest = sorted[0];
-  const fiscalYear = latest?.fiscalYear ?? new Date().getFullYear().toString();
-  // Budget lines follow the fiscal year the hub reports on (the current one).
-  const budgetFiscalYear: string = hub?.budgetFiscalYear ?? fiscalYear;
-  // The window the budget actuals are summed over, for the links into them.
-  const budgetRange = hub?.budgetFiscalYear ? fiscalWindow(hub.budgetFiscalYear, society?.fiscalYearEnd) : null;
   // The provider feed (Wave) owns Sync/Cache/Disconnect; manual bank accounts
   // and internal postings also live on "connected" rows but are not a feed.
   const activeConnection = activeBookkeepingConnection(connections);
@@ -476,13 +471,6 @@ export function FinancialsPage() {
   const activeMonthlyCents = activeOperatingSubscriptions.reduce((sum, row) => sum + (row.monthlyEstimateCents ?? monthlyEstimateCents(row)), 0);
   const plannedMonthlyCents = plannedOperatingSubscriptions.reduce((sum, row) => sum + (row.monthlyEstimateCents ?? monthlyEstimateCents(row)), 0);
   const projectedMonthlyCents = activeMonthlyCents + plannedMonthlyCents;
-  const budgetRows = (hub?.budgetRows ?? []) as any[];
-  const budgetEvidence = useMemo(() => ({ accounts: accounts ?? [], transactions: transactions ?? [] }), [accounts, transactions]);
-  const restrictedSort = useSortableRows(hub?.restrictedAccounts as Array<{ name: string; purpose?: string; balanceCents: number }> | undefined, {
-    fund: (a) => a.name,
-    purpose: (a) => a.purpose,
-    balance: (a) => a.balanceCents,
-  });
   // Ledger figures for one fiscal year (the current one unless chosen), from the snapshot already loaded.
   const overviewToday = society ? organizationTodayISO(society) : "";
   const ledgerYears = useMemo(() => (overviewToday ? fiscalYearChoices(overviewToday, society?.fiscalYearEnd) : []), [overviewToday, society?.fiscalYearEnd]);
@@ -554,9 +542,6 @@ export function FinancialsPage() {
         note: lastSynced ? `Bank figures: ${lastSynced.charAt(0).toLowerCase()}${lastSynced.slice(1)}.` : undefined,
       }
     : undefined;
-  const budgetPlannedCents = budgetRows.reduce((sum: number, b: any) => sum + (b.plannedCents ?? 0), 0);
-  const budgetActualCents = budgetRows.reduce((sum: number, b: any) => sum + (b.actualCents ?? 0), 0);
-
   const openFinancialYear = (fiscalYear: string) => {
     navigate(`/app/financials/fy/${encodeURIComponent(fiscalYear)}`);
   };
@@ -631,7 +616,6 @@ export function FinancialsPage() {
   const refreshItems = tab === "overview" || tab === "transactions"
     ? [{ id: "refresh", label: "Refresh financial data", icon: <RefreshCw size={14} />, onSelect: sources.refresh }]
     : [];
-
   return (
     // Rule runs and undone imports started on this page keep their progress toast while it is open.
     <RuleJobsProvider societyId={society._id}>
@@ -644,10 +628,21 @@ export function FinancialsPage() {
           tab === "transactions" ? "Every bank and card line: review it, give it a category and match it to a receipt, bill or invoice."
           : tab === "imported" ? "Statements, budgets and bookkeeping data brought in from files and other programs."
           : tab === "subscriptions" ? "Charges that repeat, found in your bank lines."
-          : "What you have, what changed and what needs you: balances, bank transactions, budgets and statements."
+          : tab === "board-report" ? "What to take to a board meeting for one period: the statements, budget, cash, funds, what is owed and notable items."
+          : "What you have, what changed and what needs you: balances, what is owed, the budget and restricted money."
         }
         info={
-          <>
+          onBoardReport ? (
+            <>
+              <p>
+                The board report brings together, for the period you choose, the figures a treasurer reports to the board. The statements,
+                budget against actual and fund figures come from posted journal entries on the books' accounting basis, the same figures as
+                Financial reports. What is owed comes from invoices and bills, claims from Claims and approvals, and funding from the funding
+                registers.
+              </p>
+              <p>Download it as a branded PDF or an Excel workbook with a sheet for each section, or print it.</p>
+            </>
+          ) : <>
             <p>
               Bank figures come from your bank accounts and their transactions. Revenue, expenses and net come from the
               posted ledger for the fiscal year shown on each tile, on the basis set in Books settings.
@@ -738,6 +733,8 @@ export function FinancialsPage() {
       />
       <ImportCandidatesNotice noun="financial statement" targets={["financials", "financialStatements", "financialStatementImports"]} kinds={["financialStatement", "financialStatementImport", "budgetSnapshot", "treasurerReport"]} documentCategory="FinancialStatement" emptyRegister={!(items ?? []).length} also={{ to: "/app/financials/imported?view=statements", label: "Imported statements and budget snapshots awaiting verification are in Imported data" }} />
 
+      {(onOverview || onBoardReport) && <FinanceHomeTabs current={onBoardReport ? "board-report" : "overview"} />}
+
       {/* Rules that would categorize waiting lines: a short notice in the tab row that can be put away, not a standing row. */}
       <FinancialsNav
         current={tab}
@@ -761,33 +758,7 @@ export function FinancialsPage() {
       {tab === "overview" && <NeedsYouCard societyId={society._id} />}
 
       {tab === "overview" && !activeConnection && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div className="card__head">
-            <h2 className="card__title">Connect a bookkeeping source</h2>
-            <span className="card__subtitle">
-              Pull balances, transactions and restricted-fund splits from Wave.{" "}
-              {oauth?.live ? (
-                <>Live mode — sync uses configured Wave API credentials.</>
-              ) : waveDemoAvailable ? (
-                <>Demo mode — connecting seeds a fictional book so the dashboard lights up.</>
-              ) : (
-                <>Connect with this workspace's own Wave access token. It's kept in the access vault.</>
-              )}
-            </span>
-          </div>
-          <div className="card__body" style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-            <ProviderCard
-              name="Wave"
-              desc="Free bookkeeping, REST + GraphQL API."
-              status={waveLive ? "live" : waveDemoAvailable ? "demo" : "setup"}
-              onConnect={canManageIntegration ? connect : undefined}
-              setupHref="/app/browser-connectors?connector=wave"
-              busy={busy}
-            />
-            <ProviderCard name="QuickBooks" desc="Coming soon — OAuth flow planned." status="planned" />
-            <ProviderCard name="Xero" desc="Coming soon — for multi-currency orgs." status="planned" />
-          </div>
-        </div>
+        <ConnectSourceCard live={oauth?.live === true} demoAvailable={waveDemoAvailable} busy={busy} onConnect={canManageIntegration ? connect : undefined} />
       )}
 
       {tab === "imported" && waveHealth && <WaveHealthPanel result={waveHealth} />}
@@ -817,7 +788,28 @@ export function FinancialsPage() {
         </div>
       )}
 
-      {tab === "overview" && <FinancialInsightsLazy sources={sources} society={society} moreMetrics={mobileMoreMetrics} hideBudgetChart={isMobile && hasBankData} />}
+      {/* The budget card carries the budget figures, so the trends leave out their budget bars. */}
+      {tab === "overview" && (
+        <FinancialInsightsLazy
+          sources={sources}
+          society={society}
+          moreMetrics={mobileMoreMetrics}
+          hideBudgetChart
+          afterStats={
+            <div className="overview-cards">
+              <OwedCard result={needsYou.result} loading={needsYou.loading} />
+              <BudgetSummaryCard books={books} year={ledgerYear} today={todayISO} basis={booksBasis} currency={currency} fiscalYearEnd={society.fiscalYearEnd} />
+              <RestrictedMoneyCard societyId={society._id} bankAccounts={hub?.restrictedAccounts} bankLoading={!hub && !sources.error} books={books} basis={booksBasis} currency={currency} today={todayISO} />
+            </div>
+          }
+        />
+      )}
+
+      {tab === "board-report" && (
+        <Suspense fallback={<SkeletonRows rows={8} columns={4} />}>
+          <BoardReportView society={society} isSociety={isSociety(society)} today={todayISO} />
+        </Suspense>
+      )}
 
       {tab === "imported" && (
         <>
@@ -871,155 +863,6 @@ export function FinancialsPage() {
             toast.info("Subscription cost removed");
           }}
         />
-      )}
-
-      {tab === "overview" && hasBankData && hub && hub.restrictedAccounts.length > 0 && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div className="card__head">
-            <h2 className="card__title">Restricted bank accounts</h2>
-            <span className="card__subtitle">Bank accounts flagged as restricted, with today's balance.</span>
-            <InfoPopover label="About restricted bank accounts">
-              <p>
-                Bank accounts flagged as restricted. Restricted grants are on the <Link to="/app/treasurer">Treasurer</Link> page;
-                fund balances from the ledger are under <Link to="/app/financials/accounting">Accounting</Link>. The audited
-                figure is in the year's statements.
-              </p>
-            </InfoPopover>
-          </div>
-          <div className="table-wrap">
-            <table className="table table--report financials-restricted-table">
-              <thead>
-                <tr>
-                  <SortableTh column="fund" sort={restrictedSort.sort} onSort={restrictedSort.toggle}>Fund</SortableTh>
-                  <SortableTh column="purpose" sort={restrictedSort.sort} onSort={restrictedSort.toggle}>Purpose</SortableTh>
-                  <SortableTh column="balance" sort={restrictedSort.sort} onSort={restrictedSort.toggle} className="num">Balance</SortableTh>
-                </tr>
-              </thead>
-              <tbody>
-                {restrictedSort.rows.map((a, i) => (
-                  <tr key={i}>
-                    <td>{a.name}</td>
-                    <td className="muted">{a.purpose ?? "—"}</td>
-                    <td className="num"><Money cents={a.balanceCents} /></td>
-                  </tr>
-                ))}
-              </tbody>
-              {hub.restrictedAccounts.length > 1 && (
-                <tfoot>
-                  <tr>
-                    <th scope="row" colSpan={2}>Total restricted</th>
-                    <td className="num"><Money cents={hub.restrictedAccounts.reduce((sum, a) => sum + (a.balanceCents ?? 0), 0)} /></td>
-                  </tr>
-                </tfoot>
-              )}
-            </table>
-          </div>
-        </div>
-      )}
-
-      {tab === "overview" && hasBankData && (
-        <MobileFold
-          title={`Budget vs actuals — FY ${budgetFiscalYear}`}
-          summary={budgetRows.length === 0
-            ? "No budget lines yet"
-            : `${formatMoney(Math.round(budgetActualCents / 100) * 100, { trimWholeCents: true })} of ${formatMoney(Math.round(budgetPlannedCents / 100) * 100, { trimWholeCents: true })} planned · ${budgetRows.length} ${budgetRows.length === 1 ? "line" : "lines"}`}
-        >
-          <div className="card" style={{ marginBottom: 16 }}>
-            <div className="card__head">
-              <h2 className="card__title">Budget vs actuals — FY {budgetFiscalYear}</h2>
-              <span className="card__subtitle">Plan a category, actuals come from synced transactions.</span>
-              <InfoPopover label="About variance">{VARIANCE_HELP}</InfoPopover>
-              <div style={{ marginLeft: "auto", display: "flex", gap: 6, flexWrap: "wrap" }}>
-                <button className="btn-action" onClick={() => setBudgetGridOpen(true)}>
-                  <Table2 size={12} /> Edit as grid
-                </button>
-                <button
-                  className="btn-action"
-                  onClick={() => { setBudgetErrors({}); setBudgetForm({ category: "", planned: "" }); }} disabled={!canWrite}
-                >
-                  <PlusCircle size={12} /> Add budget line
-                </button>
-                <Link className="btn-action" to="/app/financials/budgets">Monthly, program and fund budgets</Link>
-              </div>
-            </div>
-            <BudgetLinesTable
-              rows={budgetRows as BudgetLine[]}
-              evidence={budgetEvidence}
-              range={budgetRange}
-              canWrite={canWrite}
-              onEdit={(line) => { setBudgetErrors({}); setBudgetForm({ id: line._id, category: line.category, planned: String((line.plannedCents ?? 0) / 100) }); }}
-              onDelete={async (line) => {
-                const approved = await confirm({
-                  title: "Delete budget line?",
-                  message: `The FY ${budgetFiscalYear} "${line.category}" budget of ${formatMoney(line.plannedCents)} will be removed. Actual transactions are not affected.`,
-                  confirmLabel: "Delete budget line",
-                  tone: "danger",
-                });
-                if (!approved) return;
-                try {
-                  await removeBudget({ id: line._id as Id<"budgets"> });
-                  toast.success("Budget line deleted", line.category);
-                } catch (error: unknown) {
-                  toast.error("Could not delete budget line", error instanceof Error ? error.message : undefined);
-                }
-              }}
-            />
-
-            {budgetForm && (
-              <div className="card__body" style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
-                <Field label="Category" required error={budgetErrors.category}>
-                  <input
-                    className="input"
-                    value={budgetForm.category}
-                    disabled={Boolean(budgetForm.id)}
-                    onChange={(e) => setBudgetForm({ ...budgetForm, category: e.target.value })}
-                    placeholder="e.g. Program supplies"
-                  />
-                </Field>
-                <Field label="Planned (CAD)" required error={budgetErrors.plannedCents}>
-                  <input
-                    className="input"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={budgetForm.planned}
-                    onChange={(e) => setBudgetForm({ ...budgetForm, planned: e.target.value })}
-                    placeholder="12000"
-                  />
-                </Field>
-                <button
-                  className="btn btn--accent"
-                  onClick={async () => {
-                    const plannedCents = budgetForm.planned.trim() === "" ? Number.NaN : Math.round(Number(budgetForm.planned) * 100);
-                    const payload = { fiscalYear: budgetFiscalYear, category: budgetForm.category.trim(), plannedCents };
-                    const errors = validateBudgetLineInput(payload, hub?.budgetRows ?? [], budgetForm.id);
-                    setBudgetErrors(errors);
-                    if (hasErrors(errors)) return;
-                    try {
-                      await upsertBudget({ id: budgetForm.id as any, societyId: society._id, ...payload });
-                      setBudgetForm(null);
-                      toast.success(budgetForm.id ? "Budget updated" : "Budget saved");
-                    } catch (error: any) {
-                      toast.error("Could not save budget line", error?.data?.message ?? error?.message);
-                    }
-                  }}
-                >
-                  Save
-                </button>
-                <button className="btn" onClick={() => setBudgetForm(null)}>
-                  Cancel
-                </button>
-              </div>
-            )}
-            <BudgetGridDrawer
-              open={budgetGridOpen}
-              onClose={() => setBudgetGridOpen(false)}
-              societyId={society._id}
-              fiscalYear={budgetFiscalYear}
-              canWrite={canWrite}
-            />
-          </div>
-        </MobileFold>
       )}
 
       {tab === "transactions" && transactions && transactions.length > 0 && (
@@ -1217,29 +1060,10 @@ export function FinancialsPage() {
       )}
 
       {tab === "overview" && latest && latest.remunerationDisclosures.length > 0 && appliesBcSocietyRules(society) && (
-        <>
-          <div className="spacer-6" />
-          <div className="card">
-            <div className="card__head">
-              <h2 className="card__title">Remuneration disclosure — FY {latest.fiscalYear}</h2>
-              <span className="card__subtitle">Top employees/contractors paid ≥ $75,000 (s.36 Societies Act).</span>
-            </div>
-            <table className="table table--report">
-              <thead>
-                <tr><th>Position</th><th className="num">Total compensation</th></tr>
-              </thead>
-              <tbody>
-                {latest.remunerationDisclosures.map((r, i) => (
-                  <tr key={i}>
-                    <td>{r.role}</td>
-                    <td className="num"><Money cents={r.amountCents} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
+        <RemunerationDisclosureCard fiscalYear={latest.fiscalYear} rows={latest.remunerationDisclosures} />
       )}
+
+      <QuickEntryDrawer open={quickEntryOpen} onClose={() => setQuickEntryOpen(false)} societyId={society._id} today={todayISO} canWrite={canWrite} />
 
       <WaveCredentialDrawer
         open={waveCredentialOpen}
