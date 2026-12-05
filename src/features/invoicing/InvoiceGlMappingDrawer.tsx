@@ -29,6 +29,7 @@ export function InvoiceGlMappingDrawer({ open, onClose, workspace, societyId, ca
   const [taxPayable, setTaxPayable] = useState(settings.taxPayableAccountId ?? "");
   const [defaultRevenue, setDefaultRevenue] = useState(settings.defaultRevenueAccountId ?? "");
   const [deposit, setDeposit] = useState(settings.depositAccountId ?? "");
+  const [customerCredit, setCustomerCredit] = useState(settings.customerCreditAccountId ?? "");
   const [categories, setCategories] = useState<Record<string, string>>(() =>
     Object.fromEntries((settings.categoryAccounts ?? []).map((row) => [normalizeRevenueCategory(row.category), row.accountId])),
   );
@@ -39,7 +40,7 @@ export function InvoiceGlMappingDrawer({ open, onClose, workspace, societyId, ca
 
   const taxLabels = [...new Set([...TAX_TYPES, ...Object.keys(taxAccounts)])];
   // Archived chart accounts only where this mapping still uses one (shared/accountPicker.ts).
-  const chosen = [receivable, taxPayable, defaultRevenue, deposit, ...Object.values(categories), ...Object.values(taxAccounts), ...Object.values(items)];
+  const chosen = [receivable, taxPayable, defaultRevenue, deposit, customerCredit, ...Object.values(categories), ...Object.values(taxAccounts), ...Object.values(items)];
   const pick = (accounts: LedgerAccountOption[]) => options(pickableAccounts(accounts, chosen));
   const revenue = pick(ledger.accounts.revenue);
   const labelOf = (id: string | undefined) => ledger.accounts.revenue.find((account) => account._id === id)?.label;
@@ -63,6 +64,8 @@ export function InvoiceGlMappingDrawer({ open, onClose, workspace, societyId, ca
         taxPayableAccountId: account(taxPayable),
         defaultRevenueAccountId: account(defaultRevenue),
         depositAccountId: account(deposit),
+        // "" puts customer credits back on Customer credits and deposits (created when first used).
+        customerCreditAccountId: customerCredit ? customerCredit as Id<"financialAccounts"> : "",
         categoryAccounts: ledger.categories.map((category) => ({ category, accountId: account(categories[normalizeRevenueCategory(category)] ?? "") })),
         taxAccounts: taxLabels.map((taxLabel) => ({ taxLabel, accountId: account(taxAccounts[taxLabel] ?? "") })),
         itemAccounts: catalog
@@ -111,6 +114,9 @@ export function InvoiceGlMappingDrawer({ open, onClose, workspace, societyId, ca
           </Field>
           <Field label="Payments not linked to a deposit" hint="Where a payment sits until it's linked to the bank deposit.">
             <Select value={deposit} onChange={setDeposit} options={pick(ledger.accounts.deposit)} placeholder={fallbackLabel(ledger.defaults.deposit, "Undeposited funds")} clearable clearLabel="Use the default" searchable />
+          </Field>
+          <Field label="Customer credits and deposits" hint="A liability: money held for customers who paid more than they owe or before an invoice, until it pays an invoice or is refunded.">
+            <Select value={customerCredit} onChange={setCustomerCredit} options={pick(ledger.accounts.taxPayable)} placeholder={fallbackLabel(ledger.defaults.customerCredits ?? null, "Customer credits and deposits")} clearable clearLabel="Use the default" searchable />
           </Field>
         </div>
       </section>

@@ -1,5 +1,9 @@
 import { useMemo, useState } from "react";
+import { useQuery } from "convex/react";
 import { Link, useSearchParams } from "react-router-dom";
+import { api } from "@/lib/convexApi";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import type { CustomerCreditLike } from "../../../../shared/customerCredits";
 import { ArrowUpRight, Inbox } from "lucide-react";
 import { DatePicker } from "../../../components/DatePicker";
 import { Money } from "../../../components/Money";
@@ -9,6 +13,7 @@ import { StatTile } from "../../../components/StatTile";
 import { Segmented } from "../../../components/primitives";
 import { Drawer, EmptyState } from "../../../components/ui";
 import { formatDate, formatDateTime, pluralize } from "../../../lib/format";
+import { formatMoney } from "../../../lib/money";
 import { useIsMobile } from "../../../lib/useIsMobile";
 import {
   AGING_DEFAULT_PERIOD_DAYS,
@@ -36,6 +41,7 @@ type Meta = { partyKey: string | null; documentId?: string };
 type Drill = { title: string; columnLabel: string; partyKey: string | null; bucketId: string | null; documentId?: string; totalCents: number };
 
 const TOTAL_ID = "total";
+const CREDIT_ID = "unappliedCredit";
 const OVERDUE_ID = "overdue";
 const SHARE_ID = "share";
 const PERIOD_OPTIONS = Array.from({ length: AGING_MAX_PERIODS }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }));
@@ -168,9 +174,12 @@ export function AgingReport({ kind, context, today }: { kind: AgingKind; context
     }, { replace: true });
 
   const complete = useCompleteDocuments(context.societyId, kind);
+  // Receivables: customers' unapplied credit is its own negative column, so the total ties to receivables less credits.
+  const creditsResult = useQuery(api.invoices.customerCredits, kind === "receivable" && context.societyId ? { societyId: context.societyId as Id<"societies"> } : "skip") as { credits: CustomerCreditLike[]; truncated: boolean } | undefined;
+  const creditsReady = kind !== "receivable" || creditsResult !== undefined;
   const report = useMemo(
-    () => complete.documents ? buildAgingReport(complete.documents.rows, { kind, asOf, ageBy, currency: params.get("currency"), periods: layout.periods, periodDays: layout.periodDays, party: partySearch }) : undefined,
-    [complete.documents, kind, asOf, ageBy, params, layout.periods, layout.periodDays, partySearch],
+    () => complete.documents && creditsReady ? buildAgingReport(complete.documents.rows, { kind, asOf, ageBy, currency: params.get("currency"), periods: layout.periods, periodDays: layout.periodDays, party: partySearch, credits: creditsResult?.credits }) : undefined,
+    [complete.documents, creditsReady, creditsResult, kind, asOf, ageBy, params, layout.periods, layout.periodDays, partySearch],
   );
   const [drill, setDrill] = useState<Drill | null>(null);
   const currency = report?.currency ?? "CAD";
@@ -180,22 +189,25 @@ export function AgingReport({ kind, context, today }: { kind: AgingKind; context
 
   const columns = useMemo<ReportColumn[]>(() => {
     if (!report) return [{ id: "loading", label: "", title: "Loading" }];
-    const total: ReportColumn = { id: TOTAL_ID, label: "Total", title: "Total open", emphasis: true };
+    const total: ReportColumn = { id: TOTAL_ID, label: report.hasCredits ? "Net owed" : "Total", title: report.hasCredits ? "Open invoices less unapplied credit" : "Total open", emphasis: true };
     const share: ReportColumn = { id: SHARE_ID, label: "% of total", title: "Share of the total" };
-    if (isMobile) return [total, { id: OVERDUE_ID, label: "Overdue", title: "Overdue" }, share];
-    return [...report.buckets.map((bucket) => ({ id: bucket.id, label: bucket.label, title: bucket.overdue ? `${bucket.label} days ${ageBy === "document" ? "old" : "overdue"}` : "Current" })), total, share];
+    const credit: ReportColumn = { id: CREDIT_ID, label: isMobile ? "Credit" : "Unapplied credit", title: "Customer credit held, not yet applied to an invoice" };
+    if (isMobile) return report.hasCredits ? [total, { id: OVERDUE_ID, label: "Overdue", title: "Overdue" }, credit] : [total, { id: OVERDUE_ID, label: "Overdue", title: "Overdue" }, share];
+    return [...report.buckets.map((bucket) => ({ id: bucket.id, label: bucket.label, title: bucket.overdue ? `${bucket.label} days ${ageBy === "document" ? "old" : "overdue"}` : "Current" })), ...(report.hasCredits ? [credit] : []), total, share];
   }, [report, isMobile, ageBy]);
 
   const rows = useMemo<ReportRow<Meta>[]>(() => {
     if (!report || !report.rows.length) return [];
     const bucketValues = (values: Record<string, number>, total: number, overdue: number) => ({ ...values, [TOTAL_ID]: total, [OVERDUE_ID]: overdue });
+    // Credit isn't aged and has no invoices behind it: shown, never drilled into.
+    const creditCell = (cents: number) => cents ? <Money cents={cents} currency={report.currency} negativeStyle="parentheses" /> : <span className="money money--empty">—</span>;
     const partyRows: ReportRow<Meta>[] = report.rows.map((row) => ({
       id: `party:${row.key}`,
       kind: "row",
       label: row.name,
       title: row.name,
       values: bucketValues(row.values, row.totalCents, row.overdueCents),
-      cells: { [SHARE_ID]: shareText(row.share) },
+      cells: { [SHARE_ID]: shareText(row.share), ...(report.hasCredits ? { [CREDIT_ID]: creditCell(row.unappliedCreditCents) } : {}) },
       drilldown: true,
       meta: { partyKey: row.key },
       children: row.documents.map((document) => {
@@ -208,7 +220,7 @@ export function AgingReport({ kind, context, today }: { kind: AgingKind; context
           title: `${document.number}, ${row.name}`,
           note: `Due ${formatDate(document.dueDate)}${document.ageDays > 0 ? ` · ${pluralize(document.ageDays, "day")} ${ageBy === "document" ? "old" : "overdue"}` : ""}`,
           values,
-          cells: { [SHARE_ID]: null },
+          cells: { [SHARE_ID]: null, ...(report.hasCredits ? { [CREDIT_ID]: null } : {}) },
           drilldown: true,
           meta: { partyKey: row.key, documentId: document.id },
         };
@@ -221,7 +233,7 @@ export function AgingReport({ kind, context, today }: { kind: AgingKind; context
         kind: "total",
         label: "Total",
         values: bucketValues(report.totals.values, report.totals.totalCents, report.totals.overdueCents),
-        cells: { [SHARE_ID]: shareText(report.totals.totalCents ? 1 : null) },
+        cells: { [SHARE_ID]: shareText(report.totals.totalCents ? 1 : null), ...(report.hasCredits ? { [CREDIT_ID]: creditCell(report.totals.unappliedCreditCents) } : {}) },
         drilldown: true,
         meta: { partyKey: null },
       },
@@ -304,7 +316,7 @@ export function AgingReport({ kind, context, today }: { kind: AgingKind; context
 
       {report && (
         <div className="stat-grid aging-report__tiles">
-          <StatTile label="Total outstanding" value={<Money cents={report.totals.totalCents} currency={currency} variant="hero" />} sub={`${pluralize(report.totals.documentCount, kind === "payable" ? "open bill" : "open invoice")}${report.totals.creditCents ? ` · includes credit balances` : ""}`} onClick={report.totals.documentCount ? () => setDrill({ title, columnLabel: "All open amounts", partyKey: null, bucketId: null, totalCents: report.totals.totalCents }) : undefined} actionLabel="Show every open document" />
+          <StatTile label={report.hasCredits ? "Owed, less credits" : "Total outstanding"} value={<Money cents={report.totals.totalCents} currency={currency} variant="hero" />} sub={`${pluralize(report.totals.documentCount, kind === "payable" ? "open bill" : "open invoice")}${report.totals.creditCents ? ` · includes credit balances` : ""}${report.hasCredits ? ` · ${formatMoney(-report.totals.unappliedCreditCents, { currency })} of unapplied credit` : ""}`} onClick={report.totals.documentCount ? () => setDrill({ title, columnLabel: "All open amounts", partyKey: null, bucketId: null, totalCents: report.totals.totalCents }) : undefined} actionLabel="Show every open document" />
           <StatTile
             label={ageBy === "document" ? "Older than current" : "Total overdue"}
             value={<Money cents={report.totals.overdueCents} currency={currency} variant="hero" />}
@@ -341,7 +353,7 @@ export function AgingReport({ kind, context, today }: { kind: AgingKind; context
         </ul>
       )}
 
-      {report && report.totals.documentCount === 0 ? (
+      {report && report.totals.documentCount === 0 && !report.hasCredits ? (
         <EmptyState
           icon={<Inbox size={20} />}
           title={partySearch ? `No ${party.toLowerCase()}s match` : kind === "payable" ? "Nothing owed to vendors" : "Nothing owed to you"}

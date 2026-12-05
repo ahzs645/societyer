@@ -16,7 +16,8 @@ import { Modal, useConfirm, usePrompt } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { formatMoney } from "../../lib/money";
-import { INVOICE_TERMS_LABEL, PAYMENT_METHOD_LABEL, isOpenStatus, type InvoiceTerms, type PaymentMethod } from "../../../shared/invoicing";
+import { INVOICE_TERMS_LABEL, PAYMENT_METHOD_LABEL, isOpenStatus, partyKey, type InvoiceTerms, type PaymentMethod } from "../../../shared/invoicing";
+import { InvoiceCreditPanel, SendCreditNote, customerCreditHref } from "./InvoiceCreditPanel";
 import { InvoicePrintPortal } from "./InvoiceDocument";
 import { InvoiceStatusPill, NeedsActionPill } from "./InvoiceStatusPill";
 import { RecordPaymentForm } from "./RecordPaymentForm";
@@ -64,6 +65,14 @@ type Props = {
   /** Admins may post an invoice that isn't in the books yet. */
   canPost: boolean;
 };
+
+/** What a settlement is, as the payments list names it. */
+function settlementLabel(payment: InvoiceRow["payments"][number]) {
+  if (payment.kind === "customer_credit") return "Paid by credit";
+  if (payment.kind === "refund" && payment.method === "customer_credit") return "Kept as customer credit";
+  if (payment.kind && payment.kind !== "payment") return ({ credit: "Credit note", write_off: "Write-off", refund: "Refund" } as const)[payment.kind];
+  return PAYMENT_METHOD_LABEL[payment.method as PaymentMethod] ?? payment.method;
+}
 
 /** Invoice panel: balance, actions, payments (with bank links), timeline and a preview. */
 export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, canExport, onClose, onEdit, onOpenSeries, onEditMapping, canPost }: Props) {
@@ -130,7 +139,10 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
     setDocumentBusy(true);
     let finalized = false;
     try {
-      const ok = await confirm({ title: `Finalize ${invoice.number}?`, message: "This locks the invoice details, removes Draft, and records the invoice in the books when its accounts are configured. You will send it yourself and record sending afterward.", confirmLabel: download ? "Finalize and download" : "Finalize invoice" });
+      const credit = invoice.availableCreditCents ?? 0;
+      // The customer's unused credit: applied on finalizing when the setting is on, otherwise offered on this panel.
+      const creditNote = credit > 0 ? workspace.settings.autoApplyCredit ? ` ${invoice.billToName}'s ${formatMoney(Math.min(credit, invoice.balanceCents), { currency: invoice.currency })} of credit will be applied to it.` : ` ${invoice.billToName} has ${formatMoney(credit, { currency: invoice.currency })} of credit; you can apply it here once the invoice is finalized.` : "";
+      const ok = await confirm({ title: `Finalize ${invoice.number}?`, message: `This locks the invoice details, removes Draft, and records the invoice in the books when its accounts are configured. You will send it yourself and record sending afterward.${creditNote}`, confirmLabel: download ? "Finalize and download" : "Finalize invoice" });
       if (!ok) return;
       const result = await issue({ societyId: invoice.societyId, ids: [invoice._id] });
       finalized = result.issued > 0;
@@ -141,7 +153,7 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
         const { downloadInvoicePdf } = await import("./invoicePdf");
         await downloadInvoicePdf(document, organization, workspace.settings.paymentInstructions);
       }
-      toast.success(download ? "Invoice finalized and PDF downloaded" : "Invoice finalized", "Ready for you to send to the client.");
+      toast.success(download ? "Invoice finalized and PDF downloaded" : "Invoice finalized", result.creditAppliedCents ? `${formatMoney(result.creditAppliedCents, { currency: invoice.currency })} of ${invoice.billToName}'s credit was applied. Ready for you to send to the client.` : "Ready for you to send to the client.");
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : "Please try again.";
       toast.error(finalized ? download ? "Invoice finalized; PDF download failed" : "Invoice finalized; refresh needed" : "Could not finalize invoice", finalized ? `${message} ${download ? "Use Download PDF to retry" : "Refresh the invoice panel to review it"}; the invoice is already finalized.` : message);
@@ -373,6 +385,7 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
           canWrite={canWrite}
           onPreviewPdf={canExport ? () => void downloadPdf() : undefined}
           onClose={() => setSending(false)}
+          creditNote={<SendCreditNote invoice={invoice} workspace={workspace} canWrite={canWrite} />}
         />
       )}
 
@@ -424,6 +437,7 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
       )}
 
       {invoice.lifecycle !== "draft" && <InvoicePayLink key={invoice._id} invoiceId={invoice._id} canWrite={canWrite} />}
+      <InvoiceCreditPanel key={`credit-${invoice._id}-${invoice.balanceCents}-${invoice.availableCreditCents ?? 0}`} invoice={invoice} workspace={workspace} canWrite={canWrite} />
       <InvoiceAdjustmentsPanel invoice={invoice} workspace={workspace} canWrite={canWrite}/>
       <section className="invoice-drawer__section" aria-labelledby="inv-payments">
         <h3 id="inv-payments" className="invoice-drawer__heading">Payments</h3>
@@ -435,8 +449,10 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
               <li key={payment.key} className="invoice-payments__row">
                 <span className="invoice-payments__icon" aria-hidden="true"><CheckCircle2 size={14} /></span>
                 <span className="invoice-payments__main">
-                  <span>{formatDate(payment.date)} · {payment.kind&&payment.kind!=="payment"?({credit:"Credit note",write_off:"Write-off",refund:"Refund"})[payment.kind]:PAYMENT_METHOD_LABEL[payment.method as PaymentMethod] ?? payment.method}{payment.reversedDate?` · reversed ${formatDate(payment.reversedDate)}`:""}{payment.reference ? ` · ${payment.reference}` : ""}</span>
-                  {payment.transaction ? (
+                  <span>{formatDate(payment.date)} · {settlementLabel(payment)}{payment.reversedDate?` · reversed ${formatDate(payment.reversedDate)}`:""}{payment.reference ? ` · ${payment.reference}` : ""}</span>
+                  {payment.method === "customer_credit" ? (
+                    <Link className="muted invoice-payments__deposit" to={customerCreditHref(partyKey(invoice))}>{payment.kind === "refund" ? "Held as the customer's credit" : "From the customer's credit"}{payment.note ? ` · ${payment.note}` : ""}</Link>
+                  ) : payment.transaction ? (
                     <Link className="invoice-bank-chip" to={`/app/financials?tab=transactions&transaction=${encodeURIComponent(payment.transaction._id)}`} title="Linked bank deposit">
                       <Landmark size={12} aria-hidden="true" />
                       <span className="invoice-bank-chip__text">{payment.transaction.description ?? "Bank deposit"} · {formatDate(payment.transaction.date)} · {workspace.transactions.find((txn) => txn._id === payment.transaction?._id)?.accountLabel ?? depositLabel(payment.depositAccountId) ?? defaultDeposit}</span>

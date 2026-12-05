@@ -39,8 +39,11 @@ import * as invoices from "./invoices";
 import * as bills from "./bills";
 import * as paymentBatches from "./paymentBatches";
 import * as expenseReports from "./expenseReports";
+import * as customerCredits from "./customerCredits";
 import { payrollHydrate } from "./payrollCalculationData";
-import type { StoredInvoicePayment } from "./invoiceLedger";
+import { findLedgerAccount, loadLedgerAccounts, type StoredInvoicePayment } from "./invoiceLedger";
+import { creditBalance, creditCustomerKey, creditTouched, invoiceCustomerKey } from "../customerCredits";
+import { nameMentioned, remainderAllocations } from "../bankMatching";
 
 type Row = { _id: string; societyId: string; [key: string]: any };
 
@@ -55,6 +58,8 @@ export type BankMatchApplication = {
   paymentKey?: string;
   /** Whether "Unmatch" works from the panel. */
   canUnmatch: boolean;
+  /** Why it can't be unmatched here, when that isn't obvious. */
+  note?: string;
 };
 
 async function organizationToday(ctx: PortableQueryCtx, societyId: string) {
@@ -116,29 +121,90 @@ async function applicationsOf(ctx: PortableQueryCtx, txn: Row, canSeePayroll: bo
       out.push({ kind: "payroll", id: allocation.id, openId: allocation.id, label: canSeePayroll ? "Pay run" : "A pay run", amountCents: Math.abs(Number(txn.amountCents)), canUnmatch: false });
     } else if (allocation.kind === "payroll_remittance") {
       out.push({ kind: "payroll_remittance", id: allocation.id, openId: allocation.id, label: "Payroll remittance to the CRA", amountCents: Math.abs(Number(txn.amountCents)), canUnmatch: false });
+    } else if (allocation.kind === "customer_credit") {
+      const credit = (await ctx.db.get(allocation.id, "customerCredits")) as customerCredits.CustomerCreditRow | null;
+      if (!credit || credit.societyId !== txn.societyId || credit.reversedDate) continue;
+      // Unmatching takes the credit back, so it waits until nothing has used or refunded it.
+      out.push({ kind: "customer_credit", id: credit._id, openId: credit.customerKey, label: `Credit for ${credit.customerName}`, amountCents: credit.amountCents, canUnmatch: !creditTouched(credit), ...(creditTouched(credit) ? { note: `${creditBalance(credit).availableCents === 0 ? "All" : "Some"} of it has been used or refunded, so it can't be unmatched until that is taken back.` } : {}) });
+    } else if (allocation.kind === "other_income") {
+      const label = await customerCredits.remainderAccountLabel(ctx, txn.societyId, allocation.id);
+      if (!label) continue;
+      out.push({ kind: "other_income", id: allocation.id, openId: allocation.id, label, amountCents: allocation.amountCents, canUnmatch: true });
+    } else if (allocation.kind === "credit_refund") {
+      const credit = (await ctx.db.get(allocation.id, "customerCredits")) as customerCredits.CustomerCreditRow | null;
+      if (!credit || credit.societyId !== txn.societyId) continue;
+      const refund = credit.refunds.find((row) => row.key === allocation.paymentKey && !row.reversedDate);
+      if (!refund) continue;
+      out.push({ kind: "credit_refund", id: credit._id, openId: credit.customerKey, label: `Credit refunded to ${credit.customerName}`, amountCents: refund.amountCents, paymentKey: refund.key, canUnmatch: true });
     }
   }
   return out;
 }
 
-/** Open invoices in the line's currency (money in). Bounded: the newest 300 issued and 300 sent. */
-async function invoiceCandidates(ctx: PortableQueryCtx, societyId: string, currency: string, today: string, excludeIds: ReadonlySet<string>): Promise<MatchCandidateInput[]> {
+/** A customer the rest of a deposit can be kept for. */
+type CreditCustomerOption = { key: string; partyKind: string; memberId?: string; counterpartyId?: string; name: string };
+
+/**
+ * Who a deposit's rest can be kept for: saved customers, the parties of the
+ * open invoices offered, and anyone already holding credit (bounded reads).
+ */
+async function creditCustomerOptions(ctx: PortableQueryCtx, societyId: string, invoiceParties: CreditCustomerOption[]): Promise<CreditCustomerOption[]> {
+  const [saved, credits] = await Promise.all([
+    ctx.db.query("accountingCounterparties").withIndex("by_society_kind", (q) => q.eq("societyId", societyId).eq("kind", "customer")).take(300),
+    customerCredits.loadCustomerCredits(ctx, societyId, 300),
+  ]);
+  const byKey = new Map<string, CreditCustomerOption>();
+  const add = (option: CreditCustomerOption) => { if (option.name.trim() && !byKey.has(option.key)) byKey.set(option.key, option); };
+  for (const party of saved as Row[]) add({ key: creditCustomerKey({ partyKind: "organization", counterpartyId: party._id, name: String(party.name ?? "") }), partyKind: "organization", counterpartyId: party._id, name: String(party.name ?? "") });
+  for (const party of invoiceParties) add(party);
+  for (const credit of credits) add({ key: credit.customerKey, partyKind: credit.partyKind, ...(credit.memberId ? { memberId: credit.memberId } : {}), ...(credit.counterpartyId ? { counterpartyId: credit.counterpartyId } : {}), name: credit.customerName });
+  return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function invoiceParty(invoice: Row): CreditCustomerOption {
+  return { key: invoiceCustomerKey(invoice), partyKind: String(invoice.partyKind ?? "custom"), ...(invoice.memberId ? { memberId: String(invoice.memberId) } : {}), ...(invoice.counterpartyId ? { counterpartyId: String(invoice.counterpartyId) } : {}), name: String(invoice.billToName ?? "") };
+}
+
+/** Open customer credits a withdrawal could pay back (money out): bounded, newest first. */
+async function creditRefundCandidates(ctx: PortableQueryCtx, societyId: string, currency: string): Promise<MatchCandidateInput[]> {
+  const credits = await customerCredits.loadCustomerCredits(ctx, societyId, 300);
+  const out: MatchCandidateInput[] = [];
+  for (const credit of credits) {
+    if (credit.reversedDate || credit.currency !== currency) continue;
+    const balance = creditBalance(credit);
+    const unlinked = credit.refunds.filter((refund) => !refund.reversedDate && !refund.financialTransactionId);
+    const available = balance.availableCents + Math.max(0, ...unlinked.map((refund) => refund.amountCents));
+    if (available <= 0) continue;
+    out.push({
+      kind: "credit_refund", id: credit._id, label: `Credit · ${credit.customerName}`,
+      detail: `Received ${credit.date}${unlinked.length ? ` · refund of ${unlinked.map((refund) => `$${(refund.amountCents / 100).toFixed(2)}`).join(", ")} recorded without its bank line` : ""}`,
+      balanceCents: available, dueDate: credit.date, earliestDate: credit.date, name: credit.customerName, matchable: true, customerKey: credit.customerKey,
+    });
+  }
+  return out;
+}
+
+/** Open invoices in the line's currency (money in), and their customers. Bounded: the newest 300 issued and 300 sent. */
+async function invoiceCandidates(ctx: PortableQueryCtx, societyId: string, currency: string, today: string, excludeIds: ReadonlySet<string>): Promise<{ candidates: MatchCandidateInput[]; parties: CreditCustomerOption[] }> {
   const groups = await Promise.all(["sent", "issued"].map((status) => ctx.db.query("invoices").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", status)).order("desc").take(300)));
   const out: MatchCandidateInput[] = [];
+  const parties: CreditCustomerOption[] = [];
   for (const invoice of groups.flat() as Row[]) {
     if (excludeIds.has(invoice._id) || invoice.currency !== currency || invoice.money?.fx) continue;
     const totals = computeInvoiceTotals(invoice.lines ?? [], invoice.discount, invoice.money);
     const balanceCents = totals.totalCents - invoicePaidCents(invoice.payments);
     const status = deriveInvoiceStatus({ status: invoice.status, dueDate: invoice.dueDate, totalCents: totals.totalCents, payments: invoice.payments }, today);
     if (balanceCents <= 0 || !isOpenStatus(status)) continue;
+    const party = invoiceParty(invoice);
+    parties.push(party);
     out.push({
       kind: "invoice", id: invoice._id, label: invoiceLabel(invoice),
       detail: `Due ${invoice.dueDate}${status === "overdue" ? " · overdue" : ""}`,
       balanceCents, totalCents: totals.totalCents, dueDate: invoice.dueDate, earliestDate: invoice.issueDate,
-      name: invoice.billToName, number: invoice.number, matchable: true,
+      name: invoice.billToName, number: invoice.number, matchable: true, customerKey: party.key,
     });
   }
-  return out;
+  return { candidates: out, parties };
 }
 
 /** Approved, unpaid bills (money out). A bill takes a payment of exactly the line's amount. */
@@ -234,12 +300,13 @@ export async function bankMatchPortable(ctx: PortableQueryCtx, { id, search }: {
   const direction: "in" | "out" = Number(txn.amountCents) > 0 ? "in" : "out";
   // A line matched to something the panel can't share (a grant, a filing, a statement) offers nothing.
   const matchedOther = Boolean(txn.matchedKind && txn.matchedKind !== "manual" && txn.matchedKind !== "invoice" && !applications.length);
-  // Invoices share a deposit, and bills share a withdrawal; anything else takes the whole line.
-  const shareable = direction === "in" ? applications.every((row) => row.kind === "invoice") : applications.every((row) => row.kind === "bill");
+  // Invoices share a deposit (with any credit or other income kept beside them), and bills share a withdrawal; anything else takes the whole line.
+  const shareable = direction === "in" ? applications.every((row) => row.kind === "invoice" || row.kind === "customer_credit" || row.kind === "other_income") : applications.every((row) => row.kind === "bill");
   const open = !matchedOther && shareable && totals.remainingCents > 0;
   let candidates: MatchCandidateInput[] = [];
+  let invoiceParties: CreditCustomerOption[] = [];
   if (open) {
-    if (direction === "in") candidates = await invoiceCandidates(ctx, societyId, currency, today, new Set(applications.map((row) => row.id)));
+    if (direction === "in") ({ candidates, parties: invoiceParties } = await invoiceCandidates(ctx, societyId, currency, today, new Set(applications.map((row) => row.id))));
     else if (applications.length) {
       // Part of the withdrawal already pays a bill: what is left can go to other bills.
       const applied = new Set(applications.map((row) => row.id));
@@ -253,11 +320,16 @@ export async function bankMatchPortable(ctx: PortableQueryCtx, { id, search }: {
       ]);
       // A withdrawal settles a record of exactly its amount, or pays bills that together come to it.
       candidates = [...billRows, ...claimRows, ...batchRows, ...payrollRows].filter((row) => search || row.balanceCents === totals.remainingCents || (row.kind === "bill" && row.matchable && row.balanceCents < totals.remainingCents));
+      // Or pays back a customer's credit that covers it, when the payee names the customer.
+      const line = { description: txn.description, counterparty: txn.counterparty, memo: txn.memo };
+      if (canWrite || search) candidates.push(...(await creditRefundCandidates(ctx, societyId, currency)).filter((row) => row.balanceCents >= totals.remainingCents && (search || nameMentioned(row.name, line))));
     }
   }
   const line = { amountCents: Number(txn.amountCents), date: String(txn.date), description: txn.description, counterparty: txn.counterparty, memo: txn.memo };
   const ranked = rankMatchCandidates(line, totals.remainingCents, candidates, { limit: search ? 60 : 8, includeWeak: Boolean(search) });
   const releasedDate = [txn.billPaymentRelease?.date, txn.invoicePaymentRelease?.date].filter(Boolean).sort().at(-1) as string | undefined;
+  // What to do with the rest of a deposit: keep it as a customer's credit, or (beside invoices) record it as other income.
+  const remainder = open && direction === "in" && canWrite ? await depositRemainderOptions(ctx, txn, applications, invoiceParties) : null;
   return {
     transaction: { _id: txn._id, date: String(txn.date), amountCents: Number(txn.amountCents), description: txn.description, counterparty: txn.counterparty, currency, direction },
     applications,
@@ -267,8 +339,44 @@ export async function bankMatchPortable(ctx: PortableQueryCtx, { id, search }: {
     canWrite,
     open,
     /** Why nothing can be matched here, in plain words. */
-    closedReason: open ? null : matchedOther ? (txn.matchedKind === "categorized" ? "This line was reconciled by its category. Undo that in Reconciliation to match it to a record." : `This line is already matched to ${String(txn.matchedKind).replaceAll("_", " ")} records elsewhere.`) : totals.remainingCents <= 0 ? null : direction === "out" ? "This withdrawal pays a payment batch or a claim, which takes the whole line. Unmatch it first to choose bills." : null,
+    closedReason: open ? null : matchedOther ? (txn.matchedKind === "categorized" ? "This line was reconciled by its category. Undo that in Reconciliation to match it to a record." : `This line is already matched to ${String(txn.matchedKind).replaceAll("_", " ")} records elsewhere.`) : totals.remainingCents <= 0 ? null : direction === "out" ? (applications.some((row) => row.kind === "credit_refund") ? "This withdrawal refunds a customer's credit, which takes the whole line." : "This withdrawal pays a payment batch or a claim, which takes the whole line. Unmatch it first to choose bills.") : null,
+    /**
+     * A withdrawal partly applied to bills: what is left isn't in the books.
+     * Bills' vendor credits settle a bill without cash and can't hold a
+     * prepayment, so the rest still needs a category (said plainly on screen).
+     */
+    uncategorizedRestCents: direction === "out" && applications.length > 0 && applications.every((row) => row.kind === "bill") ? totals.remainingCents : 0,
+    remainder,
     candidates: ranked.map((row) => ({ ...row, kindLabel: BANK_MATCH_KIND_LABEL[row.kind] })),
+  };
+}
+
+/**
+ * The choices for the rest of a deposit: the customers it can be kept for
+ * (defaulting to the customer of the invoices on the line, or the payer the
+ * line names), and the income accounts it can be recorded to (beside
+ * invoices only: a deposit with no invoice is categorized, or kept wholly as
+ * a customer's deposit).
+ */
+async function depositRemainderOptions(ctx: PortableQueryCtx, txn: Row, applications: BankMatchApplication[], invoiceParties: CreditCustomerOption[]) {
+  const societyId = txn.societyId;
+  const appliedInvoices = (await Promise.all(applications.filter((row) => row.kind === "invoice").slice(0, 10).map((row) => ctx.db.get(row.id, "invoices")))).filter((row): row is Row => Boolean(row && row.societyId === societyId));
+  const applied = appliedInvoices.map(invoiceParty);
+  const customers = await creditCustomerOptions(ctx, societyId, [...applied, ...invoiceParties]);
+  const named = customers.find((customer) => nameMentioned(customer.name, { description: txn.description, counterparty: txn.counterparty, memo: txn.memo }));
+  const accounts = await loadLedgerAccounts(ctx, societyId);
+  const incomeAccounts = accounts.filter((account) => account.accountType === "Income" && !account.archivedAtISO).map((account) => ({ _id: account._id, label: `${account.code ? `${account.code} ` : ""}${account.name}` })).sort((a, b) => a.label.localeCompare(b.label));
+  const otherIncome = findLedgerAccount("otherIncome", accounts);
+  const creditAccount = findLedgerAccount("customerCredits", accounts);
+  return {
+    customers,
+    suggestedCustomerKey: applied[0]?.key ?? named?.key ?? null,
+    /** Beside invoices only. */
+    incomeAllowed: applications.some((row) => row.kind === "invoice"),
+    incomeAccounts,
+    defaultIncomeAccountId: otherIncome?._id ?? null,
+    /** Where the credit posts ("created on first use" when null). */
+    creditAccountLabel: creditAccount ? `${creditAccount.code ? `${creditAccount.code} ` : ""}${creditAccount.name}` : null,
   };
 }
 
@@ -277,19 +385,37 @@ export async function bankMatchPortable(ctx: PortableQueryCtx, { id, search }: {
  * the record's own payment path; everything is in one transaction, so a
  * refusal on any record leaves nothing recorded.
  */
-export async function matchBankLinePortable(ctx: PortableMutationCtx, { id, allocations }: { id: string; allocations: AllocationRequest[] }) {
+/**
+ * What to do with the rest of a deposit after the invoices chosen: keep it
+ * as the customer's credit, or (beside invoices) record it to an income
+ * account. With no invoice at all, `credit` records the whole deposit as a
+ * deposit received in advance from the customer.
+ */
+export type DepositRemainderRequest = { kind: "credit" | "income"; customer?: customerCredits.CreditCustomerInput; accountId?: string };
+
+export async function matchBankLinePortable(ctx: PortableMutationCtx, { id, allocations, remainder }: { id: string; allocations: AllocationRequest[]; remainder?: DepositRemainderRequest }) {
   const txn = await requireOwnedRow<Row>(ctx, "financialTransactions", id);
   const societyId = txn.societyId;
   await requireFinancePermission(ctx, societyId, "financials:write");
   const applications = await applicationsOf(ctx, txn, false);
   const totals = allocationTotals(Number(txn.amountCents), applications);
-  if (Number(txn.amountCents) > 0 && applications.some((row) => row.kind !== "invoice")) throw new Error("This line is matched to another kind of record. Unmatch it first.");
+  if (Number(txn.amountCents) > 0 && applications.some((row) => row.kind !== "invoice")) throw new Error(applications.some((row) => row.kind === "customer_credit" || row.kind === "other_income") ? "The rest of this deposit is already kept as credit or other income. Unmatch that first to match more invoices." : "This line is matched to another kind of record. Unmatch it first.");
   if (Number(txn.amountCents) < 0 && applications.some((row) => row.kind !== "bill")) throw new Error("This line is matched to another kind of record. Unmatch it first.");
-  validateAllocationPlan({ lineCents: Number(txn.amountCents), allocatedCents: totals.allocatedCents, plan: allocations, appliedKinds: applications.map((row) => row.kind) });
+  if (remainder && !(Number(txn.amountCents) > 0)) throw new Error("Only a deposit can keep what is left as a customer's credit.");
+  if (allocations.length || !remainder) validateAllocationPlan({ lineCents: Number(txn.amountCents), allocatedCents: totals.allocatedCents, plan: allocations, appliedKinds: applications.map((row) => row.kind) });
+  const planCents = allocations.reduce((sum, row) => sum + row.amountCents, 0);
+  const restCents = totals.remainingCents - planCents;
+  if (remainder) {
+    if (!(restCents > 0)) throw new Error("Nothing is left on this deposit after the invoices chosen.");
+    if (remainder.kind === "income" && !applications.length && !allocations.length) throw new Error("This deposit pays no invoice. Categorize it instead, or keep it as a customer's deposit.");
+    if (remainder.kind === "credit" && !remainder.customer) throw new Error("Choose the customer to keep the credit for.");
+  }
   const releasedDate = [txn.billPaymentRelease?.date, txn.invoicePaymentRelease?.date].filter(Boolean).sort().at(-1) as string | undefined;
   const date = releasedDate && releasedDate > String(txn.date) ? releasedDate : String(txn.date);
   const reference = String(txn.description ?? "").trim().slice(0, 100) || undefined;
   const method = paymentMethodForLine({ method: txn.method, description: txn.description });
+  // The rest of the deposit is checked before any invoice payment is recorded, so a refusal leaves nothing behind.
+  if (remainder) await customerCredits.assertDepositRemainderPossible(ctx, { txn, kind: remainder.kind, customer: remainder.customer, accountId: remainder.accountId, date, holdsLine: !applications.length && !allocations.length });
   const recorded: Array<{ kind: string; id: string; paymentKey?: string }> = [];
   for (const allocation of allocations) {
     if (allocation.kind === "invoice") {
@@ -319,9 +445,29 @@ export async function matchBankLinePortable(ctx: PortableMutationCtx, { id, allo
       await expenseReports.setStatusPortable(ctx, { id: claim._id, status: "Paid", paymentReference: reference ?? `Bank ${txn.date}` });
       await ctx.db.patch(txn._id, { matchedKind: "claim", matchedId: claim._id, matchAllocations: [{ kind: "claim", id: claim._id, amountCents: allocation.amountCents }] });
       recorded.push({ kind: "claim", id: claim._id });
+    } else if (allocation.kind === "credit_refund") {
+      // Pays a customer's credit back: the whole withdrawal, as a refund of that credit.
+      if (allocation.amountCents !== Math.abs(Number(txn.amountCents)) || applications.length) throw new Error("A credit refund takes the whole withdrawal on its own.");
+      const refundKey = await customerCredits.refundFromBankLine(ctx, { creditId: allocation.id, txn: await getOwned<Row>(ctx, "financialTransactions", txn._id, societyId), date, method, reference });
+      recorded.push({ kind: "credit_refund", id: allocation.id, paymentKey: refundKey });
     } else {
       throw new Error("Record payroll payments on the pay run or remittance.");
     }
+  }
+  if (remainder) {
+    // The invoices just recorded changed the line (its match and category): read it again.
+    const fresh = await getOwned<Row>(ctx, "financialTransactions", txn._id, societyId);
+    const holdsLine = !applications.length && !allocations.length;
+    if (remainder.kind === "credit") {
+      const invoiceIds = [...new Set([...applications.filter((row) => row.kind === "invoice").map((row) => row.id), ...allocations.filter((row) => row.kind === "invoice").map((row) => row.id)])].slice(0, 20);
+      const numbers = (await Promise.all(invoiceIds.map((invoiceId) => getOwned<Row>(ctx, "invoices", invoiceId, societyId)))).map((row) => String(row.number));
+      const creditId = await customerCredits.creditFromDeposit(ctx, { txn: fresh, amountCents: restCents, date, customer: remainder.customer!, holdsLine, invoiceNumbers: numbers, reference });
+      recorded.push({ kind: "customer_credit", id: creditId });
+    } else {
+      const entryId = await customerCredits.remainderToIncome(ctx, { txn: fresh, amountCents: restCents, date, accountId: remainder.accountId });
+      recorded.push({ kind: "other_income", id: entryId });
+    }
+    return { recorded, remainingCents: 0 };
   }
   return { recorded, remainingCents: Math.max(0, totals.remainingCents - allocations.reduce((sum, row) => sum + row.amountCents, 0)) };
 }
@@ -359,6 +505,19 @@ export async function unmatchBankLinePortable(ctx: PortableMutationCtx, { id, ki
     const entry = { atISO: at, action: "payment unmatched", actorName: actor.name, ...(actor.id ? { actorUserId: actor.id } : {}), note: reason };
     await ctx.db.patch(claim._id, { status: "Approved", paidAtISO: undefined, paymentReference: undefined, updatedAtISO: at, approvalTrail: [...((claim.approvalTrail ?? []) as unknown[]), entry].slice(-100) });
     await ctx.db.patch(txn._id, { matchedKind: undefined, matchedId: undefined, matchAllocations: undefined });
+  } else if (kind === "customer_credit") {
+    // Refused, with the reason, once any of the credit was used or refunded.
+    const credit = await getOwned<customerCredits.CustomerCreditRow>(ctx, "customerCredits", documentId, societyId);
+    if (credit.financialTransactionId !== txn._id) throw new Error("That credit didn't come from this bank line.");
+    await customerCredits.reverseCustomerCreditPortable(ctx, { id: credit._id, reason });
+  } else if (kind === "other_income") {
+    if (!remainderAllocations(storedAllocations({ amountCents: Number(txn.amountCents), matchedKind: txn.matchedKind, matchedId: txn.matchedId, matchAllocations: txn.matchAllocations })).some((row) => row.kind === "other_income" && row.id === documentId)) throw new Error("That part of the deposit is no longer recorded to an account.");
+    await customerCredits.reverseRemainder(ctx, { txn, entryId: documentId });
+  } else if (kind === "credit_refund") {
+    const credit = await getOwned<customerCredits.CustomerCreditRow>(ctx, "customerCredits", documentId, societyId);
+    const refund = credit.refunds.find((row) => row.key === paymentKey && row.financialTransactionId === txn._id && !row.reversedDate);
+    if (!refund) throw new Error("That refund is no longer linked to this bank line.");
+    await customerCredits.reverseCreditRefundPortable(ctx, { id: credit._id, refundKey: refund.key, reason });
   } else {
     throw new Error("Correct payroll payments on the pay run or remittance.");
   }

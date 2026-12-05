@@ -51,7 +51,7 @@ export const TRANSFER_COPY_TABLES = [
   "grantSources", "grantTransactions", "grants", "importTargets", "inspections", "insuranceClauseChecks", "insurancePolicies", "intakeClusters", "intakeExtractions",
   "intakeExtracts", "intakeFieldReviews", "intakeFiles", "intakeProcessingLog", "intakeRuns", "inventoryBalances", "inventoryCandidates", "inventoryConnections",
   "inventoryCountLines", "inventoryCounts", "inventoryItems", "inventoryLocations", "inventoryLots", "investmentHoldings", "invoiceCatalogItems", "invoicePriceLists",
-  "invoiceDocumentRevisions", "invoiceSeries", "invoiceSettings", "invoiceTemplates", "invoices", "journalEntries", "journalLines", "ledgerChanges", "legalPrecedentRuns", "legalPrecedents",
+  "invoiceDocumentRevisions", "invoiceSeries", "invoiceSettings", "invoiceTemplates", "invoices", "customerCredits", "journalEntries", "journalLines", "ledgerChanges", "legalPrecedentRuns", "legalPrecedents",
   "legalSigners", "legalTemplateDataFields", "legalTemplates", "listViews", "meetingAttendanceRecords", "meetingMaterials", "meetingTemplates", "meetingTranscriptPages",
   "meetingTranscriptionJobs", "meetings", "memberAssessments", "memberCommunicationPrefs", "memberHistoryEvents", "memberProposals", "memberSubscriptions", "members",
   "membershipFeePeriods", "membershipRuleVersions", "minuteBookItems", "minutes", "motionEvidence", "motionTemplates", "motions", "nameSearchItems",

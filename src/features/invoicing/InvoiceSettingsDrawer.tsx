@@ -29,6 +29,7 @@ export function InvoiceSettingsDrawer({ open, onClose, settings, societyId, canW
   const [originalMethodIds] = useState(() => new Set((settings.paymentMethods ?? []).map((method) => method.id)));
   const [askPaymentReference, setAskPaymentReference] = useState(settings.askPaymentReference !== false);
   const [autoRemindersDefault, setAutoRemindersDefault] = useState(settings.autoRemindersDefault === true);
+  const [autoApplyCredit, setAutoApplyCredit] = useState(settings.autoApplyCredit === true);
   const [reminderOffsets, setReminderOffsets] = useState<number[]>(settings.reminderOffsets ?? [...DEFAULT_REMINDER_OFFSETS]);
   const [newOffset, setNewOffset] = useState({ days: "", when: "after" as "before" | "after" });
   const [busy, setBusy] = useState(false);
@@ -60,7 +61,7 @@ export function InvoiceSettingsDrawer({ open, onClose, settings, societyId, canW
         paymentInstructions: instructions || undefined,
         defaultMemo: (paymentsOnly ? settings.defaultMemo : defaultMemo) || undefined,
         replyToEmail: (paymentsOnly ? settings.replyToEmail : replyToEmail) || undefined,
-        ...(paymentsOnly ? {} : { askPaymentReference, autoRemindersDefault, reminderOffsets: cleanReminderOffsets(reminderOffsets) }),
+        ...(paymentsOnly ? {} : { askPaymentReference, autoRemindersDefault, reminderOffsets: cleanReminderOffsets(reminderOffsets), autoApplyCredit }),
       });
       onPaymentMethodsSaved?.({ methods, defaultIds: defaultPaymentMethodIds, addedIds: methods.filter((method) => !originalMethodIds.has(method.id)).map((method) => method.id), instructions });
       toast.success(paymentsOnly ? "Payment methods saved" : "Invoice settings saved");
@@ -125,6 +126,10 @@ export function InvoiceSettingsDrawer({ open, onClose, settings, societyId, canW
           <Select value={newOffset.when} disabled={!canWrite || busy} onChange={(when) => setNewOffset({ ...newOffset, when: when === "before" ? "before" : "after" })} options={[{ value: "before", label: "before the due date" }, { value: "after", label: "after the due date" }]} aria-label="Before or after the due date" />
           <button type="button" className="btn btn--sm" disabled={!canWrite || busy || !newOffset.days} onClick={addOffset}>Add</button>
         </div>
+      </fieldset>
+      <fieldset className="invoice-settings__reminders">
+        <legend>Customer credit</legend>
+        <Checkbox checked={autoApplyCredit} disabled={!canWrite || busy} onChange={setAutoApplyCredit} label="Apply available credit to new invoices" hint="When an invoice is finalized (including recurring and dues invoices), any credit its customer holds pays it, up to its balance. Off: you apply credit from the invoice yourself." />
       </fieldset></>}
     </Drawer>
   );

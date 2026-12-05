@@ -38,6 +38,7 @@ import {
   postExistingPortable,
 } from "../shared/functions/invoices";
 import { bankMatchPortable, matchBankLinePortable, unmatchBankLinePortable } from "../shared/functions/bankMatching";
+import { customerCreditsPortable, recordCustomerCreditPortable, keepOverpaymentAsCreditPortable, applyCustomerCreditPortable, refundCustomerCreditPortable, reverseCreditRefundPortable, reverseCustomerCreditPortable } from "../shared/functions/customerCredits";
 import { setAutoRemindersPortable, reminderPlanPortable, sendDraftPortable, sendInvoicePortable, cancelScheduledSendPortable } from "../shared/functions/invoiceReminders";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 import { buildConvexCapabilities } from "./providers/capabilities";
@@ -121,7 +122,7 @@ export const upsert = authorizedMutation("invoices:upsert", mutation)({
 
 export const issue = authorizedMutation("invoices:issue", mutation)({
   args: { societyId: v.id("societies"), ids: v.array(v.id("invoices")) },
-  returns: v.object({ issued: v.number(), skipped: v.number(), posted: v.number() }),
+  returns: v.object({ issued: v.number(), skipped: v.number(), posted: v.number(), creditAppliedCents: v.optional(v.number()) }),
   handler: async (ctx, args) => issuePortable(await toPortableMutationCtx(ctx), args),
 });
 
@@ -348,6 +349,8 @@ export const saveSettings = authorizedMutation("invoices:saveSettings", mutation
     askPaymentReference: v.optional(v.boolean()),
     autoRemindersDefault: v.optional(v.boolean()),
     reminderOffsets: v.optional(v.array(v.number())),
+    // Apply a customer's available credit to their new invoices when finalized.
+    autoApplyCredit: v.optional(v.boolean()),
   },
   returns: v.any(),
   handler: async (ctx, args) => saveSettingsPortable(await toPortableMutationCtx(ctx), args),
@@ -375,6 +378,8 @@ export const saveAccountMapping = authorizedMutation("invoices:saveAccountMappin
     categoryAccounts: v.array(v.object({ category: v.string(), accountId: v.optional(v.id("financialAccounts")) })),
     taxAccounts: v.optional(v.array(v.object({ taxLabel: v.string(), accountId: v.optional(v.id("financialAccounts")) }))),
     itemAccounts: v.optional(v.array(v.object({ catalogItemId: v.id("invoiceCatalogItems"), accountId: v.optional(v.id("financialAccounts")) }))),
+    // The liability customer credits post to; "" clears it (Customer credits and deposits, created on first use).
+    customerCreditAccountId: v.optional(v.union(v.id("financialAccounts"), v.literal(""))),
   },
   returns: v.any(),
   handler: async (ctx, args) => saveAccountMappingPortable(await toPortableMutationCtx(ctx), args),
@@ -419,8 +424,21 @@ export const bankMatch = authorizedQuery("invoices:bankMatch", query)({
   returns: v.any(),
   handler: async (ctx, args) => bankMatchPortable(await toPortableQueryCtx(ctx), args),
 });
+// A customer a credit belongs to: a member, a saved customer, or a name.
+const creditCustomerValidator = v.object({
+  partyKind: v.string(),
+  memberId: v.optional(v.id("members")),
+  counterpartyId: v.optional(v.id("accountingCounterparties")),
+  name: v.optional(v.string()),
+});
+
 export const matchBankLine = authorizedMutation("invoices:matchBankLine", mutation)({
-  args: { id: v.id("financialTransactions"), allocations: v.array(v.object({ kind: v.string(), id: v.string(), amountCents: v.number() })) },
+  args: {
+    id: v.id("financialTransactions"),
+    allocations: v.array(v.object({ kind: v.string(), id: v.string(), amountCents: v.number() })),
+    // The rest of a deposit: kept as a customer's credit, or recorded to an income account.
+    remainder: v.optional(v.object({ kind: v.union(v.literal("credit"), v.literal("income")), customer: v.optional(creditCustomerValidator), accountId: v.optional(v.id("financialAccounts")) })),
+  },
   returns: v.any(),
   handler: async (ctx, args) => matchBankLinePortable(await toPortableMutationCtx(ctx), args),
 });
@@ -428,6 +446,44 @@ export const unmatchBankLine = authorizedMutation("invoices:unmatchBankLine", mu
   args: { id: v.id("financialTransactions"), kind: v.string(), documentId: v.string(), paymentKey: v.optional(v.string()) },
   returns: v.any(),
   handler: async (ctx, args) => unmatchBankLinePortable(await toPortableMutationCtx(ctx), args),
+});
+
+// Customer credits (shared/functions/customerCredits.ts).
+export const customerCredits = authorizedQuery("invoices:customerCredits", query)({
+  args: { societyId: v.id("societies") },
+  returns: v.any(),
+  handler: async (ctx, args) => customerCreditsPortable(await toPortableQueryCtx(ctx), args),
+});
+export const recordCustomerCredit = authorizedMutation("invoices:recordCustomerCredit", mutation)({
+  args: { societyId: v.id("societies"), customer: creditCustomerValidator, amountCents: v.number(), date: v.string(), reason: v.string(), reference: v.optional(v.string()), offsetAccountId: v.id("financialAccounts") },
+  returns: v.any(),
+  handler: async (ctx, args) => recordCustomerCreditPortable(await toPortableMutationCtx(ctx), args),
+});
+export const keepOverpaymentAsCredit = authorizedMutation("invoices:keepOverpaymentAsCredit", mutation)({
+  args: { id: v.id("invoices"), date: v.string(), amountCents: v.optional(v.number()) },
+  returns: v.any(),
+  handler: async (ctx, args) => keepOverpaymentAsCreditPortable(await toPortableMutationCtx(ctx), args),
+});
+export const applyCustomerCredit = authorizedMutation("invoices:applyCustomerCredit", mutation)({
+  args: { id: v.id("invoices"), amountCents: v.number(), date: v.string(), note: v.optional(v.string()) },
+  returns: v.any(),
+  handler: async (ctx, args) => applyCustomerCreditPortable(await toPortableMutationCtx(ctx), args),
+});
+export const refundCustomerCredit = authorizedMutation("invoices:refundCustomerCredit", mutation)({
+  args: { id: v.id("customerCredits"), amountCents: v.number(), date: v.string(), method: v.string(), reference: v.optional(v.string()), note: v.optional(v.string()), cashAccountId: v.id("financialAccounts") },
+  returns: v.any(),
+  handler: async (ctx, args) => refundCustomerCreditPortable(await toPortableMutationCtx(ctx), args),
+});
+// The refund is addressed by its key inside the credit (named `refundKey`, not an id: it is not a row).
+export const reverseCreditRefund = authorizedMutation("invoices:reverseCreditRefund", mutation)({
+  args: { id: v.id("customerCredits"), refundKey: v.string(), reason: v.optional(v.string()) },
+  returns: v.any(),
+  handler: async (ctx, args) => reverseCreditRefundPortable(await toPortableMutationCtx(ctx), args),
+});
+export const reverseCustomerCredit = authorizedMutation("invoices:reverseCustomerCredit", mutation)({
+  args: { id: v.id("customerCredits"), reason: v.optional(v.string()) },
+  returns: v.any(),
+  handler: async (ctx, args) => reverseCustomerCreditPortable(await toPortableMutationCtx(ctx), args),
 });
 
 // Automatic reminders and "Finalize and send" (shared/functions/invoiceReminders.ts).

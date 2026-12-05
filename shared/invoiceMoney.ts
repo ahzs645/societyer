@@ -178,10 +178,11 @@ export function computeInvoiceMoneyTotals(lines: MoneyLine[], discount?: Discoun
   integerCents(totalCents, "Invoice total", -Number.MAX_SAFE_INTEGER);
   return { lineAmounts: bases, quotedAmounts, lineNetCents, lineTaxCents, lineDiscountCents, subtotalCents, discountCents, taxCents, taxes, taxableBaseCents: taxes.reduce((sum, tax) => sum + tax.baseCents, 0), shippingCents, shippingTaxCents, grossTotalCents, withholdingCents, totalCents };
 }
-export type SettlementRecord = { kind?: "payment" | "credit" | "write_off" | "refund"; amountCents: number; reversedDate?: string };
+export type SettlementRecord = { kind?: "payment" | "credit" | "write_off" | "refund" | "customer_credit"; amountCents: number; reversedDate?: string };
+/** Live settlements by kind; `customerCreditCents` was paid from the customer's credit balance ("Paid by credit"). */
 export function settlementTotals(payments: ReadonlyArray<SettlementRecord> = []) {
   const active = payments.filter((payment) => !payment.reversedDate);
   const sum = (kind: string) => active.filter((payment) => (payment.kind ?? "payment") === kind).reduce((amount, payment) => amount + payment.amountCents, 0);
-  const cashPaidCents = sum("payment"), creditCents = sum("credit"), writeOffCents = sum("write_off"), refundCents = -sum("refund");
-  return { cashPaidCents, creditCents, writeOffCents, refundCents, settledCents: cashPaidCents + creditCents + writeOffCents - refundCents };
+  const cashPaidCents = sum("payment"), creditCents = sum("credit"), writeOffCents = sum("write_off"), refundCents = -sum("refund"), customerCreditCents = sum("customer_credit");
+  return { cashPaidCents, creditCents, writeOffCents, refundCents, customerCreditCents, settledCents: cashPaidCents + creditCents + writeOffCents + customerCreditCents - refundCents };
 }

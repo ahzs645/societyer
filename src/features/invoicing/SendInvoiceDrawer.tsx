@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "convex/react";
 import { FileText, Send } from "lucide-react";
 import { api } from "@/lib/convexApi";
@@ -22,7 +22,7 @@ type ReminderPlan = { enabled: boolean; slots: ReminderSlot[] };
  * date. Either way the invoice is recorded as sent only when the email
  * provider accepts the message.
  */
-export function SendInvoiceDrawer({ open, invoiceId, invoiceNumber, societyId, canWrite, onClose, onPreviewPdf, onSent }: {
+export function SendInvoiceDrawer({ open, invoiceId, invoiceNumber, societyId, canWrite, onClose, onPreviewPdf, onSent, creditNote }: {
   open: boolean;
   invoiceId: string;
   invoiceNumber: string;
@@ -31,6 +31,8 @@ export function SendInvoiceDrawer({ open, invoiceId, invoiceNumber, societyId, c
   onClose: () => void;
   onPreviewPdf?: () => void;
   onSent?: () => void;
+  /** The customer holds credit: said, and offered, before sending (InvoiceCreditPanel's SendCreditNote). */
+  creditNote?: ReactNode;
 }) {
   const draft = useQuery(api.invoices.sendDraft, open ? { id: invoiceId as Id<"invoices"> } : "skip") as SendDraft | undefined;
   const plan = useQuery(api.invoices.reminderPlan, open ? { id: invoiceId as Id<"invoices"> } : "skip") as ReminderPlan | undefined;
@@ -108,6 +110,7 @@ export function SendInvoiceDrawer({ open, invoiceId, invoiceNumber, societyId, c
       {!draft ? <p className="muted">Loading…</p> : (
         <div className="form-stack send-invoice">
           {senderHint && <p className="invoice-reminders__note" role="status">{senderHint}</p>}
+          {creditNote}
           {draft.sender.fromEmail && <p className="muted">From {draft.sender.fromEmail}</p>}
           <Field label="To"><input className="input" type="email" inputMode="email" autoComplete="off" value={to} onChange={(event) => setTo(event.target.value)} /></Field>
           <Field label="CC" hint="Separate addresses with commas. They also get reminders."><input className="input" inputMode="email" autoComplete="off" value={cc} onChange={(event) => setCc(event.target.value)} /></Field>

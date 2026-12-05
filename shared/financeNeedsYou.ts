@@ -25,6 +25,7 @@ export const NEEDS_YOU_KEYS = [
   "suggestionsToAccept",
   "receiptsUnmatched",
   "invoicesOverdue",
+  "creditForOverdue",
   "billsOverdue",
   "billsDueSoon",
   "accountsUnreconciled",
@@ -165,6 +166,15 @@ export const NEEDS_YOU_LINES: readonly NeedsYouLine[] = [
     href: "/app/invoices?tab=overdue",
     permissions: ["financials:read"],
     sentence: (n, p) => `${n} ${noun(p, "invoice", "invoices")} overdue`,
+  },
+  {
+    // Customers holding unused credit (shared/customerCredits.ts) while one of their invoices is overdue.
+    key: "creditForOverdue",
+    group: "money_in",
+    route: "/app/invoices",
+    href: "/app/invoices?tab=overdue",
+    permissions: ["financials:read"],
+    sentence: (n, p) => `${n} ${noun(p, "customer has", "customers have")} credit that could pay an overdue invoice`,
   },
   {
     key: "cardPaymentsToReview",

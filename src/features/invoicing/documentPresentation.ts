@@ -85,6 +85,8 @@ export function documentPresentation(invoice: InvoiceDocumentData) {
     ...(advanced.adjustments.showWithholding && totals.withholdingCents ? [{ label: advanced.labels.withholding, value: money(-totals.withholdingCents), cents: -totals.withholdingCents }] : []),
     ...(advanced.visibility.finalTotal && documentTotalCents !== undefined ? [{ label: `${totalLabel} ${invoice.currency}`, value: money(documentTotalCents), cents: documentTotalCents, strong: true }] : []),
     ...(kind === "invoice" && design.totals.showPaid && settlements.cashPaidCents > 0 ? [{ label: design.labels.paid, value: money(-settlements.cashPaidCents), cents: -settlements.cashPaidCents }] : []),
+    // Paid from the customer's credit balance (shared/customerCredits.ts), shown apart from cash received.
+    ...(kind === "invoice" && settlements.customerCreditCents > 0 ? [{ label: "Paid by credit", value: money(-settlements.customerCreditCents), cents: -settlements.customerCreditCents }] : []),
     ...(kind === "invoice" && advanced.adjustments.showCredits && settlements.creditCents ? [{ label: advanced.labels.credit, value: money(-settlements.creditCents), cents: -settlements.creditCents }] : []),
     ...(kind === "invoice" && advanced.adjustments.showWriteOff && settlements.writeOffCents ? [{ label: advanced.labels.writeOff, value: money(-settlements.writeOffCents), cents: -settlements.writeOffCents }] : []),
     ...(kind === "invoice" && settlements.refundCents ? [{ label: "Refunded", value: money(settlements.refundCents), cents: settlements.refundCents }] : []),

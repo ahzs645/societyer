@@ -17144,6 +17144,22 @@
     ]
   },
   {
+    "key": "convex:invoices:applyCustomerCredit",
+    "surface": "convex",
+    "name": "invoices:applyCustomerCredit",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoices",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:invoices:bankMatch",
     "surface": "convex",
     "name": "invoices:bankMatch",
@@ -17192,6 +17208,22 @@
       {
         "path": "id",
         "table": "invoices",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:invoices:customerCredits",
+    "surface": "convex",
+    "name": "invoices:customerCredits",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
         "array": false,
         "optional": false
       }
@@ -17328,6 +17360,22 @@
     ]
   },
   {
+    "key": "convex:invoices:keepOverpaymentAsCredit",
+    "surface": "convex",
+    "name": "invoices:keepOverpaymentAsCredit",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoices",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:invoices:linkDeposit",
     "surface": "convex",
     "name": "invoices:linkDeposit",
@@ -17390,6 +17438,12 @@
         "table": "financialTransactions",
         "array": false,
         "optional": false
+      },
+      {
+        "path": "remainder.accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
       }
     ]
   },
@@ -17498,6 +17552,28 @@
     ]
   },
   {
+    "key": "convex:invoices:recordCustomerCredit",
+    "surface": "convex",
+    "name": "invoices:recordCustomerCredit",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "offsetAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:invoices:recordPayment",
     "surface": "convex",
     "name": "invoices:recordPayment",
@@ -17522,6 +17598,28 @@
         "table": "financialAccounts",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:invoices:refundCustomerCredit",
+    "surface": "convex",
+    "name": "invoices:refundCustomerCredit",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "customerCredits",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "cashAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
       }
     ]
   },
@@ -17654,6 +17752,38 @@
     ]
   },
   {
+    "key": "convex:invoices:reverseCreditRefund",
+    "surface": "convex",
+    "name": "invoices:reverseCreditRefund",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "customerCredits",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:invoices:reverseCustomerCredit",
+    "surface": "convex",
+    "name": "invoices:reverseCustomerCredit",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/invoices.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "customerCredits",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:invoices:revertToUnpaid",
     "surface": "convex",
     "name": "invoices:revertToUnpaid",
@@ -17703,6 +17833,12 @@
       },
       {
         "path": "depositAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "customerCreditAccountId",
         "table": "financialAccounts",
         "array": false,
         "optional": true
@@ -51518,6 +51654,22 @@
     ]
   },
   {
+    "key": "portable:invoices:applyCustomerCredit",
+    "surface": "portable",
+    "name": "invoices:applyCustomerCredit",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoices",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:invoices:bankMatch",
     "surface": "portable",
     "name": "invoices:bankMatch",
@@ -51566,6 +51718,22 @@
       {
         "path": "id",
         "table": "invoices",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:invoices:customerCredits",
+    "surface": "portable",
+    "name": "invoices:customerCredits",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
         "array": false,
         "optional": false
       }
@@ -51702,6 +51870,22 @@
     ]
   },
   {
+    "key": "portable:invoices:keepOverpaymentAsCredit",
+    "surface": "portable",
+    "name": "invoices:keepOverpaymentAsCredit",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "invoices",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:invoices:linkDeposit",
     "surface": "portable",
     "name": "invoices:linkDeposit",
@@ -51764,6 +51948,12 @@
         "table": "financialTransactions",
         "array": false,
         "optional": false
+      },
+      {
+        "path": "remainder.accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
       }
     ]
   },
@@ -51872,6 +52062,28 @@
     ]
   },
   {
+    "key": "portable:invoices:recordCustomerCredit",
+    "surface": "portable",
+    "name": "invoices:recordCustomerCredit",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "offsetAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:invoices:recordPayment",
     "surface": "portable",
     "name": "invoices:recordPayment",
@@ -51896,6 +52108,28 @@
         "table": "financialAccounts",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:invoices:refundCustomerCredit",
+    "surface": "portable",
+    "name": "invoices:refundCustomerCredit",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "customerCredits",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "cashAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
       }
     ]
   },
@@ -52028,6 +52262,38 @@
     ]
   },
   {
+    "key": "portable:invoices:reverseCreditRefund",
+    "surface": "portable",
+    "name": "invoices:reverseCreditRefund",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "customerCredits",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:invoices:reverseCustomerCredit",
+    "surface": "portable",
+    "name": "invoices:reverseCustomerCredit",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "customerCredits",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:invoices:revertToUnpaid",
     "surface": "portable",
     "name": "invoices:revertToUnpaid",
@@ -52077,6 +52343,12 @@
       },
       {
         "path": "depositAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "customerCreditAccountId",
         "table": "financialAccounts",
         "array": false,
         "optional": true

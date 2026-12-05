@@ -119,6 +119,11 @@
   font-weight: token(fw-medium);
   vertical-align: 1px;
 }
+// The customer holds unused credit that could pay this invoice (shared/customerCredits.ts).
+.invoice-table__tag--credit { background: token(success-soft); color: token(green-11); white-space: nowrap; .money { color: inherit; } }
+.invoice-table__credit { display: block; color: token(green-11); font-size: token(fs-xs); }
+// On a phone card these sit in the meta line, between dots: inline, not on lines of their own.
+.record-phone-card__fact .invoice-table__overdue, .record-phone-card__fact .invoice-table__credit { display: inline; font-size: inherit; }
 .invoice-table__name { display: block; color: token(text-primary); }
 .invoice-table__sub { display: block; font-size: token(fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
 // Overdue is red here as on bills (StatusPill "overdue").
@@ -1117,9 +1122,114 @@
   .input { width: 9em; min-height: 36px; text-align: right; font-variant-numeric: tabular-nums; }
 }
 .bank-match__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: token(s-2); }
+.bank-match__applied-note { grid-column: 1 / -1; font-size: token(fs-xs); }
+/* The rest of a deposit (DepositRemainderChooser): kept as credit, other income, or more invoices. */
+.bank-match__rest {
+  display: grid;
+  gap: token(s-2);
+  min-width: 0;
+  margin: 0;
+  padding: token(s-2) token(s-3);
+  border: 1px solid token(border);
+  border-radius: token(r-md);
+  background: token(bg-panel);
+}
+.bank-match__rest-title { padding: 0; font-size: token(fs-sm); font-weight: token(fw-semibold); }
+.bank-match__rest-option {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  gap: token(s-2);
+  min-height: 44px;
+  font-size: token(fs-sm);
+  cursor: pointer;
+  > input { width: 18px; height: 18px; margin: 2px 0 0; }
+}
+.bank-match__rest-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; .muted { font-size: token(fs-xs); } }
+.bank-match__rest-field { display: grid; gap: token(s-2); min-width: 0; padding-left: calc(20px + #{token(s-2)}); }
+.bank-match__notice { margin: 0; padding: token(s-2) token(s-3); border-radius: token(r-md); background: token(warn-soft); color: token(amber-11); font-size: token(fs-sm); }
 @media (max-width: 560px) {
+  .bank-match__rest-field { padding-left: 0; }
   .bank-match__actions .btn, .bank-match__confirm .btn, .bank-match__unmatch { min-height: 44px; }
   .bank-match__apply { grid-column: 1 / -1; .input { flex: 1; min-height: 44px; } }
+}
+
+/* Customer credit on the invoice panel (InvoiceCreditPanel): apply it, or keep an overpayment as credit. */
+.invoice-credit__text { margin: 0; font-size: token(fs-sm); svg { vertical-align: -2px; } }
+.invoice-credit__form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: token(s-2);
+  margin-top: token(s-2);
+  .field { margin: 0; }
+  .input { font-variant-numeric: tabular-nums; }
+}
+.invoice-credit__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: token(s-2); margin-top: token(s-2); }
+.invoice-credit__form .invoice-credit__actions { margin-top: 0; }
+.invoice-credit__send { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: token(s-2); }
+@media (max-width: 560px) {
+  .invoice-credit__form { grid-template-columns: 1fr; }
+  .invoice-credit__actions .btn, .invoice-credit__send .btn { min-height: 44px; flex: 1 1 auto; }
+}
+
+/* A customer's credit (CustomerCreditDrawer): balance, each credit's history, refund and give credit. */
+.invoice-table__credit-link { font-variant-numeric: tabular-nums; }
+.customer-credit { display: flex; flex-direction: column; gap: token(s-4); min-width: 0; }
+.customer-credit__summary { display: grid; gap: token(s-2); }
+.customer-credit__balance { display: flex; flex-direction: column; gap: 2px; }
+.customer-credit__figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: token(s-2);
+  margin: 0;
+  padding: token(s-2) token(s-3);
+  border-radius: token(r-md);
+  background: token(bg-subtle);
+  font-size: token(fs-sm);
+  > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  dt { color: token(text-secondary); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+}
+.customer-credit__actions, .customer-credit__card-actions, .customer-credit__form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: token(s-2); }
+.customer-credit__form-actions { justify-content: flex-end; }
+.customer-credit__note { margin: 0; font-size: token(fs-sm); }
+.customer-credit__list { display: grid; gap: token(s-3); margin: 0; padding: 0; list-style: none; }
+.customer-credit__card {
+  display: grid;
+  gap: token(s-2);
+  min-width: 0;
+  padding: token(s-3);
+  border: 1px solid token(border);
+  border-radius: token(r-md);
+  background: token(bg-panel);
+}
+.customer-credit__card-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: token(s-2); }
+.customer-credit__card-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: token(fs-sm); overflow-wrap: anywhere; .muted { font-size: token(fs-xs); } }
+.customer-credit__card-amount { display: flex; flex-direction: column; align-items: flex-end; font-size: token(fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; .muted { font-size: token(fs-xs); } }
+.customer-credit__reason { margin: 0; font-size: token(fs-xs); }
+.customer-credit__history {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: token(fs-sm);
+  > li { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) auto; align-items: baseline; gap: token(s-2); }
+  .money { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+}
+.customer-credit__history-date { color: token(text-secondary); font-size: token(fs-xs); }
+.customer-credit__history-label { min-width: 0; overflow-wrap: anywhere; }
+.customer-credit__locked { font-size: token(fs-xs); }
+.customer-credit__form { display: grid; gap: token(s-2); min-width: 0; padding: token(s-3); border: 1px solid token(accent); border-radius: token(r-md); }
+.customer-credit__form-title { margin: 0; font-size: token(fs-md); font-weight: token(fw-semibold); }
+.customer-credit__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: token(s-2) token(s-3); .field { margin: 0; } }
+@media (max-width: 560px) {
+  .customer-credit__figures { grid-template-columns: 1fr; > div { flex-direction: row; justify-content: space-between; } }
+  .customer-credit__fields { grid-template-columns: 1fr; }
+  .customer-credit__card-head { grid-template-columns: minmax(0, 1fr) auto; .status-pill { grid-column: 1 / -1; } }
+  .customer-credit__history > li { grid-template-columns: minmax(0, 1fr) auto; .customer-credit__history-date { grid-column: 1 / -1; } }
+  .customer-credit__actions .btn, .customer-credit__card-actions .btn, .customer-credit__form-actions .btn { min-height: 44px; }
 }
 
 /* Automatic reminders: the switch and the dated list (builder, invoice panel, settings). */

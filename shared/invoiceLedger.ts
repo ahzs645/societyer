@@ -49,6 +49,14 @@ export const INVOICE_POSTINGS = {
   cashReversal: { source: "invoice_cash_reversal", basis: "cash-only" },
   bankRestoration: { source: "invoice_bank_restoration", basis: "both" },
   bankTransfer: { source: "invoice_bank_transfer", basis: "both" },
+  // Customer credits (shared/customerCredits.ts): a liability on both bases, so
+  // money held for a customer is never revenue until it pays an invoice.
+  customerCredit: { source: "customer_credit", basis: "both" },
+  customerCreditRefund: { source: "customer_credit_refund", basis: "both" },
+  customerCreditReversal: { source: "customer_credit_reversal", basis: "both" },
+  // The rest of a deposit, after the invoices it paid, recorded to an income account.
+  bankRemainder: { source: "bank_remainder", basis: "both" },
+  bankRemainderReversal: { source: "bank_remainder_reversal", basis: "both" },
 } as const;
 
 export type TaxAccount = { taxLabel: string; accountId: string };

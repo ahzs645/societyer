@@ -16,8 +16,14 @@
  */
 import { scoreBankMatch, type MatchableDocument } from "./invoicing";
 
-/** Records a bank line can be matched to from the transaction panel. */
-export const BANK_MATCH_KINDS = ["invoice", "bill", "payment_batch", "claim", "payroll", "payroll_remittance"] as const;
+/**
+ * Records a bank line can be matched to from the transaction panel. Money in
+ * can also keep what is left after its invoices as a customer's credit
+ * (`customer_credit`, shared/customerCredits.ts) or record it to an income
+ * account (`other_income`); money out can refund a customer's credit
+ * (`credit_refund`).
+ */
+export const BANK_MATCH_KINDS = ["invoice", "bill", "payment_batch", "claim", "payroll", "payroll_remittance", "customer_credit", "other_income", "credit_refund"] as const;
 export type BankMatchKind = (typeof BANK_MATCH_KINDS)[number];
 
 export const BANK_MATCH_KIND_LABEL: Record<BankMatchKind, string> = {
@@ -27,10 +33,21 @@ export const BANK_MATCH_KIND_LABEL: Record<BankMatchKind, string> = {
   claim: "Expense claim",
   payroll: "Pay run",
   payroll_remittance: "Payroll remittance",
+  customer_credit: "Customer credit",
+  other_income: "Other income",
+  credit_refund: "Credit refund",
 };
 
 /** Kinds that can be matched in place from the panel (the others open their own page). */
-export const MATCHABLE_IN_PANEL: ReadonlySet<string> = new Set(["invoice", "bill", "payment_batch", "claim"]);
+export const MATCHABLE_IN_PANEL: ReadonlySet<string> = new Set(["invoice", "bill", "payment_batch", "claim", "credit_refund"]);
+
+/** What a deposit keeps beside its invoices: the rest as a customer's credit, or as other income. */
+export const DEPOSIT_REMAINDER_KINDS: ReadonlySet<string> = new Set(["customer_credit", "other_income"]);
+
+/** The part of a line's applications that isn't an invoice payment (a credit or other income beside them). */
+export function remainderAllocations(allocations: ReadonlyArray<MatchAllocation>): MatchAllocation[] {
+  return allocations.filter((row) => DEPOSIT_REMAINDER_KINDS.has(row.kind));
+}
 
 export type MatchAllocation = { kind: string; id: string; paymentKey?: string; amountCents: number };
 
@@ -108,6 +125,13 @@ export function isSplittableMatchKind(kind: string, direction: "in" | "out"): bo
   return direction === "in" ? kind === "invoice" : kind === "bill";
 }
 
+/** Whether a word of the name (three letters or more) appears in the line's description, payee or memo. */
+export function nameMentioned(name: string | undefined, line: { description?: string; counterparty?: string; memo?: string }): boolean {
+  const parts = String(name ?? "").toLowerCase().split(/[^a-z0-9]+/).filter((part) => part.length > 2);
+  const haystack = `${line.description ?? ""} ${line.counterparty ?? ""} ${line.memo ?? ""}`.toLowerCase();
+  return parts.some((part) => haystack.includes(part));
+}
+
 function centsText(cents: number) {
   return `$${(cents / 100).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
@@ -124,6 +148,8 @@ export type MatchCandidateInput = MatchableDocument & {
   matchable: boolean;
   /** Why it can only be opened. */
   note?: string;
+  /** An invoice's customer (the invoice party key), so the rest of a deposit can default to them as credit. */
+  customerKey?: string;
 };
 
 export type RankedMatchCandidate = MatchCandidateInput & {
@@ -157,7 +183,13 @@ export function rankMatchCandidates(
   const lineWord = line.amountCents < 0 ? "withdrawal" : "deposit";
   for (const candidate of candidates) {
     let result: { score: number; exact: boolean; reasons: string[] } | null;
-    if (candidate.balanceCents < remainingCents && (candidate.kind === "invoice" || candidate.kind === "bill")) {
+    if (candidate.kind === "credit_refund") {
+      // A refund of a customer's credit: the payee names the customer and the credit covers the withdrawal.
+      const named = nameMentioned(candidate.name, line);
+      result = candidate.balanceCents >= remainingCents && named
+        ? { score: 50 + (candidate.balanceCents === remainingCents ? 20 : 0), exact: candidate.balanceCents === remainingCents, reasons: ["Payee matches the customer", candidate.balanceCents === remainingCents ? "Refunds the whole credit" : `${centsText(candidate.balanceCents)} of credit available`] }
+        : null;
+    } else if (candidate.balanceCents < remainingCents && (candidate.kind === "invoice" || candidate.kind === "bill")) {
       // The line pays this record in full with some left for another (one deposit, several invoices; one cheque, several bills).
       const covered = scoreBankMatch({ ...probe, amountCents: candidate.balanceCents }, { ...candidate, totalCents: undefined });
       result = covered ? { score: covered.score - 55, exact: false, reasons: [`Pays it in full, ${centsText(remainingCents - candidate.balanceCents)} left on the ${lineWord}`, ...covered.reasons.filter((reason) => reason !== "Exact amount")] } : null;

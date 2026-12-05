@@ -34,6 +34,8 @@ import { InvoiceBuilder } from "../features/invoicing/InvoiceBuilder";
 import { InvoiceDetailDrawer } from "../features/invoicing/InvoiceDetailDrawer";
 import { CatalogPanel } from "../features/invoicing/CatalogPanel";
 import { CustomersPanel } from "../features/invoicing/CustomersPanel";
+import { CustomerCreditDrawer } from "../features/invoicing/CustomerCreditDrawer";
+import { attachCustomerCredit } from "../../shared/customerCredits";
 import { SeriesPanel } from "../features/invoicing/SeriesPanel";
 import { DuesGeneratorModal } from "../features/invoicing/DuesGeneratorModal";
 import { InvoiceSettingsDrawer } from "../features/invoicing/InvoiceSettingsDrawer";
@@ -103,7 +105,8 @@ export function InvoicesPage() {
   const workspace = useMemo(() => queriedWorkspace ? { ...queriedWorkspace,
     invoices: queriedWorkspace.invoices.filter((row) => row.currency === currency),
     summary: invoiceCurrencySummary(queriedWorkspace.invoices, currency, queriedWorkspace.today),
-    customers: summarizeCustomers(queriedWorkspace.invoices.filter((row) => row.currency === currency), queriedWorkspace.parties.organizations),
+    // With each customer's unused credit, and anyone holding credit who has no invoice yet.
+    customers: attachCustomerCredit(summarizeCustomers(queriedWorkspace.invoices.filter((row) => row.currency === currency), queriedWorkspace.parties.organizations), queriedWorkspace.customerCredits ?? [], currency),
   } : undefined, [queriedWorkspace, currency]);
   const markSent = useMutation(api.invoices.markSent);
   const issue = useMutation(api.invoices.issue);
@@ -186,6 +189,9 @@ export function InvoicesPage() {
   const societyLike = isSociety(society as any);
   const showMembers = societyLike && (workspace?.parties.members.length ?? 0) > 0;
   const openInvoice = queriedWorkspace?.invoices.find((row) => row._id === openId) ?? null;
+  // ?credit=<customer key>: the customer's credit, from the customers list, an invoice or a bank line.
+  const creditKey = params.get("credit");
+  const creditCustomer = creditKey && workspace ? workspace.customers.find((customer) => customer.key === creditKey) ?? queriedWorkspace?.customerCredits?.filter((credit) => credit.customerKey === creditKey).map((credit) => ({ key: credit.customerKey, name: credit.customerName, partyKind: credit.partyKind, memberId: credit.memberId, counterpartyId: credit.counterpartyId }))[0] ?? null : null;
   const monthLabel = workspace ? new Intl.DateTimeFormat("en-CA", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${workspace.today}T12:00:00Z`)) : "";
 
   const openBuilder = (id: string | "new", party?: BillToValue | null) => {
@@ -515,6 +521,7 @@ export function InvoicesPage() {
           canWrite={canWrite}
           onShowInvoices={showCustomer}
           onStatement={customer => setParam({ tab: "statements", statementCustomer: customer.key })}
+          onOpenCredit={(customer) => setParam({ credit: customer.key }, false)}
           onNewInvoice={(customer) => openBuilder("new", {
             partyKind: customer.partyKind as BillToValue["partyKind"],
             memberId: customer.memberId,
@@ -622,6 +629,9 @@ export function InvoicesPage() {
       )}
       {settingsOpen && workspace && (
         <InvoiceSettingsDrawer open onClose={() => setSettingsOpen(false)} settings={workspace.settings} societyId={society._id} canWrite={canWrite} />
+      )}
+      {creditCustomer && queriedWorkspace && (
+        <CustomerCreditDrawer customer={creditCustomer} workspace={queriedWorkspace} societyId={society._id} canWrite={canWrite} onClose={() => setParam({ credit: null })} />
       )}
     </div>
   );

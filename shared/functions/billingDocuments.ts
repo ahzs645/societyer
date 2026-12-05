@@ -8,6 +8,7 @@ import { upsertPortable, upsertRepairJobPortable, invoiceRepairJobPortable, setR
 import { assertRepairApprovalPortable, repairApprovalScope } from "./repairOperationsGuard";
 import { cleanInvoiceMoney } from "../invoiceMoney";
 import { loadInvoiceLedgerContext } from "./invoiceLedger";
+import { loadCustomerCredits } from "./customerCredits";
 import { resolutionCalendarDate, resolutionTimeZone } from "../writtenResolutionEvidence";
 import { assertInvoiceTaxAssessments, cleanTaxAssessment, reassessTaxLines, taxTransactionContextChanged } from "../tax";
 import { assertInvoiceOrganizationFactsCurrent, loadOrganizationTaxContext } from "./organizationTaxFacts";
@@ -178,7 +179,9 @@ export async function convertQuotePortable(ctx: PortableMutationCtx, { id, issue
 export async function customerStatementPortable(ctx: Ctx, args: { societyId: string; customerKey: string; currency: string; from: string; to: string; templateId?: string }) {
   await read(ctx, args.societyId);
   const invoices = await rows(ctx, "invoices", args.societyId);
-  const statement = buildCustomerStatement(invoices, { ...args, currency: invoiceCurrency(args.currency) });
+  // The customer's credits: received, refunded and reversed (shared/customerCredits.ts).
+  const credits = await loadCustomerCredits(ctx, args.societyId);
+  const statement = buildCustomerStatement(invoices, { ...args, currency: invoiceCurrency(args.currency), credits });
   const settings: any = await ctx.db.query("invoiceSettings").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).first();
   const templateId = args.templateId ?? settings?.defaultTemplateId;
   const template: any = templateId ? await getOwned(ctx, "invoiceTemplates", templateId, args.societyId) : null;

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { FilePlus2, FileText, Pencil, Plus, Users } from "lucide-react";
+import { FilePlus2, FileText, HandCoins, Pencil, Plus, Users } from "lucide-react";
 import { FIELD_TYPES, RecordListTable, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
 import { EmptyState } from "../../components/ui";
 import { Money } from "../../components/Money";
@@ -19,6 +19,8 @@ type Props = {
   onShowInvoices: (customer: CustomerSummary) => void;
   onNewInvoice: (customer: CustomerSummary) => void;
   onStatement?: (customer: CustomerSummary) => void;
+  /** Open the customer's credit: balance, history, refund and give credit (CustomerCreditDrawer). */
+  onOpenCredit?: (customer: CustomerSummary) => void;
 };
 
 const KIND_LABEL: Record<string, string> = { member: "Member", organization: "Customer", custom: "One-off" };
@@ -48,6 +50,8 @@ const customersTable = tablePerCurrency((currency) => {
       { name: "billedCents", label: "Billed", fieldType: FIELD_TYPES.CURRENCY, size: 130, config: money },
       { name: "outstandingCents", label: "Outstanding", fieldType: FIELD_TYPES.CURRENCY, size: 150, config: money },
       { name: "overdueCents", label: "Overdue", fieldType: FIELD_TYPES.CURRENCY, size: 130, isVisible: false, config: money },
+      // Unused customer credit (shared/customerCredits.ts): money held for them, owed back or for a later invoice.
+      { name: "creditCents", label: "Credit", fieldType: FIELD_TYPES.CURRENCY, size: 120, config: money },
       { name: "lastIssueDate", label: "Last invoice", fieldType: FIELD_TYPES.DATE, size: 130 },
       { name: "lastPaidDate", label: "Last paid", fieldType: FIELD_TYPES.DATE, size: 130 },
     ],
@@ -63,6 +67,7 @@ type CustomerRecord = {
   billedCents: number;
   outstandingCents: number;
   overdueCents: number;
+  creditCents: number;
   lastIssueDate: string | null;
   lastPaidDate: string | null;
   customer: CustomerSummary;
@@ -71,7 +76,7 @@ type CustomerRecord = {
 const kindAndEmail = (customer: CustomerSummary) => [KIND_LABEL[customer.partyKind] ?? "Customer", customer.email].filter(Boolean).join(" · ");
 
 /** Saved customers and everyone else who has been billed, with what they owe. A customer opens as their invoices. */
-export function CustomersPanel({ currency = "CAD", customers, organizations, societyId, canWrite, onShowInvoices, onNewInvoice, onStatement }: Props) {
+export function CustomersPanel({ currency = "CAD", customers, organizations, societyId, canWrite, onShowInvoices, onNewInvoice, onStatement, onOpenCredit }: Props) {
   const [editing, setEditing] = useState<CustomerDetails | null>(null);
   const records = useMemo<CustomerRecord[]>(() => customers.map((customer) => ({
     _id: customer.key,
@@ -82,6 +87,7 @@ export function CustomersPanel({ currency = "CAD", customers, organizations, soc
     billedCents: customer.billedCents,
     outstandingCents: customer.outstandingCents,
     overdueCents: customer.overdueCents,
+    creditCents: customer.creditCents ?? 0,
     lastIssueDate: customer.lastIssueDate ?? null,
     lastPaidDate: customer.lastPaidDate ?? null,
     customer,
@@ -122,6 +128,12 @@ export function CustomersPanel({ currency = "CAD", customers, organizations, soc
               </span>
             );
           }
+          if (field.name === "creditCents") {
+            if (!(customer.creditCents && customer.creditCents > 0)) return <span className="muted">—</span>;
+            return onOpenCredit
+              ? <button type="button" className="invoice-table__link invoice-table__credit-link" onClick={(event) => { event.stopPropagation(); onOpenCredit(customer); }} aria-label={`Credit for ${customer.name}`}><Money cents={customer.creditCents} currency={currency} /></button>
+              : <Money cents={customer.creditCents} currency={currency} />;
+          }
           if (field.name === "outstandingCents") {
             return (
               <span>
@@ -147,7 +159,13 @@ export function CustomersPanel({ currency = "CAD", customers, organizations, soc
             </>
           );
         }}
-        rowMenuSections={(record) => onStatement ? [{ id: "customer", items: [{ id: "statement", label: "Statement", icon: <FileText size={14} />, onSelect: () => onStatement(record.customer) }] }] : []}
+        rowMenuSections={(record) => {
+          const items = [
+            ...(onStatement ? [{ id: "statement", label: "Statement", icon: <FileText size={14} />, onSelect: () => onStatement(record.customer) }] : []),
+            ...(onOpenCredit ? [{ id: "credit", label: record.customer.creditCents ? "Credit and refunds" : "Give credit", icon: <HandCoins size={14} />, onSelect: () => onOpenCredit(record.customer) }] : []),
+          ];
+          return items.length ? [{ id: "customer", items }] : [];
+        }}
         renderPhoneCard={(record, { open, selecting }) => {
           const customer = record.customer;
           return (
@@ -156,6 +174,7 @@ export function CustomersPanel({ currency = "CAD", customers, organizations, soc
               meta={[
                 customer.outstandingCents > 0 ? <span key="owed"><Money cents={customer.outstandingCents} currency={currency} /> outstanding</span> : "Nothing outstanding",
                 customer.overdueCents > 0 ? <span key="overdue" className="invoice-table__overdue"><Money cents={customer.overdueCents} currency={currency} /> overdue</span> : "",
+                customer.creditCents && customer.creditCents > 0 ? <span key="credit" className="invoice-table__credit"><Money cents={customer.creditCents} currency={currency} /> credit</span> : "",
               ]}
               detail={[kindAndEmail(customer)]}
               onOpen={open}

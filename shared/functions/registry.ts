@@ -103,6 +103,7 @@ const invoicePreferencesFns = lazyHandlers(() => import("./invoicePreferences"),
 const billingDocumentsFns = lazyHandlers(() => import("./billingDocuments"), "billingDocuments");
 const invoicesFns = lazyHandlers(() => import("./invoices"), "invoices");
 const bankMatchingFns = lazyHandlers(() => import("./bankMatching"), "bankMatching");
+const customerCreditsFns = lazyHandlers(() => import("./customerCredits"), "customerCredits");
 const invoiceRemindersFns = lazyHandlers(() => import("./invoiceReminders"), "invoiceReminders");
 const billsFns = lazyHandlers(() => import("./bills"), "bills");
 const onlinePaymentsFns = lazyHandlers(() => import("./onlinePayments"), "onlinePayments");
@@ -670,6 +671,17 @@ const MONEY_IN_MATCHING_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "invoices:skipSeriesOccurrence", handler: invoicesFns.skipSeriesOccurrencePortable }),
 ];
 
+// Customer credits: deposits kept as credit, credit applied to invoices and refunded (shared/functions/customerCredits.ts).
+const CUSTOMER_CREDIT_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "invoices:customerCredits", handler: customerCreditsFns.customerCreditsPortable }),
+  definePortableMutation({ name: "invoices:recordCustomerCredit", handler: customerCreditsFns.recordCustomerCreditPortable }),
+  definePortableMutation({ name: "invoices:keepOverpaymentAsCredit", handler: customerCreditsFns.keepOverpaymentAsCreditPortable }),
+  definePortableMutation({ name: "invoices:applyCustomerCredit", handler: customerCreditsFns.applyCustomerCreditPortable }),
+  definePortableMutation({ name: "invoices:refundCustomerCredit", handler: customerCreditsFns.refundCustomerCreditPortable }),
+  definePortableMutation({ name: "invoices:reverseCreditRefund", handler: customerCreditsFns.reverseCreditRefundPortable }),
+  definePortableMutation({ name: "invoices:reverseCustomerCredit", handler: customerCreditsFns.reverseCustomerCreditPortable }),
+];
+
 // Approvals, access and the audit trail (kept in their own typed list so the registry's element union stays small).
 const APPROVALS_ACCESS_AUDIT_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "activity:exportPage", handler: activityFns.exportPagePortable }),
@@ -726,6 +738,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   ...REPORT_TOTALS_FUNCTIONS,
   ...JOURNAL_NUMBER_FUNCTIONS,
   ...MONEY_IN_MATCHING_FUNCTIONS,
+  ...CUSTOMER_CREDIT_FUNCTIONS,
   ...APPROVALS_ACCESS_AUDIT_FUNCTIONS,
   ...PAYMENTS_AND_SCHEDULES_FUNCTIONS,
   ...RECONCILIATION_BOOKS_FUNCTIONS,
