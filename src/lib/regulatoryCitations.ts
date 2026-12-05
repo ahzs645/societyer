@@ -1,6 +1,7 @@
 import { LEGAL_SOURCES } from "../../shared/legalSources";
 import { LEGAL_GOVERNANCE_PROFILES } from "../../shared/legalGovernanceProfiles";
 import { PRIVACY_CITATIONS, PRIVACY_LAWS } from "../../shared/privacyRuleProfiles";
+import { citationHighlightUrl, type CitationReference } from "@ahzs645/legalkit/citations";
 /**
  * Regulatory citation database.
  *
@@ -83,6 +84,28 @@ export interface RegulatoryCitation {
    * BC-society-only and must never be shown to a corporation.
    */
   audience?: RuleAudience;
+}
+
+export function toCitationReference(citation: RegulatoryCitation): CitationReference {
+  const { id, instrument, jurisdiction, source, section, url, fullCitation, quote, quoteKind, caveat,
+    highlight, pointInTimeUrl, sourceCurrentToISO, reviewedOnISO, sourceStatus } = citation;
+  return {
+    sourceId: id,
+    instrument,
+    jurisdiction,
+    label: source,
+    provision: section,
+    publisherUrl: url,
+    fullCitation,
+    quote,
+    quoteKind,
+    caveat,
+    highlight,
+    pointInTimeUrl,
+    sourceCurrentToISO,
+    reviewedOnISO,
+    sourceStatus,
+  };
 }
 
 const CASL_URL =
@@ -342,58 +365,11 @@ export const REGULATORY_CITATION_IDS = Object.keys(
 //   https://wicg.github.io/scroll-to-text-fragment/
 // ---------------------------------------------------------------------------
 
-/** Max characters to embed in a text-fragment start or end segment.
- * Longer than this and we switch to the `textStart,textEnd` shape so the
- * URL stays under typical browser limits and has a better chance of
- * matching when the source page wraps or reflows the text. */
-const FRAGMENT_SEGMENT_MAX_CHARS = 220;
-
-/** Words to grab from each end of a long passage when we fall back to the
- * `textStart,textEnd` pattern. */
-const FRAGMENT_EDGE_WORDS = 8;
-
-/** URL-encode a text-fragment segment. Encodes `,` and `-` as well because
- * they're delimiters in the text-fragment grammar. */
-function encodeFragmentSegment(text: string): string {
-  return encodeURIComponent(text.trim())
-    .replace(/-/g, "%2D")
-    .replace(/,/g, "%2C");
-}
-
-/** Collapse whitespace so multi-line quotes still match page text. */
-function normaliseForFragment(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
-}
-
-/**
- * Build a deep link that highlights the cited passage on the source page
- * using a Chromium text-fragment (`#:~:text=...`). For long passages,
- * uses the `textStart,textEnd` shape so slight reflow on the destination
- * doesn't break the match.
- *
- * Falls back to the bare URL when there's no highlight-able text.
- */
+/** Builds a publisher link for a quotation or an explicitly verified highlight. */
 export function buildHighlightUrl(
   citation: Pick<RegulatoryCitation, "url" | "quote" | "highlight" | "quoteKind">,
-): string {
-  if (citation.quoteKind === "summary" && !citation.highlight) return citation.url;
-  const baseUrl = citation.url.split("#")[0];
-  const raw = citation.highlight ?? citation.quote;
-  if (!raw) return citation.url;
-
-  const passage = normaliseForFragment(raw);
-  if (!passage) return citation.url;
-
-  // Short enough to include verbatim — highest-fidelity highlight.
-  if (passage.length <= FRAGMENT_SEGMENT_MAX_CHARS) {
-    return `${baseUrl}#:~:text=${encodeFragmentSegment(passage)}`;
-  }
-
-  // Otherwise use the range shape: first few words , last few words.
-  const words = passage.split(" ");
-  const startWords = words.slice(0, FRAGMENT_EDGE_WORDS).join(" ");
-  const endWords = words.slice(-FRAGMENT_EDGE_WORDS).join(" ");
-  return `${baseUrl}#:~:text=${encodeFragmentSegment(startWords)},${encodeFragmentSegment(endWords)}`;
+) {
+  return citationHighlightUrl({ ...citation, publisherUrl: citation.url });
 }
 
 /**

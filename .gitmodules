@@ -1,3 +1,6 @@
 [submodule "modules/tourkit"]
 	path = modules/tourkit
 	url = https://github.com/ahzs645/tourkit.git
+[submodule "legalkit"]
+	path = vendor/legalkit
+	url = https://github.com/ahzs645/legalkit.git

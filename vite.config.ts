@@ -91,6 +91,26 @@ function pluginBundles(): Plugin {
   };
 }
 
+/** The Word comparison runtime imports same-origin public JavaScript modules. */
+function legalKitRuntime(): Plugin {
+  const root = path.resolve(__dirname, "public/legalkit/docxodus/_framework");
+  return {
+    name: "societyer-legalkit-runtime",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const match = /\/legalkit\/docxodus\/_framework\/([\w.-]+\.(js|json|wasm))(?:\?.*)?$/.exec(request.url ?? "");
+        if (!match) return next();
+        const [, name, extension] = match;
+        const file = path.join(root, name);
+        if (!fs.existsSync(file)) return next();
+        const mime = extension === "wasm" ? "application/wasm" : extension === "js" ? "text/javascript" : "application/json";
+        response.setHeader("Content-Type", mime);
+        fs.createReadStream(file).pipe(response);
+      });
+    },
+  };
+}
+
 function instanceBrandIcons(): Plugin {
   let favicon = DEFAULT_FAVICON_TAG;
   return {
@@ -106,7 +126,7 @@ function instanceBrandIcons(): Plugin {
 
 export default defineConfig({
   base,
-  plugins: [react(), intakeOcrAssets(), pluginBundles(), instanceBrandIcons()],
+  plugins: [react(), intakeOcrAssets(), pluginBundles(), legalKitRuntime(), instanceBrandIcons()],
   // Milkdown's Crepe toolbar ships Vue components. Without these compile-time
   // flags Vue's esm-bundler build warns on every editor mount. Options API stays
   // on (Vue's default, in case a toolbar component uses it); devtools are off.
@@ -140,10 +160,14 @@ export default defineConfig({
       "tesseract.js",
       "@ai-sdk/openai",
       "docx-preview",
+      // The shared entries are linked with file: and live in lazy routes.
+      "@ahzs645/legalkit/citation-react",
+      "@ahzs645/legalkit/contract-react",
     ],
   },
   worker: { format: "es" },
   resolve: {
+    dedupe: ["react", "react-dom"],
     alias: {
       "@": path.resolve(__dirname, "./src"),
       // Tourkit is a git submodule compiled from source (`tourkit/tips`, ...).

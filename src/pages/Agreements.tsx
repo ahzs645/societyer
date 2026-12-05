@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "convex/react";
-import { AlertTriangle, FileSignature, Plus, Wand2 } from "lucide-react";
+import { AlertTriangle, FileSignature, GitCompare, Plus, Wand2 } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../convex/_generated/dataModel";
 import { useSociety } from "../hooks/useSociety";
@@ -157,9 +157,12 @@ export function AgreementsPage() {
         subtitle="Contracts, funding agreements, leases and MOUs."
         info={<p>Who each agreement is with, when it ends, what it costs and what it requires. The tiles above the table filter it.</p>}
         actions={
-          <button type="button" className="btn-action btn-action--primary" onClick={() => { setServerError(""); setDrawerOpen(true); }} disabled={!canWrite}>
-            <Plus size={12} /> New agreement
-          </button>
+          <>
+            <Link className="btn-action" to="/app/agreements/review"><GitCompare size={14} aria-hidden="true" /> Contract review</Link>
+            <button type="button" className="btn-action btn-action--primary" onClick={() => { setServerError(""); setDrawerOpen(true); }} disabled={!canWrite}>
+              <Plus size={12} /> New agreement
+            </button>
+          </>
         }
       />
 

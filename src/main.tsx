@@ -127,6 +127,7 @@ const AttestationsPage = React.lazy(() => import("./pages/Attestations").then((m
 const RetentionPage = React.lazy(() => import("./pages/Retention").then((m) => ({ default: m.RetentionPage })));
 const AgreementsPage = React.lazy(() => import("./pages/Agreements").then((m) => ({ default: m.AgreementsPage })));
 const AgreementDetailPage = React.lazy(() => import("./pages/AgreementDetail").then((m) => ({ default: m.AgreementDetailPage })));
+const ContractReviewPage = React.lazy(() => import("./pages/ContractReview").then((m) => ({ default: m.ContractReviewPage })));
 const InsurancePage = React.lazy(() => import("./pages/Insurance").then((m) => ({ default: m.InsurancePage })));
 const InsurancePolicyDetailPage = React.lazy(() => import("./pages/Insurance").then((m) => ({ default: m.InsurancePolicyDetailPage })));
 const SecretsPage = React.lazy(() => import("./pages/Secrets").then((m) => ({ default: m.SecretsPage })));
@@ -656,6 +657,10 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route
               path="agreements"
               element={withModule("agreements", <AgreementsPage />)}
+            />
+            <Route
+              path="agreements/review"
+              element={withModule("agreements", <ContractReviewPage />)}
             />
             <Route
               path="agreements/:id"

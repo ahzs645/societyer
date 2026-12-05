@@ -429,6 +429,7 @@ export const ROUTE_IDENTITY: Record<string, RouteIdentity> = {
   "/app/inventory": { icon: Package, group: "finance", label: "Inventory", module: "assets" },
   "/app/grants": { icon: BadgeDollarSign, group: "finance", label: "Grants", module: "grants" },
   "/app/agreements": { icon: FileSignature, group: "finance", label: "Agreements", module: "agreements" },
+  "/app/agreements/review": { icon: GitCompare, group: "finance", label: "Contract review", module: "agreements" },
   "/app/reconciliation": { icon: Scale, group: "finance", label: "Reconciliation", module: "reconciliation" },
   // Contributions and receipt eligibility depend on registrations and each gift.
   "/app/receipts": { icon: Receipt, group: "finance", label: "Donation receipts", module: "donationReceipts" },

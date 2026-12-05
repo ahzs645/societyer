@@ -7,6 +7,8 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json ./
+COPY vendor/legalkit ./vendor/legalkit
+COPY scripts/prepare-legalkit.mjs ./scripts/prepare-legalkit.mjs
 RUN npm ci --no-audit --no-fund
 
 COPY . .

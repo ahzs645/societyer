@@ -1,4 +1,7 @@
 node_modules
+vendor/legalkit/node_modules
+vendor/legalkit/dist
+public/legalkit/docxodus
 dist
 .git
 .env

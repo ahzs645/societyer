@@ -30,10 +30,12 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { BookMarked, Check, Copy, ExternalLink } from "lucide-react";
+import { citationHighlightUrl, formatCitationLabel, safePublisherUrl, type CitationReference } from "@ahzs645/legalkit/citations";
+import { CitationDetails, CitationSourceLink } from "@ahzs645/legalkit/citation-react";
 import {
-  buildHighlightUrl,
   copyTextToClipboard,
   getRegulatoryCitation,
+  toCitationReference,
   type RegulatoryCitation,
 } from "../lib/regulatoryCitations";
 
@@ -118,8 +120,9 @@ function computePosition(
 }
 
 type CitationInput =
-  | { citationId: string; citation?: never }
-  | { citation: RegulatoryCitation; citationId?: never };
+  | { citationId: string; citation?: never; reference?: never }
+  | { citation: RegulatoryCitation; citationId?: never; reference?: never }
+  | { reference: CitationReference; citation?: never; citationId?: never };
 
 type CitationBadgeProps = CitationInput & {
   /** Custom trigger label. Defaults to the section or source label. */
@@ -133,8 +136,8 @@ type CitationBadgeProps = CitationInput & {
  * Inline badge that reveals a citation popover on hover / focus.
  */
 export function CitationBadge(props: CitationBadgeProps) {
-  const citation =
-    props.citation ?? getRegulatoryCitation(props.citationId);
+  const legacyCitation = props.citation ?? getRegulatoryCitation(props.citationId);
+  const citation = props.reference ?? (legacyCitation && toCitationReference(legacyCitation));
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<PopoverPosition | null>(null);
   const anchorRef = useRef<HTMLButtonElement>(null);
@@ -184,7 +187,7 @@ export function CitationBadge(props: CitationBadgeProps) {
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update, true);
     };
-  }, [open, citation?.id]);
+  }, [open, citation?.sourceId]);
 
   if (!citation) {
     // Unknown id — fail soft with a subtle marker so pages don't break.
@@ -199,11 +202,9 @@ export function CitationBadge(props: CitationBadgeProps) {
     );
   }
 
-  const label =
-    props.label ??
-    (citation.section
-      ? `${citation.instrument} ${citation.section}`
-      : citation.instrument);
+  const label = props.label ?? (legacyCitation
+    ? formatCitationLabel({ instrument: citation.instrument, provision: citation.provision })
+    : formatCitationLabel(citation));
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (event.key === "Escape") {
@@ -224,18 +225,16 @@ export function CitationBadge(props: CitationBadgeProps) {
         className={classes.join(" ")}
         aria-describedby={open ? popoverId : undefined}
         aria-label={
-          props.iconOnly ? `Citation: ${citation.source}` : undefined
+          props.iconOnly ? `Citation: ${citation.label ?? citation.instrument}` : undefined
         }
         onMouseEnter={show}
         onMouseLeave={scheduleHide}
         onFocus={show}
         onBlur={scheduleHide}
         onClick={() => {
-          window.open(
-            buildHighlightUrl(citation),
-            "_blank",
-            "noopener,noreferrer",
-          );
+          const href = citationHighlightUrl(citation);
+          if (href) window.open(href, "_blank", "noopener,noreferrer");
+          else show();
         }}
         onKeyDown={onKeyDown}
       >
@@ -260,7 +259,7 @@ export function CitationBadge(props: CitationBadgeProps) {
 
 interface CitationPopoverProps {
   id: string;
-  citation: RegulatoryCitation;
+  citation: CitationReference;
   position: PopoverPosition | null;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
@@ -271,7 +270,8 @@ const CitationPopover = forwardRef<HTMLDivElement, CitationPopoverProps>(
     { id, citation, position, onMouseEnter, onMouseLeave },
     ref,
   ) {
-    const highlightUrl = buildHighlightUrl(citation);
+    const highlightUrl = citationHighlightUrl(citation);
+    const historicalUrl = safePublisherUrl(citation.pointInTimeUrl);
     const [copied, setCopied] = useState(false);
     const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -283,8 +283,7 @@ const CitationPopover = forwardRef<HTMLDivElement, CitationPopoverProps>(
     );
 
     const handleCopy = async () => {
-      const ok = await copyTextToClipboard(highlightUrl);
-      if (!ok) return;
+      if (!highlightUrl || !(await copyTextToClipboard(highlightUrl))) return;
       setCopied(true);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       copyTimerRef.current = setTimeout(() => setCopied(false), 1500);
@@ -321,63 +320,48 @@ const CitationPopover = forwardRef<HTMLDivElement, CitationPopoverProps>(
             visibility: position ? "visible" : "hidden",
           }}
         >
-          <div className="citation-popover__source">
-            <BookMarked size={12} aria-hidden="true" />
-            <span>{citation.source}</span>
-          </div>
-          {citation.quoteKind === "summary" ? <div className="citation-popover__quote citation-popover__quote--summary"><strong>Rule summary. </strong>{citation.quote}</div> : <blockquote className="citation-popover__quote">&ldquo;{citation.quote}&rdquo;</blockquote>}
-          {citation.caveat && (
-            <div className="citation-popover__caveat">{citation.caveat}</div>
-          )}
-          <div className="citation-popover__meta">{citation.fullCitation}</div>
-          {citation.sourceCurrentToISO && <div className="citation-popover__meta">Source current to {citation.sourceCurrentToISO}</div>}
-          {citation.reviewedOnISO && <div className="citation-popover__meta">Reviewed {citation.reviewedOnISO}{citation.sourceStatus === "proposed" ? " · Proposed; not in force" : ""}</div>}
-          <div className="citation-popover__actions">
-            <a
-              className="citation-popover__copy citation-popover__copy--primary"
-              href={highlightUrl}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Open source
-              <ExternalLink size={11} aria-hidden="true" />
-            </a>
-            <button
-              type="button"
-              className="citation-popover__copy"
-              onClick={handleCopy}
-              aria-live="polite"
-              aria-label={
-                copied
-                  ? "Highlight link copied to clipboard"
-                  : "Copy highlight link to clipboard"
-              }
-            >
-              {copied ? (
+          <CitationDetails
+            citation={citation}
+            summaryLabel="Rule summary."
+            icon={<BookMarked size={12} aria-hidden="true" />}
+            classes={{
+              source: "citation-popover__source",
+              quote: "citation-popover__quote",
+              summary: "citation-popover__quote--summary",
+              caveat: "citation-popover__caveat",
+              meta: "citation-popover__meta",
+            }}
+          />
+          {(highlightUrl || historicalUrl) && (
+            <div className="citation-popover__actions">
+              {highlightUrl && (
                 <>
-                  <Check size={11} aria-hidden="true" />
-                  Copied!
-                </>
-              ) : (
-                <>
-                  <Copy size={11} aria-hidden="true" />
-                  Copy link
+                  <CitationSourceLink className="citation-popover__copy citation-popover__copy--primary" href={highlightUrl}>
+                    Open source
+                    <ExternalLink size={11} aria-hidden="true" />
+                  </CitationSourceLink>
+                  <button
+                    type="button"
+                    className="citation-popover__copy"
+                    onClick={handleCopy}
+                    aria-live="polite"
+                    aria-label={copied ? "Highlight link copied to clipboard" : "Copy highlight link to clipboard"}
+                  >
+                    {copied ? <><Check size={11} aria-hidden="true" /> Copied!</> : <><Copy size={11} aria-hidden="true" /> Copy link</>}
+                  </button>
                 </>
               )}
-            </button>
-            {citation.pointInTimeUrl &&
-              citation.pointInTimeUrl !== citation.url && (
-                <a
+              {historicalUrl && historicalUrl !== citation.publisherUrl && (
+                <CitationSourceLink
                   className="citation-popover__link citation-popover__link--muted"
-                  href={citation.pointInTimeUrl}
-                  target="_blank"
-                  rel="noreferrer"
+                  href={historicalUrl}
                 >
                   Point-in-time
                   <ExternalLink size={11} aria-hidden="true" />
-                </a>
+                </CitationSourceLink>
               )}
-          </div>
+            </div>
+          )}
         </div>
       </>
     );

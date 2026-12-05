@@ -63,6 +63,8 @@ The repo ships a `docker-compose.yml` that runs the official Convex backend/dash
 
 [Tourkit](https://github.com/ahzs645/tourkit) is a git submodule in `modules/tourkit`, imported from source as `tourkit/...` (it draws the one-time tips). Clone with `git clone --recurse-submodules`, or run `git submodule update --init` in an existing checkout. Don't install packages inside `modules/tourkit`: a second copy of React there breaks hooks.
 
+LegalKit is pinned in `vendor/legalkit`. Installation builds the shared package and stages the browser assets for **Agreements → Contract review**. After an install with lifecycle scripts disabled, run `npm run legalkit:prepare` before starting Societyer or running its legal checks.
+
 ### 1. Bring up the Convex backend
 
 ```bash
