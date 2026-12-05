@@ -1,6 +1,7 @@
 import { calendarDateKey } from "../lib/calendarDates";
 import { useMemo } from "react";
-import { AlarmClock, BookTemplate, CheckCheck, CheckCircle2, ClipboardList, ExternalLink, Plus, RotateCcw, X } from "lucide-react";
+import { encodeFindingsReport, FINDINGS_REPORT_FORMAT } from "@ahzs645/legalkit/rules";
+import { AlarmClock, BookTemplate, CheckCheck, CheckCircle2, ClipboardList, Download, ExternalLink, Plus, RotateCcw, X } from "lucide-react";
 import type { MenuItem } from "../components/Menu";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
@@ -484,6 +485,42 @@ export function ComplianceObligationsPage() {
     return { filingKind, existingFiling, isDismissed, isReviewed, secondaryActions };
   };
 
+  function exportFindings() {
+    try {
+      const entries = obligationRecords.flatMap(({ obligation, ruleFinding, status, basis, contextSummary }) => {
+        if (!ruleFinding) return [];
+        return [{
+          id: obligation.occurrenceKey,
+          subject: contextSummary ?? contextKindLabel(obligation.contextKind),
+          details: [
+            { label: "Nominal date", value: obligation.dueDate },
+            { label: "Workflow status", value: OBLIGATION_STATUS_LABEL[status] },
+            { label: "Requirement basis", value: REQUIREMENT_BASIS_LABEL[basis] },
+            { label: "Calendar review", value: "Required" },
+            ...(obligation.windowStartDate ? [{ label: "Window opens", value: obligation.windowStartDate }] : []),
+          ],
+          finding: ruleFinding,
+        }];
+      });
+      const issues = obligationRecords.filter(({ ruleFinding }) => !ruleFinding)
+        .map(({ obligation }) => ({ subject: obligation.title, message: "The obligation has no available pack version." }));
+      const text = encodeFindingsReport({ format: FINDINGS_REPORT_FORMAT, producer: "societyer", title: "Compliance obligations", entries, issues });
+      const href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = href;
+      link.download = "compliance-obligations.findings.json";
+      document.body.append(link);
+      try {
+        link.click();
+      } finally {
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(href), 1000);
+      }
+    } catch (error) {
+      toast.error("Could not export findings", error instanceof Error ? error.message : String(error));
+    }
+  }
+
   return (
     <div className="page">
       <PageHeader
@@ -492,9 +529,14 @@ export function ComplianceObligationsPage() {
         iconColor="green"
         subtitle={`Nominal dates computed from draft rule packs for ${jurisdictionCopy.entityLabel} workspaces.`}
         actions={
-          <Link className="btn-action" to="/app/filings">
-            <ExternalLink size={12} /> Open filings
-          </Link>
+          <>
+            <button type="button" className="btn-action" onClick={exportFindings} disabled={!obligationRecords.length}>
+              <Download size={12} /> Download obligation findings
+            </button>
+            <Link className="btn-action" to="/app/filings">
+              <ExternalLink size={12} /> Open filings
+            </Link>
+          </>
         }
       />
 
