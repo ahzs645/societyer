@@ -2,7 +2,7 @@ import { authorizedQuery } from "./lib/authorizedServer";
 import { query } from "./lib/untypedServer";
 import { v } from "convex/values";
 import { toPortableQueryCtx } from "./lib/portable";
-import { budgetVsActualPortable, drillLinesPortable, fundStatementPortable, generalLedgerPortable, statementPortable, trialBalanceReportPortable } from "../shared/functions/storedReports";
+import { budgetVsActualPortable, drillLinesPortable, fundStatementPortable, generalLedgerPortable, ledgerFiguresPortable, statementPortable, trialBalanceReportPortable } from "../shared/functions/storedReports";
 
 // Finished books reports from the stored monthly balances and cash movements
 // (shared/functions/storedReports.ts). Each answers `{ available: false }`
@@ -26,6 +26,7 @@ export const statement = authorizedQuery("storedReports:statement", query)({
     filter: reportFilter,
     asOf: v.optional(v.string()),
     compare: v.optional(v.object({ current: range, prior: range })),
+    period: v.optional(range),
   },
   returns: v.any(),
   handler: async (ctx, args) => statementPortable(await toPortableQueryCtx(ctx), args),
@@ -57,7 +58,13 @@ export const fundStatement = authorizedQuery("storedReports:fundStatement", quer
   handler: async (ctx, args) => fundStatementPortable(await toPortableQueryCtx(ctx), args),
 });
 
-export const drillLines = authorizedQuery("storedReports:drillLines", query)({
+export const ledgerFigures = authorizedQuery("storedReports:ledgerFigures", query)({
+  args: { societyId: v.id("societies"), from: v.string(), to: v.string(), asOf: v.optional(v.string()), basis: v.optional(v.string()), currency: v.optional(v.string()), notable: v.optional(v.boolean()) },
+  returns: v.any(),
+  handler: async (ctx, args) => ledgerFiguresPortable(await toPortableQueryCtx(ctx), args),
+});
+
+export const drillLines =authorizedQuery("storedReports:drillLines", query)({
   args: {
     societyId: v.id("societies"),
     accountIds: v.array(v.id("financialAccounts")),

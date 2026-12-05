@@ -32875,6 +32875,22 @@
     ]
   },
   {
+    "key": "convex:storedReports:ledgerFigures",
+    "surface": "convex",
+    "name": "storedReports:ledgerFigures",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/storedReports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:storedReports:statement",
     "surface": "convex",
     "name": "storedReports:statement",
@@ -64457,6 +64473,22 @@
         "table": "accountingCounterparties",
         "array": true,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:storedReports:ledgerFigures",
+    "surface": "portable",
+    "name": "storedReports:ledgerFigures",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
       }
     ]
   },

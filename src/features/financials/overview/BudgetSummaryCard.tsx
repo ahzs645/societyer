@@ -3,24 +3,25 @@ import { Link } from "react-router-dom";
 import { InfoPopover } from "../../../components/InfoPopover";
 import { Money } from "../../../components/Money";
 import { formatDate } from "../../../lib/format";
-import { buildBudgetVsActual, type BudgetLineRow } from "../../../../shared/budgetVsActual";
 import { largestBudgetDifferences } from "../../../../shared/boardReport";
 import type { AccountingBasis } from "../../../../shared/booksReports";
 import type { FiscalYearWindow } from "../insights/ledgerYear";
-import type { CompleteBooks } from "../reports/useCompleteBooks";
+import { useBudgetVsActualReport } from "../reports/useStoredReports";
 
 const RANGE = "ytd";
+const NO_NAMES = {};
 
 /**
  * Budget against actual for one fiscal year, in one compact card: revenue and
  * expenses so far against the budget for the same months (each line's
  * monthly phasing), the year's full budget, and the lines furthest from
  * their budget. The figures are the Reports page's budget against actual
- * (shared/budgetVsActual.ts) on the books' basis, so the two always agree.
+ * (shared/budgetVsActual.ts) on the books' basis, through the same hook
+ * (the stored totals, or the books snapshot), so the two always agree.
  * Budgets are added and changed on the Budgets page.
  */
-export function BudgetSummaryCard({ books, year, today, basis, currency, fiscalYearEnd }: {
-  books: CompleteBooks | undefined;
+export function BudgetSummaryCard({ societyId, year, today, basis, currency, fiscalYearEnd }: {
+  societyId: string;
   year: FiscalYearWindow | undefined;
   today: string;
   basis: AccountingBasis;
@@ -28,20 +29,9 @@ export function BudgetSummaryCard({ books, year, today, basis, currency, fiscalY
   fiscalYearEnd: string | null | undefined;
 }) {
   const end = year ? (today < year.end && today >= year.start ? today : year.end) : "";
-  const report = useMemo(() => {
-    if (!books || !year) return undefined;
-    return buildBudgetVsActual({
-      accounts: books.accounts,
-      entries: books.entries,
-      lines: books.lines,
-      budgets: books.budgets as BudgetLineRow[],
-      fiscalYearEnd: fiscalYearEnd ?? null,
-      ranges: [{ id: RANGE, label: `FY ${year.label} to date`, start: year.start, end }],
-      annual: { start: year.start, end: year.end, label: `FY ${year.label}` },
-      basis,
-      currency,
-    });
-  }, [books, year, end, fiscalYearEnd, basis, currency]);
+  const ranges = useMemo(() => (year ? [{ id: RANGE, label: `FY ${year.label} to date`, start: year.start, end }] : []), [year, end]);
+  const annual = useMemo(() => (year ? { start: year.start, end: year.end, label: `FY ${year.label}` } : null), [year]);
+  const { report } = useBudgetVsActualReport({ societyId, ranges, annual, groupBy: "none", basis, currency, filter: undefined, fiscalYearEnd: fiscalYearEnd ?? null, names: NO_NAMES, enabled: Boolean(year) });
   const largest = useMemo(() => (report ? largestBudgetDifferences(report, RANGE, 4) : []), [report]);
   const total = (id: string, measure: string) => report?.rows.find((row) => row.id === id)?.values?.[`${measure}`] ?? 0;
   const inProgress = Boolean(year && end !== year.end);

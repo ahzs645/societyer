@@ -19,6 +19,7 @@ import {
   buildTrialBalanceReport,
   comparisonOf,
   ledgerSet,
+  lineCountOf,
   type AccountingBasis,
   type BooksAccount,
   type BooksEntry,
@@ -26,6 +27,7 @@ import {
   type BooksReport,
   type GroupedGeneralLedger,
   type LedgerLineQuery,
+  type LedgerSetInput,
   type BooksReportKind,
   type ComparisonReport,
   type ReportLineFilter,
@@ -36,6 +38,7 @@ import { buildBudgetVsActual, type BudgetGroupBy, type BudgetLineRow, type Budge
 import { buildFundStatement, type FundColumnMode, type FundInfo, type FundStatement, type FundStatementKind } from "./fundStatements";
 import { INVALID_MONTH, reportBoundaries, rollupLedgerInput, rollupReportInput, rollupServesFilter, type BalanceRow, type CarvedEntries, type DatedLine } from "./ledgerRollup";
 import { rollupCashFlowReport, type CashFlowRow } from "./cashFlowRollup";
+import { cashPositionByAccount, fundMovement, ledgerAssetsToDate, ledgerTotalsForWindow, notableEntries, restrictedFundNetAssets, type CashPosition, type LedgerYearTotals, type NotableEntry } from "./boardReport";
 
 /** What the server reads for a stored report. */
 export type StoredLedger = {
@@ -150,4 +153,61 @@ export function storedGeneralLedger(
     filter: input.filter ?? null,
   });
   return { ...report, warnings: [...facts.warnings], dimensionValues: facts.dimensionValues };
+}
+
+/* ------------------------------------------------------------ board and overview figures */
+
+/** The board report's and overview's own figures for a period, from the stored totals or from every line. */
+export type LedgerFigures = {
+  currency: string;
+  /** Each cash account's opening, money in, money out and closing over [from, to]. */
+  cash: CashPosition;
+  /** Net assets of each fund at the start of `from`, the change and at `to`. */
+  funds: ReturnType<typeof fundMovement>;
+  /** Net assets of restricted funds as at `asOf`. */
+  restricted: ReturnType<typeof restrictedFundNetAssets>;
+  /** Revenue, expenses and net from lines dated in [from, to]. */
+  totals: LedgerYearTotals;
+  /** Asset, bank and credit balances as at `asOf`. */
+  assetsCents: number;
+  /** Posted lines on this basis and currency, any date (none: the ledger is empty). */
+  postedLineCount: number;
+};
+
+export type LedgerFiguresRequest = { basis: AccountingBasis; currency?: string | null; funds: readonly FundInfo[]; from: string; to: string; asOf: string };
+
+/** The figures over any ledger input: the line-by-line path (the books snapshot) and the stored one share this. */
+export function ledgerFiguresOf(input: LedgerSetInput, request: Pick<LedgerFiguresRequest, "funds" | "from" | "to" | "asOf">): LedgerFigures {
+  const set = ledgerSet({ ...input, filter: null });
+  const currency = set.currency;
+  const ledger = { ...input, currency, filter: null };
+  return {
+    currency,
+    postedLineCount: lineCountOf(set.all),
+    cash: cashPositionByAccount(ledger, request.from, request.to),
+    funds: fundMovement({ ...ledger, funds: request.funds, from: request.from, to: request.to }),
+    restricted: restrictedFundNetAssets({ ...ledger, funds: request.funds, asOf: request.asOf }),
+    totals: ledgerTotalsForWindow(ledger, { start: request.from, end: request.to }),
+    assetsCents: ledgerAssetsToDate(ledger, request.asOf),
+  };
+}
+
+/** The edges the figures cut through: the period's first day, the day after its end and the day after `asOf`. */
+export function ledgerFiguresBoundaries(request: Pick<LedgerFiguresRequest, "from" | "to" | "asOf">) {
+  return [...new Set([...rangeBoundaries([{ start: request.from, end: request.to }]), addIsoDays(request.asOf, 1)])];
+}
+
+/** The figures from the stored totals (whole months as stand-in lines, the months cut through as real lines). */
+export function storedLedgerFigures(request: LedgerFiguresRequest, ledger: StoredLedger): LedgerFigures {
+  const { input } = rollupReportInput({ basis: request.basis, currency: request.currency ?? null, filter: null, accounts: ledger.accounts }, ledger.balanceRows, ledger.edgeLines, ledgerFiguresBoundaries(request), ledger.carved);
+  return ledgerFiguresOf(input, request);
+}
+
+/**
+ * The period's notable entries from its own lines and entries (an entry's
+ * size needs its lines, which the stored totals don't keep), in the currency
+ * of the whole ledger.
+ */
+export function rangeNotableEntries(input: { accounts: BooksAccount[]; entries: readonly BooksEntry[]; lines: readonly BooksLine[]; basis: AccountingBasis; currency: string }, from: string, to: string): NotableEntry[] {
+  return notableEntries({ accounts: input.accounts, entries: [...input.entries], lines: [...input.lines], basis: input.basis, currency: input.currency }, from, to);
 }

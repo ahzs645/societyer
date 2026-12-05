@@ -20,7 +20,7 @@ import type { PortableDoc, PortableMutationCtx, PortableQuery, PortableQueryCtx,
 import { startBuildPortable } from "../shared/functions/ledgerRollup";
 import { sourcePagePortable } from "../shared/functions/commerceReports";
 import { booksReportLinesPortable, chartOfAccountsRegisterPortable } from "../shared/functions/accounting";
-import { budgetVsActualPortable, drillLinesPortable, fundStatementPortable, generalLedgerPortable, statementPortable, trialBalanceReportPortable } from "../shared/functions/storedReports";
+import { budgetVsActualPortable, drillLinesPortable, fundStatementPortable, generalLedgerPortable, ledgerFiguresPortable, statementPortable, trialBalanceReportPortable } from "../shared/functions/storedReports";
 import { portableTestPrincipal, seedPortableTestMembership } from "./portable-test-fixture";
 
 /* ------------------------------------------------------------ counting reads */
@@ -126,6 +126,20 @@ async function measureWorkspace(h: ReturnType<typeof harness>, db: MemoryDb, soc
   await after("budget vs actual", (ctx) => budgetVsActualPortable(ctx, { societyId, ranges: [{ id: "month", label: "Month", start: `${today.slice(0, 7)}-01`, end: today }, { id: "ytd", label: "Year to date", start: range.from, end: today }], annual: { start: range.from, end: `${Number(range.from.slice(0, 4)) + 1}-03-31`, label: "Year" } }));
   await after("by fund", (ctx) => fundStatementPortable(ctx, { societyId, kind: "operations", from: range.from, to: today }));
   const ledger = await after("general ledger (this month)", (ctx) => generalLedgerPortable(ctx, { societyId, from: `${today.slice(0, 7)}-01`, to: today }));
+  // The Financials overview and the Board report: their own figures and one-column statements.
+  const fyEnd = `${Number(range.from.slice(0, 4)) + 1}-03-31`;
+  await after("overview: fiscal-year tiles and restricted funds", (ctx) => ledgerFiguresPortable(ctx, { societyId, from: range.from, to: fyEnd, asOf: today }));
+  await after("overview: budget card", (ctx) => budgetVsActualPortable(ctx, { societyId, ranges: [{ id: "ytd", label: "To date", start: range.from, end: today }], annual: { start: range.from, end: fyEnd, label: "Year" }, groupBy: "none" }));
+  await after("board: statement of operations (one column)", (ctx) => statementPortable(ctx, { societyId, report: "operations", from: range.from, to: today, frequency: "month", period: { start: range.from, end: today, label: "This year" } }));
+  await after("board: balance sheet (compared)", (ctx) => statementPortable(ctx, { societyId, report: "balance_sheet", from: range.from, to: today, frequency: "month", compare: { current: { start: range.from, end: today, label: "Now" }, prior: { start: `${Number(range.from.slice(0, 4)) - 1}${range.from.slice(4)}`, end: `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`, label: "Then" } } }));
+  await after("board: budget against actual", (ctx) => budgetVsActualPortable(ctx, { societyId, ranges: [{ id: "range", label: "This year", start: range.from, end: today }], groupBy: "none" }));
+  // The board's cash, funds and notable entries: notable entries read the period's own lines and entries (by date).
+  const periodLines = (await db.query("journalLines").collect()).filter((line) => line.societyId === societyId && line.entryStatus === "posted" && String(line.entryDate) >= range.from && String(line.entryDate) <= today).length;
+  const board = await h.measure((ctx) => ledgerFiguresPortable(ctx, { societyId, from: range.from, to: today, notable: true }));
+  assert.ok(board.result.available, `${label}: the board's figures are served from the stored totals`);
+  rows.push({ report: "board: cash, funds and notable entries (fiscal year to date)", beforeRequests: snapshot.requests, beforeDocuments: snapshot.documents, afterRequests: 1, afterDocuments: board.counts.documents, afterRanges: board.counts.ranges });
+  assert.ok(board.counts.documents <= budget + periodLines * 2, `${label}: the board's figures read the stored rows and the period's lines and entries (${board.counts.documents}, period lines ${periodLines})`);
+  assert.ok(board.counts.documents < snapshot.documents, `${label}: the board reads less than the whole books (${board.counts.documents} of ${snapshot.documents})`);
   // A drill-down: the first page of a bank account's balance, against the old read of every line.
   const bank = (await h.measure((ctx) => ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect())).result.find((account) => account.accountType === "Bank")!;
   const drillAfter = await h.measure((ctx) => drillLinesPortable(ctx, { societyId, accountIds: [String(bank._id)], scope: "balance", to: today, currency: "CAD" }));
@@ -143,7 +157,7 @@ async function measureWorkspace(h: ReturnType<typeof harness>, db: MemoryDb, soc
     assert.equal(row.afterRequests, 1, `${label}: ${row.report} is one request`);
     assert.ok(row.afterRanges < 600, `${label}: ${row.report} stays well inside the 4,096 index ranges (${row.afterRanges})`);
   }
-  for (const row of rows.filter((item) => !item.report.startsWith("drill"))) {
+  for (const row of rows.filter((item) => !item.report.startsWith("drill") && !item.report.startsWith("board: cash"))) {
     assert.ok(row.afterDocuments <= budget, `${label}: ${row.report} reads ${row.afterDocuments} documents (at most the stored rows, four months of lines and the small tables: ${budget})`);
   }
   assert.ok(ledger.documents <= budget, `${label}: a month of general ledger reads the stored rows and that month's lines (${ledger.documents})`);

@@ -768,6 +768,11 @@ const REPORT_TOTALS_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "storedReports:generalLedger", handler: storedReportsFns.generalLedgerPortable }),
 ];
 
+// The board report's and overview's own figures from the stored totals (wave 4 wiring, own list).
+const BOARD_FIGURES_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "storedReports:ledgerFigures", handler: storedReportsFns.ledgerFiguresPortable }),
+];
+
 // Journal entry numbers: status, gaps report, go-to by number, link labels and the backfill.
 const JOURNAL_NUMBER_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "accounting:journalNumberStatus", handler: journalNumberReportsFns.statusPortable }),
@@ -780,6 +785,7 @@ const JOURNAL_NUMBER_FUNCTIONS: PortableFunctionDef[] = [
 export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   ...PERFORMANCE_FUNCTIONS,
   ...REPORT_TOTALS_FUNCTIONS,
+  ...BOARD_FIGURES_FUNCTIONS,
   ...JOURNAL_NUMBER_FUNCTIONS,
   ...MONEY_IN_MATCHING_FUNCTIONS,
   ...CUSTOMER_CREDIT_FUNCTIONS,

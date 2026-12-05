@@ -74,7 +74,9 @@ import { CLOSING_ENTRY_SOURCES, INTERFUND_TRANSFER_SOURCE, buildFundStatement, t
 import { projectCommerceSourceRow } from "../shared/functions/commerceReports";
 import { continuePortable, ensureBuiltPortable, startBuildPortable, startVerifyPortable, statusPortable } from "../shared/functions/ledgerRollup";
 import { booksReportPortable, chartOfAccountsRegisterPortable, restrictedFundBalancesPortable, reverseJournalEntryPortable, trialBalancePortable, upsertJournalEntryPortable, updateBooksSettingsPortable } from "../shared/functions/accounting";
-import { budgetVsActualPortable, drillLinesPortable, fundStatementPortable, generalLedgerPortable, statementPortable, trialBalanceReportPortable } from "../shared/functions/storedReports";
+import { budgetVsActualPortable, drillLinesPortable, fundStatementPortable, generalLedgerPortable, ledgerFiguresPortable, statementPortable, trialBalanceReportPortable } from "../shared/functions/storedReports";
+import { ledgerFiguresOf } from "../shared/storedReports";
+import { cashPositionByAccount, fundMovement, ledgerAssetsToDate, ledgerTotalsForWindow, notableEntries, restrictedFundNetAssets } from "../shared/boardReport";
 import { portableTestPrincipal, seedPortableTestMembership } from "./portable-test-fixture";
 
 /* ------------------------------------------------------------ runtime */
@@ -244,6 +246,8 @@ async function booksOf(db: MemoryDb, societyId: string): Promise<LoadedBooks> {
 }
 
 let reportsCompared = 0;
+// Board figures that were non-empty (so the comparison proves something).
+const figuresSeen = { notable: 0, cash: 0, funds: 0, restricted: 0 };
 
 function filtersFor(funds: string[], programs: string[]): Array<ReportLineFilter | null> {
   return [
@@ -434,6 +438,47 @@ async function compareServerReports(h: ReturnType<typeof harness>, db: MemoryDb,
       assert.deepEqual(served.report, expected, `${label}: storedReports:generalLedger ${basis} ${JSON.stringify(ledgerCase)}`);
       reportsCompared += 1;
     }
+    // The board report's and overview's own figures (cash by account, fund movement, restricted
+    // funds, revenue and expenses, assets, notable entries) and its one-column statements: the
+    // same from the stored totals as from every line, as the board report and overview built them.
+    const figureCases = [
+      { from: "2025-04-01", to: "2026-03-31", asOf: options.asOf },
+      { from: "2025-04-15", to: "2025-06-20", asOf: "2025-06-20" },
+      { from: "2024-01-01", to: "2024-12-31", asOf: "2024-12-31" },
+      { from: "2026-01-01", to: options.asOf, asOf: options.asOf },
+      { from: "2023-02-10", to: "2026-11-15", asOf: "2026-02-28" },
+    ];
+    for (const figureCase of figureCases) {
+      const served = await h.read((ctx) => ledgerFiguresPortable(ctx, { societyId, ...figureCase, basis, notable: true }));
+      assert.ok(served.available, `${label}: the ledger figures are served`);
+      const input = { accounts: books.accounts, entries: books.entries, lines: books.lines, basis };
+      const expected = ledgerFiguresOf(input, { funds: books.funds, ...figureCase });
+      // As the board report and overview built them before (shared/boardReport.ts over every line).
+      assert.deepEqual(expected.cash, cashPositionByAccount(input, figureCase.from, figureCase.to));
+      assert.deepEqual(expected.funds, fundMovement({ ...input, funds: books.funds, from: figureCase.from, to: figureCase.to }));
+      assert.deepEqual(expected.restricted, restrictedFundNetAssets({ ...input, funds: books.funds, asOf: figureCase.asOf }));
+      assert.deepEqual(expected.totals, ledgerTotalsForWindow(input, { start: figureCase.from, end: figureCase.to }));
+      assert.equal(expected.assetsCents, ledgerAssetsToDate(input, figureCase.asOf));
+      assert.deepEqual(served.figures, expected, `${label}: storedReports:ledgerFigures ${basis} ${JSON.stringify(figureCase)}`);
+      assert.deepEqual(served.notable, notableEntries(input, figureCase.from, figureCase.to), `${label}: notable entries ${basis} ${JSON.stringify(figureCase)}`);
+      figuresSeen.notable += served.notable?.length ?? 0;
+      figuresSeen.cash += expected.cash.rows.length;
+      figuresSeen.funds += expected.funds.rows.length;
+      figuresSeen.restricted += expected.restricted.rows.length;
+      // The board report's one-column statements (`period`).
+      for (const report of ["operations", "balance_sheet"] as BooksReportKind[]) {
+        const one = await h.read((ctx) => statementPortable(ctx, { societyId, report, from: figureCase.from, to: figureCase.to, frequency: "month", basis, period: { start: figureCase.from, end: figureCase.to, label: "The period" } }));
+        assert.ok(one.available && "report" in one);
+        assert.deepEqual(one.report, buildBooksReport(report, { ...books, basis, periods: [singlePeriod("current", "The period", figureCase.from, figureCase.to)] }), `${label}: one-column ${report} ${basis}`);
+      }
+      reportsCompared += 4;
+    }
+    // A board report budget (one range, no annual budget, as the board asks for it).
+    const boardRanges: BudgetRange[] = [{ id: "range", label: "The period", start: "2025-04-15", end: "2025-09-30" }];
+    const boardBudget = await h.read((ctx) => budgetVsActualPortable(ctx, { societyId, ranges: boardRanges, groupBy: "none", basis }));
+    assert.ok(boardBudget.available);
+    assert.deepEqual(boardBudget.report, buildBudgetVsActual({ ...books, basis, budgets: books.budgets, fiscalYearEnd: calendar.fiscalYearEnd, ranges: boardRanges }), `${label}: board budget ${basis}`);
+    reportsCompared += 1;
   }
 }
 
@@ -772,4 +817,5 @@ async function compareServerReports(h: ReturnType<typeof harness>, db: MemoryDb,
   console.log(`✓ demo workspace: ${books.lines.length} lines`);
 }
 
-console.log(`ledger roll-up checks passed: ${reportsCompared} reports identical with and without stored totals.`);
+for (const [kind, count] of Object.entries(figuresSeen)) assert.ok(count > 0, `the board figures compared include ${kind} rows`);
+console.log(`ledger roll-up checks passed: ${reportsCompared} reports identical with and without stored totals (board figures compared: ${JSON.stringify(figuresSeen)}).`);

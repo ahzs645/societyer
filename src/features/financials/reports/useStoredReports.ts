@@ -48,6 +48,8 @@ import {
 import type { FiscalCalendar } from "../../../../shared/fiscalYearWindow";
 import { buildBudgetVsActual, type BudgetGroupBy, type BudgetLineRow, type BudgetRange, type BudgetReport } from "../../../../shared/budgetVsActual";
 import { buildFundStatement, type FundColumnMode, type FundInfo, type FundStatement, type FundStatementKind } from "../../../../shared/fundStatements";
+import { ledgerFiguresOf, type LedgerFigures } from "../../../../shared/storedReports";
+import { notableEntries, type NotableEntry } from "../../../../shared/boardReport";
 import { useCompleteBooks } from "./useCompleteBooks";
 import type { DateRange } from "./reportPeriods";
 
@@ -94,6 +96,8 @@ export type StatementRequest = {
   filter: ReportLineFilter | undefined;
   /** Two one-column ranges instead of columns per period. */
   compare: { current: DateRange & { label: string }; prior: DateRange & { label: string } } | null;
+  /** The whole range as one column under this label (the board report), instead of columns per period. */
+  single?: string | null;
   /** False while the page can't ask yet (a bad range). */
   enabled?: boolean;
 };
@@ -114,6 +118,7 @@ export function useStatementReport(request: StatementRequest) {
         ...(request.filter ? { filter: filterArg(request.filter) } : {}),
         asOf: request.today,
         ...(request.compare ? { compare: { current: { start: request.compare.current.from, end: request.compare.current.to, label: request.compare.current.label }, prior: { start: request.compare.prior.from, end: request.compare.prior.to, label: request.compare.prior.label } } } : {}),
+        ...(!request.compare && request.single != null ? { period: { start: request.range.from, end: request.range.to, label: request.single } } : {}),
       }
     : "skip";
   const served = useQuery(api.storedReports.statement, args) as Stored<{ report?: BooksReport; comparison?: ComparisonReport }> | undefined;
@@ -126,10 +131,13 @@ export function useStatementReport(request: StatementRequest) {
       const { current, prior } = request.compare;
       return { comparison: buildComparisonReport(request.kind, input, singlePeriod(COMPARISON_CURRENT, current.label, current.from, current.to), singlePeriod(COMPARISON_PRIOR, prior.label, prior.from, prior.to)) };
     }
-    return { report: buildBooksReport(request.kind, { ...input, periods: buildReportPeriods({ from: request.range.from, to: request.range.to, frequency: request.frequency, today: request.today, fiscalCalendar: request.fiscal }) }) };
-  }, [fallback, complete.books, request.basis, request.currency, request.filter, request.compare, request.kind, request.range.from, request.range.to, request.frequency, request.today, request.fiscal]);
+    const periods = request.single != null
+      ? [singlePeriod(COMPARISON_CURRENT, request.single, request.range.from, request.range.to)]
+      : buildReportPeriods({ from: request.range.from, to: request.range.to, frequency: request.frequency, today: request.today, fiscalCalendar: request.fiscal });
+    return { report: buildBooksReport(request.kind, { ...input, periods }) };
+  }, [fallback, complete.books, request.basis, request.currency, request.filter, request.compare, request.single, request.kind, request.range.from, request.range.to, request.frequency, request.today, request.fiscal]);
   const fresh = fallback ? built : served?.available ? served : undefined;
-  const { value, refreshing } = useLastOf(fresh, `${request.kind}:${request.compare ? "compare" : "periods"}`);
+  const { value, refreshing } = useLastOf(fresh, `${request.kind}:${request.compare ? "compare" : request.single != null ? "single" : "periods"}`);
   const source: ReportSource = fallback ? "snapshot" : served?.available ? "stored" : "pending";
   return { report: value?.report, comparison: value?.comparison, loading: fresh === undefined, refreshing, source, snapshot: complete };
 }
@@ -270,4 +278,32 @@ export function useGeneralLedgerReport(request: {
   const fresh = fallback ? built : served?.available ? served : undefined;
   const { value, refreshing } = useLastOf(fresh, "ledger");
   return { report: value?.report, loading: fresh === undefined, refreshing, source: (fallback ? "snapshot" : served?.available ? "stored" : "pending") as ReportSource, snapshot: complete };
+}
+
+/**
+ * The board report's and overview's own figures for [from, to] (cash by
+ * account, fund movement, restricted funds and assets as at `asOf`, revenue
+ * and expenses) and, with `notable`, the period's notable entries: from the
+ * stored totals when they can serve, otherwise from the books snapshot with
+ * the same functions (shared/storedReports.ts ledgerFiguresOf).
+ */
+export function useLedgerFigures(request: { societyId: string; from: string; to: string; asOf?: string; basis: AccountingBasis; currency: string | null; funds: readonly FundInfo[] | undefined; notable?: boolean; enabled?: boolean }) {
+  const forced = useForcedLines();
+  const enabled = request.enabled !== false && Boolean(request.from && request.to);
+  const asOf = request.asOf ?? request.to;
+  const served = useQuery(
+    api.storedReports.ledgerFigures,
+    enabled && !forced ? { societyId: request.societyId, from: request.from, to: request.to, asOf, basis: request.basis, ...(request.currency ? { currency: request.currency } : {}), ...(request.notable ? { notable: true } : {}) } : "skip",
+  ) as Stored<{ figures: LedgerFigures; notable: NotableEntry[] | null }> | undefined;
+  const fallback = enabled && (forced || served?.available === false);
+  const complete = useFallbackBooks(request.societyId, fallback);
+  const built = useMemo(() => {
+    if (!fallback || !complete.books || !request.funds) return undefined;
+    const input = { accounts: complete.books.accounts, entries: complete.books.entries, lines: complete.books.lines, basis: request.basis, currency: request.currency };
+    const figures = ledgerFiguresOf(input, { funds: request.funds, from: request.from, to: request.to, asOf });
+    return { figures, notable: request.notable ? notableEntries({ ...input, currency: figures.currency }, request.from, request.to) : null };
+  }, [fallback, complete.books, request.funds, request.basis, request.currency, request.from, request.to, asOf, request.notable]);
+  const fresh = fallback ? built : served?.available ? served : undefined;
+  const { value, refreshing } = useLastOf(fresh, "figures");
+  return { figures: value?.figures, notable: value?.notable ?? null, loading: fresh === undefined, refreshing, source: (fallback ? "snapshot" : served?.available ? "stored" : "pending") as ReportSource, snapshot: complete };
 }

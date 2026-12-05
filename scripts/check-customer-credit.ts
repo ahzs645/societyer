@@ -356,6 +356,23 @@ assert.equal(westsideCredit2.availableCents, 3800);
   assert.equal(usd.totals.unappliedCreditCents, 0, "the USD aging has no CAD credit");
   const earlier = buildAgingReport(records, { kind: "receivable", asOf: addDays(D, -1), currency: "CAD", credits: held });
   assert.equal(earlier.totals.unappliedCreditCents, 0, "as of a date before the deposits, there was no credit");
+  // The Board report's aging summary is the same report laid out for the board: it agrees with the Reports page.
+  const { agingTable } = await import("../src/features/financials/boardReport/boardReportTables");
+  const board = agingTable(report, []);
+  const boardTotal = board.rows.find((row) => row.id === "total")!;
+  assert.ok(board.columns.some((column) => column.id === "credit" && column.label === "Unapplied credit"), "the board's aging has the Unapplied credit column");
+  assert.equal(board.columns.find((column) => column.id === "total")?.label, "Net owed");
+  assert.equal(boardTotal.values?.credit, report.totals.unappliedCreditCents, "the board's credit total is the Reports page's");
+  assert.equal(boardTotal.values?.total, report.totals.totalCents, "the board's receivables total is the Reports page's (open invoices less unapplied credit)");
+  assert.equal(board.rows.filter((row) => row.id !== "total").reduce((sum, row) => sum + (row.values?.total ?? 0), 0), report.totals.totalCents, "the board's customer rows add up to it");
+  // And the exports the Reports page offers carry the same column and total.
+  const { agingSheet, agingPdfData } = await import("../src/features/financials/reports/agingExport");
+  const sheet = agingSheet(report, ["Receivables aging"]);
+  assert.ok(sheet.columns.some((column) => column.header === "Unapplied credit"), "Excel and CSV have the credit column");
+  const sheetTotal = sheet.rows[sheet.rows.length - 1];
+  assert.ok(!Array.isArray(sheetTotal) && sheetTotal.cells.includes(report.totals.unappliedCreditCents) && sheetTotal.cells.includes(report.totals.totalCents), "and its total row carries the credit and the net total");
+  const pdf = agingPdfData(report, []);
+  assert.ok(pdf.columns.some((column) => column.label === "Unapplied credit"), "the PDF has the credit column");
 }
 
 // ---- 11. Customer statements: credit received, paid by credit, refunded

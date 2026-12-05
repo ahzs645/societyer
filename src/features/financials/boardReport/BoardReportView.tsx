@@ -12,17 +12,10 @@ import { EmptyState } from "../../../components/ui";
 import { formatDate, formatDateTime, pluralize } from "../../../lib/format";
 import { useIsMobile } from "../../../lib/useIsMobile";
 import { downloadXlsx } from "../../../lib/xlsx";
-import {
-  COMPARISON_CURRENT,
-  COMPARISON_PRIOR,
-  buildBooksReport,
-  buildComparisonReport,
-  singlePeriod,
-  type AccountingBasis,
-} from "../../../../shared/booksReports";
-import { buildBudgetVsActual, type BudgetLineRow } from "../../../../shared/budgetVsActual";
+import { COMPARISON_CURRENT, COMPARISON_PRIOR, type AccountingBasis } from "../../../../shared/booksReports";
 import { buildAgingReport } from "../../../../shared/agingReport";
-import { cashPositionByAccount, claimsByPerson, fundMovement, notableEntries, type ClaimForReport } from "../../../../shared/boardReport";
+import type { CustomerCreditLike } from "../../../../shared/customerCredits";
+import { claimsByPerson, type ClaimForReport } from "../../../../shared/boardReport";
 import type { LedgerChangeView } from "../../../../shared/functions/ledgerChanges";
 import { useNeedsYou } from "../insights/NeedsYouCard";
 import { budgetTableColumns, budgetTableRows } from "../reports/budgetReportTable";
@@ -31,7 +24,7 @@ import { ReportPdfDownload } from "../reports/ReportPdfDownload";
 import { BASIS_LABELS } from "../reports/reportFilters";
 import { COMPARE_MODES, REPORT_PRESETS, booksFiscalCalendar, comparisonRange, compareParam, formatPeriodRange, rangeProblem, readCompareMode, shownRange, type CompareMode } from "../reports/reportPeriods";
 import { ComparisonControl, PeriodControl, ReportToolbar } from "../reports/ReportToolbar";
-import { useCompleteBooks } from "../reports/useCompleteBooks";
+import { useBudgetVsActualReport, useLedgerFigures, useStatementReport, type ReportSource } from "../reports/useStoredReports";
 import { useCompleteDocuments } from "../reports/useCompleteDocuments";
 import { useReportState } from "../reports/useReportState";
 import type { BooksSettingsView, FundOption, ReportContext } from "../reports/types";
@@ -104,8 +97,9 @@ function BoardTableView({ table, loading, empty, onDrilldown, defaultCollapsed }
  * budget against actual, the balance sheet, cash by account, the movement in
  * each fund and restricted grants, what is owed to and by the organization,
  * expense claims by person, notable items and the funding registers. Every
- * statement comes from the shared report builders the Reports page uses, over
- * the same complete ledger snapshot; nothing loads until this view is open.
+ * statement and figure comes from the server's stored totals through the
+ * Reports page's hooks (useStoredReports.ts), falling back to the books
+ * snapshot as that page does; nothing loads until this view is open.
  * One branded PDF, one Excel workbook and a print layout carry it all.
  */
 export function BoardReportView({ society, isSociety, today }: { society: Society; isSociety: boolean; today: string }) {
@@ -134,9 +128,10 @@ function BoardReportBody({ society, societyId, isSociety, today }: { society: So
   const priorText = prior ? formatPeriodRange(prior.from, prior.to) : null;
   const basisText = `${BASIS_LABELS[basis]} basis`;
 
-  const complete = useCompleteBooks(societyId);
   const receivables = useCompleteDocuments(societyId, "receivable");
   const payables = useCompleteDocuments(societyId, "payable");
+  // Customer credit held: the receivables aging's "Unapplied credit" column, as on the Reports page.
+  const creditsResult = useQuery(api.invoices.customerCredits, { societyId }) as { credits: CustomerCreditLike[]; truncated: boolean } | undefined;
   const claims = useQuery(api.expenseReports.list, { societyId }) as ClaimForReport[] | undefined;
   const grants = useQuery(api.treasury.restrictedFunds, { societyId }) as GrantRow[] | undefined;
   // The funding section's own subscription (Convex shares it), here for the downloads.
@@ -145,30 +140,44 @@ function BoardReportBody({ society, societyId, isSociety, today }: { society: So
   const needsYou = useNeedsYou(societyId);
   const [drill, setDrill] = useState<DrillTarget | null>(null);
 
-  const books = complete.books;
-  const ledger = useMemo(() => (books ? { accounts: books.accounts, entries: books.entries, lines: books.lines, basis, currency: state.currency ?? undefined } : null), [books, basis, state.currency]);
-  const currency = useMemo(() => (ledger ? buildBooksReport("operations", { ...ledger, periods: [] }).currency : state.currency ?? "CAD"), [ledger, state.currency]);
+  // Every statement and figure from the server's stored totals (a few small
+  // requests); when they can't serve (not built yet, or ?reportSource=lines)
+  // each falls back to the books snapshot exactly as the Reports page does.
+  const asked = settings !== undefined && !problem;
+  const statementBase = { societyId, frequency: "month" as const, today: state.today, fiscal, basis, currency: state.currency, filter: undefined, enabled: asked };
+  const opsCompare = useMemo(() => (prior ? { current: { ...shown, label: periodText }, prior: { ...prior, label: priorText ?? "" } } : null), [prior, shown, periodText, priorText]);
+  const sheetCompare = useMemo(() => (prior ? { current: { ...shown, label: formatDate(shown.to) }, prior: { ...prior, label: formatDate(prior.to) } } : null), [prior, shown]);
+  const opsResult = useStatementReport({ ...statementBase, kind: "operations", range: shown, compare: opsCompare, single: periodText });
+  const sheetResult = useStatementReport({ ...statementBase, kind: "balance_sheet", range: shown, compare: sheetCompare, single: formatDate(shown.to) });
+  const budgetRanges = useMemo(() => [{ id: "range", label: periodText, start: shown.from, end: shown.to }], [periodText, shown.from, shown.to]);
+  const budgetNames = useMemo(() => ({}), []);
+  const budgetResult = useBudgetVsActualReport({ societyId, ranges: budgetRanges, annual: null, groupBy: "none", basis, currency: state.currency, filter: undefined, fiscalYearEnd: settings?.fiscalYearEnd ?? society.fiscalYearEnd ?? null, names: budgetNames, enabled: asked });
+  const figuresResult = useLedgerFigures({ societyId, from: shown.from, to: shown.to, basis, currency: state.currency, funds, notable: true, enabled: asked });
+  const results = [opsResult, sheetResult, budgetResult, figuresResult];
+  const source: ReportSource = results.some((result) => result.source === "snapshot") ? "snapshot" : results.some((result) => result.source === "pending") ? "pending" : "stored";
+  // The snapshot (shared by every hook) when any of them fell back to it; the drill-down then reads it too.
+  const complete = figuresResult.snapshot;
+  const books = source === "snapshot" ? results.find((result) => result.snapshot.books)?.snapshot.books : undefined;
+  const figures = figuresResult.figures;
+  const operationsReport = opsResult.comparison ?? opsResult.report;
+  const balanceSheetReport = sheetResult.comparison ?? sheetResult.report;
+  const currency = figures?.currency ?? operationsReport?.currency ?? state.currency ?? "CAD";
+  const loadingFigures = !figures && !figuresResult.snapshot.error;
 
   const operations = useMemo(() => {
-    if (!ledger || problem) return undefined;
-    const report = prior
-      ? buildComparisonReport("operations", ledger, singlePeriod(COMPARISON_CURRENT, periodText, shown.from, shown.to), singlePeriod(COMPARISON_PRIOR, priorText ?? "", prior.from, prior.to))
-      : buildBooksReport("operations", { ...ledger, periods: [singlePeriod(COMPARISON_CURRENT, periodText, shown.from, shown.to)] });
-    return { report, table: statementTable("operations", "Statement of operations", report, periodNote(`${periodText}${priorText ? `, compared with ${priorText}` : ""}; posted entries, ${basisText.toLowerCase()}`), false) };
-  }, [ledger, problem, prior, shown.from, shown.to, periodText, priorText, basisText]);
+    if (!operationsReport || problem) return undefined;
+    return { report: operationsReport, table: statementTable("operations", "Statement of operations", operationsReport, periodNote(`${periodText}${priorText ? `, compared with ${priorText}` : ""}; posted entries, ${basisText.toLowerCase()}`), false) };
+  }, [operationsReport, problem, periodText, priorText, basisText]);
 
   const balanceSheet = useMemo(() => {
-    if (!ledger || problem) return undefined;
-    const report = prior
-      ? buildComparisonReport("balance_sheet", ledger, singlePeriod(COMPARISON_CURRENT, formatDate(shown.to), shown.from, shown.to), singlePeriod(COMPARISON_PRIOR, formatDate(prior.to), prior.from, prior.to))
-      : buildBooksReport("balance_sheet", { ...ledger, periods: [singlePeriod(COMPARISON_CURRENT, formatDate(shown.to), shown.from, shown.to)] });
-    return statementTable("balance-sheet", "Balance sheet", report, periodNote(`As at ${formatDate(shown.to)}${prior ? `, compared with ${formatDate(prior.to)}` : ""}; posted entries, ${basisText.toLowerCase()}`), true);
-  }, [ledger, problem, prior, shown.from, shown.to, basisText]);
+    if (!balanceSheetReport || problem) return undefined;
+    return statementTable("balance-sheet", "Balance sheet", balanceSheetReport, periodNote(`As at ${formatDate(shown.to)}${prior ? `, compared with ${formatDate(prior.to)}` : ""}; posted entries, ${basisText.toLowerCase()}`), true);
+  }, [balanceSheetReport, problem, prior, shown.to, basisText]);
 
   const budget = useMemo(() => {
-    if (!books || !ledger || problem) return undefined;
-    const ranges = [{ id: "range", label: periodText, start: shown.from, end: shown.to }];
-    const report = buildBudgetVsActual({ ...ledger, budgets: books.budgets as BudgetLineRow[], fiscalYearEnd: settings?.fiscalYearEnd ?? society.fiscalYearEnd ?? null, ranges });
+    const report = budgetResult.report;
+    if (!report || problem) return undefined;
+    const ranges = budgetRanges;
     const columns = budgetTableColumns(report, ranges);
     const table: BoardTable = {
       id: "budget",
@@ -182,21 +191,25 @@ function BoardReportBody({ society, societyId, isSociety, today }: { society: So
       notes: periodNote(`${periodText}; each budget line's share of these months, against posted entries, ${basisText.toLowerCase()}. A difference is positive when it is good news`),
     };
     return { report, table };
-  }, [books, ledger, problem, periodText, shown.from, shown.to, settings?.fiscalYearEnd, society.fiscalYearEnd, basisText]);
+  }, [budgetResult.report, budgetRanges, problem, periodText, basisText]);
 
-  const cash = useMemo(() => (ledger && !problem ? cashTable(cashPositionByAccount(ledger, shown.from, shown.to), shown, periodNote(`${periodText}; cash and bank accounts in the books, posted entries`)) : undefined), [ledger, problem, shown, periodText]);
+  const cash = useMemo(() => (figures && !problem ? cashTable(figures.cash, shown, periodNote(`${periodText}; cash and bank accounts in the books, posted entries`)) : undefined), [figures, problem, shown, periodText]);
   const fundTableData = useMemo(() => {
-    if (!ledger || !funds || problem) return undefined;
-    const movement = fundMovement({ ...ledger, funds, from: shown.from, to: shown.to });
-    return fundTable(movement.rows, movement.totals, currency, periodNote(`${periodText}; net assets of each fund from posted entries tagged to it, ${basisText.toLowerCase()}`));
-  }, [ledger, funds, problem, shown.from, shown.to, currency, periodText, basisText]);
+    if (!figures || problem) return undefined;
+    return fundTable(figures.funds.rows, figures.funds.totals, currency, periodNote(`${periodText}; net assets of each fund from posted entries tagged to it, ${basisText.toLowerCase()}`));
+  }, [figures, problem, currency, periodText, basisText]);
   const grantTableData = useMemo(() => (grants ? grantTable(grants, ["Received and spent since each grant began, from the transactions linked to it (to date, not only this period)."]) : undefined), [grants]);
   const agingAsOf = shown.to;
-  const receivablesTable = useMemo(() => (receivables.documents ? agingTable(buildAgingReport(receivables.documents.rows, { kind: "receivable", asOf: agingAsOf, currency }), periodNote(`As of ${formatDate(agingAsOf)}; sent invoices not yet paid, aged by due date`)) : undefined), [receivables.documents, agingAsOf, currency]);
+  const receivablesTable = useMemo(
+    () => (receivables.documents && creditsResult
+      ? agingTable(buildAgingReport(receivables.documents.rows, { kind: "receivable", asOf: agingAsOf, currency, credits: creditsResult.credits }), periodNote(`As of ${formatDate(agingAsOf)}; sent invoices not yet paid, aged by due date, less customer credit not yet applied`))
+      : undefined),
+    [receivables.documents, creditsResult, agingAsOf, currency],
+  );
   const payablesTable = useMemo(() => (payables.documents ? agingTable(buildAgingReport(payables.documents.rows, { kind: "payable", asOf: agingAsOf, currency }), periodNote(`As of ${formatDate(agingAsOf)}; approved bills not yet paid, aged by due date`)) : undefined), [payables.documents, agingAsOf, currency]);
   const claimsData = useMemo(() => (claims && !problem ? claimsByPerson(claims, shown.from, shown.to) : undefined), [claims, problem, shown.from, shown.to]);
   const claimsTableData = useMemo(() => (claimsData ? claimsTable(claimsData.rows, claimsData.currencies.includes(currency) ? currency : claimsData.currencies[0] ?? currency, periodNote(`Waiting and approved as of today; paid between ${periodText}`)) : undefined), [claimsData, currency, periodText]);
-  const notableEntriesList = useMemo(() => (ledger && !problem ? notableEntries(ledger, shown.from, shown.to) : undefined), [ledger, problem, shown.from, shown.to]);
+  const notableEntriesList = problem ? undefined : figuresResult.notable ?? undefined;
   const unreconciled = needsYou.result?.counts.accountsUnreconciled;
 
   const notable = useMemo<NotableItem[]>(() => [
@@ -294,13 +307,17 @@ function BoardReportBody({ society, societyId, isSociety, today }: { society: So
       </div>
       <div className="financials-snapshot board-report__status" role="status">
         <span className="financials-snapshot__text">
-          {complete.error
-            ? <span className="field__error">{complete.error}</span>
-            : books
-              ? <>Figures from the books as loaded at {formatDateTime(books.loadedAtISO)}.<span className="finance-label-wide"> Refresh after posting or editing entries.</span></>
-              : `Loading the books: ${complete.progress.toLocaleString()} records…`}
+          {source === "snapshot"
+            ? complete.error
+              ? <span className="field__error">{complete.error}</span>
+              : books
+                ? <>Figures from the books as loaded at {formatDateTime(books.loadedAtISO)}.<span className="finance-label-wide"> Refresh after posting or editing entries.</span></>
+                : `Loading the books: ${complete.progress.toLocaleString()} records…`
+            : source === "pending"
+              ? "Loading the figures…"
+              : <>Statements from the stored monthly totals, always current.<span className="finance-label-wide">{receivables.documents ? ` Invoices and bills as loaded at ${formatDateTime(receivables.documents.loadedAtISO)}.` : ""}</span></>}
         </span>
-        <button type="button" className="btn btn--sm" onClick={() => { complete.refresh(); receivables.refresh(); payables.refresh(); }}>
+        <button type="button" className="btn btn--sm" onClick={() => { if (source === "snapshot") complete.refresh(); receivables.refresh(); payables.refresh(); }}>
           <RefreshCw size={12} aria-hidden="true" /> Refresh
         </button>
       </div>
@@ -328,7 +345,7 @@ function BoardReportBody({ society, societyId, isSociety, today }: { society: So
             basis={<>{periodText}{priorText ? <> beside {priorText}</> : null} · posted entries, {basisText.toLowerCase()} · {currency}</>}
             summary={opsTotals === undefined ? undefined : <>Excess (deficiency) <Money cents={opsTotals} currency={currency} trimWholeCents signDisplay="exceptZero" /></>}
           >
-            <BoardTableView table={operations?.table} loading={!books} empty="Nothing posted in this period." onDrilldown={openDrill} />
+            <BoardTableView table={operations?.table} loading={opsResult.loading} empty="Nothing posted in this period." onDrilldown={openDrill} />
           </BoardReportSection>
 
           <BoardReportSection
@@ -341,7 +358,7 @@ function BoardReportBody({ society, societyId, isSociety, today }: { society: So
             {budget && budget.report.budgetLineCount === 0 ? (
               <p className="muted">No budget covers {periodText}. <Link to="/app/financials/budgets">Set a budget</Link> to compare it with the books.</p>
             ) : (
-              <BoardTableView table={budget?.table} loading={!books} empty="Nothing budgeted or posted in this period." onDrilldown={openDrill} />
+              <BoardTableView table={budget?.table} loading={budgetResult.loading} empty="Nothing budgeted or posted in this period." onDrilldown={openDrill} />
             )}
           </BoardReportSection>
 
@@ -351,7 +368,7 @@ function BoardReportBody({ society, societyId, isSociety, today }: { society: So
             basis={<>As at {formatDate(shown.to)}{prior ? <> beside {formatDate(prior.to)}</> : null} · posted entries, {basisText.toLowerCase()}</>}
             summary="Assets, liabilities and net assets"
           >
-            <BoardTableView table={balanceSheet} loading={!books} empty="Nothing posted by this date." onDrilldown={openDrill} defaultCollapsed />
+            <BoardTableView table={balanceSheet} loading={sheetResult.loading} empty="Nothing posted by this date." onDrilldown={openDrill} defaultCollapsed />
           </BoardReportSection>
 
           <BoardReportSection
@@ -362,7 +379,7 @@ function BoardReportBody({ society, societyId, isSociety, today }: { society: So
             summary={cashClosing === undefined ? undefined : <>At the end <Money cents={cashClosing} currency={currency} trimWholeCents /></>}
             actions={<Link className="btn btn--sm btn--ghost" to="/app/reconciliation">Reconciliation</Link>}
           >
-            <BoardTableView table={cash} loading={!books} empty="No cash or bank account has a balance or movement in the books." onDrilldown={openDrill} />
+            <BoardTableView table={cash} loading={loadingFigures} empty="No cash or bank account has a balance or movement in the books." onDrilldown={openDrill} />
           </BoardReportSection>
 
           <BoardReportSection
@@ -373,7 +390,7 @@ function BoardReportBody({ society, societyId, isSociety, today }: { society: So
             actions={<Link className="btn btn--sm btn--ghost" to="/app/financials/reports/funds">Statements by fund</Link>}
           >
             <h3 className="board-section__subhead">Net assets by fund</h3>
-            <BoardTableView table={fundTableData} loading={!books || !funds} empty="Nothing is posted to a fund." />
+            <BoardTableView table={fundTableData} loading={loadingFigures || !funds} empty="Nothing is posted to a fund." />
             <h3 className="board-section__subhead">Restricted grants</h3>
             <BoardTableView table={grantTableData} loading={grants === undefined} empty="No awarded or active grant has a restricted purpose." />
             <p className="board-report__note muted">

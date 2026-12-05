@@ -39,7 +39,9 @@ import { RulesPendingNotice, TransactionsToolbarMenus } from "../features/financ
 import { notifyTransactionsChanged } from "../features/financials/transactions/transactionSnapshotSync";
 import { AddBankTransactionDrawer } from "../features/financials/reconciliation/AddBankTransactionDrawer";
 import { NeedsYouCard, useNeedsYou } from "../features/financials/insights/NeedsYouCard";
-import { fiscalYearChoices, ledgerAssetsToDate, ledgerTotalsForWindow, type AccountingBasis } from "../features/financials/insights/ledgerYear";
+import { fiscalYearChoices, type AccountingBasis } from "../features/financials/insights/ledgerYear";
+import { useLedgerFigures } from "../features/financials/reports/useStoredReports";
+import type { FundOption } from "../features/financials/reports/types";
 import { formatNeedsYouCount } from "../../shared/financeNeedsYou";
 import type { ReferenceNames } from "../../shared/functions/financeHome";
 import { TransactionsExportDialog } from "../features/financials/transactions/TransactionsExportDialog";
@@ -472,19 +474,28 @@ export function FinancialsPage() {
   const activeMonthlyCents = activeOperatingSubscriptions.reduce((sum, row) => sum + (row.monthlyEstimateCents ?? monthlyEstimateCents(row)), 0);
   const plannedMonthlyCents = plannedOperatingSubscriptions.reduce((sum, row) => sum + (row.monthlyEstimateCents ?? monthlyEstimateCents(row)), 0);
   const projectedMonthlyCents = activeMonthlyCents + plannedMonthlyCents;
-  // Ledger figures for one fiscal year (the current one unless chosen), from the snapshot already loaded.
+  // Ledger figures for one fiscal year (the current one unless chosen): from the stored totals
+  // (storedReports:ledgerFigures), or from the snapshot when they can't serve, with the same functions.
   const overviewToday = society ? organizationTodayISO(society) : "";
   const ledgerYears = useMemo(() => (overviewToday ? fiscalYearChoices(overviewToday, society?.fiscalYearEnd) : []), [overviewToday, society?.fiscalYearEnd]);
   const ledgerYear = ledgerYears.find((year) => year.label === ledgerYearLabel) ?? ledgerYears[0];
   const books = sources.books;
   const booksBasis: AccountingBasis = booksSettings?.accountingBasis === "cash" ? "cash" : "accrual";
-  const ledgerInput = useMemo(
-    () => (books ? { accounts: books.accounts, entries: books.entries, lines: books.lines, basis: booksBasis, currency } : null),
-    [books, booksBasis, currency],
-  );
-  const ledgerYearTotals = useMemo(() => (ledgerInput && ledgerYear ? ledgerTotalsForWindow(ledgerInput, ledgerYear) : null), [ledgerInput, ledgerYear]);
-  const ledgerAssetCents = useMemo(() => (ledgerInput && overviewToday ? ledgerAssetsToDate(ledgerInput, overviewToday) : 0), [ledgerInput, overviewToday]);
-  const hasLedgerLines = Boolean(books && books.lines.length > 0);
+  const overviewFunds = useQuery(api.accounting.fundRestrictions, society && onOverview ? { societyId: society._id } : "skip") as FundOption[] | undefined;
+  const ledgerFigures = useLedgerFigures({
+    societyId: society?._id ?? "",
+    from: ledgerYear?.start ?? "",
+    to: ledgerYear?.end ?? "",
+    asOf: overviewToday,
+    basis: booksBasis,
+    currency,
+    funds: overviewFunds,
+    enabled: Boolean(society && onOverview && booksSettings !== undefined && ledgerYear && overviewToday),
+  });
+  const figures = ledgerFigures.figures;
+  const ledgerYearTotals = figures?.totals ?? null;
+  const ledgerAssetCents = figures?.assetsCents ?? 0;
+  const hasLedgerLines = (figures?.postedLineCount ?? 0) > 0 || Boolean(books && books.lines.length > 0);
   const investedReserves = useInvestedReserves(society?._id);
 
   if (society === undefined) return <PageLoading />;
@@ -505,7 +516,7 @@ export function FinancialsPage() {
     </p>
   );
   const ledgerNetCents = ledgerYearTotals?.netCents ?? 0;
-  const ledgerTiles = !books && !sources.error ? [
+  const ledgerTiles = !figures && !sources.error && !ledgerFigures.snapshot.error ? [
     <StatTile key="ledger-revenue" label={`Revenue · ${yearLabel}`} value={loadingValue} />,
     <StatTile key="ledger-expenses" label={`Expenses · ${yearLabel}`} value={loadingValue} />,
     <StatTile key="ledger-net" label={`Net · ${yearLabel}`} value={loadingValue} />,
@@ -800,8 +811,8 @@ export function FinancialsPage() {
           afterStats={
             <div className="overview-cards">
               <OwedCard result={needsYou.result} loading={needsYou.loading} />
-              <BudgetSummaryCard books={books} year={ledgerYear} today={todayISO} basis={booksBasis} currency={currency} fiscalYearEnd={society.fiscalYearEnd} />
-              <RestrictedMoneyCard societyId={society._id} bankAccounts={hub?.restrictedAccounts} bankLoading={!hub && !sources.error} books={books} basis={booksBasis} currency={currency} today={todayISO} />
+              <BudgetSummaryCard societyId={society._id} year={ledgerYear} today={todayISO} basis={booksBasis} currency={currency} fiscalYearEnd={society.fiscalYearEnd} />
+              <RestrictedMoneyCard societyId={society._id} bankAccounts={hub?.restrictedAccounts} bankLoading={!hub && !sources.error} fundBalances={figures?.restricted} basis={booksBasis} currency={figures?.currency ?? currency} />
             </div>
           }
         />

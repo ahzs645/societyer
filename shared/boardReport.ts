@@ -18,8 +18,54 @@
  * Pure TypeScript; scripts/check-board-report.ts covers it.
  */
 import { isCashAccount, ledgerSet, type LedgerSetInput } from "./booksReports";
+import { accountSection } from "./accountHierarchy";
 import type { BudgetReport, BudgetReportRow } from "./budgetVsActual";
 import { isClosingEntry, netAssetsByFund, UNRESTRICTED_FUND, type FundInfo } from "./fundStatements";
+
+/* ------------------------------------------------ the overview's year figures */
+
+export type LedgerYearTotals = {
+  revenueCents: number;
+  expenseCents: number;
+  netCents: number;
+  /** Posted lines counted in the window (none: the ledger has nothing for that year). */
+  lineCount: number;
+  currency: string;
+};
+
+/**
+ * Revenue, expenses and their net from posted journal lines dated inside the
+ * window, on the books' basis (an invoice counts once) and in one currency;
+ * the year-end closing entry is left out as the statements do. A stand-in
+ * line of the stored totals counts as the journal lines it stands for.
+ */
+export function ledgerTotalsForWindow(input: Omit<LedgerSetInput, "filter">, window: { start: string; end: string }): LedgerYearTotals {
+  const set = ledgerSet(input);
+  let revenueCents = 0;
+  let expenseCents = 0;
+  let lineCount = 0;
+  for (const row of set.all) {
+    const date = String(row.entry.date);
+    if (date < window.start || date > window.end) continue;
+    const section = accountSection(row.account.accountType);
+    if (section === "income") revenueCents -= row.signed;
+    else if (section === "expenses") expenseCents += row.signed;
+    else continue;
+    lineCount += row.line.standsFor ?? 1;
+  }
+  return { revenueCents, expenseCents, netCents: revenueCents - expenseCents, lineCount, currency: set.currency };
+}
+
+/** Asset, bank and credit balances from every posted line to date (a balance has no period). */
+export function ledgerAssetsToDate(input: Omit<LedgerSetInput, "filter">, today: string): number {
+  const set = ledgerSet(input);
+  let cents = 0;
+  for (const row of set.all) {
+    if (String(row.entry.date) > today) continue;
+    if (["Asset", "Bank", "Credit"].includes(String(row.account.accountType))) cents += row.signed;
+  }
+  return cents;
+}
 
 /* ------------------------------------------------- budget: largest differences */
 

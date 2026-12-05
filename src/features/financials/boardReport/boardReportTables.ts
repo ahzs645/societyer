@@ -158,15 +158,17 @@ const AGING_SHOWN = 6;
 /** An aging summary: the largest balances by customer or vendor, the rest together, and the totals by age. */
 export function agingTable(report: AgingReport, notes: string[]): BoardTable {
   const party = report.kind === "payable" ? "Vendor" : "Customer";
+  // Receivables with customer credit held: its own negative column and a net total, as on the Reports page's aging.
   const columns: ReportColumn[] = [
     ...report.buckets.map((bucket) => ({ id: bucket.id, label: bucket.overdue ? `${bucket.label} days` : bucket.label, title: bucket.overdue ? `${bucket.label} days overdue` : "Not yet due" })),
     { id: "overdue", label: "Overdue" },
-    { id: "total", label: "Total", emphasis: true },
+    ...(report.hasCredits ? [{ id: "credit", label: "Unapplied credit", title: "Customer credit held, not yet applied to an invoice" }] : []),
+    report.hasCredits ? { id: "total", label: "Net owed", title: "Open invoices less unapplied credit", emphasis: true } : { id: "total", label: "Total", emphasis: true },
   ];
   const shown = report.rows.slice(0, AGING_SHOWN);
   const rest = report.rows.slice(AGING_SHOWN);
-  const values = (row: { values: Record<string, number>; overdueCents: number; totalCents: number }) => ({ ...row.values, overdue: row.overdueCents, total: row.totalCents });
-  const sum = (key: string) => rest.reduce((total, row) => total + (key === "overdue" ? row.overdueCents : key === "total" ? row.totalCents : row.values[key] ?? 0), 0);
+  const values = (row: { values: Record<string, number>; overdueCents: number; totalCents: number; unappliedCreditCents: number }) => ({ ...row.values, overdue: row.overdueCents, ...(report.hasCredits ? { credit: row.unappliedCreditCents } : {}), total: row.totalCents });
+  const sum = (key: string) => rest.reduce((total, row) => total + (key === "overdue" ? row.overdueCents : key === "total" ? row.totalCents : key === "credit" ? row.unappliedCreditCents : row.values[key] ?? 0), 0);
   return {
     id: report.kind === "payable" ? "payables" : "receivables",
     title: report.kind === "payable" ? "Payables aging" : "Receivables aging",
@@ -176,7 +178,7 @@ export function agingTable(report: AgingReport, notes: string[]): BoardTable {
     rows: report.rows.length === 0 ? [] : [
       ...shown.map((row): ReportRow<DrillMeta> => ({ id: row.key, kind: "row", label: row.name, values: values(row) })),
       ...(rest.length ? [{ id: "others", kind: "row" as const, label: `${rest.length} other ${party.toLowerCase()}s`, values: Object.fromEntries(columns.map((column) => [column.id, sum(column.id)])) }] : []),
-      { id: "total", kind: "total", label: "Total", values: values({ values: report.totals.values, overdueCents: report.totals.overdueCents, totalCents: report.totals.totalCents }) },
+      { id: "total", kind: "total", label: "Total", values: values({ values: report.totals.values, overdueCents: report.totals.overdueCents, totalCents: report.totals.totalCents, unappliedCreditCents: report.totals.unappliedCreditCents }) },
     ],
     comparison: null,
     currency: report.currency,

@@ -27,6 +27,7 @@ import { todayDateOnly } from "../dateOnly";
 import {
   ACCOUNTING_BASES,
   BOOKS_REPORT_KINDS,
+  COMPARISON_CURRENT,
   REPORT_FREQUENCIES,
   buildReportPeriods,
   LEDGER_SOURCE_KINDS,
@@ -49,8 +50,11 @@ import { CLOSING_ENTRY_SOURCES, INTERFUND_TRANSFER_SOURCE, type FundColumnMode, 
 import type { BudgetGroupBy, BudgetLineRow, BudgetRange } from "../budgetVsActual";
 import { YEAR_END_CLOSE_SOURCE } from "../booksReports";
 import {
+  ledgerFiguresBoundaries,
   rangeBoundaries,
+  rangeNotableEntries,
   statementServed,
+  storedLedgerFigures,
   storedBudgetVsActual,
   storedComparison,
   storedFundStatement,
@@ -168,7 +172,7 @@ export async function storedLedgerFor(ctx: PortableQueryCtx, societyId: string, 
  */
 export async function statementPortable(
   ctx: PortableQueryCtx,
-  args: { societyId: string; report: string; from: string; to: string; frequency: string; basis?: string; currency?: string; filter?: ReportFilterArg; asOf?: string; compare?: { current: RangeArg; prior: RangeArg } },
+  args: { societyId: string; report: string; from: string; to: string; frequency: string; basis?: string; currency?: string; filter?: ReportFilterArg; asOf?: string; compare?: { current: RangeArg; prior: RangeArg }; period?: RangeArg },
 ) {
   await requirePermissionPortable(ctx, args.societyId, "financials:read");
   if (!(BOOKS_REPORT_KINDS as readonly string[]).includes(args.report)) throw new Error("Unsupported report.");
@@ -190,7 +194,11 @@ export async function statementPortable(
     const report = storedComparison(kind, { basis, currency: args.currency ?? null, filter: filter ?? null }, singlePeriod("current", current.label, current.start, current.end), singlePeriod("prior", prior.label, prior.start, prior.end), ledger);
     return { available: true as const, comparison: report };
   }
-  const periods = buildReportPeriods({ from: args.from, to: args.to, frequency: args.frequency as ReportFrequency, today: requireDate(args.asOf, "Report date") ?? todayDateOnly(), fiscalCalendar: calendar });
+  // `period`: the range as one column under its own label (the board report's statements).
+  if (args.period && (!isIsoDate(args.period.start) || !isIsoDate(args.period.end) || args.period.start > args.period.end)) throw new Error("Choose a valid report range.");
+  const periods = args.period
+    ? [singlePeriod(COMPARISON_CURRENT, args.period.label, args.period.start, args.period.end)]
+    : buildReportPeriods({ from: args.from, to: args.to, frequency: args.frequency as ReportFrequency, today: requireDate(args.asOf, "Report date") ?? todayDateOnly(), fiscalCalendar: calendar });
   const ledger = await storedLedgerFor(ctx, args.societyId, { boundaries: reportBoundaries(periods), cash: kind === "cash_flow" });
   if (!ledger) return notStored("not_built");
   const refusal = statementServed(kind, filter, ledger);
@@ -267,6 +275,41 @@ export async function fundStatementPortable(ctx: PortableQueryCtx, args: { socie
     to: args.to,
   }, ledger);
   return { available: true as const, statement };
+}
+
+/**
+ * The board report's and overview's own figures for [from, to]: cash by
+ * account, fund movement, restricted fund net assets and asset balances as
+ * at `asOf` (default `to`), revenue and expenses, and (`notable`) the
+ * period's notable entries, which read the period's own lines and entries by
+ * date (two index ranges).
+ */
+export async function ledgerFiguresPortable(ctx: PortableQueryCtx, args: { societyId: string; from: string; to: string; asOf?: string; basis?: string; currency?: string; notable?: boolean }) {
+  await requirePermissionPortable(ctx, args.societyId, "financials:read");
+  if (!isIsoDate(args.from) || !isIsoDate(args.to) || args.from > args.to) throw new Error("Choose a valid date range.");
+  const asOf = requireDate(args.asOf, "As at date") ?? args.to;
+  const [ledger, defaultBasis, fundRows] = await Promise.all([
+    storedLedgerFor(ctx, args.societyId, { boundaries: ledgerFiguresBoundaries({ from: args.from, to: args.to, asOf }), carved: true }),
+    booksAccountingBasis(ctx, args.societyId),
+    ctx.db.query("fundRestrictions").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect(),
+  ]);
+  if (!ledger) return notStored("not_built");
+  const basis = requireBasis(args.basis, defaultBasis);
+  const funds = fundRows.map((fund) => projectCommerceSourceRow("fundRestrictions", fund) as unknown as { _id: string; name: string });
+  const figures = storedLedgerFigures({ basis, currency: args.currency ?? null, funds, from: args.from, to: args.to, asOf }, ledger);
+  if (!args.notable) return { available: true as const, figures, notable: null };
+  const [lines, entries] = await Promise.all([
+    datedPostedLines(ctx, args.societyId, args.from, args.to),
+    ctx.db.query("journalEntries").withIndex("by_society_status_date", (q) => q.eq("societyId", args.societyId).eq("status", "posted").gte("date", args.from).lte("date", args.to)).omitFields("rawJson").collect(),
+  ]);
+  const notable = rangeNotableEntries({
+    accounts: ledger.accounts,
+    entries: entries.map((entry) => projectCommerceSourceRow("journalEntries", entry) as unknown as BooksEntry),
+    lines: lines.map((line) => projectCommerceSourceRow("journalLines", line) as unknown as BooksLine),
+    basis,
+    currency: figures.currency,
+  }, args.from, args.to);
+  return { available: true as const, figures, notable };
 }
 
 /* ------------------------------------------------------------ drill-down */
