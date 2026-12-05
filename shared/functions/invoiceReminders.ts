@@ -37,6 +37,16 @@ type Row = { _id: string; societyId: string; [key: string]: any };
 
 const FAR_FUTURE = "9999-12-31T23:59:00.000Z";
 
+/** Runs the delivery pipeline may still pick up (or retry). */
+const UNFINISHED_RUN = new Set(["queued", "retry", "blocked", "working", "uncertain"]);
+
+/** Withdraw a prepared run nothing has been sent for: skipped, with its Outbox messages cancelled. */
+async function withdrawRun(ctx: PortableMutationCtx, run: Row, reason: string, at: string) {
+  const deliveries = (run.deliveries ?? []).map((delivery: Row) => ({ ...delivery, status: "skipped" }));
+  for (const delivery of deliveries) if (delivery.pendingEmailId) await ctx.db.patch(delivery.pendingEmailId, { status: "cancelled", providerState: "skipped", notes: reason });
+  await ctx.db.patch(run._id, { status: "skipped", deliveries, lastError: reason, leaseToken: undefined, leaseUntilISO: undefined, updatedAtISO: at, history: [...(run.history ?? []), { atISO: at, event: "skipped", detail: reason }].slice(-150) });
+}
+
 function nowISO() {
   return new Date().toISOString();
 }
@@ -222,8 +232,19 @@ export async function sendInvoicePortable(ctx: PortableMutationCtx, args: { id: 
   const sendDate = args.sendDate ?? today;
   if (!isCalendarDate(sendDate) || sendDate < today) throw new Error("Choose today or a later date to send.");
   if (sendDate > addDays(today, 365)) throw new Error("Choose a send date within a year.");
-  // An earlier send that hasn't gone out yet is replaced, so the invoice is never emailed twice by mistake.
-  const pending = ((await ctx.db.query("billingAutomationSchedules").withIndex("by_society_kind_source", (q) => q.eq("societyId", societyId).eq("kind", "invoice_send").eq("sourceId", invoice._id)).take(20)) as Row[]).filter((row) => row.active);
+  // An earlier send that hasn't gone out yet is replaced, so the invoice is never emailed twice by mistake:
+  // one still waiting for its date is cancelled, and one already prepared but not accepted by the email
+  // provider (waiting to retry) is withdrawn. One part way through, or partly accepted, is left to finish.
+  const earlier = (await ctx.db.query("billingAutomationSchedules").withIndex("by_society_kind_source", (q) => q.eq("societyId", societyId).eq("kind", "invoice_send").eq("sourceId", invoice._id)).take(20)) as Row[];
+  const pending = earlier.filter((row) => row.active);
+  const unfinished: Row[] = [];
+  for (const row of earlier) {
+    const run = (await ctx.db.query("billingAutomationRuns").withIndex("by_schedule_occurrence", (q) => q.eq("scheduleId", row._id).eq("occurrenceKey", "send")).first()) as Row | null;
+    if (!run || !UNFINISHED_RUN.has(String(run.status))) continue;
+    const started = run.status === "working" || run.status === "uncertain" || (run.deliveries ?? []).some((delivery: Row) => delivery.status === "accepted" || delivery.submissionStartedAtISO);
+    if (started) throw new Error("An earlier email of this invoice is still being delivered. Check Invoices › Automation before sending it again.");
+    unfinished.push(run);
+  }
   if (invoice.status === "draft") {
     await issuePortable(ctx, { societyId, ids: [invoice._id] });
   }
@@ -231,6 +252,7 @@ export async function sendInvoicePortable(ctx: PortableMutationCtx, args: { id: 
   const owner = await principalUserId(ctx, societyId);
   const at = nowISO();
   for (const row of pending) await ctx.db.patch(row._id, { active: false, nextRunAtISO: FAR_FUTURE, updatedAtISO: at });
+  for (const run of unfinished) await withdrawRun(ctx, run, "Replaced by a newer send of this invoice.", at);
   // The latest invoice fields (CC) are kept so reminders go to the same people.
   await ctx.db.patch(invoice._id, {
     ccEmails: cc,
@@ -253,9 +275,16 @@ export async function sendInvoicePortable(ctx: PortableMutationCtx, args: { id: 
  * CC, with the PDF. A second click the same day doesn't queue another.
  */
 export async function queueReminderEmail(ctx: PortableMutationCtx, invoice: Row, input: { today: string; balanceCents: number; userId: string; at: string }) {
-  const existing = ((await ctx.db.query("billingAutomationSchedules").withIndex("by_society_kind_source", (q) => q.eq("societyId", invoice.societyId).eq("kind", "invoice_reminder").eq("sourceId", invoice._id)).take(20)) as Row[])
-    .find((row) => !row.autoReminder && row.emailMessage && row.nextLocalDate === input.today);
+  const manual = ((await ctx.db.query("billingAutomationSchedules").withIndex("by_society_kind_source", (q) => q.eq("societyId", invoice.societyId).eq("kind", "invoice_reminder").eq("sourceId", invoice._id)).take(20)) as Row[])
+    .filter((row) => !row.autoReminder && row.emailMessage);
+  const existing = manual.find((row) => row.nextLocalDate === input.today);
   if (existing) return existing._id;
+  // An earlier reminder still on its way (waiting to retry after a failure) goes out instead of a second one.
+  for (const row of manual) {
+    if (row.active) return row._id;
+    const run = (await ctx.db.query("billingAutomationRuns").withIndex("by_schedule_occurrence", (q) => q.eq("scheduleId", row._id).eq("occurrenceKey", `manual:${row.nextLocalDate}`)).first()) as Row | null;
+    if (run && UNFINISHED_RUN.has(String(run.status))) return row._id;
+  }
   const organization = await organizationOf(ctx, invoice.societyId);
   const email = reminderEmail({
     number: String(invoice.number), organizationName: String(organization?.name ?? "Our organization"), customerName: String(invoice.billToName),

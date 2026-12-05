@@ -509,6 +509,7 @@
     "test:customer-credit": "tsx scripts/check-customer-credit.ts",
     "test:bank-matching": "tsx scripts/check-bank-matching.ts",
     "test:invoice-reminders": "tsx scripts/check-invoice-reminders.ts",
+    "test:invoice-delivery": "tsx scripts/check-invoice-delivery.ts",
     "test:document-kind-financials": "tsx scripts/check-document-kind-financials.tsx",
     "test:advanced-document-pdf": "tsx scripts/check-advanced-document-pdf.tsx",
     "test:billing-operations-ui": "playwright test --config playwright.billing-operations.config.ts",

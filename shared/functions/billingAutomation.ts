@@ -262,13 +262,23 @@ export async function claimRunPortable(ctx: PortableMutationCtx, { societyId, id
   const schedule = await owned(ctx, "billingAutomationSchedules", run.scheduleId, societyId), settings = await settingsFor(ctx, societyId);
   if (run.status === "accepted" && !run.finalizedAtISO) return { ...run, alreadyAccepted: true, leaseToken: run.leaseToken, schedule, settings };
   if (["accepted", "skipped", "failed", "uncertain"].includes(run.status) || run.nextAttemptAtISO > at || (run.leaseUntilISO && run.leaseUntilISO > at)) return null;
-  const blocked = senderBlock(settings, schedule);
+  // A one-off email (a queued invoice send, a reminder someone asked for, a
+  // remittance advice) and each automatic reminder stop their schedule once
+  // their run is prepared: that is "done", not a pause, so the run still goes
+  // (and is retried) after it. Turning automatic reminders off is honoured below.
+  const preparedOnce = schedule.kind === "invoice_send" || schedule.kind === "remittance_advice" || (schedule.kind === "invoice_reminder" && Boolean(schedule.autoReminder || schedule.emailMessage));
+  const blocked = senderBlock(settings, preparedOnce ? { ...schedule, active: true } : schedule);
   if (blocked) { await ctx.db.patch(id, { status: "blocked", lastError: blocked, nextAttemptAtISO: billingRetryAt(at, 1), updatedAtISO: at }); return null; }
   if (run.invoiceId) {
     const invoice = await ctx.db.get(run.invoiceId, "invoices");
-    if (!invoice || invoice.societyId !== societyId || invoice.status === "void" || (schedule.kind === "invoice_reminder" && (invoice.status !== "sent" || Number(invoice.totalCents) <= Number(invoice.paidCents ?? 0)))) {
+    // A reminder needs a sent invoice with a balance: for the reminder pipeline's own schedules computed as it
+    // does (and automatic ones only while reminders are on), for older saved schedules from the stored totals.
+    const reminderNotWanted = schedule.kind === "invoice_reminder" && invoice && (preparedOnce
+      ? reminderBlock(invoiceReminderState(invoice as { _id: string; societyId: string })) !== null || (schedule.autoReminder && !invoice.autoReminders)
+      : invoice.status !== "sent" || Number(invoice.totalCents) <= Number(invoice.paidCents ?? 0));
+    if (!invoice || invoice.societyId !== societyId || invoice.status === "void" || reminderNotWanted) {
       const deliveries = run.deliveries.map((delivery: any) => delivery.status === "accepted" ? delivery : { ...delivery, status: "skipped" });
-      const reason = "Invoice no longer requires this delivery (unsent or paid reminder, void or deleted invoice).";
+      const reason = "Invoice no longer requires this delivery (unsent or paid reminder, reminders turned off, void or deleted invoice).";
       for (const delivery of deliveries) if (delivery.status === "skipped" && delivery.pendingEmailId) await ctx.db.patch(delivery.pendingEmailId, { status: "cancelled", providerState: "skipped", notes: reason });
       await ctx.db.patch(id, { status: "skipped", deliveries, lastError: reason, history: history(run, "skipped", reason), updatedAtISO: at }); return null;
     }
@@ -312,7 +322,7 @@ export async function retryRunPortable(ctx: PortableMutationCtx, { societyId, id
 export async function getRunPortable(ctx: PortableQueryCtx, { societyId, id }: { societyId: string; id: string }) { await writer(ctx, societyId); return owned(ctx, "billingAutomationRuns", id, societyId); }
 
 /** Local workspaces use the same durable jobs, with a real native email adapter. No simulated acceptance. */
-export async function deliverLocalPortable(ctx: PortableMutationCtx, args: { societyId: string; id: string; pdfBase64?: string; fileName?: string; documentSnapshot?: any }) {
+export async function deliverLocalPortable(ctx: PortableMutationCtx, args: { societyId: string; id: string; pdfBase64?: string; fileName?: string; documentSnapshot?: any; /** Test runtime only (claimRunPortable ignores it elsewhere). */ atISO?: string }) {
   if (ctx.principal.runtime === "convex-hosted") throw new Error("Hosted delivery must run in the server action.");
   const claimed = await claimRunPortable(ctx, args); if (!claimed) return { accepted: 0, status: "not_due" };
   if (claimed.alreadyAccepted) { await finalizeRunPortable(ctx, args); return { accepted: claimed.deliveries.length, status: "accepted" }; }
