@@ -1,4 +1,5 @@
 import type { EarlierStatementBlocker, PeriodStatus } from "../../../../shared/reconciliationPeriods";
+import type { StatementPdfComparisonView, StoredStatementRead } from "../../../../shared/statementPdf/stored";
 
 export type ReconAccount = {
   _id: string;
@@ -50,6 +51,8 @@ export type ReconPeriod = {
   unclearedCount: number;
   transactionCount: number;
   transactionIds: string[];
+  /** Started from a statement PDF. */
+  hasStatementRead?: boolean;
 };
 
 export type ReconPeriodsData = { accounts: ReconAccount[]; periods: ReconPeriod[] };
@@ -59,6 +62,9 @@ export type ReconAccountExtras = {
   suggestedOpeningBalanceCents?: number;
   suggestedStartDate?: string;
   archived?: boolean;
+  /** From the Accounts page, to match a statement PDF to its account. */
+  institution?: string;
+  lastFour?: string;
 };
 
 export type MonthStatusRow = {
@@ -233,4 +239,9 @@ export type StatementData = {
   bankRows: StatementBankRow[];
   previousPeriod: StatementNeighbour;
   nextPeriod: StatementNeighbour;
+  /** The statement PDF the reconciliation was started from, with its lines compared when they added up. */
+  statementPdf?: StatementPdfData | null;
 };
+
+/** reconciliation.statement's `statementPdf` (shared/statementPdf/stored.ts). */
+export type StatementPdfData = Omit<StoredStatementRead, "lines"> & { comparison: StatementPdfComparisonView | null };

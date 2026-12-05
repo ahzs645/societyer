@@ -243,6 +243,7 @@
     "test:transaction-rules": "tsx scripts/check-transaction-rules.ts && tsx scripts/check-finance-workflows.ts && tsx scripts/check-banking-workflows.ts && tsx scripts/check-bank-account-merge.ts",
     "test:rule-jobs": "tsx scripts/check-rule-jobs.ts",
     "test:reconciliation-ledger": "tsx scripts/check-reconciliation-ledger.ts",
+    "test:statement-pdf": "tsx scripts/check-statement-pdf.ts",
     "test:notification-settings": "tsx scripts/check-notification-settings.ts",
     "test:approval-rules": "tsx scripts/check-approval-rules.ts",
     "test:finance-security": "tsx scripts/check-finance-security.ts",

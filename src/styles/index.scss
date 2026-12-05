@@ -106,6 +106,7 @@
 @use "record-table-extras";
 @use "finance-workflows";
 @use "reconciliation-books";
+@use "reconciliation-statement-pdf";
 // Shell navigation: two-level sidebar, icon rail, activation pill, breadcrumbs, shortcuts.
 @use "shell-nav";
 @use "record-table-virtual";

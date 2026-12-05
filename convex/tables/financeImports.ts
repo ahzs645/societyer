@@ -58,7 +58,7 @@ export const financeImportTables = {
     // The account chosen and, after merge routing, the account the lines landed on.
     accountId: v.id("financialAccounts"),
     requestedAccountId: v.optional(v.id("financialAccounts")),
-    format: v.string(), // ofx | qfx | qbo | csv
+    format: v.string(), // ofx | qfx | qbo | csv | pdf
     fileName: v.string(),
     fileHash: v.optional(v.string()),
     layout: v.optional(v.string()), // known layout id or "saved" / "mapped"
@@ -72,6 +72,8 @@ export const financeImportTables = {
     categorized: v.number(),
     statementBalanceCents: v.optional(v.number()),
     statementBalanceDate: v.optional(v.string()),
+    // Lines added from a reconciliation's statement PDF ("Compared with the statement PDF").
+    reconciliationPeriodId: v.optional(v.id("reconciliationPeriods")),
     importedByName: v.string(),
     importedByUserId: v.optional(v.id("users")),
     createdAtISO: v.string(),

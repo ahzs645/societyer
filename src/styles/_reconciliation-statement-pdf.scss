@@ -1,0 +1,195 @@
+@use "tokens" as *;
+
+/* Starting a reconciliation from the statement PDF: the PDF beside the
+ * fields it filled in (above them, folded, on a phone), each value with the
+ * text it came from; and the "Compared with the statement PDF" card. */
+
+.recon-start__source {
+  display: grid;
+  gap: token(s-2);
+  margin: 0 0 token(s-3);
+  padding: token(s-3);
+  border: 1px solid token(border);
+  border-radius: token(r-md);
+}
+.recon-start__source-head { display: grid; gap: 2px; }
+.recon-start__source-label { font-weight: token(fw-semibold); font-size: token(fs-sm); }
+.recon-start__source-hint { font-size: token(fs-xs); }
+.recon-start__file-actions { display: flex; flex-wrap: wrap; gap: token(s-2); }
+.recon-start__file-button { position: relative; overflow: hidden; }
+.recon-start__file {
+  display: flex;
+  align-items: center;
+  gap: token(s-2);
+  min-width: 0;
+  font-size: token(fs-sm);
+}
+.recon-start__file-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: token(fw-medium); }
+.recon-start__drop {
+  padding: token(s-2) token(s-3);
+  border: 1px dashed token(border);
+  border-radius: token(r-md);
+  color: token(text-tertiary);
+  font-size: token(fs-xs);
+  text-align: center;
+}
+@media (pointer: coarse) {
+  .recon-start__drop { display: none; }
+  .recon-start__file-actions .btn, .recon-start__file .btn { min-height: 44px; }
+}
+
+/* Two columns on a wide dialog: the PDF stays in view while the fields scroll. */
+.recon-pdf {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 1fr);
+  gap: token(s-4);
+  align-items: start;
+  min-width: 0;
+}
+.recon-pdf__viewer {
+  position: sticky;
+  top: 0;
+  min-width: 0;
+  border: 1px solid token(border);
+  border-radius: token(r-md);
+  overflow: hidden;
+  background: token(bg-subtle);
+}
+.recon-pdf__preview {
+  display: flex;
+  flex-direction: column;
+  height: min(68vh, 760px);
+  min-height: 320px;
+  > .pdf-preview { flex: 1 1 auto; min-height: 0; }
+}
+.recon-pdf__form { min-width: 0; }
+.recon-pdf__summary {
+  display: flex;
+  align-items: center;
+  gap: token(s-2);
+  min-height: 44px;
+  padding: 0 token(s-3);
+  cursor: pointer;
+  font-size: token(fs-sm);
+  list-style: none;
+  &::-webkit-details-marker { display: none; }
+}
+.recon-pdf__summary-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: token(fw-medium); }
+.recon-pdf__summary-hint { flex-shrink: 0; font-size: token(fs-xs); }
+
+@media (max-width: 760px) {
+  .recon-pdf { grid-template-columns: minmax(0, 1fr); gap: token(s-3); }
+  .recon-pdf__viewer { position: static; }
+  .recon-pdf__preview { height: 46vh; min-height: 240px; }
+}
+
+/* What the statement says, read from the PDF. */
+.recon-pdf__read { display: grid; gap: token(s-2); margin: 0 0 token(s-3); }
+.recon-pdf__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: token(s-2);
+  margin: 0;
+}
+.recon-pdf__fact {
+  min-width: 0;
+  padding: token(s-2) token(s-3);
+  border-radius: token(r-md);
+  background: token(bg-subtle);
+  dt { color: token(text-tertiary); font-size: token(fs-xs); }
+  dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px token(s-2);
+    margin: 2px 0 0;
+    font-size: token(fs-sm);
+    font-weight: token(fw-semibold);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+}
+.recon-pdf__show,
+.recon-pdf__source-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: token(accent-text);
+  font: inherit;
+  font-weight: token(fw-regular);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  &:hover { color: token(accent-primary); }
+}
+.recon-pdf__show { font-size: token(fs-xs); }
+.recon-pdf__source {
+  display: block;
+  margin-top: 4px;
+  color: token(text-secondary);
+  font-size: token(fs-xs);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  &--check { color: token(warn-text); }
+  &--unread { color: token(text-tertiary); }
+}
+.recon-pdf__source-link { font-size: token(fs-xs); }
+.recon-pdf__note { margin: 0; font-size: token(fs-xs); }
+@media (pointer: coarse) {
+  .recon-pdf__show, .recon-pdf__source-link { display: inline-flex; align-items: center; min-height: 44px; }
+}
+
+/* Compared with the statement PDF. */
+.recon-pdf-compare { margin-bottom: token(s-4); }
+.recon-pdf-compare__body { display: grid; gap: token(s-3); min-width: 0; }
+.recon-pdf-compare__figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: token(s-2);
+  margin: 0;
+}
+.recon-pdf-compare__figure {
+  min-width: 0;
+  padding: token(s-2) token(s-3);
+  border-radius: token(r-md);
+  background: token(bg-subtle);
+  dt { color: token(text-tertiary); font-size: token(fs-xs); }
+  dd {
+    margin: 2px 0 0;
+    font-size: token(fs-md);
+    font-weight: token(fw-semibold);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+.recon-pdf-compare__note {
+  display: flex;
+  align-items: flex-start;
+  gap: token(s-1);
+  margin: 0;
+  color: token(text-secondary);
+  font-size: token(fs-sm);
+  svg { flex-shrink: 0; margin-top: 2px; color: token(success); }
+}
+.recon-pdf-compare__action { display: flex; flex-wrap: wrap; gap: token(s-2); }
+.recon-pdf-compare__added {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token(s-1) token(s-2);
+  padding: token(s-2) token(s-3);
+  border-radius: token(r-md);
+  background: token(bg-subtle);
+  font-size: token(fs-sm);
+  > span:first-child { flex: 1 1 220px; min-width: 0; }
+}
+.recon-pdf-compare__added-actions { display: inline-flex; flex-wrap: wrap; gap: token(s-1); }
+.recon-pdf-compare__tabs { min-width: 0; }
+@media (max-width: 560px) {
+  .recon-pdf-compare__figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .recon-pdf-compare__action .btn { width: 100%; justify-content: center; min-height: 44px; }
+  .recon-pdf-compare__added > span:first-child { flex-basis: 100%; }
+  .recon-pdf-compare__added .btn { min-height: 44px; }
+}
