@@ -316,8 +316,8 @@ export const NAV_TREE: readonly NavTreeConfigEntry[] = [
       // Pre-authorized debit agreements belong to vendors; their "Debits to check" view opens from Vendors and Needs you.
       { to: "/app/bills/vendors", also: ["/app/financials/pre-authorized-debits"] },
       "/app/approvals",
-      "/app/financials/payment-batches",
-      "/app/financials/cheques",
+      // The cheque register opens from Payment batches (Money out holds at most eight rows).
+      { to: "/app/financials/payment-batches", also: ["/app/financials/cheques"] },
       "/app/payouts",
       "/app/spend-budgets",
       "/app/financials/receipt-inbox",

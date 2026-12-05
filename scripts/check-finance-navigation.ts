@@ -58,6 +58,9 @@ const OWNER: Record<string, string> = {
   "/app/bills/vendors": "/app/bills/vendors",
   "/app/approvals": "/app/approvals",
   "/app/financials/payment-batches": "/app/financials/payment-batches",
+  // The cheque register highlights Payment batches; the pre-authorized debits page, Vendors.
+  "/app/financials/cheques": "/app/financials/payment-batches",
+  "/app/financials/pre-authorized-debits": "/app/bills/vendors",
   "/app/payouts": "/app/payouts",
   "/app/spend-budgets": "/app/spend-budgets",
   "/app/financials/receipt-inbox": "/app/financials/receipt-inbox",

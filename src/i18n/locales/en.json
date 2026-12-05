@@ -206,6 +206,8 @@
     "subscriptions": "Subscriptions",
     "onlinePayments": "Online payments",
     "paymentBatches": "Payment batches",
+    "cheques": "Cheques",
+    "preauthorizedDebits": "Pre-authorized debits",
     "recurringSchedules": "Recurring schedules",
     "salesTax": "Sales tax",
     "budgets": "Budgets",
