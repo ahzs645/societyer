@@ -86,7 +86,7 @@ export function DepositRemainderChooser({ restCents, currency, options, hasInvoi
           )}
         </div>
       )}
-      {hasInvoices && options.incomeAllowed !== false && (
+      {hasInvoices && (
         <>
           <label className="bank-match__rest-option">
             <input type="radio" name="bank-match-rest" checked={state.kind === "income"} onChange={() => set({ kind: "income" })} />

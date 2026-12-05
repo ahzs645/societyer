@@ -188,7 +188,7 @@ export function creditHistory(credit: CustomerCreditLike): CreditHistoryEvent[] 
     key: `${credit._id}:received`,
     date: credit.date,
     kind: "received",
-    label: `${CUSTOMER_CREDIT_SOURCE_LABEL[credit.source]}${credit.sourceInvoiceNumber ? ` from ${credit.sourceInvoiceNumber}` : ""}${credit.reason ? `: ${credit.reason}` : ""}`,
+    label: `Received: ${CUSTOMER_CREDIT_SOURCE_LABEL[credit.source].toLowerCase()}${credit.sourceInvoiceNumber ? ` from ${credit.sourceInvoiceNumber}` : ""}`,
     amountCents: credit.amountCents,
   }];
   for (const row of credit.applications) {

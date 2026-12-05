@@ -122,6 +122,8 @@
 // The customer holds unused credit that could pay this invoice (shared/customerCredits.ts).
 .invoice-table__tag--credit { background: token(success-soft); color: token(green-11); white-space: nowrap; .money { color: inherit; } }
 .invoice-table__credit { display: block; color: token(green-11); font-size: token(fs-xs); }
+// On a phone card these sit in the meta line, between dots: inline, not on lines of their own.
+.record-phone-card__fact .invoice-table__overdue, .record-phone-card__fact .invoice-table__credit { display: inline; font-size: inherit; }
 .invoice-table__name { display: block; color: token(text-primary); }
 .invoice-table__sub { display: block; font-size: token(fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
 // Overdue is red here as on bills (StatusPill "overdue").

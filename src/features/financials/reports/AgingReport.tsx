@@ -191,7 +191,7 @@ export function AgingReport({ kind, context, today }: { kind: AgingKind; context
     if (!report) return [{ id: "loading", label: "", title: "Loading" }];
     const total: ReportColumn = { id: TOTAL_ID, label: report.hasCredits ? "Net owed" : "Total", title: report.hasCredits ? "Open invoices less unapplied credit" : "Total open", emphasis: true };
     const share: ReportColumn = { id: SHARE_ID, label: "% of total", title: "Share of the total" };
-    const credit: ReportColumn = { id: CREDIT_ID, label: "Unapplied credit", title: "Customer credit held, not yet applied to an invoice" };
+    const credit: ReportColumn = { id: CREDIT_ID, label: isMobile ? "Credit" : "Unapplied credit", title: "Customer credit held, not yet applied to an invoice" };
     if (isMobile) return report.hasCredits ? [total, { id: OVERDUE_ID, label: "Overdue", title: "Overdue" }, credit] : [total, { id: OVERDUE_ID, label: "Overdue", title: "Overdue" }, share];
     return [...report.buckets.map((bucket) => ({ id: bucket.id, label: bucket.label, title: bucket.overdue ? `${bucket.label} days ${ageBy === "document" ? "old" : "overdue"}` : "Current" })), ...(report.hasCredits ? [credit] : []), total, share];
   }, [report, isMobile, ageBy]);
