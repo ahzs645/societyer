@@ -80,7 +80,7 @@ export type ClaimEditorDraft = {
 };
 
 /**
- * The Treasurer dashboard's expense-claim editor: claim details, a receipt
+ * The expense-claim editor (Claims and approvals, the receipt inbox): claim details, a receipt
  * drop zone, and — when the claim is being submitted — the claim policy
  * (with "Request an exception") and the soft duplicate check.
  */

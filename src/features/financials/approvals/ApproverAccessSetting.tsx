@@ -64,7 +64,7 @@ export function ApproverAccessSetting({ queue, societyId }: { queue: ApprovalQue
       <div className="card__head">
         <div>
           <h2 id="approver-access-title" className="card__title">Who can approve</h2>
-          <span className="card__subtitle">Applies to every approval, including bulk approve and the Treasurer's report.</span>
+          <span className="card__subtitle">Applies to every approval, including bulk approve.</span>
         </div>
         {!setting.isDefault && <Badge tone="warn">Changed from default</Badge>}
       </div>
