@@ -62,7 +62,7 @@ export const NAV_ITEM_LABEL_KEYS: Record<string, string> = {
   "Cost planning": "nav.costPlanning",
   "Year-end reports": "nav.yearEndReports",
   Treasurer: "nav.treasurer",
-  "Treasurer's report": "nav.treasurerReport",
+  "Board report": "nav.boardReport",
   "Claims and approvals": "nav.claimsApprovals",
   Transactions: "nav.transactions",
   Customers: "nav.customers",
