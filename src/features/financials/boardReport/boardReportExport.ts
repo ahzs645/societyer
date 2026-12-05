@@ -26,7 +26,8 @@ function pdfRows(table: BoardTable, rows: ReportRow<DrillMeta>[], depth = 0): Br
     const values = row.values ?? {};
     const cells = [
       `${row.code ? `${row.code} · ` : ""}${nodeText(row.label)}${row.note ? ` — ${nodeText(row.note)}` : ""}`,
-      ...table.columns.map((column) => money(values[column.id], table.currency)),
+      // Text cells (the budget's Difference %) print as shown; amounts as money.
+      ...table.columns.map((column) => (values[column.id] == null && row.cells?.[column.id] != null ? nodeText(row.cells[column.id]) : money(values[column.id], table.currency))),
     ];
     if (table.comparison) {
       const current = values[table.comparison.current] ?? undefined;
@@ -101,7 +102,8 @@ export function boardReportWorkbook({ title, heading, tables, notable, currency 
   const sheets: XlsxSheet[] = tables.map((table) =>
     reportTableSheet({
       name: sheetName(table.title, used),
-      columns: table.columns,
+      // The sheet writes amounts; a text column (the budget's Difference %) is left to the sheet's own arithmetic.
+      columns: table.columns.filter((column) => !column.id.endsWith(":pct")),
       rows: table.rows as ReportRow<unknown>[],
       comparison: table.comparison,
       currency: table.currency,

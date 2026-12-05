@@ -27,15 +27,17 @@ for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await visit(page, "treasurer");
-    // A real click catches the formerly collapsed grid header: the date card
-    // covered this button on phones even though the button itself was visible.
-    await page.getByRole("button", { name: "Quick entry", exact: true }).click();
+    // Quick entry and the funding registers moved from the Treasurer's report to Financials.
+    await visit(page, "financials");
+    await page.getByRole("button", { name: /Create/ }).click();
+    await page.getByRole("menuitem", { name: /Quick entry/ }).click();
     await expect(page.getByRole("dialog")).toContainText("posts a balanced entry");
     await fits(page);
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
-    await page.getByRole("button", { name: "New", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Funding source", exact: true }).click();
+    await visit(page, "financials/board-report");
+    const funding = page.locator("#board-funding .board-section__toggle");
+    if ((await funding.getAttribute("aria-expanded")) !== "true") await funding.click();
+    await page.locator("#board-funding").getByRole("button", { name: "Funding source", exact: true }).click();
     await fits(page);
     await page.keyboard.press("Escape");
 
@@ -316,8 +318,8 @@ test("a manual bank transaction can be reconciled with its note and a quick entr
   await expect(page.getByText("Synthetic account fee for browser audit", { exact: false })).toBeVisible();
   await fits(page);
 
-  await visit(page, "treasurer");
-  await page.getByRole("button", { name: "Quick entry", exact: true }).click();
+  await visit(page, "financials?intent=quick-entry");
+  await expect(page.getByRole("dialog")).toContainText("posts a balanced entry");
   await input(page, "Amount").fill("10");
   await input(page, "Description").fill("Synthetic operations ledger posting");
   await page.getByRole("button", { name: "Record", exact: true }).click();
@@ -402,9 +404,11 @@ for (const role of ["Viewer", "Director", "Member"] as const) {
     // Dividends belong to corporations; a society sees why instead of a register.
     await navigate("dividends");
     await expect(page.getByRole("heading", { name: "Dividends is not used for this kind of organization", exact: true })).toBeVisible();
-    await navigate("treasurer");
-    await expect(page.getByRole("button", { name: "Quick entry", exact: true })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "New", exact: true })).toBeDisabled();
+    // The finance home's Create menu (quick entry, claims) and the board report's funding actions need finance edit access.
+    await navigate("financials/board-report");
+    await expect(page.locator("#board-operations")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Create/ })).toHaveCount(0);
+    await expect(page.locator("#board-funding").getByRole("button", { name: "Funding source", exact: true })).toHaveCount(0);
     await navigate("financials/accounting");
     await expect(page.getByRole("button", { name: "New", exact: true })).toBeDisabled();
     const accountingExports = page.getByRole("button", { name: /^(Chart of accounts|Trial balance|Journal entries|General ledger|Board and auditor ZIP)$/ });

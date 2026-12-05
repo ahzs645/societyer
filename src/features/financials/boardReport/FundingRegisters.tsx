@@ -7,15 +7,16 @@ import { DatePicker } from "../../../components/DatePicker";
 import { MarkdownEditor } from "../../../components/MarkdownEditor";
 import { MoreActionsMenu } from "../../../components/MoreActionsMenu";
 import { useConfirm } from "../../../components/Modal";
-import { ReportTable, type ReportColumn, type ReportRow } from "../../../components/ReportTable";
+import { ReportTable } from "../../../components/ReportTable";
 import { Select } from "../../../components/Select";
 import { StudentLevyIntakeDrawer } from "../../../components/StudentLevyIntakeDrawer";
 import { useToast } from "../../../components/Toast";
 import { Drawer, Field } from "../../../components/ui";
-import { centsToDollarInput, dollarInputToCents, formatDate } from "../../../lib/format";
+import { centsToDollarInput, dollarInputToCents } from "../../../lib/format";
 import { formatMoney } from "../../../lib/money";
 import { useIsMobile } from "../../../lib/useIsMobile";
 import { BoardReportSection } from "./BoardReportSection";
+import { forPhone, fundingMixTable, type FundingRollup } from "./boardReportTables";
 import { FundingEventsTable, FundingSourcesTable, type FundingEvent, type FundingSource } from "./FundingRegisterTables";
 
 const SOURCE_TYPES = ["Member dues", "Donor", "Grant funder", "Sponsor", "Government", "Program revenue", "Other"].map((value) => ({ value, label: value }));
@@ -45,21 +46,6 @@ const ATTRIBUTION_STATUSES = [
   { value: "unknown", label: "Unknown" },
 ];
 const FUNDING_EVENT_KINDS = ["Received", "Pledged", "Agreement", "Report", "Renewal", "Contact", "Other"].map((value) => ({ value, label: value }));
-
-/** A row of `fundingSources.rollup`: one source's money in the period, from every register that records it. */
-type FundingMixRow = {
-  key: string;
-  name: string;
-  sourceType?: string;
-  observedFrom?: string[];
-  collectionAgents?: string[];
-  collectionFrequencies?: string[];
-  nextExpectedCollectionDate?: string;
-  estimatedMemberCount?: number;
-  receivedCents: number;
-  plannedCents: number;
-};
-type FundingRollup = { rows: FundingMixRow[]; totalReceivedCents: number; totalPlannedCents: number };
 
 type SourceDraft = {
   id?: Id<"fundingSources">;
@@ -167,31 +153,13 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 /** The funding mix for the period: what each source brought in and was expected to, from every register that records it. */
 function FundingMixTable({ rollup }: { rollup: FundingRollup | undefined }) {
   const isMobile = useIsMobile();
-  const columns: ReportColumn[] = isMobile
-    ? [{ id: "received", label: "Received", emphasis: true }]
-    : [{ id: "received", label: "Received", emphasis: true }, { id: "expected", label: "Expected" }];
-  const rows = useMemo<ReportRow[]>(() => {
-    if (!rollup || rollup.rows.length === 0) return [];
-    const shown = rollup.rows.slice(0, 8);
-    const rest = rollup.rows.slice(8);
-    const detail = (row: FundingMixRow) => [
-      row.observedFrom?.join(", ") || "register",
-      row.collectionAgents?.length ? `via ${row.collectionAgents.join(", ")}` : "",
-      row.collectionFrequencies?.length ? row.collectionFrequencies.join(", ") : "",
-      row.nextExpectedCollectionDate ? `next ${formatDate(row.nextExpectedCollectionDate)}` : "",
-    ].filter(Boolean).join(" · ");
-    return [
-      ...shown.map((row): ReportRow => ({ id: row.key, kind: "row", label: row.name, note: [row.sourceType, detail(row)].filter(Boolean).join(" · "), values: { received: row.receivedCents, expected: row.plannedCents || null } })),
-      ...(rest.length ? [{ id: "others", kind: "row" as const, label: `${rest.length} other sources`, values: { received: rest.reduce((sum, row) => sum + row.receivedCents, 0), expected: rest.reduce((sum, row) => sum + row.plannedCents, 0) || null } }] : []),
-      { id: "total", kind: "total", label: "Total", values: { received: rollup.totalReceivedCents, expected: rollup.totalPlannedCents || null } },
-    ];
-  }, [rollup]);
+  const table = useMemo(() => (rollup ? fundingMixTable(rollup, []) : undefined), [rollup]);
   return (
     <ReportTable
       ariaLabel="Funding mix"
       labelHeader="Source"
-      columns={columns}
-      rows={rows}
+      columns={table ? forPhone(table, isMobile) : [{ id: "received", label: "Received" }]}
+      rows={table?.rows ?? []}
       loading={rollup === undefined}
       maxHeight="none"
       zeroAsDash

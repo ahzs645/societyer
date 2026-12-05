@@ -207,6 +207,50 @@ export function claimsTable(rows: ClaimsByPersonRow[], currency: string, notes: 
   };
 }
 
+/** A row of `fundingSources.rollup`: one source's money in the period, from every register that records it. */
+export type FundingMixRow = {
+  key: string;
+  name: string;
+  sourceType?: string;
+  observedFrom?: string[];
+  collectionAgents?: string[];
+  collectionFrequencies?: string[];
+  nextExpectedCollectionDate?: string;
+  receivedCents: number;
+  plannedCents: number;
+};
+export type FundingRollup = { rows: FundingMixRow[]; totalReceivedCents: number; totalPlannedCents: number };
+
+const FUNDING_SHOWN = 8;
+
+/** The funding mix: the largest sources, the rest together, and the totals. */
+export function fundingMixTable(rollup: FundingRollup, notes: string[]): BoardTable {
+  const shown = rollup.rows.slice(0, FUNDING_SHOWN);
+  const rest = rollup.rows.slice(FUNDING_SHOWN);
+  const detail = (row: FundingMixRow) => [
+    row.sourceType,
+    row.observedFrom?.join(", ") || "register",
+    row.collectionAgents?.length ? `via ${row.collectionAgents.join(", ")}` : "",
+    row.collectionFrequencies?.length ? row.collectionFrequencies.join(", ") : "",
+    row.nextExpectedCollectionDate ? `next ${formatDate(row.nextExpectedCollectionDate)}` : "",
+  ].filter(Boolean).join(" · ");
+  return {
+    id: "funding",
+    title: "Funding mix",
+    labelHeader: "Source",
+    columns: [{ id: "received", label: "Received", emphasis: true }, { id: "expected", label: "Expected" }],
+    phoneColumns: ["received"],
+    rows: rollup.rows.length === 0 ? [] : [
+      ...shown.map((row): ReportRow<DrillMeta> => ({ id: row.key, kind: "row", label: row.name, note: detail(row), values: { received: row.receivedCents, expected: row.plannedCents || null } })),
+      ...(rest.length ? [{ id: "others", kind: "row" as const, label: `${rest.length} other sources`, values: { received: rest.reduce((sum, row) => sum + row.receivedCents, 0), expected: rest.reduce((sum, row) => sum + row.plannedCents, 0) || null } }] : []),
+      { id: "total", kind: "total", label: "Total", values: { received: rollup.totalReceivedCents, expected: rollup.totalPlannedCents || null } },
+    ],
+    comparison: null,
+    currency: "CAD",
+    notes,
+  };
+}
+
 /** The table as a phone shows it: only its phone columns, when it names them. */
 export function forPhone(table: BoardTable, isMobile: boolean): ReportColumn[] {
   if (!isMobile || !table.phoneColumns) return table.columns;

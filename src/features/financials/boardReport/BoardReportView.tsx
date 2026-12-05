@@ -38,7 +38,7 @@ import type { BooksSettingsView, FundOption, ReportContext } from "../reports/ty
 import { useFinanceTags } from "../transactions/useFinanceTags";
 import { BoardReportPrintProvider, BoardReportSection } from "./BoardReportSection";
 import { boardReportPdf, boardReportWorkbook, type NotableItem } from "./boardReportExport";
-import { agingTable, cashTable, claimsTable, forPhone, fundTable, grantTable, statementTable, type BoardTable, type DrillMeta, type GrantRow } from "./boardReportTables";
+import { agingTable, cashTable, claimsTable, forPhone, fundTable, fundingMixTable, grantTable, statementTable, type BoardTable, type DrillMeta, type FundingRollup, type GrantRow } from "./boardReportTables";
 import { FundingRegisters } from "./FundingRegisters";
 
 const FALLBACK_SETTINGS: BooksSettingsView = { accountingBasis: "accrual", fiscalStartMonth: 1, firstEntryDate: null };
@@ -138,6 +138,8 @@ function BoardReportBody({ society, societyId, isSociety, today }: { society: So
   const payables = useCompleteDocuments(societyId, "payable");
   const claims = useQuery(api.expenseReports.list, { societyId }) as ClaimForReport[] | undefined;
   const grants = useQuery(api.treasury.restrictedFunds, { societyId }) as GrantRow[] | undefined;
+  // The funding section's own subscription (Convex shares it), here for the downloads.
+  const funding = useQuery(api.fundingSources.rollup, problem ? "skip" : { societyId, from: shown.from, to: shown.to }) as FundingRollup | undefined;
   const changes = useQuery(api.ledgerChanges.log, problem ? "skip" : { societyId, from: shown.from, to: shown.to, afterCloseOnly: true, pageSize: 10 }) as ChangeLogPage | undefined;
   const needsYou = useNeedsYou(societyId);
   const [drill, setDrill] = useState<DrillTarget | null>(null);
@@ -220,13 +222,14 @@ function BoardReportBody({ society, societyId, isSociety, today }: { society: So
     }] : []),
   ], [notableEntriesList, changes, unreconciled]);
 
-  const tables = [operations?.table, budget?.table, balanceSheet, cash, fundTableData, grantTableData, receivablesTable, payablesTable, claimsTableData].filter((table): table is BoardTable => Boolean(table));
-  const allLoaded = Boolean(operations && budget && balanceSheet && cash && fundTableData && grantTableData && receivablesTable && payablesTable && claimsTableData && changes);
+  const fundingTable = useMemo(() => (funding ? fundingMixTable(funding, periodNote(`${periodText}; from the funding registers, grants, billing and receipts`)) : undefined), [funding, periodText]);
+  const tables = [operations?.table, budget?.table, balanceSheet, cash, fundTableData, grantTableData, receivablesTable, payablesTable, claimsTableData, fundingTable].filter((table): table is BoardTable => Boolean(table));
+  const allLoaded = Boolean(operations && budget && balanceSheet && cash && fundTableData && grantTableData && receivablesTable && payablesTable && claimsTableData && fundingTable && changes);
   const heading = [society.name, "Board report", periodText, ...(priorText ? [`Compared with ${priorText}`] : []), `${basisText} · ${currency}`];
   const pdf = useMemo(
-    () => (allLoaded ? boardReportPdf({ title: "Board report", subtitle: periodText, summary: [...heading.slice(2), "Source: posted journal entries, invoices, bills, expense claims and the funding registers."], tables, notable, currency }) : undefined),
+    () => (allLoaded ? boardReportPdf({ title: "Board report", subtitle: periodText, summary: [...heading.slice(3), "Source: posted journal entries, invoices, bills, expense claims and the funding registers."], tables, notable, currency }) : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allLoaded, periodText, priorText, tables.length, notable, currency, operations, budget, balanceSheet, cash, fundTableData, grantTableData, receivablesTable, payablesTable, claimsTableData],
+    [allLoaded, periodText, priorText, tables.length, notable, currency, operations, budget, balanceSheet, cash, fundTableData, grantTableData, receivablesTable, payablesTable, claimsTableData, fundingTable],
   );
   const fileName = `Board report ${shown.from} to ${shown.to}`;
   const downloadExcel = async () => {
@@ -277,9 +280,12 @@ function BoardReportBody({ society, societyId, isSociety, today }: { society: So
               <FileSpreadsheet size={14} aria-hidden="true" /> Excel
             </button>
           )}
-          <button type="button" className="btn btn--sm" onClick={() => window.print()}>
-            <Printer size={14} aria-hidden="true" /> Print
-          </button>
+          {/* Printing is a copy of the books, like the downloads: export access, as on the reconciliation report. */}
+          {canExport && (
+            <button type="button" className="btn btn--sm" onClick={() => window.print()}>
+              <Printer size={14} aria-hidden="true" /> Print
+            </button>
+          )}
         </div>
       </div>
       <div className="board-report__print-head" aria-hidden="true">

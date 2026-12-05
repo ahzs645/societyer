@@ -46,7 +46,7 @@
   flex-wrap: nowrap;
   gap: token(s-2);
   > :first-child { flex: 1 1 auto; min-width: 0; }
-  > :last-child { flex-shrink: 0; }
+  > :last-child:not(:first-child) { flex-shrink: 0; }
 }
 .overview-card__empty {
   display: flex;
@@ -391,6 +391,10 @@
     .app-sidebar,
     .topbar,
     .app-topbar,
+    .mobile-topbar,
+    .bottom-nav,
+    .skip-link,
+    .toast-stack,
     .demo-banner,
     .mobile-nav,
     .page__header,
