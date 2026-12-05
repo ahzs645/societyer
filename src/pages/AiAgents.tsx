@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { InfoPopover } from "../components/InfoPopover";
 import { isLocalDataRuntime, isStaticDemoRuntime } from "../lib/staticRuntime";
 import { useAction, useQuery } from "convex/react";
-import { useSearchParams } from "react-router-dom";
-import { Bot, BrainCircuit, CheckCircle2, History, KeyRound, ListTree, MessageSquare, Play, Plug, RefreshCw, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, Wrench, XCircle } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Bot, BrainCircuit, History, KeyRound, ListTree, MessageSquare, Play, RefreshCw, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, Wrench } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { useCurrentUserId } from "../hooks/useCurrentUser";
 import { usePermissions } from "../hooks/usePermissions";
@@ -12,7 +12,6 @@ import { useSociety } from "../hooks/useSociety";
 import { isUrlTab, useUrlTab } from "../hooks/useUrlTab";
 import { PageLoading, SeedPrompt } from "./_helpers";
 import { Badge, Field, SettingsShell } from "../components/ui";
-import { AiConnectorsCard } from "../features/aiConnectors/AiConnectorsCard";
 import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
 import { useConfirm } from "../components/Modal";
@@ -74,21 +73,8 @@ type AiModelCatalog = {
   categories?: Record<string, AiModelInfo[]>;
 };
 
-type AiAgentSection = "chat" | "tools" | "skills" | "catalog" | "runs" | "connectors";
-const AI_AGENT_SECTIONS: readonly AiAgentSection[] = ["chat", "tools", "skills", "catalog", "runs", "connectors"];
-
-/** `?draft=<id>` (the link an AI connector returns) scrolls to that pending draft once the list loads. */
-function useFocusedDraft(drafts: readonly { _id: string }[] | undefined) {
-  const [searchParams] = useSearchParams();
-  const focused = searchParams.get("draft");
-  const scrolled = useRef(false);
-  useEffect(() => {
-    if (!focused || scrolled.current || !drafts?.some((draft) => draft._id === focused)) return;
-    scrolled.current = true;
-    document.getElementById(`ai-tool-draft-${focused}`)?.scrollIntoView({ block: "center" });
-  }, [drafts, focused]);
-  return { focused };
-}
+type AiAgentSection = "chat" | "tools" | "skills" | "catalog" | "runs";
+const AI_AGENT_SECTIONS: readonly AiAgentSection[] = ["chat", "tools", "skills", "catalog", "runs"];
 
 export function AiAgentsPage() {
   const society = useSociety();
@@ -111,7 +97,6 @@ export function AiAgentsPage() {
     society && canWriteTasks ? { societyId: society._id, limit: 20 } : "skip",
   ) as any[] | undefined;
   const threads = useQuery(api.aiChat.listThreads, society && canWriteTasks ? { societyId: society._id, limit: 12 } : "skip") as any[] | undefined;
-  const toolDrafts = useQuery(api.aiAgents.listToolDrafts, society && canWriteTasks ? { societyId: society._id, limit: 20 } : "skip") as any[] | undefined;
   const aiSettings = useQuery(api.aiSettings.getEffective, society && loaded && can("settings:read") ? { societyId: society._id } : "skip") as any | undefined;
   const runAgent = useAction(api.aiChatActions.runAgentLive);
   const sendChatMessage = useAction(api.aiChatActions.sendChatMessage);
@@ -122,8 +107,6 @@ export function AiAgentsPage() {
   const upsertSkill = usePermissionedMutation(api.aiAgents.upsertSkill, canWriteTasks);
   const setSkillActive = usePermissionedMutation(api.aiAgents.setSkillActive, canWriteTasks);
   const removeSkill = usePermissionedMutation(api.aiAgents.removeSkill, canWriteTasks);
-  const approveToolDraft = usePermissionedMutation(api.aiAgents.approveToolDraft, canWriteTasks);
-  const rejectToolDraft = usePermissionedMutation(api.aiAgents.rejectToolDraft, canWriteTasks);
   const toast = useToast();
   const confirm = useConfirm();
 
@@ -139,7 +122,6 @@ export function AiAgentsPage() {
   const [chatBusy, setChatBusy] = useState(false);
   const [setupBusy, setSetupBusy] = useState(false);
   const [modelBusy, setModelBusy] = useState(false);
-  const focusedDraft = useFocusedDraft(toolDrafts);
   // The section lives in `?section=` (Chat when absent), so it survives a reload and can be linked to.
   const [activeSection, setActiveSection] = useUrlTab<AiAgentSection>(AI_AGENT_SECTIONS, "chat", "section");
   const [lastResult, setLastResult] = useState<any | null>(null);
@@ -418,8 +400,6 @@ export function AiAgentsPage() {
           { id: "skills", label: "Skills", icon: <BrainCircuit size={14} /> },
           { id: "catalog", label: "Catalog", icon: <ListTree size={14} /> },
           { id: "runs", label: "Runs", icon: <History size={14} /> },
-          // Tokens for the hosted MCP endpoint. Also in Settings; this tab reaches members without settings access.
-          ...(isLocalDataRuntime() ? [] : [{ id: "connectors", label: "Connectors", icon: <Plug size={14} /> }]),
         ]}
         activeTab={activeSection}
         onTabChange={(section) => { if (isUrlTab(AI_AGENT_SECTIONS, section)) setActiveSection(section); }}
@@ -640,66 +620,7 @@ export function AiAgentsPage() {
           </div>
         </div>
 
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div className="card__head">
-            <h2 className="card__title">AI tool drafts</h2>
-            <InfoPopover label="About AI tool drafts">
-              <p>Human approval queue for actions produced by chat or agents.</p>
-            </InfoPopover>
-          </div>
-          <div className="card__body col" style={{ gap: 10 }}>
-            {(!canWriteTasks || (toolDrafts ?? []).length === 0) ? (
-              <div className="muted">No AI tool drafts yet.</div>
-            ) : (
-              (canWriteTasks ? toolDrafts ?? [] : []).map((draft) => (
-                <div
-                  key={draft._id}
-                  id={`ai-tool-draft-${draft._id}`}
-                  className={`row${focusedDraft.focused === draft._id ? " ai-tool-draft--focused" : ""}`}
-                  aria-current={focusedDraft.focused === draft._id ? "true" : undefined}
-                  style={{ alignItems: "flex-start", justifyContent: "space-between", gap: 12, paddingBottom: 10, borderBottom: "1px solid var(--border)" }}
-                >
-                  <div className="col" style={{ gap: 4, minWidth: 0 }}>
-                    <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-                      <Badge tone={draft.status === "executed" ? "success" : draft.status === "rejected" ? "danger" : "warn"}>{draft.status}</Badge>
-                      <Badge>{draft.toolName}</Badge>
-                    </div>
-                    <strong>{draft.title ?? draft.payload?.title ?? "Untitled draft"}</strong>
-                    <pre className="mono" style={{ whiteSpace: "pre-wrap", margin: 0, fontSize: "var(--fs-xs)" }}>
-                      {JSON.stringify(draft.payload, null, 2)}
-                    </pre>
-                  </div>
-                  {draft.status === "draft" && (
-                    <div className="row" style={{ gap: 6, flexShrink: 0 }}>
-                      <button
-                        className="btn btn--accent btn--sm"
-                        disabled={!canWriteTasks}
-                        onClick={async () => {
-                          if (!canWriteTasks) return;
-                          await approveToolDraft({ societyId: society._id, id: draft._id });
-                          toast.success("AI draft approved");
-                        }}
-                      >
-                        <CheckCircle2 size={12} /> Approve
-                      </button>
-                      <button
-                        className="btn btn--ghost btn--sm"
-                        disabled={!canWriteTasks}
-                        onClick={async () => {
-                          if (!canWriteTasks) return;
-                          await rejectToolDraft({ societyId: society._id, id: draft._id });
-                          toast.success("AI draft rejected");
-                        }}
-                      >
-                        <XCircle size={12} /> Reject
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        </div>
+        <Link to="/app/agent-tools">Review tool drafts and manage connectors</Link>
           </>
         )}
 
@@ -1032,7 +953,6 @@ export function AiAgentsPage() {
         </div>
         )}
 
-        {activeSection === "connectors" && !isLocalDataRuntime() && <AiConnectorsCard societyId={society._id} />}
       </SettingsShell>
     </div>
   );

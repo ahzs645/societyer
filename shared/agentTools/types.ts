@@ -93,9 +93,11 @@ export const AGENT_TOOL_DRAFT_OUTPUT = z.object({
 });
 export type AgentToolDraftResult = z.infer<typeof AGENT_TOOL_DRAFT_OUTPUT>;
 
-/** Where a person approves a pending draft in Societyer (AI agents → AI tool drafts). */
-export function toolDraftApprovalPath(draftId: string): string {
-  return `/app/ai-agents?section=chat&draft=${encodeURIComponent(draftId)}`;
+/** Where a person approves a pending draft in Societyer. */
+export function toolDraftApprovalPath(draftId: string, workspaceId?: string): string {
+  const params = new URLSearchParams({ draft: draftId });
+  if (workspaceId) params.set("workspace", workspaceId);
+  return `/app/agent-tools?${params}`;
 }
 
 export type AgentToolRunOptions = { signal?: AbortSignal };
@@ -210,7 +212,7 @@ export function defineAgentTool<I extends z.ZodType>(spec: AgentToolSpec<I>): Ag
         title,
         approvePath: receipt.approvePath,
         ...(receipt.approveUrl ? { approveUrl: receipt.approveUrl } : {}),
-        message: `Nothing has changed yet. A person must approve "${title}" in Societyer (AI agents → AI tool drafts) before it takes effect.`,
+        message: `Nothing has changed yet. A person must approve "${title}" in Societyer before it takes effect.`,
       };
       return AGENT_TOOL_DRAFT_OUTPUT.parse(result);
     },

@@ -218,7 +218,7 @@ async function proposeConnectorDraft(ctx: MutationCtx, access: GrantAccess, prop
     metadata: { grantId: access.grant._id, draftId, surface: "remote" },
     actorUserId: access.user._id,
   });
-  const approvePath = toolDraftApprovalPath(draftId);
+  const approvePath = toolDraftApprovalPath(draftId, access.grant.societyId);
   const origin = appOrigin();
   return { draftId, approvePath, ...(origin ? { approveUrl: `${origin}${approvePath}` } : {}) };
 }

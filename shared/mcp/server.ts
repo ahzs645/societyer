@@ -9,9 +9,12 @@ import { z } from "zod";
 import { agentToolInputSchema, agentToolOutputSchemaFor, findAgentTool, type AgentTool, type JsonSchema } from "../agentTools";
 import { connectorToolsFor } from "./connectorPolicy";
 
-/** Newest first. A client asking for anything else gets the newest. */
-export const MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
+const MODERN_VERSION = "2026-07-28";
+const LEGACY_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
+export const MCP_PROTOCOL_VERSIONS = [MODERN_VERSION, ...LEGACY_VERSIONS] as const;
 export const MCP_LATEST_PROTOCOL_VERSION = MCP_PROTOCOL_VERSIONS[0];
+export const MCP_LATEST_LEGACY_PROTOCOL_VERSION = LEGACY_VERSIONS[0];
+const META_VERSION = "io.modelcontextprotocol/protocolVersion";
 /** Assumed when a client sends no MCP-Protocol-Version header (per the spec). */
 const DEFAULT_NEGOTIATED_VERSION = "2025-03-26";
 export const MCP_MAX_BODY_BYTES = 64 * 1024;
@@ -76,6 +79,8 @@ const JSON_RPC = {
   methodNotFound: -32601,
   invalidParams: -32602,
   internalError: -32603,
+  headerMismatch: -32020,
+  unsupportedVersion: -32022,
 } as const;
 
 type JsonRpcId = string | number;
@@ -117,7 +122,7 @@ export async function handleMcpHttp(request: Request, backend: McpBackend, optio
         ...cors,
         ...(origin ? {
           "Access-Control-Allow-Methods": ALLOW,
-          "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, MCP-Protocol-Version",
+          "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Method, Mcp-Name",
           "Access-Control-Max-Age": "600",
         } : {}),
       },
@@ -174,19 +179,43 @@ export async function handleMcpHttp(request: Request, backend: McpBackend, optio
   if (!isObject(params)) return json(errorBody(id, JSON_RPC.invalidParams, "params must be an object."));
 
   const method = message.method;
-  if (method !== "initialize") {
-    const version = request.headers.get("mcp-protocol-version") ?? DEFAULT_NEGOTIATED_VERSION;
-    if (!(MCP_PROTOCOL_VERSIONS as readonly string[]).includes(version)) {
+  const versionHeader = request.headers.get("mcp-protocol-version");
+  const metaVersion = isObject(params._meta) ? params._meta[META_VERSION] : undefined;
+  const modern = metaVersion !== undefined || method === "server/discover"
+    || (versionHeader !== null && (/^\d{4}-\d{2}-\d{2}$/.test(versionHeader) && versionHeader >= MODERN_VERSION));
+  if (modern) {
+    if (typeof metaVersion !== "string" || versionHeader !== metaVersion) {
+      return json(errorBody(id, JSON_RPC.headerMismatch, "MCP-Protocol-Version must match params._meta."), 400);
+    }
+    if (metaVersion !== MODERN_VERSION) {
+      return json(errorBody(id, JSON_RPC.unsupportedVersion, "Unsupported protocol version", {
+        supported: MCP_PROTOCOL_VERSIONS, requested: metaVersion,
+      }), 400);
+    }
+    const target = method === "resources/read" ? params.uri : params.name;
+    const needsName = ["tools/call", "resources/read", "prompts/get"].includes(method);
+    if (request.headers.get("mcp-method") !== method
+      || (needsName && (typeof target !== "string" || decodeMcpName(request.headers.get("mcp-name")) !== target))) {
+      return json(errorBody(id, JSON_RPC.headerMismatch, "Mcp-Method and Mcp-Name must match the request body."), 400);
+    }
+  } else if (method !== "initialize") {
+    const version = versionHeader ?? DEFAULT_NEGOTIATED_VERSION;
+    if (!(LEGACY_VERSIONS as readonly string[]).includes(version)) {
       return json(errorBody(id, JSON_RPC.invalidRequest, `Unsupported MCP-Protocol-Version ${version}. Supported: ${MCP_PROTOCOL_VERSIONS.join(", ")}.`), 400);
     }
   }
 
-  const result = (value: unknown) => json({ jsonrpc: "2.0", id, result: value });
+  const result = (value: unknown) => json({ jsonrpc: "2.0", id,
+    result: modern && isObject(value) ? { resultType: "complete", ...value } : value });
   const session = auth.session;
   switch (method) {
+    case "server/discover":
+      return result({ supportedVersions: MCP_PROTOCOL_VERSIONS, capabilities: { tools: {} },
+        _meta: { "io.modelcontextprotocol/serverInfo": MCP_SERVER_INFO }, instructions: MCP_INSTRUCTIONS });
     case "initialize": {
+      if (modern) return json(errorBody(id, JSON_RPC.methodNotFound, "Use server/discover with this protocol version."), 404);
       const requested = typeof params.protocolVersion === "string" ? params.protocolVersion : undefined;
-      const protocolVersion = requested && (MCP_PROTOCOL_VERSIONS as readonly string[]).includes(requested) ? requested : MCP_LATEST_PROTOCOL_VERSION;
+      const protocolVersion = requested && (LEGACY_VERSIONS as readonly string[]).includes(requested) ? requested : LEGACY_VERSIONS[0];
       return result({
         protocolVersion,
         capabilities: { tools: { listChanged: false } },
@@ -201,7 +230,18 @@ export async function handleMcpHttp(request: Request, backend: McpBackend, optio
     case "tools/call":
       return callTool(id, params, session, backend, now, result, json);
     default:
-      return json(errorBody(id, JSON_RPC.methodNotFound, `Method ${method} isn't supported.`));
+      return json(errorBody(id, JSON_RPC.methodNotFound, `Method ${method} isn't supported.`), modern ? 404 : 200);
+  }
+}
+
+function decodeMcpName(header: string | null): string | null {
+  if (header === null || !header.startsWith("=?base64?")) return header;
+  const encoded = /^=\?base64\?([A-Za-z0-9+/]+={0,2})\?=$/.exec(header)?.[1];
+  if (!encoded) return null;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(encoded), char => char.charCodeAt(0)));
+  } catch {
+    return null;
   }
 }
 

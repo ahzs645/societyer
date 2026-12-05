@@ -22,7 +22,7 @@ import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { CONNECTOR_READ_SCOPES } from "../shared/mcp/connectorPolicy";
-import { MCP_LATEST_PROTOCOL_VERSION } from "../shared/mcp/server";
+import { MCP_LATEST_LEGACY_PROTOCOL_VERSION } from "../shared/mcp/server";
 import { consentOrigins, mcpOAuthConfig, mcpResource, mcpServerUrlFor, s256Challenge } from "../shared/mcp/oauth";
 
 const SITE = "https://origins-test.convex.site";
@@ -116,7 +116,7 @@ const getJson = async (path: string) => {
 const rpc = async (path: string, token: string | null, method = "tools/list") => {
   const response = await test.fetch(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json", "MCP-Protocol-Version": MCP_LATEST_PROTOCOL_VERSION, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { "Content-Type": "application/json", Accept: "application/json", "MCP-Protocol-Version": MCP_LATEST_LEGACY_PROTOCOL_VERSION, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method }),
   });
   return { status: response.status, challenge: response.headers.get("www-authenticate") ?? "", text: await response.text() };

@@ -666,9 +666,9 @@ export function GlobalAiAssistant({ initiallyOpen = false }: { initiallyOpen?: b
               </div>
               <div className="global-ai-head-actions">
                 {draftCount > 0 && (
-                  <span className="global-ai-draftcount" title={`${draftCount} draft action${draftCount === 1 ? "" : "s"}`}>
+                  <Link to="/app/agent-tools" onClick={closeAssistant} className="global-ai-draftcount" aria-label={`Open approval inbox, ${draftCount} pending`}>
                     <Wrench size={11} /> {draftCount}
-                  </span>
+                  </Link>
                 )}
                 <Tooltip content="AI settings">
                   <button type="button" className="icon-btn global-ai-icon-btn" onClick={openSettings} disabled={!canReadSettings} aria-label="AI settings">

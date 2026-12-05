@@ -306,6 +306,7 @@ export const listToolDrafts = authorizedQuery("aiAgents:listToolDrafts", query)(
   args: {
     societyId: v.id("societies"),
     status: v.optional(v.string()),
+    focus: v.optional(v.string()),
     limit: v.optional(v.number()),
   },
   returns: v.any(),

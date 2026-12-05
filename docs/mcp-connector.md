@@ -63,9 +63,9 @@ information it lets leave, so:
 - **Writes are proposals** (decision A4). A write tool (`create_governance_tasks`)
   never changes records. It stores a pending draft and returns
   `{ status: "pending_approval", draftId, title, approvePath, approveUrl, message }`;
-  `approveUrl` (`SITE_URL` + `/app/ai-agents?section=chat&draft=<id>`) opens AI agents →
-  AI tool drafts at that draft, where someone with the tool's permissions approves or
-  rejects it. Approval runs the change as the approver.
+  `approveUrl` (`SITE_URL` + `/app/agent-tools?draft=<id>&workspace=<id>`) opens Agent tools →
+  Approval inbox even when AI Agents is disabled. It offers the workspace switch if needed.
+  Approval runs the change as the approver.
 - **User-written text is marked as data.** Results keep the `{ untrusted: "…" }`
   wrappers, and the server's instructions tell the model to treat them as data.
 - **Audit.** Every `tools/call` writes an `aiAgentAuditEvents` row (`agentKey:
@@ -83,9 +83,16 @@ information it lets leave, so:
   in the Convex logs) and the workspace's `oauth_grant_created` row records the
   client's registration time. No secret is ever logged.
 
+## Protocol compatibility
+
+Streamable HTTP accepts legacy `initialize` clients through `2025-11-25`.
+Clients using `2026-07-28` can call `server/discover` and make stateless
+requests with the protocol version in request metadata and headers.
+Both use the same workspace opt-in, scoped credentials, tool catalog and audit trail.
+
 ## Creating a token
 
-Settings → AI connectors → **Create token** (also under AI agents → Connectors, which
+Settings → AI connectors → **Create token** (also under Agent tools → Connectors, which
 members without Settings access can open).
 
 | Field | Rules |
@@ -610,7 +617,7 @@ runtime and a device-only token. It's a separate step.
 
 ## Limitations
 
-- Members can't open Settings; they create tokens under AI agents → Connectors.
+- Members can't open Settings; they create tokens under Agent tools → Connectors.
 - Tokens can't read in-camera content, even for roles that may (by design). A
   transcript of a meeting whose in-camera sessions aren't all marked in the recording
   is withheld whole.

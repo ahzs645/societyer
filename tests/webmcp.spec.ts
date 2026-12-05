@@ -1,9 +1,13 @@
-import { expect, test } from "@playwright/test";
+import { chromium, expect, test, type Page } from "@playwright/test";
+import { chromiumLaunchOptions } from "../playwright.chromium";
 
-test.beforeEach(async ({ page }) => {
+async function installWebMcpMock(page: Page) {
   await page.addInitScript(() => {
     const tools = new Map<string, any>();
+    let readiness: Promise<unknown> | undefined;
     const modelContext = {
+      waitForToolsUntil(value: Promise<unknown>) { readiness = value; },
+      hasReadiness() { return Boolean(readiness); },
       registerTool(tool: any, options: { signal?: AbortSignal } = {}) {
         if (tools.has(tool.name)) return Promise.reject(new DOMException("Duplicate tool", "InvalidStateError"));
         tools.set(tool.name, tool);
@@ -13,20 +17,34 @@ test.beforeEach(async ({ page }) => {
       getTools() {
         return Array.from(tools.values());
       },
-      execute(name: string, input: unknown) {
+      execute(name: string, input: unknown, signal = new AbortController().signal) {
         const tool = tools.get(name);
         if (!tool) throw new Error(`Unknown WebMCP tool: ${name}`);
-        return tool.execute(input, { signal: new AbortController().signal });
+        return tool.execute(input, { signal });
       },
     };
     Object.defineProperty(document, "modelContext", { configurable: true, value: modelContext });
     Object.defineProperty(window, "__societyerWebMcpTest", { configurable: true, value: modelContext });
   });
-});
+}
 
 test("registers and executes the Societyer WebMCP contract", async ({ page }) => {
+  await installWebMcpMock(page);
   await page.goto("/demo/app", { waitUntil: "networkidle" });
   await expect.poll(() => page.locator("html").getAttribute("data-webmcp-tools")).toContain("get_governance_snapshot");
+
+  const cancelled = await page.evaluate(async () => {
+    const context = (window as any).__societyerWebMcpTest;
+    const controller = new AbortController();
+    controller.abort();
+    try {
+      await context.execute("get_governance_snapshot", {}, controller.signal);
+      return "executed";
+    } catch (error) {
+      return [context.hasReadiness(), String(error)];
+    }
+  });
+  expect(cancelled).toEqual([true, expect.stringContaining("cancelled")]);
 
   const catalog = await page.evaluate(() => {
     const context = (window as any).__societyerWebMcpTest;
@@ -42,6 +60,9 @@ test("registers and executes the Societyer WebMCP contract", async ({ page }) =>
     "list_meetings",
     "get_meeting",
     "get_transcript",
+    "get_meeting_notes_context",
+    "add_meeting_action_items",
+    "name_transcript_speakers",
     "search_documents",
     "get_document",
     "list_tasks",
@@ -59,7 +80,7 @@ test("registers and executes the Societyer WebMCP contract", async ({ page }) =>
       maxItems: 5,
     }),
   );
-  expect(snapshot.workspace.name).toBe("Riverside Community Society");
+  expect(snapshot.workspace.name.untrusted).toBe("Riverside Community Society");
   expect(snapshot.attention.overdueDeadlines.length).toBeGreaterThan(0);
   expect(snapshot.collaboration.reviewViews).toContain("tasks");
 
@@ -106,4 +127,42 @@ test("registers and executes the Societyer WebMCP contract", async ({ page }) =>
   );
   expect(navigation.openedView).toBe("deadlines");
   await expect(page).toHaveURL(/\/demo\/app\/deadlines$/);
+});
+
+
+test("legacy draft links open the shared inbox without the AI Agents module", async ({ page }) => {
+  await page.goto("/demo/app/ai-agents?section=chat&draft=old-draft");
+  await expect(page).toHaveURL(/\/demo\/app\/agent-tools\?draft=old-draft$/);
+  await expect(page.getByRole("heading", { name: "Approval inbox" })).toBeVisible();
+  await expect(page.getByText("This draft is unavailable in the selected workspace.", { exact: false })).toBeVisible();
+});
+
+
+test("executes a native Chrome WebMCP tool and passes cancellation to Chrome", async ({ baseURL }) => {
+  const browser = await chromium.launch({
+    ...chromiumLaunchOptions(),
+    channel: "chrome",
+    args: ["--enable-blink-features=WebMCP,WebMCPTesting"],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.goto(new URL("/demo/app", baseURL).href);
+    const nativeAvailable = await page.evaluate(() => typeof (document.modelContext as any)?.executeTool === "function");
+    test.skip(!nativeAvailable, `Chrome ${browser.version()} does not expose the experimental execution API`);
+    await expect(page.locator("html")).toHaveAttribute("data-webmcp-tools", /get_governance_snapshot/);
+    const result = await page.evaluate(async () => {
+      const context = (document as any).modelContext;
+      const tools = await context.getTools();
+      const tool = tools.find((item: { name: string }) => item.name === "get_governance_snapshot");
+      const raw = await context.executeTool(tool, {});
+      const snapshot = typeof raw === "string" ? JSON.parse(raw) : raw;
+      const abort = new AbortController();
+      abort.abort();
+      const cancelled = await context.executeTool(tool, {}, { signal: abort.signal }).then(() => false, () => true);
+      return { workspace: snapshot.workspace.name.untrusted, cancelled };
+    });
+    expect(result).toEqual({ workspace: "Riverside Community Society", cancelled: true });
+  } finally {
+    await browser.close();
+  }
 });

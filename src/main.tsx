@@ -175,6 +175,7 @@ const TransparencyPage = React.lazy(() => import("./pages/Transparency").then((m
 const PaperlessPage = React.lazy(() => import("./pages/Paperless").then((m) => ({ default: m.PaperlessPage })));
 const BrowserConnectorsPage = React.lazy(() => import("./pages/BrowserConnectors").then((m) => ({ default: m.BrowserConnectorsPage })));
 const IntegrationMarketplacePage = React.lazy(() => import("./pages/IntegrationMarketplace").then((m) => ({ default: m.IntegrationMarketplacePage })));
+const AgentToolsPage = React.lazy(() => import("./pages/AgentTools").then((m) => ({ default: m.AgentToolsPage })));
 const AiAgentsPage = React.lazy(() => import("./pages/AiAgents").then((m) => ({ default: m.AiAgentsPage })));
 const WorkflowsPage = React.lazy(() => import("./pages/Workflows").then((m) => ({ default: m.WorkflowsPage })));
 const WorkflowDetailPage = React.lazy(() => import("./pages/WorkflowDetail").then((m) => ({ default: m.WorkflowDetailPage })));
@@ -227,6 +228,14 @@ function withModule(moduleKey: React.ComponentProps<typeof ModuleGate>["moduleKe
 /** Society-only (or corporation-only) pages show a "not used" state by direct URL. */
 function withEntityKind(routeKey: string, element: React.ReactNode) {
   return <EntityKindGate routeKey={routeKey}>{element}</EntityKindGate>;
+}
+
+function AiAgentsRoute() {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  if (params.has("draft")) return <Navigate to={`/app/agent-tools?draft=${encodeURIComponent(params.get("draft") ?? "")}`} replace />;
+  if (params.get("section") === "connectors") return <Navigate to="/app/agent-tools?section=connectors" replace />;
+  return withModule("aiAgents", <AiAgentsPage />);
 }
 
 function AppWorkspaceLayout() {
@@ -739,7 +748,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
               path="integrations"
               element={withModule("workflows", <IntegrationMarketplacePage />)}
             />
-            <Route path="ai-agents" element={withModule("aiAgents", <AiAgentsPage />)} />
+            <Route path="agent-tools" element={<AgentToolsPage />} />
+            <Route path="ai-agents" element={<AiAgentsRoute />} />
             <Route
               path="workflows"
               element={withModule("workflows", <WorkflowsPage />)}

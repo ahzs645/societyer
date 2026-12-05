@@ -395,15 +395,20 @@ export async function listLogicFunctionsPortable(ctx: PortableQueryCtx, { societ
 
 export async function listToolDraftsPortable(
   ctx: PortableQueryCtx,
-  args: { societyId: string; status?: string; limit?: number },
+  args: { societyId: string; status?: string; limit?: number; focus?: string },
 ) {
   await requirePermissionPortable(ctx, args.societyId, "tasks:write");
-  const rows = await ctx.db
-    .query("aiToolDrafts")
-    .withIndex("by_society", (q: any) => q.eq("societyId", args.societyId))
+  const source = ctx.db.query("aiToolDrafts");
+  const rows = await (args.status
+    ? source.withIndex("by_society_status", q => q.eq("societyId", args.societyId).eq("status", args.status))
+    : source.withIndex("by_society", q => q.eq("societyId", args.societyId)))
     .order("desc")
-    .take(args.limit ?? 30);
-  return args.status ? rows.filter((row: any) => row.status === args.status) : rows;
+    .take(Math.max(1, Math.min(100, Math.trunc(args.limit ?? 30))));
+  if (args.focus && !rows.some(row => row._id === args.focus)) {
+    const focused = await ctx.db.get(args.focus, "aiToolDrafts").catch(() => null);
+    if (focused?.societyId === args.societyId) return [focused, ...rows];
+  }
+  return rows;
 }
 
 export async function approveToolDraftPortable(
@@ -514,6 +519,8 @@ export async function rejectToolDraftPortable(
     required: "Director",
   });
   const draft = await getOwned(ctx, "aiToolDrafts", args.id, args.societyId);
+  if (draft.status === "rejected") return args.id;
+  if (draft.status !== "draft") throw new Error(`Draft is ${draft.status}.`);
   const actorUserId = await principalUserId(ctx, args.societyId);
   await ctx.db.patch(args.id, { status: "rejected", updatedAtISO: new Date().toISOString() });
   await insertAgentAudit(ctx, {

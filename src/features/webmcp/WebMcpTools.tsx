@@ -6,7 +6,7 @@ import { useSociety } from "@/hooks/useSociety";
 import { useCurrentUserId } from "@/hooks/useCurrentUser";
 import { useToast } from "@/components/Toast";
 import { agentToolsFor, type AgentToolContext } from "../../../shared/agentTools";
-import { createBrowserAgentAdapter, toWebMcpTool, webMcpContexts } from "./browserAgentAdapter";
+import { createBrowserAgentAdapter, toWebMcpTool, webMcpContext } from "./browserAgentAdapter";
 
 function reportRegistrationError(error: unknown) {
   console.warn("Societyer could not register a WebMCP tool.", error);
@@ -40,27 +40,35 @@ export function WebMcpTools() {
     : null;
 
   useEffect(() => {
-    const modelContexts = webMcpContexts();
-    if (!societyId || !loaded || !modelContexts.length) return;
+    const modelContext = webMcpContext();
+    if (!societyId || !loaded || !modelContext) return;
     const lifecycle = new AbortController();
     const tools = agentToolsFor({ surface: "browser", permissions: permissionKey ? permissionKey.split(",") : [] });
-    const adapter = () => {
-      if (!context.current) throw new Error("No Societyer workspace is selected.");
-      return createBrowserAgentAdapter(convex, context.current);
+    const adapter = (signal?: AbortSignal) => {
+      const current = context.current;
+      if (!current || current.workspace.id !== societyId || current.principal.userId !== userId
+        || current.principal.role !== role || current.principal.permissions.join(",") !== permissionKey) {
+        throw new Error("The active Societyer workspace or permissions changed.");
+      }
+      return createBrowserAgentAdapter(convex, current, signal);
     };
     const names = tools.map((tool) => tool.name).join(",");
-    const registrations = modelContexts.flatMap((modelContext) =>
-      tools.map((tool) => Promise.resolve(modelContext.registerTool(toWebMcpTool(tool, adapter), { signal: lifecycle.signal }))));
-    void Promise.all(registrations)
-      .then(() => {
-        if (!lifecycle.signal.aborted) document.documentElement.dataset.webmcpTools = names;
-      })
-      .catch(reportRegistrationError);
+    const ready = Promise.allSettled(tools.map(async (tool) => {
+      await modelContext.registerTool(toWebMcpTool(tool, adapter, lifecycle.signal), { signal: lifecycle.signal });
+    }));
+    modelContext.waitForToolsUntil?.(ready);
+    void ready.then((results) => {
+      results.forEach((result) => { if (result.status === "rejected") reportRegistrationError(result.reason); });
+      if (!lifecycle.signal.aborted && results.every((result) => result.status === "fulfilled")) {
+        document.documentElement.dataset.webmcpTools = names;
+      }
+    });
     return () => {
       lifecycle.abort();
+      tools.forEach((tool) => modelContext.unregisterTool?.(tool.name));
       if (document.documentElement.dataset.webmcpTools === names) delete document.documentElement.dataset.webmcpTools;
     };
-  }, [convex, societyId, loaded, permissionKey]);
+  }, [convex, societyId, userId, loaded, role, permissionKey]);
 
   return null;
 }

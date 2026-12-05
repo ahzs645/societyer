@@ -18,10 +18,12 @@ type WebMcpTool = {
   inputSchema?: Record<string, unknown>;
   outputSchema?: Record<string, unknown>;
   annotations?: WebMcpToolAnnotations;
-  execute: (input: unknown, client?: unknown) => unknown | Promise<unknown>;
+  execute: (input: unknown, context?: { signal?: AbortSignal }) => unknown | Promise<unknown>;
 };
 
 interface WebMcpModelContext {
+  waitForToolsUntil?(ready: Promise<unknown>): void;
+  unregisterTool?(name: string): void;
   registerTool(
     tool: WebMcpTool,
     options?: { signal?: AbortSignal; exposedTo?: string[] },

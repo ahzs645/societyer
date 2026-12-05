@@ -7,7 +7,7 @@ and run by an adapter for each surface:
 | --- | --- | --- |
 | `browser`: WebMCP in the open tab | `src/features/webmcp/browserAgentAdapter.ts` (Convex client, hosted or local) | Shipped |
 | `device`: the on-device assistant's tool loop | `shared/agentTools/portableAdapter.ts` over the local runtime (`src/features/ai/useDeviceAssistantTools.ts`) | Shipped |
-| `remote`: a remote MCP endpoint | `convex/lib/agentToolRunner.ts` behind `POST /mcp` (token auth; see [mcp-connector.md](mcp-connector.md)) | Shipped (hosted, OAuth next) |
+| `remote`: a remote MCP endpoint | `convex/lib/agentToolRunner.ts` behind `POST /mcp` (token auth; see [mcp-connector.md](mcp-connector.md)) | Shipped (hosted, token and OAuth) |
 
 A tool is a name, title, description, a zod input schema (published as JSON Schema
 2020-12), an output schema, MCP annotations, a `kind` (`read`, `draft` or `write`),
@@ -149,7 +149,7 @@ Every `draft` or `write` tool declares `writeMode` for each surface it runs on, 
 
 | Surface | Mode | What happens |
 | --- | --- | --- |
-| `remote` (MCP connectors) | `draft` | `tool.run` validates the input and calls `adapter.proposeDraft`, which stores a pending `aiToolDrafts` row (`agentKey: "mcp_connector"`, `payload: { input, surface, grantId }`) and audits `tool_draft_proposed`. The result is `{ status: "pending_approval", draftId, title, approvePath, approveUrl?, message }`, and MCP publishes that as the tool's output schema. Nothing changes until a person approves the draft in AI agents → AI tool drafts (`/app/ai-agents?draft=<id>` scrolls to it). `aiAgents:approveToolDraft` then runs `tool.execute` as the approver, through only the portable functions the tool declares (so the approver needs the tool's permissions), and audits `tool_draft_approved` |
+| `remote` (MCP connectors) | `draft` | `tool.run` validates the input and calls `adapter.proposeDraft`, which stores a pending `aiToolDrafts` row (`agentKey: "mcp_connector"`, `payload: { input, surface, grantId }`) and audits `tool_draft_proposed`. The result is `{ status: "pending_approval", draftId, title, approvePath, approveUrl?, message }`, and MCP publishes that as the tool's output schema. Nothing changes until a person approves the draft in Agent tools → Approval inbox (`/app/agent-tools?draft=<id>`, available with AI Agents off). `aiAgents:approveToolDraft` then runs `tool.execute` as the approver, through only the portable functions the tool declares (so the approver needs the tool's permissions), and audits `tool_draft_approved` |
 | `device` (on-device assistant) | `approve` | Unchanged: the loop turns the call into an Approve / Dismiss card and runs it only after approval |
 | `browser` (WebMCP) | `direct` | Runs in the signed-in person's session; registered with `readOnlyHint: false` and `consequentialHint: true` (`webMcpAnnotations`) so the browser agent confirms first |
 

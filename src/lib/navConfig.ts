@@ -407,6 +407,7 @@ export const NAV_TREE: readonly NavTreeConfigEntry[] = [
       "/app/calendar-sync",
       "/app/integrations",
       "/app/browser-connectors",
+      "/app/agent-tools",
       "/app/ai-agents",
       "/app/workflow-packages",
       "/app/template-engine",

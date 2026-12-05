@@ -38,7 +38,7 @@ import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { CONNECTOR_READ_SCOPES } from "../shared/mcp/connectorPolicy";
 import { listPermissionsForRole } from "../shared/functions/permissions";
-import { MCP_LATEST_PROTOCOL_VERSION } from "../shared/mcp/server";
+import { MCP_LATEST_LEGACY_PROTOCOL_VERSION } from "../shared/mcp/server";
 import {
   clientMetadataCacheSeconds,
   clientPublisherHost,
@@ -235,7 +235,7 @@ const rpc = async (token: string | null, method: string, params?: Json) => {
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
-      "MCP-Protocol-Version": MCP_LATEST_PROTOCOL_VERSION,
+      "MCP-Protocol-Version": MCP_LATEST_LEGACY_PROTOCOL_VERSION,
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, ...(params ? { params } : {}) }),
@@ -482,7 +482,7 @@ assert.equal(tokens.token_type, "Bearer");
 assert.ok(tokens.expires_in > 3500 && tokens.expires_in <= 3600, "one-hour access tokens");
 assert.deepEqual(tokens.scope.split(" ").sort(), [...CONNECTOR_READ_SCOPES].sort());
 
-const init = await rpc(tokens.access_token, "initialize", { protocolVersion: MCP_LATEST_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "check", version: "1" } });
+const init = await rpc(tokens.access_token, "initialize", { protocolVersion: MCP_LATEST_LEGACY_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "check", version: "1" } });
 assert.equal(init.status, 200, JSON.stringify(init.body));
 assert.equal(((init.body?.result as Json).serverInfo as Json).name, "societyer");
 const ownerTools = await toolNames(tokens.access_token);

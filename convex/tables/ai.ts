@@ -133,7 +133,8 @@ export const aiTables = {
   })
     .index("by_society", ["societyId"])
     .index("by_thread", ["threadId"])
-    .index("by_run", ["runId"]),
+    .index("by_run", ["runId"])
+    .index("by_society_status", ["societyId", "status"]),
 
   aiProviderSettings: defineTable({
     societyId: v.id("societies"),

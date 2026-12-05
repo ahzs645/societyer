@@ -34,7 +34,7 @@ import { PORTABLE_FUNCTIONS } from "../shared/functions/registry";
 import { listPermissionsForRole } from "../shared/functions/permissions";
 import { IN_CAMERA_PLACEHOLDER } from "../shared/minutesPrivacy";
 import { CONNECTOR_READ_SCOPES, CONNECTOR_WRITE_SCOPES, hashConnectorToken } from "../shared/mcp/connectorPolicy";
-import { MCP_LATEST_PROTOCOL_VERSION, MCP_MAX_BODY_BYTES, readBodyWithin } from "../shared/mcp/server";
+import { MCP_LATEST_PROTOCOL_VERSION, MCP_LATEST_LEGACY_PROTOCOL_VERSION, MCP_MAX_BODY_BYTES, readBodyWithin } from "../shared/mcp/server";
 
 const SITE = "https://mcp-test.convex.site";
 const ALLOWED_ORIGIN = "https://inspector.example.test";
@@ -196,7 +196,7 @@ async function post(token: string | null, message: unknown, headers: Record<stri
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json, text/event-stream",
-      "MCP-Protocol-Version": MCP_LATEST_PROTOCOL_VERSION,
+      "MCP-Protocol-Version": MCP_LATEST_LEGACY_PROTOCOL_VERSION,
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers,
     },
@@ -232,7 +232,24 @@ assert.equal(init.protocolVersion, "2025-06-18", "a supported version is echoed"
 assert.deepEqual(init.capabilities, { tools: { listChanged: false } });
 assert.equal((init.serverInfo as Record<string, unknown>).name, "societyer");
 assert.match(String(init.instructions), /untrusted/);
-assert.equal(resultOf(await rpc(owner.token, "initialize", { protocolVersion: "2099-01-01" })).protocolVersion, MCP_LATEST_PROTOCOL_VERSION, "unknown versions get the newest");
+assert.equal(resultOf(await rpc(owner.token, "initialize", { protocolVersion: "2099-01-01" })).protocolVersion, MCP_LATEST_LEGACY_PROTOCOL_VERSION, "unknown versions get the newest");
+const modernRpc = (method: string, version: string, params: Record<string, unknown> = {}, headers: Record<string, string> = {}) =>
+  rpc(owner.token, method, { ...params, _meta: {
+    "io.modelcontextprotocol/protocolVersion": version,
+    "io.modelcontextprotocol/clientInfo": { name: "check", version: "1" },
+    "io.modelcontextprotocol/clientCapabilities": {},
+  } }, { "MCP-Protocol-Version": version, "Mcp-Method": method, ...headers });
+const discover = resultOf(await modernRpc("server/discover", MCP_LATEST_PROTOCOL_VERSION));
+assert.equal(discover.resultType, "complete");
+assert.deepEqual(discover.supportedVersions, ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"]);
+assert.equal(resultOf(await modernRpc("tools/list", MCP_LATEST_PROTOCOL_VERSION)).resultType, "complete");
+const modernCall = await modernRpc("tools/call", MCP_LATEST_PROTOCOL_VERSION, { name: "get_governance_snapshot", arguments: {} }, { "Mcp-Name": "get_governance_snapshot" });
+assert.equal(resultOf(modernCall).isError, false);
+assert.equal(resultOf(modernCall).resultType, "complete");
+assert.equal(errorOf(await modernRpc("tools/call", MCP_LATEST_PROTOCOL_VERSION, { name: "get_governance_snapshot" }))?.code, -32020);
+assert.equal(errorOf(await modernRpc("tools/list", MCP_LATEST_PROTOCOL_VERSION, {}, { "Mcp-Method": "ping" }))?.code, -32020);
+assert.equal(errorOf(await modernRpc("tools/list", "2099-01-01"))?.code, -32022);
+assert.equal((await modernRpc("resources/list", MCP_LATEST_PROTOCOL_VERSION)).status, 404);
 const initialized = await post(owner.token, { jsonrpc: "2.0", method: "notifications/initialized" });
 assert.deepEqual([initialized.status, initialized.body], [202, null]);
 assert.deepEqual(resultOf(await rpc(owner.token, "ping")), {});
@@ -376,14 +393,19 @@ const proposed = await call(ownerWrite.token, "create_governance_tasks", { tasks
 const draftResult = proposed.structuredContent as { status: string; draftId: Id<"aiToolDrafts">; approvePath: string; approveUrl: string; title: string };
 assert.equal(draftResult.status, "pending_approval");
 assert.equal(draftResult.title, 'Create task "Book the AGM venue"');
-assert.equal(draftResult.approveUrl, `https://app.example.test/app/ai-agents?section=chat&draft=${draftResult.draftId}`, "the result links to the draft in Societyer");
+assert.equal(draftResult.approveUrl, `https://app.example.test/app/agent-tools?draft=${draftResult.draftId}&workspace=${societyId}`, "the result links to the draft in Societyer");
 assert.deepEqual(await tasksNamed("Book the AGM venue"), [], "nothing is written until a person approves");
+const inbox = await as("Owner").query(api.aiAgents.listToolDrafts, { societyId, status: "draft", focus: draftResult.draftId, limit: 1 });
+assert.equal(inbox[0]?._id, draftResult.draftId, "the shared inbox opens hosted drafts");
 const draftRow = await test.run((ctx) => ctx.db.get(draftResult.draftId));
 assert.deepEqual([draftRow?.status, draftRow?.toolName, draftRow?.agentKey, draftRow?.createdByUserId], ["draft", "create_governance_tasks", "mcp_connector", users.Owner]);
 await assert.rejects(as("Director").mutation(api.aiAgents.approveToolDraft, { societyId, id: draftResult.draftId }), /tasks:write/, "the approver needs the tool's permission");
 await as("Owner").mutation(api.aiAgents.approveToolDraft, { societyId, id: draftResult.draftId });
 assert.deepEqual((await tasksNamed("Book the AGM venue"))[0]?.tags.slice(0, 2), ["remote-agent", "agent-created"], "approval runs the tool as the approver");
 assert.equal((await test.run((ctx) => ctx.db.get(draftResult.draftId)))?.status, "executed");
+const focusedHistory = await as("Owner").query(api.aiAgents.listToolDrafts, { societyId, status: "draft", focus: draftResult.draftId, limit: 1 });
+assert.equal(focusedHistory[0]?.status, "executed", "a link still shows an already decided draft");
+await assert.rejects(as("Owner").mutation(api.aiAgents.rejectToolDraft, { societyId, id: draftResult.draftId }), /Draft is executed/);
 await assert.rejects(as("Owner").mutation(api.aiAgents.approveToolDraft, { societyId, id: draftResult.draftId }), /Draft is executed/, "a draft runs once");
 
 // --- Losing access ---------------------------------------------------------------------------------
