@@ -337,7 +337,8 @@ export async function payOptionsPortable(ctx: PortableQueryCtx, { societyId }: {
     bills,
     claims: claims.filter((claim) => !claim.journalEntryId).map((claim) => ({ _id: String(claim._id), title: String(claim.title), claimantName: String(claim.claimantName), amountCents: Math.abs(Number(claim.amountCents ?? 0)), currency: String(claim.currency ?? "CAD") })),
     payouts: payouts.filter((item) => item.sourceStatus === "owed").map((item) => ({ _id: String(item._id), payeeName: String(item.payeeName), description: String(item.description), amountCents: Number(item.amountCents), currency: String(item.currency ?? "CAD") })),
-    expenseAccounts: accounts.filter((account) => !account.archivedAtISO && ["Expense", "Liability", "Asset", "Equity"].includes(String(account.accountType)) && account.accountType !== "Bank").map((account) => ({ _id: String(account._id), name: String(account.name), code: account.code as string | undefined, accountType: String(account.accountType) })),
+    // Expense accounts first (what a cheque is usually for), then the balance-sheet accounts.
+    expenseAccounts: accounts.filter((account) => !account.archivedAtISO && ["Expense", "Liability", "Asset", "Equity"].includes(String(account.accountType))).sort((a, b) => Number(b.accountType === "Expense") - Number(a.accountType === "Expense") || String(a.code ?? a.name).localeCompare(String(b.code ?? b.name))).map((account) => ({ _id: String(account._id), name: String(account.name), code: account.code as string | undefined, accountType: String(account.accountType) })),
     vendors: vendors.map((vendor) => ({ _id: String(vendor._id), name: String(vendor.name) })),
   };
 }
@@ -397,7 +398,7 @@ async function issueCheque(ctx: PortableMutationCtx, input: IssueInput, actor: A
       ...(first.vendorId ? { vendorId: String(first.vendorId) } : {}),
       amountCents: paid.reduce((sum, row) => sum + row.amountCents, 0), currency: String(first.currency ?? account.currency ?? "CAD"), memo,
       pays: "bill",
-      applications: paid.map((row) => ({ kind: "bill" as const, billId: row.bill._id, paymentKey: row.key, amountCents: row.amountCents, label: [row.bill.vendorName, row.bill.billNumber ? `bill ${row.bill.billNumber}` : null].filter(Boolean).join(" · ") || "Bill" })),
+      applications: paid.map((row) => ({ kind: "bill" as const, billId: row.bill._id, paymentKey: row.key, amountCents: row.amountCents, label: [row.bill.vendorName, row.bill.billNumber ? `bill ${row.bill.billNumber}` : null].filter(Boolean).join(" ") || "Bill" })),
       journalEntryIds: entryIds, source: "manual", sourceKey: billPaymentChequeKey(first._id, paid[0].key), signers, reissueOfId: input.reissueOfId, actor,
     });
   } else if (input.target.kind === "claim") {
@@ -423,7 +424,8 @@ async function issueCheque(ctx: PortableMutationCtx, input: IssueInput, actor: A
     if (!Number.isSafeInteger(amountCents) || amountCents <= 0) throw new Error("Enter the cheque's amount.");
     const payeeName = input.payeeName?.trim();
     if (!payeeName) throw new Error("Enter who the cheque is payable to.");
-    let label = memo ?? `Cheque to ${payeeName}`;
+    // What it pays reads as the account it is charged to; the memo stays the memo.
+    let label = String(charged.name);
     let payableItemId: string | undefined;
     if (target.kind === "payout") {
       const item = await getOwned(ctx, "payableItems", target.payableItemId, societyId);
@@ -436,7 +438,7 @@ async function issueCheque(ctx: PortableMutationCtx, input: IssueInput, actor: A
       societyId, source: "cheque", key: `cheque:${key}`, date: input.date,
       memo: `Cheque ${number} to ${payeeName}${memo ? `: ${memo}` : ""}`.slice(0, 200),
       lines: [
-        { accountId: String(charged._id), side: "debit", amountCents, description: label.slice(0, 200) },
+        { accountId: String(charged._id), side: "debit", amountCents, description: (memo ?? `Cheque ${number} to ${payeeName}`).slice(0, 200) },
         { accountId: String(account._id), side: "credit", amountCents, description: `Cheque ${number}` },
       ],
       ...(input.vendorId ? { counterpartyId: input.vendorId } : {}),
@@ -836,7 +838,7 @@ export async function backfillStep(ctx: PortableMutationCtx, societyId: string) 
           societyId, bankAccountId: String(payment.cashAccountId), number: number.number, date: String(payment.date),
           payeeName: String(bill.vendorName ?? "Vendor"), ...(bill.vendorId ? { vendorId: String(bill.vendorId) } : {}),
           amountCents: Number(payment.amountCents), currency: String(bill.currency ?? "CAD"), pays: "bill",
-          applications: [{ kind: "bill", billId: String(bill._id), paymentKey: String(payment.key), amountCents: Number(payment.amountCents), label: [bill.vendorName, bill.billNumber ? `bill ${bill.billNumber}` : null].filter(Boolean).join(" · ") || "Bill" }],
+          applications: [{ kind: "bill", billId: String(bill._id), paymentKey: String(payment.key), amountCents: Number(payment.amountCents), label: [bill.vendorName, bill.billNumber ? `bill ${bill.billNumber}` : null].filter(Boolean).join(" ") || "Bill" }],
           journalEntryIds: payment.reversedDate || !payment.journalEntryId ? [] : [String(payment.journalEntryId)],
           source: "backfill", sourceKey: billPaymentChequeKey(String(bill._id), String(payment.key)),
           ...(payment.financialTransactionId && !payment.reversedDate ? { clearedTransactionId: String(payment.financialTransactionId), clearedDate: String(payment.date) } : {}),

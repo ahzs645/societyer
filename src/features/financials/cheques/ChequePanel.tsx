@@ -1,3 +1,5 @@
+// The payment list styles (.batch-items) shared with payment batches.
+import "../automation/financeWorkflow.css";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Ban, Check, OctagonX, Undo2 } from "lucide-react";

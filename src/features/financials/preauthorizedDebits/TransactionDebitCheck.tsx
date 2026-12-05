@@ -39,7 +39,7 @@ export function TransactionDebitCheck({ transactionId }: { transactionId: string
     <div className="txn-cheque txn-cheque--warn txn-pad">
       <ShieldAlert size={14} aria-hidden="true" />
       <span>
-        <strong>Pre-authorized debit to check:</strong> {debit.reasonLabels.join("; ")}.{" "}
+        <strong>Debit to check:</strong> {debit.reasonLabels.join("; ")}.{" "}
         {debit.disputeClosed ? "The usual 90-day window to dispute it has passed." : `Dispute it with the bank by ${formatDate(debit.disputeDeadline)} if it wasn't authorized.`}
       </span>
       {data.canWrite && !open && <button type="button" className="btn btn--sm" onClick={() => setOpen(true)}>Clear the flag</button>}

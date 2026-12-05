@@ -45,7 +45,7 @@ export const PAD_REASON_LABEL: Record<PadReason, string> = {
   too_frequent: "More often than agreed",
   after_end: "After the agreement ended",
   before_start: "Before the agreement started",
-  no_agreement: "Looks like a pre-authorized debit, but no agreement is on file",
+  no_agreement: "Pre-authorized debit with no agreement on file",
   not_approved: "The agreement isn't approved yet",
 };
 

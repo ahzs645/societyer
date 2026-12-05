@@ -105,7 +105,7 @@ export function AgreementForm({ societyId, data, agreement, vendorId, onClose, o
         <Field label="How often">
           <Select<PadFrequency> value={frequency} onChange={setFrequency} options={PAD_FREQUENCIES.map((value) => ({ value, label: PAD_FREQUENCY_LABEL[value] }))} />
         </Field>
-        <Field label="Starts">
+        <Field label="Starts" hint="The date on the signed agreement. Debits before it are flagged.">
           <DatePicker value={startDate} clearable={false} onChange={(value) => value && setStartDate(value)} />
         </Field>
         <Field label="Ends (optional)" error={show("end")}>

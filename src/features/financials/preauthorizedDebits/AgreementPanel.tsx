@@ -1,3 +1,5 @@
+// The payment list styles (.batch-items) shared with payment batches.
+import "../automation/financeWorkflow.css";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Check } from "lucide-react";
@@ -77,7 +79,7 @@ export function AgreementPanel({ agreement, data, canWrite, onClose, onEdit }: {
     >
       <div className="claim-drawer__hero">
         <Money cents={agreement.maxAmountCents} variant="hero" />
-        <span className="muted">most per debit</span>
+        <span className="muted pad-hero-note">at most, per debit</span>
       </div>
       <dl className="claim-drawer__facts">
         <div><dt>Vendor</dt><dd><Link to={`/app/bills/vendors?vendor=${encodeURIComponent(agreement.vendorId)}`}>{agreement.vendorName}</Link></dd></div>

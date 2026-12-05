@@ -9,8 +9,8 @@ import { PAD_RESOLUTION_LABEL, type PadResolution } from "../../../../shared/pad
 import { errorText } from "./types";
 
 const CHOICES: Array<{ id: PadResolution; label: string }> = [
-  { id: "one_off", label: "Authorized one-off" },
-  { id: "agreement", label: "Agreement on file" },
+  { id: "one_off", label: "One-off" },
+  { id: "agreement", label: "Agreement" },
   { id: "disputed", label: "Disputed" },
 ];
 

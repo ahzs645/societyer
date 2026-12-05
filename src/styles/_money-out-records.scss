@@ -158,3 +158,6 @@
 @media (pointer: coarse) {
   .remittance-advice__actions .btn { min-height: 44px; }
 }
+
+.pad-panel .claim-drawer__hero { justify-content: flex-start; gap: token(s-2); align-items: baseline; }
+.pad-hero-note { font-size: token(fs-sm); }

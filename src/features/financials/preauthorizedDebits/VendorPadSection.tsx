@@ -1,3 +1,5 @@
+// The payment list styles (.batch-items) shared with payment batches.
+import "../automation/financeWorkflow.css";
 import { useQuery } from "convex/react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/convexApi";

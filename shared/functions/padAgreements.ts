@@ -163,7 +163,8 @@ function debitView(line: Row, today: string, agreements: Map<string, string>) {
     status: String(line.padStatus) as "covered" | "flagged" | "resolved",
     agreementId: check.agreementId,
     agreementLabel: check.agreementId ? agreements.get(check.agreementId) : undefined,
-    vendorName: check.vendorName,
+    // The vendor its agreement names, else who the bank says it is.
+    vendorName: check.vendorName ?? (line.counterparty as string | undefined),
     reasons: (check.reasons ?? []) as PadReason[],
     reasonLabels: (check.reasons ?? []).map((reason) => PAD_REASON_LABEL[reason] ?? reason),
     resolution: check.resolution ? { ...check.resolution, label: PAD_RESOLUTION_LABEL[check.resolution.kind] ?? check.resolution.kind } : undefined,
