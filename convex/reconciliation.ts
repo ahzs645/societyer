@@ -2,6 +2,7 @@
 import { authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
+import { statementReadInputValidator } from "./tables/financeWorkflows";
 import {
   overviewPortable,
   matchPortable,
@@ -107,6 +108,8 @@ export const startPeriod = authorizedMutation("reconciliation:startPeriod", muta
     openingBalanceCents: v.optional(v.number()),
     statementDocumentId: v.optional(v.id("documents")),
     notes: v.optional(v.string()),
+    // Figures and lines read from the statement PDF, as confirmed (shared/statementPdf).
+    statementRead: v.optional(statementReadInputValidator),
   },
   returns: v.any(),
   handler: async (ctx, args) => startPeriodPortable(await toPortableMutationCtx(ctx), args),

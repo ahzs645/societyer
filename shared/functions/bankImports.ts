@@ -36,7 +36,7 @@ type AliasRow = PortableDoc & PayeeAliasLike;
 
 export type StatementLineInput = StatementLine & { payee?: string; checkNumber?: string; type?: string };
 
-const FORMATS = ["ofx", "qfx", "qbo", "csv"] as const;
+const FORMATS = ["ofx", "qfx", "qbo", "csv", "pdf"] as const;
 const MAX_TEXT = 500;
 
 /** The account a line for `account` lands on: itself, or the account it was merged into (a short chain at most). */
@@ -147,10 +147,13 @@ export async function importStatementPortable(
     includePossibleDuplicates?: boolean;
     statementBalanceCents?: number;
     statementBalanceDate?: string;
+    /** Lines added from this open reconciliation's statement PDF (marks the import as coming from it). */
+    reconciliationPeriodId?: string;
   },
 ) {
   const user = await requirePermissionPortable(ctx, args.societyId, "financials:write");
   if (!FORMATS.includes(args.format as (typeof FORMATS)[number])) throw new Error("Choose an OFX, QFX, QBO or CSV file.");
+  if (args.format === "pdf" && !args.reconciliationPeriodId) throw new Error("Add a statement PDF's lines from its reconciliation.");
   const fileName = String(args.fileName ?? "").trim().slice(0, 200) || "statement";
   const { requested, account, routed } = await resolveAccount(ctx, args.societyId, args.accountId);
   checkCurrency(account, args.currency);
@@ -158,6 +161,7 @@ export async function importStatementPortable(
   if (args.statementBalanceDate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(args.statementBalanceDate)) throw new Error("The statement balance date isn't valid.");
   const lines = cleanLines(args.lines);
   const accountId = String(account._id);
+  const periodId = args.reconciliationPeriodId ? await statementPeriodFor(ctx, args.societyId, args.reconciliationPeriodId, [String(requested._id), accountId], lines) : undefined;
   const [existing, closeDate, ruleContext, aliases, suggestions] = await Promise.all([
     accountLines(ctx, accountId),
     booksCloseDate(ctx, args.societyId),
@@ -182,6 +186,7 @@ export async function importStatementPortable(
     fileName,
     ...(args.fileHash ? { fileHash: String(args.fileHash).slice(0, 128) } : {}),
     ...(args.layout ? { layout: String(args.layout).slice(0, 60) } : {}),
+    ...(periodId ? { reconciliationPeriodId: periodId } : {}),
     inserted: 0,
     duplicates: 0,
     possibleDuplicates: 0,
@@ -276,6 +281,21 @@ export async function importStatementPortable(
     firstDate: plan.firstDate,
     lastDate: plan.lastDate,
   };
+}
+
+/**
+ * The open reconciliation a statement PDF's lines are added to: in this
+ * workspace, for this account, still in progress, and every line dated
+ * inside its dates. A completed statement is never changed this way.
+ */
+async function statementPeriodFor(ctx: PortableQueryCtx, societyId: string, periodId: string, accountIds: string[], lines: ReadonlyArray<StatementLineInput>): Promise<string> {
+  const period = await getOwned(ctx, "reconciliationPeriods", periodId, societyId);
+  if (!accountIds.includes(String(period.accountId))) throw new Error("This reconciliation is for another account.");
+  if (period.status !== "in_progress") throw new Error("This reconciliation is completed. Reopen it before adding lines from its statement.");
+  const start = String(period.startDate);
+  const end = String(period.endDate);
+  if (lines.some((line) => line.date < start || line.date > end)) throw new Error("Only lines dated inside this reconciliation's statement dates can be added from its statement.");
+  return String(period._id);
 }
 
 /** Recent statement imports, newest first (optionally for one account). */

@@ -53,6 +53,7 @@ import { financeSourceDocumentPredicate, requireCitableDocument } from "./docume
 import { takeInIndexOrder } from "./indexOrder";
 import { convertExpense, expenseCurrency, type ExpenseConversion } from "../expenseCurrency";
 import { recordedDonationGifts } from "../receipting/policy";
+import { cleanStatementRead, compareStoredStatement, type StatementReadInput, type StoredStatementRead } from "../statementPdf/stored";
 
 /**
  * Returns every bank transaction with reconciliation status, plus a candidate
@@ -519,10 +520,12 @@ export async function periodsPortable(ctx: PortableQueryCtx, { societyId }: { so
     const ordered = orderPeriods(periods.filter((p) => String(p.accountId) === accountId));
     const described = ordered.map((period, index) => describePeriod(ordered, index, periodLines.get(String(period._id)) ?? []));
     for (const [index, entry] of described.entries()) {
-      const { report: _report, clearedBookLineIds: _cleared, ...periodFields } = entry.period;
+      const { report: _report, clearedBookLineIds: _cleared, statementRead: _statementRead, ...periodFields } = entry.period;
       outPeriods.push({
         ...periodFields,
         hasReport: Boolean(_report),
+        // Started from a statement PDF (its figures and lines are read with the statement).
+        hasStatementRead: Boolean(_statementRead),
         accountName: account.name,
         effectiveStatus: entry.status,
         ...entry.summary,
@@ -559,6 +562,9 @@ export async function periodsPortable(ctx: PortableQueryCtx, { societyId }: { so
       suggestedOpeningBalanceCents: last ? undefined : profileByAccount.get(accountId)?.openingBalanceCents,
       suggestedStartDate: last ? undefined : profileByAccount.get(accountId)?.openingDate,
       archived: Boolean(profileByAccount.get(accountId)?.archivedAtISO || account.archivedAtISO),
+      // From the Accounts page: matches a statement PDF to its account by the last digits.
+      institution: typeof profileByAccount.get(accountId)?.institution === "string" ? String(profileByAccount.get(accountId)?.institution) : undefined,
+      lastFour: typeof profileByAccount.get(accountId)?.lastFour === "string" ? String(profileByAccount.get(accountId)?.lastFour) : undefined,
     };
   });
   outAccounts.sort((a, b) => Number(b.hasActivity) - Number(a.hasActivity) || String(a.code ?? a.name).localeCompare(String(b.code ?? b.name)));
@@ -583,10 +589,13 @@ export async function startPeriodPortable(
     openingBalanceCents?: number;
     statementDocumentId?: string;
     notes?: string;
+    /** The statement PDF's figures and lines as the person confirmed them; checked again before it is kept. */
+    statementRead?: StatementReadInput;
   },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
   await getOwned(ctx, "financialAccounts", args.accountId, args.societyId);
+  const statementRead = args.statementRead ? cleanStatementRead(args.statementRead, new Date().toISOString()) : undefined;
   // The statement becomes a citation finance seats open documents through: only one this person may open.
   if (args.statementDocumentId) await requireCitableDocument(ctx, args.statementDocumentId, args.societyId);
   if (!isDateOnly(args.endDate)) throw new Error("Enter the statement end date.");
@@ -631,6 +640,7 @@ export async function startPeriodPortable(
     endingBalanceCents: args.endingBalanceCents,
     statementDocumentId: args.statementDocumentId,
     notes: args.notes?.trim() || undefined,
+    ...(statementRead ? { statementRead } : {}),
     status: auto ? "auto_reconciled" : "in_progress",
     ...(auto
       ? {
@@ -1132,7 +1142,24 @@ export async function statementPortable(ctx: PortableQueryCtx, { id }: { id: str
     })),
     previousPeriod: neighbour(index - 1),
     nextPeriod: neighbour(index + 1),
+    statementPdf: period.statementRead && typeof period.statementRead === "object" ? statementPdfView(period.statementRead as StoredStatementRead, period, here.lines as StatementRow[]) : null,
   };
+}
+
+/**
+ * The statement PDF a reconciliation was started from: its figures and
+ * check, and (when its lines added up) its lines compared with the
+ * statement's bank lines. Only lists; nothing is ticked off from it.
+ */
+function statementPdfView(read: StoredStatementRead, period: PeriodRow, rows: StatementRow[]) {
+  const { lines: _lines, ...figures } = read;
+  const bankLines = rows.map((row) => ({
+    _id: String(row._id),
+    date: statementDateOf(row),
+    description: String(row.description ?? "").trim() || String(row.counterparty ?? "").trim() || "Bank transaction",
+    amountCents: row.amountCents,
+  }));
+  return { ...figures, comparison: compareStoredStatement(read, period, bankLines) };
 }
 
 /** The statement a bank row belongs to now, and the account's statements in order. */

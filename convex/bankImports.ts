@@ -14,7 +14,7 @@ import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 import { continueOnServer } from "./lib/transactionJobScheduling";
 import { bankCsvMappingValidator } from "./tables/financeImports";
 
-// Bank and card statement files (OFX, QFX, QBO, CSV) read in the browser and
+// Bank and card statement files (OFX, QFX, QBO, CSV, and a statement PDF's lines) read in the browser and
 // imported into a money account through the bank-line pipeline
 // (shared/functions/bankImports.ts).
 const statementLine = v.object({
@@ -44,7 +44,7 @@ export const importStatement = authorizedMutation("bankImports:importStatement",
   args: {
     societyId: v.id("societies"),
     accountId: v.id("financialAccounts"),
-    format: v.union(v.literal("ofx"), v.literal("qfx"), v.literal("qbo"), v.literal("csv")),
+    format: v.union(v.literal("ofx"), v.literal("qfx"), v.literal("qbo"), v.literal("csv"), v.literal("pdf")),
     fileName: v.string(),
     fileHash: v.optional(v.string()),
     layout: v.optional(v.string()),
@@ -53,6 +53,8 @@ export const importStatement = authorizedMutation("bankImports:importStatement",
     includePossibleDuplicates: v.optional(v.boolean()),
     statementBalanceCents: v.optional(v.number()),
     statementBalanceDate: v.optional(v.string()),
+    // Lines added from a reconciliation's statement PDF: they must fall in that open statement.
+    reconciliationPeriodId: v.optional(v.id("reconciliationPeriods")),
   },
   returns: v.any(),
   handler: async (ctx, args) => importStatementPortable(await toPortableMutationCtx(ctx), args),

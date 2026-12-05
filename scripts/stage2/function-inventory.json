@@ -4599,6 +4599,12 @@
         "table": "financialAccounts",
         "array": false,
         "optional": false
+      },
+      {
+        "path": "reconciliationPeriodId",
+        "table": "reconciliationPeriods",
+        "array": false,
+        "optional": true
       }
     ]
   },
@@ -40144,6 +40150,12 @@
         "table": "financialAccounts",
         "array": false,
         "optional": false
+      },
+      {
+        "path": "reconciliationPeriodId",
+        "table": "reconciliationPeriods",
+        "array": false,
+        "optional": true
       }
     ]
   },

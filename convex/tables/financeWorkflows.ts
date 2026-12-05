@@ -1,6 +1,46 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+const statementLineValidator = v.object({
+  date: v.string(),
+  description: v.string(),
+  amountCents: v.number(),
+  balanceCents: v.optional(v.number()),
+});
+
+/** The figures a statement PDF gives, as sent with "Start reconciliation" (shared/statementPdf/stored.ts). */
+export const statementReadInputValidator = v.object({
+  fileName: v.string(),
+  kind: v.string(),
+  institution: v.optional(v.string()),
+  accountDigits: v.optional(v.string()),
+  periodStart: v.optional(v.string()),
+  periodEnd: v.optional(v.string()),
+  openingBalanceCents: v.optional(v.number()),
+  closingBalanceCents: v.optional(v.number()),
+  depositsTotalCents: v.optional(v.number()),
+  withdrawalsTotalCents: v.optional(v.number()),
+  lines: v.optional(v.array(statementLineValidator)),
+});
+
+const statementReadValidator = v.object({
+  fileName: v.string(),
+  readAtISO: v.string(),
+  kind: v.string(), // bank | card
+  institution: v.optional(v.string()),
+  accountDigits: v.optional(v.string()),
+  periodStart: v.optional(v.string()),
+  periodEnd: v.optional(v.string()),
+  openingBalanceCents: v.optional(v.number()),
+  closingBalanceCents: v.optional(v.number()),
+  depositsTotalCents: v.optional(v.number()),
+  withdrawalsTotalCents: v.optional(v.number()),
+  checkStatus: v.string(), // balanced | off | no_lines | no_balances
+  checkDifferenceCents: v.optional(v.number()),
+  lineCount: v.number(),
+  lines: v.optional(v.array(statementLineValidator)),
+});
+
 /**
  * Finance workflow tables: transaction categorisation rules, bank statement
  * reconciliation periods, expense-claim approval rules and approval settings.
@@ -170,6 +210,10 @@ export const financeWorkflowTables = {
       outstandingCount: v.optional(v.number()),
     })),
     notes: v.optional(v.string()),
+    // The statement PDF the reconciliation was started from, as confirmed:
+    // its figures, the reader's arithmetic check, and its lines only when
+    // they add up (shared/statementPdf/stored.ts).
+    statementRead: v.optional(statementReadValidator),
     createdByUserId: v.optional(v.id("users")),
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
