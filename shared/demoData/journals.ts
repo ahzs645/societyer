@@ -308,19 +308,38 @@ export function demoBalancesAt(feed: { rows: Array<{ account: DemoFeedAccountKey
 }
 
 /**
+ * A draft the treasurer started and deleted, so the demo's gaps report has one
+ * explained gap to show: its number is skipped and the deletion is in the
+ * books change log.
+ */
+export const DEMO_DELETED_DRAFT = {
+  date: "2026-03-31",
+  memo: "Accrue March audit fee",
+  deletedAtISO: "2026-04-02T17:20:00.000Z",
+} as const;
+
+/**
  * Give the static demo's journal (every entry, from every part of the demo)
  * the numbers the ledger writer would have given it had it been posted in date
  * order: JE-000001 for the opening balances, and so on (shared/journalNumbers.ts).
+ * The deleted draft takes its number too; that number is returned (the gap).
  */
-export function numberDemoJournalEntries(entries: Array<Record<string, unknown>>) {
-  const ordered = [...entries].sort((a, b) =>
+export function numberDemoJournalEntries(entries: Array<Record<string, unknown>>): number {
+  const deleted: Record<string, unknown> = { _id: "deleted-draft", date: DEMO_DELETED_DRAFT.date, createdAtISO: `${DEMO_DELETED_DRAFT.date}T23:00:00.000Z` };
+  const ordered = [...entries, deleted].sort((a, b) =>
     String(a.date ?? "").localeCompare(String(b.date ?? ""))
     // The opening balances open the books, so they come first on their day.
     || Number(b.source === "opening_balance") - Number(a.source === "opening_balance")
     || String(a.createdAtISO ?? "").localeCompare(String(b.createdAtISO ?? ""))
     || String(a._id ?? "").localeCompare(String(b._id ?? "")));
+  let gap = 0;
   ordered.forEach((entry, index) => {
+    if (entry === deleted) {
+      gap = index + 1;
+      return;
+    }
     entry.entryNumber = formatJournalNumber(index + 1);
     entry.entrySequence = index + 1;
   });
+  return gap;
 }

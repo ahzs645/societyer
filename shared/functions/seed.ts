@@ -19,7 +19,7 @@ import { addDaysIso } from "../agreements";
 import { todayDateOnly } from "../dateOnly";
 import { buildDemoBankFeed, type DemoFeedAccountKey } from "../demoData/bankFeed";
 import { demoSubAccountRows } from "../demoData/chartOfAccounts";
-import { DEMO_CATEGORY_ACCOUNTS, DEMO_LEDGER_ACCOUNTS, buildDemoJournal, demoBalancesAt, demoBooksSettings, demoFiscalPeriods, type DemoLedgerKey } from "../demoData/journals";
+import { DEMO_CATEGORY_ACCOUNTS, DEMO_DELETED_DRAFT, DEMO_LEDGER_ACCOUNTS, buildDemoJournal, demoBalancesAt, demoBooksSettings, demoFiscalPeriods, type DemoLedgerKey } from "../demoData/journals";
 import { buildDemoDuesPayments, buildDemoMembers, demoRenewalState } from "../demoData/members";
 import { addDays, createRng, demoAsOfDate } from "../demoData/prng";
 import { DEMO_BUDGET_PLAN, DEMO_DEADLINES, DEMO_DOCUMENTS, DEMO_TASKS, fiscalYearEndLabel } from "../demoData/work";
@@ -2370,6 +2370,19 @@ async function seedDemoLedger(ctx: PortableMutationCtx, args: {
       });
     }
   }
+  // A draft started and deleted: its number is a gap, explained in the books change log (as in the static demo).
+  const draftAt = `${DEMO_DELETED_DRAFT.date}T23:00:00.000Z`;
+  const draftId = await ctx.db.insert("journalEntries", {
+    societyId: args.societyId,
+    date: DEMO_DELETED_DRAFT.date,
+    memo: DEMO_DELETED_DRAFT.memo,
+    source: "manual",
+    status: "draft",
+    createdByUserId: args.treasurerId,
+    createdAtISO: draftAt,
+    updatedAtISO: draftAt,
+  });
+  await ctx.db.delete(draftId);
 }
 
 /**

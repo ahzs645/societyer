@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "convex/react";
 import { Lock, NotebookPen, Plus } from "lucide-react";
@@ -146,8 +146,11 @@ export function JournalEntriesPage() {
   const toast = useToast();
   const numberParam = searchParams.get("number");
   const byNumber = useQuery(api.accounting.findJournalEntryByNumber, society && numberParam ? { societyId: society._id, number: numberParam } : "skip") as { entryId: string } | null | undefined;
+  const handledNumber = useRef<string | null>(null);
   useEffect(() => {
-    if (!numberParam || byNumber === undefined) return;
+    if (!numberParam) handledNumber.current = null;
+    if (!numberParam || byNumber === undefined || handledNumber.current === numberParam) return;
+    handledNumber.current = numberParam;
     setSearchParams((previous) => {
       const next = new URLSearchParams(previous);
       next.delete("number");

@@ -255,6 +255,8 @@
 
 // ---------- Entry numbers and the gaps report (JournalNumberGaps.tsx) ----------
 .journal-numbers {
+  min-width: 0;
+  max-width: 100%;
   margin-top: token('s-4');
   border: 1px solid token('border-color-light');
   border-radius: token('r-md');
@@ -279,6 +281,8 @@
 }
 .journal-numbers__body {
   display: grid;
+  // One column no wider than the section: the findings table scrolls inside it.
+  grid-template-columns: minmax(0, 1fr);
   gap: token('s-3');
   padding: 0 token('s-3') token('s-3');
   min-width: 0;

@@ -18,7 +18,7 @@ import type { JournalRecord } from "./registerRecords";
 import type { JournalLinkOptions } from "./useJournalLinkOptions";
 import { JournalAttachmentList, JournalAttachmentsField, useDocumentTitles } from "./JournalAttachmentsField";
 import { nextPeriodStart } from "../reports/reportPeriods";
-import { JournalEntryLink } from "../components/JournalNumber";
+import { JournalEntryLink, JournalNumber } from "../components/JournalNumber";
 
 /** One line of `accounting.journalEntry` (the Convex wrapper is typed `any`). */
 export type JournalLineDetail = {
@@ -215,12 +215,12 @@ export function JournalEntryDrawer({ record, accounts, links, canWrite, closeDat
   return (
     <RecordPanel
       recordId={String(record._id)}
-      kind={record.entryNumber ? `Journal entry ${record.entryNumber}` : "Journal entry"}
+      kind="Journal entry"
       noun="entry"
       title={record.memo}
       titleText={record.entryNumber ? `${record.entryNumber} ${record.memo}` : record.memo}
       status={<Badge tone={STATUS_TONE[record.status] ?? "neutral"}>{humanise(record.status)}</Badge>}
-      meta={formatDate(record.date)}
+      meta={record.entryNumber ? <><JournalNumber number={record.entryNumber} /> · {formatDate(record.date)}</> : formatDate(record.date)}
       onClose={onClose}
       footerNote={blocked && canWrite ? blocked : undefined}
       primaryAction={canWrite ? (

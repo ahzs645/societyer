@@ -31,6 +31,7 @@ import { PORTABLE_FUNCTIONS } from "../shared/functions/registry";
 import { formatJournalNumber, journalEntryLabel, journalNumberSearchText, looksLikeJournalNumber, missingNumbers, parseJournalNumber } from "../shared/journalNumbers";
 import { NUMBER_CHANGE_REFUSED, highestJournalSequence } from "../shared/functions/journalNumbering";
 import { startBuildPortable, startVerifyPortable } from "../shared/functions/ledgerRollup";
+import { parseSearchTerms, recordMatchesSearch } from "../src/platform/record-engine/record-table/utils/filterRecords";
 import { PORTABLE_TEST_AUTH_SUBJECT, PORTABLE_TEST_IDENTITY, portableTestPrincipal, seedPortableTestMembership } from "./portable-test-fixture";
 
 /* ------------------------------------------------------------ helpers */
@@ -96,6 +97,11 @@ const refuses = async (label: string, pattern: RegExp, run: () => Promise<unknow
   assert.equal(journalEntryLabel({ memo: "Accrue audit fee" }), "Accrue audit fee");
   assert.match(journalNumberSearchText({ entryNumber: "JE-000007", entrySequence: 7 }), /JE-7\b/);
   assert.deepEqual(missingNumbers([1, 2, 4, 7], 1, 8), [3, 5, 6, 8]);
+  // The journal entries table's quick search finds an entry by its number as people type it.
+  const fields = [{ name: "memo", label: "Description", fieldType: "TEXT" }, { name: "entryNumber", label: "Number", fieldType: "TEXT" }] as unknown as Parameters<typeof recordMatchesSearch>[1];
+  const row = { memo: "Accrue audit fee", entryNumber: "JE-000123", _searchText: journalNumberSearchText({ entryNumber: "JE-000123", entrySequence: 123 }) };
+  for (const typed of ["JE-000123", "JE-123", "je-123", "#123", "000123", "je 123"]) assert.ok(recordMatchesSearch(row, fields, parseSearchTerms(typed)), `the quick search finds ${typed}`);
+  assert.ok(!recordMatchesSearch(row, fields, parseSearchTerms("JE-124")), "another number does not match");
   console.log("✓ the number: JE-000123, read back from what people type");
 }
 
@@ -104,14 +110,18 @@ const refuses = async (label: string, pattern: RegExp, run: () => Promise<unknow
 {
   const { tables } = await import("../src/lib/staticConvexFixtures");
   const entries = (tables as Record<string, Entry[]>).journalEntries;
-  const sequences = entries.map((entry) => entry.entrySequence).sort((a, b) => Number(a) - Number(b));
-  assert.deepEqual(sequences, Array.from({ length: entries.length }, (_, index) => index + 1), "the demo journal is numbered 1 to N without gaps");
+  const sequences = entries.map((entry) => Number(entry.entrySequence)).sort((a, b) => a - b);
+  const gapRows = ((tables as Record<string, PortableDoc[]>).ledgerChanges ?? []).filter((row) => typeof row.entrySequence === "number");
+  assert.equal(gapRows.length, 1, "the demo has one deleted draft in its change log");
+  const gap = Number(gapRows[0].entrySequence);
+  assert.deepEqual(missingNumbers(sequences, 1, entries.length + 1), [gap], "the demo journal is numbered 1 to N with only the deleted draft's number missing");
+  assert.match(String(gapRows[0].recordLabel), new RegExp(`^${formatJournalNumber(gap)} `));
   for (const entry of entries) assert.equal(entry.entryNumber, formatJournalNumber(Number(entry.entrySequence)));
   const ordered = [...entries].sort((a, b) => Number(a.entrySequence) - Number(b.entrySequence));
   assert.equal(ordered[0].source, "opening_balance", "JE-000001 is the opening balances");
   for (let index = 1; index < ordered.length; index++) assert.ok(ordered[index - 1].date <= ordered[index].date, "the demo is numbered in date order");
   assert.ok(entries.every((entry) => !String(entry.memo).includes(String(entry.entryNumber))), "no description repeats its number");
-  console.log(`✓ demo: ${entries.length} entries numbered JE-000001 to ${formatJournalNumber(entries.length)} in date order`);
+  console.log(`✓ demo: ${entries.length} entries numbered JE-000001 to ${formatJournalNumber(entries.length + 1)} in date order, ${formatJournalNumber(gap)} a deleted draft`);
 }
 
 /* ------------------------------------------------------------ 1. the writer */

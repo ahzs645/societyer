@@ -95,7 +95,7 @@ function findingsOf(gaps: Gaps): FindingRecord[] {
     description: gap.description ?? "",
     who: gap.deletedByName ?? "",
     atISO: gap.deletedAtISO ?? "",
-    date: "",
+    date: gap.entryDate ?? "",
     reason: gap.reason ?? (gap.explained ? "" : "The books change log has no deletion for this number."),
     entryId: null,
   }));

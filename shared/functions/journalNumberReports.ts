@@ -32,7 +32,7 @@ import {
 import { formatJournalNumber, journalNumberOf, missingNumbers, parseJournalNumber } from "../journalNumbers";
 
 type EntryRow = PortableDoc & { societyId: string; entryNumber?: string; entrySequence?: number; date: string; memo?: string; status?: string; source?: string };
-type GapRow = PortableDoc & { entrySequence?: number; recordId: string; recordLabel?: string; actorName: string; atISO: string; reason?: string; summary: string };
+type GapRow = PortableDoc & { entrySequence?: number; recordId: string; recordLabel?: string; actorName: string; atISO: string; reason?: string; summary: string; ledgerDates?: string[] };
 
 /** Numbers the gaps report covers at a time; each is at most one entry read. */
 export const GAP_WINDOW = 1000;
@@ -93,7 +93,10 @@ export type JournalGapView = {
   /** What the change log recorded: who deleted it, when, and what it was. */
   deletedByName: string | null;
   deletedAtISO: string | null;
+  /** The deleted entry's description, without its number. */
   description: string | null;
+  /** The deleted entry's date. */
+  entryDate: string | null;
   reason: string | null;
 };
 
@@ -143,7 +146,8 @@ export async function gapsPortable(ctx: PortableQueryCtx, { societyId, from }: {
       explained: Boolean(row),
       deletedByName: row?.actorName ?? null,
       deletedAtISO: row?.atISO ?? null,
-      description: row?.recordLabel ?? null,
+      description: row?.recordLabel ? row.recordLabel.replace(/^\S+\s+/, "") : null,
+      entryDate: row?.ledgerDates?.[0] ?? null,
       reason: row?.reason ?? null,
     };
   }) : [];
