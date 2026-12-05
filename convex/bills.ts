@@ -113,6 +113,8 @@ export const recordPayment = authorizedMutation("bills:recordPayment", mutation)
     note: v.optional(v.string()),
     financialTransactionId: v.optional(v.id("financialTransactions")),
     cashAccountId: v.optional(v.id("financialAccounts")),
+    // A cheque's signing officers, kept in the cheque register.
+    chequeSigners: v.optional(v.array(v.object({ name: v.string(), userId: v.optional(v.id("users")), title: v.optional(v.string()) }))),
   },
   returns: v.any(),
   handler: async (ctx, args) => recordPaymentPortable(await toPortableMutationCtx(ctx), args),

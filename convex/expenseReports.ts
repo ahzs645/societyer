@@ -117,6 +117,9 @@ export const setStatus = authorizedMutation("expenseReports:setStatus", mutation
     expenseAccountId: v.optional(v.id("financialAccounts")),
     bankAccountId: v.optional(v.id("financialAccounts")),
     policyExceptionReason: v.optional(v.string()),
+    // How it was paid; a cheque (its number as the reference) goes into the cheque register.
+    paymentMethod: v.optional(v.string()),
+    chequeSigners: v.optional(v.array(v.object({ name: v.string(), userId: v.optional(v.id("users")), title: v.optional(v.string()) }))),
   },
   returns: v.any(),
   handler: async (ctx, args) => setStatusPortable(await toPortableMutationCtx(ctx), args),

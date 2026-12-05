@@ -83,6 +83,7 @@ import { listViewTables } from "./tables/listViews";
 import { payStatementTables } from "./tables/payStatements";
 import { payrollSelfServiceTables } from "./tables/payrollSelfService";
 import { payableTables } from "./tables/payables";
+import { paymentRecordTables } from "./tables/paymentRecords";
 import { fundAccountingTables } from "./tables/fundAccounting";
 import { ledgerChangeTables } from "./tables/ledgerChanges";
 import { yearEndCloseTables } from "./tables/yearEndClose";
@@ -121,6 +122,7 @@ export default defineSchema({
   ...payrollSelfServiceTables,
   ...fundAccountingTables,
   ...payableTables,
+  ...paymentRecordTables,
   ...ledgerChangeTables,
   ...yearEndCloseTables,
   ...financeImportTables,

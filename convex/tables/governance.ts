@@ -120,6 +120,10 @@ export const governanceTables = {
     noItc: v.optional(v.boolean()),
     // The input tax credit account the payment claimed the GST/HST to (unset: none claimed).
     taxItcAccountId: v.optional(v.id("financialAccounts")),
+    // How the reimbursement was paid (e_transfer | cheque | eft | cash | other), when recorded.
+    paymentMethod: v.optional(v.string()),
+    // The remittance advice sent (or drafted) to the claimant for the reimbursement.
+    remittanceAdviceId: v.optional(v.id("remittanceAdvices")),
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
   })

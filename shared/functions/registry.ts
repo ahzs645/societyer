@@ -4,6 +4,7 @@ const personMergeFns = lazyHandlers(() => import("./personMerge"), "personMerge"
 const rosterPromotionFns = lazyHandlers(() => import("./rosterPromotion"), "rosterPromotion");
 const financialReviewFns = lazyHandlers(() => import("./financialReview"), "financialReview");
 const financeHomeFns = lazyHandlers(() => import("./financeHome"), "financeHome");
+const chequesFns = lazyHandlers(() => import("./cheques"), "cheques");
 const documentPickerFns = lazyHandlers(() => import("./documentPicker"), "documents");
 import * as memberGovernanceFns from "./memberGovernance";
 const minutesReviewFns = lazyHandlers(() => import("./minutesReview"), "minutesReview");
@@ -504,6 +505,22 @@ const FINANCE_HOME_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "financeHome:transactionsByIds", handler: financeHomeFns.transactionsByIdsPortable }),
   definePortableQuery({ name: "financeHome:accountHistory", handler: financeHomeFns.accountHistoryPortable }),
   definePortableQuery({ name: "documents:pickerOptions", handler: documentPickerFns.pickerOptionsPortable }),
+];
+
+// Payment records: the cheque register, pre-authorized debit agreements and remittance advice (own list).
+const PAYMENT_RECORD_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "cheques:register", handler: chequesFns.registerPortable }),
+  definePortableQuery({ name: "cheques:nextNumber", handler: chequesFns.nextNumberPortable }),
+  definePortableQuery({ name: "cheques:forTransaction", handler: chequesFns.forTransactionPortable }),
+  definePortableQuery({ name: "cheques:outstandingForAccount", handler: chequesFns.outstandingForAccountPortable }),
+  definePortableMutation({ name: "cheques:create", handler: chequesFns.createPortable }),
+  definePortableMutation({ name: "cheques:update", handler: chequesFns.updatePortable }),
+  definePortableMutation({ name: "cheques:voidCheque", handler: chequesFns.voidPortable }),
+  definePortableMutation({ name: "cheques:stop", handler: chequesFns.stopPortable }),
+  definePortableMutation({ name: "cheques:clear", handler: chequesFns.clearPortable }),
+  definePortableMutation({ name: "cheques:clearMany", handler: chequesFns.clearManyPortable }),
+  definePortableMutation({ name: "cheques:unclear", handler: chequesFns.unclearPortable }),
+  definePortableMutation({ name: "cheques:backfill", handler: chequesFns.backfillPortable }),
 ];
 
 // Grant budgets, deferred contributions and transfers between funds (own list for the union-size limit).
@@ -1186,6 +1203,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "bankAccounts:setArchived", handler: bankAccountsFns.setArchivedPortable }),
   ...BANK_ACCOUNT_PANEL_FUNCTIONS,
   ...FINANCE_HOME_FUNCTIONS,
+  ...PAYMENT_RECORD_FUNCTIONS,
   ...CHART_ACCOUNT_UPKEEP_FUNCTIONS,
   ...FINANCE_IMPORT_FUNCTIONS,
   // receiptInbox

@@ -77,6 +77,8 @@ export const billPaymentValidator = v.object({
   note: v.optional(v.string()),
   recordedAtISO: v.string(),
   recordedByName: v.optional(v.string()),
+  // The remittance advice sent (or drafted) to the vendor for this payment (convex/tables/paymentRecords.ts).
+  remittanceAdviceId: v.optional(v.id("remittanceAdvices")),
 });
 
 export const billApprovalValidator = v.object({

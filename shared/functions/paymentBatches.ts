@@ -49,6 +49,7 @@ import { principalHasPermission, requirePermissionPortable } from "./permissions
 import { billPaidCents, billTotalCents, canPayStatus, deriveBillStatus, isUnpostedImportedBill } from "../bills";
 import { isManualPaymentMethod, isPaymentBatchFormat, isPaymentFileFormat, manualReferenceProblem, MANUAL_PAYMENT_METHOD_LABELS, type ManualPaymentMethod, type PaymentBatchFormat, type PaymentFileFormat } from "../paymentFiles";
 import { CPA_TRANSACTION_CODES } from "../cpa005";
+import { assertChequeNumberFree, billPaymentChequeKey, claimChequeKey, registerCheque, voidChequeForReversal } from "./chequeRecords";
 import { isCalendarDate } from "../recurrence";
 
 type ItemKind = "bill" | "expense_claim" | "payroll";
@@ -861,6 +862,12 @@ export async function confirmSentPortable(ctx: PortableMutationCtx, { id, paymen
       if (problem) throw new Error(`${item.payeeName}: ${problem}`);
     }
   }
+  // Cheques go into the cheque register: one cheque per number, paying one payee, a number not used before on the account.
+  const chequeGroups = manual ? chequeGroupsOf(items, sentBy) : new Map<string, BatchItem[]>();
+  for (const [number, group] of chequeGroups) {
+    if (new Set(group.map((item) => item.payeeId ?? item.payeeName)).size > 1) throw new Error(`Cheque ${number} can pay only one payee. Give each payee's cheque its own number.`);
+    await assertChequeNumberFree(ctx, societyId, paidFrom, number);
+  }
   const next: BatchItem[] = [];
   for (const item of items) {
     if (item.status !== "pending" || item.kind === "payroll") { next.push(item); continue; }
@@ -869,12 +876,15 @@ export async function confirmSentPortable(ctx: PortableMutationCtx, { id, paymen
     const reference = manual ? String(row?.reference ?? "").trim() : String(batch.number);
     const label = manual ? `${MANUAL_PAYMENT_METHOD_LABELS[method as ManualPaymentMethod]} ${reference} (run ${batch.number})` : String(batch.number);
     if (item.kind === "bill") {
-      const result = await recordBillPayment(ctx, { id: String(item.billId), date: today, amountCents: item.amountCents, method, reference, note: `Payment batch ${batch.number}`, cashAccountId: paidFrom });
+      const result = await recordBillPayment(ctx, { id: String(item.billId), date: today, amountCents: item.amountCents, method, reference, note: `Payment batch ${batch.number}`, cashAccountId: paidFrom, registerCheque: false });
       next.push({ ...item, status: "paid", billPaymentKey: result.key, ...(manual ? { method, paymentReference: reference } : {}) });
     } else {
-      await setExpenseStatus(ctx, { id: String(item.expenseReportId), status: "Paid", paymentReference: label, expenseAccountId: item.expenseAccountId, bankAccountId: paidFrom });
+      await setExpenseStatus(ctx, { id: String(item.expenseReportId), status: "Paid", paymentReference: label, expenseAccountId: item.expenseAccountId, bankAccountId: paidFrom, paymentMethod: method, registerCheque: false });
       next.push({ ...item, status: "paid", ...(manual ? { method, paymentReference: reference } : {}) });
     }
+  }
+  for (const [number, group] of chequeGroups) {
+    await registerRunCheque(ctx, { societyId, batch, number, bankAccountId: paidFrom, date: today, items: group.map((item) => next.find((row) => row.key === item.key) ?? item), actor });
   }
   const files = (batch.files ?? []) as Array<{ fileCreationNumber?: number }>;
   const used = files.find((file) => file.fileCreationNumber)?.fileCreationNumber;
@@ -911,6 +921,65 @@ export async function confirmSentPortable(ctx: PortableMutationCtx, { id, paymen
   return null;
 }
 
+/** A manual run's pending cheque payments, by cheque number. */
+function chequeGroupsOf(items: readonly BatchItem[], sentBy: ReadonlyMap<string, { method?: string; reference: string }>): Map<string, BatchItem[]> {
+  const groups = new Map<string, BatchItem[]>();
+  for (const item of items) {
+    if (item.status !== "pending" || item.kind === "payroll") continue;
+    const row = sentBy.get(item.key);
+    if ((row?.method ?? item.method) !== "cheque") continue;
+    const number = String(row?.reference ?? "").trim();
+    if (!number) continue;
+    groups.set(number, [...(groups.get(number) ?? []), item]);
+  }
+  return groups;
+}
+
+/** One cheque of a manual run in the cheque register: the payee's bills and claims it paid. */
+async function registerRunCheque(ctx: PortableMutationCtx, input: { societyId: string; batch: PortableDoc; number: string; bankAccountId: string; date: string; items: BatchItem[]; actor: { id?: string; name: string } }) {
+  const applications: Array<{ kind: "batch_item"; batchId: string; itemKey: string; billId?: string; paymentKey?: string; expenseReportId?: string; accountId?: string; amountCents: number; label: string }> = [];
+  const entryIds: string[] = [];
+  let sourceKey = "";
+  let vendorId: string | undefined;
+  let claimantUserId: string | undefined;
+  for (const item of input.items) {
+    if (item.kind === "bill" && item.billId && item.billPaymentKey) {
+      const bill = await getOwned(ctx, "bills", item.billId, input.societyId);
+      const payment = ((bill.payments ?? []) as Array<{ key: string; journalEntryId?: string }>).find((row) => row.key === item.billPaymentKey);
+      if (payment?.journalEntryId) entryIds.push(payment.journalEntryId);
+      vendorId ??= bill.vendorId as string | undefined;
+      sourceKey ||= billPaymentChequeKey(item.billId, item.billPaymentKey);
+      applications.push({ kind: "batch_item", batchId: String(input.batch._id), itemKey: item.key, billId: item.billId, paymentKey: item.billPaymentKey, amountCents: item.amountCents, label: `${bill.vendorName ?? item.payeeName}${bill.billNumber ? ` · bill ${bill.billNumber}` : ""}` });
+    } else if (item.kind === "expense_claim" && item.expenseReportId) {
+      const claim = await getOwned(ctx, "expenseReports", item.expenseReportId, input.societyId);
+      if (claim.journalEntryId) entryIds.push(String(claim.journalEntryId));
+      claimantUserId ??= claim.claimantUserId as string | undefined;
+      sourceKey ||= claimChequeKey(item.expenseReportId, String(claim.paidAtISO ?? input.date));
+      applications.push({ kind: "batch_item", batchId: String(input.batch._id), itemKey: item.key, expenseReportId: item.expenseReportId, ...(item.expenseAccountId ? { accountId: item.expenseAccountId } : {}), amountCents: item.amountCents, label: `${claim.title} · ${claim.claimantName}` });
+    }
+  }
+  if (!applications.length) return null;
+  return registerCheque(ctx, {
+    societyId: input.societyId,
+    bankAccountId: input.bankAccountId,
+    number: input.number,
+    date: input.date,
+    payeeName: input.items[0].payeeName,
+    ...(input.items[0].payeeId ? { payeeId: input.items[0].payeeId } : {}),
+    ...(vendorId ? { vendorId } : {}),
+    ...(claimantUserId ? { claimantUserId } : {}),
+    amountCents: applications.reduce((sum, row) => sum + row.amountCents, 0),
+    currency: String(input.batch.currency ?? "CAD"),
+    memo: `Payment run ${input.batch.number}`,
+    pays: "batch_item",
+    applications,
+    journalEntryIds: entryIds,
+    source: "payment_run",
+    sourceKey,
+    actor: input.actor,
+  });
+}
+
 /**
  * A paid item's money came back (a returned EFT, a cancelled cheque, a
  * bounced e-Transfer). The bill payment gets dated reversal entries (the
@@ -919,7 +988,7 @@ export async function confirmSentPortable(ctx: PortableMutationCtx, { id, paymen
  * flagged for checking until they are saved again. A returned EFT lands back
  * in the bank as a deposit; categorise it to Payments in transit.
  */
-export async function markItemReturnedPortable(ctx: PortableMutationCtx, args: { id: string; itemKey: string; reason: string; date?: string }) {
+export async function markItemReturnedPortable(ctx: PortableMutationCtx, args: { id: string; itemKey: string; reason: string; date?: string; /** A voided or stopped cheque never reached the payee's bank: their bank details are not in question. */ keepBankDetails?: boolean }) {
   const batch = await requireOwnedRow(ctx, "paymentBatches", args.id);
   if (batch.status !== "sent" && batch.status !== "matched") throw new Error("Only a payment from a sent batch can come back.");
   const societyId = String(batch.societyId);
@@ -943,7 +1012,7 @@ export async function markItemReturnedPortable(ctx: PortableMutationCtx, args: {
   }
   const at = nowISO();
   let bankDetailsFlagged = false;
-  if (item.payeeId) {
+  if (item.payeeId && !args.keepBankDetails) {
     const payee = await ctx.db.get(item.payeeId, "paymentPayees");
     if (payee && String(payee.societyId) === societyId) {
       await ctx.db.patch(payee._id, { bankingNeedsCheckAtISO: at, updatedAtISO: at });
@@ -979,7 +1048,7 @@ export async function markItemReturnedPortable(ctx: PortableMutationCtx, args: {
 type ClaimRow = PortableDoc & { societyId: string; status: string; title?: string; claimantName?: string; journalEntryId?: string; approvalTrail?: unknown[] };
 
 /** Reverse a paid claim's reimbursement entry on `date` and put the claim back to Approved. */
-async function reopenReturnedClaim(ctx: PortableMutationCtx, societyId: string, claimId: string, date: string, reason: string, actor: { id?: string; name: string; role?: string }) {
+export async function reopenReturnedClaim(ctx: PortableMutationCtx, societyId: string, claimId: string, date: string, reason: string, actor: { id?: string; name: string; role?: string }) {
   const claim = await getOwned<ClaimRow>(ctx, "expenseReports", claimId, societyId);
   if (claim.status !== "Paid") throw new Error(`${claim.claimantName ?? "The"} claim isn't marked paid any more.`);
   if (claim.journalEntryId) {
@@ -1010,6 +1079,8 @@ async function reopenReturnedClaim(ctx: PortableMutationCtx, societyId: string, 
     approvalTrail: [...(Array.isArray(claim.approvalTrail) ? claim.approvalTrail : []), { action: "payment_returned", atISO: at, actorName: actor.name, ...(actor.id ? { actorUserId: actor.id } : {}), note: reason.slice(0, 300) }].slice(-100),
     updatedAtISO: at,
   });
+  // A cheque that paid this reimbursement is void in the register now.
+  await voidChequeForReversal(ctx, societyId, { sourcePrefix: `claim:${claim._id}:` }, reason, actor.name);
 }
 
 /** Match the bank's single debit for the batch. */
