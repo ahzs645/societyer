@@ -200,7 +200,7 @@ export async function toPortableMutationCtx(
 ): Promise<PortableMutationCtx> {
   const principal = hostedPrincipal(await ctx.auth.getUserIdentity());
   // Journal writes go through the one ledger writer (stamps, stored balances, change counters).
-  const ledger = ledgerAwareDb(new ConvexPortableDb(ctx.db));
+  const ledger = ledgerAwareDb(new ConvexPortableDb(ctx.db), { principal, capabilities });
   return {
     // Audit-log rows get who acted and how from this principal (shared/functions/activityStamp.ts).
     db: stampedActivityWriter(ledger, principal, capabilities),

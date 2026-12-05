@@ -22,7 +22,10 @@
  * - the documents an entry (`sourceDocumentIds`) or a line (`documentIds`)
  *   cites are kept as `financeDocumentCitations` rows, added and removed with
  *   the entry or line, so the finance document grant can find them by index
- *   (shared/functions/financeCitations.ts).
+ *   (shared/functions/financeCitations.ts);
+ * - each new entry gets the next number of its workspace's run, a number
+ *   never changes, and a deleted entry's number is recorded as a gap
+ *   (shared/functions/journalNumbering.ts, applied around this writer).
  *
  * Caches live for one mutation. A nested mutation gets its own writer, so the
  * outer one drops its caches after a nested call (`invalidateLedgerCaches`).
@@ -46,6 +49,7 @@ import {
   type LineStamp,
 } from "../ledgerRollup";
 import { citedIds, syncCitations, type CitingRecordTable } from "./financeCitations";
+import { withJournalNumbers, type LedgerWriterContext } from "./journalNumbering";
 
 /** Ids of entries or bank lines kept per recorded change, and changes kept per workspace. */
 const CHANGE_ID_LIMIT = 100;
@@ -116,7 +120,7 @@ export async function applyBalanceDelta(db: PortableDbWriter, cache: Map<string,
   cache?.set(id, { ...doc, _id: newId } as BalanceRowDoc);
 }
 
-export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAwareDb {
+export function ledgerAwareDb<D extends PortableDbWriter>(base: D, context?: LedgerWriterContext): D & LedgerAwareDb {
   const entryCache = new Map<string, PortableDoc | null>();
   const stateCache = new Map<string, Promise<RollupStateRow | null>>();
   const balanceCache = new Map<string, BalanceRowDoc | null>();
@@ -346,13 +350,15 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
     },
   };
 
-  return new Proxy(base, {
+  const wrapped = new Proxy(base, {
     get(target, property, receiver) {
       if (Object.prototype.hasOwnProperty.call(writer, property)) return (writer as unknown as Record<PropertyKey, unknown>)[property];
       const value = Reflect.get(target, property, receiver);
       return typeof value === "function" ? value.bind(target) : value;
     },
   }) as D & LedgerAwareDb;
+  // Journal entry numbers: given on insert, never changed, gaps recorded (journalNumbering.ts).
+  return withJournalNumbers(wrapped, base, context);
 }
 
 /** The stamp and generation fields of a line document (what the writer adds to a patch). */

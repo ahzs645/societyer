@@ -272,7 +272,7 @@ export class PortableRuntime {
 
   private mutationCtx(principal: PortablePrincipal): PortableMutationCtx {
     // Journal writes go through the one ledger writer (functions/ledgerWriter.ts).
-    const ledger = ledgerAwareDb(this.db);
+    const ledger = ledgerAwareDb(this.db, { principal, capabilities: this.capabilities });
     return {
       // Audit-log rows get who acted and how from this principal (functions/activityStamp.ts).
       db: stampedActivityWriter(ledger, principal, this.capabilities),

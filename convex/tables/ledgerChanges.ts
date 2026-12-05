@@ -41,10 +41,14 @@ export const ledgerChangeTables = {
       endDate: v.string(),
     }))),
     afterClose: v.boolean(),
+    // A deleted journal entry's place in the number run, so the gap it leaves
+    // can be explained (shared/functions/journalNumbering.ts).
+    entrySequence: v.optional(v.number()),
   })
     .index("by_society", ["societyId"])
     .index("by_society_record", ["societyId", "recordTable", "recordId"])
     .index("by_society_subject", ["societyId", "subjectTable", "subjectId"])
     .index("by_society_after_close", ["societyId", "afterClose", "atISO"])
-    .index("by_society_at", ["societyId", "atISO"]),
+    .index("by_society_at", ["societyId", "atISO"])
+    .index("by_society_entry_sequence", ["societyId", "entrySequence"]),
 };

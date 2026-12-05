@@ -11,6 +11,7 @@
  */
 
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
+import { journalEntryLabel } from "../journalNumbers";
 import { getOwned, principalUserId, requireOwnedRow, requireSocietyMembership } from "./access";
 import { addDaysToDateOnly, isDateOnly, todayDateOnly } from "../dateOnly";
 import {
@@ -1239,8 +1240,7 @@ export async function matchBookEntryPortable(ctx: PortableMutationCtx, { txnId, 
 }
 
 function bookEntryLabel(entry: Readonly<Record<string, unknown>>) {
-  const memo = String(entry.memo ?? "").trim() || "Journal entry";
-  return `${entry.entryNumber ? `#${entry.entryNumber} ` : ""}${memo}`.slice(0, 120);
+  return journalEntryLabel({ entryNumber: typeof entry.entryNumber === "string" ? entry.entryNumber : undefined, memo: typeof entry.memo === "string" ? entry.memo : undefined }).slice(0, 120);
 }
 
 /** Undo matchBookEntry: the entry is outstanding again and the bank line not recorded. */

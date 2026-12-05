@@ -161,7 +161,8 @@ export function BooksImportReview({ file, context, system, societyId, actingUser
           if (!accountId) throw new Error(`Choose an account for “${key}”.`);
           return accountId;
         };
-        const entries: BooksEntryInput[] = postable.map(({ key, date, memo, reference, type, lines }) => ({
+        // Posted in date order, so the books number them in date order within the import.
+        const entries: BooksEntryInput[] = [...postable].sort((a, b) => a.date.localeCompare(b.date)).map(({ key, date, memo, reference, type, lines }) => ({
           key, date, memo, ...(reference ? { reference } : {}), ...(type ? { type } : {}),
           lines: lines.map(({ accountKey, ...line }) => ({ ...line, accountId: accountIdFor(accountKey) })),
         }));

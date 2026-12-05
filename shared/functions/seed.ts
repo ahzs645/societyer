@@ -2342,7 +2342,6 @@ async function seedDemoLedger(ctx: PortableMutationCtx, args: {
     const entryId = await ctx.db.insert("journalEntries", {
       societyId: args.societyId,
       fiscalPeriodId: periodIds.get(entry.fiscalYear),
-      entryNumber: entry.entryNumber,
       date: entry.date,
       memo: entry.memo,
       source: entry.source,

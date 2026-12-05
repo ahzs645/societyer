@@ -31,6 +31,7 @@
  * no Convex, DOM or Node imports.
  */
 import { isInternalTransfer } from "../transferCategories";
+import { formatJournalNumber } from "../journalNumbers";
 import type { DemoFeedAccountKey } from "./bankFeed";
 
 export type DemoLedgerKey =
@@ -150,7 +151,6 @@ export type DemoJournalLine = {
 export type DemoJournalEntry = {
   key: string;
   date: string;
-  entryNumber: string;
   memo: string;
   source: "opening_balance" | "financialTransactionBackfill";
   fiscalYear: string;
@@ -185,7 +185,9 @@ export function demoFiscalYearLabel(date: string, startMonth = 4) {
 
 /**
  * The opening-balance entry and one entry per categorised, posted bank line
- * between `openingDate` and `asOf`, in date order and numbered JE-1001, ….
+ * between `openingDate` and `asOf`, in date order. The server seed's entries
+ * are numbered by the ledger writer; the static demo numbers its whole
+ * journal with `numberDemoJournalEntries`.
  */
 export function buildDemoJournal(input: {
   transactions: DemoLedgerTransaction[];
@@ -202,7 +204,6 @@ export function buildDemoJournal(input: {
   const opening: DemoJournalEntry = {
     key: "opening",
     date: input.openingDate,
-    entryNumber: `OB-${fiscalYear(input.openingDate)}`,
     memo: "Opening balances",
     source: "opening_balance",
     fiscalYear: fiscalYear(input.openingDate),
@@ -227,7 +228,6 @@ export function buildDemoJournal(input: {
       entries.push({
         key: row.transactionId,
         date: row.date,
-        entryNumber: "",
         memo: row.description,
         source: "financialTransactionBackfill",
         fiscalYear: fiscalYear(row.date),
@@ -263,7 +263,6 @@ export function buildDemoJournal(input: {
     entries.push({
       key: row.transactionId,
       date: row.date,
-      entryNumber: "",
       memo: row.description,
       source: "financialTransactionBackfill",
       fiscalYear: fiscalYear(row.date),
@@ -274,7 +273,6 @@ export function buildDemoJournal(input: {
       ],
     });
   }
-  entries.forEach((entry, index) => { entry.entryNumber = `JE-${1001 + index}`; });
   return [opening, ...entries];
 }
 
@@ -307,4 +305,20 @@ export function demoBalancesAt(feed: { rows: Array<{ account: DemoFeedAccountKey
   const balances = { ...feed.openingBalances };
   for (const row of [...feed.rows, ...extraRows]) if (row.date <= date) balances[row.account] += row.amountCents;
   return balances;
+}
+
+/**
+ * Give the static demo's journal (every entry, from every part of the demo)
+ * the numbers the ledger writer would have given it had it been posted in date
+ * order: JE-000001 for the opening balances, and so on (shared/journalNumbers.ts).
+ */
+export function numberDemoJournalEntries(entries: Array<Record<string, unknown>>) {
+  const ordered = [...entries].sort((a, b) =>
+    String(a.date ?? "").localeCompare(String(b.date ?? ""))
+    || String(a.createdAtISO ?? "").localeCompare(String(b.createdAtISO ?? ""))
+    || String(a._id ?? "").localeCompare(String(b._id ?? "")));
+  ordered.forEach((entry, index) => {
+    entry.entryNumber = formatJournalNumber(index + 1);
+    entry.entrySequence = index + 1;
+  });
 }
