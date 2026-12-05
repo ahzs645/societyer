@@ -73,7 +73,7 @@ export function isDocumentVersionStorageEnabled(): boolean {
 }
 
 /** The server's effective storage policy for one workspace (workspaceStoragePolicies:forWorkspace). */
-export type WorkspaceStoragePolicy = { nativeUploads: boolean; documentVersionProvider: "native" | "sharepoint" };
+export type WorkspaceStoragePolicy = { nativeUploads: boolean; documentVersionProvider: "native" | "sharepoint"; documentOriginalProvider?: "paperless" };
 export type WorkspaceStorageAffordances = { nativeUploads: boolean; documentVersions: boolean };
 
 /**

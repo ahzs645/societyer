@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { Link } from "react-router-dom";
 import { X } from "lucide-react";
 import { api } from "@/lib/convexApi";
@@ -7,8 +7,7 @@ import { FileDropZone, type FileRejection } from "../../components/FileDropZone"
 import { Select } from "../../components/Select";
 import { Field } from "../../components/ui";
 import { usePermissions } from "../../hooks/usePermissions";
-import { useWorkspaceStoragePolicy } from "../../hooks/useWorkspaceStoragePolicy";
-import { uploadDocumentVersion } from "../../lib/documentVersionUpload";
+import { useDocumentUpload } from "../../hooks/useDocumentUpload";
 import type { Id } from "../../../convex/_generated/dataModel";
 
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -30,15 +29,10 @@ export function NameRequestFiles({
   onChange: (documentIds: string[]) => void;
 }) {
   const { can, loaded } = usePermissions();
-  const storagePolicy = useWorkspaceStoragePolicy();
+  const documentUpload = useDocumentUpload(societyId);
   const canRead = loaded && can("documents:read");
-  const canUpload = loaded && can("documents:write") && storagePolicy.documentVersions;
+  const canUpload = documentUpload.canUpload;
   const documents = useQuery(api.documents.listSummaries, canRead ? { societyId } : "skip") as DocumentSummary[] | undefined;
-  const createDocument = useMutation(api.documents.create);
-  const createDemoVersion = useMutation(api.documentVersions.createDemoVersion);
-  const beginUpload = useAction(api.documentVersions.beginUpload);
-  const completeUpload = useAction(api.documentVersions.completeUpload);
-  const recordUploadedVersion = useMutation(api.documentVersions.recordUploadedVersion);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   // Titles of files uploaded here, before the document list catches up.
@@ -63,17 +57,13 @@ export function NameRequestFiles({
     const added: string[] = [];
     try {
       for (const file of files) {
-        if (file.size > MAX_BYTES) throw new Error(`${file.name} is over 25 MB.`);
+        if (file.size > Math.min(MAX_BYTES, documentUpload.maxBytes)) throw new Error(`${file.name} exceeds the upload limit.`);
         const title = `Name request: ${file.name.replace(/\.[^.]+$/, "")}`;
-        const id: string = await createDocument({
-          societyId,
+        const id = await documentUpload.upload(file, {
           title,
           category: /receipt/i.test(file.name) ? "Receipt" : "Filing",
-          fileName: file.name,
-          mimeType: file.type || undefined,
           tags: ["name-request", "incorporation"],
         });
-        await uploadDocumentVersion({ societyId, documentId: id, file, createDemoVersion, beginUpload, recordUploadedVersion, completeUpload });
         setUploadedTitles((prev) => ({ ...prev, [String(id)]: title }));
         added.push(String(id));
       }
@@ -87,7 +77,7 @@ export function NameRequestFiles({
 
   const onReject = ([first]: FileRejection[]) => {
     if (!first) return;
-    setError(first.reason === "size" ? "That file is over 25 MB." : "That file type isn't supported. Upload a PDF or an image.");
+    setError(first.reason === "size" ? "That file exceeds the upload limit." : "That file type isn't supported. Upload a PDF or an image.");
   };
 
   return (
@@ -116,7 +106,7 @@ export function NameRequestFiles({
           />
         </Field>
       )}
-      {canUpload && (
+      {loaded && can("documents:write") && (
         <FileDropZone
           onPaperlessLinks={async items => {
             const ids = await Promise.all(items.map(item => item.link({ category: /receipt/i.test(item.fileName) ? "Receipt" : "Filing", tags: ["name-request", "incorporation"] })));
@@ -127,12 +117,13 @@ export function NameRequestFiles({
           ariaLabel="Name request files"
           title="Drop the confirmation or receipt here"
           touchTitle="Upload a file"
-          chooseLabel="Choose files"
+          chooseLabel={documentUpload.chooseLabel}
           busy={uploading}
+          deviceDisabled={!canUpload}
           busyLabel="Uploading…"
-          hint="PDF or image, up to 25 MB each. Saved to Documents."
+          hint="PDF or image, See the upload limit for each file. Saved to Documents."
           accept="application/pdf,image/*"
-          maxBytes={MAX_BYTES}
+          maxBytes={Math.min(MAX_BYTES, documentUpload.maxBytes)}
           multiple
           error={error}
           onFiles={upload}

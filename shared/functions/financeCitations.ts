@@ -50,6 +50,10 @@ export function claimLineReceiptIds(lines: unknown): string[] {
   return citedIds(lines.map((line) => (line && typeof line === "object" ? (line as { receiptDocumentId?: unknown }).receiptDocumentId : undefined)));
 }
 
+export function claimCitationIds(claim: Record<string, unknown>): string[] {
+  return citedIds([...claimLineReceiptIds(claim.lines), ...citedIds(claim.supportingDocumentIds)]);
+}
+
 /**
  * Bring one record's citation rows in line with the documents it now cites.
  * Writes only what changed; `db` should be the underlying database (the
@@ -105,7 +109,7 @@ export function parseBackfillCursor(raw: string | undefined): BackfillCursor {
 function idsFor(stage: CitingRecordTable, row: PortableDoc): string[] {
   if (stage === "journalEntries") return citedIds(row.sourceDocumentIds);
   if (stage === "journalLines") return citedIds(row.documentIds);
-  return claimLineReceiptIds(row.lines);
+  return claimCitationIds(row);
 }
 
 /**

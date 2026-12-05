@@ -3,6 +3,7 @@ import { DocumentPreviewByIdButton } from "../../../components/DocumentFilePrevi
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link } from "react-router-dom";
+import ReactMarkdown from "react-markdown";
 import { BellRing, Check, CircleDollarSign, Link2, Send, Undo2, X } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { optimisticClaimDecision } from "./optimisticDecisions";
@@ -17,6 +18,8 @@ import { formatMoney } from "../../../lib/money";
 import { ApprovalProgress, ClaimStatusPill } from "./ApprovalProgress";
 import { DuplicateNotice, ExceptionRequest, PolicyNotice, ReminderMeta, useClaimShareActions } from "./ClaimChecks";
 import { ReceiptDropZone } from "./ReceiptDropZone";
+import { PaperlessLinkButton } from "../../paperless/PaperlessPickerContext";
+import { useDocumentPickerOptions } from "../components/useDocumentPickerOptions";
 import { FINANCE_EDIT_REQUIRED_REASON } from "../../../../shared/expenseApprovals";
 import {
   claimPartyKey,
@@ -87,6 +90,7 @@ export function ClaimDetailDrawer({
   const decide = useMutation(api.expenseReports.decide).withOptimisticUpdate(optimisticClaimDecision);
   const setStatus = useMutation(api.expenseReports.setStatus);
   const attachReceipt = useMutation(api.expenseReports.attachReceipt);
+  const setSupportingDocument = useMutation(api.expenseReports.setSupportingDocument);
   const accounts = useQuery(api.financialHub.accounts, row ? { societyId: societyId as any } : "skip") as any[] | undefined;
   const prompt = usePrompt();
   const toast = useToast();
@@ -97,6 +101,8 @@ export function ClaimDetailDrawer({
   const [submitTried, setSubmitTried] = useState(false);
   const [duplicateAcknowledged, setDuplicateAcknowledged] = useState(false);
   const [duplicatePrompt, setDuplicatePrompt] = useState(false);
+  const [choosingEvidence, setChoosingEvidence] = useState(false);
+  const evidenceOptions = useDocumentPickerOptions(societyId, Boolean(row && choosingEvidence));
 
   useEffect(() => {
     setPayment({ method: "e_transfer", reference: row?.paymentReference ?? "", expenseAccountId: "", bankAccountId: "" });
@@ -106,6 +112,7 @@ export function ClaimDetailDrawer({
     setSubmitTried(false);
     setDuplicateAcknowledged(false);
     setDuplicatePrompt(false);
+    setChoosingEvidence(false);
   }, [row?._id]);
 
   // (Re)submission checks run here too, so the requester sees them before the server refuses.
@@ -157,6 +164,11 @@ export function ClaimDetailDrawer({
       setBusy(false);
     }
   };
+
+  const supportingDocuments = row.supportingDocuments ?? [];
+  const setEvidence = (documentId: string, attached: boolean) => setSupportingDocument({
+    id: row._id as Id<"expenseReports">, documentId: documentId as Id<"documents">, attached,
+  });
 
   const approve = () =>
     run("approve", () => decide({ id: row._id as any, decision: "approve" }), row.approvalsRemaining <= 1 ? "Claim approved" : "Approval recorded",
@@ -305,7 +317,33 @@ export function ClaimDetailDrawer({
       {!row.receiptDocument && row.status !== "Paid" && canWrite && row.claimType !== "mileage" && (
         <ReceiptDropZone societyId={societyId} claimTitle={row.title} onUploaded={(documentId) => onReceipt(documentId)} />
       )}
-      {row.notes && <p className="claim-drawer__notes">{row.notes}</p>}
+      {(supportingDocuments.length > 0 || (canWrite && row.status !== "Paid")) && <section aria-label="Supporting documents">
+        <h3>Supporting documents</h3>
+        {supportingDocuments.length > 0 && <ul>{supportingDocuments.map(document => <li key={document._id}>
+          <Link to={`/app/documents/${document._id}`}>{document.title}</Link>{" "}
+          <DocumentPreviewByIdButton documentId={document._id} />
+          {canWrite && row.status !== "Paid" && <button type="button" className="btn btn--ghost btn--sm" disabled={busy} aria-label={`Unlink ${document.title}`}
+            onClick={() => void run("unlink the document", () => setEvidence(document._id, false), "Supporting document unlinked")}><X size={14} /></button>}
+        </li>)}</ul>}
+        {canWrite && row.status !== "Paid" && <div className="row">
+          {choosingEvidence ? <Select value="" searchable placeholder="Choose from Documents" aria-label="Choose a supporting document" disabled={busy}
+            options={(evidenceOptions ?? []).filter(document => document._id !== row.receiptDocument?._id
+              && !row.lines?.some(line => line.receiptDocumentId === document._id)
+              && !supportingDocuments.some(current => current._id === document._id)).map(document => ({ value: document._id, label: document.title }))}
+            onChange={id => id && void run("attach the document", async () => { await setEvidence(id, true); setChoosingEvidence(false); }, "Supporting document attached")} />
+            : <button type="button" className="btn btn--sm" disabled={busy} onClick={() => setChoosingEvidence(true)}>Choose from Documents</button>}
+          <PaperlessLinkButton disabled={busy} onPaperlessLinks={async items => {
+            for (const item of items) {
+              const id = await item.link({ category: "Other", tags: ["expense-claim", "supporting-evidence"], retentionYears: 7 });
+              await setEvidence(id, true);
+            }
+            toast.success("Supporting document attached");
+          }} />
+        </div>}
+      </section>}
+      {row.notes && <div className="claim-drawer__notes">
+        <ReactMarkdown skipHtml disallowedElements={["img"]}>{row.notes}</ReactMarkdown>
+      </div>}
 
       {row.status === "Submitted" && <PolicyNotice issues={row.policyIssues} exception={row.policyException} />}
       {row.status !== "Submitted" && !submittable && row.policyException && <PolicyNotice issues={[]} exception={row.policyException} />}

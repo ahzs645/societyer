@@ -15,6 +15,7 @@ type Environment = Record<string, string | undefined>;
 export type WorkspaceStoragePolicyRow = {
   nativeUploads: "allowed" | "disabled";
   documentVersionProvider: "deployment-default" | "native" | "sharepoint";
+  documentOriginalProvider?: "paperless";
 };
 
 export type EffectiveWorkspaceStorage = {
@@ -22,6 +23,7 @@ export type EffectiveWorkspaceStorage = {
   nativeUploads: boolean;
   /** Where new document versions go. `native` means the deployment's non-SharePoint storage. */
   documentVersionProvider: "native" | "sharepoint";
+  documentOriginalProvider?: "paperless";
 };
 
 export const NATIVE_UPLOADS_DISABLED_MESSAGE =
@@ -50,7 +52,7 @@ export function effectiveWorkspaceStorage(row: WorkspaceStoragePolicyRow | null 
   const nativeUploads = !deploymentNativeUploadsDisabled(env)
     && row?.nativeUploads !== "disabled"
     && requested !== "sharepoint";
-  return { nativeUploads, documentVersionProvider };
+  return { nativeUploads, documentVersionProvider, ...(row?.documentOriginalProvider ? { documentOriginalProvider: row.documentOriginalProvider } : {}) };
 }
 
 /** Whether new document versions may be stored for this workspace at all. */

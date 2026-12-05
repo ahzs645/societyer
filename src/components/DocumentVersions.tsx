@@ -14,8 +14,7 @@ import { formatDate } from "../lib/format";
 import { openDocumentDownloadTarget } from "../lib/documentStorage";
 import { getRestoredFile } from "../lib/workspaceArchiveFiles";
 import { triggerBlobDownload } from "../lib/zip";
-import { uploadDocumentVersion } from "../lib/documentVersionUpload";
-import { useWorkspaceStoragePolicy } from "../hooks/useWorkspaceStoragePolicy";
+import { useDocumentVersionAvailability, useUploadDocumentVersion } from "../hooks/useDocumentUpload";
 
 export function DocumentVersionsDrawer({
   open,
@@ -34,10 +33,7 @@ export function DocumentVersionsDrawer({
     api.documentVersions.listForDocument,
     documentId ? { documentId } : "skip",
   );
-  const createDemoVersion = useMutation(api.documentVersions.createDemoVersion);
-  const beginUpload = useAction(api.documentVersions.beginUpload);
-  const completeUpload = useAction(api.documentVersions.completeUpload);
-  const recordUpload = useMutation(api.documentVersions.recordUploadedVersion);
+  const saveVersion = useUploadDocumentVersion();
   const rollback = useMutation(api.documentVersions.rollback);
   const getDownloadTarget = useAction(api.documentVersions.getDownloadTarget);
   const actingUserId = useCurrentUserId() ?? undefined;
@@ -46,22 +42,13 @@ export function DocumentVersionsDrawer({
   const canEdit = permissions.loaded && permissions.can("documents:write");
   const [changeNote, setChangeNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const nativeStorage = useWorkspaceStoragePolicy().documentVersions;
+  const nativeStorage = useDocumentVersionAvailability(societyId).available === true;
 
   const handleFile = async (file: File) => {
-    if (!documentId || !canEdit || busy) return;
+    if (!documentId || !canEdit || !nativeStorage || busy) return;
     setBusy(true);
     try {
-      const result = await uploadDocumentVersion({
-        societyId,
-        documentId,
-        file,
-        changeNote,
-        createDemoVersion,
-        beginUpload,
-        recordUploadedVersion: recordUpload,
-        completeUpload,
-      });
+      const result = await saveVersion({ societyId, documentId, file, changeNote });
       if (result.provider === "demo") {
         toast.success(`Uploaded as v${result.version} (demo)`);
       } else {
@@ -168,7 +155,7 @@ export function DocumentVersionsDrawer({
           />
         ) : (
           <div className="empty-state empty-state--sm empty-state--start">
-            No versions. File storage is disabled on this deployment.
+            No stored versions. Link a Paperless original from Documents.
           </div>
         ))}
 

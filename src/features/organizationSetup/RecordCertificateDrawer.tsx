@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { PaperlessLinkButton, type ChoosePaperlessLinks } from "../paperless/PaperlessPickerContext";
 import { DatePicker } from "../../components/DatePicker";
@@ -7,8 +7,7 @@ import { FileDropZone, type FileRejection } from "../../components/FileDropZone"
 import { Select } from "../../components/Select";
 import { Banner, Drawer, Field } from "../../components/ui";
 import { usePermissions } from "../../hooks/usePermissions";
-import { uploadDocumentVersion } from "../../lib/documentVersionUpload";
-import { useWorkspaceStoragePolicy } from "../../hooks/useWorkspaceStoragePolicy";
+import { useDocumentUpload } from "../../hooks/useDocumentUpload";
 
 const MAX_BYTES = 25 * 1024 * 1024;
 
@@ -39,15 +38,10 @@ export function RecordCertificateDrawer({
   onSave: (values: CertificateValues) => Promise<void>;
 }) {
   const { can, loaded } = usePermissions();
-  const storagePolicy = useWorkspaceStoragePolicy();
+  const documentUpload = useDocumentUpload(society._id);
   const canReadDocuments = loaded && can("documents:read");
-  const canUpload = loaded && can("documents:write") && storagePolicy.documentVersions;
+  const canUpload = documentUpload.canUpload;
   const documents = useQuery(api.documents.listSummaries, open && canReadDocuments ? { societyId: society._id } : "skip") as any[] | undefined;
-  const createDocument = useMutation(api.documents.create);
-  const createDemoVersion = useMutation(api.documentVersions.createDemoVersion);
-  const beginUpload = useAction(api.documentVersions.beginUpload);
-  const completeUpload = useAction(api.documentVersions.completeUpload);
-  const recordUploadedVersion = useMutation(api.documentVersions.recordUploadedVersion);
   // Pasting a scan works anywhere in the drawer, not only on the zone.
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -87,20 +81,16 @@ export function RecordCertificateDrawer({
 
   const upload = async (file: File | undefined) => {
     if (!file || !canUpload) return;
-    if (file.size > MAX_BYTES) { setErrors({ upload: "That file is over 25 MB. Upload a smaller scan." }); return; }
+    if (file.size > Math.min(MAX_BYTES, documentUpload.maxBytes)) { setErrors({ upload: "That file exceeds the upload limit. Upload a smaller scan." }); return; }
     setUploading(true);
     setErrors({});
     try {
       const title = `Certificate of incorporation: ${society.name}`;
-      const id: string = await createDocument({
-        societyId: society._id,
+      const id = await documentUpload.upload(file, {
         title,
         category: "Certificate",
-        fileName: file.name,
-        mimeType: file.type || undefined,
         tags: ["certificate", "incorporation"],
       });
-      await uploadDocumentVersion({ societyId: society._id, documentId: id, file, createDemoVersion, beginUpload, recordUploadedVersion, completeUpload });
       setAddedDocument({ id: String(id), title, fileName: file.name });
       setChangingCertificate(false);
       setDocumentId(String(id));
@@ -123,7 +113,7 @@ export function RecordCertificateDrawer({
     if (!first) return;
     setErrors({
       upload: first.reason === "size"
-        ? "That file is over 25 MB. Upload a smaller scan."
+        ? "That file exceeds the upload limit. Upload a smaller scan."
         : "That file type isn't supported. Upload a PDF or a photo of the certificate.",
     });
   };
@@ -191,12 +181,12 @@ export function RecordCertificateDrawer({
                 ariaLabel="Certificate upload"
                 title="Drop the certificate here"
                 touchTitle="Upload the certificate"
-                chooseLabel="Choose file"
+                chooseLabel={documentUpload.chooseLabel}
                 busy={uploading}
                 busyLabel="Uploading…"
                 hint="Drop or paste a PDF or photo up to 25 MB, or link the original in Paperless."
                 accept="application/pdf,image/*"
-                maxBytes={MAX_BYTES}
+                maxBytes={Math.min(MAX_BYTES, documentUpload.maxBytes)}
                 // Upload problems, rejected drops included, live in errors.upload; ""
                 // keeps the zone's own rejection line from doubling them up.
                 error={errors.upload ?? ""}

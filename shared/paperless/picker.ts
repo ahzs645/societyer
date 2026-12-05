@@ -1,4 +1,4 @@
-import { isRecord, paperlessDocumentDetailsUrl, readPaperlessJson, type PaperlessTransport } from "./client";
+import { isRecord, paperlessDocumentDetailsUrl, PaperlessHttpError, readPaperlessJson, type PaperlessTransport } from "./client";
 
 export type PaperlessItem = { id: number; title: string; fileName: string; mimeType?: string; date: string; url: string };
 export type PaperlessPage = { items: PaperlessItem[]; more: boolean };
@@ -43,7 +43,13 @@ export async function searchPaperlessPage(transport: PaperlessTransport, search:
   if (search.length > 2000 || !Number.isSafeInteger(page) || page < 1) throw new Error("Invalid Paperless search.");
   const id = documentNumber(search, transport.baseUrl);
   if (id !== null) {
-    const data = await readPaperlessJson(await transport.request(`/api/documents/${id}/`, { signal }));
+    const response = await transport.request(`/api/documents/${id}/`, { signal }).catch(error => {
+      if (error instanceof PaperlessHttpError && error.status === 404) {
+        throw new Error(`Paperless document #${id} was not found or is not visible to the connected Paperless account. Check the document’s View permissions in Paperless.`);
+      }
+      throw error;
+    });
+    const data = await readPaperlessJson(response);
     return { items: [item(data, transport.baseUrl)], more: false };
   }
   const params = new URLSearchParams({ page_size: "20", page: String(page), ordering: "-created", truncate_content: "true" });

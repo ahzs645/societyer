@@ -75,6 +75,12 @@ const server = createServer(async (request, response) => {
   if (request.headers.authorization !== `Token ${expected}`) { response.statusCode = 401; response.end("{}"); return; }
   if (path === "/api/documents/") { response.end(JSON.stringify({ count: 1, next: null, results: [minutesDoc] })); return; }
   if (path === "/api/documents/7/") { response.end(JSON.stringify(minutesDoc)); return; }
+  if (path === "/api/documents/post_document/" && request.method === "POST") {
+    assert.match(request.headers["content-type"] ?? "", /^multipart\/form-data;/);
+    assert.match(body, /fixture proof/);
+    response.end(JSON.stringify("fixture-upload-task"));
+    return;
+  }
   if (path === "/api/documents/7/preview/" || (path === "/api/documents/7/download/" && url.searchParams.get("original") === "true")) {
     response.setHeader("content-type", "application/pdf");
     response.end(path.endsWith("/preview/") ? "fixture preview" : "fixture original"); return;
@@ -275,7 +281,34 @@ try {
   assert.equal((await picker(owner, { kind: "search", search: `${base}/env/documents/7/details`, page: 1 })).status, 400);
   assert.equal((await picker(owner, { kind: "original", id: 7, connectionDate: "stale" })).status, 400);
   assert.equal(paperlessHits.length, beforeDenied);
+  const missingDocument = await picker(owner, { kind: "search", search: "2647", page: 1 });
+  assert.equal(missingDocument.status, 400);
+  assert.match(await missingDocument.text(), /#2647.*not visible.*View permissions/);
   pass("the picker searches, previews and reads originals only through the authorized workspace archive");
+  const upload = (actor: typeof owner, fields: Record<string, string> = {}) => {
+    const form = new FormData();
+    form.set("document", new File(["fixture proof"], "proof.pdf", { type: "application/pdf" }));
+    for (const [key, value] of Object.entries({ societyId: societyA, actingUserId: fixture.ids.users["owner-a"], connectionDate: serverRow.connectedAtISO, title: "Reimbursement evidence", ...fields })) form.set(key, value);
+    return actor.fetch("/paperless/picker/upload", { method: "POST", body: form });
+  };
+  const beforeUpload = paperlessHits.length;
+  assert.equal((await upload(viewer, { actingUserId: fixture.ids.users["viewer-a"] })).status, 403);
+  assert.equal((await upload(ownerB)).status, 403);
+  assert.equal((await upload(owner, { connectionDate: "stale" })).status, 400);
+  assert.equal(paperlessHits.length, beforeUpload, "denied uploads never send a file to Paperless");
+  const queuedOriginal = await upload(owner);
+  assert.equal(queuedOriginal.status, 202, await queuedOriginal.clone().text());
+  assert.deepEqual(await queuedOriginal.json(), { taskId: "fixture-upload-task" });
+  assert.deepEqual(paperlessHits.at(-1), { archive: "ws", path: "/api/documents/post_document/", authorization: `Token ${workspacePaperlessToken}` });
+  const originalStatus = await picker(owner, { kind: "uploadStatus", taskId: "fixture-upload-task" });
+  assert.deepEqual(await originalStatus.json(), { status: "complete", documentId: 7 });
+  const linkedOriginal = await picker(owner, { kind: "link", id: 7, fields: { category: "Other", title: "Claim evidence", tags: [], librarySection: "financial" } });
+  assert.equal(linkedOriginal.status, 200, await linkedOriginal.clone().text());
+  const { documentId: originalId } = await linkedOriginal.json();
+  const originalRow = await fixture.native.run(ctx => ctx.db.get(originalId));
+  assert.equal(originalRow?.paperlessDocumentId, 7);
+  assert.equal(originalRow?.storageId, undefined);
+  pass("configured Paperless accepts an authorized original and links it after processing without native storage");
   const vaultItem = await fixture.native.run((ctx) => ctx.db.get(serverRow.credentialVaultItemId));
   assert.equal(vaultItem?.service, "Paperless-ngx");
   assert.equal(vaultItem?.credentialType, "api_key");

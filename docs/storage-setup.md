@@ -4,6 +4,17 @@ Existing RustFS configuration continues to select RustFS. A workspace's storage
 preference records its intended policy; it does not change deployment credentials,
 move existing objects or establish a provider connection.
 
+## Paperless originals
+
+New originals use the workspace's configured document version store when it is
+available. When the native version store is unavailable, a connected Paperless
+archive can store the original and Societyer keeps its verified document link.
+Operators can select Paperless for new originals explicitly by passing
+`documentOriginalProvider: "paperless"` to `workspaceStoragePolicies:set`.
+Pass `"automatic"` to restore the default. An explicit Paperless choice requires
+an active connection and access to upload to it. Server-mode uploads accept up
+to 19 MiB. Existing version history stays with its configured version provider.
+
 For Cloudflare R2, configure these **Convex function deployment environment** keys:
 
 | Key | Value |

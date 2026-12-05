@@ -13,6 +13,7 @@ import {
   saveApproverAccessPortable,
   saveClaimPolicyPortable,
   attachReceiptPortable,
+  setSupportingDocumentPortable,
   remindApproversPortable,
   setRulesChangeControlPortable,
   decidePolicyChangePortable,
@@ -226,6 +227,12 @@ export const attachReceipt = authorizedMutation("expenseReports:attachReceipt", 
   args: { id: v.id("expenseReports"), receiptDocumentId: v.id("documents") },
   returns: v.any(),
   handler: async (ctx, args) => attachReceiptPortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const setSupportingDocument = authorizedMutation("expenseReports:setSupportingDocument", mutation)({
+  args: { id: v.id("expenseReports"), documentId: v.id("documents"), attached: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => setSupportingDocumentPortable(await toPortableMutationCtx(ctx), args),
 });
 
 // Notify the remaining approvers of a submitted claim (in-app and an Outbox

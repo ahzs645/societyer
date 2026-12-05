@@ -1,14 +1,13 @@
 import { FileUp } from "lucide-react";
 import { FileDropZone } from "./FileDropZone";
 import { useEffect, useRef, useState } from "react";
-import { useAction, useConvex, useMutation } from "convex/react";
+import { useConvex, useMutation } from "convex/react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/convexApi";
 import { Modal } from "./Modal";
 import { Segmented } from "./primitives";
 import { Field } from "./ui";
-import { useWorkspaceStoragePolicy } from "../hooks/useWorkspaceStoragePolicy";
-import { uploadDocumentVersion } from "../lib/documentVersionUpload";
+import { useDocumentVersionAvailability, useUploadDocumentVersion } from "../hooks/useDocumentUpload";
 import { EvidenceRowsEditor } from "./EvidenceRowsEditor";
 import { isDemoMode } from "../lib/demoMode";
 import { prepareImportBundle } from "../lib/importBundleIntake";
@@ -44,13 +43,8 @@ export function InsuranceRenewalImport({ society }: { society: any }) {
   const approve = useMutation(api.importSessions.bulkSetStatus);
   const docs = useMutation(api.importSessions.applyApprovedDocuments);
   const apply = useMutation(api.importSessions.applyApprovedSectionRecords);
-  const createDemoVersion = useMutation(api.documentVersions.createDemoVersion);
-  const beginUpload = useAction(api.documentVersions.beginUpload);
-  const completeUpload = useAction(api.documentVersions.completeUpload);
-  const recordUploadedVersion = useMutation(
-    api.documentVersions.recordUploadedVersion,
-  );
-  const workspaceStoresFiles = useWorkspaceStoragePolicy().documentVersions;
+  const saveVersion = useUploadDocumentVersion();
+  const workspaceStoresFiles = useDocumentVersionAvailability(society._id).available === true;
   const native = workspaceStoresFiles && !isDemoMode();
   const [open, setOpen] = useState(false);
   const [sources, setSources] = useState<RenewalFile[]>([]);
@@ -197,15 +191,11 @@ export function InsuranceRenewalImport({ society }: { society: any }) {
           )
         )
           continue;
-        await uploadDocumentVersion({
+        await saveVersion({
           societyId: society._id,
           documentId,
           file: source.file,
           changeNote: `Insurance renewal ${hash}`,
-          createDemoVersion,
-          beginUpload,
-          completeUpload,
-          recordUploadedVersion,
         });
       }
       setBusy("Saving policy terms");

@@ -12,7 +12,7 @@ import { useBrowserPaperlessToken } from "../../lib/paperlessBrowser";
 import { isLocalDataRuntime } from "../../lib/staticRuntime";
 import { isPaperlessConnectionActive, paperlessConnectionMode } from "../../../shared/paperless/connection";
 import { pickerClient } from "./pickerClient";
-import { PaperlessPickerContext, type PickerTarget } from "./PaperlessPickerContext";
+import { PaperlessOriginalUploadContext, PaperlessPickerContext, type PickerTarget } from "./PaperlessPickerContext";
 
 const Picker = lazy(() => import("./PaperlessPicker"));
 
@@ -36,10 +36,15 @@ export function PaperlessPickerProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const [request, setRequest] = useState<{ target: PickerTarget; client: typeof client; locationKey: string } | null>(null);
   useEffect(() => { setRequest(null); }, [client, location.key]);
-  return <PaperlessPickerContext.Provider value={client ? target => setRequest({ target, client, locationKey: location.key }) : null}>
-    {children}
-    {client && request?.client === client && location.key === request.locationKey && <Suspense fallback={null}>
-      <Picker client={client} target={request.target} onClose={() => setRequest(null)} />
-    </Suspense>}
-  </PaperlessPickerContext.Provider>;
+  const configured = enabled && societyId && permissions.can("documents:read") && connection === undefined
+    ? undefined : enabled && isPaperlessConnectionActive(connection) && !connection?.demo;
+  const originals = client && permissions.can("documents:write") && (mode !== "browser" || token) ? client : null;
+  return <PaperlessOriginalUploadContext.Provider value={{ configured, societyId, client: originals }}>
+    <PaperlessPickerContext.Provider value={client ? target => setRequest({ target, client, locationKey: location.key }) : null}>
+      {children}
+      {client && request?.client === client && location.key === request.locationKey && <Suspense fallback={null}>
+        <Picker client={client} target={request.target} onClose={() => setRequest(null)} />
+      </Suspense>}
+    </PaperlessPickerContext.Provider>
+  </PaperlessOriginalUploadContext.Provider>;
 }

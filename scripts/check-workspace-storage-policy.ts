@@ -10,6 +10,7 @@ import schema from "../convex/schema";
 import { api, internal } from "../convex/_generated/api";
 import { effectiveWorkspaceStorage, newWorkspaceStoragePolicy } from "../shared/workspaceStoragePolicy";
 import { encodeSharePointLocator } from "../shared/storage/sharePointDeployment";
+import { documentUploadDestination } from "../src/lib/documentUploadDestination";
 
 const issuer = "https://storage-policy.clerk.test";
 const site = "https://shared.example.test";
@@ -26,6 +27,15 @@ assert.deepEqual(effectiveWorkspaceStorage({ nativeUploads: "allowed", documentV
 assert.deepEqual(effectiveWorkspaceStorage({ nativeUploads: "allowed", documentVersionProvider: "sharepoint" }, {}), { nativeUploads: false, documentVersionProvider: "sharepoint" }, "a SharePoint workspace never writes native storage");
 assert.deepEqual(effectiveWorkspaceStorage({ nativeUploads: "disabled", documentVersionProvider: "deployment-default" }, { SOCIETYER_STORAGE_PROVIDER: "rustfs" }), { nativeUploads: false, documentVersionProvider: "native" });
 assert.deepEqual(effectiveWorkspaceStorage({ nativeUploads: "allowed", documentVersionProvider: "native" }, { SOCIETYER_STORAGE_PROVIDER: "sharepoint" }), { nativeUploads: true, documentVersionProvider: "native" });
+assert.deepEqual(effectiveWorkspaceStorage({ nativeUploads: "allowed", documentVersionProvider: "native", documentOriginalProvider: "paperless" }, {}), { nativeUploads: true, documentVersionProvider: "native", documentOriginalProvider: "paperless" });
+const originalsPolicy = { versionStore: false, sharePoint: false, paperlessConfigured: true, nativeUploads: true };
+assert.equal(documentUploadDestination(originalsPolicy), "paperless", "a connected archive covers an unavailable native version store");
+assert.equal(documentUploadDestination({ ...originalsPolicy, versionStore: true }), "versions");
+assert.equal(documentUploadDestination({ ...originalsPolicy, versionStore: true, preferPaperless: true }), "paperless");
+assert.equal(documentUploadDestination({ ...originalsPolicy, versionStore: true, paperlessConfigured: false, preferPaperless: true }), "paperless", "an explicit Paperless preference must not silently switch stores");
+assert.equal(documentUploadDestination({ ...originalsPolicy, sharePoint: true }), null, "an unavailable SharePoint version store does not redirect files");
+assert.equal(documentUploadDestination({ ...originalsPolicy, paperlessConfigured: false }), "workspace");
+assert.equal(documentUploadDestination({ ...originalsPolicy, versionStore: undefined }), null, "a pending version-store check is not a failure");
 
 // A new workspace never inherits the deployment's SharePoint tenant.
 assert.deepEqual(newWorkspaceStoragePolicy({ SOCIETYER_STORAGE_PROVIDER: "sharepoint" }), { nativeUploads: "allowed", documentVersionProvider: "native" });

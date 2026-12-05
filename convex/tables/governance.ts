@@ -72,6 +72,7 @@ export const governanceTables = {
     approvedAtISO: v.optional(v.string()),
     paidAtISO: v.optional(v.string()),
     receiptDocumentId: v.optional(v.id("documents")),
+    supportingDocumentIds: v.optional(v.array(v.id("documents"))),
     paymentReference: v.optional(v.string()),
     journalEntryId: v.optional(v.id("journalEntries")),
     notes: v.optional(v.string()),

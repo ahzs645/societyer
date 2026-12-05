@@ -7,7 +7,6 @@ import { useToast } from "../../../components/Toast";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { useCreateReceiptDocument } from "./useCreateReceiptDocument";
 import { useReceiptReading } from "./useReceiptReading";
-import { useWorkspaceStoragePolicy } from "../../../hooks/useWorkspaceStoragePolicy";
 import { pluralize } from "../../../lib/format";
 import { parseReceiptFilename, type ReceiptPrefill } from "../../../../shared/receiptMatching";
 import { errorMessage } from "../banking/types";
@@ -25,15 +24,16 @@ const MAX_FILES = 50;
  */
 export function ReceiptBulkUpload({ societyId, canWrite }: { societyId: string; canWrite: boolean }) {
   const permissions = usePermissions();
-  const createReceipt = useCreateReceiptDocument(societyId);
+  const receiptUpload = useCreateReceiptDocument(societyId);
   const addToInbox = useMutation(api.receiptInbox.add);
   const reader = useReceiptReading(societyId);
   const cameraInput = useRef<HTMLInputElement>(null);
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const storage = useWorkspaceStoragePolicy().documentVersions;
-  const canUpload = canWrite && storage && permissions.loaded && permissions.can("documents:write");
+  const canLink = canWrite && permissions.loaded && permissions.can("documents:write");
+  const canUpload = canLink && receiptUpload.canUpload;
+  const maxBytes = Math.min(MAX_BYTES, receiptUpload.maxBytes);
 
   const upload = async (files: File[]) => {
     if (!canUpload || busy || !files.length) return;
@@ -47,7 +47,7 @@ export function ReceiptBulkUpload({ societyId, canWrite }: { societyId: string; 
       try {
         const prefill = /\.eml$/i.test(original.name) || original.type === "message/rfc822" ? {} : parseReceiptFilename(original.name);
         const title = prefill.merchant ? `Receipt: ${prefill.merchant}${prefill.date ? ` (${prefill.date})` : ""}` : `Receipt: ${original.name}`;
-        const documentId = await createReceipt(original, title, ["receipt", "inbox"], 7);
+        const documentId = await receiptUpload.createReceipt(original, title, ["receipt", "inbox"], 7);
         items.push({ documentId, fileName: original.name, ...prefill });
         uploaded.push({ documentId, file: original });
       } catch (err: unknown) {
@@ -82,14 +82,16 @@ export function ReceiptBulkUpload({ societyId, canWrite }: { societyId: string; 
   };
 
   const onReject = (rejections: FileRejection[]) => {
-    setError(rejections.map((rejection) => `${rejection.file.name}: ${rejection.reason === "size" ? "over 25 MB" : "choose a PDF, image or .eml email"}`).join(" "));
+    setError(rejections.map((rejection) => `${rejection.file.name}: ${rejection.reason === "size" ? "over the upload limit" : "choose a PDF, image or .eml email"}`).join(" "));
   };
 
-  const hint = !storage
-    ? "File upload is turned off on this deployment."
+  const hint = !canLink
+    ? "Adding receipts needs finance and document edit access."
     : !canUpload
-      ? "Uploading receipts needs finance and document edit access."
-      : "PDFs, photos or .eml email receipts, up to 25 MB each and 50 at a time. Details are read from PDFs and emails; check them before matching.";
+      ? "Choose an existing receipt from Paperless."
+      : receiptUpload.destination === "paperless"
+        ? "Paperless stores each original. Check the extracted details before matching."
+        : "Add up to 50 PDFs, photos or .eml emails. Check the extracted details before matching.";
 
   return (
     <div className="receipt-upload">
@@ -99,14 +101,15 @@ export function ReceiptBulkUpload({ societyId, canWrite }: { societyId: string; 
         icon={<Inbox size={16} />}
         title="Drop receipts here"
         touchTitle="Add receipts"
-        chooseLabel="Choose files"
+        chooseLabel={receiptUpload.destination === "paperless" ? receiptUpload.chooseLabel : "Choose files"}
         busyLabel={busy ?? "Uploading…"}
         hint={hint}
-        touchHint={canUpload ? "Photos, PDFs or .eml emails, 25 MB each, up to 50 at a time." : undefined}
+        touchHint={canUpload ? "Photos, PDFs or .eml emails, up to 50 at a time." : undefined}
         accept={ACCEPT}
-        maxBytes={MAX_BYTES}
+        maxBytes={maxBytes}
         multiple
-        disabled={!canUpload}
+        disabled={!canLink}
+        deviceDisabled={!canUpload}
         busy={Boolean(busy)}
         error={error}
         onPaperlessLinks={async selections => {
@@ -127,9 +130,9 @@ export function ReceiptBulkUpload({ societyId, canWrite }: { societyId: string; 
       <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={(event) => {
         const files = Array.from(event.target.files ?? []);
         event.target.value = "";
-        const oversized = files.filter((file) => file.size > MAX_BYTES);
+        const oversized = files.filter((file) => file.size > maxBytes);
         if (oversized.length) {
-          onReject(oversized.map((file) => ({ file, reason: "size", message: "over 25 MB" })));
+          onReject(oversized.map((file) => ({ file, reason: "size", message: "over the upload limit" })));
         } else if (files.length) {
           void upload(files);
         }

@@ -736,6 +736,7 @@ export async function createPortable(
     const matches = await ctx.db.query("documents").withIndex("by_society_paperless_document", q => q.eq("societyId", args.societyId).eq("paperlessDocumentId", id)).collect();
     const existing = matches.find(row => row.url === args.url && row.category === category && !row.archivedAtISO && !row.flaggedForDeletion &&
       row.committeeId === args.committeeId && row.meetingId === args.meetingId && row.agendaItemId === args.agendaItemId &&
+      row.librarySection === args.librarySection &&
       row.title === args.title.trim() && row.retentionYears === args.retentionYears && JSON.stringify(row.tags) === JSON.stringify(uniqueStrings(args.tags)));
     if (existing) {
       await requireDocumentAccess(ctx, existing._id);

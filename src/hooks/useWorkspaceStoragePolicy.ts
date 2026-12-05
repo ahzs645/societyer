@@ -10,9 +10,9 @@ import { workspaceStorageAffordances, type WorkspaceStorageAffordances, type Wor
  * guards enforce the same policy. Local, demo and auth-less runtimes have no
  * workspace policy and keep the build flags.
  */
-export function useWorkspaceStoragePolicy(): WorkspaceStorageAffordances {
+export function useWorkspaceStoragePolicy(): WorkspaceStorageAffordances & { versionProvider?: WorkspaceStoragePolicy["documentVersionProvider"]; originalProvider?: WorkspaceStoragePolicy["documentOriginalProvider"]; loaded: boolean } {
   const society = useSociety();
   const applies = !isNoAuthMode();
   const policy = useQuery(api.workspaceStoragePolicies.forWorkspace, applies && society ? { societyId: society._id } : "skip") as WorkspaceStoragePolicy | undefined;
-  return workspaceStorageAffordances(applies ? policy : null);
+  return { ...workspaceStorageAffordances(applies ? policy : null), versionProvider: policy?.documentVersionProvider, originalProvider: policy?.documentOriginalProvider, loaded: !applies || policy !== undefined };
 }

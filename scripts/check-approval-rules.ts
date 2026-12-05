@@ -207,6 +207,20 @@ assert.equal(queue.ruleCapacity.length, 3);
 
 // End to end on a claim: Dana (a director, not an officer) approves first; Bo can't complete it; Pat (Treasurer) can.
 await runtime("users_dirA").runMutation("expenseReports:decide", { id: "expenseReports_1", decision: "approve" });
+const receiptId = await owner.runMutation("documents:create", { societyId, title: "Original receipt", category: "Receipt", tags: [] });
+const supportingId = await owner.runMutation("documents:create", { societyId, title: "Reconciliation evidence", category: "Other", tags: [] });
+await owner.runMutation("expenseReports:attachReceipt", { id: "expenseReports_1", receiptDocumentId: receiptId });
+await owner.runMutation("expenseReports:setSupportingDocument", { id: "expenseReports_1", documentId: supportingId, attached: true });
+await owner.runMutation("expenseReports:setSupportingDocument", { id: "expenseReports_1", documentId: supportingId, attached: true });
+const [claimWithEvidence] = db.dump("expenseReports") as any[];
+assert.equal(claimWithEvidence.receiptDocumentId, receiptId);
+assert.equal(claimWithEvidence.status, "Submitted");
+assert.equal(claimWithEvidence.amountCents, 12_000);
+assert.equal(claimWithEvidence.approvals.length, 1);
+assert.deepEqual(claimWithEvidence.supportingDocumentIds, [supportingId]);
+assert.equal(db.dump("financeDocumentCitations").length, 1);
+await owner.runMutation("expenseReports:setSupportingDocument", { id: "expenseReports_1", documentId: supportingId, attached: false });
+assert.equal(db.dump("financeDocumentCitations").length, 0);
 await assert.rejects(() => runtime("users_dirB").runMutation("expenseReports:decide", { id: "expenseReports_1", decision: "approve" }), /Treasurer or President/);
 await runtime("users_tre").runMutation("expenseReports:decide", { id: "expenseReports_1", decision: "approve" });
 assert.equal((db.dump("expenseReports") as Array<{ status: string }>)[0].status, "Approved");

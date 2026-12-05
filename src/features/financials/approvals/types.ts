@@ -29,6 +29,7 @@ export type QueueRow = {
   declinedAtISO?: string;
   journalEntryId?: string;
   receiptDocument?: { _id: string; title: string } | null;
+  supportingDocuments?: { _id: string; title: string }[];
   approvals: ApprovalVote[];
   requiredApprovals: number;
   approvalsRemaining: number;

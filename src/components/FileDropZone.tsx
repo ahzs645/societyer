@@ -302,6 +302,8 @@ export function useFileDrop(options: UseFileDropOptions) {
 
 export type FileDropZoneProps = UseFileDropOptions & {
   onPaperlessLinks?: ChoosePaperlessLinks;
+  /** Lock file intake without locking the choice of an existing Paperless document. */
+  deviceDisabled?: boolean;
   /** Main line, e.g. "Drop a receipt here". */
   title: ReactNode;
   /** Shown instead of `title` on touch screens, where nothing can be dragged. */
@@ -346,10 +348,11 @@ export function FileDropZone({
   className,
   ariaLabel,
   onPaperlessLinks,
+  deviceDisabled = false,
   ...options
 }: FileDropZoneProps) {
   const disabled = !!options.disabled;
-  const drop = useFileDrop({ ...options, disabled: disabled || busy });
+  const drop = useFileDrop({ ...options, disabled: disabled || busy || deviceDisabled });
   const hintId = useId();
   const shownError = error ?? drop.rejection;
   const state: FileDropZoneState = busy ? "busy" : drop.dragState !== "idle" ? drop.dragState : shownError ? "error" : "idle";
@@ -364,7 +367,7 @@ export function FileDropZone({
       aria-describedby={hint ? hintId : undefined}
       aria-disabled={disabled || busy || undefined}
       aria-busy={busy || undefined}
-      tabIndex={disabled || busy ? -1 : 0}
+      tabIndex={disabled || busy || deviceDisabled ? -1 : 0}
       data-state={state}
       {...drop.rootProps}
     >
@@ -383,7 +386,7 @@ export function FileDropZone({
             </>
           )}
         </span>
-        {state !== "busy" && (
+        {state !== "busy" && !deviceDisabled && (
           <button type="button" className="btn btn--ghost btn--sm file-drop__choose" disabled={disabled} onClick={drop.open}>
             {chooseLabel}
           </button>

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { FileText, X } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -8,8 +8,7 @@ import { Field } from "../../../components/ui";
 import { FileDropZone } from "../../../components/FileDropZone";
 import { Select } from "../../../components/Select";
 import { usePermissions } from "../../../hooks/usePermissions";
-import { useWorkspaceStoragePolicy } from "../../../hooks/useWorkspaceStoragePolicy";
-import { uploadDocumentVersion } from "../../../lib/documentVersionUpload";
+import { useDocumentUpload } from "../../../hooks/useDocumentUpload";
 
 const ACCEPT = "image/*,application/pdf,.heic,.heif,.csv,.xlsx,.xls,.doc,.docx";
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -64,15 +63,10 @@ export function JournalAttachmentsField({ societyId, value, onChange, disabled, 
 }) {
   const { documents, titleOf } = useDocumentTitles(societyId);
   const permissions = usePermissions();
-  const storagePolicy = useWorkspaceStoragePolicy();
-  const createDocument = useMutation(api.documents.create);
-  const createDemoVersion = useMutation(api.documentVersions.createDemoVersion);
-  const beginUpload = useAction(api.documentVersions.beginUpload);
-  const completeUpload = useAction(api.documentVersions.completeUpload);
-  const recordUploadedVersion = useMutation(api.documentVersions.recordUploadedVersion);
+  const documentUpload = useDocumentUpload(societyId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canUpload = permissions.loaded && permissions.can("documents:write") && storagePolicy.documentVersions;
+  const canUpload = documentUpload.canUpload;
   const options = useMemo(
     () => documents.filter((document) => !value.includes(String(document._id))).map((document) => ({ value: String(document._id), label: document.title || document.fileName || "Untitled document" })),
     [documents, value],
@@ -84,8 +78,7 @@ export function JournalAttachmentsField({ societyId, value, onChange, disabled, 
     setError(null);
     try {
       const title = memo?.trim() ? `Journal entry: ${memo.trim()}` : file.name;
-      const documentId: string = await createDocument({ societyId, title, category: "Other", fileName: file.name, mimeType: file.type || undefined, tags: ["journal-entry"], retentionYears: 7 });
-      await uploadDocumentVersion({ societyId, documentId, file, createDemoVersion, beginUpload, recordUploadedVersion, completeUpload });
+      const documentId = await documentUpload.upload(file, { title, category: "Other", tags: ["journal-entry"], retentionYears: 7 });
       onChange([...value, documentId]);
     } catch (cause: unknown) {
       setError(cause instanceof Error && cause.message ? cause.message : "The file could not be uploaded.");
@@ -106,12 +99,17 @@ export function JournalAttachmentsField({ societyId, value, onChange, disabled, 
           ariaLabel="Attachment upload"
           title="Drop a file to attach"
           touchTitle="Attach a photo or file"
-          chooseLabel="Choose file"
+          chooseLabel={documentUpload.chooseLabel}
           busyLabel="Uploading…"
           hint={canUpload ? "PDF, photo or spreadsheet, up to 25 MB." : "Uploading needs document edit access."}
           accept={ACCEPT}
-          maxBytes={MAX_BYTES}
-          disabled={!canUpload}
+          maxBytes={Math.min(MAX_BYTES, documentUpload.maxBytes)}
+          disabled={!permissions.loaded || !permissions.can("documents:write")}
+          deviceDisabled={!canUpload}
+          onPaperlessLinks={async ([item]) => {
+            const id = await item.link({ category: "Other", tags: ["journal-entry"], retentionYears: 7 });
+            if (!value.includes(id)) onChange([...value, id]);
+          }}
           busy={busy}
           error={error}
           onFiles={(files) => void upload(files[0])}

@@ -1,5 +1,5 @@
 import { authorizedAction, authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
-import { action, internalMutation, mutation, query } from "./lib/untypedServer";
+import { action, internalMutation, internalQuery, mutation, query } from "./lib/untypedServer";
 import type { ActionCtx, MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { api, internal } from "./_generated/api";
@@ -166,6 +166,18 @@ export const listConnection = authorizedQuery("paperless:listConnection", query)
   args: { societyId: v.id("societies") },
   returns: v.any(),
   handler: async (ctx, args) => listConnectionPortable(await toPortableQueryCtx(ctx), args),
+});
+
+/** The shared archive token may upload only for someone who can create the linked record. */
+export const authorizeOriginalUpload = internalQuery({
+  args: { societyId: v.id("societies"), actingUserId: v.id("users") },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const portable = await toPortableQueryCtx(ctx);
+    await authorizeMeetingImportPortable(portable, args);
+    await requirePermissionPortable(portable, args.societyId, "documents:write");
+    return true;
+  },
 });
 
 
@@ -1090,13 +1102,14 @@ export const recordPickerLink = internalMutation({
     id: v.number(), title: v.string(), fileName: v.string(), mimeType: v.optional(v.string()), url: v.string(),
     fields: v.object({
       category: v.string(), title: v.optional(v.string()), tags: v.array(v.string()),
-      retentionYears: v.optional(v.number()), committeeId: v.optional(v.id("committees")),
+      retentionYears: v.optional(v.number()), committeeId: v.optional(v.id("committees")), librarySection: v.optional(v.string()),
+      meetingId: v.optional(v.id("meetings")), agendaItemId: v.optional(v.id("agendaItems")),
     }),
   },
   handler: async (ctx: MutationCtx, args: {
     societyId: Id<"societies">; actingUserId: Id<"users">; connectionDate: string;
     id: number; title: string; fileName: string; mimeType?: string; url: string;
-    fields: { category: string; title?: string; tags: string[]; retentionYears?: number; committeeId?: Id<"committees"> };
+    fields: { category: string; title?: string; tags: string[]; retentionYears?: number; committeeId?: Id<"committees">; librarySection?: string; meetingId?: Id<"meetings">; agendaItemId?: Id<"agendaItems"> };
   }) => {
     const portable = await toPortableMutationCtx(ctx);
     await authorizeMeetingImportPortable(portable, args);

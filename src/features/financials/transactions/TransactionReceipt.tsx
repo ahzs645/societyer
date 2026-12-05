@@ -9,7 +9,6 @@ import { FileDropZone } from "../../../components/FileDropZone";
 import { Select } from "../../../components/Select";
 import { useToast } from "../../../components/Toast";
 import { useCreateReceiptDocument } from "../receipts/useCreateReceiptDocument";
-import { useWorkspaceStoragePolicy } from "../../../hooks/useWorkspaceStoragePolicy";
 import { useReceiptThreshold } from "../receipts/useReceiptThreshold";
 import { formatMoney } from "../../../lib/money";
 
@@ -46,19 +45,19 @@ export function TransactionReceipt({
   const { loaded, can } = usePermissions();
   const canUpload = canWrite && loaded && can("documents:write");
   const toast = useToast();
-  const createReceipt = useCreateReceiptDocument(societyId);
+  const receiptUpload = useCreateReceiptDocument(societyId);
   const receiptThreshold = useReceiptThreshold(societyId);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const attached = useQuery(api.documents.get, txn.receiptDocumentId ? { id: txn.receiptDocumentId as any } : "skip") as { _id: string; title?: string; fileName?: string } | null | undefined;
   const library = useQuery(api.documents.listSummaries, picking ? { societyId: societyId as any } : "skip") as Array<{ _id: string; title?: string; category?: string; createdAtISO?: string }> | undefined;
-  const storage = useWorkspaceStoragePolicy().documentVersions;
+  const storage = receiptUpload.canUpload;
 
   const upload = async (original: File) => {
-    if (!canUpload || busy) return;
+    if (!canUpload || !storage || busy) return;
     setBusy(true);
     try {
-      const documentId = await createReceipt(original, `Receipt: ${payee} (${txn.date})`, ["receipt"], RECEIPT_RETENTION_YEARS);
+      const documentId = await receiptUpload.createReceipt(original, `Receipt: ${payee} (${txn.date})`, ["receipt"], RECEIPT_RETENTION_YEARS);
       await onAttach(documentId);
       toast.success("Receipt attached", original.name);
     } catch (error: any) {
@@ -98,15 +97,17 @@ export function TransactionReceipt({
   const needed = txn.amountCents <= -receiptThreshold;
   return (
     <div className="txn-receipt">
-      {canUpload && storage ? (
+      {canUpload ? (
         // Paste works while the zone has focus (tap or Tab to it, then paste a
         // screenshot); the hidden input keeps the same accept list as before.
         <FileDropZone
           ariaLabel="Receipt upload"
+          chooseLabel={receiptUpload.chooseLabel}
           icon={<UploadCloud size={16} />}
           title="Drop a receipt here"
           touchTitle="Add a receipt file or email"
-          chooseLabel="Choose a file"
+          maxBytes={receiptUpload.maxBytes}
+          deviceDisabled={!storage}
           busy={busy}
           busyLabel="Attaching…"
           accept="image/*,application/pdf,.eml,message/rfc822"
@@ -115,7 +116,8 @@ export function TransactionReceipt({
               ? "Marked as received in the bank feed. Add the file to keep it with this transaction."
               : needed
                 ? `Payments over ${formatMoney(receiptThreshold, { trimWholeCents: true })} need a receipt.`
-                : "Saved to Documents as a receipt."
+                : receiptUpload.destination === "paperless"
+                  ? "Paperless stores the original." : "Saved to Documents as a receipt."
           }
           onPaperlessLinks={async ([item]) => {
             const id = await item.link({ category: "Receipt", tags: ["receipt", `paperless:${item.id}`], retentionYears: RECEIPT_RETENTION_YEARS });
@@ -126,7 +128,7 @@ export function TransactionReceipt({
         />
       ) : (
         <p className="txn-receipt__meta">
-          {canWrite ? "Uploading is off on this deployment. Link a document that is already in Documents." : "No receipt attached."}
+          {canWrite ? "Choose an existing document to link a receipt." : "No receipt attached."}
         </p>
       )}
       {canWrite && (

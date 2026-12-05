@@ -33,6 +33,7 @@ export const sharedWorkspaceTables = {
     societyId: v.id("societies"),
     nativeUploads: v.union(v.literal("allowed"), v.literal("disabled")),
     documentVersionProvider: v.union(v.literal("deployment-default"), v.literal("native"), v.literal("sharepoint")),
+    documentOriginalProvider: v.optional(v.literal("paperless")),
     updatedAtISO: v.string(),
     reason: v.string(),
   }).index("by_society", ["societyId"]),

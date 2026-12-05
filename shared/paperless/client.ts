@@ -60,6 +60,13 @@ export type PaperlessTransport = {
   request(path: string, init?: RequestInit): Promise<Response>;
 };
 
+export class PaperlessHttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+    this.name = "PaperlessHttpError";
+  }
+}
+
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export type PaperlessFetchTransportOptions = {
@@ -138,7 +145,7 @@ export function createPaperlessFetchTransport(options: PaperlessFetchTransportOp
         if (response.status === 400) {
           try { detail = (await response.text()).replace(/\s+/g, " ").trim().slice(0, 300); } catch { detail = ""; }
         }
-        throw new Error(`Paperless-ngx request failed with status ${response.status}.${hint}${detail ? ` Paperless said: ${detail}` : ""}`);
+        throw new PaperlessHttpError(response.status, `Paperless-ngx request failed with status ${response.status}.${hint}${detail ? ` Paperless said: ${detail}` : ""}`);
       }
       return response;
     },

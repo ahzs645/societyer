@@ -20,7 +20,7 @@
  */
 
 import { getPortable as getAccessibleDocument, requireCitableDocument, requireDocumentAccess } from "./documents";
-import { claimLineReceiptIds, syncCitations } from "./financeCitations";
+import { claimCitationIds, citedIds, syncCitations } from "./financeCitations";
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireOwnedRow, principalUserId, requireSocietyMembership } from "./access";
 import { hasPermission, requirePermissionPortable } from "./permissions";
@@ -283,7 +283,8 @@ export async function upsertPortable(
   };
   if (args.id) {
     await ctx.db.patch(args.id, payload);
-    await syncCitations(ctx.db, { societyId: args.societyId, recordTable: "expenseReports", recordId: args.id, before: claimLineReceiptIds(existing?.lines), after: claimLineReceiptIds(payload.lines) });
+    await syncCitations(ctx.db, { societyId: args.societyId, recordTable: "expenseReports", recordId: args.id,
+      before: claimCitationIds(existing ?? {}), after: claimCitationIds({ ...existing, ...payload }) });
     if (existing?.receiptDocumentId && existing.receiptDocumentId !== args.receiptDocumentId) await releaseClaimReceipt(ctx, args.societyId, args.id, existing.receiptDocumentId);
     await notifyClaimStatus(ctx, args.id, existing?.status);
     return args.id;
@@ -292,7 +293,7 @@ export async function upsertPortable(
     ...payload,
     createdAtISO: nowISO,
   });
-  await syncCitations(ctx.db, { societyId: args.societyId, recordTable: "expenseReports", recordId: id, before: [], after: claimLineReceiptIds(payload.lines) });
+  await syncCitations(ctx.db, { societyId: args.societyId, recordTable: "expenseReports", recordId: id, before: [], after: claimCitationIds(payload) });
   if (history) await linkReimbursementEntry(ctx, history, id, nowISO);
   if (inbox) await ctx.db.patch(inbox._id, {
     status: "matched", matchedExpenseReportId: id, matchedAtISO: nowISO, matchedByName: actor.name, updatedAtISO: nowISO,
@@ -468,9 +469,7 @@ export async function setStatusPortable(
           const itcAccountId = itcCents > 0 ? (await ensureLedgerAccount(ctx, societyId, "taxItc"))._id : undefined;
           const documents = new Set<string>();
           if (report.receiptDocumentId) documents.add(String(report.receiptDocumentId));
-          for (const line of (report.lines ?? []) as ExpenseReportLine[]) {
-            if (line.receiptDocumentId) documents.add(line.receiptDocumentId);
-          }
+          for (const documentId of claimCitationIds(report)) documents.add(documentId);
           const entryId = await ctx.db.insert("journalEntries", {
             societyId: report.societyId,
             ...(period ? { fiscalPeriodId: period._id, fiscalYear: period.fiscalYear } : {}),
@@ -534,7 +533,7 @@ export async function removePortable(ctx: PortableMutationCtx, { id }: { id: str
   if (row.receiptDocumentId) await releaseClaimReceipt(ctx, String(row.societyId), id, String(row.receiptDocumentId));
   await releaseReimbursementEntries(ctx, String(row.societyId), id);
   await ctx.db.delete(id);
-  await syncCitations(ctx.db, { societyId: String(row.societyId), recordTable: "expenseReports", recordId: id, before: claimLineReceiptIds(row.lines), after: [] });
+  await syncCitations(ctx.db, { societyId: String(row.societyId), recordTable: "expenseReports", recordId: id, before: claimCitationIds(row), after: [] });
 }
 
 /* ------------------------------ approvals ------------------------------ */
@@ -862,6 +861,10 @@ export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }
         changesRequested: report.changesRequested === true,
         journalEntryId: report.journalEntryId,
         receiptDocument: report.receiptDocumentId ? await getAccessibleDocument(ctx, { id: String(report.receiptDocumentId) }) : null,
+        supportingDocuments: (await Promise.all(citedIds(report.supportingDocumentIds).map(async id => {
+          const document = await getAccessibleDocument(ctx, { id });
+          return document ? { _id: String(document._id), title: String(document.title) } : null;
+        }))).filter(document => document !== null),
         approvals,
         requiredApprovals: required,
         approvalsRemaining: Math.max(0, required - approvals.length),
@@ -1011,6 +1014,31 @@ export async function attachReceiptPortable(ctx: PortableMutationCtx, { id, rece
     updatedAtISO: new Date().toISOString(),
   });
   return { receiptDocumentId };
+}
+
+/** Supporting evidence is independent of the receipt and of the approval decision. */
+export async function setSupportingDocumentPortable(ctx: PortableMutationCtx, { id, documentId, attached }: { id: string; documentId: string; attached: boolean }) {
+  const report = await requireOwnedRow(ctx, "expenseReports", id);
+  const societyId = String(report.societyId);
+  await requirePermissionPortable(ctx, societyId, "financials:write");
+  if (report.status === "Paid") throw new Error("Paid claims are closed. Add supporting documents to the journal entry.");
+  const before = citedIds(report.supportingDocumentIds);
+  if (before.includes(documentId) === attached) return null;
+  if (attached && (String(report.receiptDocumentId ?? "") === documentId || claimCitationIds({ lines: report.lines }).includes(documentId))) {
+    throw new Error("This document is already a receipt on the claim.");
+  }
+  if (attached && before.length >= 20) throw new Error("A claim can have up to 20 supporting documents.");
+  const document = attached ? await requireCitableDocument(ctx, documentId, societyId) : null;
+  const supportingDocumentIds = attached ? [...before, documentId] : before.filter(value => value !== documentId);
+  const actor = await actorFor(ctx, societyId);
+  await ctx.db.patch(id, {
+    supportingDocumentIds,
+    approvalTrail: withTrail(report, trailEntry(actor, "edited", attached ? `Added supporting document: ${document?.title ?? "Document"}` : "Removed supporting document.")),
+    updatedAtISO: new Date().toISOString(),
+  });
+  await syncCitations(ctx.db, { societyId, recordTable: "expenseReports", recordId: id,
+    before: claimCitationIds(report), after: claimCitationIds({ ...report, supportingDocumentIds }) });
+  return null;
 }
 
 /* -------------------------------------------------------------- reminders */

@@ -26,7 +26,7 @@ export function isStatementDocument(doc: StatementDocumentOption): boolean {
 export function useStatementPdfSource(societyId: string) {
   const convex = useConvex();
   const getDownloadTarget = useAction(api.documentVersions.getDownloadTarget);
-  const createDocument = useCreateReceiptDocument(societyId);
+  const { createReceipt: createDocument } = useCreateReceiptDocument(societyId);
 
   const readStored = async (documentId: string): Promise<{ bytes: ArrayBuffer; name: string }> => {
     const row = (await convex.query(api.documents.get, { id: documentId as Id<"documents"> })) as (PreviewDocument & { inCameraWithheld?: boolean; title?: string }) | null;

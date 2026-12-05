@@ -1,11 +1,16 @@
 import { createContext, forwardRef, useContext, useRef, type InputHTMLAttributes, type RefObject } from "react";
 import { Files } from "lucide-react";
 
-import type { PaperlessSelection } from "./pickerClient";
+import type { PaperlessSelection, PickerClient } from "./pickerClient";
 
 export type ChoosePaperlessLinks = (items: PaperlessSelection[]) => void | Promise<void>;
 export type PickerTarget = { input: HTMLInputElement; chooseDevice?: () => void; maxBytes?: number; onPaperlessLinks?: ChoosePaperlessLinks };
 export const PaperlessPickerContext = createContext<((target: PickerTarget) => void) | null>(null);
+export const PaperlessOriginalUploadContext = createContext<{
+  configured: boolean | undefined;
+  societyId?: string;
+  client: Pick<PickerClient, "uploadOriginal" | "maxUploadBytes"> | null;
+}>({ configured: false, client: null });
 
 /** Drop zones keep their direct device button and add a second, explicit source. */
 export function PaperlessButton({ inputRef, disabled, maxBytes, onPaperlessLinks }: { inputRef: RefObject<HTMLInputElement | null>; disabled: boolean; maxBytes?: number; onPaperlessLinks?: ChoosePaperlessLinks }) {

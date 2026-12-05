@@ -19,10 +19,10 @@ import { workspaceStorage } from "./providers/env";
 
 const nativeUploadsValidator = v.union(v.literal("allowed"), v.literal("disabled"));
 const providerValidator = v.union(v.literal("deployment-default"), v.literal("native"), v.literal("sharepoint"));
-const effectiveValidator = v.object({ nativeUploads: v.boolean(), documentVersionProvider: v.union(v.literal("native"), v.literal("sharepoint")) });
+const effectiveValidator = v.object({ nativeUploads: v.boolean(), documentVersionProvider: v.union(v.literal("native"), v.literal("sharepoint")), documentOriginalProvider: v.optional(v.literal("paperless")) });
 
 export const set = internalMutation({
-  args: { societyId: v.id("societies"), nativeUploads: nativeUploadsValidator, documentVersionProvider: providerValidator, reason: v.string() },
+  args: { societyId: v.id("societies"), nativeUploads: nativeUploadsValidator, documentVersionProvider: providerValidator, documentOriginalProvider: v.optional(v.union(v.literal("paperless"), v.literal("automatic"))), reason: v.string() },
   returns: effectiveValidator,
   handler: async (ctx, args) => {
     const reason = args.reason.trim();
@@ -37,7 +37,9 @@ export const set = internalMutation({
       throw new Error("Native file storage is disabled on this deployment (SOCIETYER_DISABLE_NATIVE_FILE_STORAGE); a workspace can't allow it.");
     }
     const rows = await ctx.db.query("workspaceStoragePolicies").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect();
-    const value = { nativeUploads: args.nativeUploads, documentVersionProvider: args.documentVersionProvider, reason, updatedAtISO: new Date().toISOString() };
+    const documentOriginalProvider = args.documentOriginalProvider === "automatic" ? undefined
+      : args.documentOriginalProvider ?? rows[0]?.documentOriginalProvider;
+    const value = { nativeUploads: args.nativeUploads, documentVersionProvider: args.documentVersionProvider, documentOriginalProvider, reason, updatedAtISO: new Date().toISOString() };
     // Collapse any duplicate an earlier bug or import left behind into one row.
     for (const extra of rows.slice(1)) await ctx.db.delete(extra._id);
     if (rows[0]) await ctx.db.patch(rows[0]._id, value);
