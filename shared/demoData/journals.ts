@@ -315,6 +315,8 @@ export function demoBalancesAt(feed: { rows: Array<{ account: DemoFeedAccountKey
 export function numberDemoJournalEntries(entries: Array<Record<string, unknown>>) {
   const ordered = [...entries].sort((a, b) =>
     String(a.date ?? "").localeCompare(String(b.date ?? ""))
+    // The opening balances open the books, so they come first on their day.
+    || Number(b.source === "opening_balance") - Number(a.source === "opening_balance")
     || String(a.createdAtISO ?? "").localeCompare(String(b.createdAtISO ?? ""))
     || String(a._id ?? "").localeCompare(String(b._id ?? "")));
   ordered.forEach((entry, index) => {
