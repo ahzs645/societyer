@@ -50,6 +50,7 @@ import { downloadXlsx } from "@/lib/xlsx";
 import { readLastExportFormat, rememberExportFormat } from "@/lib/tableExport";
 import { accountingExportSheet, accountingWorkbook, baseFileName, type AccountingExportKind } from "../lib/accountingXlsx";
 import { CloseReadinessList } from "../reconciliation/CloseReadinessList";
+import { JournalNumber } from "../components/JournalNumber";
 
 type DrawerKind = "period" | "closePeriod" | "opening" | "journal" | "candidate" | "counterparty" | "fundRestriction" | "backfill" | null;
 
@@ -969,6 +970,7 @@ const RECENT_JOURNAL_TABLE = staticRecordTable({
   labelIdentifierFieldName: "memo",
   fields: [
     { name: "memo", label: "Entry", fieldType: FIELD_TYPES.TEXT, size: 320, config: { shrinkToFit: true } },
+    { name: "entryNumber", label: "Number", fieldType: FIELD_TYPES.TEXT, size: 118 },
     { name: "date", label: "Date", fieldType: FIELD_TYPES.DATE, size: 120 },
     { name: "amountCents", label: "Amount", fieldType: FIELD_TYPES.CURRENCY, size: 140, config: { isCents: true } },
     { name: "status", label: "Status", fieldType: FIELD_TYPES.TEXT, size: 200 },
@@ -1009,7 +1011,7 @@ function RecentJournalTable({ entries, onOpen }: { entries: RecentJournalEntry[]
       records={records}
       onOpen={(record) => onOpen(record._id)}
       renderCell={({ record, field }) => {
-        if (field.name === "memo") return <span>{record.memo}{record.entryNumber ? <span className="muted"> · {record.entryNumber}</span> : null}</span>;
+        if (field.name === "entryNumber") return record.entryNumber ? <JournalNumber number={record.entryNumber} /> : <span className="muted">—</span>;
         if (field.name === "date") return formatDate(record.date);
         if (field.name === "status") return statusOf(record);
         return undefined;
@@ -1018,7 +1020,7 @@ function RecentJournalTable({ entries, onOpen }: { entries: RecentJournalEntry[]
         <RecordTablePhoneCard
           title={<span className="bill-card__head"><span className="bill-card__vendor">{record.memo}</span><Money cents={record.amountCents} /></span>}
           recordName={record.memo}
-          meta={[formatDate(record.date), record.entryNumber].filter(Boolean)}
+          meta={[record.entryNumber ? <JournalNumber key="number" number={record.entryNumber} /> : "", formatDate(record.date)]}
           badge={statusOf(record)}
         />
       )}
