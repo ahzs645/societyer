@@ -62,6 +62,11 @@ export type NeedsYouResult = {
    * dashboard's finance card shows it beside the overdue part).
    */
   receivables?: { outstanding: NeedsYouAmount[]; outstandingCount: number; overdue: NeedsYouAmount[]; overdueCount: number; partial: boolean };
+  /**
+   * Money the organization owes on approved and scheduled bills (not a to-do;
+   * the Financials overview shows it beside the overdue and due-soon parts).
+   */
+  payables?: { outstanding: NeedsYouAmount[]; outstandingCount: number; partial: boolean };
 };
 
 export type NeedsYouGroup = "approvals" | "banking" | "money_in" | "money_out" | "payroll";

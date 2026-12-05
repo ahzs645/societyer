@@ -1,27 +1,6 @@
 @use "tokens" as *;
 @use "mixins" as *;
 
-.treasurer-page {
-  // The dashboard scrolls inside a fixed-height app pane. Auto tracks can
-  // shrink the header below its wrapped contents and cover its buttons.
-  grid-auto-rows: max-content;
-  // The four-column overview needs ~1,100px of the page itself, which the
-  // viewport width can't tell once the sidebar takes its share.
-  container: treasurer-page / inline-size;
-}
-@container treasurer-page (max-width: 1100px) {
-  // The period controls take their own row above the three totals.
-  .treasurer-overview-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .treasurer-category-grid,
-  .treasurer-register-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .treasurer-period-card {
-    grid-column: 1 / -1;
-  }
-}
 @media (max-width: 760px) {
   .accounting-page,
   .financials-page {
@@ -43,52 +22,6 @@
   .financials-control-row .input {
     width: 100%;
     max-width: none;
-  }
-  .treasurer-page {
-    gap: token('s-3');
-  }
-  .treasurer-page .page__actions {
-    width: 100%;
-  }
-  .treasurer-period-card__body {
-    align-items: stretch;
-  }
-  .treasurer-overview-grid {
-    grid-template-columns: 1fr;
-  }
-  .treasurer-period-card {
-    grid-column: auto;
-  }
-  .treasurer-period-field {
-    width: 100%;
-    justify-content: space-between;
-  }
-  .treasurer-period-field .input,
-  .treasurer-period-field--fy .input {
-    width: min(100%, 190px);
-    min-width: 0;
-  }
-  .treasurer-category-grid,
-  .treasurer-register-grid {
-    grid-template-columns: 1fr;
-  }
-  .treasurer-claim-stats {
-    margin-bottom: token('s-3');
-  }
-}
-@media (max-width: 480px) {
-  .treasurer-period-card__body {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
-  .treasurer-period-field {
-    align-items: stretch;
-    flex-direction: column;
-    gap: token('s-1');
-  }
-  .treasurer-period-field .input,
-  .treasurer-period-field--fy .input {
-    width: 100%;
   }
 }
 

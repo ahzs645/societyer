@@ -729,7 +729,7 @@ export function AccountingWorkbenchPage() {
         <section className="card">
           <div className="card__head">
             <h2 className="card__title">Fund balances (ledger)</h2>
-            <span className="card__subtitle">Posted journal lines tagged to each restricted fund. Restricted bank accounts (on Financials) and restricted grants (on Treasurer) are counted differently and can differ.</span>
+            <span className="card__subtitle">Posted journal lines tagged to each restricted fund. Restricted bank accounts and restricted grants are counted differently and can differ; the Financials overview shows all three.</span>
           </div>
           <div className="accounting-list">
             {(restrictedBalances ?? []).map((row: any) => (

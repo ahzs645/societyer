@@ -29,7 +29,7 @@ export function FinancialsNav({ current, onSelectTab, aside }: {
 }) {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
-  if (current === "overview") return null;
+  if (current === "overview" || current === "board-report") return null;
   return (
     <div className="financials-tabs">
       <Tabs<BankingArea>

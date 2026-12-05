@@ -720,7 +720,7 @@ export function FinanceImportsRegisters() {
         restricted={data?.restrictedResources?.includes("financials")}
         rows={budgets}
         loading={data === undefined}
-        empty={<EmptyRegister kind="budget snapshot" links={[["Financials", "/app/financials"], ["Treasurer", "/app/treasurer"]]} />}
+        empty={<EmptyRegister kind="budget snapshot" links={[["Financials", "/app/financials"], ["Board report", "/app/financials/board-report"]]} />}
       />
       <Register
         title="Financial statement imports"
@@ -729,7 +729,7 @@ export function FinanceImportsRegisters() {
         restricted={data?.restrictedResources?.includes("financials")}
         rows={statements}
         loading={data === undefined}
-        empty={<EmptyRegister kind="financial statement" links={[["Financials", "/app/financials"], ["Treasurer", "/app/treasurer"]]} />}
+        empty={<EmptyRegister kind="financial statement" links={[["Financials", "/app/financials"], ["Board report", "/app/financials/board-report"]]} />}
       />
       <Register
         title="Treasurer reports"
@@ -738,7 +738,7 @@ export function FinanceImportsRegisters() {
         restricted={data?.restrictedResources?.includes("financials")}
         rows={reports}
         loading={data === undefined}
-        empty={<EmptyRegister kind="treasurer report" links={[["Treasurer", "/app/treasurer"], ["Financials", "/app/financials"]]} />}
+        empty={<EmptyRegister kind="treasurer report" links={[["Board report", "/app/financials/board-report"], ["Financials", "/app/financials"]]} />}
       />
       <Register
         title="Transaction candidates"
@@ -747,7 +747,7 @@ export function FinanceImportsRegisters() {
         restricted={data?.restrictedResources?.includes("financials")}
         rows={transactions}
         loading={data === undefined}
-        empty={<EmptyRegister kind="transaction" links={[["Financials", "/app/financials"], ["Treasurer", "/app/treasurer"]]} />}
+        empty={<EmptyRegister kind="transaction" links={[["Financials", "/app/financials"], ["Board report", "/app/financials/board-report"]]} />}
       />
     </div>
   );

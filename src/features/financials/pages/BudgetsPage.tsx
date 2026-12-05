@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link, useSearchParams } from "react-router-dom";
-import { PiggyBank, Plus } from "lucide-react";
+import { PiggyBank, Plus, Table2 } from "lucide-react";
+import { BudgetGridDrawer } from "../components/BudgetGridDrawer";
 import { api } from "@/lib/convexApi";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useSociety } from "../../../hooks/useSociety";
@@ -49,6 +50,7 @@ function BudgetsView({ societyId }: { societyId: Id<"societies"> }) {
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const [editing, setEditing] = useState<{ line: BudgetPlanLine | null } | null>(null);
+  const [gridOpen, setGridOpen] = useState(false);
 
   const fiscalYearEnd = settings?.fiscalYearEnd ?? null;
   const currentYear = budgetFiscalYearLabelFor(todayISO(), fiscalYearEnd);
@@ -131,11 +133,18 @@ function BudgetsView({ societyId }: { societyId: Id<"societies"> }) {
           </>
         }
         actions={
-          <button className="btn-action btn-action--primary" type="button" disabled={!canWrite} onClick={() => setEditing({ line: null })}>
-            <Plus size={12} aria-hidden="true" /> New line
-          </button>
+          <>
+            {/* The grid editor moved here from the Financials overview's old budget card. */}
+            <button className="btn-action" type="button" onClick={() => setGridOpen(true)}>
+              <Table2 size={12} aria-hidden="true" /> Edit as grid
+            </button>
+            <button className="btn-action btn-action--primary" type="button" disabled={!canWrite} onClick={() => setEditing({ line: null })}>
+              <Plus size={12} aria-hidden="true" /> New line
+            </button>
+          </>
         }
       />
+      <BudgetGridDrawer open={gridOpen} onClose={() => setGridOpen(false)} societyId={societyId} fiscalYear={year} canWrite={canWrite} />
       <BooksNav />
       <div className="budgets-page__toolbar">
         <label className="budgets-page__year">

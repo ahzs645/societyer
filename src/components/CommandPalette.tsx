@@ -168,7 +168,7 @@ const ROUTE_KEYWORDS: Record<string, string[]> = {
   "/app/financials/imported": ["finance imports", "imported statements", "wave", "statements to verify"],
   "/app/financials/receipt-inbox": ["receipts to match", "expense receipts", "scan receipt", "match receipts"],
   "/app/receipts": ["tax receipts", "donations", "official receipts", "charitable receipts"],
-  "/app/treasurer": ["treasurer", "treasurer dashboard", "board report", "funding mix", "budget variance"],
+  "/app/financials/board-report": ["treasurer", "treasurer's report", "treasurer dashboard", "board report", "board meeting", "funding mix", "funding sources", "budget variance", "monthly report"],
   "/app/approvals": ["expense claims", "reimbursements", "approve bills", "approvals", "approval rules"],
   "/app/invoices/customers": ["clients", "customer statements", "who owes"],
   "/app/reconciliation": ["bank reconciliation", "reconcile statement", "outstanding cheques"],

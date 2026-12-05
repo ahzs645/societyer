@@ -92,7 +92,7 @@ test("reimbursement claims import and restore history, itemize expenses, and sch
     await client.store.rowStore.flushLegacyWrites();
   }, societyId);
 
-  await page.goto("/app/treasurer");
+  await page.goto("/app/approvals?tab=people");
   await page.getByRole("button", { name: "Historical activity", exact: true }).click();
   await page.getByRole("button", { name: "Import historical activity", exact: true }).click();
   await page.getByText("Choose an account", { exact: true }).click();

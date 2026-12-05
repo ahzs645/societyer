@@ -1,32 +1,19 @@
+/**
+ * The funding registers the Treasurer's report held, now in Financials ›
+ * Board report: the funding source register and every source's funding
+ * events. The table ids are unchanged so saved columns and views carry over.
+ */
 import { useMemo, type ReactNode } from "react";
-import { Link } from "react-router-dom";
-import { CalendarClock, CalendarPlus, Landmark, Pencil, Receipt, Trash2 } from "lucide-react";
+import { CalendarClock, CalendarPlus, Landmark, Pencil, Trash2 } from "lucide-react";
 import { FIELD_TYPES, RecordTableEmpty, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
 import { Badge } from "../../../components/ui";
 import { Money } from "../../../components/Money";
 import type { MenuSection } from "../../../components/Menu";
 import { formatDate } from "../../../lib/format";
-import { mileageSummary } from "../../../../shared/expensePolicy";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { RecordListTable } from "@/platform/record-engine";
 
 /* ------------------------------------------------------------------ shapes */
-
-/** An expense claim as `expenseReports.list` returns it (the fields the register reads). */
-export type ExpenseClaim = {
-  _id: Id<"expenseReports">;
-  title: string;
-  claimantName?: string;
-  status: string;
-  category?: string;
-  claimType?: string;
-  taxCode?: string;
-  mileage?: { distanceKm: number } | null;
-  incurredAtISO?: string;
-  amountCents?: number;
-  currency?: string;
-  receiptDocument?: { _id: string; title: string } | null;
-};
 
 export type FundingEvent = {
   _id: Id<"fundingSourceEvents">;
@@ -38,6 +25,7 @@ export type FundingEvent = {
   periodStart?: string;
   periodEnd?: string;
   attributionStatus?: string;
+  notes?: string;
 };
 
 /** A funding source as `fundingSources.list` returns it, with its events. */
@@ -47,10 +35,25 @@ export type FundingSource = {
   sourceType?: string;
   status?: string;
   currency?: string;
+  contactName?: string;
+  email?: string;
+  phone?: string;
+  website?: string;
   collectionAgentName?: string;
+  collectionModel?: string;
   collectionFrequency?: string;
+  collectionScheduleNotes?: string;
   nextExpectedCollectionDate?: string;
+  reconciliationCadence?: string;
   memberDisclosureLevel?: string;
+  estimatedMemberCount?: number;
+  expectedAnnualCents?: number;
+  committedCents?: number;
+  receivedToDateCents?: number;
+  startDate?: string;
+  endDate?: string;
+  restrictedPurpose?: string;
+  notes?: string;
   committedTotalCents?: number;
   receivedTotalCents?: number;
   events?: FundingEvent[];
@@ -73,155 +76,6 @@ function rowMenu(
       ],
     },
   ];
-}
-
-export function expenseStatusTone(status: string) {
-  switch (status) {
-    case "Paid": return "success" as const;
-    case "Approved": return "info" as const;
-    case "Submitted": return "warn" as const;
-    case "Rejected": return "danger" as const;
-    default: return "neutral" as const;
-  }
-}
-
-/* ------------------------------------------------------------ expense claims */
-
-const CLAIMS_TABLE = staticRecordTable({
-  id: "treasurer:expense-claims",
-  nameSingular: "treasurerExpenseClaim",
-  namePlural: "treasurerExpenseClaims",
-  labelSingular: "Claim",
-  labelPlural: "Claims",
-  labelIdentifierFieldName: "title",
-  viewName: "All claims",
-  fields: [
-    { name: "title", label: "Claim", fieldType: FIELD_TYPES.TEXT, size: 240, config: { groupable: false } },
-    { name: "category", label: "Category", fieldType: FIELD_TYPES.TEXT, size: 150 },
-    { name: "incurredAtISO", label: "Incurred", fieldType: FIELD_TYPES.DATE, size: 120 },
-    { name: "claimantName", label: "Claimant", fieldType: FIELD_TYPES.TEXT, size: 160 },
-    {
-      name: "status",
-      label: "Status",
-      fieldType: FIELD_TYPES.SELECT,
-      size: 110,
-      config: {
-        options: [
-          { value: "Draft", label: "Draft", color: "gray" }, { value: "Submitted", label: "Submitted", color: "amber" }, { value: "Approved", label: "Approved", color: "blue" },
-          { value: "Paid", label: "Paid", color: "green" }, { value: "Rejected", label: "Rejected", color: "red" }, { value: "Recalled", label: "Recalled", color: "gray" },
-        ],
-      },
-    },
-    { name: "amountCents", label: "Amount", fieldType: FIELD_TYPES.CURRENCY, size: 120, config: { isCents: true } },
-    { name: "receipt", label: "Receipt", fieldType: FIELD_TYPES.TEXT, size: 180 },
-  ],
-});
-
-type ClaimRecord = {
-  _id: string;
-  title: string;
-  /** The claim's kind: its expense category, or "Mileage · 12 km". */
-  category: string;
-  incurredAtISO: string | null;
-  claimantName: string;
-  status: string;
-  amountCents: number | null;
-  currency?: string;
-  /** The receipt document's title; empty when there is none. */
-  receipt: string;
-  claim: ExpenseClaim;
-};
-
-/**
- * Reimbursement claims: the next step for each (Submit, Approve, Mark paid)
- * beside the row, edit and delete behind its "⋯". The claim's name opens it
- * for editing.
- */
-export function ExpenseClaimsTable({
-  claims,
-  canWrite,
-  onSubmit,
-  onApprove,
-  onMarkPaid,
-  onEdit,
-  onDelete,
-}: {
-  claims: ExpenseClaim[] | undefined;
-  canWrite: boolean;
-  onSubmit: (claim: ExpenseClaim) => void;
-  onApprove: (claim: ExpenseClaim) => void;
-  onMarkPaid: (claim: ExpenseClaim) => void;
-  onEdit: (claim: ExpenseClaim) => void;
-  onDelete: (claim: ExpenseClaim) => void;
-}) {
-  const records = useMemo<ClaimRecord[]>(
-    () =>
-      (claims ?? []).map((claim) => ({
-        _id: claim._id,
-        title: claim.title,
-        category: claim.claimType === "mileage" ? mileageSummary(claim.mileage) : claim.category ?? "",
-        incurredAtISO: claim.incurredAtISO ?? null,
-        claimantName: claim.claimantName ?? "",
-        status: claim.status,
-        amountCents: claim.amountCents ?? null,
-        currency: claim.currency,
-        receipt: claim.receiptDocument?.title ?? "",
-        claim,
-      })),
-    [claims],
-  );
-  return (
-    <RecordListTable<ClaimRecord>
-      variant="card"
-      table={CLAIMS_TABLE}
-      tableId="treasurer-expense-claims"
-      label="Claims"
-      icon={<Receipt size={14} />}
-      records={records}
-      loading={claims === undefined}
-      onOpen={canWrite ? (row) => onEdit(row.claim) : undefined}
-      renderCell={({ record, field }) => {
-        if (field.name === "status") return <Badge tone={expenseStatusTone(record.status)}>{record.status}</Badge>;
-        if (field.name === "amountCents") return <Money cents={record.amountCents} currency={record.currency} />;
-        if (field.name === "receipt") {
-          const document = record.claim.receiptDocument;
-          return document ? (
-            <Link to={`/app/documents/${document._id}`}>{document.title}</Link>
-          ) : (
-            <span className="muted">{record.claim.claimType === "mileage" ? "Not needed" : "No receipt"}</span>
-          );
-        }
-        return undefined;
-      }}
-      renderRowActions={(record) => {
-        const { claim } = record;
-        if (claim.status === "Draft")
-          return <button type="button" className="btn btn--ghost btn--sm" onClick={() => onSubmit(claim)} disabled={!canWrite}>Submit</button>;
-        if (claim.status === "Submitted")
-          return <button type="button" className="btn btn--ghost btn--sm" onClick={() => onApprove(claim)} disabled={!canWrite}>Approve</button>;
-        if (claim.status === "Approved")
-          return <button type="button" className="btn btn--ghost btn--sm" onClick={() => onMarkPaid(claim)} disabled={!canWrite}>Mark paid</button>;
-        return null;
-      }}
-      rowMenuSections={(record) =>
-        rowMenu({ canWrite, onEdit: () => onEdit(record.claim), deleteLabel: "Delete report", onDelete: () => onDelete(record.claim) })
-      }
-      renderPhoneCard={(record, { open, field, selecting }) => (
-        <RecordTablePhoneCard
-          title={record.title}
-          badge={field("status")}
-          meta={[
-            <Money key="amount" cents={record.amountCents} currency={record.currency} />,
-            record.claimantName,
-          ]}
-          detail={[record.category, record.incurredAtISO ? `incurred ${formatDate(record.incurredAtISO)}` : ""]}
-          onOpen={canWrite ? open : undefined}
-          selecting={selecting}
-        />
-      )}
-      emptyState={<RecordTableEmpty title="No reimbursement claims yet" />}
-    />
-  );
 }
 
 /* ----------------------------------------------------------- source register */

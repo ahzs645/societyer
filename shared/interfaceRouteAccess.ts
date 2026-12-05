@@ -76,7 +76,9 @@ export const INTERFACE_ROUTE_READ_PERMISSIONS: Readonly<Record<string, Permissio
   "/app/financials/subscriptions": "financials:read",
   "/app/financials/imported": "financials:read",
   "/app/invoices/customers": "financials:read",
+  // The old Treasurer's report address only redirects (to the Board report or Claims and approvals).
   "/app/treasurer": "financials:read",
+  "/app/financials/board-report": "financials:read",
   "/app/approvals": "financials:read",
   "/app/spend-budgets": "financials:read",
   "/app/transaction-rules": "financials:read",

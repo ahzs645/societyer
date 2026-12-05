@@ -22,7 +22,7 @@ const ROUTES = [
     path: "/demo/app/financials/wave/account/static_wave_account_grant",
   },
   { slug: "10-finance-imports", path: "/demo/app/finance-imports" },
-  { slug: "11-treasurer", path: "/demo/app/treasurer" },
+  { slug: "11-board-report", path: "/demo/app/financials/board-report" },
   { slug: "12-grants", path: "/demo/app/grants" },
   { slug: "13-grant-detail", path: "/demo/app/grants/static_grant" },
   { slug: "14-grant-edit", path: "/demo/app/grants/static_grant/edit" },

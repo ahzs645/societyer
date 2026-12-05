@@ -36,7 +36,7 @@ import { payrollCalculationTodos } from "./payrollHome";
 import { CALCULATED_RUN_SOURCE, REGISTER_RUN_SOURCE, payrollPostingStart, registerRunKey } from "./payrollLedgerPosting";
 import { payRunAwaitingBooks, payRunExpectedInBooks, payRunStatus } from "../payrollLabels";
 import { deriveInvoiceStatus, paidCents } from "../invoicing";
-import { billPaidCents, deriveBillStatus } from "../bills";
+import { billPaidCents, deriveBillStatus, isOutstandingStatus } from "../bills";
 import { isUncategorized } from "../transactionRules";
 import { isSplitTransaction } from "../transactionLines";
 import { fiscalWindow } from "./treasury";
@@ -65,7 +65,7 @@ type CounterEnv = {
   user: MemberRow;
 };
 
-type CounterResult = Partial<Record<NeedsYouKey, NeedsYouCount>> & { receivables?: NeedsYouResult["receivables"] };
+type CounterResult = Partial<Record<NeedsYouKey, NeedsYouCount>> & { receivables?: NeedsYouResult["receivables"]; payables?: NeedsYouResult["payables"] };
 
 type Counter = {
   /** Permissions the person needs before the source is read at all. */
@@ -182,12 +182,19 @@ const billsCounter: Counter = {
     let partial = false;
     const overdueAmounts: NeedsYouAmount[] = [];
     const dueSoonAmounts: NeedsYouAmount[] = [];
+    // Everything still owed on these bills, whatever its due date (the overview's "Owed by us").
+    const outstanding: NeedsYouAmount[] = [];
+    let outstandingCount = 0;
     for (const status of ["approved", "scheduled"]) {
       const rows = await ctx.db.query("bills").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", status)).order("desc").take(MONEY_READ_LIMIT + 1);
       if (rows.length > MONEY_READ_LIMIT) partial = true;
       for (const bill of rows.slice(0, MONEY_READ_LIMIT)) {
         const derived = deriveBillStatus({ lifecycle: bill.status, dueDate: bill.dueDate, totalCents: bill.totalCents ?? 0, payments: bill.payments }, today);
         const balance = Math.max(0, (bill.totalCents ?? 0) - billPaidCents(bill.payments));
+        if (balance > 0 && isOutstandingStatus(derived)) {
+          outstandingCount += 1;
+          addNeedsYouAmount(outstanding, bill.currency, balance);
+        }
         if (derived === "overdue") {
           overdue += 1;
           addNeedsYouAmount(overdueAmounts, bill.currency, balance);
@@ -197,7 +204,11 @@ const billsCounter: Counter = {
         }
       }
     }
-    return { billsOverdue: withAmounts(overdue, overdueAmounts, partial), billsDueSoon: withAmounts(dueSoon, dueSoonAmounts, partial) };
+    return {
+      billsOverdue: withAmounts(overdue, overdueAmounts, partial),
+      billsDueSoon: withAmounts(dueSoon, dueSoonAmounts, partial),
+      payables: { outstanding, outstandingCount, partial },
+    };
   },
 };
 
@@ -372,11 +383,13 @@ export async function needsYouPortable(ctx: PortableQueryCtx, { societyId }: { s
   const results = await Promise.all(allowed.map((counter) => counter.count(env)));
   const counts: NeedsYouCounts = {};
   let receivables: NeedsYouResult["receivables"];
-  for (const { receivables: owed, ...result } of results) {
+  let payables: NeedsYouResult["payables"];
+  for (const { receivables: owed, payables: owing, ...result } of results) {
     Object.assign(counts, result);
     if (owed) receivables = owed;
+    if (owing) payables = owing;
   }
-  return { today, counts, ...(receivables ? { receivables } : {}) };
+  return { today, counts, ...(receivables ? { receivables } : {}), ...(payables ? { payables } : {}) };
 }
 
 /**
