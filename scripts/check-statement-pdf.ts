@@ -216,7 +216,11 @@ expectReading("credit card", cardRead, {
     ["2026-11-15", -52466, "NEW BALANCE STORE #22 VANCOUVER"],
   ],
 });
-assert.match(read(F.creditCard, "bank").notes.join(" "), /looks like a credit card statement/, "a card statement read for a bank account is flagged");
+const cardForBank = readStatementPdf(F.fixturePages(F.creditCard), { accountKind: "bank" });
+assert.match(cardForBank.notes.join(" "), /looks like a credit card statement/, "a card statement read for a bank account is flagged");
+assert.equal(cardForBank.kind, "card", "and still read as the card statement it is");
+assert.equal(cardForBank.check.status, "balanced");
+assert.equal(readStatementPdf(F.fixturePages(F.noBalances), { accountKind: "card" }).kind, "bank", "the text decides when it says");
 assert.match(cardRead.check.message, /closing balance of \$845\.10 owed/);
 
 expectReading("year end", read(F.yearEnd), {

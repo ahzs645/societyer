@@ -321,6 +321,7 @@ export function readTransactions(lines: readonly PositionedLine[], kind: Stateme
 function checkRunningBalances(result: TableRead, notes: string[]) {
   let balance = result.opening?.value;
   let group: StatementPdfLine[] = [];
+  const flipped: StatementPdfLine[] = [];
   for (const line of result.lines) {
     group.push(line);
     if (line.balanceCents === undefined) continue;
@@ -331,10 +332,12 @@ function checkRunningBalances(result: TableRead, notes: string[]) {
       else if (group.length === 1 && change === -line.amountCents) {
         line.amountCents = -line.amountCents;
         line.confidence = 0.85;
-        notes.push(`The ${line.description} line on page ${line.page} was read as ${line.amountCents < 0 ? "money out" : "money in"} from its running balance.`);
+        flipped.push(line);
       } else for (const entry of group) entry.confidence = Math.min(entry.confidence, 0.45);
     }
     balance = line.balanceCents;
     group = [];
   }
+  if (flipped.length === 1) notes.push(`The ${flipped[0].description} line on page ${flipped[0].page} was read as ${flipped[0].amountCents < 0 ? "money out" : "money in"} from its running balance.`);
+  else if (flipped.length > 1) notes.push(`${flipped.length} lines were read as money in or out from their running balance rather than their column.`);
 }

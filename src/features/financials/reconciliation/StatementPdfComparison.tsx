@@ -115,7 +115,7 @@ export function StatementPdfComparison({ data, societyId, canWrite }: { data: St
   const addMissing = async () => {
     if (!comparison || !missing.length) return;
     const ok = await confirm({
-      title: noBankLines ? `Import ${pluralize(missing.length, "line")} from the statement?` : `Add ${pluralize(missing.length, "missing line")} as bank lines?`,
+      title: noBankLines ? `Import ${pluralize(missing.length, "line")} from the statement?` : missing.length === 1 ? "Add the missing line as a bank line?" : `Add the ${missing.length} missing lines as bank lines?`,
       message: `${noBankLines ? "This account has no bank lines for these dates yet. " : ""}The ${missing.length === 1 ? "line is" : "lines are"} added to ${data.account.name} as read from ${pdf.fileName}, then categorized and posted like any imported line. Nothing is ticked off: match ${missing.length === 1 ? "it" : "them"} as usual. You can undo the import.`,
       confirmLabel: noBankLines ? "Import lines" : "Add lines",
     });
@@ -131,7 +131,7 @@ export function StatementPdfComparison({ data, societyId, canWrite }: { data: St
         lines: missing.map((line) => ({ date: line.date, description: line.description, amountCents: line.amountCents })),
       })) as { inserted: number; duplicates: number; possibleDuplicates: number; closedBooks: number };
       const skipped = result.duplicates + result.possibleDuplicates + result.closedBooks;
-      toast.success(`Added ${pluralize(result.inserted, "bank line")} from the statement`, skipped ? `${pluralize(skipped, "line")} looked like lines already on the account or fell in closed books, and weren't added.` : "They're listed under Recent statement imports, where the import can be undone.");
+      toast.success(`Added ${pluralize(result.inserted, "bank line")} from the statement`, skipped ? `${pluralize(skipped, "line")} looked like lines already on the account or fell in closed books, and weren't added.` : "They're listed on this statement, where the import can be undone.");
     } catch (error) {
       toast.error("Could not add the lines", error instanceof Error ? error.message : undefined);
     } finally {
@@ -185,22 +185,24 @@ export function StatementPdfComparison({ data, societyId, canWrite }: { data: St
               <div className="recon-pdf-compare__action">
                 <button type="button" className="btn btn--accent" disabled={busy} onClick={() => void addMissing()}>
                   <FilePlus2 size={14} aria-hidden="true" />
-                  {busy ? "Adding…" : noBankLines ? `Import all ${pluralize(missing.length, "line")} from the statement` : `Add ${pluralize(missing.length, "missing line")} as bank lines`}
+                  {busy ? "Adding…" : noBankLines ? `Import ${missing.length === 1 ? "the line" : `all ${missing.length} lines`} from the statement` : missing.length === 1 ? "Add the missing line as a bank line" : `Add the ${missing.length} missing lines as bank lines`}
                 </button>
               </div>
             )}
             {added.map((row) => (
               <div key={row._id} className="recon-pdf-compare__added">
                 <span>
-                  Added {pluralize(row.inserted, "line")} from {row.fileName} on {formatDate(row.createdAtISO.slice(0, 10))}
+                  Added {pluralize(row.inserted, "line")} from {row.fileName} on {formatDate(row.createdAtISO)}
                   {row.importedByName ? ` by ${row.importedByName}` : ""}.
                 </span>
-                <Link className="btn btn--ghost btn--sm" to={importLinesHref(row._id)}>View lines</Link>
-                {canWrite && row.undoJob?.status !== "running" && (
-                  <button type="button" className="btn btn--ghost btn--sm" onClick={() => void undoImport(row)}>
-                    <Undo2 size={12} aria-hidden="true" /> Undo
-                  </button>
-                )}
+                <span className="recon-pdf-compare__added-actions">
+                  <Link className="btn btn--ghost btn--sm" to={importLinesHref(row._id)}>View lines</Link>
+                  {canWrite && row.undoJob?.status !== "running" && (
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => void undoImport(row)}>
+                      <Undo2 size={12} aria-hidden="true" /> Undo
+                    </button>
+                  )}
+                </span>
               </div>
             ))}
             <div className="recon-pdf-compare__tabs">
@@ -273,11 +275,8 @@ export function StatementPdfComparison({ data, societyId, canWrite }: { data: St
                   <RecordTablePhoneCard
                     title={record.description}
                     badge={<Money cents={record.differenceCents} currency={currency} signDisplay="exceptZero" />}
-                    meta={[formatDate(record.date), "Difference"]}
-                    detail={[
-                      <>Statement <Money cents={record.statementCents} currency={currency} signDisplay="exceptZero" /></>,
-                      <>Bank line <Money cents={record.amountCents} currency={currency} signDisplay="exceptZero" /></>,
-                    ]}
+                    meta={[formatDate(record.date), <>Statement <Money cents={record.statementCents} currency={currency} signDisplay="exceptZero" /></>]}
+                    detail={[<>Bank line <Money cents={record.amountCents} currency={currency} signDisplay="exceptZero" /></>]}
                     onOpen={openCard}
                     selecting={selecting}
                   />

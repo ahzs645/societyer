@@ -137,7 +137,7 @@
 .recon-pdf__source-link { font-size: token(fs-xs); }
 .recon-pdf__note { margin: 0; font-size: token(fs-xs); }
 @media (pointer: coarse) {
-  .recon-pdf__show, .recon-pdf__source-link { min-height: 32px; }
+  .recon-pdf__show, .recon-pdf__source-link { display: inline-flex; align-items: center; min-height: 44px; }
 }
 
 /* Compared with the statement PDF. */
@@ -183,11 +183,13 @@
   border-radius: token(r-md);
   background: token(bg-subtle);
   font-size: token(fs-sm);
-  > span { flex: 1 1 220px; min-width: 0; }
+  > span:first-child { flex: 1 1 220px; min-width: 0; }
 }
+.recon-pdf-compare__added-actions { display: inline-flex; flex-wrap: wrap; gap: token(s-1); }
 .recon-pdf-compare__tabs { min-width: 0; }
 @media (max-width: 560px) {
   .recon-pdf-compare__figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .recon-pdf-compare__action .btn { width: 100%; justify-content: center; min-height: 44px; }
+  .recon-pdf-compare__added > span:first-child { flex-basis: 100%; }
   .recon-pdf-compare__added .btn { min-height: 44px; }
 }

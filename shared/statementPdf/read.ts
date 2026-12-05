@@ -34,8 +34,14 @@ import { readTransactions, tableHeader } from "./transactions";
 import type { ReadValue, StatementCheck, StatementFieldKey, StatementFields, StatementKind, StatementPageInput, StatementPdfLine, StatementReading } from "./types";
 
 export type ReadStatementOptions = {
-  /** The kind of account the statement is for, when known (a credit card account reads a card statement). */
+  /** Read as this kind whatever the text says. */
   kind?: StatementKind;
+  /**
+   * The kind of account chosen for the statement: used when the text doesn't
+   * say whether it is a card or a bank statement, and noted when it says otherwise
+   * (a bank statement's lines read as a card's would all come out the wrong way round).
+   */
+  accountKind?: StatementKind;
 };
 
 const UNREAD: Record<StatementFieldKey, string> = {
@@ -91,7 +97,7 @@ export function checkStatementArithmetic(
       withdrawalsCents,
       computedClosingCents,
       differenceCents: 0,
-      message: `The lines add up: the opening balance plus ${formatStatementCents(depositsCents)} of ${moneyIn} less ${formatStatementCents(withdrawalsCents)} of ${moneyOut} equals the closing balance of ${balance(input.closingBalanceCents)}.`,
+      message: `The opening balance plus ${formatStatementCents(depositsCents)} of ${moneyIn} less ${formatStatementCents(withdrawalsCents)} of ${moneyOut} equals the closing balance of ${balance(input.closingBalanceCents)}.`,
     };
   }
   const parts = differenceCents !== 0
@@ -104,7 +110,7 @@ export function checkStatementArithmetic(
     withdrawalsCents,
     computedClosingCents,
     differenceCents,
-    message: `The lines don't add up: ${parts.join("; ")}. The period and balances can still be used, but the lines won't be compared with the bank lines.`,
+    message: `${parts.join("; ").replace(/^./, (first) => first.toUpperCase())}. The period and balances can still be used, but the lines won't be compared with the bank lines.`,
   };
 }
 
@@ -140,7 +146,7 @@ export function readStatementPdf(pages: readonly StatementPageInput[], options: 
   const furniture = furnitureLines(all, (line) => Boolean(tableHeader(line)));
   const lines = all.filter((line) => !furniture.has(line));
   const detectedKind = detectKind(lines) ?? undefined;
-  const kind: StatementKind = options.kind ?? detectedKind ?? "bank";
+  const kind: StatementKind = options.kind ?? detectedKind ?? options.accountKind ?? "bank";
   const scanned = pages.length > 0 && !all.length;
   const fields: StatementFields = {};
 
@@ -203,7 +209,8 @@ export function readStatementPdf(pages: readonly StatementPageInput[], options: 
     unread[key] = scanned ? "This PDF is a scan with no text layer to read." : key === "periodStart" && fields.periodEnd ? "The statement prints only its end date." : UNREAD[key];
   }
   if (scanned) notes.push("This PDF has no text layer (it is a scanned image), so nothing could be read from it. Type the figures from the statement.");
-  if (detectedKind && options.kind && detectedKind !== options.kind) {
+  const chosen = options.kind ?? options.accountKind;
+  if (detectedKind && chosen && detectedKind !== chosen) {
     notes.push(detectedKind === "card" ? "This looks like a credit card statement, but the account chosen is a bank account." : "This looks like a bank account statement, but the account chosen is a credit card.");
   }
   return {
@@ -214,7 +221,7 @@ export function readStatementPdf(pages: readonly StatementPageInput[], options: 
     lines: statementLines,
     check,
     linesReliable: check.status === "balanced",
-    notes,
+    notes: [...new Set(notes)],
     pageCount: pages.length,
     scanned,
   };

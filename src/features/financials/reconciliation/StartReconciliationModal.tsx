@@ -19,6 +19,7 @@ import { looksLikeOfx, parseOfx } from "../../../../shared/financeImport/ofx";
 import { statementFileFigures, statementRangeLabel, statementWindowCheck } from "../../../../shared/reconciliationPeriods";
 import {
   checkStatementArithmetic,
+  MAX_STORED_STATEMENT_LINES,
   readStatementPdf,
   type ReadValue,
   type StatementFieldKey,
@@ -107,7 +108,7 @@ export function StartReconciliationModal({
   const account = pickable.find((row) => row._id === accountId);
   const openPeriod = Boolean(account?.openPeriodId);
   const kind = accountKind(account);
-  const reading = useMemo<StatementReading | null>(() => (pdf ? readStatementPdf(pdf.pages, { kind }) : null), [pdf, kind]);
+  const reading = useMemo<StatementReading | null>(() => (pdf ? readStatementPdf(pdf.pages, { accountKind: kind }) : null), [pdf, kind]);
   const statementDocuments = useMemo(() => (documents ?? []).filter(isStatementDocument), [documents]);
 
   useEffect(() => {
@@ -192,7 +193,7 @@ export function StartReconciliationModal({
         pages,
       };
       // The account the statement is for, from its last digits, when the page didn't open one.
-      const digits = readStatementPdf(pages, { kind }).fields.accountDigits?.value;
+      const digits = readStatementPdf(pages, { accountKind: kind }).fields.accountDigits?.value;
       const matches = digits ? pickable.filter((row) => row.lastFour === digits) : [];
       if (!initialAccountId && matches.length === 1 && matches[0]._id !== accountId) {
         setAccountId(matches[0]._id);
@@ -204,7 +205,7 @@ export function StartReconciliationModal({
       setViewerOpen(!isMobile);
       if (!("file" in input)) setDocumentId(input.documentId);
     } catch (error) {
-      setPdfError(error instanceof Error ? error.message : "The PDF couldn't be read.");
+      setPdfError(`The statement couldn't be read${error instanceof Error && error.message ? `: ${error.message.replace(/\.$/, "")}` : ""}. Choose another PDF, or type the figures from the statement.`);
     } finally {
       setPdfBusy(false);
     }
@@ -284,8 +285,8 @@ export function StartReconciliationModal({
           closingBalanceCents: endingCents,
           ...(fields.depositsTotalCents ? { depositsTotalCents: fields.depositsTotalCents.value } : {}),
           ...(fields.withdrawalsTotalCents ? { withdrawalsTotalCents: fields.withdrawalsTotalCents.value } : {}),
-          // Lines that add up go with it; the server checks them again before keeping them.
-          ...(check?.status === "balanced" ? { lines: reading.lines.map(({ date, description, amountCents, balanceCents }) => ({ date, description, amountCents, ...(balanceCents !== undefined ? { balanceCents } : {}) })) } : {}),
+          // The server checks the lines again and keeps them only when they add up (it counts them either way).
+          lines: reading.lines.slice(0, MAX_STORED_STATEMENT_LINES).map(({ date, description, amountCents, balanceCents }) => ({ date, description, amountCents, ...(balanceCents !== undefined ? { balanceCents } : {}) })),
         };
       }
       const id = await startPeriod({
@@ -318,28 +319,6 @@ export function StartReconciliationModal({
 
   const readSection = reading && pdf && (
     <section className="recon-pdf__read" aria-label="What the statement says">
-      <dl className="recon-pdf__facts">
-        <ReadFact label="Issued by" value={reading.fields.institution?.value} unread={reading.unread.institution} onShow={() => locate("institution", reading.fields.institution)} />
-        <ReadFact
-          label={kind === "card" ? "Card" : "Account"}
-          value={digits ? `•••• ${digits}` : undefined}
-          unread={reading.unread.accountDigits}
-          onShow={() => locate("accountDigits", reading.fields.accountDigits, digits)}
-        />
-        <ReadFact
-          label="Period"
-          value={reading.fields.periodEnd ? (reading.fields.periodStart ? statementRangeLabel(reading.fields.periodStart.value, reading.fields.periodEnd.value) : `Ends ${formatDate(reading.fields.periodEnd.value)}`) : undefined}
-          unread={reading.unread.periodEnd}
-          onShow={() => locate("periodEnd", reading.fields.periodEnd)}
-        />
-        {reading.fields.depositsTotalCents && (
-          <ReadFact label={kind === "card" ? "Payments and credits" : "Deposits"} value={<Money cents={reading.fields.depositsTotalCents.value} currency={account?.currency} />} onShow={() => locate("depositsTotalCents", reading.fields.depositsTotalCents)} />
-        )}
-        {reading.fields.withdrawalsTotalCents && (
-          <ReadFact label={kind === "card" ? "Purchases and charges" : "Withdrawals"} value={<Money cents={reading.fields.withdrawalsTotalCents.value} currency={account?.currency} />} onShow={() => locate("withdrawalsTotalCents", reading.fields.withdrawalsTotalCents)} />
-        )}
-        <ReadFact label="Lines" value={reading.lines.length ? pluralize(reading.lines.length, "transaction") : undefined} unread="No transaction lines could be read." />
-      </dl>
       {reading.scanned && (
         <Banner tone="warn" title="This PDF is a scan">
           It has no text layer, so nothing could be read from it here. Type the figures from the statement; the PDF is still saved with the reconciliation.
@@ -368,6 +347,28 @@ export function StartReconciliationModal({
           {reading.detectedKind === "card" ? `This looks like a credit card statement, but ${account.name} is a bank account.` : `This looks like a bank account statement, but ${account.name} is a credit card.`} Check that you chose the right account.
         </Banner>
       )}
+      <dl className="recon-pdf__facts">
+        <ReadFact label="Issued by" value={reading.fields.institution?.value} unread={reading.unread.institution} onShow={() => locate("institution", reading.fields.institution)} />
+        <ReadFact
+          label={reading.kind === "card" ? "Card" : "Account"}
+          value={digits ? `•••• ${digits}` : undefined}
+          unread={reading.unread.accountDigits}
+          onShow={() => locate("accountDigits", reading.fields.accountDigits, digits)}
+        />
+        <ReadFact
+          label="Period"
+          value={reading.fields.periodEnd ? (reading.fields.periodStart ? statementRangeLabel(reading.fields.periodStart.value, reading.fields.periodEnd.value) : `Ends ${formatDate(reading.fields.periodEnd.value)}`) : undefined}
+          unread={reading.unread.periodEnd}
+          onShow={() => locate("periodEnd", reading.fields.periodEnd)}
+        />
+        {reading.fields.depositsTotalCents && (
+          <ReadFact label={reading.kind === "card" ? "Payments and credits" : "Deposits"} value={<Money cents={reading.fields.depositsTotalCents.value} currency={account?.currency} />} onShow={() => locate("depositsTotalCents", reading.fields.depositsTotalCents)} />
+        )}
+        {reading.fields.withdrawalsTotalCents && (
+          <ReadFact label={reading.kind === "card" ? "Purchases and charges" : "Withdrawals"} value={<Money cents={reading.fields.withdrawalsTotalCents.value} currency={account?.currency} />} onShow={() => locate("withdrawalsTotalCents", reading.fields.withdrawalsTotalCents)} />
+        )}
+        <ReadFact label="Lines" value={reading.lines.length ? pluralize(reading.lines.length, "transaction") : undefined} unread="No transaction lines could be read." />
+      </dl>
       {windowCheck && <Banner tone="warn">{windowCheck.message}</Banner>}
       {carriedDiffers && account && (
         <Banner tone="warn">
@@ -381,7 +382,7 @@ export function StartReconciliationModal({
           {check.status === "balanced" && " Once started, they are compared with the bank lines in this account. Nothing is ticked off for you."}
         </Banner>
       )}
-      {reading.notes.filter((note) => !/looks like a (credit card|bank account)/.test(note)).map((note) => <p key={note} className="muted recon-pdf__note">{note}</p>)}
+      {reading.notes.filter((note) => !/looks like a (credit card|bank account)/.test(note)).map((note, index) => <p key={index} className="muted recon-pdf__note">{note}</p>)}
     </section>
   );
 
@@ -540,10 +541,13 @@ export function StartReconciliationModal({
 
   return (
     <Modal
+      // The PDF beside the fields needs a wide dialog: a fresh frame is measured at that width.
+      key={pdf ? "with-pdf" : "plain"}
       open={open}
       onClose={onClose}
       title="Start reconciliation"
-      size={pdf ? "xl" : "md"}
+      size="md"
+      width={pdf ? 1180 : undefined}
       resizeKey={pdf ? "start-reconciliation-pdf" : "start-reconciliation"}
       footer={
         <>

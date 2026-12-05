@@ -12,7 +12,9 @@ export function isStatementDocument(doc: StatementDocumentOption): boolean {
   const name = doc.fileName ?? doc.title ?? "";
   if (!isPdfFile(name, doc.mimeType) && doc.mimeType) return false;
   const tags = (doc.tags ?? []).map((tag) => tag.toLowerCase().replace(/[^a-z]/g, ""));
-  return doc.category === "FinancialStatement" || tags.some((tag) => tag === "bankstatement" || tag === "statement" || tag === "cardstatement") || /\bstatement\b/i.test(`${doc.title ?? ""} ${doc.fileName ?? ""}`);
+  if (tags.some((tag) => tag === "bankstatement" || tag === "cardstatement" || tag === "statement")) return true;
+  // Annual financial statements are not bank statements; "Operating chequing statement" or "Visa statement" is.
+  return /\b(?:bank|card|chequing|checking|savings|visa|mastercard|amex|account|credit union)\b[^.]*\bstatement\b|\bstatement\b[^.]*\b(?:bank|card|chequing|visa)\b/i.test(`${doc.title ?? ""} ${doc.fileName ?? ""}`);
 }
 
 /**
