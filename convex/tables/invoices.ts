@@ -56,7 +56,10 @@ export const invoiceLinkedTransactionSnapshotValidator = v.object({
 });
 
 export const invoicePaymentValidator = v.object({
-  kind: v.optional(v.union(v.literal("payment"), v.literal("credit"), v.literal("write_off"), v.literal("refund"))),
+  // customer_credit: paid from the customer's credit balance (customerCredits), no bank line.
+  kind: v.optional(v.union(v.literal("payment"), v.literal("credit"), v.literal("write_off"), v.literal("refund"), v.literal("customer_credit"))),
+  // The customer credit this settlement used (customer_credit) or created (a refund kept as credit).
+  customerCreditId: v.optional(v.id("customerCredits")),
   idempotencyKey: v.optional(v.string()), sourcePaymentKey: v.optional(v.string()),
   reversedDate: v.optional(v.string()), reversedAtISO: v.optional(v.string()), reversalReason: v.optional(v.string()),
   reversalJournalEntryId: v.optional(v.id("journalEntries")), reversalCashBasisEntryId: v.optional(v.id("journalEntries")),
@@ -342,6 +345,96 @@ export const invoiceTables = {
     depositAccountId: v.optional(v.id("financialAccounts")),
     categoryAccounts: v.optional(v.array(v.object({ category: v.string(), accountId: v.id("financialAccounts") }))),
     taxAccounts: v.optional(v.array(v.object({ taxLabel: v.string(), accountId: v.id("financialAccounts") }))),
+    // The liability customer credits and deposits received in advance post to
+    // ("Customer credits and deposits", created on first use when unset).
+    customerCreditAccountId: v.optional(v.id("financialAccounts")),
+    // Apply a customer's available credit to their new invoices when finalized (off unless true).
+    autoApplyCredit: v.optional(v.boolean()),
     updatedAtISO: v.string(),
   }).index("by_society", ["societyId"]),
+
+  /**
+   * Money held for, or owed back to, a customer (shared/customerCredits.ts):
+   * the part of a deposit beyond the invoices it paid, a deposit received
+   * before any invoice, a credit note kept as credit, or a manual credit.
+   * Each is posted to the "Customer credits and deposits" liability; using it
+   * on an invoice is an invoice payment of kind customer_credit, and a refund
+   * pays it back. The available amount is derived from the original amount
+   * less live applications and refunds.
+   */
+  customerCredits: defineTable({
+    societyId: v.id("societies"),
+    // Same key as the invoice party (shared/invoicing.ts partyKey): member:<id>, organization:<id> or name:<lower-case name>.
+    // Recomputed from the fields below when read, so a workspace moved to new ids keeps its credits' owners.
+    customerKey: v.string(),
+    partyKind: v.string(), // member | organization | custom
+    memberId: v.optional(v.id("members")),
+    counterpartyId: v.optional(v.id("accountingCounterparties")),
+    customerName: v.string(),
+    source: v.union(v.literal("overpayment"), v.literal("advance_deposit"), v.literal("credit_note"), v.literal("manual")),
+    currency: v.string(),
+    date: v.string(),
+    amountCents: v.number(),
+    reason: v.optional(v.string()),
+    reference: v.optional(v.string()),
+    // Where it came from: the deposit, or the invoice whose overpayment or credit note it holds.
+    financialTransactionId: v.optional(v.id("financialTransactions")),
+    sourceInvoiceId: v.optional(v.id("invoices")),
+    sourceInvoiceNumber: v.optional(v.string()),
+    // The invoice settlements (refunds kept as credit) that created it, for a credit note or overpayment.
+    sourcePaymentKeys: v.optional(v.array(v.string())),
+    // The liability it is posted to, and for a manual credit the account it is charged to.
+    accountId: v.id("financialAccounts"),
+    offsetAccountId: v.optional(v.id("financialAccounts")),
+    // Dr bank (or the charged account) / Cr the liability, source "customer_credit", basis "both".
+    journalEntryId: v.optional(v.id("journalEntries")),
+    // A deposit recorded wholly as credit takes over the bank line's own posting, as an invoice payment does.
+    transactionBefore: v.optional(invoiceLinkedTransactionSnapshotValidator),
+    voidedTransactionEntryId: v.optional(v.id("journalEntries")),
+    replacedTransactionEntryId: v.optional(v.id("journalEntries")),
+    bankTransferJournalEntryId: v.optional(v.id("journalEntries")),
+    applications: v.array(v.object({
+      key: v.string(),
+      invoiceId: v.id("invoices"),
+      invoiceNumber: v.string(),
+      paymentKey: v.string(),
+      date: v.string(),
+      amountCents: v.number(),
+      reversedDate: v.optional(v.string()),
+    })),
+    refunds: v.array(v.object({
+      key: v.string(),
+      date: v.string(),
+      amountCents: v.number(),
+      method: v.string(),
+      reference: v.optional(v.string()),
+      note: v.optional(v.string()),
+      // Paid from this account, or from the linked withdrawal's account.
+      cashAccountId: v.optional(v.id("financialAccounts")),
+      financialTransactionId: v.optional(v.id("financialTransactions")),
+      journalEntryId: v.optional(v.id("journalEntries")),
+      transactionBefore: v.optional(invoiceLinkedTransactionSnapshotValidator),
+      voidedTransactionEntryId: v.optional(v.id("journalEntries")),
+      replacedTransactionEntryId: v.optional(v.id("journalEntries")),
+      bankTransferJournalEntryId: v.optional(v.id("journalEntries")),
+      // First recorded without its bank line: that entry and its reversal, once the withdrawal was matched.
+      relinkedFromJournalEntryIds: v.optional(v.array(v.id("journalEntries"))),
+      reversedDate: v.optional(v.string()),
+      reversalJournalEntryId: v.optional(v.id("journalEntries")),
+      restoredTransactionJournalEntryId: v.optional(v.id("journalEntries")),
+      recordedAtISO: v.string(),
+      recordedByName: v.optional(v.string()),
+    })),
+    // Taken back (the deposit unmatched, or recorded in error): reversed on this date, the original kept.
+    reversedDate: v.optional(v.string()),
+    reversedAtISO: v.optional(v.string()),
+    reversalReason: v.optional(v.string()),
+    reversalJournalEntryId: v.optional(v.id("journalEntries")),
+    restoredTransactionJournalEntryId: v.optional(v.id("journalEntries")),
+    recordedByName: v.optional(v.string()),
+    createdByUserId: v.optional(v.id("users")),
+    createdAtISO: v.string(),
+    updatedAtISO: v.string(),
+  })
+    .index("by_society", ["societyId"]),
 };

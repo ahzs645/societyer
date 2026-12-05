@@ -156,7 +156,10 @@ export type InvoiceLine = {
 export type InvoiceDiscount = { kind: "percent" | "amount"; value: number };
 
 export type InvoicePayment = {
-  kind?: "payment" | "credit" | "write_off" | "refund";
+  /** customer_credit: paid from the customer's credit balance (shared/customerCredits.ts), no bank line. */
+  kind?: "payment" | "credit" | "write_off" | "refund" | "customer_credit";
+  /** The customer credit this settlement used (customer_credit) or created (a refund kept as credit). */
+  customerCreditId?: string;
   idempotencyKey?: string;
   sourcePaymentKey?: string;
   reversedDate?: string;
@@ -503,6 +506,8 @@ export type CustomerSummary = {
   lastIssueDate?: string;
   /** The latest cash payment received from this customer (reversed payments, credits and write-offs don't count). */
   lastPaidDate?: string;
+  /** Unused customer credit in the books currency (shared/customerCredits.ts). */
+  creditCents?: number;
 };
 
 /**
@@ -579,10 +584,11 @@ export function validateInvoiceLines(lines: InvoiceLine[]): string | null {
 
 
 /** Signed cash activity uses the original and correction dates, preserving history. */
-export function invoiceCashActivity(payments: ReadonlyArray<Pick<InvoicePayment, "kind" | "date" | "amountCents" | "reversedDate">> = [], from: string, to: string) {
+export function invoiceCashActivity(payments: ReadonlyArray<Pick<InvoicePayment, "kind" | "date" | "amountCents" | "reversedDate"> & { method?: string }> = [], from: string, to: string) {
   let amountCents = 0, hasActivity = false;
   for (const payment of payments) {
-    if (payment.kind && payment.kind !== "payment" && payment.kind !== "refund") continue;
+    // Cash in and out only: a refund kept as customer credit moves no money.
+    if ((payment.kind && payment.kind !== "payment" && payment.kind !== "refund") || payment.method === "customer_credit") continue;
     if (payment.date >= from && payment.date <= to) { amountCents += payment.amountCents; hasActivity = true; }
     if (payment.reversedDate && payment.reversedDate >= from && payment.reversedDate <= to) { amountCents -= payment.amountCents; hasActivity = true; }
   }

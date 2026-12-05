@@ -151,9 +151,13 @@ export type InvoiceSettingsRow = {
 
 /* -------------------------------------------------------------- accounts */
 
-export type LedgerAccountKind = "receivable" | "taxPayable" | "undeposited" | "withholding" | "shippingRevenue" | "badDebt" | "fxGain" | "fxLoss" | "fxUnrealizedGain" | "fxUnrealizedLoss" | "taxItc" | "taxRebate" | "pstPayable" | "pstCommission" | "taxAdjustments";
+export type LedgerAccountKind = "receivable" | "taxPayable" | "undeposited" | "withholding" | "shippingRevenue" | "badDebt" | "fxGain" | "fxLoss" | "fxUnrealizedGain" | "fxUnrealizedLoss" | "taxItc" | "taxRebate" | "pstPayable" | "pstCommission" | "taxAdjustments" | "customerCredits" | "otherIncome";
 
 const TEMPLATES: Record<LedgerAccountKind, { codes: string[]; name: string; accountType: string; subtype: string; normalBalance: string }> = {
+  // Money held for customers: overpayments, deposits received in advance and credits (shared/customerCredits.ts).
+  customerCredits: { codes: ["2400", "2410", "2450"], name: "Customer credits and deposits", accountType: "Liability", subtype: "customer_deposits", normalBalance: "credit" },
+  // The rest of a deposit recorded as other income from "Match to…".
+  otherIncome: { codes: ["4800", "4810", "4890"], name: "Other income", accountType: "Income", subtype: "other_income", normalBalance: "credit" },
   withholding: { codes: ["1180", "1181"], name: "Withholding tax receivable", accountType: "Asset", subtype: "withholding_tax_receivable", normalBalance: "debit" },
   shippingRevenue: { codes: ["4900", "4901"], name: "Shipping revenue", accountType: "Income", subtype: "shipping_revenue", normalBalance: "credit" },
   badDebt: { codes: ["6900", "6901"], name: "Bad debt expense", accountType: "Expense", subtype: "bad_debt", normalBalance: "debit" },
@@ -189,6 +193,8 @@ export function findLedgerAccount(kind: LedgerAccountKind, accounts: readonly Le
     return ofType.find((account) => account.subtype === "sales_tax_payable")
       ?? ofType.find((account) => account.subtype !== TEMPLATES.pstPayable.subtype && /\b(gst|hst|pst|qst|sales tax)\b/i.test(account.name));
   }
+  if (kind === "customerCredits") return ofType.find((account) => account.subtype === template.subtype && !account.archivedAtISO) ?? ofType.find((account) => !account.archivedAtISO && /customer (credits?|deposits?)/i.test(account.name));
+  if (kind === "otherIncome") return ofType.find((account) => account.subtype === template.subtype && !account.archivedAtISO) ?? ofType.find((account) => !account.archivedAtISO && /^other income$/i.test(account.name.trim()));
   if (kind !== "undeposited") return ofType.find((account) => account.subtype === template.subtype);
   return ofType.find((account) => account.subtype === "undeposited_funds") ?? ofType.find((account) => /undeposited/i.test(account.name));
 }
@@ -507,6 +513,78 @@ export async function claimableDepositEntries(ctx: PortableQueryCtx, transaction
   return claimable;
 }
 
+export type BankLineClaim = { voidedTransactionEntryId?: string; replacedTransactionEntryId?: string; bankTransferJournalEntryId?: string };
+
+/**
+ * Take a bank line's own posting over for a posting that now carries the
+ * line on its own (a deposit kept wholly as customer credit, a credit refund
+ * paid by a withdrawal), the way the first invoice payment on a deposit does:
+ * a "Backfill imports" entry dated `date` is voided; one dated earlier is
+ * reclassified on `date` so the line's earlier history stays. Refused when
+ * another kind of entry has the line.
+ */
+export async function claimBankLine(
+  ctx: PortableMutationCtx,
+  args: { societyId: string; transactionId: string; date: string; key: string; memo: string; createdByUserId?: string },
+): Promise<BankLineClaim> {
+  const entries = await claimableDepositEntries(ctx, args.transactionId);
+  if (entries.length > 1) throw new Error("This bank transaction has more than one current journal entry. Review them before matching it.");
+  const entry = entries[0];
+  if (!entry) return {};
+  if (entry.date > args.date) throw new Error("The date must be on or after the bank transaction's current posting date.");
+  if (entry.date === args.date) return { voidedTransactionEntryId: await claimDeposit(ctx, args.societyId, args.transactionId) };
+  const lines = mirrorLines(await entryLines(ctx, entry._id)).map((line) => ({ ...line, financialTransactionId: undefined }));
+  validateBalancedJournalLines(lines);
+  const bankTransferJournalEntryId = await postLedgerEntry(ctx, { societyId: args.societyId, kind: "bankTransfer", key: `${args.key}:bank-transfer`, date: args.date, memo: args.memo, basis: journalBasisOf(entry), lines, createdByUserId: args.createdByUserId });
+  await releaseBankLineEntries(ctx, args.societyId, args.transactionId, args.date, [entry._id]);
+  return { replacedTransactionEntryId: entry._id, bankTransferJournalEntryId };
+}
+
+/**
+ * Stop counting entries as the bank line's current posting from `date` on
+ * (they stay posted for the history): the line's release list, which
+ * postedJournalForTransaction leaves out, and the date later matches start from.
+ */
+export async function releaseBankLineEntries(ctx: PortableMutationCtx, societyId: string, transactionId: string, date: string, entryIds: ReadonlyArray<string>) {
+  const txn = await ctx.db.get(transactionId, "financialTransactions");
+  if (!txn || txn.societyId !== societyId) throw new Error("The linked bank transaction is missing.");
+  const previous = txn.invoicePaymentRelease as { date: string; journalEntryIds: string[] } | undefined;
+  await ctx.db.patch(txn._id, { invoicePaymentRelease: { date: previous && previous.date > date ? previous.date : date, journalEntryIds: [...new Set([...(previous?.journalEntryIds ?? []), ...entryIds])] } });
+}
+
+/**
+ * Check, before anything is written, that a claim can be given back: the
+ * original entry is still as the claim left it (void, or posted and released)
+ * and its lines are the line's. Returns the lines to post again.
+ */
+export async function prepareBankLineRestore(ctx: PortableQueryCtx, societyId: string, transactionId: string, claim: BankLineClaim): Promise<{ lines: InvoiceLedgerLine[]; basis: JournalBasis } | undefined> {
+  const originalId = claim.replacedTransactionEntryId ?? claim.voidedTransactionEntryId;
+  if (!originalId) return undefined;
+  const entry = await ctx.db.get<LedgerEntry>(originalId, "journalEntries");
+  if (!entry || entry.societyId !== societyId) throw new Error("The bank transaction's original entry is missing.");
+  if (![TRANSACTION_BACKFILL_SOURCE, BILL_BANK_RESTORATION_SOURCE, INVOICE_BANK_RESTORATION_SOURCE].includes(entry.source)) throw new Error("The bank restoration reference is not a supported transaction entry.");
+  if (entry.status !== (claim.replacedTransactionEntryId ? "posted" : "void")) throw new Error("The bank transaction's original entry changed; review it before unmatching.");
+  const lines = (await entryLines(ctx, entry._id)).map((line) => ({ ...line, side: line.side as "debit" | "credit" }));
+  if (!lines.some((line) => line.financialTransactionId === transactionId)) throw new Error("The bank restoration journal does not belong to this bank transaction.");
+  validateBalancedJournalLines(lines);
+  return { lines, basis: journalBasisOf({ basis: entry.basis, source: entry.source }) };
+}
+
+/** Post the line's own entry again, dated `date`, after the posting that took it over was reversed. */
+export async function restoreBankLinePosting(ctx: PortableMutationCtx, args: { societyId: string; key: string; date: string; memo: string; restore: { lines: InvoiceLedgerLine[]; basis: JournalBasis } | undefined; createdByUserId?: string }): Promise<string | undefined> {
+  if (!args.restore) return undefined;
+  return postLedgerEntry(ctx, { societyId: args.societyId, kind: "bankRestoration", key: `${args.key}:bank-restored`, date: args.date, memo: args.memo, basis: args.restore.basis, lines: args.restore.lines, createdByUserId: args.createdByUserId });
+}
+
+/** The mirror of a posted entry, dated `date`, its lines no longer naming the bank line. */
+export async function postMirrorEntry(ctx: PortableMutationCtx, args: { societyId: string; entryId: string; kind: InvoicePostingKind; key: string; date: string; memo: string; counterpartyId?: string; createdByUserId?: string }): Promise<string> {
+  const entry = await postedEntry(ctx, args.societyId, args.entryId);
+  if (!entry) throw new Error("The original entry is no longer posted; review it before reversing.");
+  const lines = mirrorLines(await entryLines(ctx, entry._id)).map((line) => ({ accountId: line.accountId, side: line.side, amountCents: line.amountCents, description: `Reversal: ${line.description ?? args.memo}`, ...(line.tagIds?.length ? { tagIds: line.tagIds } : {}) }));
+  validateBalancedJournalLines(lines);
+  return postLedgerEntry(ctx, { societyId: args.societyId, kind: args.kind, key: args.key, date: args.date, memo: args.memo, lines, counterpartyId: args.counterpartyId, createdByUserId: args.createdByUserId });
+}
+
 /** Put back the "Backfill imports" entry a payment voided when it took the deposit over. */
 export async function restoreDepositEntry(ctx: PortableMutationCtx, societyId: string, entryId: string | undefined) {
   if (!entryId) return;
@@ -688,10 +766,14 @@ export async function postPayment(
     // A share of a deposit another invoice's payment already took over posts only its own amount.
     if (payment.financialTransactionId && !payment.sharedDeposit) bankClaim = { ...bankClaim, ...await claimPaymentDeposit(ctx, invoice, payment, createdByUserId) };
     const gain = await ensureLedgerAccount(ctx, invoice.societyId, "fxGain", lctx.workspaceCurrency), loss = await ensureLedgerAccount(ctx, invoice.societyId, "fxLoss", lctx.workspaceCurrency);
-    posting = fxSettlementPostingLines({ ...payment, baseAmountCents: base, bookValueCents: book }, { receivableAccountId, depositAccountId, gainAccountId: gain._id, lossAccountId: loss._id }, `${kind === "refund" ? "Refund" : "Payment"}: ${invoiceLabel(invoice)}`);
+    // Credit held for the customer: paid from it, or an overpayment kept in it (shared/customerCredits.ts).
+    const viaCredit = payment.method === "customer_credit";
+    const label = kind === "customer_credit" ? "Paid by credit" : kind === "refund" ? (viaCredit ? "Kept as customer credit" : "Refund") : "Payment";
+    posting = fxSettlementPostingLines({ ...payment, baseAmountCents: base, bookValueCents: book }, { receivableAccountId, depositAccountId, gainAccountId: gain._id, lossAccountId: loss._id }, `${label}: ${invoiceLabel(invoice)}`);
   }
   if (!posting.length) throw new Error("This settlement has no remaining amount to post.");
-  const journalEntryId = await postLedgerEntry(ctx, { societyId: invoice.societyId, kind: postingKind, key: paymentEntryKey(invoice._id, payment.key), date: payment.date, memo: `${kind}: ${invoiceLabel(invoice)}`, lines: posting, counterpartyId: invoice.counterpartyId, createdByUserId });
+  const memoKind = kind === "customer_credit" ? "Paid by credit" : kind === "refund" && payment.method === "customer_credit" ? "Kept as customer credit" : kind;
+  const journalEntryId = await postLedgerEntry(ctx, { societyId: invoice.societyId, kind: postingKind, key: paymentEntryKey(invoice._id, payment.key), date: payment.date, memo: `${memoKind}: ${invoiceLabel(invoice)}`, lines: posting, counterpartyId: invoice.counterpartyId, createdByUserId });
   let cashBasisEntryId: string | undefined;
   if (!adjustment) {
     const recognised: LedgerLineRow[] = [];
@@ -705,7 +787,7 @@ export async function postPayment(
       for (const other of previous.filter((row) => row.kind === "refund" && row.sourcePaymentKey === payment.sourcePaymentKey)) { const entry = await postedEntry(ctx, invoice.societyId, other.cashBasisEntryId); if (entry) alreadyRefunded.push(...mirrorLines(await entryLines(ctx, entry._id)) as LedgerLineRow[]); }
       cashLines = mirrorLines(cashBasisPostingLines(sourceLines, { paymentCents: Math.abs(book), receivableAccountId, recognised: alreadyRefunded }, "Refunded revenue"));
     } else cashLines = cashBasisPostingLines(accrualLines, { paymentCents: Math.abs(book), receivableAccountId, recognised }, `Revenue received: ${invoiceLabel(invoice)}`);
-    if (cashLines.length) cashBasisEntryId = await postLedgerEntry(ctx, { societyId: invoice.societyId, kind: kind === "refund" ? "refundCash" : "cashBasis", key: cashBasisKey(invoice._id, payment.key), date: payment.date, memo: `Cash basis ${kind}: ${invoiceLabel(invoice)}`, lines: cashLines, counterpartyId: invoice.counterpartyId, createdByUserId });
+    if (cashLines.length) cashBasisEntryId = await postLedgerEntry(ctx, { societyId: invoice.societyId, kind: kind === "refund" ? "refundCash" : "cashBasis", key: cashBasisKey(invoice._id, payment.key), date: payment.date, memo: `Cash basis ${memoKind.toLowerCase()}: ${invoiceLabel(invoice)}`, lines: cashLines, counterpartyId: invoice.counterpartyId, createdByUserId });
   }
   return { journalEntryId, cashBasisEntryId, depositAccountId, ...bankClaim, baseAmountCents: base, bookValueCents: book, fxGainLossCents: adjustment ? 0 : (base - book) };
 }

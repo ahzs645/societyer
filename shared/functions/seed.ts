@@ -2623,6 +2623,7 @@ async function wipe(ctx: PortableMutationCtx) {
     "journalLines",
     "journalEntries",
     "invoices",
+    "customerCredits",
     "invoiceSeries",
     "invoiceCatalogItems",
     "invoiceSettings",

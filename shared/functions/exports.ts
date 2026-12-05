@@ -154,6 +154,7 @@ export const EXPORTABLE_TABLES = [
   "repairJobs",
   "invoiceSeries",
   "invoiceSettings",
+  "customerCredits",
   "bills",
   "payrollSettings",
   "payrollEmployerProfiles",

@@ -146,7 +146,7 @@ const LEGACY_ALIASES: Record<string, string> = {
   investment: "short_term_investments", investments: "short_term_investments", short_term_investment: "short_term_investments", investment_long: "long_term_investments", long_term_investment: "long_term_investments",
   fixed_asset: "capital_assets", fixed_assets: "capital_assets", capital_asset: "capital_assets", equipment: "capital_assets", property: "capital_assets", vehicle: "capital_assets", building: "capital_assets", furniture: "capital_assets",
   accumulated_depreciation: "accumulated_amortization", accumulated_amortization: "accumulated_amortization",
-  payable: "accounts_payable", accounts_payable: "accounts_payable", accrued_liabilities: "accounts_payable", payments_clearing: "other_current_liabilities",
+  payable: "accounts_payable", accounts_payable: "accounts_payable", accrued_liabilities: "accounts_payable", payments_clearing: "other_current_liabilities", customer_deposits: "other_current_liabilities",
   credit_card: "credit_card", payroll_liabilities: "payroll_liabilities", payroll_payable: "payroll_liabilities", source_deductions: "payroll_liabilities",
   sales_tax_payable: "sales_tax_payable", pst_payable: "sales_tax_payable", gst_payable: "sales_tax_payable",
   deferred_revenue: "deferred_revenue", restricted_fund: "deferred_contributions", deferred_contributions: "deferred_contributions",
@@ -225,6 +225,8 @@ export const SYSTEM_ACCOUNT_SUBTYPES: ReadonlySet<string> = new Set([
   "withholding_tax_receivable", "shipping_revenue", "bad_debt", "fx_realized_gain", "fx_realized_loss", "fx_unrealized_gain", "fx_unrealized_loss",
   "undeposited_funds", "stripe_clearing", "payment_processing_fees", "payments_clearing", "accumulated_depreciation", "depreciation", "disposal_gain_loss",
   "prepaid", "accrued_liabilities", "suspense", "deferred_revenue", "restricted_fund", "restricted_net_assets", "net_assets",
+  // Customer credits and deposits received in advance (shared/customerCredits.ts).
+  "customer_deposits",
 ]);
 
 /** Why an account can't be archived or deleted, or null when it can. */

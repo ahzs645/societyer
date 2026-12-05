@@ -15,12 +15,21 @@
  * document paid past its total keeps its negative (credit) balance in its
  * bucket so the totals tie to the receivable or payable account.
  *
+ * Receivables only: a customer's unapplied credit (money held for them,
+ * shared/customerCredits.ts) as of the date is its own negative column,
+ * "Unapplied credit", beside the buckets. It isn't aged (it is not owed by
+ * anyone), but it is in each customer's total and in the report's total, so
+ * the total ties to the books: Accounts receivable less Customer credits and
+ * deposits (scripts/check-customer-credit.ts proves it). A customer holding
+ * only credit has a row of their own.
+ *
  * Pure TypeScript over the projected invoice and bill rows the report builder
  * already loads (`commerceReports.sourcePage`); shared by the Reports page and
  * scripts/check-aging-report.ts.
  */
 import { daysBetween } from "./invoicing";
 import { documentActiveAt, historicalSettlements } from "./commerceReportSources";
+import { agingCredits, type CustomerCreditLike } from "./customerCredits";
 
 export type AgingKind = "receivable" | "payable";
 export type AgingAgeBy = "due" | "document";
@@ -60,8 +69,11 @@ export type AgingPartyRow = {
   key: string;
   name: string;
   values: Record<string, number>;
+  /** Open documents less the customer's unapplied credit. */
   totalCents: number;
   overdueCents: number;
+  /** The customer's unapplied credit as of the date, negative (receivables only; 0 otherwise). */
+  unappliedCreditCents: number;
   /** Share of the whole open amount; null when the whole is zero. */
   share: number | null;
   documents: AgingDocument[];
@@ -75,7 +87,10 @@ export type AgingReport = {
   currencies: string[];
   buckets: AgingBucket[];
   rows: AgingPartyRow[];
-  totals: { values: Record<string, number>; totalCents: number; overdueCents: number; currentCents: number; creditCents: number; documentCount: number };
+  /** `creditCents`: documents paid past their total; `unappliedCreditCents`: customer credits held (both negative). */
+  totals: { values: Record<string, number>; totalCents: number; overdueCents: number; currentCents: number; creditCents: number; unappliedCreditCents: number; documentCount: number };
+  /** Whether any customer holds unapplied credit (the report shows its column). */
+  hasCredits: boolean;
   /** The open document (positive balance) that has waited longest, if any. */
   oldest: AgingDocument | null;
 };
@@ -179,20 +194,21 @@ export function agingDocuments(records: Row[], options: { kind: AgingKind; asOf:
 }
 
 /** The aging report: one row per customer or vendor, a totals row and the summary figures. */
-export function buildAgingReport(records: Row[], options: { kind: AgingKind; asOf: string; ageBy?: AgingAgeBy; currency?: string | null; periods?: number; periodDays?: number; party?: string }): AgingReport {
+export function buildAgingReport(records: Row[], options: { kind: AgingKind; asOf: string; ageBy?: AgingAgeBy; currency?: string | null; periods?: number; periodDays?: number; party?: string; credits?: ReadonlyArray<CustomerCreditLike> }): AgingReport {
   if (!isoDate(options.asOf)) throw new Error("Choose a valid as-of date.");
   const layout = agingLayout(options.periods, options.periodDays);
   const buckets = agingBuckets(layout.periods, layout.periodDays);
-  const currencies = agingCurrencies(records);
+  const credits = options.kind === "receivable" ? options.credits ?? [] : [];
+  const currencies = agingCurrencies([...records, ...credits]);
   const currency = options.currency && currencies.includes(options.currency) ? options.currency : currencies[0];
   const ageBy: AgingAgeBy = options.ageBy === "document" ? "document" : "due";
   const documents = agingDocuments(records, { kind: options.kind, asOf: options.asOf, ageBy, currency, buckets, party: options.party });
   const zero = () => Object.fromEntries(buckets.map((bucket) => [bucket.id, 0])) as Record<string, number>;
   const overdueIds = new Set(buckets.filter((bucket) => bucket.overdue).map((bucket) => bucket.id));
   const byParty = new Map<string, AgingPartyRow>();
-  const totals = { values: zero(), totalCents: 0, overdueCents: 0, currentCents: 0, creditCents: 0, documentCount: documents.length };
+  const totals = { values: zero(), totalCents: 0, overdueCents: 0, currentCents: 0, creditCents: 0, unappliedCreditCents: 0, documentCount: documents.length };
   for (const document of documents) {
-    const row = byParty.get(document.partyKey) ?? { key: document.partyKey, name: document.partyName, values: zero(), totalCents: 0, overdueCents: 0, share: null, documents: [] };
+    const row = byParty.get(document.partyKey) ?? { key: document.partyKey, name: document.partyName, values: zero(), totalCents: 0, overdueCents: 0, unappliedCreditCents: 0, share: null, documents: [] };
     row.values[document.bucketId] += document.openCents;
     row.totalCents += document.openCents;
     if (overdueIds.has(document.bucketId)) row.overdueCents += document.openCents;
@@ -204,11 +220,20 @@ export function buildAgingReport(records: Row[], options: { kind: AgingKind; asO
     else totals.currentCents += document.openCents;
     if (document.openCents < 0) totals.creditCents += document.openCents;
   }
+  // Unapplied customer credit: its own negative column, in each customer's total and the report's.
+  for (const credit of agingCredits(credits, { asOf: options.asOf, currency, party: options.party })) {
+    const row = byParty.get(credit.partyKey) ?? { key: credit.partyKey, name: credit.partyName, values: zero(), totalCents: 0, overdueCents: 0, unappliedCreditCents: 0, share: null, documents: [] };
+    row.unappliedCreditCents -= credit.cents;
+    row.totalCents -= credit.cents;
+    byParty.set(credit.partyKey, row);
+    totals.unappliedCreditCents -= credit.cents;
+    totals.totalCents -= credit.cents;
+  }
   const rows = [...byParty.values()]
     .map((row) => ({ ...row, share: totals.totalCents ? row.totalCents / totals.totalCents : null }))
     .sort((a, b) => b.totalCents - a.totalCents || a.name.localeCompare(b.name));
   const oldest = documents.filter((document) => document.openCents > 0).sort((a, b) => b.ageDays - a.ageDays)[0] ?? null;
-  return { kind: options.kind, asOf: options.asOf, ageBy, currency, currencies, buckets, rows, totals, oldest };
+  return { kind: options.kind, asOf: options.asOf, ageBy, currency, currencies, buckets, rows, totals, hasCredits: totals.unappliedCreditCents !== 0, oldest };
 }
 
 /**

@@ -35,7 +35,9 @@ import { pendingRequestCountPortable } from "./payrollSelfService";
 import { payrollCalculationTodos } from "./payrollHome";
 import { CALCULATED_RUN_SOURCE, REGISTER_RUN_SOURCE, payrollPostingStart, registerRunKey } from "./payrollLedgerPosting";
 import { payRunAwaitingBooks, payRunExpectedInBooks, payRunStatus } from "../payrollLabels";
-import { deriveInvoiceStatus, paidCents } from "../invoicing";
+import { deriveInvoiceStatus, paidCents, partyKey } from "../invoicing";
+import { customersWithCreditForOverdue } from "../customerCredits";
+import { loadCustomerCredits } from "./customerCredits";
 import { billPaidCents, deriveBillStatus } from "../bills";
 import { isUncategorized } from "../transactionRules";
 import { isSplitTransaction } from "../transactionLines";
@@ -150,6 +152,7 @@ const invoicesCounter: Counter = {
     let outstandingCount = 0;
     const amounts: NeedsYouAmount[] = [];
     const outstanding: NeedsYouAmount[] = [];
+    const overdueByCustomer: Array<{ customerKey: string; currency: string; balanceCents: number }> = [];
     for (const status of ["issued", "sent"]) {
       const rows = await ctx.db.query("invoices").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", status)).order("desc").take(MONEY_READ_LIMIT + 1);
       if (rows.length > MONEY_READ_LIMIT) partial = true;
@@ -163,9 +166,14 @@ const invoicesCounter: Counter = {
         if (derived !== "overdue") continue;
         count += 1;
         addNeedsYouAmount(amounts, invoice.currency, balance);
+        overdueByCustomer.push({ customerKey: partyKey({ partyKind: invoice.partyKind, memberId: invoice.memberId, counterpartyId: invoice.counterpartyId, billToName: String(invoice.billToName ?? "") }), currency: String(invoice.currency), balanceCents: balance });
       }
     }
+    // Customers whose unused credit could pay one of those overdue invoices: one bounded read of the newest credits, only when something is overdue.
+    const credits = overdueByCustomer.length ? await loadCustomerCredits(ctx, societyId, MONEY_READ_LIMIT) : [];
+    const withCredit = customersWithCreditForOverdue(credits, overdueByCustomer);
     return {
+      ...(withCredit.length ? { creditForOverdue: cappedCount(withCredit.length) } : {}),
       invoicesOverdue: withAmounts(count, amounts, partial),
       receivables: { outstanding, outstandingCount, overdue: amounts.map((row) => ({ ...row })), overdueCount: count, partial },
     };
