@@ -2690,7 +2690,7 @@ async function wipe(ctx: PortableMutationCtx) {
     "societies",
   ];
   // Stored balances and change counters follow the journal (shared/functions/ledgerWriter.ts): last, after the lines.
-  tables.push("bankAccountMergeMoves", "ledgerBalances", "ledgerRollupStates", "financeRevisions");
+  tables.push("bankAccountMergeMoves", "ledgerBalances", "ledgerCashFlows", "ledgerRollupStates", "financeRevisions");
   for (const t of tables) {
     const rows = await ctx.db.query(t).collect();
     for (const r of rows) await ctx.db.delete(r._id);

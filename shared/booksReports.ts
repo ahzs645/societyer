@@ -122,7 +122,19 @@ export type BooksLine = {
   financialTransactionId?: string | null;
   /** Tag ids, once journal lines carry them. */
   tagIds?: string[] | null;
+  /**
+   * How many journal lines this line stands for when counted (default 1).
+   * Only the stand-in lines made from stored monthly balances set it
+   * (shared/ledgerRollup.ts): one stand-in carries a month's lines on an
+   * account, so the reports' line counts stay the counts of real lines.
+   */
+  standsFor?: number | null;
 };
+
+/** The journal lines a set of posted rows stands for (each real line counts once). */
+export function lineCountOf(rows: ReadonlyArray<{ line: Pick<BooksLine, "standsFor"> }>) {
+  return rows.reduce((sum, row) => sum + (row.line.standsFor ?? 1), 0);
+}
 
 /* ------------------------------------------------------------- the filter */
 
@@ -640,7 +652,7 @@ function basicReport(kind: BooksReportKind, input: ReportInput, set: ReturnType<
     ...extra,
     warnings: [...set.warnings, ...warnings],
     filtered: isFilterActive(input.filter),
-    postedLineCount: set.filtered.length,
+    postedLineCount: lineCountOf(set.filtered),
     dimensionValues: set.dimensionValues,
   };
 }
@@ -813,7 +825,7 @@ export function buildStatementOfOperations(input: ReportInput): BooksReport {
 }
 
 /** Opening-balance entries set the starting cash; they are not a cash flow. */
-const OPENING_SOURCES = new Set(["opening_balance"]);
+export const OPENING_SOURCES: ReadonlySet<string> = new Set(["opening_balance"]);
 
 /**
  * Cash flow (direct method): cash at the start of each period, money in and
@@ -828,6 +840,19 @@ const OPENING_SOURCES = new Set(["opening_balance"]);
  */
 export function buildCashFlow(input: ReportInput): BooksReport {
   const set = ledgerSet(input);
+  return cashFlowReport(input, set, { currency: set.currency, warnings: set.warnings, postedLineCount: lineCountOf(set.filtered), dimensionValues: set.dimensionValues });
+}
+
+/** What a report states about the whole ledger it was built from: its currency, warnings, line count and filter values. */
+export type LedgerSetFacts = { currency: string; warnings: ReadonlySet<string>; postedLineCount: number; dimensionValues: DimensionValues };
+
+/**
+ * The cash flow statement from `set`, a ledger set holding at least every
+ * line of every entry that touches a cash account, with `facts` about the
+ * whole ledger (shared/cashFlowRollup.ts builds `set` from stored monthly
+ * cash movements and `facts` from the stored balances).
+ */
+export function cashFlowReport(input: ReportInput, set: ReturnType<typeof ledgerSet>, facts: LedgerSetFacts): BooksReport {
   const { periods } = input;
   const size = periods.length;
   const filterActive = isFilterActive(input.filter);
@@ -932,7 +957,20 @@ export function buildCashFlow(input: ReportInput): BooksReport {
     end: period.end,
     values: { beginning: startCash[index], cashIn: flowIn[index], cashOut: flowOut[index], movement: movement[index], ending: endCash[index] },
   }));
-  return basicReport("cash_flow", input, set, { rows, summary, totalColumn: TOTAL_COLUMN }, warnings);
+  return {
+    kind: "cash_flow",
+    basis: input.basis,
+    currency: facts.currency,
+    currencies: reportCurrencies(input.accounts),
+    periods: input.periods,
+    rows,
+    summary,
+    totalColumn: TOTAL_COLUMN,
+    warnings: [...facts.warnings, ...warnings],
+    filtered: isFilterActive(input.filter),
+    postedLineCount: facts.postedLineCount,
+    dimensionValues: facts.dimensionValues,
+  };
 }
 
 export function buildBooksReport(kind: BooksReportKind, input: ReportInput): BooksReport {
@@ -1009,8 +1047,13 @@ export function mergeComparisonRows(current: BooksReportRow[], prior: BooksRepor
  * columns are the table's (Δ and Δ%, blank when the prior amount is zero).
  */
 export function buildComparisonReport(kind: BooksReportKind, input: LedgerSetInput, current: ReportPeriod, prior: ReportPeriod): ComparisonReport {
-  const now = buildBooksReport(kind, { ...input, periods: [{ ...current, id: COMPARISON_CURRENT }] });
-  const before = buildBooksReport(kind, { ...input, periods: [{ ...prior, id: COMPARISON_PRIOR }] });
+  return comparisonOf(kind, current, prior, (period) => buildBooksReport(kind, { ...input, periods: [period] }));
+}
+
+/** The two one-column statements of a comparison, built by `build` (from the lines, or from stored balances), side by side. */
+export function comparisonOf(kind: BooksReportKind, current: ReportPeriod, prior: ReportPeriod, build: (period: ReportPeriod) => BooksReport): ComparisonReport {
+  const now = build({ ...current, id: COMPARISON_CURRENT });
+  const before = build({ ...prior, id: COMPARISON_PRIOR });
   return {
     kind,
     basis: now.basis,
@@ -1126,7 +1169,7 @@ export function buildTrialBalanceReport(input: LedgerSetInput & { from: string; 
     totals: { debitCents, creditCents },
     warnings,
     filtered: isFilterActive(input.filter),
-    postedLineCount: set.filtered.length,
+    postedLineCount: lineCountOf(set.filtered),
     dimensionValues: set.dimensionValues,
   };
 }

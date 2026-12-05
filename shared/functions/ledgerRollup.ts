@@ -44,6 +44,23 @@ import {
   type BalanceRow,
 } from "../ledgerRollup";
 import { applyBalanceDelta, rollupStateRow, unwrappedLedgerDb, type RollupStateRow } from "./ledgerWriter";
+import {
+  CASH_FLOW_VERSION,
+  ZERO_CASH_AMOUNTS,
+  cashAccountIdsOf,
+  cashAmountsOf,
+  cashFlowKeyString,
+  entryCashFlows,
+  isZeroCashAmounts,
+  keyOfCashRow,
+  sameCashAmounts,
+  sameIdSet,
+  type CashFlowAmounts,
+  type CashFlowKey,
+  type CashFlowRow,
+} from "../cashFlowRollup";
+import { applyCashFlowDelta, type CashFlowStateFields } from "./ledgerCashWriter";
+import type { BooksAccount } from "../booksReports";
 
 /** Journal lines per build or check step, and balance rows per compare or delete step. */
 export const ROLLUP_PAGE = 400;
@@ -53,7 +70,10 @@ const DIFFERENCES_KEPT = 25;
 const LOCAL_STEP_LIMIT = 100_000;
 export const ROLLUP_STALE_MS = 90_000;
 
-type StateRow = RollupStateRow & {
+type StateRow = RollupStateRow & CashFlowStateFields & {
+  cashDifferenceCount?: number;
+  autoBuildVersion?: number;
+  autoBuildAtISO?: string;
   previousGeneration?: number;
   stage?: string;
   driver: "server" | "client";
@@ -80,6 +100,34 @@ type Difference = {
 };
 
 type BalanceDoc = PortableDoc & BalanceRow & { societyId: string; generation: number };
+type CashDoc = PortableDoc & CashFlowRow & { societyId: string; generation: number };
+
+/** Whether this build counts cash movements (built with them, and not stale). */
+function cashOn(state: StateRow) {
+  return state.cashFlowVersion === CASH_FLOW_VERSION && Array.isArray(state.cashAccountIds) && !state.cashFlowStale;
+}
+
+/** The cash and bank accounts as the chart has them now. */
+async function currentCashAccountIds(db: PortableDbWriter | PortableQueryCtx["db"], societyId: string) {
+  const accounts = await db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect();
+  return cashAccountIdsOf(accounts as unknown as BooksAccount[]);
+}
+
+/**
+ * The stored cash movements' standing: "ready" (the cash flow statement reads
+ * them), "missing" (built before they existed: build again), "stale" (a cash
+ * account changed: build again), "mismatch" (the check found a difference),
+ * or "pending" while the balances are not ready.
+ */
+export type CashFlowStanding = "ready" | "missing" | "stale" | "mismatch" | "pending";
+
+function cashStanding(state: StateRow | null): CashFlowStanding {
+  if (!state || state.phase !== "ready") return "pending";
+  if (state.cashFlowVersion !== CASH_FLOW_VERSION || !Array.isArray(state.cashAccountIds)) return "missing";
+  if (state.cashFlowStale) return "stale";
+  if ((state.cashDifferenceCount ?? 0) > 0) return "mismatch";
+  return "ready";
+}
 
 function driverOf(ctx: PortableQueryCtx): "server" | "client" {
   return ctx.principal.runtime === "convex-hosted" ? "server" : "client";
@@ -102,6 +150,9 @@ export function rollupView(state: StateRow | null) {
     stampMismatchCount: state.stampMismatchCount ?? 0,
     error: state.error,
     stale: Date.now() - Date.parse(state.heartbeatAtISO) > ROLLUP_STALE_MS,
+    cashFlow: cashStanding(state),
+    cashDifferenceCount: state.cashDifferenceCount ?? 0,
+    autoBuildAtISO: state.autoBuildAtISO,
   };
 }
 
@@ -116,6 +167,16 @@ async function ledgerRevision(db: PortableDbWriter | PortableQueryCtx["db"], soc
 /** `maxSteps` (checks only) stops after that many steps, to interleave writes with a build. */
 export async function startBuildPortable(ctx: PortableMutationCtx, { societyId, maxSteps }: { societyId: string; maxSteps?: number }) {
   await requirePermissionPortable(ctx, societyId, "financials:write");
+  return startBuildFor(ctx, societyId, { maxSteps });
+}
+
+/**
+ * Start a build without the permission check: the caller has checked it
+ * (startBuildPortable), or is the build started on a person's first visit
+ * (ensureBuiltPortable) or the owner's maintenance command.
+ */
+export async function startBuildFor(ctx: PortableMutationCtx, societyId: string, options: { maxSteps?: number; auto?: boolean; defer?: boolean } = {}): Promise<RollupStepResult> {
+  const { maxSteps } = options;
   const db = unwrappedLedgerDb(ctx.db);
   const state = (await rollupStateRow(db, societyId)) as StateRow | null;
   if (state && isRunning(state) && Date.now() - Date.parse(state.heartbeatAtISO) < ROLLUP_STALE_MS) throw new Error("The stored balances are already being built or checked.");
@@ -145,10 +206,43 @@ export async function startBuildPortable(ctx: PortableMutationCtx, { societyId, 
     differences: undefined,
     stampMismatchCount: undefined,
     error: undefined,
+    cashFlowVersion: CASH_FLOW_VERSION,
+    cashAccountIds: await currentCashAccountIds(db, societyId),
+    cashFlowStale: false,
+    cashDifferenceCount: undefined,
+    ...(options.auto ? { autoBuildVersion: CASH_FLOW_VERSION, autoBuildAtISO: nowISO } : {}),
   };
   const id = state ? String(state._id) : await db.insert("ledgerRollupStates", fields);
   if (state) await db.patch(id, fields);
+  // The owner's command starts many workspaces in one call: each continues in a scheduled step.
+  if (options.defer) return { state: rollupView({ ...(state ?? {}), ...fields, _id: id } as StateRow), more: true, id, step: 0 };
   return runSteps(ctx, id, undefined, maxSteps);
+}
+
+/**
+ * Whether a workspace's stored totals should be built without anyone asking:
+ * never built, or built and checked before the cash movements existed. Once
+ * per workspace and version (`autoBuildVersion`); a build that fails or finds
+ * a difference waits for someone to press "Build again".
+ */
+export function autoBuildWanted(state: StateRow | null): boolean {
+  if (!state) return true;
+  if (state.autoBuildVersion === CASH_FLOW_VERSION) return false;
+  return state.phase === "ready" && cashStanding(state) === "missing";
+}
+
+/**
+ * The first time someone who may write to the books opens a finance page:
+ * start the build and its check in the background if the workspace wants one
+ * (autoBuildWanted). Never starts a second job: a build or check that is
+ * running is left alone. Reports keep reading the lines until the check passes.
+ */
+export async function ensureBuiltPortable(ctx: PortableMutationCtx, { societyId }: { societyId: string }) {
+  await requirePermissionPortable(ctx, societyId, "financials:write");
+  const state = (await rollupStateRow(unwrappedLedgerDb(ctx.db), societyId)) as StateRow | null;
+  if (state && isRunning(state)) return { started: false as const, state: rollupView(state), more: false, id: String(state._id), step: state.step };
+  if (!autoBuildWanted(state)) return { started: false as const, state: rollupView(state), more: false, id: state ? String(state._id) : null, step: state?.step ?? 0 };
+  return { started: true as const, ...(await startBuildFor(ctx, societyId, { auto: true, defer: driverOf(ctx) === "server" })) };
 }
 
 /** Check stored balances that are built (again, if checked before). */
@@ -194,6 +288,7 @@ async function verifyStart(db: PortableDbWriter, state: StateRow, attempts: numb
     differenceCount: 0,
     differences: [],
     stampMismatchCount: 0,
+    cashDifferenceCount: 0,
     heartbeatAtISO: nowISO,
   };
 }
@@ -233,6 +328,8 @@ async function stepFor(db: PortableDbWriter, state: StateRow): Promise<Partial<S
   if (state.stage === "scan") return scanStep(db, state);
   if (state.stage === "compare_check") return compareStep(db, state, "check");
   if (state.stage === "compare_live") return compareStep(db, state, "live");
+  if (state.stage === "compare_cash_check") return compareCashStep(db, state, "check");
+  if (state.stage === "compare_cash_live") return compareCashStep(db, state, "live");
   return cleanupCheckStep(db, state);
 }
 
@@ -246,6 +343,31 @@ async function entriesOf(db: PortableDbWriter, lines: readonly PortableDoc[]) {
 async function writeDeltas(db: PortableDbWriter, societyId: string, generation: number, deltas: Map<string, { key: BalanceKey; amounts: BalanceAmounts }>) {
   const nowISO = new Date().toISOString();
   for (const { key, amounts } of deltas.values()) await applyBalanceDelta(db, null, societyId, generation, key, amounts, nowISO);
+}
+
+/**
+ * The cash movements of a page of lines: each line's entry is attributed as a
+ * whole (all its lines decide whether it touches cash), counting only the
+ * page's lines. Adds them to `generation` (the build's, or the check's).
+ */
+async function writeCashFlows(db: PortableDbWriter, state: StateRow, generation: number, page: readonly PortableDoc[], entries: Map<string, PortableDoc | null>) {
+  if (!cashOn(state)) return;
+  const cash = new Set(state.cashAccountIds ?? []);
+  const pageIds = new Set(page.map((line) => String(line._id)));
+  const entryIds = [...new Set(page.map((line) => String(line.journalEntryId ?? "")).filter(Boolean))];
+  const linesByEntry = await Promise.all(entryIds.map((id) => db.query("journalLines").withIndex("by_entry", (q) => q.eq("journalEntryId", id)).collect()));
+  const deltas = new Map<string, { key: CashFlowKey; amounts: CashFlowAmounts }>();
+  entryIds.forEach((entryId, index) => {
+    // The page's own copies, so a line is counted as this step saw it.
+    const lines = linesByEntry[index].map((line) => page.find((own) => String(own._id) === String(line._id)) ?? line);
+    for (const { key, amounts } of entryCashFlows(entries.get(entryId) ?? null, lines, cash, (line) => pageIds.has(String(line._id)))) {
+      const id = cashFlowKeyString(key);
+      const current = deltas.get(id);
+      deltas.set(id, { key, amounts: current ? { debitCents: current.amounts.debitCents + amounts.debitCents, creditCents: current.amounts.creditCents + amounts.creditCents, lineCount: current.amounts.lineCount + amounts.lineCount } : amounts });
+    }
+  });
+  const nowISO = new Date().toISOString();
+  for (const { key, amounts } of deltas.values()) await applyCashFlowDelta(db, null, state.societyId, generation, key, amounts, nowISO);
 }
 
 /**
@@ -278,6 +400,7 @@ async function buildStep(db: PortableDbWriter, state: StateRow): Promise<Partial
     counted += 1;
   }
   await writeDeltas(db, state.societyId, state.generation, deltas);
+  await writeCashFlows(db, state, state.generation, page.page, entries);
   const progress = { linesScanned: state.linesScanned + page.page.length, linesCounted: state.linesCounted + counted };
   if (!page.isDone) return progress;
   return { ...progress, cursor: undefined, phase: "cleaning" };
@@ -285,12 +408,14 @@ async function buildStep(db: PortableDbWriter, state: StateRow): Promise<Partial
 
 /** Delete the previous build's rows, and any check rows left by a stopped check. */
 async function cleanStep(db: PortableDbWriter, state: StateRow): Promise<Partial<StateRow>> {
-  for (const generation of [state.previousGeneration, state.previousGeneration !== undefined ? -state.previousGeneration : undefined, -state.generation]) {
-    if (generation === undefined) continue;
-    const rows = await db.query("ledgerBalances").withIndex("by_society_gen_month", (q) => q.eq("societyId", state.societyId).eq("generation", generation)).take(ROLLUP_ROW_PAGE);
-    if (rows.length) {
-      for (const row of rows) await db.delete(String(row._id));
-      return {};
+  for (const table of ["ledgerBalances", "ledgerCashFlows"] as const) {
+    for (const generation of [state.previousGeneration, state.previousGeneration !== undefined ? -state.previousGeneration : undefined, -state.generation]) {
+      if (generation === undefined) continue;
+      const rows = await db.query(table).withIndex("by_society_gen_month", (q) => q.eq("societyId", state.societyId).eq("generation", generation)).take(ROLLUP_ROW_PAGE);
+      if (rows.length) {
+        for (const row of rows) await db.delete(String(row._id));
+        return {};
+      }
     }
   }
   const nowISO = new Date().toISOString();
@@ -310,6 +435,8 @@ async function scanStep(db: PortableDbWriter, state: StateRow): Promise<Partial<
     accumulate(deltas, key, amounts);
   }
   await writeDeltas(db, state.societyId, -state.generation, deltas);
+  // Every line is attributed again from its entry and that entry's lines, into the check's rows.
+  await writeCashFlows(db, state, -state.generation, page.page, entries);
   const scanned = state.linesScanned + page.page.length;
   if (!page.isDone) return { linesScanned: scanned, stampMismatchCount: mismatches, cursor: page.continueCursor };
   return { linesScanned: scanned, stampMismatchCount: mismatches, cursor: undefined, stage: "compare_check" };
@@ -348,22 +475,49 @@ async function compareStep(db: PortableDbWriter, state: StateRow, side: "check" 
   }
   const progress = { differences, differenceCount: count };
   if (!page.isDone) return { ...progress, cursor: page.continueCursor };
-  return { ...progress, cursor: undefined, stage: side === "check" ? "compare_live" : "cleanup" };
+  return { ...progress, cursor: undefined, stage: side === "check" ? "compare_live" : cashOn(state) ? "compare_cash_check" : "cleanup" };
+}
+
+/** The same comparison for the cash movements (differences counted apart: they keep only the cash flow statement on the lines). */
+async function compareCashStep(db: PortableDbWriter, state: StateRow, side: "check" | "live"): Promise<Partial<StateRow>> {
+  const from = side === "check" ? -state.generation : state.generation;
+  const other = -from;
+  const page = await db.query<CashDoc>("ledgerCashFlows").withIndex("by_society_gen_month", (q) => q.eq("societyId", state.societyId).eq("generation", from)).paginate({ numItems: ROLLUP_ROW_PAGE, cursor: state.cursor ?? null });
+  let count = state.cashDifferenceCount ?? 0;
+  for (const row of page.page) {
+    const key = keyOfCashRow(row);
+    const counterpart = await db
+      .query<CashDoc>("ledgerCashFlows")
+      .withIndex("by_key", (q) => q.eq("societyId", state.societyId).eq("generation", other).eq("accountId", key.accountId).eq("month", key.month).eq("basis", key.basis).eq("opening", key.opening).eq("cashKey", key.cashKey).eq("fundKey", key.fundKey).eq("programKey", key.programKey))
+      .first();
+    const mine = cashAmountsOf(row);
+    const theirs = counterpart ? cashAmountsOf(counterpart) : ZERO_CASH_AMOUNTS;
+    if (side === "live" && counterpart) continue;
+    if (sameCashAmounts(mine, theirs) || (side === "live" && isZeroCashAmounts(mine))) continue;
+    count += 1;
+  }
+  if (!page.isDone) return { cashDifferenceCount: count, cursor: page.continueCursor };
+  return { cashDifferenceCount: count, cursor: undefined, stage: side === "check" ? "compare_cash_live" : "cleanup" };
 }
 
 async function cleanupCheckStep(db: PortableDbWriter, state: StateRow): Promise<Partial<StateRow>> {
-  const rows = await db.query("ledgerBalances").withIndex("by_society_gen_month", (q) => q.eq("societyId", state.societyId).eq("generation", -state.generation)).take(ROLLUP_ROW_PAGE);
-  if (rows.length) {
-    for (const row of rows) await db.delete(String(row._id));
-    return {};
+  for (const table of ["ledgerBalances", "ledgerCashFlows"] as const) {
+    const rows = await db.query(table).withIndex("by_society_gen_month", (q) => q.eq("societyId", state.societyId).eq("generation", -state.generation)).take(ROLLUP_ROW_PAGE);
+    if (rows.length) {
+      for (const row of rows) await db.delete(String(row._id));
+      return {};
+    }
   }
   // The books changed while the two counts were taken: count again.
   const revision = await ledgerRevision(db, state.societyId);
   const clean = (state.differenceCount ?? 0) === 0 && (state.stampMismatchCount ?? 0) === 0;
-  if (!clean && revision !== state.verifyRevision && (state.verifyAttempts ?? 0) + 1 < VERIFY_ATTEMPTS) {
+  const cashClean = !cashOn(state) || (state.cashDifferenceCount ?? 0) === 0;
+  if ((!clean || !cashClean) && revision !== state.verifyRevision && (state.verifyAttempts ?? 0) + 1 < VERIFY_ATTEMPTS) {
     return verifyStart(db, state, (state.verifyAttempts ?? 0) + 1);
   }
-  return { stage: undefined, cursor: undefined, phase: clean ? "ready" : "mismatch", verifiedAtISO: new Date().toISOString() };
+  // Cash accounts changed some way the writer did not see: the cash movements wait for a build.
+  const stale = cashOn(state) && !sameIdSet(state.cashAccountIds ?? [], await currentCashAccountIds(db, state.societyId));
+  return { stage: undefined, cursor: undefined, phase: clean ? "ready" : "mismatch", verifiedAtISO: new Date().toISOString(), ...(stale ? { cashFlowStale: true } : {}) };
 }
 
 /* ------------------------------------------------------------ reads for reports */
@@ -378,6 +532,24 @@ export async function readyGeneration(ctx: PortableQueryCtx, societyId: string):
 export async function balanceRows(ctx: PortableQueryCtx, societyId: string, generation: number): Promise<BalanceRow[]> {
   const rows = await ctx.db.query<BalanceDoc>("ledgerBalances").withIndex("by_society_gen_month", (q) => q.eq("societyId", societyId).eq("generation", generation)).collect();
   return rows.map((row) => ({ ...keyOfRow(row), ...amountsOf(row) }));
+}
+
+/**
+ * The generation and cash accounts the cash flow statement may read, or
+ * null: only cash movements built with the balances, checked with no
+ * difference and not stale. The caller also compares the cash accounts with
+ * the chart it reads (`sameIdSet`), so a change no writer saw is never served.
+ */
+export async function readyCashFlows(ctx: PortableQueryCtx, societyId: string): Promise<{ generation: number; cashAccountIds: string[] } | null> {
+  const state = (await rollupStateRow(ctx.db, societyId)) as StateRow | null;
+  if (cashStanding(state) !== "ready" || !state) return null;
+  return { generation: state.generation, cashAccountIds: state.cashAccountIds ?? [] };
+}
+
+/** Every stored cash-movement row of a generation (one index range). */
+export async function cashFlowRows(ctx: PortableQueryCtx, societyId: string, generation: number): Promise<CashFlowRow[]> {
+  const rows = await ctx.db.query<CashDoc>("ledgerCashFlows").withIndex("by_society_gen_month", (q) => q.eq("societyId", societyId).eq("generation", generation)).collect();
+  return rows.map((row) => ({ ...keyOfCashRow(row), ...cashAmountsOf(row) }));
 }
 
 /** Posted lines dated in [from, to] (by the copy of their entry's date), for months a report cuts through. */

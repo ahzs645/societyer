@@ -4,7 +4,9 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { toPortableMutationCtx, toPortableQueryCtx } from "./lib/portable";
 import { dashboardPortable, ledgerEntriesPortable, revisionPortable } from "../shared/functions/financeSnapshots";
-import { continuePortable, runSteps, startBuildPortable, startVerifyPortable, statusPortable, type RollupStepResult } from "../shared/functions/ledgerRollup";
+import { autoBuildWanted, continuePortable, ensureBuiltPortable, runSteps, startBuildFor, startBuildPortable, startVerifyPortable, statusPortable, type RollupStepResult } from "../shared/functions/ledgerRollup";
+import { rollupStateRow, unwrappedLedgerDb } from "../shared/functions/ledgerWriter";
+import { assertMaintenanceToken, serviceTokenValidator } from "./lib/serviceAuth";
 import type { SchedulerCtx } from "./lib/transactionJobScheduling";
 
 // The finance change counters an open screen follows to refresh what changed.
@@ -57,6 +59,63 @@ export const continueRollupBuild = authorizedMutation("financeSnapshots:continue
   args: { societyId: v.id("societies") },
   returns: v.any(),
   handler: async (ctx, args) => continueRollup(ctx, await continuePortable(await toPortableMutationCtx(ctx), args)),
+});
+
+// Start the build in the background the first time someone who may write to the books opens a finance page.
+export const ensureRollupBuilt = authorizedMutation("financeSnapshots:ensureRollupBuilt", mutation)({
+  args: { societyId: v.id("societies") },
+  returns: v.any(),
+  handler: async (ctx, args) => continueRollup(ctx, await ensureBuiltPortable(await toPortableMutationCtx(ctx), args)),
+});
+
+/** Workspaces looked at per call of the owner's command; it continues itself with the scheduler. */
+const WORKSPACES_PER_CALL = 50;
+
+type MaintenanceCtx = SchedulerCtx & {
+  db: { query: (table: "societies") => { paginate: (options: { numItems: number; cursor: string | null }) => Promise<{ page: Array<{ _id: string }>; isDone: boolean; continueCursor: string }> } };
+};
+
+async function startRollupPage(ctx: MaintenanceCtx, cursor: string | null) {
+  const page = await ctx.db.query("societies").paginate({ numItems: WORKSPACES_PER_CALL, cursor });
+  const portable = await toPortableMutationCtx(ctx);
+  let started = 0;
+  const skipped: string[] = [];
+  for (const society of page.page) {
+    const societyId = String(society._id);
+    const state = await rollupStateRow(unwrappedLedgerDb(portable.db), societyId);
+    if (!autoBuildWanted(state as Parameters<typeof autoBuildWanted>[0])) continue;
+    try {
+      // Each workspace's first step is scheduled, so this call stays small.
+      await continueRollup(ctx, await startBuildFor(portable, societyId, { auto: true, defer: true }));
+      started += 1;
+    } catch (error) {
+      skipped.push(`${societyId}: ${error instanceof Error ? error.message : "not started"}`);
+    }
+  }
+  if (!page.isDone) await ctx.scheduler.runAfter(0, internal.financeSnapshots.startRollupEverywhereStep, { cursor: page.continueCursor });
+  return { started, skipped, continuing: !page.isDone };
+}
+
+/**
+ * The owner's command after deploying: build (or rebuild with cash movements)
+ * the stored totals in every workspace that wants it, as the first visit
+ * would. Workspaces with a build running, or built with this version, are
+ * left alone. Run once:
+ *   node scripts/convex-maintenance.mjs financeSnapshots:startRollupEverywhere
+ */
+export const startRollupEverywhere = authorizedMutation("financeSnapshots:startRollupEverywhere", mutation)({
+  args: { serviceToken: serviceTokenValidator },
+  returns: v.any(),
+  handler: async (ctx, { serviceToken }) => {
+    await assertMaintenanceToken(serviceToken);
+    return startRollupPage(ctx as MaintenanceCtx, null);
+  },
+});
+
+export const startRollupEverywhereStep = internalMutation({
+  args: { cursor: v.string() },
+  returns: v.any(),
+  handler: async (ctx: MaintenanceCtx, args: { cursor: string }) => startRollupPage(ctx, args.cursor),
 });
 
 /** One scheduled step of a build or check; a step a resume has overtaken does nothing. */

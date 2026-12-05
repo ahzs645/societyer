@@ -80,7 +80,7 @@ const NON_WORKSPACE_EXPORT_TABLES = new Set([
   "transactionBatchJobs",
   // Stored monthly balances and their build status are rebuilt from the exported
   // journal lines; the change counters only drive open screens.
-  "ledgerBalances", "ledgerRollupStates", "financeRevisions",
+  "ledgerBalances", "ledgerCashFlows", "ledgerRollupStates", "financeRevisions",
   // Which journal entries, lines and claims cite which documents, for the finance
   // document grant: rebuilt from the exported records by the citation backfill.
   "financeDocumentCitations",

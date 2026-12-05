@@ -72,7 +72,9 @@ import { claimsItc, loadSalesTaxSettings } from "./salesTaxLock";
 import { fiscalYearLabelForDate, fiscalYearSelection, inFiscalYear, type FiscalPeriodLike, type FiscalYearSelection } from "../fiscalYearWindow";
 import { computeCloseReadiness } from "./reconciliation";
 import { overrideNote, readinessWarnings } from "../closeReadiness";
-import { partialMonths, reportBoundaries, rollupAccountTotals, rollupBooksReport, rollupServesFilter, type DatedLine } from "../ledgerRollup";
+import { partialMonths, reportBoundaries, rollupAccountTotals, rollupServesFilter, type DatedLine } from "../ledgerRollup";
+import { statementServed, storedStatement } from "../storedReports";
+import { storedLedgerFor } from "./storedReports";
 import { balanceRows, datedPostedLines, readyGeneration } from "./ledgerRollup";
 import { takeInIndexOrder } from "./indexOrder";
 
@@ -2418,16 +2420,14 @@ export async function booksReportPortable(
     today: requireDate(args.asOf, "Report date") ?? todayDateOnly(),
     fiscalCalendar,
   });
-  // The balance sheet and statement of operations come from the stored monthly
-  // balances once they are built and checked (filters by fund or program);
-  // the cash flow statement and other filters read every line.
-  if (generation !== null && args.report !== "cash_flow" && rollupServesFilter(filter)) {
-    const [accounts, rows, partialLines] = await Promise.all([
-      ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect(),
-      balanceRows(ctx, args.societyId, generation),
-      edgeMonthLines(ctx, args.societyId, reportBoundaries(periods)),
-    ]);
-    return rollupBooksReport(args.report as "balance_sheet" | "operations", { accounts: accounts as BooksAccount[], basis: requireBasis(args.basis, defaultBasis), currency: args.currency, filter, periods }, rows, partialLines as DatedLine[]);
+  // The statements come from the stored monthly balances (and, for the cash
+  // flow statement, the stored cash movements) once they are built and
+  // checked, with filters by fund or program; other filters read every line.
+  if (generation !== null && rollupServesFilter(filter)) {
+    const ledger = await storedLedgerFor(ctx, args.societyId, { boundaries: reportBoundaries(periods), cash: args.report === "cash_flow" });
+    if (ledger && !statementServed(args.report as BooksReportKind, filter, ledger)) {
+      return storedStatement(args.report as BooksReportKind, { basis: requireBasis(args.basis, defaultBasis), currency: args.currency, filter, periods }, ledger);
+    }
   }
   const books = await loadBooks(ctx, args.societyId);
   return buildBooksReport(args.report as BooksReportKind, {

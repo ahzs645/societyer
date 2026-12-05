@@ -536,6 +536,29 @@ export const accountingTables = {
     .index("by_account_gen_month", ["accountId", "generation", "month"])
     .index("by_key", ["societyId", "generation", "accountId", "month", "basis", "status", "fundKey", "programKey"]),
 
+  // Stored monthly cash movements (shared/cashFlowRollup.ts): every posted
+  // line of an entry that touches a cash or bank account, by account, month,
+  // basis, opening-balance or not, the entry's cash accounts, fund and
+  // program. The cash flow statement reads them, as the other statements
+  // read ledgerBalances; kept by the same writer in the same transaction.
+  ledgerCashFlows: defineTable({
+    societyId: v.id("societies"),
+    generation: v.number(),
+    accountId: v.string(),
+    month: v.string(), // YYYY-MM
+    basis: v.string(), // both | accrual-only | cash-only
+    opening: v.string(), // "opening" for an opening-balance entry, else ""
+    cashKey: v.string(), // the entry's cash account ids, sorted, joined with ","
+    fundKey: v.string(),
+    programKey: v.string(),
+    debitCents: v.number(),
+    creditCents: v.number(),
+    lineCount: v.number(),
+    updatedAtISO: v.string(),
+  })
+    .index("by_society_gen_month", ["societyId", "generation", "month"])
+    .index("by_key", ["societyId", "generation", "accountId", "month", "basis", "opening", "cashKey", "fundKey", "programKey"]),
+
   // Whether a workspace's stored balances are built and checked, and the
   // build or check in progress (shared/functions/ledgerRollup.ts). Reports
   // read the balances only while `phase` is "ready".
@@ -561,6 +584,18 @@ export const accountingTables = {
     differences: v.optional(v.array(v.object({ accountId: v.string(), month: v.string(), basis: v.string(), status: v.string(), fundKey: v.string(), programKey: v.string(), storedDebitCents: v.number(), storedCreditCents: v.number(), countedDebitCents: v.number(), countedCreditCents: v.number(), storedLineCount: v.number(), countedLineCount: v.number() }))),
     stampMismatchCount: v.optional(v.number()),
     error: v.optional(v.string()),
+    // The stored cash movements (ledgerCashFlows), built with the balances
+    // from CASH_FLOW_VERSION 1 on: absent on a workspace built before them.
+    cashFlowVersion: v.optional(v.number()),
+    // The cash and bank accounts the movements were attributed with.
+    cashAccountIds: v.optional(v.array(v.string())),
+    // An account with lines became, or stopped being, a cash account: the
+    // cash flow statement reads the lines until the next build.
+    cashFlowStale: v.optional(v.boolean()),
+    cashDifferenceCount: v.optional(v.number()),
+    // When a build was started without anyone asking (once per workspace and version).
+    autoBuildVersion: v.optional(v.number()),
+    autoBuildAtISO: v.optional(v.string()),
   }).index("by_society", ["societyId"]),
 
   // Change counters for open finance screens: they move with every write to

@@ -28,7 +28,8 @@
  * `buildTrialBalanceReport`) with each balance row turned into one debit and
  * one credit line dated the first of its month (`rollupLedgerInput`). The
  * cash flow statement depends on which entries touch a cash account, which a
- * balance row does not record, so it always reads the lines.
+ * balance row does not record: it reads the stored cash movements kept beside
+ * the balances (shared/cashFlowRollup.ts).
  */
 import {
   YEAR_END_CLOSE_SOURCE,
@@ -38,6 +39,7 @@ import {
   isIsoDate,
   journalBasisOf,
   ledgerSet,
+  lineCountOf,
   type AccountingBasis,
   type BooksAccount,
   type BooksEntry,
@@ -234,14 +236,26 @@ export function partialMonths(boundaries: readonly string[]) {
 export type DatedLine = BooksLine & { entryDate?: string; entryStatus?: string; entryBasis?: string };
 
 /**
+ * Entries whose source a report reads (closing entries under their older
+ * names, transfers between funds), with their lines: the stored balances do
+ * not record an entry's source, so these are read from the journal (a handful
+ * of entries) and put back under their own entry (`carved` below).
+ */
+export type CarvedEntries = { entries: ReadonlyMap<string, BooksEntry>; lines: readonly DatedLine[] };
+
+/**
  * The ledger a report reads, made from balance rows for whole months and the
  * dated lines of the months in `partial`. Each balance row becomes one debit
  * line and one credit line on a stand-in entry dated the first of its month
  * (on the row's basis); each dated line keeps its own amounts on a stand-in
- * entry with its stamp. `postedLineCount` is what the line-by-line report
- * would count; callers put it on the report.
+ * entry with its stamp. A stand-in line says how many journal lines it stands
+ * for (`standsFor`), so the reports' line counts are those of the journal.
+ *
+ * The lines of `carved` entries are taken out of their balance rows and put
+ * back under their real entry, so a report that reads the entry's source
+ * sees it (and a row left with no lines stands for nothing at all).
  */
-export function rollupLedgerInput(rows: readonly BalanceRow[], partialLines: readonly DatedLine[], partial: ReadonlySet<string>) {
+export function rollupLedgerInput(rows: readonly BalanceRow[], partialLines: readonly DatedLine[], partial: ReadonlySet<string>, carved?: CarvedEntries) {
   const entries = new Map<string, BooksEntry>();
   const lines: BooksLine[] = [];
   const standIn = (date: string, status: string, basis: RollupBasis) => {
@@ -249,24 +263,51 @@ export function rollupLedgerInput(rows: readonly BalanceRow[], partialLines: rea
     if (!entries.has(id)) entries.set(id, { _id: id, date, status, basis: basis === "closing" ? "both" : basis, source: basis === "closing" ? YEAR_END_CLOSE_SOURCE : "rollup" });
     return id;
   };
-  rows.forEach((row, index) => {
-    if (partial.has(row.month) || row.lineCount <= 0) return;
+  // Carved lines of whole months, out of their rows; carved lines of the months cut through, by id.
+  const carvedOut = new Map<string, BalanceAmounts>();
+  const carvedEdge = new Map<string, string>();
+  const carvedLines: BooksLine[] = [];
+  for (const line of carved?.lines ?? []) {
+    const entry = carved?.entries.get(String(line.journalEntryId));
+    const stamp = storedStampOf(line);
+    if (!entry || !stamp || stamp.entryStatus !== "posted") continue;
+    if (!entries.has(String(entry._id))) entries.set(String(entry._id), entry);
+    if (partial.has(monthOf(stamp.entryDate))) {
+      carvedEdge.set(String(line._id), String(entry._id));
+      continue;
+    }
+    const { key, amounts } = contributionOf(line, stamp);
+    const id = keyString(key);
+    carvedOut.set(id, addAmounts(carvedOut.get(id) ?? ZERO_AMOUNTS, amounts));
+    carvedLines.push({ ...line, journalEntryId: String(entry._id) });
+  }
+  rows.forEach((stored, index) => {
+    if (partial.has(stored.month)) return;
+    const out = carvedOut.get(keyString(stored));
+    const row = out ? { ...stored, ...addAmounts(amountsOf(stored), scaledAmounts(out, -1)) } : stored;
+    if (row.lineCount <= 0) return;
     const date = row.month === INVALID_MONTH ? INVALID_MONTH : `${row.month}-01`;
     const entryId = standIn(date, row.status === "posted" ? "posted" : "draft", row.basis);
     const common = { journalEntryId: entryId, accountId: row.accountId, fundRestrictionId: row.fundKey || undefined, programCode: row.programKey || undefined };
     const valid = row.lineCount - row.invalidLineCount;
     if (valid > 0) {
-      lines.push({ _id: `rollup:${index}:d`, ...common, side: "debit", amountCents: row.debitCents });
-      lines.push({ _id: `rollup:${index}:c`, ...common, side: "credit", amountCents: row.creditCents });
+      lines.push({ _id: `rollup:${index}:d`, ...common, side: "debit", amountCents: row.debitCents, standsFor: valid });
+      lines.push({ _id: `rollup:${index}:c`, ...common, side: "credit", amountCents: row.creditCents, standsFor: 0 });
     }
     // Lines whose amount or side is not valid still show the report's warning.
-    if (row.invalidLineCount > 0) lines.push({ _id: `rollup:${index}:x`, ...common, side: "invalid", amountCents: -1 });
+    if (row.invalidLineCount > 0) lines.push({ _id: `rollup:${index}:x`, ...common, side: "invalid", amountCents: -1, standsFor: row.invalidLineCount });
   });
   partialLines.forEach((line) => {
+    const own = carvedEdge.get(String(line._id));
+    if (own) {
+      lines.push({ ...line, journalEntryId: own });
+      return;
+    }
     const stamp = storedStampOf(line) ?? { entryStatus: ORPHAN_STATUS, entryBasis: "both" as RollupBasis };
     const entryId = standIn(stamp.entryDate ?? INVALID_MONTH, stamp.entryStatus === "posted" ? "posted" : "draft", stamp.entryBasis);
     lines.push({ ...line, journalEntryId: entryId });
   });
+  lines.push(...carvedLines);
   return { entries: [...entries.values()], lines };
 }
 
@@ -299,18 +340,10 @@ export function rollupReportInput(
   rows: readonly BalanceRow[],
   partialLines: readonly DatedLine[],
   boundaries: readonly string[],
+  carved?: CarvedEntries,
 ): { input: LedgerSetInput; postedLineCount: (input: LedgerSetInput) => number } {
   const partial = new Set(partialMonths(boundaries));
-  const { entries, lines } = rollupLedgerInput(rows, partialLines.filter((line) => partial.has(monthOf(line.entryDate))), partial);
-  // Each balance row stands for its valid lines with two lines (debit and credit).
-  const weights = new Map<string, number>();
-  rows.forEach((row, index) => {
-    const valid = row.lineCount - row.invalidLineCount;
-    if (!partial.has(row.month) && valid > 0) {
-      weights.set(`rollup:${index}:d`, valid / 2);
-      weights.set(`rollup:${index}:c`, valid / 2);
-    }
-  });
+  const { entries, lines } = rollupLedgerInput(rows, partialLines.filter((line) => partial.has(monthOf(line.entryDate))), partial, carved);
   const input: LedgerSetInput = {
     accounts: base.accounts,
     entries,
@@ -319,7 +352,7 @@ export function rollupReportInput(
     currency: base.currency ?? defaultCurrencyFromRows(base.accounts, rows),
     filter: base.filter ?? null,
   };
-  const postedLineCount = (report: LedgerSetInput) => Math.round(ledgerSet(report).filtered.reduce((sum, row) => sum + (weights.get(String(row.line._id)) ?? 1), 0));
+  const postedLineCount = (report: LedgerSetInput) => lineCountOf(ledgerSet(report).filtered);
   return { input, postedLineCount };
 }
 
@@ -328,7 +361,7 @@ export function rollupServesFilter(filter: ReportLineFilter | null | undefined) 
   return !(filter?.dimensions ?? []).some((dimension) => dimension.values.length > 0 && dimension.kind !== "programCode");
 }
 
-/** Balance sheet or statement of operations from balance rows; identical to the line-by-line report. Cash flow is not served. */
+/** Balance sheet or statement of operations from balance rows; identical to the line-by-line report (cash flow: shared/cashFlowRollup.ts). */
 export function rollupBooksReport(
   kind: Exclude<BooksReportKind, "cash_flow">,
   base: { accounts: BooksAccount[]; basis: AccountingBasis; currency?: string | null; filter?: ReportLineFilter | null; periods: ReportPeriod[] },

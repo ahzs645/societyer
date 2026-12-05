@@ -46,6 +46,7 @@ import {
   type LineStamp,
 } from "../ledgerRollup";
 import { citedIds, syncCitations, type CitingRecordTable } from "./financeCitations";
+import { cashFlowTracker } from "./ledgerCashWriter";
 
 /** Ids of entries or bank lines kept per recorded change, and changes kept per workspace. */
 const CHANGE_ID_LIMIT = 100;
@@ -129,14 +130,17 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
     entryCache.set(entryId, entry);
     return entry;
   };
-  const generationFor = async (societyId: string) => {
+  const stateFor = (societyId: string) => {
     let pending = stateCache.get(societyId);
     if (!pending) {
       pending = rollupStateRow(base, societyId);
       stateCache.set(societyId, pending);
     }
-    return liveGeneration(await pending);
+    return pending;
   };
+  const generationFor = async (societyId: string) => liveGeneration(await stateFor(societyId));
+  // Stored cash movements: each entry before and after a change (shared/functions/ledgerCashWriter.ts).
+  const cash = cashFlowTracker(base, { stateFor, entryFor });
   const apply = (societyId: string, generation: number, key: BalanceKey, delta: BalanceAmounts) =>
     applyBalanceDelta(base, balanceCache, societyId, generation, key, delta, nowISO());
 
@@ -210,8 +214,10 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
     const stamp = stampOf(await entryFor(entryId));
     const generation = await generationFor(societyId);
     const row = { ...doc, ...stampFields(stamp), ...(generation !== null ? { rollupGeneration: generation } : {}) };
+    await cash.beforeEntry(entryId, societyId);
     const id = await base.insert("journalLines", row);
     await moveContribution(societyId, generation, null, { line: row as unknown as PortableDoc, stamp });
+    await cash.afterLine(entryId, id, { ...row, _id: id } as PortableDoc);
     await cite("journalLines", id, societyId, undefined, doc.documentIds);
     await touch(societyId, "ledger", [entryId]);
     return id;
@@ -225,8 +231,13 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
     const stamp = !entryChanged && oldStamp ? oldStamp : stampOf(await entryFor(String(next.journalEntryId ?? "")));
     const counted = generation !== null && old.rollupGeneration === generation;
     const extra = { ...stampFields(stamp), ...(generation !== null ? { rollupGeneration: generation } : {}) };
+    const oldEntryId = String(old.journalEntryId ?? ""), newEntryId = String(next.journalEntryId ?? "");
+    await cash.beforeEntry(oldEntryId, societyId);
+    if (entryChanged) await cash.beforeEntry(newEntryId, societyId);
     await write({ ...next, ...extra });
     await moveContribution(societyId, generation, { line: old, stamp: oldStamp, counted }, { line: { ...old, ...next } as PortableDoc, stamp });
+    if (entryChanged) await cash.afterLine(oldEntryId, String(old._id), null);
+    await cash.afterLine(newEntryId, String(old._id), { ...next, ...extra, _id: old._id } as PortableDoc);
     await cite("journalLines", String(old._id), societyId, old.documentIds, next.documentIds);
     await touch(societyId, "ledger", [String(old.journalEntryId ?? ""), ...(entryChanged ? [String(next.journalEntryId ?? "")] : [])]);
   };
@@ -234,8 +245,10 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
   const deleteLine = async (old: PortableDoc) => {
     const societyId = String(old.societyId ?? "");
     const generation = await generationFor(societyId);
+    await cash.beforeEntry(String(old.journalEntryId ?? ""), societyId);
     await base.delete(String(old._id));
     await moveContribution(societyId, generation, { line: old, stamp: storedStampOf(old), counted: generation !== null && old.rollupGeneration === generation }, null);
+    await cash.afterLine(String(old.journalEntryId ?? ""), String(old._id), null);
     await cite("journalLines", String(old._id), societyId, old.documentIds, undefined);
     await touch(societyId, "ledger", [String(old.journalEntryId ?? "")]);
   };
@@ -255,7 +268,7 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
 
   /* ------------------------------------------------ which table */
 
-  const ledgerRowOf = async (id: string): Promise<{ table: "journalLines" | "journalEntries" | "financialTransactions" | "structure"; row: PortableDoc } | null> => {
+  const ledgerRowOf = async (id: string): Promise<{ table: "journalLines" | "journalEntries" | "financialTransactions" | "structure"; row: PortableDoc; structureTable?: string } | null> => {
     const line = await base.get(id, "journalLines");
     if (line) return { table: "journalLines", row: line };
     const entry = await base.get(id, "journalEntries");
@@ -264,7 +277,7 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
     if (txn) return { table: "financialTransactions", row: txn };
     for (const table of STRUCTURE_TABLES) {
       const row = await base.get(id, table);
-      if (row) return { table: "structure", row };
+      if (row) return { table: "structure", row, structureTable: table };
     }
     return null;
   };
@@ -273,10 +286,13 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
     !sameStamp(stampOf(old), stampOf(next));
 
   const writeEntry = async (id: string, old: PortableDoc, next: Record<string, any>, write: () => Promise<void>) => {
+    const societyId = String(old.societyId ?? next.societyId ?? "");
+    await cash.beforeEntry(id, societyId, old);
     await write();
     entryCache.set(id, { ...next, _id: id } as PortableDoc);
-    const societyId = String(old.societyId ?? next.societyId ?? "");
-    if (entryStampChanged(old, next)) await restampEntryLines(id, societyId, stampOf(next));
+    const restamped = entryStampChanged(old, next);
+    if (restamped) await restampEntryLines(id, societyId, stampOf(next));
+    await cash.afterEntry(id, { ...next, _id: id } as PortableDoc, restamped);
     await cite("journalEntries", id, societyId, old.sourceDocumentIds, next.sourceDocumentIds);
     await touch(societyId, "ledger", [id]);
   };
@@ -293,11 +309,13 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
       const id = await base.insert(table, doc);
       if (table === "journalEntries") {
         entryCache.set(id, { ...doc, _id: id } as PortableDoc);
+        await cash.entryInserted(id, String(doc.societyId ?? ""), { ...doc, _id: id } as PortableDoc);
         await cite("journalEntries", id, String(doc.societyId ?? ""), undefined, doc.sourceDocumentIds);
         await touch(String(doc.societyId ?? ""), "ledger", [id]);
       } else if (table === "financialTransactions") {
         await touch(String(doc.societyId ?? ""), "transaction", [id]);
       } else if (STRUCTURE_TABLES.has(table)) {
+        if (table === "financialAccounts") await cash.accountChanged(String(doc.societyId ?? ""), id, null, { ...doc, _id: id } as PortableDoc);
         await touch(String(doc.societyId ?? ""), "structure", []);
       }
       return id;
@@ -309,6 +327,7 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
       if (table === "journalLines") return updateLine(row, { ...row, ...patch }, (doc) => base.patch(id, { ...patch, ...pickStamp(doc) }));
       if (table === "journalEntries") return writeEntry(id, row, { ...row, ...patch }, () => base.patch(id, patch));
       await base.patch(id, patch);
+      if (found.structureTable === "financialAccounts") await cash.accountChanged(String(row.societyId ?? ""), id, row, { ...row, ...patch } as PortableDoc);
       await touch(String(row.societyId ?? ""), table === "financialTransactions" ? "transaction" : "structure", table === "financialTransactions" ? [id] : []);
     },
     async replace(id: string, doc: Record<string, any>) {
@@ -318,6 +337,7 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
       if (table === "journalLines") return updateLine(row, doc, (next) => base.replace(id, next));
       if (table === "journalEntries") return writeEntry(id, row, doc, () => base.replace(id, doc));
       await base.replace(id, doc);
+      if (found.structureTable === "financialAccounts") await cash.accountChanged(String(row.societyId ?? ""), id, row, { ...doc, _id: id } as PortableDoc);
       await touch(String(row.societyId ?? ""), table === "financialTransactions" ? "transaction" : "structure", table === "financialTransactions" ? [id] : []);
     },
     async delete(id: string) {
@@ -325,13 +345,16 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
       if (!found) return base.delete(id);
       const { table, row } = found;
       if (table === "journalLines") return deleteLine(row);
-      await base.delete(id);
       const societyId = String(row.societyId ?? "");
+      if (table === "journalEntries") await cash.beforeEntry(id, societyId, row);
+      await base.delete(id);
+      if (found.structureTable === "financialAccounts") await cash.accountChanged(societyId, id, row, null);
       if (table === "journalEntries") {
         entryCache.set(id, null);
         await cite("journalEntries", id, societyId, row.sourceDocumentIds, undefined);
         // Lines left behind read as not posted, as reports treat lines without an entry.
         await restampEntryLines(id, societyId, stampOf(null));
+        await cash.afterEntry(id, null, true);
         await touch(societyId, "ledger", [id]);
         return;
       }
@@ -343,6 +366,7 @@ export function ledgerAwareDb<D extends PortableDbWriter>(base: D): D & LedgerAw
       stateCache.clear();
       balanceCache.clear();
       revisionCache.clear();
+      cash.reset();
     },
   };
 
