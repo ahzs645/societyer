@@ -666,7 +666,7 @@
     background: token(bg-subtle);
   }
   &__hint {
-    margin: 0;
+    margin: 0 0 token(s-3);
   }
   &__check {
     display: flex;

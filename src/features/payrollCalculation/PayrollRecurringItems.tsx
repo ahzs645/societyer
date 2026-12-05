@@ -29,7 +29,7 @@ import { DatePicker } from "../../components/DatePicker";
 import { useToast } from "../../components/Toast";
 import { centsToDollarInput, formatDate } from "../../lib/format";
 import { parseMoneyInput } from "../../lib/money";
-import { payrollFailure, payrollFields, usePayrollPages, type PayrollRow } from "./payrollUi";
+import { payrollFailure, payrollFields, PayrollQueryBoundary, usePayrollPages, type PayrollRow } from "./payrollUi";
 
 const STATUS_MEANING: Record<PayrollRecurringStatus, StatusMeaning> = {
   active: "open",
@@ -77,7 +77,7 @@ const TABLE = staticRecordTable({
     { name: "name", label: "Item", description: "The name shown on pay statements.", fieldType: FIELD_TYPES.TEXT, size: 200 },
     { name: "type", label: "Type", description: "An earning type, or the kind of deduction.", fieldType: FIELD_TYPES.TEXT, size: 220 },
     { name: "amount", label: "Amount", description: "A fixed amount each pay, or a percentage of a base.", fieldType: FIELD_TYPES.TEXT, size: 160 },
-    { name: "takenCents", label: "Taken to date", description: "From finalized pay runs, plus anything taken before it was set up.", fieldType: FIELD_TYPES.CURRENCY, size: 150, config: { isCents: true } },
+    { name: "takenCents", label: "Taken to date", description: "From finalized pay runs, plus anything taken before it was set up.", fieldType: FIELD_TYPES.CURRENCY, size: 230, config: { isCents: true } },
     { name: "dates", label: "Dates", description: "When it starts and ends.", fieldType: FIELD_TYPES.TEXT, size: 190, isVisible: false },
     { name: "status", label: "Status", description: "Active, paused, not started, ended or complete.", fieldType: FIELD_TYPES.TEXT, size: 130 },
   ],
@@ -102,6 +102,16 @@ function datesText(fields: PayrollRecurringItemFields) {
 }
 
 function TakenToDate({ item }: { item: PayrollRecurringItemView }) {
+  // An item with only a yearly limit: this year against the limit.
+  if (item.fields.totalCapCents === undefined && item.fields.annualLimitCents !== undefined)
+    return (
+      <span className="payroll-recurring__taken">
+        <Money cents={item.takenThisYearCents} currency="CAD" />
+        <span className="muted">
+          {" "}of <Money cents={item.fields.annualLimitCents} currency="CAD" /> in {item.year}
+        </span>
+      </span>
+    );
   return (
     <span className="payroll-recurring__taken">
       <Money cents={item.takenCents} currency="CAD" />
@@ -118,8 +128,18 @@ function TakenToDate({ item }: { item: PayrollRecurringItemView }) {
  * The "Recurring earnings and deductions" card under an employee's payroll
  * profile: each item with its status, amount and taken to date, opening an
  * editor (a bottom sheet on phones) to add, edit, pause, end or delete.
+ * A failed load shows in place of the card, with a retry.
  */
-export function PayrollRecurringItems({
+export function PayrollRecurringItems(props: { societyId: string; employeeId: string; canWrite: boolean }) {
+  const [attempt, setAttempt] = useState(0);
+  return (
+    <PayrollQueryBoundary key={attempt} label="Recurring earnings and deductions" onRetry={() => setAttempt((old) => old + 1)}>
+      <RecurringItemsCard {...props} />
+    </PayrollQueryBoundary>
+  );
+}
+
+function RecurringItemsCard({
   societyId,
   employeeId,
   canWrite,
@@ -420,7 +440,7 @@ function PayrollRecurringItemDrawer({
             <PayrollRecurringStatusPill status={item.status} />
             <span>
               Taken to date <TakenToDate item={item} />
-              {item.fields.annualLimitCents !== undefined && (
+              {item.fields.annualLimitCents !== undefined && item.fields.totalCapCents !== undefined && (
                 <>
                   {" "}· {item.year}: <Money cents={item.takenThisYearCents} currency="CAD" /> of <Money cents={item.fields.annualLimitCents} currency="CAD" />
                 </>
