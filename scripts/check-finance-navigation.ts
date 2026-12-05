@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { RESOLVED_NAV_TREE, breadcrumbTrailForPath, navParentForRoute, navRouteForPath, type NavTreeParentNode } from "../src/lib/navTree";
 import { ROUTE_IDENTITY, resolveRouteIdentity } from "../src/lib/routeIdentity";
 import { INTERFACE_ROUTES } from "../tests/helpers/interfaceRoutes";
-import { BANKING_TABS, BOOKS_TAB_GROUPS, FINANCIALS_TABS, FINANCIALS_VIEW_PATHS, booksTabForPath } from "../src/features/financials/components/financeTabs";
+import { BANKING_TABS, BOOKS_TAB_GROUPS, FINANCIALS_TABS, FINANCIALS_VIEW_PATHS, PAYMENTS_TABS, booksTabForPath } from "../src/features/financials/components/financeTabs";
 import { pathTabTarget } from "../src/hooks/usePathTab";
 import { financeRecordHref } from "../src/features/financials/financeRecordLinks";
 import { matchPath } from "react-router-dom";
@@ -193,6 +193,13 @@ assert.equal(ROUTE_IDENTITY["/app/finance-imports"], undefined, "Finance imports
 // Tab rows: short, and only to finance pages.
 assert.ok(BANKING_TABS.length <= 5);
 for (const tab of BANKING_TABS) assert.ok(navRouteForPath(tab.to.split("?")[0]), `${tab.to} has a sidebar row`);
+// Payment batches and the cheque register are one tab row under one sidebar row; both pages are in the command palette.
+for (const tab of PAYMENTS_TABS) {
+  assert.equal(navRouteForPath(tab.to), "/app/financials/payment-batches", `${tab.label} highlights Payment batches`);
+  assert.ok(ROUTE_IDENTITY[tab.to], `${tab.label} is a page the command palette lists`);
+}
+assert.equal(navRouteForPath("/app/financials/pre-authorized-debits"), "/app/bills/vendors", "Pre-authorized debits highlights Vendors");
+assert.ok(ROUTE_IDENTITY["/app/financials/pre-authorized-debits"], "Pre-authorized debits is a page the command palette lists");
 for (const group of BOOKS_TAB_GROUPS) {
   assert.ok(group.tabs.length >= 2 && group.tabs.length <= 4, `${group.label} has ${group.tabs.length} tabs`);
   for (const tab of group.tabs) {

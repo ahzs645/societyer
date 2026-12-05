@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { createPortal } from "react-dom";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArchiveRestore, Check, FileCheck2, Plus, Printer, Send } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ArchiveRestore, Check, FileCheck2, Plus, Printer } from "lucide-react";
+import { PaymentsTabs } from "../components/PaymentsTabs";
 import { api } from "@/lib/convexApi";
 import { useSociety } from "@/hooks/useSociety";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
@@ -99,7 +100,6 @@ export function ChequeRegisterPage() {
   const clearMany = usePermissionedMutation(api.cheques.clearMany, canWrite);
   const backfill = usePermissionedMutation(api.cheques.backfill, canWrite);
   const toast = useToast();
-  const navigate = useNavigate();
 
   const setParam = (changes: Record<string, string | null>, replace = true) => setParams((prev) => {
     const next = new URLSearchParams(prev);
@@ -191,7 +191,6 @@ export function ChequeRegisterPage() {
               items={[
                 { id: "print", label: "Print register", icon: <Printer size={14} />, disabled: !data, onSelect: () => setPrinting(true) },
                 ...(canWrite ? [{ id: "bring-in", label: "Bring in earlier cheque payments", icon: <ArchiveRestore size={14} />, disabled: busy || !data, onSelect: () => void bringIn() }] : []),
-                { id: "batches", label: "Payment batches", icon: <Send size={14} />, onSelect: () => navigate("/app/financials/payment-batches") },
               ]}
             />
             {canWrite && <button type="button" className="btn-action btn-action--primary" disabled={!data} onClick={() => setCreating(true)}><Plus size={12} aria-hidden="true" /> New cheque</button>}
@@ -199,6 +198,7 @@ export function ChequeRegisterPage() {
         }
       />
 
+      <PaymentsTabs current="cheques" />
       {matches.length > 0 && filter !== "looks_cleared" && (
         <p className="notice notice--info cheque-notice">
           <span>{matches.length === 1 ? "1 cheque looks cleared" : `${matches.length} cheques look cleared`}: a bank withdrawal carries its number and amount.</span>

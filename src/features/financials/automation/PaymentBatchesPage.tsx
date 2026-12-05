@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "convex/react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { FileCheck2, Landmark, Mail, Plus, Send, Settings2, Users } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { Landmark, Mail, Plus, Send, Settings2, Users } from "lucide-react";
+import { PaymentsTabs } from "../components/PaymentsTabs";
 import { RemittancePromptHost } from "../remittance/RemittanceAdvice";
 import { RemittanceDefaultSetting } from "../remittance/VendorRemittanceSetting";
 import { api } from "@/lib/convexApi";
@@ -122,7 +123,6 @@ export function PaymentBatchesPage() {
   const openId = params.get("batch");
   const [editing, setEditing] = useState<string | null>(null);
   const [side, setSide] = useState<"payees" | "settings" | "remittance" | null>(null);
-  const navigate = useNavigate();
 
   const setParam = (changes: Record<string, string | null>, replace = true) => setParams((prev) => {
     const next = new URLSearchParams(prev);
@@ -164,7 +164,6 @@ export function PaymentBatchesPage() {
             <MoreActionsMenu
               items={[
                 { id: "payees", label: "Payees", icon: <Users size={14} />, onSelect: () => setSide("payees") },
-                { id: "cheques", label: "Cheque register", icon: <FileCheck2 size={14} />, onSelect: () => navigate("/app/financials/cheques") },
                 { id: "remittance", label: "Remittance advice", icon: <Mail size={14} />, onSelect: () => setSide("remittance") },
                 ...(hosted && canManageIntegration ? [{ id: "settings", label: "Bank file settings", icon: <Settings2 size={14} />, onSelect: () => setSide("settings") }] : []),
               ]}
@@ -173,6 +172,7 @@ export function PaymentBatchesPage() {
           </>
         }
       />
+      <PaymentsTabs current="payment-batches" />
       {awaitingMe > 0 && tab !== "approval" && (
         <p className="notice notice--info">{pluralize(awaitingMe, "batch")} {awaitingMe === 1 ? "is" : "are"} waiting for your approval. <button type="button" className="link-button" onClick={() => setParam({ tab: "approval" })}>Show {awaitingMe === 1 ? "it" : "them"}</button></p>
       )}

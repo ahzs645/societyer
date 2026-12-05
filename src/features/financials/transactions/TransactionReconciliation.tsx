@@ -65,9 +65,12 @@ export function ReconciliationSection({ record, societyId }: { record: Reconcili
           </div>
         </div>
       )}
-      <TransactionMatchSection transactionId={record._id} societyId={societyId} />
+      {/* What is known about the line itself (a cheque it clears, a debit to check) comes before matching it, so
+          a withdrawal that names a cheque or may not be authorized is read first; "Match to…" with its one
+          primary button ends the section. */}
       <TransactionChequeSection transactionId={record._id} societyId={societyId} />
       <TransactionDebitCheck transactionId={record._id} societyId={societyId} />
+      <TransactionMatchSection transactionId={record._id} societyId={societyId} />
       {record.reconciliationNote && (
         <p className={`transaction-panel__meta${flagged ? " transaction-panel__review-note" : ""}`}>
           {flagged ? <strong>Needs review: </strong> : null}{record.reconciliationNote}

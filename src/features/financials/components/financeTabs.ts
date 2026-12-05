@@ -37,6 +37,18 @@ export const BANKING_TABS: ReadonlyArray<{ id: BankingArea; label: string; to: s
   { id: "imported", label: "Imported data", to: "/app/financials/imported" },
 ];
 
+export type PaymentsArea = "payment-batches" | "cheques";
+
+/**
+ * Money out's payment pages that belong together: the batches that pay
+ * several bills and claims at once, and the register of every cheque
+ * written. The sidebar row is Payment batches; the register is its tab.
+ */
+export const PAYMENTS_TABS: ReadonlyArray<{ id: PaymentsArea; label: string; to: string }> = [
+  { id: "payment-batches", label: "Payment batches", to: "/app/financials/payment-batches" },
+  { id: "cheques", label: "Cheque register", to: "/app/financials/cheques" },
+];
+
 export type BooksArea =
   | "accounting"
   | "reports"

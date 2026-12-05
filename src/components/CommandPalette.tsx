@@ -172,6 +172,8 @@ const ROUTE_KEYWORDS: Record<string, string[]> = {
   "/app/receipts": ["tax receipts", "donations", "official receipts", "charitable receipts"],
   "/app/financials/board-report": ["treasurer", "treasurer's report", "treasurer dashboard", "board report", "board meeting", "funding mix", "funding sources", "budget variance", "monthly report"],
   "/app/approvals": ["expense claims", "reimbursements", "approve bills", "approvals", "approval rules"],
+  "/app/financials/cheques": ["cheque register", "cheque book", "write a cheque", "outstanding cheques", "void cheque", "stale cheques"],
+  "/app/financials/pre-authorized-debits": ["pad", "pre-authorized debit", "preauthorized debit", "automatic withdrawals", "debit agreements", "debits to check"],
   "/app/invoices/customers": ["clients", "customer statements", "who owes"],
   "/app/reconciliation": ["bank reconciliation", "reconcile statement", "outstanding cheques"],
   "/app/financials/tags": ["tag groups", "program", "grant", "event", "dimensions", "class"],

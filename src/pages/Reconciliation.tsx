@@ -354,11 +354,13 @@ export function ReconciliationPage() {
           onStart={(accountId) => setStartOpen({ accountId })}
         />
       ))}
-      {activePeriod && statement && (
-        <StatementBooks data={statement} societyId={society._id} canWrite={canWrite} canManage={canManage} />
-      )}
+      {/* One flow: the statement's figures, then whether the bank lines are the statement's (its PDF, when one was
+          read), then the statement against the books, then the lines to tick off. */}
       {activePeriod && statement?.statementPdf && (
         <StatementPdfComparison data={statement} societyId={society._id} canWrite={canWrite} />
+      )}
+      {activePeriod && statement && (
+        <StatementBooks data={statement} societyId={society._id} canWrite={canWrite} canManage={canManage} />
       )}
       {activePeriod && statement && (
         <StatementReportDrawer open={reportOpen} onClose={() => setReportOpen(false)} data={statement} societyId={society._id} canExport={canExport} />
