@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link, useNavigate } from "react-router-dom";
 import { Landmark } from "lucide-react";
@@ -24,6 +24,7 @@ import { PayrollStatusBadge, payrollRunTypeLabel } from "./payrollStatus";
 import { PayrollEhtReconciliationPanel } from "./PayrollEhtReconciliationPanel";
 import { PayrollRunSignoff } from "./PayrollRunSignoff";
 import type { PayrollSignoff } from "../../../shared/functions/payrollSignoff";
+import type { PayrollRecurringOverride } from "../../../shared/payrollRecurring";
 import { PayrollRunStatementsPanel } from "../payrollSelfService/RunStatementActions";
 import { journalEntryHref, PayrollCalculationLedgerStatus, PayrollPostingToggle, usePayrollPostingReadiness } from "./PayrollLedgerControls";
 import { PayrollIssueList, payrollFailure, usePayrollPages } from "./payrollUi";
@@ -113,10 +114,13 @@ export function PayrollResultReview({
   societyId,
   result,
   frozen = false,
+  onOverride,
 }: {
   societyId: string;
   result: PayrollCalculationPreview;
   frozen?: boolean;
+  /** In a preview: skip or change a recurring item for this run only. */
+  onOverride?: (next: PayrollRecurringOverride[]) => void;
 }) {
   const deductionSchedule = result.employees.find(
     (employee) => employee.deductions,
@@ -163,7 +167,7 @@ export function PayrollResultReview({
           </p>
         )}
       </section>
-      <PayrollPayTable societyId={societyId} result={result} frozen={frozen} />
+      <PayrollPayTable societyId={societyId} result={result} frozen={frozen} onOverride={onOverride} />
       <details className="payroll-calculator__panel">
         <summary>Rules and sources used for this run</summary>
         <p>
@@ -197,28 +201,36 @@ export function PayrollPreview({
   draftId,
   canWrite,
   onSaved,
+  onOverride,
 }: {
   societyId: string;
   input: CalculationInput;
   draftId?: string;
   canWrite: boolean;
   onSaved: (id: string) => void;
+  /** Skip or change a recurring item for this run only; the preview recalculates. */
+  onOverride?: (next: PayrollRecurringOverride[]) => void;
 }) {
-  const result = useQuery(api.payrollCalculation.preview, {
+  const live = useQuery(api.payrollCalculation.preview, {
       societyId,
       input,
     }) as PayrollCalculationPreview | undefined,
+    // While a one-run change recalculates, keep showing the last result.
+    last = useRef<PayrollCalculationPreview | undefined>(undefined),
+    result = live ?? last.current,
     save = useMutation(api.payrollCalculation.saveDraft),
     toast = useToast(),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  if (live) last.current = live;
   return (
-    <section aria-label="Live payroll preview">
+    <section aria-label="Live payroll preview" aria-busy={!live}>
+      {!live && result && <p role="status" className="muted">Recalculating with this run's change…</p>}
       {!result ? (
         <p role="status">Calculating pay…</p>
       ) : (
         <>
-          <PayrollResultReview societyId={societyId} result={result} />
+          <PayrollResultReview societyId={societyId} result={result} onOverride={canWrite ? onOverride : undefined} />
           {error && (
             <p role="alert" className="payroll-calculator__blockers">
               {error}

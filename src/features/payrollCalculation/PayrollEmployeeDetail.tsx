@@ -6,6 +6,8 @@ import { Money } from "../../components/Money";
 import { formatDate } from "../../lib/format";
 import { PayrollCalculationResult } from "./PayrollCalculationResult";
 import { PayrollStatementActions } from "./PayrollStatementActions";
+import { PayrollRecurringRunLines } from "./PayrollRecurringRunLines";
+import type { PayrollRecurringOverride } from "../../../shared/payrollRecurring";
 
 const PAYOUT_TREATMENT: Record<string, string> = {
   vacation_leave: "Vacation leave taken",
@@ -28,11 +30,14 @@ export function PayrollEmployeeDetail({
   result,
   employee,
   frozen,
+  onOverride,
 }: {
   societyId: string;
   result: PayrollCalculationPreview;
   employee: PayrollCalculatedEmployee;
   frozen: boolean;
+  /** In a preview: skip or change a recurring item for this run only. */
+  onOverride?: (next: PayrollRecurringOverride[]) => void;
 }) {
   const payouts =
     result.input.vacationPayouts?.filter(
@@ -146,6 +151,11 @@ export function PayrollEmployeeDetail({
           </p>
         </details>
       )}
+      <PayrollRecurringRunLines
+        employee={employee}
+        overrides={result.input.recurringOverrides}
+        onOverride={frozen ? undefined : onOverride}
+      />
       {employee.statement ? (
         <>
           <PayrollCalculationResult

@@ -22,6 +22,7 @@ import {
   TextInput,
   type PayrollPickerRow,
 } from "./PayrollSourceForms";
+import { PayrollRecurringItems } from "./PayrollRecurringItems";
 import {
   PayrollProfileEmployerFields,
   readPayrollProfileEmployerFields,
@@ -223,6 +224,7 @@ export function PayrollProfileForm({
     );
   }
   return (
+    <>
     <SourceForm title="Employee profile" onSave={onSave} onCancel={onCancel}>
       <p>
         This records employer-reviewed payroll instructions. Province of
@@ -755,6 +757,10 @@ export function PayrollProfileForm({
       </button>
       <details>
         <summary>Other authorized deductions and credits</summary>
+        <p className="muted">
+          Fixed amounts taken every pay. For a percentage, a start or end date,
+          a cap or a yearly limit, use Recurring earnings and deductions below.
+        </p>
         <div className="payroll-calculator__form-grid">
           {DEDUCTIONS.map(([key, label]) => (
             <MoneyInput
@@ -873,5 +879,14 @@ export function PayrollProfileForm({
       </button>
       <TextInput label="Profile notes" name="notes" value={current?.notes} />
     </SourceForm>
+    {/* Saved item by item, apart from the profile form; they belong to the employee, not this profile version. */}
+    {value?.employeeId ? (
+      <PayrollRecurringItems societyId={societyId} employeeId={value.employeeId} canWrite />
+    ) : (
+      <p className="muted payroll-recurring__intro">
+        Save the profile first to add recurring earnings and deductions for this employee.
+      </p>
+    )}
+    </>
   );
 }

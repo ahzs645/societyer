@@ -9,6 +9,7 @@ import { formatDate } from "../../lib/format";
 import { PayrollRunForm, type PayrollRecordSummary } from "./PayrollRunForm";
 import { PayrollPreview, PayrollSavedReview } from "./PayrollRunReview";
 import { PayrollQueryBoundary, type PayrollRow } from "./payrollUi";
+import type { PayrollRecurringOverride } from "../../../shared/payrollRecurring";
 import type { PayrollPickerRow } from "./PayrollSourceForms";
 import { PAYROLL_RUN_TYPE_LABELS, PAYROLL_STATUS, PayrollStatusBadge, payrollRunTypeLabel } from "./payrollStatus";
 
@@ -29,6 +30,7 @@ export function PayrollCalculateView({
   onChanged,
   onRetry,
   onSaved,
+  onOverride,
 }: {
   societyId: string;
   today: string;
@@ -46,6 +48,8 @@ export function PayrollCalculateView({
   onChanged: () => void;
   onRetry: () => void;
   onSaved: (id: string) => void;
+  /** Skip or change a recurring item for this run only. */
+  onOverride?: (next: PayrollRecurringOverride[]) => void;
 }) {
   return (
     <>
@@ -74,7 +78,8 @@ export function PayrollCalculateView({
       />
       {input && (
         <PayrollQueryBoundary
-          key={`${JSON.stringify(input)}:${previewAttempt}`}
+          // A one-run change to a recurring item recalculates in place, so the open breakdown stays open.
+          key={`${JSON.stringify({ ...input, recurringOverrides: undefined })}:${previewAttempt}`}
           label="Payroll preview"
           onRetry={onRetry}
         >
@@ -84,6 +89,7 @@ export function PayrollCalculateView({
             draftId={draftId}
             canWrite={canWrite}
             onSaved={onSaved}
+            onOverride={onOverride}
           />
         </PayrollQueryBoundary>
       )}

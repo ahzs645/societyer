@@ -238,6 +238,15 @@ export function PayrollCalculationResult({
                           cents={deduction.amountCents}
                           currency={statement.currency}
                         />
+                        {deduction.yearToDateCents != null && (
+                          <small className="muted">
+                            {" "}Year to date{" "}
+                            <Money
+                              cents={deduction.yearToDateCents}
+                              currency={statement.currency}
+                            />
+                          </small>
+                        )}
                       </dd>
                     </div>
                   ))}
