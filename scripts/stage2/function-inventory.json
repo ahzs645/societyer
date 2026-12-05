@@ -6329,6 +6329,299 @@
     ]
   },
   {
+    "key": "convex:cheques:backfill",
+    "surface": "convex",
+    "name": "cheques:backfill",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/cheques.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:cheques:backfillAllInternal",
+    "surface": "convex",
+    "name": "cheques:backfillAllInternal",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/cheques.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:cheques:backfillStepInternal",
+    "surface": "convex",
+    "name": "cheques:backfillStepInternal",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/cheques.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:cheques:clear",
+    "surface": "convex",
+    "name": "cheques:clear",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/cheques.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "cheques",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "financialTransactionId",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:cheques:clearMany",
+    "surface": "convex",
+    "name": "cheques:clearMany",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/cheques.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:cheques:create",
+    "surface": "convex",
+    "name": "cheques:create",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/cheques.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "bankAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "billIds",
+        "table": "bills",
+        "array": true,
+        "optional": true
+      },
+      {
+        "path": "expenseReportId",
+        "table": "expenseReports",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "expenseAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "payableItemId",
+        "table": "payableItems",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "vendorId",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:cheques:forTransaction",
+    "surface": "convex",
+    "name": "cheques:forTransaction",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/cheques.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:cheques:nextNumber",
+    "surface": "convex",
+    "name": "cheques:nextNumber",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/cheques.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "bankAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:cheques:outstandingForAccount",
+    "surface": "convex",
+    "name": "cheques:outstandingForAccount",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/cheques.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "bankAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:cheques:payOptions",
+    "surface": "convex",
+    "name": "cheques:payOptions",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/cheques.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:cheques:register",
+    "surface": "convex",
+    "name": "cheques:register",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/cheques.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:cheques:stop",
+    "surface": "convex",
+    "name": "cheques:stop",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/cheques.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "cheques",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:cheques:unclear",
+    "surface": "convex",
+    "name": "cheques:unclear",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/cheques.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "cheques",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:cheques:update",
+    "surface": "convex",
+    "name": "cheques:update",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/cheques.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "cheques",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:cheques:voidCheque",
+    "surface": "convex",
+    "name": "cheques:voidCheque",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/cheques.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "cheques",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:commandMenuItems:listForScope",
     "surface": "convex",
     "name": "commandMenuItems:listForScope",
@@ -24000,6 +24293,180 @@
     ]
   },
   {
+    "key": "convex:padAgreements:approve",
+    "surface": "convex",
+    "name": "padAgreements:approve",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/padAgreements.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "padAgreements",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:padAgreements:discardChange",
+    "surface": "convex",
+    "name": "padAgreements:discardChange",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/padAgreements.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "padAgreements",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:padAgreements:end",
+    "surface": "convex",
+    "name": "padAgreements:end",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/padAgreements.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "padAgreements",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:padAgreements:forTransaction",
+    "surface": "convex",
+    "name": "padAgreements:forTransaction",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/padAgreements.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:padAgreements:forVendor",
+    "surface": "convex",
+    "name": "padAgreements:forVendor",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/padAgreements.ts",
+    "idArguments": [
+      {
+        "path": "vendorId",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:padAgreements:resolve",
+    "surface": "convex",
+    "name": "padAgreements:resolve",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/padAgreements.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "agreementId",
+        "table": "padAgreements",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:padAgreements:save",
+    "surface": "convex",
+    "name": "padAgreements:save",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/padAgreements.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "padAgreements",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "vendorId",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "bankAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:padAgreements:scan",
+    "surface": "convex",
+    "name": "padAgreements:scan",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/padAgreements.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:padAgreements:workspace",
+    "surface": "convex",
+    "name": "padAgreements:workspace",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/padAgreements.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:paperless:authorizeMeetingImport",
     "surface": "convex",
     "name": "paperless:authorizeMeetingImport",
@@ -30155,6 +30622,130 @@
       {
         "path": "societyId",
         "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:remittanceAdvice:forRecord",
+    "surface": "convex",
+    "name": "remittanceAdvice:forRecord",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/remittanceAdvice.ts",
+    "idArguments": [
+      {
+        "path": "billId",
+        "table": "bills",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "expenseReportId",
+        "table": "expenseReports",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "batchId",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:remittanceAdvice:get",
+    "surface": "convex",
+    "name": "remittanceAdvice:get",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/remittanceAdvice.ts",
+    "idArguments": [
+      {
+        "path": "ids",
+        "table": "remittanceAdvices",
+        "array": true,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:remittanceAdvice:send",
+    "surface": "convex",
+    "name": "remittanceAdvice:send",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/remittanceAdvice.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "remittanceAdvices",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:remittanceAdvice:setDefault",
+    "surface": "convex",
+    "name": "remittanceAdvice:setDefault",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/remittanceAdvice.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:remittanceAdvice:settings",
+    "surface": "convex",
+    "name": "remittanceAdvice:settings",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/remittanceAdvice.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:remittanceAdvice:setVendorSetting",
+    "surface": "convex",
+    "name": "remittanceAdvice:setVendorSetting",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/remittanceAdvice.ts",
+    "idArguments": [
+      {
+        "path": "vendorId",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:remittanceAdvice:skip",
+    "surface": "convex",
+    "name": "remittanceAdvice:skip",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/remittanceAdvice.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "remittanceAdvices",
         "array": false,
         "optional": false
       }
@@ -41740,6 +42331,274 @@
       {
         "path": "societyId",
         "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:cheques:backfill",
+    "surface": "portable",
+    "name": "cheques:backfill",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:cheques:clear",
+    "surface": "portable",
+    "name": "cheques:clear",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "cheques",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "financialTransactionId",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:cheques:clearMany",
+    "surface": "portable",
+    "name": "cheques:clearMany",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:cheques:create",
+    "surface": "portable",
+    "name": "cheques:create",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "bankAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "billIds",
+        "table": "bills",
+        "array": true,
+        "optional": true
+      },
+      {
+        "path": "expenseReportId",
+        "table": "expenseReports",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "expenseAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "accountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "payableItemId",
+        "table": "payableItems",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "vendorId",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:cheques:forTransaction",
+    "surface": "portable",
+    "name": "cheques:forTransaction",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:cheques:nextNumber",
+    "surface": "portable",
+    "name": "cheques:nextNumber",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "bankAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:cheques:outstandingForAccount",
+    "surface": "portable",
+    "name": "cheques:outstandingForAccount",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "bankAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:cheques:payOptions",
+    "surface": "portable",
+    "name": "cheques:payOptions",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:cheques:register",
+    "surface": "portable",
+    "name": "cheques:register",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:cheques:stop",
+    "surface": "portable",
+    "name": "cheques:stop",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "cheques",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:cheques:unclear",
+    "surface": "portable",
+    "name": "cheques:unclear",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "cheques",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:cheques:update",
+    "surface": "portable",
+    "name": "cheques:update",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "cheques",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:cheques:voidCheque",
+    "surface": "portable",
+    "name": "cheques:voidCheque",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "cheques",
         "array": false,
         "optional": false
       }
@@ -56974,6 +57833,180 @@
     ]
   },
   {
+    "key": "portable:padAgreements:approve",
+    "surface": "portable",
+    "name": "padAgreements:approve",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "padAgreements",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:padAgreements:discardChange",
+    "surface": "portable",
+    "name": "padAgreements:discardChange",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "padAgreements",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:padAgreements:end",
+    "surface": "portable",
+    "name": "padAgreements:end",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "padAgreements",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:padAgreements:forTransaction",
+    "surface": "portable",
+    "name": "padAgreements:forTransaction",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:padAgreements:forVendor",
+    "surface": "portable",
+    "name": "padAgreements:forVendor",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "vendorId",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:padAgreements:resolve",
+    "surface": "portable",
+    "name": "padAgreements:resolve",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "agreementId",
+        "table": "padAgreements",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:padAgreements:save",
+    "surface": "portable",
+    "name": "padAgreements:save",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "id",
+        "table": "padAgreements",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "vendorId",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "bankAccountId",
+        "table": "financialAccounts",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:padAgreements:scan",
+    "surface": "portable",
+    "name": "padAgreements:scan",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:padAgreements:workspace",
+    "surface": "portable",
+    "name": "padAgreements:workspace",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:paperless:authorizeMeetingImport",
     "surface": "portable",
     "name": "paperless:authorizeMeetingImport",
@@ -61019,6 +62052,130 @@
       {
         "path": "societyId",
         "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:remittanceAdvice:forRecord",
+    "surface": "portable",
+    "name": "remittanceAdvice:forRecord",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "billId",
+        "table": "bills",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "expenseReportId",
+        "table": "expenseReports",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "batchId",
+        "table": "paymentBatches",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:remittanceAdvice:get",
+    "surface": "portable",
+    "name": "remittanceAdvice:get",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "ids",
+        "table": "remittanceAdvices",
+        "array": true,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:remittanceAdvice:send",
+    "surface": "portable",
+    "name": "remittanceAdvice:send",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "remittanceAdvices",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:remittanceAdvice:setDefault",
+    "surface": "portable",
+    "name": "remittanceAdvice:setDefault",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:remittanceAdvice:settings",
+    "surface": "portable",
+    "name": "remittanceAdvice:settings",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:remittanceAdvice:setVendorSetting",
+    "surface": "portable",
+    "name": "remittanceAdvice:setVendorSetting",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "vendorId",
+        "table": "accountingCounterparties",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:remittanceAdvice:skip",
+    "surface": "portable",
+    "name": "remittanceAdvice:skip",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "remittanceAdvices",
         "array": false,
         "optional": false
       }
