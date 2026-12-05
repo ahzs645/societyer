@@ -6,6 +6,7 @@
  */
 import type { XlsxColumn, XlsxRowInput, XlsxSheet } from "../../../lib/xlsx/types";
 import type { GeneralLedgerReport, GeneralLedgerRow, GroupedGeneralLedger } from "../../../../shared/booksReports";
+import { journalNumberOf } from "../../../../shared/journalNumbers";
 
 export function accountLabel(account: { code?: string | null; name: string }) {
   return account.code ? `${account.code} · ${account.name}` : account.name;
@@ -25,6 +26,7 @@ export function generalLedgerSheet(report: GeneralLedgerReport, title: string[])
   const money = (header: string): XlsxColumn => ({ header, type: "accounting", cents: true, currency: report.currency });
   const columns: XlsxColumn[] = [
     { header: "Date", type: "date" },
+    { header: "Entry" },
     { header: "Ledger account" },
     { header: "Contra account(s)" },
     { header: "Memo / description" },
@@ -35,12 +37,13 @@ export function generalLedgerSheet(report: GeneralLedgerReport, title: string[])
   ];
   const rows: XlsxRowInput[] = [];
   if (report.account) {
-    rows.push({ cells: [report.from, "Opening balance", "", "", "", null, null, report.account.openingBalanceCents], style: "subtotal" });
+    rows.push({ cells: [report.from, "", "Opening balance", "", "", "", null, null, report.account.openingBalanceCents], style: "subtotal" });
   }
   for (const row of report.rows) {
     const description = lineDescription(row);
     rows.push([
       row.date,
+      journalNumberOf(row) ?? "",
       accountLabel(row.account),
       contraLabel(row),
       description ? `${row.memo} — ${description}` : row.memo || description || "",
@@ -50,9 +53,9 @@ export function generalLedgerSheet(report: GeneralLedgerReport, title: string[])
       ...(withBalance ? [row.balanceCents ?? null] : []),
     ]);
   }
-  rows.push({ cells: ["", "Totals", "", "", "", report.totals.debitCents, report.totals.creditCents, ...(withBalance ? [null] : [])], style: "total" });
+  rows.push({ cells: ["", "", "Totals", "", "", "", report.totals.debitCents, report.totals.creditCents, ...(withBalance ? [null] : [])], style: "total" });
   if (report.account) {
-    rows.push({ cells: [report.to, "Closing balance", "", "", "", null, null, report.account.closingBalanceCents], style: "subtotal" });
+    rows.push({ cells: [report.to, "", "Closing balance", "", "", "", null, null, report.account.closingBalanceCents], style: "subtotal" });
   }
   return { name: "General ledger", columns, rows, title };
 }
@@ -82,7 +85,7 @@ export function groupedLedgerSheet(report: GroupedGeneralLedger, title: string[]
       const description = lineDescription(row);
       rows.push([
         row.date,
-        row.entryNumber ? `#${row.entryNumber}` : "",
+        journalNumberOf(row) ?? "",
         contraLabel(row),
         description ? `${row.memo} — ${description}` : row.memo || description || "",
         row.counterparty ?? "",

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import { Ban, Copy, Lock, Pencil, Undo2 } from "lucide-react";
 import { api } from "@/lib/convexApi";
@@ -19,6 +18,7 @@ import type { JournalRecord } from "./registerRecords";
 import type { JournalLinkOptions } from "./useJournalLinkOptions";
 import { JournalAttachmentList, JournalAttachmentsField, useDocumentTitles } from "./JournalAttachmentsField";
 import { nextPeriodStart } from "../reports/reportPeriods";
+import { JournalEntryLink } from "../components/JournalNumber";
 
 /** One line of `accounting.journalEntry` (the Convex wrapper is typed `any`). */
 export type JournalLineDetail = {
@@ -65,7 +65,6 @@ export type AccountLookup = ReadonlyMap<string, { code?: string | null; name: st
 export const STATUS_TONE: Record<string, ToneVariant> = { posted: "success", draft: "warn", void: "neutral" };
 const BASIS_LABEL: Record<string, string> = { both: "Cash and accrual", "accrual-only": "Accrual only", "cash-only": "Cash only" };
 
-const entryHref = (id: string) => `/app/financials/journal-entries?entry=${encodeURIComponent(id)}`;
 
 /**
  * Reverse a posted entry on a chosen date (the first day of the next month
@@ -216,11 +215,12 @@ export function JournalEntryDrawer({ record, accounts, links, canWrite, closeDat
   return (
     <RecordPanel
       recordId={String(record._id)}
-      kind="Journal entry"
+      kind={record.entryNumber ? `Journal entry ${record.entryNumber}` : "Journal entry"}
       noun="entry"
       title={record.memo}
+      titleText={record.entryNumber ? `${record.entryNumber} ${record.memo}` : record.memo}
       status={<Badge tone={STATUS_TONE[record.status] ?? "neutral"}>{humanise(record.status)}</Badge>}
-      meta={[formatDate(record.date), record.entryNumber].filter(Boolean).join(" · ")}
+      meta={formatDate(record.date)}
       onClose={onClose}
       footerNote={blocked && canWrite ? blocked : undefined}
       primaryAction={canWrite ? (
@@ -256,7 +256,6 @@ export function JournalEntryDrawer({ record, accounts, links, canWrite, closeDat
       <dl className="books-register__facts">
         <div><dt>Date</dt><dd>{formatDate(record.date)}</dd></div>
         <div><dt>Amount</dt><dd><Money cents={record.amountCents} currency={currency} /></dd></div>
-        {record.entryNumber && <div><dt>Entry number</dt><dd>{record.entryNumber}</dd></div>}
         {record.reference && <div><dt>Reference</dt><dd>{record.reference}</dd></div>}
         {entry?.fiscalYear && <div><dt>Fiscal year</dt><dd>{entry.fiscalYear}</dd></div>}
         <div><dt>Basis</dt><dd>{BASIS_LABEL[record.basis] ?? humanise(record.basis)}</dd></div>
@@ -265,8 +264,8 @@ export function JournalEntryDrawer({ record, accounts, links, canWrite, closeDat
         )}
         {entry?.postedAtISO && <div><dt>Posted</dt><dd>{entry.postedByName ? `${entry.postedByName}, ` : ""}{formatDateTime(entry.postedAtISO)}</dd></div>}
         {entry?.voidedAtISO && <div><dt>Voided</dt><dd>{formatDateTime(entry.voidedAtISO)}</dd></div>}
-        {entry?.reversedByEntryId && <div><dt>Reversed by</dt><dd><Link to={entryHref(entry.reversedByEntryId)}>The reversing entry</Link></dd></div>}
-        {entry?.reversesEntryId && <div><dt>Reverses</dt><dd><Link to={entryHref(entry.reversesEntryId)}>The original entry</Link></dd></div>}
+        {entry?.reversedByEntryId && <div><dt>Reversed by</dt><dd><JournalEntryLink entryId={entry.reversedByEntryId} fallback="The reversing entry" /></dd></div>}
+        {entry?.reversesEntryId && <div><dt>Reverses</dt><dd><JournalEntryLink entryId={entry.reversesEntryId} fallback="The original entry" /></dd></div>}
       </dl>
       {lockReason && !canWrite && <p className="muted books-register__note">{lockReason}</p>}
 

@@ -1,5 +1,6 @@
 import { COMPARISON_CURRENT, COMPARISON_PRIOR, TRIAL_CREDIT, TRIAL_DEBIT, type BooksReport, type BooksReportRow, type ComparisonReport, type GeneralLedgerReport, type GroupedGeneralLedger, type TrialBalanceReport } from "../../../../shared/booksReports";
 import type { BrandedReportChart, BrandedReportData, BrandedReportRow } from "./brandedReportTypes";
+import { journalNumberOf } from "../../../../shared/journalNumbers";
 import { accountLabel, contraLabel, lineDescription } from "./generalLedgerExport";
 
 const monetary = (value: number | undefined, currency: string) => value === undefined ? "" : new Intl.NumberFormat("en-CA", { style: "currency", currency }).format(value / 100);
@@ -75,21 +76,21 @@ export function groupedLedgerPdfData(report: GroupedGeneralLedger, subtitle: str
   const rows: BrandedReportRow[] = [];
   for (const group of report.groups) {
     const id = group.account.accountId;
-    rows.push({ key: `${id}:head`, kind: "section", cells: [accountLabel(group.account), "", "", "", "", "", ""] });
-    rows.push({ key: `${id}:opening`, kind: "subtotal", depth: 1, cells: [report.from, "Opening balance", "", "", "", "", money(group.openingBalanceCents)] });
+    rows.push({ key: `${id}:head`, kind: "section", cells: [accountLabel(group.account), "", "", "", "", "", "", ""] });
+    rows.push({ key: `${id}:opening`, kind: "subtotal", depth: 1, cells: [report.from, "", "Opening balance", "", "", "", "", money(group.openingBalanceCents)] });
     rows.push(...group.rows.map((row) => ({
       key: row.lineId,
       depth: 1,
-      cells: [row.date, contraLabel(row), [row.memo, lineDescription(row)].filter(Boolean).join(" — "), row.counterparty ?? "", row.debitCents ? money(row.debitCents) : "", row.creditCents ? money(row.creditCents) : "", money(row.balanceCents)],
+      cells: [row.date, journalNumberOf(row) ?? "", contraLabel(row), [row.memo, lineDescription(row)].filter(Boolean).join(" — "), row.counterparty ?? "", row.debitCents ? money(row.debitCents) : "", row.creditCents ? money(row.creditCents) : "", money(row.balanceCents)],
     })));
-    rows.push({ key: `${id}:total`, kind: "subtotal", depth: 1, cells: ["", "Total", "", "", money(group.debitCents), money(group.creditCents), ""] });
-    rows.push({ key: `${id}:closing`, kind: "subtotal", depth: 1, cells: [report.to, "Closing balance", "", "", "", "", money(group.closingBalanceCents)] });
+    rows.push({ key: `${id}:total`, kind: "subtotal", depth: 1, cells: ["", "", "Total", "", "", money(group.debitCents), money(group.creditCents), ""] });
+    rows.push({ key: `${id}:closing`, kind: "subtotal", depth: 1, cells: [report.to, "", "Closing balance", "", "", "", "", money(group.closingBalanceCents)] });
   }
-  rows.push({ key: "totals", kind: "total", cells: ["", "Totals", "", "", money(report.totals.debitCents), money(report.totals.creditCents), ""] });
+  rows.push({ key: "totals", kind: "total", cells: ["", "", "Totals", "", "", money(report.totals.debitCents), money(report.totals.creditCents), ""] });
   return {
     title: "General ledger", subtitle, currency: report.currency, filterSummary,
     columns: [
-      { key: "date", label: "Date", width: 0.9 }, { key: "contra", label: "Contra account(s)", width: 1.3 },
+      { key: "date", label: "Date", width: 0.9 }, { key: "entry", label: "Entry", width: 0.8 }, { key: "contra", label: "Contra account(s)", width: 1.3 },
       { key: "memo", label: "Memo / description", width: 1.9 }, { key: "party", label: "Vendor / customer", width: 1.2 },
       { key: "debit", label: "Debit", align: "right" }, { key: "credit", label: "Credit", align: "right" }, { key: "balance", label: "Balance", align: "right" },
     ],

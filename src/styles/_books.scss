@@ -11,3 +11,28 @@
   min-width: 0;
   margin-bottom: token('s-4');
 }
+
+// A journal entry's number ("JE-000123") wherever an entry is named
+// (src/features/financials/components/JournalNumber.tsx).
+.journal-number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.journal-number-finder {
+  width: 10em;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+// Books settings › Entry numbers (JournalNumbersSection.tsx).
+.journal-numbers-status {
+  display: grid;
+  gap: token('s-2');
+  p { margin: 0; }
+}
+.journal-numbers-status__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token('s-2');
+  margin-top: token('s-3');
+}

@@ -23,21 +23,23 @@ import { SectionTabs } from "../registers/SectionTabs";
 import { REVIEW_FLAG_HINT, REVIEW_FLAG_LABEL, humanise, SECTION_TAB_IDS, sectionCounts, sourceLabel, type SectionTab } from "../registers/registerModel";
 import { toJournalRecords, type JournalRecord, type JournalRegisterView } from "../registers/registerRecords";
 import { useJournalLinkOptions } from "../registers/useJournalLinkOptions";
+import { JournalNumber } from "../components/JournalNumber";
+import { JournalNumberGaps } from "../registers/JournalNumberGaps";
+import { useToast } from "../../../components/Toast";
 
 type ChartAccountRow = GridAccount & { currency?: string | null };
 type EditorState = { open: boolean; entry: JournalEntryDetail | null; copyOf?: JournalEntryDetail | null };
 
-/** Beside an open entry the register keeps its description, date, amount and status. */
-const JOURNAL_KEEP_COLUMNS = ["memo", "date", "amountCents", "status"] as const;
+/** Beside an open entry the register keeps its description, number, date, amount and status. */
+const JOURNAL_KEEP_COLUMNS = ["memo", "entryNumber", "date", "amountCents", "status"] as const;
 const JOURNAL_SUM_COLUMNS = ["amountCents"] as const;
 const JOURNAL_FORM_SHORTCUTS = [saveAndAddShortcutSection("journal entry")];
 
-/** Description cell: the memo, the entry number muted, and a lock for closed periods. */
+/** Description cell: the memo and a lock for closed periods (the number has its own column). */
 function MemoCell({ record }: { record: JournalRecord }) {
   return (
     <span className="books-register__memo">
       <span className="books-register__memo-text">{record.memo}</span>
-      {record.entryNumber && <span className="muted">#{record.entryNumber}</span>}
       {record.locked && (
         <span className="books-register__lock" title="Dated on or before the books close date">
           <Lock size={12} aria-label="Closed period" />
@@ -52,6 +54,8 @@ const renderJournalCell: RecordTableCellRenderer = ({ record, field }) => {
   switch (field.name) {
     case "memo":
       return <MemoCell record={row} />;
+    case "entryNumber":
+      return row.entryNumber ? <JournalNumber number={row.entryNumber} /> : <span className="muted" title="Older entries get their numbers in Books settings">—</span>;
     case "debitAccountNames":
       return <AccountRefList accounts={row.debitAccounts} />;
     case "creditAccountNames":
@@ -87,8 +91,8 @@ function renderJournalPhoneCard(record: JournalRecord, helpers?: RecordTableCard
       recordName={record.memo}
       badge={<Money cents={record.amountCents} currency={record.currency ?? undefined} />}
       meta={[
+        record.entryNumber ? <JournalNumber key="number" number={record.entryNumber} /> : "",
         formatDate(record.date),
-        record.entryNumber ? `#${record.entryNumber}` : "",
         record.status === "posted" ? "" : <Badge key="status" tone={STATUS_TONE[record.status] ?? "neutral"}>{humanise(record.status)}</Badge>,
       ]}
       detail={[`${record.debitAccountNames || "—"} → ${record.creditAccountNames || "—"}`]}
@@ -137,6 +141,21 @@ export function JournalEntriesPage() {
   useEffect(() => {
     if (register && entryParam && !records.some((row) => row._id === entryParam)) setEntryParam(null);
   }, [register, entryParam, records, setEntryParam]);
+
+  // ?number=JE-000123 opens the same panel as ?entry=<id>.
+  const toast = useToast();
+  const numberParam = searchParams.get("number");
+  const byNumber = useQuery(api.accounting.findJournalEntryByNumber, society && numberParam ? { societyId: society._id, number: numberParam } : "skip") as { entryId: string } | null | undefined;
+  useEffect(() => {
+    if (!numberParam || byNumber === undefined) return;
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.delete("number");
+      if (byNumber) next.set("entry", byNumber.entryId);
+      return next;
+    }, { replace: true });
+    if (!byNumber) toast.info(`No journal entry ${numberParam.trim().slice(0, 40)}`, "Check the number, or search the list.");
+  }, [numberParam, byNumber, setSearchParams, toast]);
 
   const openNew = useCallback(() => setEditor({ open: true, entry: null }), []);
   useCreateIntent("new-journal", "financials:write", openNew);
@@ -242,6 +261,8 @@ export function JournalEntriesPage() {
           )
         }
       />
+
+      <JournalNumberGaps societyId={society._id} onOpenEntry={openRecord} />
 
       {selected && (
         <JournalEntryDrawer

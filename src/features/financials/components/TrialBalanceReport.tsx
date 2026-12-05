@@ -37,11 +37,12 @@ export function ledgerLineToDrilldownItem(line: LedgerLine, fundNames: Map<strin
     id: String(line._id),
     date: line.entry.date,
     primary: line.entry.memo || line.description || "Journal entry",
-    secondary: [line.entry.entryNumber, line.description && line.description !== line.entry.memo ? line.description : null].filter(Boolean).join(" · ") || undefined,
+    secondary: line.description && line.description !== line.entry.memo ? line.description : undefined,
     tags,
     debitCents: line.side === "debit" ? line.amountCents : undefined,
     creditCents: line.side === "credit" ? line.amountCents : undefined,
     ledgerHref: `/app/financials/journal-entries?entry=${encodeURIComponent(String(line.journalEntryId))}`,
+    entryNumber: line.entry.entryNumber || undefined,
     transactionHref: line.financialTransactionId
       ? `/app/financials?tab=transactions&transaction=${encodeURIComponent(String(line.financialTransactionId))}`
       : undefined,

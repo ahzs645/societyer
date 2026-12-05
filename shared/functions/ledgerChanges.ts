@@ -7,6 +7,7 @@ import type { PortableDoc, PortableQueryCtx } from "../portable/ctx";
 import { describeClosedContext, LEDGER_RECORD_TABLES, type ClosedContext } from "../ledgerChanges";
 import { requireFinancePermission } from "./financeAccess";
 import { AUDIT_EXPORT_PAGE_SIZE, AUDIT_LIST_PAGE_SIZE, LEDGER_CHANGE_CSV_HEADER, LEDGER_RECORD_LABELS, assertDateFilter, auditCsvLines, ledgerChangeCsvRow, rangeEndISO, rangeStartISO } from "../auditExport";
+import { formatJournalNumber, journalNumberOf } from "../journalNumbers";
 
 type ChangeRow = PortableDoc & {
   recordTable: string;
@@ -26,6 +27,8 @@ type ChangeRow = PortableDoc & {
   changedFields?: string[];
   closedContext?: ClosedContext[];
   afterClose?: boolean;
+  /** A deleted journal entry's place in the number run. */
+  entrySequence?: number;
 };
 
 export type LedgerChangeView = {
@@ -84,6 +87,28 @@ function view(row: ChangeRow, withSnapshots: boolean): LedgerChangeView {
 const newestFirst = (a: ChangeRow, b: ChangeRow) => String(b.atISO).localeCompare(String(a.atISO));
 
 /**
+ * Journal entry rows named by the entry's number as it is now ("JE-000123
+ * Accrue audit fee"), including rows written before entries had numbers and
+ * rows for an entry since deleted (its number is on the row). Reads each
+ * entry once; a page is at most AUDIT_EXPORT_PAGE_SIZE rows.
+ */
+async function withEntryNumbers(ctx: PortableQueryCtx, societyId: string, rows: ChangeRow[]): Promise<ChangeRow[]> {
+  const numbers = new Map<string, string | null>();
+  for (const row of rows) {
+    if (row.recordTable !== "journalEntries" || numbers.has(String(row.recordId))) continue;
+    const entry = await ctx.db.get<PortableDoc & { societyId?: string; entryNumber?: string }>(String(row.recordId), "journalEntries");
+    numbers.set(String(row.recordId), entry && String(entry.societyId) === societyId ? journalNumberOf(entry) : null);
+  }
+  return rows.map((row) => {
+    if (row.recordTable !== "journalEntries") return row;
+    const number = numbers.get(String(row.recordId)) ?? (typeof row.entrySequence === "number" ? formatJournalNumber(row.entrySequence) : null);
+    const label = String(row.recordLabel ?? "").replace(/^#\S+\s+/, "");
+    if (!number || label.startsWith(number)) return row;
+    return { ...row, recordLabel: `${number} ${label}`.trim().slice(0, 200) };
+  });
+}
+
+/**
  * The history of one record. A bill or invoice also lists the journal entries
  * it posted and voided; a journal entry also lists the entry that reversed it.
  */
@@ -114,7 +139,7 @@ export async function forRecordPortable(
       }
     }
   }
-  return rows.sort(newestFirst).slice(0, MAX_ROWS).map((row) => view(row, true));
+  return (await withEntryNumbers(ctx, societyId, rows.sort(newestFirst).slice(0, MAX_ROWS))).map((row) => view(row, true));
 }
 
 /** The latest changes to the books, newest first. */
@@ -126,7 +151,7 @@ export async function recentPortable(ctx: PortableQueryCtx, { societyId, limit }
     .withIndex("by_society_at", (q) => q.eq("societyId", societyId))
     .order("desc")
     .take(take);
-  return rows.map((row) => view(row, false));
+  return (await withEntryNumbers(ctx, societyId, rows)).map((row) => view(row, false));
 }
 
 /* ------------------------------------------- the change log page and export */
@@ -191,7 +216,7 @@ export async function logPortable(
     ctx.db.query("users").withIndex("by_society", (q) => q.eq("societyId", args.societyId)).collect(),
   ]);
   return {
-    rows: page.page.map((row) => view(row, true)),
+    rows: (await withEntryNumbers(ctx, args.societyId, page.page)).map((row) => view(row, true)),
     nextCursor: page.isDone ? null : page.continueCursor,
     people: users
       .map((user) => ({ _id: String(user._id), name: String(user.displayName ?? user.email ?? "Member") }))
@@ -212,7 +237,7 @@ export async function exportPagePortable(
   await requireFinancePermission(ctx, args.societyId, "financials:read");
   await requireFinancePermission(ctx, args.societyId, "financials:export");
   const page = await changeLogPage(ctx, args, args.cursor ?? null, AUDIT_EXPORT_PAGE_SIZE);
-  const rows = page.page.map((row) => ledgerChangeCsvRow({
+  const rows = (await withEntryNumbers(ctx, args.societyId, page.page)).map((row) => ledgerChangeCsvRow({
     ...row,
     recordId: String(row.recordId),
     subjectId: row.subjectId ? String(row.subjectId) : null,

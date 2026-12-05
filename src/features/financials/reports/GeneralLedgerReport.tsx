@@ -11,6 +11,7 @@ import { useCompleteBooks } from "./useCompleteBooks";
 import { GroupedLedgerTable } from "./GroupedLedgerTable";
 import { LedgerEntryPanel } from "./LedgerEntryPanel";
 import { LedgerFilterControls, type LedgerFilterValues } from "./LedgerFilterControls";
+import { JournalNumberFinder } from "../components/JournalNumber";
 import { ReportPdfDownload } from "./ReportPdfDownload";
 import { SheetDownloadMenu } from "./SheetDownloadMenu";
 import { groupedLedgerPdfData } from "./brandedReportData";
@@ -144,6 +145,7 @@ export function GeneralLedgerReport({
         onCounterparties={(next) => update({ cp: next.join(",") || null })}
         onSources={(next) => update({ src: next.join(",") || null })}
         onAmount={(min, max) => update({ min: min == null ? null : String(min), max: max == null ? null : String(max) })}
+        extra={<JournalNumberFinder onFound={setOpenEntry} />}
       />
       <ReportFilterControls
         basis={state.basis}

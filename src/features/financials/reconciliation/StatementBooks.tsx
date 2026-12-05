@@ -13,6 +13,7 @@ import { useToast } from "../../../components/Toast";
 import { formatDate, pluralize } from "../../../lib/format";
 import { NOT_RECORDED_REASONS } from "../../../../shared/reconciliationBooks";
 import type { StatementBookItem, StatementData, StatementUnrecordedRow } from "./types";
+import { JournalNumber } from "../components/JournalNumber";
 
 type BooksTab = "outstanding" | "unrecorded" | "cleared";
 
@@ -283,6 +284,7 @@ export function StatementBooks({
             onOpen={openEntry}
             renderCell={({ record, field }) => {
               if (field.name === "amountCents") return <Money cents={record.amountCents} currency={currency} />;
+              if (field.name === "description" && record.entryNumber) return <span className="recon-books__entry"><JournalNumber number={record.entryNumber} /> {record.description}</span>;
               return undefined;
             }}
             renderRowActions={(record) =>
@@ -297,7 +299,7 @@ export function StatementBooks({
               <RecordTablePhoneCard
                 title={record.description}
                 badge={<Money cents={record.amountCents} currency={currency} />}
-                meta={[formatDate(record.date), record.kind === "payment" ? "Outstanding payment" : "Deposit in transit"]}
+                meta={[record.entryNumber ? <JournalNumber key="number" number={record.entryNumber} /> : "", formatDate(record.date), record.kind === "payment" ? "Outstanding payment" : "Deposit in transit"]}
                 detail={[record.clears]}
                 onOpen={openCard}
                 selecting={selecting}

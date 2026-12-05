@@ -28,6 +28,7 @@ import { TaxBreakdown } from "../financials/salesTax/TaxCodeControls";
 import { lineGrossCents, taxCodeLabel } from "../../../shared/salesTax/taxCodes";
 import { errorMessage, type BillRow, type BillsWorkspace } from "./types";
 import { displayProviderExternalId } from "../../../shared/providerExternalIds";
+import { JournalEntryLink } from "../financials/components/JournalNumber";
 
 const EVENT_DOT: Record<string, string> = {
   approved: "approved",
@@ -313,7 +314,7 @@ export function BillDetailDrawer({
         )}
         {bill.journalEntryId && (
           <p className="muted bill-detail__posting">
-            Posted {formatDate(bill.billDate)}: debit the accounts above, credit {workspace.accounts.payables?.label ?? "Accounts payable"}.{bill.taxItcAccountId ? " The GST/HST went to GST/HST paid on purchases, to claim back on the GST/HST return." : ""} <Link to={`/app/financials/journal-entries?entry=${encodeURIComponent(String(bill.journalEntryId))}`}>Open the journal entry</Link>
+            Posted {formatDate(bill.billDate)}: debit the accounts above, credit {workspace.accounts.payables?.label ?? "Accounts payable"}.{bill.taxItcAccountId ? " The GST/HST went to GST/HST paid on purchases, to claim back on the GST/HST return." : ""} <JournalEntryLink entryId={String(bill.journalEntryId)} fallback="Open the journal entry" />
           </p>
         )}
       </section>

@@ -8,11 +8,12 @@ import { useIsMobile } from "../../../lib/useIsMobile";
 import type { GeneralLedgerAccountGroup, GeneralLedgerRow, GroupedGeneralLedger } from "../../../../shared/booksReports";
 import { accountLabel, contraLabel, lineDescription } from "./generalLedgerExport";
 import { TagChips } from "../transactions/TagPicker";
+import { JournalNumber } from "../components/JournalNumber";
 import type { FinanceTagsApi } from "../transactions/useFinanceTags";
 
 /** Lines shown per account before "Show all". */
 const GROUP_PAGE = 100;
-const COLUMN_COUNT = 8;
+const COLUMN_COUNT = 9;
 
 const transactionHref = (transactionId: string) => `/app/financials?tab=transactions&transaction=${encodeURIComponent(transactionId)}`;
 
@@ -34,10 +35,10 @@ const LedgerLine = memo(function LedgerLine({ row, currency, tags, onOpen }: { r
           {formatDate(row.date)}
         </button>
       </td>
+      <td className="books-ledger__entry"><JournalNumber number={row.entryNumber} /></td>
       <td className="books-ledger__memo">
         <span className="books-ledger__truncate">{row.memo || description || "—"}</span>
         {row.memo && description && <span className="books-ledger__truncate table__sub">{description}</span>}
-        {row.entryNumber && <span className="table__sub muted">#{row.entryNumber}</span>}
         {row.tagIds?.length ? <TagChips tagIds={row.tagIds} tags={tags} /> : null}
       </td>
       <td className="books-ledger__contra" title={contra || undefined}>
@@ -63,7 +64,7 @@ function BalanceRow({ label, date, cents, currency }: { label: string; date: str
   return (
     <tr className="books-ledger__balance-row">
       <td className="books-ledger__date">{formatDate(date)}</td>
-      <th scope="row" colSpan={5}>{label}</th>
+      <th scope="row" colSpan={6}>{label}</th>
       <td className="num"><Money cents={cents} currency={currency} negativeStyle="parentheses" /></td>
       <td />
     </tr>
@@ -93,6 +94,7 @@ function LedgerTable({ report, tags, caption, expanded, onShowAll, onOpen }: { r
         <thead>
           <tr>
             <th scope="col">Date</th>
+            <th scope="col">Entry</th>
             <th scope="col">Memo / description</th>
             <th scope="col">Contra account(s)</th>
             <th scope="col">Vendor / customer</th>
@@ -120,6 +122,7 @@ function LedgerTable({ report, tags, caption, expanded, onShowAll, onOpen }: { r
               )}
               <tr className="books-ledger__group-total">
                 <td />
+                <td />
                 <th scope="row" colSpan={3}>Total {accountLabel(group.account)}</th>
                 <td className="num"><Money cents={group.debitCents} currency={currency} /></td>
                 <td className="num"><Money cents={group.creditCents} currency={currency} /></td>
@@ -132,7 +135,7 @@ function LedgerTable({ report, tags, caption, expanded, onShowAll, onOpen }: { r
         })}
         <tfoot>
           <tr>
-            <th scope="row" colSpan={4}>Totals, {pluralize(report.totals.lineCount, "line")}</th>
+            <th scope="row" colSpan={5}>Totals, {pluralize(report.totals.lineCount, "line")}</th>
             <td className="num"><Money cents={report.totals.debitCents} currency={currency} /></td>
             <td className="num"><Money cents={report.totals.creditCents} currency={currency} /></td>
             <td />
@@ -170,7 +173,7 @@ function LedgerCards({ report, expanded, onShowAll, onOpen }: { report: GroupedG
                   const debit = row.debitCents > 0;
                   return (
                     <li key={row.lineId}>
-                      <button type="button" className="ledger-cards__card" onClick={() => onOpen(row.entryId)} aria-label={`${formatDate(row.date)}, ${row.memo || description || "journal entry"}: open entry`}>
+                      <button type="button" className="ledger-cards__card" onClick={() => onOpen(row.entryId)} aria-label={`${formatDate(row.date)}, ${row.memo || description || "journal entry"}: open entry${row.entryNumber ? ` ${row.entryNumber}` : ""}`}>
                         <span className="ledger-cards__line1">
                           <span className="ledger-cards__desc">{row.memo || description || "Journal entry"}</span>
                           <span className="ledger-cards__amount">
@@ -178,7 +181,7 @@ function LedgerCards({ report, expanded, onShowAll, onOpen }: { report: GroupedG
                           </span>
                         </span>
                         <span className="ledger-cards__line2 muted">
-                          <span>{formatDate(row.date)}{row.counterparty ? ` · ${row.counterparty}` : ""}</span>
+                          <span>{formatDate(row.date)}{row.entryNumber ? <> · <JournalNumber number={row.entryNumber} /></> : null}{row.counterparty ? ` · ${row.counterparty}` : ""}</span>
                           <span>Bal <Money cents={row.balanceCents ?? null} currency={currency} negativeStyle="parentheses" /></span>
                         </span>
                       </button>
