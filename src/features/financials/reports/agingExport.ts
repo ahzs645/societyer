@@ -26,12 +26,15 @@ export function agingSheet(report: AgingReport, title: string[]): XlsxSheet {
     { header: "Due", type: "date" },
     { header: agingAgeLabel(report), type: "integer" },
     ...report.buckets.map((bucket) => money(bucket.label)),
-    money("Total"),
+    // Receivables: customers' unapplied credit, in the total so it ties to receivables less credits.
+    ...(report.hasCredits ? [money("Unapplied credit")] : []),
+    money(report.hasCredits ? "Net owed" : "Total"),
     { header: "% of total", type: "percent" },
   ];
+  const credit = (cents: number) => (report.hasCredits ? [cents || null] : []);
   const rows: XlsxRowInput[] = [];
   for (const row of report.rows) {
-    rows.push({ cells: [row.name, "", null, null, null, ...report.buckets.map((bucket) => row.values[bucket.id] || null), row.totalCents, row.share], style: "subtotal" });
+    rows.push({ cells: [row.name, "", null, null, null, ...report.buckets.map((bucket) => row.values[bucket.id] || null), ...credit(row.unappliedCreditCents), row.totalCents, row.share], style: "subtotal" });
     for (const document of row.documents) {
       rows.push([
         { value: row.name, indent: 1 },
@@ -40,29 +43,31 @@ export function agingSheet(report: AgingReport, title: string[]): XlsxSheet {
         document.dueDate || null,
         document.ageDays,
         ...report.buckets.map((bucket) => (bucket.id === document.bucketId ? document.openCents : null)),
+        ...credit(0),
         document.openCents,
         null,
       ]);
     }
   }
-  rows.push({ cells: ["Total", "", null, null, null, ...report.buckets.map((bucket) => report.totals.values[bucket.id]), report.totals.totalCents, report.totals.totalCents ? 1 : null], style: "total" });
+  rows.push({ cells: ["Total", "", null, null, null, ...report.buckets.map((bucket) => report.totals.values[bucket.id]), ...credit(report.totals.unappliedCreditCents), report.totals.totalCents, report.totals.totalCents ? 1 : null], style: "total" });
   return { name: AGING_TITLES[report.kind], columns, rows, title };
 }
 
 export function agingPdfData(report: AgingReport, filterSummary: string[]): BrandedReportData {
   const money = (cents: number | undefined) => (cents ? new Intl.NumberFormat("en-CA", { style: "currency", currency: report.currency }).format(cents / 100) : "");
+  const credit = (cents: number) => (report.hasCredits ? [money(cents)] : []);
   const rows: BrandedReportRow[] = [];
   for (const row of report.rows) {
-    rows.push({ key: row.key, kind: "subtotal", cells: [row.name, ...report.buckets.map((bucket) => money(row.values[bucket.id])), money(row.totalCents) || "$0.00", percentText(row.share)] });
+    rows.push({ key: row.key, kind: "subtotal", cells: [row.name, ...report.buckets.map((bucket) => money(row.values[bucket.id])), ...credit(row.unappliedCreditCents), money(row.totalCents) || "$0.00", percentText(row.share)] });
     for (const document of row.documents) {
       rows.push({
         key: `${row.key}:${document.id}`,
         depth: 1,
-        cells: [`${document.number} · due ${document.dueDate}`, ...report.buckets.map((bucket) => (bucket.id === document.bucketId ? money(document.openCents) : "")), money(document.openCents), ""],
+        cells: [`${document.number} · due ${document.dueDate}`, ...report.buckets.map((bucket) => (bucket.id === document.bucketId ? money(document.openCents) : "")), ...credit(0), money(document.openCents), ""],
       });
     }
   }
-  rows.push({ key: "total", kind: "total", cells: ["Total", ...report.buckets.map((bucket) => money(report.totals.values[bucket.id])), money(report.totals.totalCents) || "$0.00", report.totals.totalCents ? "100.0%" : ""] });
+  rows.push({ key: "total", kind: "total", cells: ["Total", ...report.buckets.map((bucket) => money(report.totals.values[bucket.id])), ...credit(report.totals.unappliedCreditCents), money(report.totals.totalCents) || "$0.00", report.totals.totalCents ? "100.0%" : ""] });
   return {
     title: AGING_TITLES[report.kind],
     subtitle: `As of ${report.asOf}`,
@@ -71,7 +76,8 @@ export function agingPdfData(report: AgingReport, filterSummary: string[]): Bran
     columns: [
       { key: "party", label: AGING_PARTY[report.kind], width: 2.2 },
       ...report.buckets.map((bucket) => ({ key: bucket.id, label: bucket.label, align: "right" as const })),
-      { key: "total", label: "Total", align: "right" },
+      ...(report.hasCredits ? [{ key: "credit", label: "Unapplied credit", align: "right" as const }] : []),
+      { key: "total", label: report.hasCredits ? "Net owed" : "Total", align: "right" },
       { key: "share", label: "% of total", align: "right" },
     ],
     rows,

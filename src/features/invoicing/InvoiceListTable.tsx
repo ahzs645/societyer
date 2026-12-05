@@ -119,6 +119,17 @@ function useImportLegacyInvoiceViews() {
   }, [societyId, mayImport, importViews]);
 }
 
+/** An open invoice whose customer holds unused credit that could pay it (shared/customerCredits.ts). */
+function creditMark(row: InvoiceRow): ReactNode {
+  const credit = row.availableCreditCents ?? 0;
+  if (credit <= 0 || row.balanceCents <= 0 || row.lifecycle === "void") return null;
+  return (
+    <span key="credit" className="invoice-table__tag invoice-table__tag--credit" title={`${row.billToName} has unused credit that could pay this invoice`}>
+      Credit <Money cents={credit} currency={row.currency} />
+    </span>
+  );
+}
+
 function itemsSummary(row: InvoiceRow) {
   return `${row.lines[0]?.item ?? ""}${row.lines.length > 1 ? ` +${row.lines.length - 1}` : ""}`;
 }
@@ -200,6 +211,7 @@ export function InvoiceListTable({
               <span className="invoice-status-cell">
                 <InvoiceStatusPill status={row.status} daysOverdue={row.daysOverdue} partial={row.paidCents > 0} />
                 <NeedsActionPill flags={row.needsAction} />
+                {creditMark(row)}
                 {row.lifecycle === "issued" && <span className="invoice-workflow__delivery muted">Sending not recorded</span>}
                 {row.clientResponse && <span className="invoice-workflow__delivery" title={row.clientResponse.note}>{CLIENT_RESPONSE_LABEL[row.clientResponse.response]}</span>}
               </span>
@@ -233,6 +245,7 @@ export function InvoiceListTable({
               <span key="number">{row.number}{row.seriesId && <span className="invoice-table__tag">Recurring</span>}</span>,
               `Due ${formatDate(row.dueDate)}`,
               split ? <span key="of">of <Money cents={row.totalCents} currency={row.currency} /></span> : "",
+              creditMark(row) ?? "",
             ]}
             detail={[itemsSummary(row)]}
             onOpen={open}

@@ -178,7 +178,7 @@ async function creditRefundCandidates(ctx: PortableQueryCtx, societyId: string, 
     out.push({
       kind: "credit_refund", id: credit._id, label: `Credit · ${credit.customerName}`,
       detail: `Received ${credit.date}${unlinked.length ? ` · refund of ${unlinked.map((refund) => `$${(refund.amountCents / 100).toFixed(2)}`).join(", ")} recorded without its bank line` : ""}`,
-      balanceCents: available, dueDate: credit.date, earliestDate: credit.date, name: credit.customerName, matchable: true,
+      balanceCents: available, dueDate: credit.date, earliestDate: credit.date, name: credit.customerName, matchable: true, customerKey: credit.customerKey,
     });
   }
   return out;

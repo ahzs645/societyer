@@ -73,7 +73,7 @@ import {
 import { assertInvoiceTaxPeriodOpen } from "./salesTaxLock";
 import { remainderAllocations, storedAllocations, type MatchAllocation } from "../bankMatching";
 import { assertCreditSettlementReversible, autoApplyCreditOnIssue, creditViews, loadCustomerCredits, syncCreditOnSettlementReversed, CREDIT_READ_LIMIT } from "./customerCredits";
-import { creditTotalsByCustomer, invoiceCustomerKey } from "../customerCredits";
+import { attachCustomerCredit, creditTotalsByCustomer, invoiceCustomerKey } from "../customerCredits";
 import { cleanCcEmails, cleanReminderOffsets, invoiceRecipients, reminderOffsetsOf } from "../invoiceReminders";
 import { queueReminderEmail, senderStatus, syncAutoReminderSchedule } from "./invoiceReminders";
 import { tagGroupLookup } from "../financeTags";
@@ -127,7 +127,6 @@ import {
   type InvoiceExternalDelivery,
   type InvoiceClientResponseKind,
   type InvoiceClientResponse,
-  type CustomerSummary,
 } from "../invoicing";
 
 type Row = { paymentMethods?: InvoiceReceivingMethod[]; paymentInstructions?: string; defaultPaymentMethodIds?: string[]; _id: string; societyId: string; [key: string]: any };
@@ -445,6 +444,7 @@ function ledgerView(lctx: InvoiceLedgerContext, catalog: Row[]) {
       receivable: fallback(findLedgerAccount("receivable", lctx.accounts)),
       taxPayable: fallback(findLedgerAccount("taxPayable", lctx.accounts)),
       deposit: fallback(findLedgerAccount("undeposited", lctx.accounts)),
+      customerCredits: fallback(findLedgerAccount("customerCredits", lctx.accounts)),
     },
   };
 }
@@ -753,7 +753,7 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
         .map(partyFromCounterparty)
         .sort((a, b) => a.name.localeCompare(b.name)),
     },
-    customers: withCustomerCredit(summarizeCustomers(decorated, (counterparties as Row[]).map(partyFromCounterparty)), creditTotals, lctx.workspaceCurrency),
+    customers: attachCustomerCredit(summarizeCustomers(decorated, (counterparties as Row[]).map(partyFromCounterparty)), credits, lctx.workspaceCurrency),
     customerCredits: creditViews(credits),
     customerCreditsTruncated: credits.length >= CREDIT_READ_LIMIT,
     transactions: moneyIn,
@@ -767,29 +767,6 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
       blockedCount: decorated.filter((invoice) => invoice.ledger.state === "blocked").length,
     },
   };
-}
-
-/**
- * Each customer's unused credit (books currency, where credits are kept), and
- * a row for anyone holding credit who has no invoice or saved record yet.
- */
-function withCustomerCredit(customers: CustomerSummary[], totals: ReturnType<typeof creditTotalsByCustomer>, currency: string): CustomerSummary[] {
-  const out = customers.map((customer) => ({ ...customer, creditCents: totals.get(`${customer.key}|${currency}`)?.availableCents ?? 0 }));
-  const known = new Set(out.map((customer) => customer.key));
-  for (const total of totals.values()) {
-    if (total.currency !== currency || known.has(total.customerKey)) continue;
-    const [kind, id] = total.customerKey.split(":", 2);
-    out.push({
-      key: total.customerKey,
-      name: total.name,
-      partyKind: kind === "member" ? "member" : kind === "organization" ? "organization" : "custom",
-      ...(kind === "member" ? { memberId: id } : kind === "organization" ? { counterpartyId: id } : {}),
-      invoiceCount: 0, billedCents: 0, outstandingCents: 0, overdueCents: 0,
-      creditCents: total.availableCents,
-    });
-    known.add(total.customerKey);
-  }
-  return out;
 }
 
 function feeForPlan(plan: Row, feePeriods: Row[], onDate: string): number {

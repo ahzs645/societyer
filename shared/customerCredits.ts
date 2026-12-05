@@ -27,7 +27,7 @@
  *
  * Money is integer cents. Dates are `YYYY-MM-DD`. Pure TypeScript.
  */
-import { partyKey } from "./invoicing";
+import { partyKey, type CustomerSummary } from "./invoicing";
 
 export const CUSTOMER_CREDIT_SOURCES = ["overpayment", "advance_deposit", "credit_note", "manual"] as const;
 export type CustomerCreditSource = (typeof CUSTOMER_CREDIT_SOURCES)[number];
@@ -202,6 +202,33 @@ export function creditHistory(credit: CustomerCreditLike): CreditHistoryEvent[] 
   if (credit.reversedDate) events.push({ key: `${credit._id}:reversed`, date: credit.reversedDate, kind: "reversed", label: credit.reversalReason ? `Reversed: ${credit.reversalReason}` : "Reversed", amountCents: -credit.amountCents });
   const order: Record<CreditHistoryEvent["kind"], number> = { received: 0, applied: 1, refunded: 1, application_reversed: 2, refund_reversed: 2, reversed: 3 };
   return events.sort((a, b) => a.date.localeCompare(b.date) || order[a.kind] - order[b.kind]);
+}
+
+/**
+ * Each customer's unused credit in one currency (`creditCents`), and a row
+ * for anyone holding credit who has no invoice or saved record yet.
+ */
+export function attachCustomerCredit<T extends CustomerSummary>(customers: ReadonlyArray<T>, credits: ReadonlyArray<CustomerCreditLike>, currency: string): Array<T | CustomerSummary> {
+  const totals = creditTotalsByCustomer(credits);
+  const out: Array<T | CustomerSummary> = customers.map((customer) => ({ ...customer, creditCents: totals.get(`${customer.key}|${currency}`)?.availableCents ?? 0 }));
+  const known = new Set(out.map((customer) => customer.key));
+  for (const total of totals.values()) {
+    if (total.currency !== currency || known.has(total.customerKey)) continue;
+    const [kind, id] = total.customerKey.split(":", 2);
+    out.push({
+      key: total.customerKey,
+      name: total.name,
+      partyKind: kind === "member" ? "member" : kind === "organization" ? "organization" : "custom",
+      ...(kind === "member" ? { memberId: id } : kind === "organization" ? { counterpartyId: id } : {}),
+      invoiceCount: 0,
+      billedCents: 0,
+      outstandingCents: 0,
+      overdueCents: 0,
+      creditCents: total.availableCents,
+    });
+    known.add(total.customerKey);
+  }
+  return out;
 }
 
 /* ---------------------------------------------------------------- aging */

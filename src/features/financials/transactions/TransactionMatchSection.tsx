@@ -12,9 +12,10 @@ import { formatMoney, parseMoneyInput } from "../../../lib/money";
 import { payRunHref } from "../../businessRegisters/payrollLinks";
 import { isSplittableMatchKind, type BankMatchKind } from "../../../../shared/bankMatching";
 import { notifyTransactionsChanged } from "./transactionSnapshotSync";
+import { DepositRemainderChooser, remainderRequest, NEW_CUSTOMER, type DepositRemainderOptions, type RemainderState } from "./DepositRemainderChooser";
 
 /** One record the line is applied to (invoices:bankMatch). */
-type Application = { kind: BankMatchKind; id: string; openId: string; label: string; amountCents: number; paymentKey?: string; canUnmatch: boolean };
+type Application = { kind: BankMatchKind; id: string; openId: string; label: string; amountCents: number; paymentKey?: string; canUnmatch: boolean; note?: string };
 
 /** An open record the line could settle, ranked with the reasons it is suggested. */
 type Candidate = {
@@ -31,6 +32,8 @@ type Candidate = {
   matchable: boolean;
   note?: string;
   pairsWithId?: string;
+  /** An invoice's customer, so the rest of the deposit defaults to them as credit. */
+  customerKey?: string;
 };
 
 type BankMatchView = {
@@ -43,6 +46,10 @@ type BankMatchView = {
   canWrite: boolean;
   open: boolean;
   closedReason: string | null;
+  /** A withdrawal partly applied to bills: the rest isn't in the books and still needs a category. */
+  uncategorizedRestCents?: number;
+  /** What the rest of a deposit can become (money in, for people who can write). */
+  remainder?: DepositRemainderOptions | null;
   candidates: Candidate[];
 };
 
@@ -54,6 +61,9 @@ export function bankMatchHref(kind: BankMatchKind, id: string) {
   if (kind === "payment_batch") return `/app/financials/payment-batches?batch=${encoded}`;
   if (kind === "claim") return `/app/approvals?claim=${encoded}`;
   if (kind === "payroll") return payRunHref(id);
+  // A customer's credit opens on their customer record (the id is the customer key); other income on its journal entry.
+  if (kind === "customer_credit" || kind === "credit_refund") return `/app/invoices/customers?credit=${encoded}`;
+  if (kind === "other_income") return `/app/financials/journal-entries?entry=${encoded}`;
   return "/app/payroll?tab=remittances";
 }
 
@@ -64,6 +74,9 @@ const KIND_NOUN: Record<BankMatchKind, string> = {
   claim: "Expense claim",
   payroll: "Pay run",
   payroll_remittance: "Remittance",
+  customer_credit: "Customer credit",
+  other_income: "Other income",
+  credit_refund: "Credit refund",
 };
 
 function errorText(error: unknown, fallback: string) {
@@ -92,6 +105,8 @@ export function TransactionMatchSection({ transactionId, societyId }: { transact
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
+  // What happens to the rest of a deposit (DepositRemainderChooser); blank fields take the suggested customer and account.
+  const [rest, setRest] = useState<RemainderState & { touched: boolean }>({ kind: "credit", customerKey: "", newName: "", accountId: "", touched: false });
 
   const picks = useMemo(() => Object.values(chosen).map((row) => ({ ...row, cents: parseMoneyInput(row.amountText) ?? 0 })), [chosen]);
   if (view === undefined) return <p className="muted bank-match__state">Loading matches…</p>;
@@ -101,6 +116,29 @@ export function TransactionMatchSection({ transactionId, societyId }: { transact
   const leftAfter = view.remainingCents - pickedCents;
   const overApplied = leftAfter < 0;
   const invalid = picks.some((row) => !(row.cents > 0));
+  // The rest of a deposit: kept as credit, recorded as income, or matched to more invoices (nothing is left unposted).
+  const hasInvoices = picks.some((row) => row.kind === "invoice") || view.applications.some((row) => row.kind === "invoice");
+  const wholeLine = !hasInvoices && view.applications.length === 0;
+  const showRest = moneyIn && canWrite && view.open && Boolean(view.remainder) && leftAfter > 0;
+  const pickedCustomer = picks.map((row) => view.candidates.find((candidate) => candidate.kind === row.kind && candidate.id === row.id)?.customerKey).find(Boolean);
+  const restState: RemainderState = {
+    kind: rest.touched ? rest.kind : hasInvoices ? "credit" : "more",
+    customerKey: rest.customerKey || pickedCustomer || view.remainder?.suggestedCustomerKey || "",
+    newName: rest.newName,
+    accountId: rest.accountId || view.remainder?.defaultIncomeAccountId || "",
+  };
+  const restRequest = showRest && view.remainder ? remainderRequest(restState, view.remainder) : null;
+  // "Match more invoices" with some still left: the button waits until nothing is left over.
+  const restUnplaced = showRest && restState.kind !== "more" ? !restRequest : showRest && picks.length > 0;
+  const canSubmit = !busy && !overApplied && !invalid && (picks.length > 0 || Boolean(restRequest)) && !restUnplaced;
+  const leftText = formatMoney(Math.max(0, leftAfter), { currency: view.transaction.currency });
+  const submitLabel = busy
+    ? "Matching…"
+    : restRequest?.kind === "credit"
+      ? picks.length ? `Match and keep ${leftText} as credit` : wholeLine ? "Keep as the customer's deposit" : `Keep ${leftText} as credit`
+      : restRequest?.kind === "income"
+        ? picks.length ? `Match and record ${leftText} as income` : `Record ${leftText} as income`
+        : picks.length > 1 ? `Match ${picks.length} records` : "Match";
 
   const toggle = (candidate: Candidate) => {
     const key = `${candidate.kind}:${candidate.id}`;
@@ -122,17 +160,23 @@ export function TransactionMatchSection({ transactionId, societyId }: { transact
   };
 
   const submit = async () => {
-    if (!picks.length || overApplied || invalid) return;
+    if (!canSubmit) return;
     setBusy(true);
     setError(null);
     try {
-      const result = await match({ id: transactionId as Id<"financialTransactions">, allocations: picks.map((row) => ({ kind: row.kind, id: row.id, amountCents: row.cents })) }) as { remainingCents: number };
+      const result = await match({
+        id: transactionId as Id<"financialTransactions">,
+        allocations: picks.map((row) => ({ kind: row.kind, id: row.id, amountCents: row.cents })),
+        ...(restRequest ? { remainder: restRequest } : {}),
+      }) as { remainingCents: number };
       // The table and the review queue show the line as matched at once.
       notifyTransactionsChanged(societyId, [transactionId]);
       setChosen({});
+      setRest({ kind: "credit", customerKey: "", newName: "", accountId: "", touched: false });
+      const customerName = restRequest?.kind === "credit" ? restRequest.customer.name : "";
       toast.success(
-        picks.length > 1 ? `Matched to ${picks.length} records` : "Matched",
-        result.remainingCents > 0 ? `${formatMoney(result.remainingCents)} of this line is still unmatched.` : "The whole line is applied.",
+        restRequest?.kind === "credit" ? (picks.length ? "Matched, and the rest kept as credit" : "Kept as the customer's credit") : restRequest?.kind === "income" ? (picks.length ? "Matched, and the rest recorded as income" : "Recorded as income") : picks.length > 1 ? `Matched to ${picks.length} records` : "Matched",
+        restRequest?.kind === "credit" ? `${leftText} is held for ${customerName} until it pays an invoice or is refunded.` : result.remainingCents > 0 ? `${formatMoney(result.remainingCents)} of this line is still unmatched.` : "The whole line is in the books.",
       );
     } catch (err) {
       setError(errorText(err, "Couldn't record the match."));
@@ -180,12 +224,28 @@ export function TransactionMatchSection({ transactionId, societyId }: { transact
                     <Unlink size={12} aria-hidden="true" /> Unmatch
                   </button>
                 ))}
+                {!row.canUnmatch && row.note && <span className="muted bank-match__applied-note">{row.note}</span>}
               </li>
             );
           })}
         </ul>
       )}
-      {confirming && <p className="muted bank-match__hint">Unmatching reverses this payment today and keeps the original in the record's history. Other records sharing this line keep their payments.</p>}
+      {confirming && (
+        <p className="muted bank-match__hint">
+          {confirming.startsWith("customer_credit:")
+            ? "Unmatching takes the credit back today: the customer no longer holds it, and the amount is left to match again."
+            : confirming.startsWith("credit_refund:")
+              ? "Unmatching reverses the refund today: the credit is the customer's again, and this withdrawal goes back to what it was."
+              : confirming.startsWith("other_income:")
+                ? "Unmatching reverses the income today and leaves the amount to match again."
+                : "Unmatching reverses this payment today and keeps the original in the record's history. Other records sharing this line keep their payments."}
+        </p>
+      )}
+      {!moneyIn && (view.uncategorizedRestCents ?? 0) > 0 && (
+        <p className="bank-match__notice" role="status">
+          <Money cents={view.uncategorizedRestCents ?? 0} currency={view.transaction.currency} /> of this withdrawal still needs a category: it isn't in the books yet. Match it to more bills, or record it with a journal entry. (A vendor credit settles a bill without cash, so it can't hold the rest as a prepayment.)
+        </p>
+      )}
 
       {showTotals && (
         <dl className="bank-match__totals">
@@ -224,7 +284,7 @@ export function TransactionMatchSection({ transactionId, societyId }: { transact
                     <span className="bank-match__candidate-text">
                       <span className="bank-match__candidate-label">
                         <span className="muted">{candidate.kindLabel}</span>{" "}
-                        <Link to={bankMatchHref(candidate.kind, candidate.id)}>{readableDates(candidate.label)}</Link>
+                        <Link to={bankMatchHref(candidate.kind, candidate.kind === "credit_refund" ? candidate.customerKey ?? candidate.id : candidate.id)}>{readableDates(candidate.label)}</Link>
                       </span>
                       {candidate.detail && <span className="muted">{readableDates(candidate.detail)}</span>}
                       {candidate.reasons.length > 0 && (
@@ -234,7 +294,7 @@ export function TransactionMatchSection({ transactionId, societyId }: { transact
                     </span>
                     <span className="bank-match__candidate-amount">
                       <Money cents={candidate.balanceCents} currency={view.transaction.currency} />
-                      <span className="muted">{candidate.kind === "invoice" || candidate.kind === "bill" ? "owing" : "amount"}</span>
+                      <span className="muted">{candidate.kind === "invoice" || candidate.kind === "bill" ? "owing" : candidate.kind === "credit_refund" ? "credit" : "amount"}</span>
                     </span>
                     {picked && isSplittableMatchKind(candidate.kind, moneyIn ? "in" : "out") && (
                       <label className="bank-match__apply">
@@ -253,18 +313,32 @@ export function TransactionMatchSection({ transactionId, societyId }: { transact
               })}
             </ul>
           )}
+          {showRest && view.remainder && (
+            <DepositRemainderChooser
+              restCents={leftAfter}
+              currency={view.transaction.currency}
+              options={view.remainder}
+              hasInvoices={hasInvoices}
+              wholeLine={wholeLine}
+              state={restState}
+              onChange={(next) => setRest({ ...next, touched: true })}
+              disabled={busy}
+            />
+          )}
           {(moneyIn || view.candidates.some((candidate) => candidate.kind === "bill")) && (
             <p className="muted bank-match__hint">
-              {moneyIn ? "Anything you don't apply stays unmatched on this line." : "One withdrawal can pay several bills; a payment batch or a claim takes the whole line. Anything you don't apply stays unmatched."} Payments are recorded on {formatDate(view.paymentDate)}.
+              {moneyIn ? "The whole deposit goes into the books: what no invoice takes is kept as credit or recorded as income." : "One withdrawal can pay several bills; a payment batch, a claim or a credit refund takes the whole line. Anything you don't apply stays unmatched."} Payments are recorded on {formatDate(view.paymentDate)}.
             </p>
           )}
           {error && <p className="field__error" role="alert">{error}</p>}
           {overApplied && <p className="field__error" role="alert">That's {formatMoney(-leftAfter)} more than is left on this line.</p>}
+          {showRest && restState.kind === "more" && picks.length > 0 && <p className="muted bank-match__hint" role="status">{leftText} is still left. Choose more invoices, or keep the rest as credit.</p>}
+          {showRest && restState.kind === "credit" && restState.customerKey === NEW_CUSTOMER && !restRequest && <p className="muted bank-match__hint" role="status">Type the customer's name to keep the credit for them.</p>}
           {canWrite && (
             <div className="bank-match__actions">
               {picks.length > 0 && <button type="button" className="btn btn--sm" onClick={() => setChosen({})} disabled={busy}>Clear</button>}
-              <button type="button" className="btn btn--sm btn--accent" disabled={busy || !picks.length || overApplied || invalid} onClick={() => void submit()}>
-                <Link2 size={12} aria-hidden="true" /> {busy ? "Matching…" : picks.length > 1 ? `Match ${picks.length} records` : "Match"}
+              <button type="button" className="btn btn--sm btn--accent" disabled={!canSubmit} onClick={() => void submit()}>
+                <Link2 size={12} aria-hidden="true" /> {submitLabel}
               </button>
             </div>
           )}

@@ -6,6 +6,7 @@ import type { CustomerSummary, InvoiceLifecycle, InvoiceLine, InvoicePayment, In
 import type { BooksStart, CategoryAccount, NeedsActionFlag } from "../../../shared/invoiceLedger";
 import type { InvoiceIssuerTaxSnapshot, IssuerTaxRegistration } from "../../../shared/invoiceTaxRegistrations";
 import type { CharityRegistrationProjection } from "../../../shared/receipting/registration";
+import type { CreditApplication, CreditHistoryEvent, CreditRefund, CustomerCreditSource } from "../../../shared/customerCredits";
 
 export type InvoicePaymentView = InvoicePayment & {
   recordedByName?: string;
@@ -82,6 +83,43 @@ export type InvoiceRow = {
   /** Derived on read: why the invoice doesn't reconcile cleanly with the books. */
   needsAction: NeedsActionFlag[];
   ledger: InvoiceLedgerState;
+  /** Unused credit its customer holds in its currency (shared/customerCredits.ts). */
+  availableCreditCents?: number;
+};
+
+/** A customer credit as the invoicing screens show it (invoices:workspace `customerCredits`). */
+export type CustomerCreditRow = {
+  _id: string;
+  customerKey: string;
+  partyKind: string;
+  memberId?: string;
+  counterpartyId?: string;
+  customerName: string;
+  source: CustomerCreditSource;
+  currency: string;
+  date: string;
+  amountCents: number;
+  reason?: string;
+  reference?: string;
+  financialTransactionId?: string;
+  sourceInvoiceId?: string;
+  sourceInvoiceNumber?: string;
+  accountId: string;
+  journalEntryId?: string;
+  reversedDate?: string;
+  reversalReason?: string;
+  applications: CreditApplication[];
+  refunds: Array<CreditRefund & { recordedAtISO: string; recordedByName?: string }>;
+  createdAtISO: string;
+  recordedByName?: string;
+  originalCents: number;
+  usedCents: number;
+  refundedCents: number;
+  availableCents: number;
+  active: boolean;
+  /** Used or refunded: the credit can't be taken back until those are. */
+  touched: boolean;
+  history: CreditHistoryEvent[];
 };
 
 export type InvoiceLedgerState = {
@@ -199,6 +237,10 @@ export type InvoiceSettings = {
   depositAccountId?: string;
   categoryAccounts?: CategoryAccount[];
   taxAccounts?: Array<{ taxLabel: string; accountId: string }>;
+  /** The liability customer credits post to (unset: "Customer credits and deposits", created when first used). */
+  customerCreditAccountId?: string;
+  /** New invoices take their customer's available credit when finalized. */
+  autoApplyCredit?: boolean;
 };
 
 export type LedgerAccountOption = { currency?: string; _id: string; label: string; accountType: string; archivedAtISO?: string };
@@ -209,7 +251,7 @@ export type InvoiceLedgerView = {
   booksStart: BooksStart & { label: string | null };
   categories: string[];
   accounts: { revenue: LedgerAccountOption[]; receivable: LedgerAccountOption[]; taxPayable: LedgerAccountOption[]; deposit: LedgerAccountOption[] };
-  defaults: { receivable: { _id: string; label: string } | null; taxPayable: { _id: string; label: string } | null; deposit: { _id: string; label: string } | null };
+  defaults: { receivable: { _id: string; label: string } | null; taxPayable: { _id: string; label: string } | null; deposit: { _id: string; label: string } | null; customerCredits?: { _id: string; label: string } | null };
   foreignCurrency: { count: number; currencies: string[] };
   readyCount: number;
   blockedCount: number;
@@ -258,6 +300,9 @@ export type InvoiceWorkspace = {
   series: InvoiceSeriesRow[];
   parties: { members: PartyOption[]; organizations: PartyOption[] };
   customers: CustomerSummary[];
+  /** Customer credits, newest first (bounded); `customerCreditsTruncated` when there are more. */
+  customerCredits?: CustomerCreditRow[];
+  customerCreditsTruncated?: boolean;
   transactions: MoneyInTransaction[];
   plans: Array<{ _id: string; name: string; priceCents: number; interval: string; membershipClass?: string; currency?: string }>;
   duesCandidates: DuesCandidate[];
