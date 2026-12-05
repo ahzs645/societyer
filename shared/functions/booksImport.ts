@@ -290,7 +290,9 @@ export async function postEntriesPortable(
   let openingPosted = false;
   let openingSkipped = false;
   const postedDates: string[] = [];
-  for (const entry of args.entries) {
+  // In date order (the opening balances first), so the books number the batch's entries in date order.
+  const ordered = [...args.entries].sort((a, b) => Number(Boolean(b.opening)) - Number(Boolean(a.opening)) || String(a.date).localeCompare(String(b.date)));
+  for (const entry of ordered) {
     const key = String(entry.key ?? "").trim().slice(0, 200);
     if (!key) throw new Error("Each entry needs a key.");
     const source = entry.opening ? "opening_balance" : BOOKS_IMPORT_SOURCE;

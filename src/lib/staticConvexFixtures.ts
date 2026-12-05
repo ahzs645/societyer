@@ -41,7 +41,8 @@ import { DEMO_PROCUREMENT_REVIEW_FOLDER } from "../../shared/procurementReview/d
 import { MODULE_OPT_IN_PREFIX } from "./modules";
 import { buildDemoBankFeed, type DemoFeedAccountKey } from "../../shared/demoData/bankFeed";
 import { demoSubAccountRows } from "../../shared/demoData/chartOfAccounts";
-import { DEMO_CATEGORY_ACCOUNTS, DEMO_LEDGER_ACCOUNTS, buildDemoJournal, demoBalancesAt, demoBooksSettings, demoFiscalPeriods, type DemoLedgerKey } from "../../shared/demoData/journals";
+import { DEMO_CATEGORY_ACCOUNTS, DEMO_DELETED_DRAFT, DEMO_LEDGER_ACCOUNTS, buildDemoJournal, numberDemoJournalEntries, demoBalancesAt, demoBooksSettings, demoFiscalPeriods, type DemoLedgerKey } from "../../shared/demoData/journals";
+import { formatJournalNumber } from "../../shared/journalNumbers";
 import { buildDemoDuesPayments, buildDemoMembers, demoRenewalState } from "../../shared/demoData/members";
 import { addDays, demoAsOfDate } from "../../shared/demoData/prng";
 import { DEMO_BUDGET_PLAN, DEMO_DEADLINES, DEMO_DOCUMENTS, DEMO_TASKS, fiscalYearEndLabel, type DemoOwnerRole } from "../../shared/demoData/work";
@@ -2666,7 +2667,6 @@ const journalEntries = [
     _id: journalEntryId(entry.key),
     societyId: SOCIETY_ID,
     fiscalPeriodId: fiscalPeriodId(entry.fiscalYear),
-    entryNumber: entry.entryNumber,
     date: entry.date,
     memo: entry.memo,
     source: entry.source,
@@ -2678,8 +2678,8 @@ const journalEntries = [
     createdAtISO: `${entry.date}T19:00:00.000Z`,
     updatedAtISO: `${entry.date}T19:00:00.000Z`,
   })),
-  { _id: "static_journal_grant", societyId: SOCIETY_ID, fiscalPeriodId: fiscalPeriodId("2026-2027"), entryNumber: "JE-0001", date: "2026-04-01", memo: "Foundation grant deposit", source: "wave", sourceExternalId: "tx-grant", status: "posted", fiscalYear: "2026-2027", createdByUserId: USER_TREASURER_ID, postedAtISO: "2026-04-01T18:00:00.000Z", createdAtISO: "2026-04-01T18:00:00.000Z", updatedAtISO: "2026-04-01T18:00:00.000Z" },
-  { _id: "static_journal_space", societyId: SOCIETY_ID, fiscalPeriodId: fiscalPeriodId("2026-2027"), entryNumber: "JE-0002", date: "2026-04-05", memo: "Community hall rental", source: "wave", sourceExternalId: "tx-space", status: "posted", fiscalYear: "2026-2027", createdByUserId: USER_TREASURER_ID, postedAtISO: "2026-04-05T18:00:00.000Z", createdAtISO: "2026-04-05T18:00:00.000Z", updatedAtISO: "2026-04-05T18:00:00.000Z" },
+  { _id: "static_journal_grant", societyId: SOCIETY_ID, fiscalPeriodId: fiscalPeriodId("2026-2027"), date: "2026-04-01", memo: "Foundation grant deposit", source: "wave", sourceExternalId: "tx-grant", status: "posted", fiscalYear: "2026-2027", createdByUserId: USER_TREASURER_ID, postedAtISO: "2026-04-01T18:00:00.000Z", createdAtISO: "2026-04-01T18:00:00.000Z", updatedAtISO: "2026-04-01T18:00:00.000Z" },
+  { _id: "static_journal_space", societyId: SOCIETY_ID, fiscalPeriodId: fiscalPeriodId("2026-2027"), date: "2026-04-05", memo: "Community hall rental", source: "wave", sourceExternalId: "tx-space", status: "posted", fiscalYear: "2026-2027", createdByUserId: USER_TREASURER_ID, postedAtISO: "2026-04-05T18:00:00.000Z", createdAtISO: "2026-04-05T18:00:00.000Z", updatedAtISO: "2026-04-05T18:00:00.000Z" },
 ];
 
 const journalLines = [
@@ -4486,6 +4486,27 @@ mergeInvoiceLedgerDemo(tables, {
 mergeBusinessRegisterDemo(tables, { societyId: SOCIETY_ID, cardAccountId: CARD_ACCOUNT_ID, restrictedFundId: "static_fund_restriction_youth", treasurerName: "Jordan Lee", asOf: DEMO_AS_OF });
 // Banking: account details and petty cash, a receipt inbox, spend budgets and the claims charged to them.
 mergeBankingDemo(tables, { ...FINANCE_WORKFLOW_IDS, financeCommitteeId: "static_committee_finance" });
+// Every journal entry, from every part of the demo, numbered in date order (shared/journalNumbers.ts),
+// with one deleted draft's number left as a gap and its deletion in the books change log.
+const deletedDraftSequence = numberDemoJournalEntries(tables.journalEntries);
+const deletedDraftNumber = formatJournalNumber(deletedDraftSequence);
+(tables.ledgerChanges ?? (tables.ledgerChanges = [])).push({
+  _id: "static_ledger_change_deleted_draft",
+  societyId: SOCIETY_ID,
+  recordTable: "journalEntries",
+  recordId: "static_journal_deleted_draft",
+  recordLabel: `${deletedDraftNumber} ${DEMO_DELETED_DRAFT.memo}`,
+  action: "deleted",
+  actorUserId: USER_TREASURER_ID,
+  actorName: "Jordan Lee",
+  atISO: DEMO_DELETED_DRAFT.deletedAtISO,
+  reason: "The draft was deleted, so its number is not used again.",
+  summary: `Deleted journal entry ${deletedDraftNumber} ${DEMO_DELETED_DRAFT.memo}`,
+  ledgerDates: [DEMO_DELETED_DRAFT.date],
+  before: JSON.stringify({ entryNumber: deletedDraftNumber, date: DEMO_DELETED_DRAFT.date, memo: DEMO_DELETED_DRAFT.memo, status: "draft", source: "manual" }),
+  afterClose: false,
+  entrySequence: deletedDraftSequence,
+});
 
 function director(id: string, firstName: string, lastName: string, position: string, isBCResident: boolean, consentOnFile: boolean, termStart: string) {
   return {

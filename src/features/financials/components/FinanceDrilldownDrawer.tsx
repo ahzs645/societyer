@@ -4,6 +4,7 @@ import { ArrowUpRight, BookOpen } from "lucide-react";
 import { Drawer, EmptyState } from "../../../components/ui";
 import { Money } from "../../../components/Money";
 import { formatDate } from "../../../lib/format";
+import { JournalNumber } from "./JournalNumber";
 
 export type DrilldownItem = {
   id: string;
@@ -17,6 +18,8 @@ export type DrilldownItem = {
   /** Signed amount for single-column sources (bank transactions). */
   amountCents?: number;
   ledgerHref?: string;
+  /** The journal entry's number, which the ledger link reads ("JE-000123"). */
+  entryNumber?: string;
   transactionHref?: string;
 };
 
@@ -85,7 +88,7 @@ export function FinanceDrilldownDrawer({
                       <div className="finance-drilldown__links">
                         {item.ledgerHref && (
                           <Link to={item.ledgerHref} className="btn btn--ghost btn--sm" onClick={onClose}>
-                            <BookOpen size={12} aria-hidden="true" /> Open in ledger
+                            <BookOpen size={12} aria-hidden="true" /> {item.entryNumber ? <JournalNumber number={item.entryNumber} /> : "Open journal entry"}
                           </Link>
                         )}
                         {item.transactionHref && (

@@ -131,6 +131,8 @@ export type StatementBookItem = {
   amountCents: number;
   kind: "payment" | "deposit";
   source?: string;
+  /** The journal entry's number ("JE-000123"), when it has one. */
+  entryNumber?: string;
   clearingTransactionId?: string;
   clearingDate?: string;
 };

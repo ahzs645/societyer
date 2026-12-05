@@ -49,7 +49,7 @@ export const BOOKS_RECORD_TABLE_OBJECTS: SeedObject[] = [
       { name: "memo", label: "Description", fieldType: "TEXT", icon: "FileText", isSystem: true, isReadOnly: true },
       { name: "date", label: "Date", fieldType: "DATE", icon: "Calendar", isReadOnly: true },
       { name: "createdAtISO", label: "Date created", fieldType: "DATE_TIME", icon: "CalendarClock", isReadOnly: true },
-      { name: "entryNumber", label: "Entry number", fieldType: "TEXT", icon: "Hash", isReadOnly: true },
+      { name: "entryNumber", label: "Number", fieldType: "TEXT", icon: "Hash", isReadOnly: true, description: "Given by the books when the entry is created (JE-000123); it never changes." },
       { name: "reference", label: "Reference", fieldType: "TEXT", icon: "Hash", isReadOnly: true },
       { name: "debitAccountNames", label: "Debit ledger account", fieldType: "TEXT", icon: "Network", isReadOnly: true },
       { name: "creditAccountNames", label: "Credit ledger account", fieldType: "TEXT", icon: "Network", isReadOnly: true },
@@ -137,6 +137,7 @@ export const BOOKS_RECORD_TABLE_OBJECTS: SeedObject[] = [
       ],
       columns: [
         { fieldName: "memo", size: 280 },
+        { fieldName: "entryNumber", size: 118 },
         { fieldName: "createdAtISO", size: 150 },
         { fieldName: "date", size: 120 },
         { fieldName: "debitAccountNames", size: 230 },

@@ -2,6 +2,12 @@ import { authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
 import { v } from "convex/values";
 import { mutation, query } from "./lib/untypedServer";
 import {
+  findByNumberPortable as findJournalEntryByNumberPortable,
+  gapsPortable as journalNumberGapsPortable,
+  numbersPortable as journalEntryNumbersPortable,
+  statusPortable as journalNumberStatusPortable,
+} from "../shared/functions/journalNumberReports";
+import {
   chartAccountsPortable,
   fiscalPeriodsPortable,
   counterpartiesPortable,
@@ -233,6 +239,36 @@ export const upsertAccountMapping = authorizedMutation("accounting:upsertAccount
   },
   returns: v.any(),
   handler: async (ctx, args) => upsertAccountMappingPortable(await toPortableMutationCtx(ctx), args),
+});
+
+/* Journal entry numbers (shared/functions/journalNumberReports.ts). */
+
+/** Books settings' line: the highest number given and how many entries have none yet. */
+export const journalNumberStatus = authorizedQuery("accounting:journalNumberStatus", query)({
+  args: { societyId: v.id("societies") },
+  returns: v.any(),
+  handler: async (ctx, args) => journalNumberStatusPortable(await toPortableQueryCtx(ctx), args),
+});
+
+/** The gaps report: numbers missing from a window of the run, with the recorded reason, and numbers outside it. */
+export const journalNumberGaps = authorizedQuery("accounting:journalNumberGaps", query)({
+  args: { societyId: v.id("societies"), from: v.optional(v.number()) },
+  returns: v.any(),
+  handler: async (ctx, args) => journalNumberGapsPortable(await toPortableQueryCtx(ctx), args),
+});
+
+/** Go to an entry by its number, in this workspace. */
+export const findJournalEntryByNumber = authorizedQuery("accounting:findJournalEntryByNumber", query)({
+  args: { societyId: v.id("societies"), number: v.string() },
+  returns: v.any(),
+  handler: async (ctx, args) => findJournalEntryByNumberPortable(await toPortableQueryCtx(ctx), args),
+});
+
+/** The numbers of a few entries, for links that name them. */
+export const journalEntryNumbers = authorizedQuery("accounting:journalEntryNumbers", query)({
+  args: { societyId: v.id("societies"), ids: v.array(v.id("journalEntries")) },
+  returns: v.any(),
+  handler: async (ctx, args) => journalEntryNumbersPortable(await toPortableQueryCtx(ctx), args),
 });
 
 export const upsertJournalEntry = authorizedMutation("accounting:upsertJournalEntry", mutation)({

@@ -76,6 +76,8 @@ export type OutstandingItem = {
   amountCents: number;
   kind: "payment" | "deposit";
   source?: string;
+  /** The journal entry's number ("JE-000123"), when it has one. */
+  entryNumber?: string;
   /** The bank row that will clear it, when the books already link one dated after this statement. */
   clearingTransactionId?: string;
   clearingDate?: string;
@@ -204,6 +206,7 @@ export function compareStatementWithBooks(input: {
     amountCents: signed,
     kind: signed < 0 ? "payment" : "deposit",
     ...(line.source ? { source: String(line.source) } : {}),
+    ...(line.entryNumber ? { entryNumber: String(line.entryNumber) } : {}),
   });
   const recordedByEnd = new Map<string, number>();
   const recordedLater = new Set<string>();

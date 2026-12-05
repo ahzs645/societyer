@@ -172,7 +172,11 @@ export const accountingTables = {
     societyId: v.id("societies"),
     connectionId: v.optional(v.id("financialConnections")),
     fiscalPeriodId: v.optional(v.id("accountingFiscalPeriods")),
+    // The entry's number ("JE-000123"), given by the ledger writer when the
+    // entry is first inserted and never changed (shared/journalNumbers.ts).
     entryNumber: v.optional(v.string()),
+    // Its place in the workspace's one run of numbers (123 for JE-000123).
+    entrySequence: v.optional(v.number()),
     reference: v.optional(v.string()),
     date: v.string(),
     memo: v.string(),
@@ -209,6 +213,9 @@ export const accountingTables = {
     .index("by_society_source", ["societyId", "source"])
     // Idempotent posting: one live entry per source and source key (invoices, bills).
     .index("by_society_source_external", ["societyId", "source", "sourceExternalId"])
+    // Find an entry by its number; entries with a number outside the run
+    // (entrySequence missing) are found by `entryNumber` within it.
+    .index("by_society_sequence", ["societyId", "entrySequence", "entryNumber"])
     .index("by_connection", ["connectionId"]),
 
   // Books details: when the books start, the accounting basis reports use,
@@ -609,6 +616,10 @@ export const accountingTables = {
     structureRevision: v.number(),
     ledgerChanges: v.optional(v.array(v.object({ revision: v.number(), ids: v.array(v.string()), all: v.optional(v.boolean()) }))),
     transactionChanges: v.optional(v.array(v.object({ revision: v.number(), ids: v.array(v.string()), all: v.optional(v.boolean()) }))),
+    // The last journal entry number given (shared/functions/journalNumbering.ts).
+    // Kept on this row, which every journal write already updates, so numbering
+    // adds no second document for concurrent postings to contend on.
+    journalNumberLast: v.optional(v.number()),
     updatedAtISO: v.string(),
   }).index("by_society", ["societyId"]),
 };

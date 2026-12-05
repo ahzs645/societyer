@@ -18,7 +18,10 @@
  *   any line is held (see lineRemovalBlocker);
  * - cite_documents (no count phase) records the documents existing journal
  *   entries, journal lines and claim items cite in the citation link table,
- *   `CITATION_BACKFILL_PAGE` rows a step (shared/functions/financeCitations.ts).
+ *   `CITATION_BACKFILL_PAGE` rows a step (shared/functions/financeCitations.ts);
+ * - number_entries gives existing journal entries their numbers: the count
+ *   phase places entries numbered before the run, the write phase numbers the
+ *   rest in date order (shared/functions/journalNumberReports.ts).
  *
  * Each step saves where it stopped (`cursor`) on the job row, so a step that
  * fails changes nothing and the job can be resumed; doing a page twice is
@@ -51,6 +54,7 @@ import {
 import { canSuggestFor } from "../categorySuggestions";
 import { lineRemovalBlocker, lineSource, loadActiveRules, loadRemovalContext, loadSuggestionContext, logRemovedLine, removeLine, suggestionFor, type BankLineRow } from "./bankLines";
 import { citationBackfillStep } from "./financeCitations";
+import { countStep as countJournalNumbers, writeStep as writeJournalNumbers } from "./journalNumberReports";
 
 /** Lines read per step: counting reads only; writing may repost each line's journal entry. */
 export const JOB_PAGE = { count: 1000, write: 150, check: 300 } as const;
@@ -60,7 +64,7 @@ export const JOB_STALE_MS = 90_000;
 const LOCAL_STEPS_PER_CALL = 20;
 const MAX_BLOCKERS = 25;
 
-export type JobKind = "apply_rules" | "undo_rules" | "suggest" | "undo_import" | "cite_documents";
+export type JobKind = "apply_rules" | "undo_rules" | "suggest" | "undo_import" | "cite_documents" | "number_entries";
 
 export type JobRow = PortableDoc & {
   societyId: string;
@@ -104,6 +108,7 @@ const KIND_LABEL: Record<JobKind, string> = {
   suggest: "Suggesting categories",
   undo_import: "Undoing an import",
   cite_documents: "Linking documents to the books",
+  number_entries: "Numbering journal entries",
 };
 
 export function jobDriver(ctx: PortableQueryCtx): JobRow["driver"] {
@@ -360,6 +365,8 @@ async function stepFor(ctx: PortableMutationCtx, job: JobRow, nowISO: string): P
       return job.phase === "count" ? checkImport(ctx, job) : removeImport(ctx, job, nowISO);
     case "cite_documents":
       return citeDocuments(ctx, job);
+    case "number_entries":
+      return job.phase === "count" ? countJournalNumbers(ctx, job) : writeJournalNumbers(ctx, job);
     default:
       return { status: "failed", error: "Unknown job." };
   }
@@ -384,6 +391,27 @@ export async function startCitationBackfillFor(ctx: PortableMutationCtx, society
   if (running?.kind === "cite_documents") return { job: jobView(running), more: running.status === "running" };
   await refuseWhileRunning(ctx, societyId);
   const jobId = await createJob(ctx, societyId, user, { kind: "cite_documents", phase: "write" });
+  return runJobSteps(ctx, String(jobId));
+}
+
+/* ------------------------------------------------------------ journal entry numbers */
+
+/**
+ * Start (or return) the workspace's journal-number backfill: every existing
+ * entry with no number gets one, in date order, after the highest number
+ * already given (shared/functions/journalNumberReports.ts). Safe to run again.
+ */
+export async function startJournalNumberBackfillPortable(ctx: PortableMutationCtx, { societyId }: { societyId: string }) {
+  const user = (await requirePermissionPortable(ctx, societyId, "financials:write")) as Starter;
+  return startJournalNumberBackfillFor(ctx, societyId, user);
+}
+
+/** The backfill for one workspace, started by a member or by maintenance (convex/journalNumberBackfill.ts). */
+export async function startJournalNumberBackfillFor(ctx: PortableMutationCtx, societyId: string, user: Starter) {
+  const running = await runningJob(ctx, societyId);
+  if (running?.kind === "number_entries") return { job: jobView(running), more: running.status === "running" };
+  await refuseWhileRunning(ctx, societyId);
+  const jobId = await createJob(ctx, societyId, user, { kind: "number_entries", phase: "count" });
   return runJobSteps(ctx, String(jobId));
 }
 

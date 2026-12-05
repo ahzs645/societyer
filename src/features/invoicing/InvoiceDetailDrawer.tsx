@@ -30,6 +30,7 @@ import { InvoiceRemindersCard } from "./InvoiceReminderSchedule";
 import { SendInvoiceDrawer } from "./SendInvoiceDrawer";
 import { useDeliveryRunner } from "./useDeliveryRunner";
 import { invoiceDraftReopenBlocker } from "../../../shared/invoiceDraftCorrection";
+import { JournalEntryLink } from "../financials/components/JournalNumber";
 
 const TIMELINE_ICONS: Record<string, typeof CircleDashed> = {
   created: FilePlus2,
@@ -402,7 +403,7 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
       {ledgerNote && (
         <p className="muted invoice-drawer__note invoice-drawer__ledger">
           <BookCheck size={14} aria-hidden="true" /> {ledgerNote}
-          {invoice.ledger.entryId && <> <Link to={`/app/financials/journal-entries?entry=${invoice.ledger.entryId}`}>View entry</Link></>}
+          {invoice.ledger.entryId && <> <JournalEntryLink entryId={String(invoice.ledger.entryId)} fallback="View entry" /></>}
           {invoice.ledger.state === "ready" && canPost && (
             <> <button type="button" className="btn btn--ghost btn--sm" onClick={() => void run(() => postExisting({ societyId: invoice.societyId as Id<"societies">, ids: [invoice._id as Id<"invoices">] }), "Posted to the books")}>Post now</button></>
           )}

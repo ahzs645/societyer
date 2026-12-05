@@ -9,6 +9,7 @@ import type { JournalRegisterRow } from "../../../../shared/booksReports";
 import { buildAccountTree, type AccountTreeNode } from "../../../../shared/accountHierarchy";
 import { accountSubtype } from "../../../../shared/accountSubtypes";
 import { accountRefLabel, humanise } from "./registerModel";
+import { journalNumberSearchText } from "../../../../shared/journalNumbers";
 
 /** What `accounting.journalEntryRegister` returns (the Convex wrapper is typed `any`). */
 export type JournalRegisterView = Awaited<ReturnType<typeof journalEntryRegisterPortable>>;
@@ -19,6 +20,8 @@ export type JournalRecord = JournalRegisterRow & {
   _id: string;
   debitAccountNames: string;
   creditAccountNames: string;
+  /** What the quick search also matches: the number as typed ("JE-123", "#123"). */
+  _searchText: string;
 };
 
 export function toJournalRecords(rows: readonly JournalRegisterRow[]): JournalRecord[] {
@@ -28,6 +31,7 @@ export function toJournalRecords(rows: readonly JournalRegisterRow[]): JournalRe
     memo: row.memo || "Journal entry",
     debitAccountNames: row.debitAccounts.map(accountRefLabel).join(", "),
     creditAccountNames: row.creditAccounts.map(accountRefLabel).join(", "),
+    _searchText: journalNumberSearchText(row),
   }));
 }
 

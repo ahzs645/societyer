@@ -352,6 +352,10 @@
     }
   }
 }
+.books-ledger__entry {
+  width: 1%;
+  white-space: nowrap;
+}
 .books-ledger__account,
 .books-ledger__party {
   max-width: 220px;

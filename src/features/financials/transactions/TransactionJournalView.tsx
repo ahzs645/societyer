@@ -5,6 +5,7 @@ import { api } from "@/lib/convexApi";
 import { Money } from "../../../components/Money";
 import { formatDate } from "../../../lib/format";
 import { TagChips } from "./TagPicker";
+import { JournalEntryLink } from "../components/JournalNumber";
 import type { FinanceTagsApi } from "./useFinanceTags";
 
 type JournalLineView = {
@@ -54,7 +55,7 @@ export function TransactionJournalView({
         <p className="txn-journal__status is-posted">
           <BookCheck size={14} aria-hidden="true" />
           <span>
-            Posted{journal.posted.entryNumber ? ` as ${journal.posted.entryNumber}` : ""} on {formatDate(journal.posted.date)}.
+            Posted as <JournalEntryLink entryId={journal.posted.entryId} number={journal.posted.entryNumber ?? null} fallback="a journal entry" /> on {formatDate(journal.posted.date)}.
             {journal.posted.source === "financialTransactionBackfill"
               ? " Edits to the lines here update it."
               : <> This entry came from another source; change it in <Link to="/app/financials/accounting">Accounting</Link>.</>}

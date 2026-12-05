@@ -20,6 +20,7 @@ import { BUSINESS_DAY_RULES, FREQUENCY_LABELS, SCHEDULE_FREQUENCIES, spreadCents
 import type { listPortable, SaveScheduleArgs, ScheduleKind } from "../../../../shared/functions/recurringSchedules";
 import { AccountSelect, FormDateField, money, readCents, useFinanceOperation } from "./financeWorkflow";
 import { BooksNav } from "../components/BooksNav";
+import { JournalEntryLink } from "../components/JournalNumber";
 
 const KINDS: Record<ScheduleKind, string> = { journal: "Journal entry", bill: "Bill", invoice: "Invoice series", prepaid: "Prepaid expense", accrual: "Accrued expense", reimbursement: "Reimbursement" };
 const BUSINESS_DAY_LABELS: Record<BusinessDayRule, string> = { none: "Keep the date", next_business_day: "Move to the next business day" };
@@ -225,7 +226,7 @@ function SchedulePanel({ row, currency, canWrite, onClose, onEdit }: { row: Sche
     <section className="claim-drawer__section" aria-labelledby="schedule-recent-title">
       <h3 id="schedule-recent-title" className="claim-drawer__section-title">Recent entries</h3>
       {row.recentRuns.length ? <ul className="batch-files">{row.recentRuns.map((entry) => <li key={entry._id}>
-        {formatDate(entry.occurrenceDate)} · {entry.journalEntryId ? <Link to={`/app/financials/journal-entries?entry=${entry.journalEntryId}`}>Journal entry</Link>
+        {formatDate(entry.occurrenceDate)} · {entry.journalEntryId ? <JournalEntryLink entryId={String(entry.journalEntryId)} />
           : entry.billId ? <Link to={`/app/bills?${row.mode === "draft" ? "edit" : "bill"}=${entry.billId}`}>Bill</Link>
             : entry.invoiceId ? <Link to={`/app/invoices?invoice=${entry.invoiceId}`}>Invoice</Link>
               : entry.expenseReportId ? <Link to={`/app/approvals?claim=${encodeURIComponent(entry.expenseReportId)}`}>Expense claim</Link> : entry.status === "failed" ? "Failed" : "Made"}

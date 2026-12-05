@@ -8,6 +8,7 @@ import { Money } from "../../components/Money";
 import { useToast } from "../../components/Toast";
 import { PayrollRunSignoff } from "./PayrollRunSignoff";
 import "./payroll-controls.scss";
+import { JournalEntryLink } from "../financials/components/JournalNumber";
 
 function errorText(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
@@ -25,7 +26,6 @@ type RegisterPosting = {
   risks: Array<{ kind: string; message: string }>;
 };
 
-export const journalEntryHref = (id: string) => `/app/financials/journal-entries?entry=${encodeURIComponent(id)}`;
 const PAYROLL_ACCOUNTS_HREF = "/app/payroll?setup=1";
 
 function yearOf(payDate: string | undefined) {
@@ -106,7 +106,7 @@ export function PayrollCalculationLedgerStatus({
     return (
       <p className="payroll-posting__actions">
         <Badge tone="success">In the books</Badge>
-        <Link to={journalEntryHref(entry)}>Open the payroll journal</Link>
+        <JournalEntryLink entryId={entry} prefix="Payroll journal" fallback="Open the payroll journal" />
       </p>
     );
   if (status === "reversed") return <p className="muted">This run was reversed before it was posted, so it isn't in the books.</p>;
@@ -192,7 +192,7 @@ function RegisterRunLedger({ societyId, runId, canWrite }: { societyId: string; 
     return (
       <p className="payroll-posting__actions">
         <Badge tone="success">In the books</Badge>
-        <Link to={journalEntryHref(preview.posted)}>Open the payroll journal</Link>
+        <JournalEntryLink entryId={preview.posted} prefix="Payroll journal" fallback="Open the payroll journal" />
       </p>
     );
   const needsConfirmation = preview.risks.length > 0;

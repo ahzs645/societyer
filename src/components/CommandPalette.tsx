@@ -49,7 +49,9 @@ import {
   Plug,
   Pin,
   FileSignature,
+  NotebookPen,
 } from "lucide-react";
+import { looksLikeJournalNumber } from "../../shared/journalNumbers";
 import { api } from "../lib/convexApi";
 import { useSociety, useSocieties, setStoredSocietyId } from "../hooks/useSociety";
 import { organizationLabel } from "../../shared/organizationDomain";
@@ -59,7 +61,7 @@ import { useRegisteredCommands } from "../lib/commands";
 import { ASK_FILTER_COMMAND_PREFIX, getAskFilterTarget } from "../lib/nlFilter/bridge";
 import { useStaticCommands } from "../lib/useStaticCommands";
 import { CREATE_COMMAND_IDS, useCreateCommands } from "../lib/createCommands";
-import { formatDueDate } from "../lib/format";
+import { formatDate, formatDueDate } from "../lib/format";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import { useKeyboardInsetTracking } from "../lib/useVisualViewportBottomInset";
 import { ROUTE_IDENTITY, groupToneCssVar, resolveRouteIdentity, routeAllowedForOrganization, routeLabelForOrganization, type RouteGroup } from "../lib/routeIdentity";
@@ -535,6 +537,11 @@ export function CommandPalette({ initiallyOpen = false, initialQuery = "" }: {
     api.firm.search,
     open && can("society:read") && searchTerm.length >= 2 ? { query: searchTerm } : "skip",
   ) as Array<{ kind: string; id: string; title: string; subtitle?: string; societyId: string | null; societyName: string | null; to: string }> | undefined;
+  // "JE-000123" (or "JE-123", "#123") goes straight to that journal entry.
+  const journalHit = useQuery(
+    api.accounting.findJournalEntryByNumber,
+    open && society && can("financials:read") && looksLikeJournalNumber(searchTerm) ? { societyId: society._id, number: searchTerm } : "skip",
+  ) as { entryId: string; entryNumber: string | null; date: string; memo: string } | null | undefined;
 
   const createCommands = useCreateCommands();
   const actions = useMemo<CommandItem[]>(
@@ -734,6 +741,16 @@ export function CommandPalette({ initiallyOpen = false, initialQuery = "" }: {
       if (!ql && recents.includes(item.id)) continue;
       buckets.get(item.category)?.push(item);
     }
+    if (ql && journalHit) {
+      buckets.get("Finance")?.unshift({
+        id: `journal-entry:${journalHit.entryId}`,
+        label: `${journalHit.entryNumber ?? "Journal entry"} ${journalHit.memo}`.trim(),
+        icon: NotebookPen,
+        category: "Finance",
+        hint: `Journal entry · ${formatDate(journalHit.date)}`,
+        run: () => navigate(`/app/financials/journal-entries?entry=${encodeURIComponent(journalHit.entryId)}`),
+      });
+    }
 
     // Cross-entity search hits come pre-matched by the server, so they bypass
     // the local scoreMatch and lead the list as their own group while searching.
@@ -808,7 +825,7 @@ export function CommandPalette({ initiallyOpen = false, initialQuery = "" }: {
       }
     }
     return { flat, groups };
-  }, [q, society, societies, crossEntityResults, actions, recents, recentRecords, registeredCommands, metadataCommands, navigate]);
+  }, [q, society, societies, crossEntityResults, journalHit, actions, recents, recentRecords, registeredCommands, metadataCommands, navigate]);
 
   if (!open) return null;
 

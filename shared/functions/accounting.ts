@@ -78,6 +78,8 @@ import { statementServed, storedStatement } from "../storedReports";
 import { storedLedgerFor } from "./storedReports";
 import { balanceRows, datedPostedLines, readyGeneration } from "./ledgerRollup";
 import { takeInIndexOrder } from "./indexOrder";
+import { journalEntryLabel } from "../journalNumbers";
+import { NUMBER_CHANGE_REFUSED } from "./journalNumbering";
 
 const ACCOUNT_TYPES = ["Asset", "Liability", "Equity", "Income", "Expense"] as const;
 const NORMAL_BALANCES = ["debit", "credit"] as const;
@@ -1088,6 +1090,8 @@ export async function upsertJournalEntryPortable(
   },
 ) {
   await requireFinancePermission(ctx, args.societyId, "financials:write", args.actingUserId);
+  // Numbers are given by the books when an entry is created and never change (shared/journalNumbers.ts).
+  if (args.entryNumber !== undefined) throw new Error(NUMBER_CHANGE_REFUSED);
   await assertJournalLineTags(ctx, args.societyId, args.lines);
   // A document the entry or its lines already cite stays; a new one must be
   // one the person may open (a citation lets a finance seat open it).
@@ -1137,7 +1141,8 @@ export async function upsertJournalEntryPortable(
     allowClosed,
   });
   const now = new Date().toISOString();
-  const { id, lines, actingUserId, allowClosedPeriodAdjustment, ...entry } = args;
+  const { id, lines, actingUserId, allowClosedPeriodAdjustment, entryNumber: _entryNumber, ...entry } = args;
+  void _entryNumber;
   entry.fiscalYear = await fiscalYearLabelFor(ctx, args.societyId, args.date);
   const beforeJournal = id ? await loadJournalForLog(ctx, id) : null;
   // Posting keeps the first posting time; an edit of a posted entry doesn't re-date it.
@@ -1190,10 +1195,9 @@ export async function upsertJournalEntryPortable(
   return entryId;
 }
 
-/** "#12 Accrue audit fee" or the memo alone. */
+/** "JE-000012 Accrue audit fee" or the memo alone. */
 function journalLabel(entry: Readonly<Record<string, unknown>>) {
-  const memo = String(entry.memo ?? "").trim() || "Journal entry";
-  return `${entry.entryNumber ? `#${entry.entryNumber} ` : ""}${memo}`.slice(0, 120);
+  return journalEntryLabel({ entryNumber: typeof entry.entryNumber === "string" ? entry.entryNumber : undefined, memo: typeof entry.memo === "string" ? entry.memo : undefined }).slice(0, 120);
 }
 
 /** The closed or archived fiscal period containing `date`, if any. */

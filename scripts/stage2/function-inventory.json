@@ -485,6 +485,22 @@
     ]
   },
   {
+    "key": "convex:accounting:findJournalEntryByNumber",
+    "surface": "convex",
+    "name": "accounting:findJournalEntryByNumber",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/accounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:accounting:fiscalPeriods",
     "surface": "convex",
     "name": "accounting:fiscalPeriods",
@@ -593,9 +609,63 @@
     ]
   },
   {
+    "key": "convex:accounting:journalEntryNumbers",
+    "surface": "convex",
+    "name": "accounting:journalEntryNumbers",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/accounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "ids",
+        "table": "journalEntries",
+        "array": true,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:accounting:journalEntryRegister",
     "surface": "convex",
     "name": "accounting:journalEntryRegister",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/accounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:accounting:journalNumberGaps",
+    "surface": "convex",
+    "name": "accounting:journalNumberGaps",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/accounting.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:accounting:journalNumberStatus",
+    "surface": "convex",
+    "name": "accounting:journalNumberStatus",
     "kind": "query",
     "access": "authenticated",
     "source": "convex/accounting.ts",
@@ -18044,6 +18114,15 @@
     ]
   },
   {
+    "key": "convex:journalNumberBackfill:startAll",
+    "surface": "convex",
+    "name": "journalNumberBackfill:startAll",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/journalNumberBackfill.ts",
+    "idArguments": []
+  },
+  {
     "key": "convex:ledgerChanges:afterClose",
     "surface": "convex",
     "name": "ledgerChanges:afterClose",
@@ -32948,6 +33027,22 @@
     ]
   },
   {
+    "key": "convex:transactionRules:startJournalNumberBackfill",
+    "surface": "convex",
+    "name": "transactionRules:startJournalNumberBackfill",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/transactionRules.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:transactionRules:startSuggestions",
     "surface": "convex",
     "name": "transactionRules:startSuggestions",
@@ -37199,6 +37294,22 @@
     ]
   },
   {
+    "key": "portable:accounting:findJournalEntryByNumber",
+    "surface": "portable",
+    "name": "accounting:findJournalEntryByNumber",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:accounting:fiscalPeriods",
     "surface": "portable",
     "name": "accounting:fiscalPeriods",
@@ -37307,9 +37418,63 @@
     ]
   },
   {
+    "key": "portable:accounting:journalEntryNumbers",
+    "surface": "portable",
+    "name": "accounting:journalEntryNumbers",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "ids",
+        "table": "journalEntries",
+        "array": true,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:accounting:journalEntryRegister",
     "surface": "portable",
     "name": "accounting:journalEntryRegister",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:accounting:journalNumberGaps",
+    "surface": "portable",
+    "name": "accounting:journalNumberGaps",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:accounting:journalNumberStatus",
+    "surface": "portable",
+    "name": "accounting:journalNumberStatus",
     "kind": "query",
     "access": "authenticated",
     "source": "shared/functions/registry.ts",
@@ -63570,6 +63735,22 @@
     "key": "portable:transactionRules:startCitationBackfill",
     "surface": "portable",
     "name": "transactionRules:startCitationBackfill",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:transactionRules:startJournalNumberBackfill",
+    "surface": "portable",
+    "name": "transactionRules:startJournalNumberBackfill",
     "kind": "mutation",
     "access": "authenticated",
     "source": "shared/functions/registry.ts",

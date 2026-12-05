@@ -26,6 +26,7 @@
  * See docs/finance/year-end-close.md.
  */
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
+import { journalEntryLabel } from "../journalNumbers";
 import { validateBalancedJournalLines } from "../accountingCore";
 import { isIsoDate, YEAR_END_CLOSE_SOURCE, type BooksEntry, type BooksLine } from "../booksReports";
 import { effectiveGifiCode, effectiveT3010Line, gifiLabel, isValidGifiCode, isValidT3010Line, suggestGifiCode, t1044LineFor, t3010Label } from "../craCodes";
@@ -386,7 +387,7 @@ export async function handoffPackPortable(ctx: PortableQueryCtx, { societyId, fi
     set.add(label);
     docLinks.set(String(documentId), set);
   };
-  const entryLabel = (entry: PortableDoc & BooksEntry) => `${entry.date} ${entry.entryNumber ? `#${entry.entryNumber} ` : ""}${entry.memo ?? "Journal entry"}`.slice(0, 160);
+  const entryLabel = (entry: PortableDoc & BooksEntry) => `${entry.date} ${journalEntryLabel({ entryNumber: entry.entryNumber ?? undefined, memo: entry.memo })}`.slice(0, 160);
   const entryById = new Map(entries.map((entry) => [String(entry._id), entry]));
   for (const entry of entries) {
     const ids = (entry as PortableDoc & { sourceDocumentIds?: string[] }).sourceDocumentIds ?? [];

@@ -25,7 +25,7 @@ import { PayrollEhtReconciliationPanel } from "./PayrollEhtReconciliationPanel";
 import { PayrollRunSignoff } from "./PayrollRunSignoff";
 import type { PayrollSignoff } from "../../../shared/functions/payrollSignoff";
 import { PayrollRunStatementsPanel } from "../payrollSelfService/RunStatementActions";
-import { journalEntryHref, PayrollCalculationLedgerStatus, PayrollPostingToggle, usePayrollPostingReadiness } from "./PayrollLedgerControls";
+import { PayrollCalculationLedgerStatus, PayrollPostingToggle, usePayrollPostingReadiness } from "./PayrollLedgerControls";
 import { PayrollIssueList, payrollFailure, usePayrollPages } from "./payrollUi";
 import {
   formCheck,
@@ -34,6 +34,7 @@ import {
   SourceForm,
   TextInput,
 } from "./PayrollSourceForms";
+import { JournalEntryLink } from "../financials/components/JournalNumber";
 
 const PAYMENT_METHODS: Record<PayrollPaymentMethod, string> = {
   bank_transfer: "Bank transfer",
@@ -679,7 +680,7 @@ export function PayrollSavedReview({
               <ul>
                 {record.journalEntryIds.slice(1).map((entry, index) => (
                   <li key={entry}>
-                    <Link to={journalEntryHref(entry)}>Journal entry {index + 2}</Link>
+                    <JournalEntryLink entryId={entry} fallback={`Journal entry ${index + 2}`} />
                   </li>
                 ))}
               </ul>
@@ -729,7 +730,7 @@ export function PayrollSavedReview({
                     </>
                   );
                 if (field.name === "journalEntryId")
-                  return payment.journalEntryId ? <Link to={journalEntryHref(payment.journalEntryId)}>Open journal entry</Link> : <span className="muted">—</span>;
+                  return payment.journalEntryId ? <JournalEntryLink entryId={payment.journalEntryId} fallback="Open journal entry" /> : <span className="muted">—</span>;
                 // The bank line, not its id.
                 if (field.name === "transactionId")
                   return payment.transactionId ? <Link to={transactionHref(payment.transactionId)}>Open bank transaction</Link> : <span className="muted">—</span>;
