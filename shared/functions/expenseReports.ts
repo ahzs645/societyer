@@ -89,6 +89,7 @@ import { loadSpendSources, requireBudgetForClaimant, type SpendBudgetRow } from 
 import { claimReceiptId, cleanExpenseReportLines, expenseLineSummary, type ExpenseReportLine, type ReimbursementImportEntry } from "../reimbursements";
 import { linkReimbursementEntry, releaseReimbursementEntries } from "./reimbursementHistory";
 import { assertChequeNumberFree, claimChequeKey, referenceChequeNumber, registerCheque } from "./chequeRecords";
+import { offerForClaim } from "./remittanceAdvice";
 
 /** Statuses only the approval workflow may set (never a plain edit). */
 const WORKFLOW_ONLY_STATUSES = new Set(["Approved", "Paid", "Rejected"]);
@@ -342,6 +343,7 @@ export async function setStatusPortable(
     paymentMethod,
     registerCheque: registerChequeArg,
     chequeSigners,
+    offerRemittance,
   }: {
     id: string;
     status: string;
@@ -357,6 +359,8 @@ export async function setStatusPortable(
     registerCheque?: boolean;
     /** A cheque's signing officers, recorded in the cheque register. */
     chequeSigners?: Array<{ name: string; userId?: string; title?: string }>;
+    /** Set false by a payment run, which offers one remittance advice per payee itself. */
+    offerRemittance?: boolean;
   },
 ) {
   const report = await requireOwnedRow(ctx, "expenseReports", id);
@@ -421,6 +425,8 @@ export async function setStatusPortable(
     if (!expenseAccountId || !bankAccountId) throw new Error("Choose the expense account and the bank account the cheque is drawn on.");
     await assertChequeNumberFree(ctx, societyId, bankAccountId, chequeNumber);
   }
+  // The organization's local date the reimbursement is paid (and posted) on.
+  let paidOn = "";
   if (status === "Paid") {
     patch.paidAtISO = nowISO;
     patch.paymentReference = paymentReference ?? report.paymentReference;
@@ -428,6 +434,7 @@ export async function setStatusPortable(
 
     const organization = await ctx.db.get(societyId, "societies");
     const postingDate = resolutionCalendarDate(nowISO, resolutionTimeZone(organization as Parameters<typeof resolutionTimeZone>[0])) ?? nowISO.slice(0, 10);
+    paidOn = postingDate;
     if (report.taxCode) {
       if (!expenseAccountId || !bankAccountId) throw new Error("Choose the expense and bank accounts to record a reimbursement with sales tax.");
       await assertTaxPeriodsOpen(ctx, societyId, [postingDate], "pay a claim with sales tax");
@@ -490,12 +497,13 @@ export async function setStatusPortable(
     }
   }
   await ctx.db.patch(id, patch);
+  let chequeId: string | null = null;
   if (chequeNumber && bankAccountId) {
-    await registerCheque(ctx, {
+    chequeId = await registerCheque(ctx, {
       societyId,
       bankAccountId,
       number: chequeNumber,
-      date: String(patch.journalEntryId ? (await ctx.db.get(patch.journalEntryId, "journalEntries"))?.date ?? nowISO.slice(0, 10) : nowISO.slice(0, 10)),
+      date: paidOn,
       payeeName: String(report.claimantName),
       ...(report.claimantUserId ? { claimantUserId: String(report.claimantUserId) } : {}),
       amountCents: Math.abs(Number(report.amountCents ?? 0)),
@@ -510,6 +518,12 @@ export async function setStatusPortable(
     });
   }
   await notifyClaimStatus(ctx, id, report.status);
+  // The claimant is offered a remittance advice for the reimbursement (sent, asked or skipped by the workspace's setting).
+  if (status === "Paid" && report.status !== "Paid" && offerRemittance !== false) {
+    const remittance = await offerForClaim(ctx, id, { method: patch.paymentMethod ?? paymentMethod, reference: patch.paymentReference, date: paidOn, ...(chequeId ? { chequeId } : {}) });
+    return remittance ? { remittance } : undefined;
+  }
+  return undefined;
 }
 
 const PAYMENT_METHODS = new Set(["e_transfer", "cheque", "eft", "cash", "card", "other"]);

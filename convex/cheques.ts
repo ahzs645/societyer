@@ -12,6 +12,7 @@ import {
   forTransactionPortable,
   nextNumberPortable,
   outstandingForAccountPortable,
+  payOptionsPortable,
   registerPortable,
   stopPortable,
   unclearPortable,
@@ -47,6 +48,12 @@ export const outstandingForAccount = authorizedQuery("cheques:outstandingForAcco
   args: { societyId: v.id("societies"), bankAccountId: v.id("financialAccounts") },
   returns: v.any(),
   handler: async (ctx, args) => outstandingForAccountPortable(await toPortableQueryCtx(ctx), args),
+});
+
+export const payOptions = authorizedQuery("cheques:payOptions", query)({
+  args: { societyId: v.id("societies") },
+  returns: v.any(),
+  handler: async (ctx, args) => payOptionsPortable(await toPortableQueryCtx(ctx), args),
 });
 
 export const create = authorizedMutation("cheques:create", mutation)({

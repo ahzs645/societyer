@@ -30,6 +30,7 @@ import { spendBudgetHref } from "../features/financials/spendBudgets/spendBudget
 import { mileageSummary } from "../../shared/expensePolicy";
 import { hasPayeeCondition, ruleAppliesToKind } from "../../shared/expenseApprovals";
 import type { Id } from "../../convex/_generated/dataModel";
+import { RemittancePromptHost } from "../features/financials/remittance/RemittanceAdvice";
 
 const TAB_IDS: QueueTab[] = ["awaiting", "bills", "approved", "paid", "closed", "drafts", "rules", "policy"];
 
@@ -318,6 +319,7 @@ export function ApprovalsPage() {
 
   return (
     <div className="page approvals-page">
+      <RemittancePromptHost />
       <PageHeader
         title="Claims and approvals"
         icon={<ClipboardCheck size={16} />}

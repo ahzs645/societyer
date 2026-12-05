@@ -17,6 +17,8 @@ import { ImportedBadge } from "../../components/ImportedBadge";
 import { SourceRecordPanel } from "../../components/SourceRecordPanel";
 import { BillStatusPill } from "./BillStatusPill";
 import { VendorT4aSection } from "./VendorT4aSection";
+import { VendorPadSection } from "../financials/preauthorizedDebits/VendorPadSection";
+import { VendorRemittanceSetting } from "../financials/remittance/VendorRemittanceSetting";
 import { errorMessage, type BillRow, type BillsWorkspace, type BillVendor } from "./types";
 import { displayProviderExternalId } from "../../../shared/providerExternalIds";
 
@@ -206,6 +208,8 @@ export function VendorDrawer({
           {vendor.notes && <p className="claim-drawer__notes">{vendor.notes}</p>}
 
           <VendorT4aSection societyId={societyId} vendor={vendor} canWrite={canWrite} />
+          <VendorPadSection vendorId={vendor._id} vendorName={vendor.name} today={workspace.today} canWrite={canWrite} />
+          <VendorRemittanceSetting vendorId={vendor._id} value={vendor.remittanceAdvice} email={vendor.email} canWrite={canWrite} />
 
           <section className="claim-drawer__section" aria-labelledby="vendor-bills">
             <h3 id="vendor-bills" className="claim-drawer__section-title">Bills</h3>

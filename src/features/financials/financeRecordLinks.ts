@@ -15,6 +15,8 @@ export function financeRecordHref(table: string | null | undefined, id: string |
     // The chart opens accounts in a drawer of its own; the general ledger shows the account by address.
     case "financialAccounts": return `/app/financials/reports/general-ledger?account=${encoded}`;
     case "paymentBatches": return `/app/financials/payment-batches?batch=${encoded}`;
+    case "cheques": return `/app/financials/cheques?cheque=${encoded}`;
+    case "padAgreements": return `/app/financials/pre-authorized-debits?agreement=${encoded}`;
     case "expenseReports": return `/app/approvals?claim=${encoded}`;
     case "reconciliationPeriods": return `/app/reconciliation?period=${encoded}`;
     case "payRuns": return `/app/payroll?tab=runs&run=${encoded}`;

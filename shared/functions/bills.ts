@@ -59,6 +59,7 @@ import { ensureLedgerAccount } from "./invoiceLedger";
 import { assertTaxPeriodsOpen, claimsItc, loadSalesTaxSettings } from "./salesTaxLock";
 import { cleanTaxCode } from "../salesTax/taxCodes";
 import { requirePermissionPortable } from "./permissions";
+import { offerForBillPayments, type OfferResult } from "./remittanceAdvice";
 import { addToCheque, assertChequeNumberFree, billPaymentChequeKey, chequeClearedBy, referenceChequeNumber, registerCheque, voidChequeForReversal } from "./chequeRecords";
 import {
   billPaymentsInYear,
@@ -234,6 +235,8 @@ type VendorRow = {
   t4aAddress?: T4aAddress;
   t4aTaxNumberMasked?: string;
   t4aTaxNumberUpdatedAtISO?: string;
+  /** Remittance advice when this vendor is paid: auto | ask | never (absent: the workspace default). */
+  remittanceAdvice?: string;
   /** Where the vendor came from ("societyer" when added here, e.g. "wave" when imported). */
   provider?: string;
   externalId?: string;
@@ -679,6 +682,8 @@ export async function workspacePortable(ctx: PortableQueryCtx, { societyId }: { 
         defaultTerms: row.defaultTerms,
         paymentMethod: row.paymentMethod,
         paymentDetails: row.paymentDetails,
+        // Remittance advice when this vendor is paid: auto | ask | never (absent: the workspace default).
+        remittanceAdvice: row.remittanceAdvice,
         // T4A slip details; the SIN or business number itself stays in the vault.
         t4a: row.t4aIssue
           ? {
@@ -1127,6 +1132,8 @@ type PaymentArgs = {
    * hand-entered cheque). Otherwise a cheque payment goes into the register.
    */
   registerCheque?: boolean;
+  /** Set false by a payment run, which offers one remittance advice per payee itself. */
+  offerRemittance?: boolean;
 };
 
 /** Active bill payments linked to one bank line (the bills sharing a withdrawal), from the line's applications. */
@@ -1355,12 +1362,14 @@ export async function recordPaymentPortable(ctx: PortableMutationCtx, args: Paym
   const bill = await requireOwnedRow<BillRow>(ctx, "bills", args.id);
   const actor = await actorFor(ctx, bill.societyId);
   const today = await organizationToday(ctx, bill.societyId);
-  const { id: _id, registerCheque, chequeSigners, ...payment } = args;
+  const { id: _id, registerCheque, chequeSigners, offerRemittance: offer, ...payment } = args;
   // A cheque goes into the cheque register: its number is checked before anything is posted.
   const cheque = args.method === "cheque" && registerCheque !== false ? await billChequeIntent(ctx, bill.societyId, args) : null;
   const result = await payOne(ctx, bill, actor, payment, today);
-  if (cheque) await registerBillCheque(ctx, bill.societyId, [{ billId: bill._id, paymentKey: result.key }], { ...cheque, signers: chequeSigners }, actor);
-  return result;
+  const chequeId = cheque ? await registerBillCheque(ctx, bill.societyId, [{ billId: bill._id, paymentKey: result.key }], { ...cheque, signers: chequeSigners }, actor) : null;
+  // The vendor is offered a remittance advice for the payment (sent, asked or skipped by their setting).
+  const remittance = offer === false ? null : await offerForBillPayments(ctx, bill.societyId, [{ billId: bill._id, paymentKey: result.key }], chequeId ? { chequeId } : {});
+  return { ...result, ...(remittance ? { remittance } : {}) };
 }
 
 type BillChequeIntent = { number: string; bankAccountId: string; signers?: PaymentArgs["chequeSigners"]; memo?: string; /** The cheque this withdrawal already cleared for another bill. */ joinChequeId?: string };
@@ -1667,8 +1676,20 @@ export async function markPaidPortable(
       skipped.push({ id: bill._id, error: error instanceof Error ? error.message : String(error) });
     }
   }
-  if (cheque && paidKeys.length) await registerBillCheque(ctx, args.societyId, paidKeys, cheque, actor);
-  return { paid, paidCents, skipped };
+  const chequeId = cheque && paidKeys.length ? await registerBillCheque(ctx, args.societyId, paidKeys, cheque, actor) : null;
+  // One remittance advice per vendor for the bills paid together.
+  const byVendor = new Map<string, Array<{ billId: string; paymentKey: string }>>();
+  for (const row of paidKeys) {
+    const bill = bills.find((entry) => entry._id === row.billId);
+    const key = String(bill?.vendorId ?? bill?.vendorName ?? row.billId);
+    byVendor.set(key, [...(byVendor.get(key) ?? []), row]);
+  }
+  const remittance: OfferResult[] = [];
+  for (const group of byVendor.values()) {
+    const offered = await offerForBillPayments(ctx, args.societyId, group, chequeId ? { chequeId } : {});
+    if (offered) remittance.push(offered);
+  }
+  return { paid, paidCents, skipped, remittance };
 }
 
 /**

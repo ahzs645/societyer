@@ -1,4 +1,8 @@
 import { useMemo, useState } from "react";
+import { useQuery } from "convex/react";
+import { useSociety } from "../../hooks/useSociety";
+import { chequeNumberProblem } from "../../../shared/cheques";
+import { offerRemittancePrompt, type RemittanceOffer } from "../financials/remittance/remittanceEvents";
 import { Landmark } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -31,6 +35,7 @@ type Props = {
 export function BillPaymentForm({ bill, workspace, defaultMethod, canWrite, onDone, onCancel }: Props) {
   const recordPayment = usePermissionedMutation(api.bills.recordPayment, canWrite);
   const toast = useToast();
+  const society = useSociety();
   const available = useMemo(() => workspace.transactions.filter((txn) => !txn.linkedBillId && !txn.matchedElsewhere), [workspace.transactions]);
   const suggestions = useMemo(() => suggestBillPayments(bill, available), [bill, available]);
   const top = suggestions[0]?.exact ? suggestions[0] : undefined;
@@ -45,6 +50,8 @@ export function BillPaymentForm({ bill, workspace, defaultMethod, canWrite, onDo
 
   const amountCents = parseMoneyInput(amountInput);
   const linked = available.find((txn) => txn._id === txnId);
+  // A cheque goes into the cheque register: its number is suggested and a used one refused.
+  const chequeCheck = useQuery(api.cheques.nextNumber, method === "cheque" && !linked && cashAccountId && society ? { societyId: society._id, bankAccountId: cashAccountId as Id<"financialAccounts">, ...(reference.trim() && !chequeNumberProblem(reference) ? { number: reference.trim() } : {}) } : "skip") as { nextNumber: string; taken: { number: string; payeeName: string } | null } | undefined;
   const otherOptions = available
     .filter((txn) => -txn.amountCents <= bill.balanceCents && !suggestions.some((suggestion) => suggestion._id === txn._id))
     .slice(0, 80)
@@ -64,10 +71,15 @@ export function BillPaymentForm({ bill, workspace, defaultMethod, canWrite, onDo
     if (amountCents > bill.balanceCents) return setError(`That's more than the ${formatMoney(bill.balanceCents)} balance.`);
     if (linked && -linked.amountCents !== amountCents) return setError(`A linked payment must match the bank transaction (${formatMoney(-linked.amountCents)}).`);
     if (!linked && !cashAccountId) return setError("Choose the account the bill was paid from.");
+    if (method === "cheque" && !linked) {
+      const problem = chequeNumberProblem(reference);
+      if (problem) return setError(`${problem} It goes into the cheque register.`);
+      if (chequeCheck?.taken) return setError(`Cheque ${chequeCheck.taken.number} is already in the register (${chequeCheck.taken.payeeName}).`);
+    }
     setBusy(true);
     setError(null);
     try {
-      await recordPayment({
+      const recorded = await recordPayment({
         id: bill._id as Id<"bills">,
         date,
         amountCents,
@@ -76,6 +88,8 @@ export function BillPaymentForm({ bill, workspace, defaultMethod, canWrite, onDo
         financialTransactionId: (linked?._id || undefined) as Id<"financialTransactions"> | undefined,
         cashAccountId: linked ? undefined : (cashAccountId as Id<"financialAccounts">),
       });
+      // The vendor's remittance advice, asked about (or sent) by their setting.
+      offerRemittancePrompt((recorded as { remittance?: RemittanceOffer } | null)?.remittance);
       const remaining = bill.balanceCents - amountCents;
       toast.success(remaining <= 0 ? "Bill paid in full" : `Payment of ${formatMoney(amountCents)} recorded`, remaining > 0 ? `${formatMoney(remaining)} still owed.` : linked ? "The bank transaction is matched to this bill." : undefined);
       onDone();
@@ -98,8 +112,8 @@ export function BillPaymentForm({ bill, workspace, defaultMethod, canWrite, onDo
         <Field label="Method">
           <Select<BillPaymentMethod> value={method} onChange={setMethod} options={BILL_PAYMENT_METHODS.map((value) => ({ value, label: BILL_PAYMENT_METHOD_LABEL[value] }))} />
         </Field>
-        <Field label="Reference">
-          <input className="input" value={reference} placeholder="Cheque no., EFT or e-transfer ref…" onChange={(event) => setReference(event.target.value)} />
+        <Field label={method === "cheque" ? "Cheque number" : "Reference"} hint={method === "cheque" && !linked && chequeCheck?.nextNumber ? `Next in the cheque register: ${chequeCheck.nextNumber}` : undefined}>
+          <input className="input" value={reference} inputMode={method === "cheque" ? "numeric" : undefined} placeholder={method === "cheque" ? chequeCheck?.nextNumber || "Cheque number" : "EFT or e-transfer ref…"} onChange={(event) => setReference(event.target.value)} />
         </Field>
       </div>
 

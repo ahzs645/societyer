@@ -50,6 +50,7 @@ import { billPaidCents, billTotalCents, canPayStatus, deriveBillStatus, isUnpost
 import { isManualPaymentMethod, isPaymentBatchFormat, isPaymentFileFormat, manualReferenceProblem, MANUAL_PAYMENT_METHOD_LABELS, type ManualPaymentMethod, type PaymentBatchFormat, type PaymentFileFormat } from "../paymentFiles";
 import { CPA_TRANSACTION_CODES } from "../cpa005";
 import { assertChequeNumberFree, billPaymentChequeKey, claimChequeKey, registerCheque, voidChequeForReversal } from "./chequeRecords";
+import { offerForBatch } from "./remittanceAdvice";
 import { isCalendarDate } from "../recurrence";
 
 type ItemKind = "bill" | "expense_claim" | "payroll";
@@ -876,10 +877,10 @@ export async function confirmSentPortable(ctx: PortableMutationCtx, { id, paymen
     const reference = manual ? String(row?.reference ?? "").trim() : String(batch.number);
     const label = manual ? `${MANUAL_PAYMENT_METHOD_LABELS[method as ManualPaymentMethod]} ${reference} (run ${batch.number})` : String(batch.number);
     if (item.kind === "bill") {
-      const result = await recordBillPayment(ctx, { id: String(item.billId), date: today, amountCents: item.amountCents, method, reference, note: `Payment batch ${batch.number}`, cashAccountId: paidFrom, registerCheque: false });
+      const result = await recordBillPayment(ctx, { id: String(item.billId), date: today, amountCents: item.amountCents, method, reference, note: `Payment batch ${batch.number}`, cashAccountId: paidFrom, registerCheque: false, offerRemittance: false });
       next.push({ ...item, status: "paid", billPaymentKey: result.key, ...(manual ? { method, paymentReference: reference } : {}) });
     } else {
-      await setExpenseStatus(ctx, { id: String(item.expenseReportId), status: "Paid", paymentReference: label, expenseAccountId: item.expenseAccountId, bankAccountId: paidFrom, paymentMethod: method, registerCheque: false });
+      await setExpenseStatus(ctx, { id: String(item.expenseReportId), status: "Paid", paymentReference: label, expenseAccountId: item.expenseAccountId, bankAccountId: paidFrom, paymentMethod: method, registerCheque: false, offerRemittance: false });
       next.push({ ...item, status: "paid", ...(manual ? { method, paymentReference: reference } : {}) });
     }
   }
@@ -918,7 +919,9 @@ export async function confirmSentPortable(ctx: PortableMutationCtx, { id, paymen
     createdAtISO: nowISO(),
   });
   await notifyBatchChange(ctx, id, String(batch.status));
-  return null;
+  // One remittance advice per payee for what this batch paid (sent, asked or skipped by each payee's setting).
+  const remittance = await offerForBatch(ctx, await getOwned(ctx, "paymentBatches", id, societyId), new Set(paidNow.map((item) => item.key)), today);
+  return { remittance };
 }
 
 /** A manual run's pending cheque payments, by cheque number. */

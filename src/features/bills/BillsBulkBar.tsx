@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { chequeNumberProblem } from "../../../shared/cheques";
+import { offerRemittancePrompt, type RemittanceOffer } from "../financials/remittance/remittanceEvents";
 import { useNavigate } from "react-router-dom";
 import { Ban, Check, CircleDollarSign, Download, Send } from "lucide-react";
 import { api } from "@/lib/convexApi";
@@ -48,7 +50,7 @@ export function BillsBulkBar({ societyId, workspace, canWrite, exportName }: { s
   const bankAccounts = workspace.accounts.payment.filter((account) => account.accountType === "Bank");
   const [batch, setBatch] = useState<{ date: string; format: PaymentBatchFormat; method: ManualPaymentMethod; fundingAccountId: string }>({ date: workspace.today, format: "manual", method: "e_transfer", fundingAccountId: bankAccounts[0]?._id ?? "" });
   const [paying, setPaying] = useState<BillRow[] | null>(null);
-  const [payment, setPayment] = useState<{ date: string; method: BillPaymentMethod; cashAccountId: string }>({ date: workspace.today, method: "eft", cashAccountId: workspace.accounts.payment[0]?._id ?? "" });
+  const [payment, setPayment] = useState<{ date: string; method: BillPaymentMethod; cashAccountId: string; reference: string }>({ date: workspace.today, method: "eft", cashAccountId: workspace.accounts.payment[0]?._id ?? "", reference: "" });
   const [busy, setBusy] = useState(false);
   const byId = new Map(workspace.bills.map((bill) => [bill._id, bill]));
   const rowsFor = (ids: string[]) => ids.map((id) => byId.get(id)).filter((bill): bill is BillRow => Boolean(bill));
@@ -127,7 +129,8 @@ export function BillsBulkBar({ societyId, workspace, canWrite, exportName }: { s
     if (!paying) return;
     setBusy(true);
     try {
-      const result = (await markPaid({ societyId: societyId as Id<"societies">, ids: asIds(paying), date: payment.date, method: payment.method, cashAccountId: payment.cashAccountId as Id<"financialAccounts"> })) as { paid: number; paidCents: number; skipped: Array<{ error: string }> };
+      const result = (await markPaid({ societyId: societyId as Id<"societies">, ids: asIds(paying), date: payment.date, method: payment.method, cashAccountId: payment.cashAccountId as Id<"financialAccounts">, ...(payment.reference.trim() ? { reference: payment.reference.trim() } : {}) })) as { paid: number; paidCents: number; skipped: Array<{ error: string }>; remittance?: RemittanceOffer[] };
+      offerRemittancePrompt(result.remittance);
       toast.success(`${pluralize(result.paid, "bill")} marked paid (${formatMoney(result.paidCents)})`, result.skipped.length ? `${result.skipped.length} skipped: ${result.skipped[0].error}` : "To match bank payments instead, record each payment from its bill.");
       setPaying(null);
       handle.get().clearSelection();
@@ -233,7 +236,7 @@ export function BillsBulkBar({ societyId, workspace, canWrite, exportName }: { s
         footer={
           <>
             <button type="button" className="btn" onClick={() => setPaying(null)}>Cancel</button>
-            <button type="button" className="btn btn--accent" disabled={busy || !payment.cashAccountId} onClick={() => void confirmPaid()}>
+            <button type="button" className="btn btn--accent" disabled={busy || !payment.cashAccountId || (payment.method === "cheque" && Boolean(chequeNumberProblem(payment.reference)))} onClick={() => void confirmPaid()}>
               Record <Money cents={payingTotal} />
             </button>
           </>
@@ -248,6 +251,9 @@ export function BillsBulkBar({ societyId, workspace, canWrite, exportName }: { s
         </Field>
         <Field label="Paid from">
           <Select value={payment.cashAccountId} onChange={(cashAccountId) => setPayment({ ...payment, cashAccountId })} options={workspace.accounts.payment.map((account) => ({ value: account._id, label: account.label }))} placeholder="Choose account" />
+        </Field>
+        <Field label={payment.method === "cheque" ? "Cheque number" : "Reference (optional)"} hint={payment.method === "cheque" ? "One cheque pays one vendor's bills; it goes into the cheque register." : undefined} error={payment.method === "cheque" && payment.reference.trim() ? chequeNumberProblem(payment.reference) ?? undefined : undefined}>
+          <input className="input" inputMode={payment.method === "cheque" ? "numeric" : undefined} value={payment.reference} maxLength={60} onChange={(event) => setPayment({ ...payment, reference: event.target.value })} />
         </Field>
       </Modal>
     </>

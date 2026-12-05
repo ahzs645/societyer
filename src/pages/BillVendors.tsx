@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { useQuery } from "convex/react";
-import { useSearchParams } from "react-router-dom";
-import { AlertTriangle, Building2, CheckCircle2, Plus, Wallet } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { AlertTriangle, Building2, CheckCircle2, Plus, ShieldAlert, Wallet } from "lucide-react";
+import { MoreActionsMenu } from "../components/MoreActionsMenu";
 import { api } from "@/lib/convexApi";
 import { ObjectRecordTable, RecordTableEmpty } from "@/platform/record-engine";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
@@ -31,6 +32,7 @@ const VENDOR_SUM_COLUMNS = ["outstandingCents", "overdueCents", "paidCents"] as 
 
 export function BillVendorsPage() {
   const society = useSociety();
+  const navigate = useNavigate();
   const { canWrite } = useFinancePermissions();
   const workspace = useQuery(api.bills.workspace, society ? { societyId: society._id } : "skip") as BillsWorkspace | undefined;
   const [params, setParams] = useSearchParams();
@@ -72,6 +74,7 @@ export function BillVendorsPage() {
         info={<p>Vendors keep the default account and terms new bills start from, and how to pay them. They're shared with the chart of accounts as counterparties.</p>}
         actions={
           <>
+            <MoreActionsMenu items={[{ id: "pads", label: "Pre-authorized debits", icon: <ShieldAlert size={14} />, onSelect: () => navigate("/app/financials/pre-authorized-debits") }]} />
             <button type="button" className="btn-action btn-action--primary" disabled={!canWrite || !workspace} onClick={() => setOpen("new")}>
               <Plus size={12} aria-hidden="true" /> New vendor
             </button>

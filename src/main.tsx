@@ -26,6 +26,8 @@ import { useLocalWorkspaceReady } from "./hooks/useLocalWorkspaceReady";
 const PublicInvoicePayPage = React.lazy(() => import("./features/financials/automation/InvoicePayLink").then((m) => ({ default: m.PublicInvoicePayPage })));
 const OnlinePaymentsPage = React.lazy(() => import("./features/financials/automation/OnlinePaymentsPage").then((m) => ({ default: m.OnlinePaymentsPage })));
 const PaymentBatchesPage = React.lazy(() => import("./features/financials/automation/PaymentBatchesPage").then((m) => ({ default: m.PaymentBatchesPage })));
+const ChequeRegisterPage = React.lazy(() => import("./features/financials/cheques/ChequeRegisterPage").then((m) => ({ default: m.ChequeRegisterPage })));
+const PreauthorizedDebitsPage = React.lazy(() => import("./features/financials/preauthorizedDebits/PreauthorizedDebitsPage").then((m) => ({ default: m.PreauthorizedDebitsPage })));
 const RecurringSchedulesPage = React.lazy(() => import("./features/financials/automation/RecurringSchedulesPage").then((m) => ({ default: m.RecurringSchedulesPage })));
 const NotFoundPage = React.lazy(() => import("./pages/NotFound").then((m) => ({ default: m.NotFoundPage })));
 const Dashboard = React.lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.Dashboard })));
@@ -532,6 +534,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="financials/reports/:report" element={<BooksReportsPage />} />
             <Route path="financials/online-payments" element={<OnlinePaymentsPage />} />
             <Route path="financials/payment-batches" element={withModule("bills", <PaymentBatchesPage />)} />
+            <Route path="financials/cheques" element={withModule("bills", <ChequeRegisterPage />)} />
+            <Route path="financials/pre-authorized-debits" element={withModule("bills", <PreauthorizedDebitsPage />)} />
             <Route path="financials/recurring-schedules" element={<RecurringSchedulesPage />} />
             <Route path="financials/journal-entries" element={<JournalEntriesPage />} />
             <Route path="financials/chart-of-accounts" element={<ChartOfAccountsPage />} />

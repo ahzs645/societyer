@@ -27,6 +27,7 @@ export const NEEDS_YOU_KEYS = [
   "invoicesOverdue",
   "billsOverdue",
   "billsDueSoon",
+  "debitsToCheck",
   "accountsUnreconciled",
   "cardPaymentsToReview",
   "payrollDrafts",
@@ -186,6 +187,16 @@ export const NEEDS_YOU_LINES: readonly NeedsYouLine[] = [
     module: "bills",
     permissions: ["financials:read"],
     sentence: (n, p) => `${n} ${noun(p, "bill", "bills")} due in the next 7 days`,
+  },
+  {
+    // Withdrawals the pre-authorized debit watch flagged (shared/padAgreements.ts).
+    key: "debitsToCheck",
+    group: "money_out",
+    route: "/app/financials/pre-authorized-debits",
+    href: "/app/financials/pre-authorized-debits",
+    module: "bills",
+    permissions: ["financials:read"],
+    sentence: (n, p) => `${n} pre-authorized ${noun(p, "debit needs", "debits need")} checking`,
   },
   // The payroll lines say what the payroll home's to-do list says
   // (PayrollHomePanel): the same counts, from the same rules.

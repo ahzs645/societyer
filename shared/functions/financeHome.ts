@@ -41,6 +41,7 @@ import { isUncategorized } from "../transactionRules";
 import { isSplitTransaction } from "../transactionLines";
 import { fiscalWindow } from "./treasury";
 import { projectCommerceSourceRow } from "./commerceReports";
+import { padFlaggedCount } from "./padWatch";
 
 /** Rows read per status for money totals (invoices, bills). Counts above this are flagged as partial. */
 const MONEY_READ_LIMIT = 400;
@@ -347,6 +348,14 @@ const employeeRequestsCounter: Counter = {
   },
 };
 
+/** Withdrawals the pre-authorized debit watch flagged (shared/functions/padWatch.ts), counted through its index. */
+const debitsCounter: Counter = {
+  permissions: ["financials:read"],
+  async count({ ctx, societyId }) {
+    return { debitsToCheck: cappedCount(await padFlaggedCount(ctx, societyId, NEEDS_YOU_CAP)) };
+  },
+};
+
 /**
  * Every source, in no particular order (the card orders the lines). Add one
  * here, with its key and line in shared/financeNeedsYou.ts.
@@ -361,6 +370,7 @@ export const NEEDS_YOU_COUNTERS: readonly Counter[] = [
   cardPaymentsCounter,
   payrollCounter,
   employeeRequestsCounter,
+  debitsCounter,
 ];
 
 /** The "Needs you" counts for the signed-in person (only sources they may see). */

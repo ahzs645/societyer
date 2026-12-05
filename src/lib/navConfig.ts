@@ -313,9 +313,11 @@ export const NAV_TREE: readonly NavTreeConfigEntry[] = [
     area: "finance",
     children: [
       "/app/bills",
-      "/app/bills/vendors",
+      // Pre-authorized debit agreements belong to vendors; their "Debits to check" view opens from Vendors and Needs you.
+      { to: "/app/bills/vendors", also: ["/app/financials/pre-authorized-debits"] },
       "/app/approvals",
       "/app/financials/payment-batches",
+      "/app/financials/cheques",
       "/app/payouts",
       "/app/spend-budgets",
       "/app/financials/receipt-inbox",

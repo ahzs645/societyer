@@ -27,6 +27,7 @@ import { useCanUploadBill, useUploadBillDocument } from "../features/bills/BillD
 import { useReceiptReading } from "../features/financials/receipts/useReceiptReading";
 import { draftFromWorkspace } from "../features/bills/useBillReading";
 import { errorMessage, type BillRecord, type BillRow, type BillsWorkspace } from "../features/bills/types";
+import { RemittancePromptHost } from "../features/financials/remittance/RemittanceAdvice";
 
 /** The page's tabs: the shared status tabs plus Scheduled (approved bills with a planned payment date). */
 const PAGE_TABS = ["all", "drafts", "approval", "open", "scheduled", "overdue", "paid"] as const;
@@ -204,6 +205,7 @@ export function BillsPage() {
   const listLabel = filter ? FILTER_LABEL[filter] : TAB_LABEL[tab] === "All" ? "All bills" : TAB_LABEL[tab];
   return (
     <div className="page bills-page">
+      <RemittancePromptHost />
       <PageHeader
         title="Bills"
         icon={<ReceiptText size={16} />}

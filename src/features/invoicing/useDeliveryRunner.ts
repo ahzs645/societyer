@@ -40,7 +40,13 @@ export function useDeliveryRunner(societyId: string, canWrite: boolean) {
         let bytes: Uint8Array | undefined;
         if (!run.localPdfBase64) {
           const branding = await client.query(api.invoices.documentTemplates, { societyId, templateId: snapshot.templateId });
-          if (snapshot.kind === "report") {
+          if (snapshot.kind === "remittance") {
+            // A remittance advice is laid out like a branded report (shared/remittanceAdvice.ts).
+            const { buildBrandedReportPdf } = await import("../financials/reports/reportPdf");
+            const config = branding.selectedTemplate?.config;
+            snapshot = { ...snapshot, organization: branding.organization, config };
+            bytes = await buildBrandedReportPdf({ report: snapshot.report, organization: branding.organization, template: config, includeGraphs: false });
+          } else if (snapshot.kind === "report") {
             const result = await runReportPortable((name, args) => client.query(makeFunctionReference<"query">(name), args), { societyId, definition: snapshot.definition.definition });
             const { buildBrandedReportPdf } = await import("../financials/reports/reportPdf");
             const config = branding.selectedTemplate?.config ?? branding.templates.find((template: { _id: string }) => template._id === snapshot.templateId)?.config;
@@ -59,7 +65,7 @@ export function useDeliveryRunner(societyId: string, canWrite: boolean) {
           for (let offset = 0; offset < bytes.length; offset += 0x8000) chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + 0x8000)));
           base64 = btoa(chunks.join(""));
         }
-        const outcome = await deliverLocal({ societyId, id, pdfBase64: base64, documentSnapshot: snapshot, fileName: run.fileName ?? `${String(snapshot.invoice?.number ?? snapshot.result?.title ?? "Report").replace(/[^a-z0-9_-]/gi, "_")}.pdf` });
+        const outcome = await deliverLocal({ societyId, id, pdfBase64: base64, documentSnapshot: snapshot, fileName: run.fileName ?? `${String(snapshot.invoice?.number ?? snapshot.result?.title ?? snapshot.report?.title ?? "Report").replace(/[^a-z0-9_-]/gi, "_")}.pdf` });
         accepted += outcome.accepted;
       }
       return { accepted, checked: ids.length };

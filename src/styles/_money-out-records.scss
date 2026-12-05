@@ -1,0 +1,160 @@
+@use "tokens" as *;
+
+/* Money out records: the cheque register (Money out › Cheques), pre-authorized
+ * debit agreements and "Debits to check", and remittance advice. */
+
+/* ---------------------------------------------------------- cheque register */
+
+.cheque-register-page > .notice { margin-bottom: token(s-2); }
+.cheque-notice {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: token(s-2) token(s-3);
+}
+.cheque-notice > span:first-child { min-width: 0; flex: 1 1 260px; overflow-wrap: anywhere; }
+.cheque-notice__actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: token(s-2); }
+
+.cheque-gaps {
+  margin: 0 0 token(s-3);
+  padding: token(s-2) token(s-3);
+  border: 1px solid token(border);
+  border-radius: token(r-md);
+  background: token(bg-panel);
+  font-size: token(fs-sm);
+}
+.cheque-gaps summary { cursor: pointer; font-weight: token(fw-medium); min-block-size: 28px; align-content: center; }
+.cheque-gaps__account { margin: token(s-2) 0 0; overflow-wrap: anywhere; }
+.cheque-gaps__hint { margin: token(s-2) 0 0; font-size: token(fs-xs); }
+.cheque-flag { color: token(text-secondary); font-size: token(fs-xs); }
+.cheque-bring-in,
+.cheque-footnote { margin: token(s-3) 0 0; font-size: token(fs-sm); }
+
+/* Record panel: two signers side by side on a laptop, stacked on a phone. */
+.cheque-signers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: token(s-2) token(s-3);
+  align-items: end;
+}
+.cheque-signers > .btn { justify-self: start; }
+.cheque-signers > p { grid-column: 1 / -1; margin: 0; }
+.cheque-memo { display: flex; gap: token(s-2); align-items: center; }
+.cheque-memo .input { flex: 1 1 auto; min-width: 0; }
+.cheque-end-form { display: grid; gap: token(s-3); margin-top: token(s-3); }
+
+/* New cheque form. */
+.cheque-form { display: grid; gap: token(s-3); }
+.cheque-form__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: token(s-3);
+}
+.cheque-form__more {
+  display: grid;
+  gap: token(s-1);
+  margin: 0;
+  padding: token(s-2) token(s-3);
+  border: 1px solid token(border);
+  border-radius: token(r-md);
+}
+.cheque-form__more legend { padding: 0 token(s-1); font-size: token(fs-sm); color: token(text-secondary); }
+.cheque-form__bill { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: token(s-2); align-items: center; }
+.cheque-form__bill-name { min-width: 0; overflow-wrap: anywhere; }
+.cheque-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: token(s-2);
+  padding-top: token(s-2);
+  border-top: 1px solid token(border);
+}
+.cheque-form__total { margin-right: auto; font-size: token(fs-sm); color: token(text-secondary); }
+
+/* Transaction panel: the cheque a withdrawal cleared or looks like. */
+.txn-cheque {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token(s-2);
+  margin: token(s-2) 0 0;
+  padding: token(s-2) token(s-3);
+  border: 1px solid token(border);
+  border-radius: token(r-md);
+  font-size: token(fs-sm);
+}
+.txn-cheque > span { min-width: 0; flex: 1 1 200px; overflow-wrap: anywhere; }
+.txn-cheque--match { background: token(info-soft); border-color: token(info); }
+.txn-cheque--warn { background: token(warn-soft); border-color: token(warn); }
+
+@media (max-width: 640px) {
+  .cheque-signers { grid-template-columns: minmax(0, 1fr); }
+  .cheque-form__actions .btn { flex: 1 1 0; min-height: 44px; justify-content: center; }
+  .cheque-form__total { flex-basis: 100%; }
+}
+@media (pointer: coarse) {
+  .cheque-gaps summary { min-block-size: 44px; }
+  .cheque-notice .btn,
+  .cheque-notice .link-button,
+  .txn-cheque .btn { min-height: 44px; }
+}
+
+/* Printing the register: only the register prints. */
+.cheque-print { display: none; }
+@media print {
+  body:has(.cheque-print) > :not(.cheque-print) { display: none !important; }
+  .cheque-print { display: block !important; color: #000; background: #fff; }
+  @page { margin: 14mm 12mm; size: landscape; }
+}
+.cheque-print__title { margin: 0 0 4px; font-size: 18px; }
+.cheque-print__meta { margin: 0 0 12px; font-size: 11px; color: #444; }
+.cheque-print__table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+.cheque-print__table th,
+.cheque-print__table td { padding: 4px 6px; border-bottom: 1px solid #ccc; text-align: left; vertical-align: top; }
+.cheque-print__table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cheque-print__table tfoot td { font-weight: 600; border-top: 2px solid #000; border-bottom: 0; }
+.cheque-print__account { margin: 8px 0 0; font-size: 11px; }
+
+/* ------------------------------------------------- pre-authorized debits */
+
+.pad-page__tabs { margin-bottom: token(s-3); }
+.pad-page > .notice { margin-bottom: token(s-2); }
+.pad-closing { color: token(danger-text); font-weight: token(fw-medium); }
+.pad-reasons { margin: 0; padding-left: token(s-4); }
+.pad-resolve { display: grid; gap: token(s-3); }
+.pad-resolve .segmented { max-width: 100%; overflow-x: auto; }
+.pad-resolve__submit { justify-self: start; }
+.txn-pad__form { flex-basis: 100%; }
+@media (pointer: coarse) {
+  .pad-resolve__submit { min-height: 44px; }
+}
+
+/* ------------------------------------------------------ remittance advice */
+
+.remittance-list { margin-top: token(s-3); padding-top: token(s-2); border-top: 1px solid token(border); }
+.remittance-list__title { margin: 0 0 token(s-2); font-size: token(fs-sm); font-weight: token(fw-medium); color: token(text-secondary); }
+.remittance-list__items { display: grid; gap: token(s-2); margin: 0; padding: 0; list-style: none; }
+.remittance-advice {
+  display: grid;
+  gap: token(s-1);
+  padding: token(s-2) token(s-3);
+  border: 1px solid token(border);
+  border-radius: token(r-md);
+}
+.remittance-advice__head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: token(s-2); align-items: center; }
+.remittance-advice__payee { min-width: 0; overflow-wrap: anywhere; font-weight: token(fw-medium); }
+.remittance-advice__meta { font-size: token(fs-xs); overflow-wrap: anywhere; }
+.remittance-advice__send { display: grid; gap: token(s-1); margin-top: token(s-1); }
+.remittance-advice__hint { margin: 0; font-size: token(fs-xs); }
+.remittance-advice__actions { display: flex; flex-wrap: wrap; gap: token(s-2); margin-top: token(s-1); }
+.remittance-default { display: grid; gap: token(s-3); }
+.remittance-default .segmented { max-width: 100%; overflow-x: auto; }
+@media (max-width: 480px) {
+  .remittance-advice__head { grid-template-columns: minmax(0, 1fr) auto; }
+  .remittance-advice__head > :last-child { grid-column: 1 / -1; justify-self: start; }
+}
+@media (pointer: coarse) {
+  .remittance-advice__actions .btn { min-height: 44px; }
+}

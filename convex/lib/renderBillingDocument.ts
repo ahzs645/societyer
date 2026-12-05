@@ -14,9 +14,15 @@ import { commerceReportDocument } from "../../shared/commerceReportDocument";
 import { invoiceDocumentOrganization } from "../../src/features/invoicing/invoiceOrganization";
 export async function renderBillingDocument(snapshot: any): Promise<Uint8Array> {
   const engine = { renderDocument, renderDocumentWithLayout };
-  const config = cleanInvoiceTemplate(snapshot.kind === "report" ? snapshot.config : snapshot.invoice.documentTemplate), fonts = billingDocumentFonts(config);
-  const savedOrganization = snapshot.kind === "report" ? snapshot.organization : invoiceDocumentOrganization(snapshot.invoice, snapshot.organization);
+  const config = cleanInvoiceTemplate(snapshot.kind === "report" || snapshot.kind === "remittance" ? snapshot.config : snapshot.invoice.documentTemplate), fonts = billingDocumentFonts(config);
+  const savedOrganization = snapshot.kind === "report" || snapshot.kind === "remittance" ? snapshot.organization : invoiceDocumentOrganization(snapshot.invoice, snapshot.organization);
   const organization = config.showLogo && !config.brand ? await resolveDocumentOrganizationLogo(savedOrganization) : savedOrganization;
+  // A remittance advice (shared/remittanceAdvice.ts) is laid out like a branded report.
+  if (snapshot.kind === "remittance") {
+    const report = snapshot.report, date = new Date().toISOString().slice(0, 10);
+    const raw = await renderDocumentWithLayout(createElement(BrandedReportPdfDocument, { report, organization, template: config, fonts, includeGraphs: false }));
+    return decorateDocumentPdf(raw.pdf, { config, fonts, engine, layout: raw.layout, organizationName: organization.name, number: report.title, content: { invoice: { number: report.title, documentKind: "statement", documentTemplate: config, issueDate: date, dueDate: date, terms: "due_on_receipt", currency: report.currency, billToName: "", lines: [] }, organization, suppressCustomerBlocks: true } });
+  }
   if (snapshot.kind === "report") {
     const report = commerceReportDocument(snapshot.result), date = snapshot.generatedAtISO?.slice(0, 10) ?? snapshot.result.generatedAtISO?.slice(0, 10) ?? new Date().toISOString().slice(0, 10);
     const raw = await renderDocumentWithLayout(createElement(BrandedReportPdfDocument, { report, organization, template: config, fonts, includeGraphs: true }));

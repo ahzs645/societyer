@@ -207,6 +207,7 @@ export const FINANCE_ACTION_PERMISSIONS: Readonly<Record<string, Permission>> = 
   "expenseReports:saveApprovalRules": "financials:manage",
   "expenseReports:saveApproverAccess": "financials:manage",
   "expenseReports:saveClaimPolicy": "financials:manage",
+  "remittanceAdvice:setDefault": "financials:manage",
   "expenseReports:setRulesChangeControl": "financials:manage",
   "salesTax:saveSettings": "financials:manage",
   "salesTax:markFiled": "financials:close",
@@ -307,6 +308,8 @@ export function actionPermission(name: string, kind: "query" | "mutation" | "act
   if (name === "bills:decide" || name === "bills:bulkApprove") return "financials:read";
   // Payment batches use the approval policy to decide who may approve.
   if (name === "paymentBatches:approve") return "financials:read";
+  // Pre-authorized debit agreements are approved under the same rules; the handler decides who may.
+  if (name === "padAgreements:approve") return "financials:read";
   // A second owner/admin/director decides approval-rule changes (the handler
   // checks the role and that it isn't the proposer); requesters may remind
   // approvers about their own claims (the handler allows the requester or a

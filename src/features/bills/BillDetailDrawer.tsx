@@ -18,6 +18,7 @@ import { FINANCE_EDIT_REQUIRED_REASON } from "../../../shared/expenseApprovals";
 import { BillDocumentDropZone } from "./BillDocumentDropZone";
 import { BillAdjustments } from "./BillAdjustments";
 import { BillPaymentForm } from "./BillPaymentForm";
+import { RemittanceAdviceList } from "../financials/remittance/RemittanceAdvice";
 import { BillLinkBankPaymentForm } from "./BillLinkBankPaymentForm";
 import { ImportedBadge } from "../../components/ImportedBadge";
 import { SourceRecordPanel } from "../../components/SourceRecordPanel";
@@ -362,6 +363,7 @@ export function BillDetailDrawer({
               ))}
             </ul>
           )}
+          <RemittanceAdviceList billId={bill._id} />
           {reversingPayment && <form className="form-stack" aria-label="Reverse bill payment" onSubmit={(event) => { event.preventDefault(); void reversePayment(); }}>
             <p className="muted">{reversingUnposted
               ? "Nothing was posted for this payment, so nothing is reversed in the books. The payment is marked removed on the selected date and the bank line is unmatched; its category and reconciliation stay as they are."

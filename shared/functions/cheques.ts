@@ -314,6 +314,34 @@ export async function outstandingForAccountPortable(ctx: PortableQueryCtx, { soc
   return out;
 }
 
+/**
+ * What a cheque entered by hand can pay: approved unpaid bills, approved
+ * claims, payouts still owed, and the accounts it can be charged to (bounded
+ * reads by status).
+ */
+export async function payOptionsPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
+  await requireFinancePermission(ctx, societyId, "financials:read");
+  const [approved, scheduled, claims, payouts, accounts, vendors] = await Promise.all([
+    ctx.db.query("bills").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "approved")).order("desc").take(300),
+    ctx.db.query("bills").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "scheduled")).order("desc").take(100),
+    ctx.db.query("expenseReports").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", "Approved")).order("desc").take(200),
+    ctx.db.query("payableItems").withIndex("by_society", (q) => q.eq("societyId", societyId)).order("desc").take(300),
+    ctx.db.query("financialAccounts").withIndex("by_society", (q) => q.eq("societyId", societyId)).take(1000),
+    ctx.db.query("accountingCounterparties").withIndex("by_society_kind", (q) => q.eq("societyId", societyId).eq("kind", "vendor")).take(500),
+  ]);
+  const bills = [...approved, ...scheduled]
+    .filter((bill) => !(bill.provider && bill.externalId && !bill.journalEntryId))
+    .map((bill) => ({ _id: String(bill._id), vendorId: bill.vendorId as string | undefined, vendorName: String(bill.vendorName ?? "Vendor"), billNumber: bill.billNumber as string | undefined, dueDate: String(bill.dueDate), balanceCents: billTotalCents(bill.lines) - billPaidCents(bill.payments), currency: String(bill.currency ?? "CAD") }))
+    .filter((bill) => bill.balanceCents > 0);
+  return {
+    bills,
+    claims: claims.filter((claim) => !claim.journalEntryId).map((claim) => ({ _id: String(claim._id), title: String(claim.title), claimantName: String(claim.claimantName), amountCents: Math.abs(Number(claim.amountCents ?? 0)), currency: String(claim.currency ?? "CAD") })),
+    payouts: payouts.filter((item) => item.sourceStatus === "owed").map((item) => ({ _id: String(item._id), payeeName: String(item.payeeName), description: String(item.description), amountCents: Number(item.amountCents), currency: String(item.currency ?? "CAD") })),
+    expenseAccounts: accounts.filter((account) => !account.archivedAtISO && ["Expense", "Liability", "Asset", "Equity"].includes(String(account.accountType)) && account.accountType !== "Bank").map((account) => ({ _id: String(account._id), name: String(account.name), code: account.code as string | undefined, accountType: String(account.accountType) })),
+    vendors: vendors.map((vendor) => ({ _id: String(vendor._id), name: String(vendor.name) })),
+  };
+}
+
 /* -------------------------------------------------------------- hand entry */
 
 export type ChequeTarget =
