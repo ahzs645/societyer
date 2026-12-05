@@ -372,6 +372,7 @@ assert.deepEqual(c.invoicesOverdue?.amounts, [{ currency: "CAD", cents: 20_000 }
 assert.deepEqual(treasurer.receivables, { outstanding: [{ currency: "CAD", cents: 28_000 }], outstandingCount: 2, overdue: [{ currency: "CAD", cents: 20_000 }], overdueCount: 1, partial: false }, "receivables: everything still owed on sent invoices, and the overdue part");
 assert.equal(c.billsOverdue?.count, 1);
 assert.equal(c.billsDueSoon?.count, 1, "due within seven days of today (the organization's date)");
+assert.deepEqual(treasurer.payables, { outstanding: [{ currency: "CAD", cents: 26_000 }], outstandingCount: 3, partial: false }, "payables: everything still owed on approved and scheduled bills (overdue, due soon and later); bills awaiting approval are not owed yet");
 assert.equal(c.billsToApprove?.count, 1, "approvals come from expenseReports:waitingForMe: a bill you edited is not yours to approve");
 assert.equal(c.batchesToApprove?.count, 1, "a payment run you made waits for someone else");
 assert.deepEqual(

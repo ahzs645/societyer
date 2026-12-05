@@ -153,6 +153,34 @@ export function runway(txns: NarrativeTxn[], balanceCents: number, today: string
   };
 }
 
+export type MonthlyAverages = {
+  /** Average money in and out a month over the window; transfers between your own accounts left out. */
+  inflowCents: number;
+  outflowCents: number;
+  /** The fully completed months averaged ("Sep–Nov 2026"). */
+  window: NarrativeRange;
+  label: string;
+};
+
+/**
+ * Money in and money out averaged over the last three fully completed months
+ * (the same months and rules as the runway), for "against the three-month
+ * average" on the overview. Null until that much history exists.
+ */
+export function monthlyAverages(txns: NarrativeTxn[], today: string, windowMonths = RUNWAY_WINDOW_MONTHS): MonthlyAverages | null {
+  const result = runway(txns, 0, today, windowMonths);
+  if (!result.window || !result.months.length) return null;
+  const first = result.months[0].month;
+  const last = result.months[result.months.length - 1].month;
+  const spansYears = first.slice(0, 4) !== last.slice(0, 4);
+  return {
+    inflowCents: Math.round(result.months.reduce((sum, row) => sum + row.inflowCents, 0) / windowMonths),
+    outflowCents: Math.round(result.months.reduce((sum, row) => sum + row.outflowCents, 0) / windowMonths),
+    window: result.window,
+    label: `${monthLabel(first, spansYears)}–${monthLabel(last, true)}`,
+  };
+}
+
 export type MoneyOutTrend = {
   currentCents: number;
   comparisonCents: number;

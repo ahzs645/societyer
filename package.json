@@ -113,6 +113,7 @@
     "test:budgets-funds-grants": "tsx scripts/check-budgets-funds-grants.ts",
     "test:finance-close": "tsx scripts/check-finance-close.ts && tsx scripts/check-finance-document-access.ts",
     "test:treasury-budget-variance": "tsx scripts/check-treasury-budget-variance.ts",
+    "test:board-report": "tsx scripts/check-board-report.ts",
     "test:corporation-equity": "tsx scripts/check-corporation-equity-ledger.ts && tsx scripts/check-static-corporation-people-register.ts",
     "test:corporation-packets": "tsx scripts/check-corporation-document-packets.ts",
     "test:corporation-mvp": "tsx scripts/check-corporation-mvp-flow.ts",
