@@ -100,7 +100,7 @@ export function TimelinePage() {
           kind: "Funding",
           title: event.label,
           sub: `${source.name}${event.amountCents != null ? ` · ${money(event.amountCents)}` : ""}${event.attributionStatus ? ` · ${capitalize(String(event.attributionStatus).replace(/_/g, " "))}` : ""}`,
-          to: "/app/treasurer",
+          to: "/app/financials/board-report#board-funding",
           past: isPastDue(event.eventDate, now),
         });
       });

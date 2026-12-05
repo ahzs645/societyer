@@ -722,14 +722,6 @@
   font-size: token(fs-sm);
 }
 
-/* Treasurer expense card → approvals queue. */
-.approvals-queue-link {
-  color: token(accent);
-  font-weight: token(fw-medium);
-  white-space: nowrap;
-  &:hover { text-decoration: underline; }
-}
-
 /* Phones: the "select a transaction" hint is a desktop side-panel cue; on a
  * phone it is just an empty card under a long table. */
 @media (max-width: 760px) {

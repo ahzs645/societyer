@@ -206,17 +206,6 @@
   }
 }
 @media (max-width: 560px) {
-  // Three short columns fit a phone once their text can wrap.
-  .table.financials-restricted-table {
-    display: table;
-    width: 100%;
-    min-width: 0;
-    td,
-    th {
-      padding-inline: 6px;
-      white-space: normal;
-    }
-  }
   // New statement and the grant prefill share a row.
   .year-end-program-start {
     flex-wrap: nowrap !important;

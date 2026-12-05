@@ -36,12 +36,12 @@ for (const section of sections) {
 }
 const rowsOf = (id: string) => sections.find((node) => node.id === id)!.children.map((child) => child.to);
 assert.ok(rowsOf("finance-banking")[0] === "/app/financials/transactions", "Transactions is Banking's first row");
-assert.deepEqual(rowsOf("finance"), ["/app/financials", "/app/treasurer"]);
+assert.deepEqual(rowsOf("finance"), ["/app/financials"], "the finance home is one row; the Board report is its second view, not a row of its own");
 
 /** Where each finance route's sidebar highlight lands (route pattern → row). */
 const OWNER: Record<string, string> = {
   "/app/financials": "/app/financials",
-  "/app/treasurer": "/app/treasurer",
+  "/app/financials/board-report": "/app/financials",
   "/app/invoices": "/app/invoices",
   "/app/invoices/customers": "/app/invoices/customers",
   "/app/financials/online-payments": "/app/financials/online-payments",
@@ -99,7 +99,7 @@ const OWNER: Record<string, string> = {
   "/app/inventory": "/app/inventory",
 };
 /** Old addresses that only redirect: they never render, so they need no row. */
-const REDIRECTS = new Set(["/app/financials/receipts"]);
+const REDIRECTS = new Set(["/app/financials/receipts", "/app/treasurer"]);
 
 const financeRoutes = INTERFACE_ROUTES.filter((route) => {
   if (route.kind !== "app") return false;
@@ -178,7 +178,12 @@ assert.equal(gates("/app/payroll").module, "payroll");
 // Names that say how look-alike pages differ.
 assert.equal(ROUTE_IDENTITY["/app/financials/receipt-inbox"].label, "Receipt inbox");
 assert.equal(ROUTE_IDENTITY["/app/receipts"].label, "Donation receipts");
-assert.equal(ROUTE_IDENTITY["/app/treasurer"].label, "Treasurer's report");
+// The Treasurer's report was folded into Financials: its address only redirects, and Board report is a view of the finance home.
+assert.equal(ROUTE_IDENTITY["/app/treasurer"], undefined, "the old Treasurer's report address is only a redirect");
+assert.equal(ROUTE_IDENTITY["/app/financials/board-report"].label, "Board report");
+assert.ok(INTERFACE_ROUTES.some((route) => route.pattern === "/app/treasurer" && route.redirectTo === "/demo/app/financials/board-report"), "the old Treasurer's report address redirects to the Board report");
+assert.deepEqual(gates("/app/financials/board-report"), gates("/app/financials"), "the Board report shows to exactly the people who see the finance home");
+assert.ok(!sections.some((node) => node.children.some((child) => child.to === "/app/treasurer" || child.to === "/app/financials/board-report")), "no sidebar row of its own");
 assert.equal(ROUTE_IDENTITY["/app/financials/receipts"], undefined, "the old receipt inbox address is only a redirect");
 assert.equal(ROUTE_IDENTITY["/app/finance-imports"], undefined, "Finance imports is a view of Imported data, not a page of its own");
 
@@ -203,6 +208,8 @@ assert.equal(booksTabForPath("/app/financials/transactions"), null);
 assert.deepEqual(pathTabTarget("transactions", FINANCIALS_TABS, "overview", "/app/financials", FINANCIALS_VIEW_PATHS), { pathname: "/app/financials/transactions", tabParam: null });
 assert.deepEqual(pathTabTarget("overview", FINANCIALS_TABS, "overview", "/app/financials", FINANCIALS_VIEW_PATHS), { pathname: "/app/financials", tabParam: null });
 assert.deepEqual(pathTabTarget("imported", FINANCIALS_TABS, "overview", "/app/financials", FINANCIALS_VIEW_PATHS), { pathname: "/app/financials/imported", tabParam: null });
+assert.deepEqual(pathTabTarget("board-report", FINANCIALS_TABS, "overview", "/app/financials", FINANCIALS_VIEW_PATHS), { pathname: "/app/financials/board-report", tabParam: null });
+assert.equal(navRouteForPath("/app/financials/board-report"), "/app/financials", "the Board report highlights the finance home's row");
 const INVOICE_TABS = ["all", "drafts", "customers", "statements", "catalog"] as const;
 const INVOICE_PATHS = { customers: "/app/invoices/customers", statements: "/app/invoices/customers" };
 assert.deepEqual(pathTabTarget("statements", INVOICE_TABS, "all", "/app/invoices", INVOICE_PATHS), { pathname: "/app/invoices/customers", tabParam: "statements" });

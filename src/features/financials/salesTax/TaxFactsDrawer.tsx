@@ -8,7 +8,7 @@ import { SOURCE_LABEL, type WorksheetFact, type WorksheetLine } from "./useSales
 function factLink(fact: WorksheetFact): string | null {
   if (fact.source === "invoice") return `/app/invoices?invoice=${encodeURIComponent(fact.sourceId)}`;
   if (fact.source === "bill") return `/app/bills?bill=${encodeURIComponent(fact.sourceId)}`;
-  if (fact.source === "expense_claim") return "/app/treasurer";
+  if (fact.source === "expense_claim") return `/app/approvals?claim=${encodeURIComponent(fact.sourceId)}`;
   if (fact.source === "bank") return `/app/financials?tab=transactions&transaction=${encodeURIComponent(fact.sourceId)}`;
   return null;
 }

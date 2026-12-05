@@ -677,7 +677,8 @@ async function collectAlerts(ctx: PortableQueryCtx, societyId: string, nowMs: nu
           ? `${line.category} is over budget (FY ${line.fiscalYear})`
           : `${line.category} passed ${budgetRule.value}% of budget (FY ${line.fiscalYear})`,
         body: `Spent ${formatWholeDollars(line.spentCents)} of ${formatWholeDollars(line.plannedCents)} planned (${line.percent}%).`,
-        linkHref: "/app/treasurer",
+        // The Financials overview's budget card (older alerts link to /app/treasurer, which redirects).
+        linkHref: "/app/financials",
       });
     }
   }

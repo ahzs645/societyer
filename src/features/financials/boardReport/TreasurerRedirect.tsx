@@ -1,5 +1,5 @@
 import { Navigate, useLocation } from "react-router-dom";
-import { treasurerRedirectTarget } from "./treasurerRedirect";
+import { treasurerRedirectTarget } from "./treasurerRedirectTarget";
 
 /** The old /app/treasurer address: sends the visitor to the Board report or to Claims and approvals. */
 export function TreasurerRedirect() {

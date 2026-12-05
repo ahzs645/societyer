@@ -282,8 +282,8 @@ export const NAV_TREE: readonly NavTreeConfigEntry[] = [
     area: "finance",
     defaultOpen: true,
     children: [
-      { to: "/app/financials", label: "Overview", end: true },
-      "/app/treasurer",
+      // The finance home: the overview and, as its second view, the Board report (which replaced the Treasurer's report).
+      { to: "/app/financials", label: "Overview", end: true, also: ["/app/financials/board-report"] },
     ],
   },
   {

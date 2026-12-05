@@ -384,6 +384,8 @@ export const ROUTE_IDENTITY: Record<string, RouteIdentity> = {
   "/app/financials": { icon: PiggyBank, group: "finance", label: "Financials" },
   // Financials' own views, each at its own address so the sidebar shows where you are
   // (the older ?tab= links move to these).
+  // The finance home's second view: the report for one period, as taken to the board (it replaced the Treasurer's report).
+  "/app/financials/board-report": { icon: Landmark, group: "finance", label: "Board report" },
   "/app/financials/transactions": { icon: ArrowLeftRight, group: "finance", label: "Transactions" },
   "/app/financials/subscriptions": { icon: Repeat, group: "finance", label: "Subscriptions" },
   "/app/financials/imported": { icon: ArrowDownToLine, group: "finance", label: "Imported data" },
@@ -401,8 +403,6 @@ export const ROUTE_IDENTITY: Record<string, RouteIdentity> = {
   "/app/financials/year-end-close": { icon: BookLock, group: "finance", label: "Year-end close" },
   "/app/financials/change-log": { icon: BookLock, group: "finance", label: "Change log" },
   "/app/financials/year-end": { icon: CalendarCheck, group: "finance", label: "Year-end reports" },
-  // The treasurer's report for a period, as read to the board (Financials is the books' home).
-  "/app/treasurer": { icon: Landmark, group: "finance", label: "Treasurer's report" },
   "/app/approvals": { icon: ClipboardCheck, group: "finance", label: "Claims and approvals" },
   "/app/financials/accounts": { icon: Landmark, group: "finance", label: "Accounts" },
   // Receipts waiting to be matched to bank lines. /app/financials/receipts

@@ -12,6 +12,7 @@ import { ModuleGate } from "./components/ModuleGate";
 import { AppBootScreen } from "./components/AppBootScreen";
 import { EntityKindGate } from "./components/EntityKindGate";
 import { RedirectKeepingQuery } from "./components/RedirectKeepingQuery";
+import { TreasurerRedirect } from "./features/financials/boardReport/TreasurerRedirect";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ConfirmProvider, PromptProvider } from "./components/Modal";
 import { ToastProvider } from "./components/Toast";
@@ -103,7 +104,6 @@ const AgendaBuilderPage = React.lazy(() => import("./pages/AgendaBuilder").then(
 const MeetingTemplatesPage = React.lazy(() => import("./pages/MeetingTemplates").then((m) => ({ default: m.MeetingTemplatesPage })));
 const MeetingTemplateBuilderPage = React.lazy(() => import("./pages/MeetingTemplates").then((m) => ({ default: m.MeetingTemplateBuilderPage })));
 const MotionsPage = React.lazy(() => import("./pages/Motions").then((m) => ({ default: m.MotionsPage })));
-const TreasurerPage = React.lazy(() => import("./pages/Treasurer").then((m) => ({ default: m.TreasurerPage })));
 const ApprovalsPage = React.lazy(() => import("./pages/Approvals").then((m) => ({ default: m.ApprovalsPage })));
 const TransactionRulesPage = React.lazy(() => import("./pages/TransactionRules").then((m) => ({ default: m.TransactionRulesPage })));
 const InvoicesPage = React.lazy(() => import("./pages/Invoices").then((m) => ({ default: m.InvoicesPage })));
@@ -522,6 +522,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="conflicts" element={<ConflictsPage />} />
             <Route path="financials" element={<FinancialsPage />} />
             {/* Financials' views at their own addresses (older ?tab= links move here). */}
+            <Route path="financials/board-report" element={<FinancialsPage />} />
             <Route path="financials/transactions" element={<FinancialsPage />} />
             <Route path="financials/subscriptions" element={<FinancialsPage />} />
             <Route path="financials/imported" element={<FinancialsPage />} />
@@ -594,7 +595,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="motions" element={<MotionsPage />} />
             <Route path="motion-backlog" element={<Navigate to="/app/motions?tab=tabled" replace />} />
             <Route path="motion-library" element={<Navigate to="/app/motions?tab=templates" replace />} />
-            <Route path="treasurer" element={<TreasurerPage />} />
+            {/* The Treasurer's report was folded into Financials: its report is the Board report, its claims are on Claims and approvals. */}
+            <Route path="treasurer" element={<TreasurerRedirect />} />
             <Route path="approvals" element={<ApprovalsPage />} />
             <Route path="spend-budgets" element={<SpendBudgetsPage />} />
             <Route path="transaction-rules" element={<TransactionRulesPage />} />

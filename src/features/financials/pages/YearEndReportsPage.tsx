@@ -398,8 +398,8 @@ export function YearEndReportsPage() {
               <p className="muted" style={{ fontSize: "var(--fs-sm)" }}>
                 Revenue, expense, and net totals use a recorded financial statement for this
                 fiscal year when one exists on <Link to="/app/financials">Financials</Link>; otherwise they're
-                summed from synced bank transactions (the same source as{" "}
-                <Link to="/app/treasurer">Treasurer</Link>). Either way, this is not the posted-ledger figure.
+                summed from synced bank transactions (cash basis). Either way, this is not the posted-ledger figure, which the{" "}
+                <Link to="/app/financials/board-report">Board report</Link> and Financial reports show.
               </p>
               <ReportActions
                 title="Annual Financial Statement"
@@ -443,9 +443,8 @@ export function YearEndReportsPage() {
             fiscal year and split General Fund / Restricted Funds / Total.
           </p>
           <p className="muted" style={{ fontSize: "var(--fs-sm)" }}>
-            Based on synced bank transactions (cash basis) — the same source as the{" "}
-            <Link to="/app/treasurer">Treasurer</Link> dashboard. For the posted-ledger (accrual) total, see{" "}
-            <Link to="/app/financials">Financials</Link>.
+            Based on synced bank transactions (cash basis). For the posted-ledger total, see the{" "}
+            <Link to="/app/financials/board-report">Board report</Link>.
           </p>
           {orgStatement === undefined ? (
             <p className="muted">Loading…</p>

@@ -193,12 +193,6 @@
 
   > :first-child { min-inline-size: 0; overflow-wrap: anywhere; }
 }
-.reimbursement-balances caption {
-  text-align: start;
-  font-weight: 600;
-  padding-block: token(s-2);
-}
-
 /* --------------------------------------------------- approval-rule warnings */
 .approval-rule__warning {
   margin: 0;

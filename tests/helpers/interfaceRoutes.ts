@@ -706,7 +706,8 @@ export const INTERFACE_ROUTES: InterfaceRoute[] = [
     "pattern": "/app/treasurer",
     "path": "/demo/app/treasurer",
     "kind": "app",
-    "fixture": "route"
+    "fixture": "route",
+    "redirectTo": "/demo/app/financials/board-report"
   },
   {
     "pattern": "/app/approvals",
@@ -729,6 +730,7 @@ export const INTERFACE_ROUTES: InterfaceRoute[] = [
   // The receipt inbox's old address keeps working.
   { pattern: "/app/financials/receipts", path: "/demo/app/financials/receipts", kind: "app", fixture: "route", redirectTo: "/demo/app/financials/receipt-inbox" },
   // Financials' views and the Invoices page's Customers section, at their own addresses.
+  { pattern: "/app/financials/board-report", path: "/demo/app/financials/board-report", kind: "app", fixture: "route" },
   { pattern: "/app/financials/transactions", path: "/demo/app/financials/transactions", kind: "app", fixture: "route" },
   { pattern: "/app/financials/subscriptions", path: "/demo/app/financials/subscriptions", kind: "app", fixture: "route" },
   { pattern: "/app/financials/imported", path: "/demo/app/financials/imported", kind: "app", fixture: "route" },
