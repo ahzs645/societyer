@@ -1,5 +1,6 @@
 import { generatePaySchedule, payScheduleDates, validatePayScheduleSettings, type PayScheduleSettings } from "./payrollPaySchedule";
 import { emptyPayrollYtd, type PayrollDeductionYtd } from "./payrollDeductions";
+import { cleanPayrollRecurringOverrides } from "./payrollRecurring";
 import type {
   CalculationInput,
   EarningCodeFields,
@@ -1269,6 +1270,10 @@ export function cleanPayrollInput(raw: unknown): CalculationInput {
       row.correctionOfId,
       "Corrected calculation",
       1000,
+    ),
+    recurringOverrides: cleanPayrollRecurringOverrides(
+      row.recurringOverrides,
+      employeeIds,
     ),
     termination: termination
       ? defined({

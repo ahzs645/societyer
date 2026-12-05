@@ -58,7 +58,7 @@ export const TRANSFER_COPY_TABLES = [
   "notes", "noticeDeliveries", "notificationReceipts", "notificationRules", "notifications", "objectMetadata",
   "operatingSubscriptions", "orgChartAssignmentRevisions", "orgChartAssignments", "organizationAddresses", "organizationIdentifiers", "organizationRegistrations", "organizationSeats", "organizationTaxRegistrations",
   "paperlessConnections", "paperlessDocumentSyncs", "pathwayAudit", "pathwayRuns", "pathwaySteps", "payRuns", "payStatements", "payableImports", "payableItems", "payableMatches", "payableSources", "payeeAliases",
-  "payrollCalculations", "payrollEarningCodes", "payrollEmployeeProfiles", "payrollEmployerProfiles", "payrollOpeningBalances", "payrollRemittancePlans", "payrollRemittanceReadiness", "payrollRemittanceSettlements",
+  "payrollCalculations", "payrollEarningCodes", "payrollEmployeeProfiles", "payrollEmployerProfiles", "payrollOpeningBalances", "payrollRecurringItems", "payrollRemittancePlans", "payrollRemittanceReadiness", "payrollRemittanceSettlements",
   "payrollRemittances", "payrollRoeWorkflowCases", "payrollRuleEditions", "payrollSettings", "payrollSlips", "payrollTd1Declarations", "payrollVacationPeriods", "payrollVacationRequests",
   "payrollWorkDays", "pendingEmails", "peopleDirectory", "personContactPoints", "personHistoryEvents", "personMerges", "personOccurrences", "pipaTrainings",
   "policies", "procurementAnalytics", "procurementAnalyticsArtifacts", "procurementAnalyticsBundles", "procurementCatalogs", "procurementDetails", "procurementDocuments", "procurementEvidence",

@@ -41,6 +41,7 @@ import type { PayrollCalculationPreview } from "../payrollCalculation";
 import { refreshPayrollRegister } from "./businessRegisters";
 import { periodLabel } from "../businessRegisters";
 import { payrollApprovalCheck, payrollPreparer } from "./payrollSignoff";
+import { recordRecurringApplications, reverseRecurringApplications } from "./payrollRecurring";
 const AMOUNTS = [
   "grossCents",
   "nonCashTaxableCents",
@@ -449,6 +450,7 @@ export async function finalizePortable(
         throw new Error("Work was finalized by another calculation.");
       await ctx.db.patch(id, { postedCalculationId: row._id });
     }
+  await recordRecurringApplications(ctx, args.societyId, row, result, payRunId);
   for (const payout of result.input.vacationPayouts ?? []) {
     if (!payout.vacationRequestId) continue;
     const request = await getOwned<PayrollRow>(
@@ -633,6 +635,8 @@ export async function reversePortable(
     if (mirror) reversalJournalEntryIds.push(mirror);
   }
   const result = JSON.parse(row.resultJson);
+  // Reverse exactly what the run applied to each recurring item, from its snapshot.
+  await reverseRecurringApplications(ctx, args.societyId, row, result, reversalPayRunId);
   for (const employee of result.employees)
     for (const id of employee.workDayIds) {
       const day = await getOwned<PayrollRow>(

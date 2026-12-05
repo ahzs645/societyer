@@ -8,6 +8,7 @@ import { StatTile } from "../../components/StatTile";
 import { Badge, Drawer } from "../../components/ui";
 import { formatDate, pluralize } from "../../lib/format";
 import { PayrollEmployeeDetail } from "./PayrollEmployeeDetail";
+import type { PayrollRecurringApplied, PayrollRecurringOverride } from "../../../shared/payrollRecurring";
 
 const money = (name: string, label: string, description: string, isVisible = true) => ({
   name,
@@ -42,11 +43,42 @@ const PAY_TABLE = staticRecordTable({
     money("netCents", "Net pay", "What the employee takes home: gross earnings less deductions."),
     money("employerContributionsCents", "Employer CPP and EI", "The employer's own CPP, CPP2 and EI, paid on top of gross.", false),
     money("employerCostCents", "Employer cost", "Gross plus every employer cost: CPP, EI, WorkSafeBC, EHT, vacation accrued and benefits."),
+    money("recurringCents", "Recurring", "Recurring earnings less recurring deductions from the employee's profile, this run. Open a row to see each item and what it was based on."),
     { name: "status", label: "Status", description: "Anything to fix before the run can be approved.", fieldType: FIELD_TYPES.TEXT, size: 170 },
   ],
 });
 
-type PayTableRecord = Omit<PayrollPayTableRow, "statuses"> & { _id: string; status: string; row: PayrollPayTableRow };
+type PayTableRecord = Omit<PayrollPayTableRow, "statuses"> & { _id: string; status: string; row: PayrollPayTableRow; recurringCents: number | null; recurringLines: PayrollRecurringApplied[] };
+
+/** Applied recurring lines with an amount (a skipped item has none this run). */
+const appliedLines = (lines: PayrollRecurringApplied[] | undefined) => (lines ?? []).filter((line) => line.amountCents > 0 || line.override?.action === "skip");
+
+const signed = (line: PayrollRecurringApplied) => (line.kind === "deduction" ? -line.amountCents : line.amountCents);
+
+/** What the recurring items add or take this run, with their names on hover; the breakdown lists each one. */
+function RecurringCell({ lines }: { lines: PayrollRecurringApplied[] }) {
+  if (!lines.length) return <span className="muted">None</span>;
+  return (
+    <span title={lines.map((line) => line.name).join(", ")}>
+      <Money cents={lines.reduce((total, line) => total + signed(line), 0)} currency="CAD" signDisplay="exceptZero" />
+    </span>
+  );
+}
+
+/** The phone card's line: each item by name with its amount. */
+function RecurringDetail({ lines }: { lines: PayrollRecurringApplied[] }) {
+  return (
+    <>
+      Recurring:{" "}
+      {lines.map((line, index) => (
+        <span key={line.itemId}>
+          {index ? ", " : ""}
+          {line.name} {line.override?.action === "skip" ? "skipped" : <Money cents={signed(line)} currency="CAD" signDisplay="exceptZero" />}
+        </span>
+      ))}
+    </>
+  );
+}
 
 function Statuses({ row }: { row: PayrollPayTableRow }) {
   if (!row.statuses.length) return <span className="muted">Ready</span>;
@@ -70,15 +102,22 @@ export function PayrollPayTable({
   societyId,
   result,
   frozen,
+  onOverride,
 }: {
   societyId: string;
   result: PayrollCalculationPreview;
   frozen: boolean;
+  /** In a preview: skip or change a recurring item for this run only. */
+  onOverride?: (next: PayrollRecurringOverride[]) => void;
 }) {
   const { rows, summary } = useMemo(() => payrollPayTable(result), [result]);
   const records = useMemo<PayTableRecord[]>(
-    () => rows.map((row) => ({ ...row, _id: row.employeeId, status: row.statuses.map((status) => status.label).join(", ") || "Ready", row })),
-    [rows],
+    () =>
+      rows.map((row) => {
+        const recurringLines = appliedLines(result.employees.find((entry) => entry.employeeId === row.employeeId)?.recurring);
+        return { ...row, _id: row.employeeId, status: row.statuses.map((status) => status.label).join(", ") || "Ready", row, recurringLines, recurringCents: recurringLines.length ? recurringLines.reduce((total, line) => total + signed(line), 0) : null };
+      }),
+    [rows, result.employees],
   );
   const [openId, setOpenId] = useState<string | null>(null);
   const employee = openId ? result.employees.find((entry) => entry.employeeId === openId) ?? null : null;
@@ -119,6 +158,7 @@ export function PayrollPayTable({
         openRecordId={openId}
         renderCell={({ record, field }) => {
           if (field.name === "status") return <Statuses row={record.row} />;
+          if (field.name === "recurringCents") return <RecurringCell lines={record.recurringLines} />;
           if (field.name === "regularHours")
             return record.regularHours === null ? <span className="muted">None</span> : <span className="num">{record.regularHours.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>;
           if (field.name === "overtimeHours") return <span className="num">{record.overtimeHours.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>;
@@ -136,6 +176,7 @@ export function PayrollPayTable({
               record.netCents === null ? "Net not yet" : <>Net <Money key="net" cents={record.netCents} currency="CAD" /></>,
               <>Gross <Money key="gross" cents={record.grossCents} currency="CAD" /></>,
             ]}
+            detail={record.recurringLines.length ? [<RecurringDetail key="recurring" lines={record.recurringLines} />] : undefined}
             onOpen={open}
             selecting={selecting}
           />
@@ -154,6 +195,7 @@ export function PayrollPayTable({
             result={result}
             employee={employee}
             frozen={frozen}
+            onOverride={onOverride}
           />
         )}
       </Drawer>

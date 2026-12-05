@@ -26445,6 +26445,22 @@
     "idArguments": []
   },
   {
+    "key": "convex:payrollCalculation:changeRecurringItem",
+    "surface": "convex",
+    "name": "payrollCalculation:changeRecurringItem",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/payrollCalculation.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "payrollRecurringItems",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:payrollCalculation:exportContext",
     "surface": "convex",
     "name": "payrollCalculation:exportContext",
@@ -26500,6 +26516,31 @@
       {
         "path": "transactionId",
         "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:payrollCalculation:recurringItems",
+    "surface": "convex",
+    "name": "payrollCalculation:recurringItems",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/payrollCalculation.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:payrollCalculation:removeRecurringItem",
+    "surface": "convex",
+    "name": "payrollCalculation:removeRecurringItem",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/payrollCalculation.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "payrollRecurringItems",
         "array": false,
         "optional": false
       }
@@ -26575,6 +26616,22 @@
       {
         "path": "id",
         "table": "payrollEmployeeProfiles",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:payrollCalculation:saveRecurringItem",
+    "surface": "convex",
+    "name": "payrollCalculation:saveRecurringItem",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/payrollCalculation.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "payrollRecurringItems",
         "array": false,
         "optional": true
       }
@@ -59759,6 +59816,22 @@
     "idArguments": []
   },
   {
+    "key": "portable:payrollCalculation:changeRecurringItem",
+    "surface": "portable",
+    "name": "payrollCalculation:changeRecurringItem",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "payrollRecurringItems",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "portable:payrollCalculation:exportContext",
     "surface": "portable",
     "name": "payrollCalculation:exportContext",
@@ -59814,6 +59887,31 @@
       {
         "path": "transactionId",
         "table": "financialTransactions",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:payrollCalculation:recurringItems",
+    "surface": "portable",
+    "name": "payrollCalculation:recurringItems",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:payrollCalculation:removeRecurringItem",
+    "surface": "portable",
+    "name": "payrollCalculation:removeRecurringItem",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "payrollRecurringItems",
         "array": false,
         "optional": false
       }
@@ -59889,6 +59987,22 @@
       {
         "path": "id",
         "table": "payrollEmployeeProfiles",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:payrollCalculation:saveRecurringItem",
+    "surface": "portable",
+    "name": "payrollCalculation:saveRecurringItem",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "payrollRecurringItems",
         "array": false,
         "optional": true
       }

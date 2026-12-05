@@ -111,7 +111,8 @@ export type PayrollStatement = {
   runType: string;
   earnings: PayrollStatementEarning[];
   totals: PayrollStatementTotals;
-  otherDeductions: Array<{ label: string; amountCents: number }>;
+  /** `yearToDateCents` is set on recurring deductions (shared/payrollRecurring.ts). */
+  otherDeductions: Array<{ label: string; amountCents: number; yearToDateCents?: number }>;
   employerCosts: Array<{ label: string; amountCents: number }>;
   yearToDate?: PayrollStatementYearToDate;
   rules: {
@@ -340,6 +341,9 @@ function labelledAmounts(value: unknown, label: string) {
   return value.map((row) => ({
     label: text(row?.label, label),
     amountCents: cents(row?.amountCents, label, true),
+    ...(row?.yearToDateCents == null
+      ? {}
+      : { yearToDateCents: cents(row.yearToDateCents, `${label} year to date`, true) }),
   }));
 }
 /** Normalize snapshots without retaining arbitrary backend/private properties. */
@@ -705,14 +709,19 @@ function employeeStatementReport(statement: PayrollStatement, employer: BrandedR
           { key: "hours", label: "Hours", align: "right" },
           { key: "rate", label: "Rate", align: "right" },
           { key: "amount", label: "Amount", align: "right" },
+          // Recurring earnings (and provider statements) carry their year to date.
+          ...([...grouped.values()].some((entry) => entry.ytd != null)
+            ? [{ key: "ytd", label: "Year to date", align: "right" as const }]
+            : []),
         ],
-        rows: [...grouped.values()].map((entry, index) => ({
+        rows: [...grouped.values()].map((entry, index, all) => ({
           key: `earning-${index}`,
           cells: [
             entry.label,
             entry.hours == null ? "—" : String(Math.round(entry.hours * 100) / 100),
             entry.rateCents == null ? "—" : m(entry.rateCents),
             m(entry.amountCents),
+            ...(all.some((row) => row.ytd != null) ? [entry.ytd == null ? "—" : m(entry.ytd)] : []),
           ],
         })),
       },
@@ -874,6 +883,19 @@ function payrollStatementReportForEmployer(
       ],
     },
   ];
+  // Recurring deductions are listed by their own name with their year to
+  // date (shared/payrollRecurring.ts); other rows leave that column blank.
+  if (statement.otherDeductions.some((row) => row.yearToDateCents != null)) {
+    const pay = sections.find((section) => section.title === "Pay and employee deductions")!;
+    const valueRows = pay.rows.filter((row) => row.key.startsWith("value-"));
+    const firstDeduction = valueRows.length - statement.otherDeductions.length;
+    pay.columns = [...pay.columns, { key: "ytd", label: "Year to date", align: "right" }];
+    pay.rows = pay.rows.map((row) => {
+      const index = valueRows.indexOf(row) - firstDeduction;
+      const ytd = index >= 0 ? statement.otherDeductions[index]?.yearToDateCents : undefined;
+      return { ...row, cells: [...row.cells, ytd == null ? "" : m(ytd)] };
+    });
+  }
   // Provider pay stubs don't print employer contributions; an all-zero
   // employer section would read as a recorded zero rather than "not printed".
   if (

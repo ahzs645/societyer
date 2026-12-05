@@ -13,6 +13,7 @@ import type {
   CalculationInput,
   EarningCodeFields,
 } from "../../../shared/payrollCalculation";
+import type { PayrollRecurringOverride } from "../../../shared/payrollRecurring";
 import { usePermissions } from "../../hooks/usePermissions";
 import { Banner, Field, SkeletonRows } from "../../components/ui";
 import { Tabs } from "../../components/primitives";
@@ -116,7 +117,15 @@ export function PayrollCalculatorWorkspace({
     [draftId, setDraftId] = useState<string | undefined>(),
     [formVersion, setFormVersion] = useState(0),
     [attempt, setAttempt] = useState(0),
-    [previewAttempt, setPreviewAttempt] = useState(0);
+    [previewAttempt, setPreviewAttempt] = useState(0),
+    // One-run changes to recurring items, made from the preview's breakdown.
+    [overrides, setOverrides] = useState<PayrollRecurringOverride[]>([]);
+  /** The form's input with this run's recurring-item changes for the people still in it. */
+  function withOverrides(next: CalculationInput, list = overrides): CalculationInput {
+    const { recurringOverrides: _previous, ...rest } = next;
+    const kept = list.filter((row) => next.employeeIds.includes(row.employeeId));
+    return kept.length ? { ...rest, recurringOverrides: kept } : rest;
+  }
   const metadata = usePayrollPages<PayrollPickerRow>(
     { societyId, collection: "employer", year },
     "Payroll workspace",
@@ -155,6 +164,7 @@ export function PayrollCalculatorWorkspace({
   }
   function prepare(value: CalculationInput, id?: string) {
     setInput(undefined);
+    setOverrides(value.recurringOverrides ?? []);
     setDraftId(id);
     setFormVersion((old) => old + 1);
     setInitial(value);
@@ -168,6 +178,7 @@ export function PayrollCalculatorWorkspace({
   useEffect(() => {
     if (!finalPay) return;
     setInput(undefined);
+    setOverrides([]);
     setDraftId(undefined);
     setFormVersion((old) => old + 1);
     setInitial(finalPay.input);
@@ -199,10 +210,15 @@ export function PayrollCalculatorWorkspace({
         onNew={() => {
           setInitial(undefined);
           setInput(undefined);
+          setOverrides([]);
           setDraftId(undefined);
           setFormVersion((old) => old + 1);
         }}
-        onPreview={setInput}
+        onPreview={(next) => setInput(withOverrides(next))}
+        onOverride={(next) => {
+          setOverrides(next);
+          setInput((current) => (current ? withOverrides(current, next) : current));
+        }}
         onChanged={() => setInput(undefined)}
         onRetry={() => setPreviewAttempt((old) => old + 1)}
         onSaved={(id) => {

@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
 import { mutation, query } from "./lib/untypedServer";
 import { toPortableMutationCtx, toPortableQueryCtx } from "./lib/portable";
-import { payrollCalculationInputValidator, payrollEarningCodeFieldsValidator, payrollEmployeeProfileFieldsValidator, payrollEmployerFieldsValidator, payrollOpeningFieldsValidator, payrollWorkDayFieldsValidator } from "./tables/payrollCalculation";
+import { payrollCalculationInputValidator, payrollEarningCodeFieldsValidator, payrollEmployeeProfileFieldsValidator, payrollEmployerFieldsValidator, payrollOpeningFieldsValidator, payrollRecurringItemFieldsValidator, payrollWorkDayFieldsValidator } from "./tables/payrollCalculation";
 import * as handlers from "../shared/functions/payrollCalculation";
 import * as signoffHandlers from "../shared/functions/payrollSignoff";
 
@@ -25,4 +25,9 @@ export const home = authorizedQuery("payrollCalculation:home", query)({ args: { 
 // A whole pay period's hours in one save (shared/functions/payrollTimesheet.ts).
 export const saveTimesheet = authorizedMutation("payrollCalculation:saveTimesheet", mutation)({ args: { societyId, entries: v.array(v.object({ employeeId, date: v.string(), minutes: v.number(), kind: v.union(v.literal("work"), v.literal("holiday"), v.literal("sick_paid"), v.literal("sick_unpaid")) })) }, returns: v.object({ saved: v.number(), unchanged: v.number() }), handler: async (ctx, args) => handlers.saveTimesheetPortable(await toPortableMutationCtx(ctx), args) });
 export const signoff = authorizedQuery("payrollCalculation:signoff", query)({ args: { societyId, id }, returns: v.any(), handler: async (ctx, args) => signoffHandlers.signoffPortable(await toPortableQueryCtx(ctx), args) });
-export const postToLedger = authorizedMutation("payrollCalculation:postToLedger", mutation)({ args: { societyId, id }, returns: v.id("journalEntries"), handler: async (ctx, args) => handlers.postToLedgerPortable(await toPortableMutationCtx(ctx), args) });
+// Recurring earnings and deductions on an employee's payroll profile (shared/functions/payrollRecurring.ts).
+export const recurringItems = authorizedQuery("payrollCalculation:recurringItems", query)({ args: { societyId, employeeId: v.optional(employeeId) }, returns: v.any(), handler: async (ctx, args) => handlers.recurringItemsPortable(await toPortableQueryCtx(ctx), args) });
+export const saveRecurringItem = authorizedMutation("payrollCalculation:saveRecurringItem", mutation)({ args: { societyId, id: v.optional(v.id("payrollRecurringItems")), employeeId, fields: payrollRecurringItemFieldsValidator }, returns: v.id("payrollRecurringItems"), handler: async (ctx, args) => handlers.saveRecurringItemPortable(await toPortableMutationCtx(ctx), args) });
+export const changeRecurringItem = authorizedMutation("payrollCalculation:changeRecurringItem", mutation)({ args: { societyId, id: v.id("payrollRecurringItems"), action: v.union(v.literal("pause"), v.literal("resume"), v.literal("end")), endDate: v.optional(v.string()) }, returns: v.id("payrollRecurringItems"), handler: async (ctx, args) => handlers.changeRecurringItemPortable(await toPortableMutationCtx(ctx), args) });
+export const removeRecurringItem = authorizedMutation("payrollCalculation:removeRecurringItem", mutation)({ args: { societyId, id: v.id("payrollRecurringItems") }, returns: v.null(), handler: async (ctx, args) => handlers.removeRecurringItemPortable(await toPortableMutationCtx(ctx), args) });
+export const postToLedger =authorizedMutation("payrollCalculation:postToLedger", mutation)({ args: { societyId, id }, returns: v.id("journalEntries"), handler: async (ctx, args) => handlers.postToLedgerPortable(await toPortableMutationCtx(ctx), args) });

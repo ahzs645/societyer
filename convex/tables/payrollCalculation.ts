@@ -265,6 +265,41 @@ export const payrollEmployeeProfileFieldsValidator = v.object(profile);
 export const payrollEarningCodeFieldsValidator = v.object(code);
 export const payrollWorkDayFieldsValidator = v.object(work);
 export const payrollOpeningFieldsValidator = v.object(opening);
+// A recurring earning or deduction on an employee's payroll profile (shared/payrollRecurring.ts).
+const recurringItem = {
+  kind: v.union(v.literal("earning"), v.literal("deduction")),
+  name: v.string(),
+  earningCodeId: v.optional(v.id("payrollEarningCodes")),
+  deductionType: v.optional(
+    v.union(
+      v.literal("registeredPlanCents"),
+      v.literal("unionDuesCents"),
+      v.literal("maintenanceCents"),
+      v.literal("otherCashCents"),
+    ),
+  ),
+  method: v.union(v.literal("fixed"), v.literal("percent")),
+  amountCents: v.optional(v.number()),
+  percentBps: v.optional(v.number()),
+  base: v.optional(v.union(v.literal("regular"), v.literal("gross"), v.literal("net"))),
+  startDate: v.optional(v.string()),
+  endDate: v.optional(v.string()),
+  totalCapCents: v.optional(v.number()),
+  annualLimitCents: v.optional(v.number()),
+  minPerPayCents: v.optional(v.number()),
+  maxPerPayCents: v.optional(v.number()),
+  takenBefore: v.optional(
+    v.object({
+      totalCents: v.number(),
+      year: v.optional(v.number()),
+      yearCents: v.optional(v.number()),
+    }),
+  ),
+  courtOrdered: v.optional(v.boolean()),
+  note: v.optional(v.string()),
+  paused: v.boolean(),
+};
+export const payrollRecurringItemFieldsValidator = v.object(recurringItem);
 export const payrollCalculationInputValidator = v.object({
   periodStart: v.string(),
   periodEnd: v.string(),
@@ -315,6 +350,18 @@ export const payrollCalculationInputValidator = v.object({
     ),
   ),
   correctionOfId: v.optional(v.id("payrollCalculations")),
+  // One-run changes to recurring items: skip one, or use another amount, with a reason.
+  recurringOverrides: v.optional(
+    v.array(
+      v.object({
+        employeeId: v.id("employees"),
+        itemId: v.id("payrollRecurringItems"),
+        action: v.union(v.literal("skip"), v.literal("amount")),
+        amountCents: v.optional(v.number()),
+        reason: v.string(),
+      }),
+    ),
+  ),
   termination: v.optional(
     v.object({
       at: v.string(),
@@ -391,6 +438,27 @@ export const payrollCalculationTables = {
     .index("by_society", ["societyId"])
     .index("by_society_employee_year", ["societyId", "employeeId", "year"])
     .index("by_society_year", ["societyId", "year"]),
+  // Recurring earnings and deductions. `applications` holds what each finalized
+  // run applied (a reversal adds the same amount negated), so the amount taken
+  // to date is the sum for the runs that still stand.
+  payrollRecurringItems: defineTable({
+    ...audit,
+    ...recurringItem,
+    employeeId: v.id("employees"),
+    applications: v.optional(
+      v.array(
+        v.object({
+          calculationId: v.id("payrollCalculations"),
+          payRunId: v.optional(v.id("payRuns")),
+          payDate: v.string(),
+          amountCents: v.number(),
+          reversal: v.optional(v.boolean()),
+        }),
+      ),
+    ),
+  })
+    .index("by_society", ["societyId"])
+    .index("by_society_employee", ["societyId", "employeeId"]),
   payrollCalculations: defineTable({
     ...audit,
     year: v.number(),
