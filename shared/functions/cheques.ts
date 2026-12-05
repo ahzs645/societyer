@@ -169,6 +169,9 @@ function chequeView(cheque: Row, today: string, accountName: Map<string, string>
     reissueOfNumber: cheque.reissueOfId ? numberById.get(String(cheque.reissueOfId)) : undefined,
     reissueOfId: cheque.reissueOfId as string | undefined,
     inBooks: Boolean((cheque.journalLineIds ?? []).length),
+    // A hand-entered cheque's own entry, and the entry that reversed a void (a bill's or claim's payment shows on the bill or claim).
+    postedEntryId: cheque.postedEntryId ? String(cheque.postedEntryId) : undefined,
+    voidEntryId: cheque.voidEntryId ? String(cheque.voidEntryId) : undefined,
     source: String(cheque.source),
     timeline: (cheque.timeline ?? []) as Array<{ atISO: string; kind: string; label: string; actorName?: string }>,
     createdByName: cheque.createdByName as string | undefined,

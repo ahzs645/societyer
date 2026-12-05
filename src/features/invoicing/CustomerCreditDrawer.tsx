@@ -16,6 +16,7 @@ import { formatMoney, parseMoneyInput } from "../../lib/money";
 import { CUSTOMER_CREDIT_SOURCE_LABEL } from "../../../shared/customerCredits";
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABEL } from "../../../shared/invoicing";
 import type { CustomerCreditRow, InvoiceWorkspace } from "./types";
+import { JournalEntryLink } from "../financials/components/JournalNumber";
 
 function errorText(error: unknown, fallback: string) {
   const message = error instanceof Error ? error.message : "";
@@ -141,7 +142,10 @@ function CreditCard({ credit, canWrite, workspace, onRefund }: { credit: Custome
         {credit.history.map((event) => (
           <li key={event.key}>
             <span className="customer-credit__history-date">{formatDate(event.date)}</span>
-            <span className="customer-credit__history-label">{event.invoiceId ? <Link to={`/app/invoices?invoice=${encodeURIComponent(event.invoiceId)}`}>{event.label}</Link> : event.label}</span>
+            <span className="customer-credit__history-label">
+              {event.invoiceId ? <Link to={`/app/invoices?invoice=${encodeURIComponent(event.invoiceId)}`}>{event.label}</Link> : event.label}
+              {event.journalEntryId ? <> · <JournalEntryLink entryId={event.journalEntryId} fallback="Entry" /></> : null}
+            </span>
             <Money cents={event.amountCents} currency={credit.currency} tone={event.amountCents >= 0 ? "in" : "out"} />
           </li>
         ))}

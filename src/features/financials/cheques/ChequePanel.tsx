@@ -18,6 +18,7 @@ import { formatMoney } from "@/lib/money";
 import { chequeNumberProblem } from "../../../../shared/cheques";
 import { financeRecordHref } from "../financeRecordLinks";
 import { CHEQUE_STATUS_MEANING, errorText, type ChequeRegister, type ChequeRow } from "./types";
+import { JournalEntryLink } from "../components/JournalNumber";
 
 const SOURCE_LABEL: Record<string, string> = {
   bill_payment: "From a bill payment",
@@ -185,6 +186,13 @@ export function ChequePanel({ cheque, data, societyId, canWrite, onClose, onOpen
             );
           })}
         </ul>
+        {(cheque.postedEntryId || cheque.voidEntryId) && (
+          <p className="batch-items__meta muted">
+            {cheque.postedEntryId ? <>In the books as <JournalEntryLink entryId={cheque.postedEntryId} fallback="its journal entry" /></> : null}
+            {cheque.postedEntryId && cheque.voidEntryId ? " · " : null}
+            {cheque.voidEntryId ? <>Voided by <JournalEntryLink entryId={cheque.voidEntryId} fallback="a reversing entry" /></> : null}
+          </p>
+        )}
       </section>
 
       <section className="claim-drawer__section" aria-labelledby="cheque-signers-title">

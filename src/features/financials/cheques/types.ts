@@ -33,6 +33,8 @@ export type ChequeRow = {
   reissueOfNumber?: string;
   reissueOfId?: string;
   inBooks: boolean;
+  postedEntryId?: string;
+  voidEntryId?: string;
   source: string;
   timeline: Array<{ atISO: string; kind: string; label: string; actorName?: string }>;
   createdByName?: string;

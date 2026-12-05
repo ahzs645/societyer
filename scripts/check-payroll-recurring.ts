@@ -42,6 +42,7 @@ import {
 } from "../shared/payrollRecurring";
 import { payrollStatementReport } from "../shared/payrollReporting";
 import * as payroll from "../shared/functions/payrollCalculation";
+import { assertStoredTotalsIntact, buildStoredTotals, withLedgerWriter } from "./rollup-probe";
 
 const societyId = "recurring_org", ownerId = "recurring_owner";
 const AVERY = "emp_avery", BLAKE = "emp_blake", CASEY = "emp_casey";
@@ -89,8 +90,9 @@ const profile: EmployeeProfileFields = {
 const run = (employeeIds: string[], periodStart: string, periodEnd: string, payDate = periodEnd, extra: Partial<CalculationInput> = {}): CalculationInput => ({
   periodStart, periodEnd, payDate, runType: "regular", employeeIds, method: "option1", ...extra,
 });
+// The ledger writer around the store, as both runtimes put it (it keeps the stored totals and numbers entries).
 function tracked(db: PortableMutationCtx["db"]) {
-  return { db, principal, capabilities: makeCapabilities({}) } as PortableMutationCtx;
+  return withLedgerWriter({ db, principal, capabilities: makeCapabilities({}) } as PortableMutationCtx);
 }
 /** Weekdays between two dates, inclusive. */
 function weekdays(from: string, to: string) {
@@ -166,6 +168,8 @@ for (const runtime of ["memory", "indexed-local"] as const) {
     classificationEvidence: "Taxable cash allowance (CRA T4130)", active: true,
   } }));
   const may = run([AVERY], "2026-05-01", "2026-05-15");
+  // The stored totals exist before any pay run posts: every posting below must keep them equal to the journal.
+  const entriesBefore = await invoke((ctx) => buildStoredTotals(ctx, societyId));
 
   // ---------------------------------------------------- no recurring items
   const plain = await preview(may);
@@ -407,5 +411,7 @@ for (const runtime of ["memory", "indexed-local"] as const) {
 
   // Workspace boundaries: another organization's item can't be read or changed.
   await assert.rejects(() => invoke((ctx) => payroll.saveRecurringItemPortable(ctx, { societyId, employeeId: "foreign_employee", fields: { kind: "deduction", name: "X", deductionType: "otherCashCents", method: "fixed", amountCents: 1, paused: false } })));
-  console.log(`${runtime}: recurring earnings and deductions flow through CPP, EI and tax correctly; caps, yearly limits, end dates, pauses, net floor, one-run changes, frozen snapshots and exact reversals passed`);
+  // Pay runs with recurring deductions and their reversal: numbered, in the general ledger from the stored totals.
+  const postedRuns = await invoke((ctx) => assertStoredTotalsIntact(ctx, societyId, `${runtime} payroll`, entriesBefore));
+  console.log(`${runtime}: recurring earnings and deductions flow through CPP, EI and tax correctly; caps, yearly limits, end dates, pauses, net floor, one-run changes, frozen snapshots and exact reversals passed (${postedRuns} entries numbered and kept in the stored totals)`);
 }

@@ -22,6 +22,8 @@ import { makeCapabilities } from "../shared/portable/capabilities";
 import type { PortableDoc, PortableMutationCtx } from "../shared/portable/ctx";
 import * as recon from "../shared/functions/reconciliation";
 import * as bank from "../shared/functions/bankImports";
+import { backfillFinancialTransactionsToJournalPortable, postedJournalForTransaction } from "../shared/functions/accounting";
+import { assertStoredTotalsIntact, buildStoredTotals, withLedgerWriter } from "./rollup-probe";
 import {
   balanceFromToken,
   checkStatementArithmetic,
@@ -314,7 +316,8 @@ seed.users = seed.users.map((user) => ({ ...user, status: "Active", authIssuer: 
 const db = new MemoryDb({ seed });
 const S = String(seed.users[0].societyId);
 const nested = async (): Promise<never> => { throw new Error("nested"); };
-const ctxFor = (userId: string, societyId = S): PortableMutationCtx => ({
+// The ledger writer around the store, as both runtimes put it (it keeps the stored totals and numbers entries).
+const ctxFor = (userId: string, societyId = S): PortableMutationCtx => withLedgerWriter({
   db,
   principal: { kind: "user", runtime: "test", assurance: "trusted-workspace", subject: `sub-${userId}`, issuer: "https://issuer.test", userId, societyId },
   capabilities: makeCapabilities({}),
@@ -322,6 +325,7 @@ const ctxFor = (userId: string, societyId = S): PortableMutationCtx => ({
   runMutation: nested,
 });
 const owner = ctxFor(String(seed.users[0]._id));
+const entriesBefore = await buildStoredTotals(owner, S);
 const cashId = "static_financial_cash";
 
 // The demo's March statement is open: discard it and start March again from a PDF.
@@ -391,6 +395,21 @@ assert.equal(afterAdd.statementPdf?.comparison?.matchedCount, comparison!.matche
 const undone = await bank.undoImportPortable(owner, { importId: String(added.importId) });
 assert.equal(undone.job.status, "done", "the added lines come off through Undo import");
 assert.equal((await recon.statementPortable(owner, { id: periodId })).statementPdf?.comparison?.missing.length, 1);
+
+// Added from the PDF again and categorized: the line posts like any bank line, numbered and kept in the stored totals.
+const readded = await bank.importStatementPortable(owner, { societyId: S, accountId: cashId, format: "pdf", fileName: "march.pdf", reconciliationPeriodId: periodId, lines: missingLines });
+assert.equal(readded.inserted, 1);
+const fee = (await db.query("financialTransactions").collect()).find((row) => String(row.importId ?? row.bankStatementImportId ?? "") === String(readded.importId) || (row.description === "STATEMENT ONLY - WIRE FEE" && !row.deletedAtISO && !row.removedAtISO))!;
+assert.ok(fee, "the added line is in the bank lines");
+await db.patch(String(fee._id), { category: "Bank fees", accountingAccountId: "static_financial_facilities_expense" });
+const backfillResult = async (id: string) => {
+  const result = await backfillFinancialTransactionsToJournalPortable(owner, { societyId: S, transactionIds: [id], includeBeforeOpening: true });
+  return { result, entry: (await postedJournalForTransaction(owner, id)).entries[0] };
+};
+const posting = await backfillResult(String(fee._id));
+assert.ok(posting.entry, `categorizing posts the line (${JSON.stringify(posting.result)})`);
+const postedFromPdf = await assertStoredTotalsIntact(owner, S, "statement PDF", entriesBefore);
+console.log(`PASS a line added from a PDF and categorized posts with its number, in the stored totals (${postedFromPdf} entries checked)`);
 
 // Another workspace can't add to this statement.
 const strangerSociety = await db.insert("societies", { name: "Other workspace" });

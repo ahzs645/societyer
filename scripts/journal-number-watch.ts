@@ -60,7 +60,8 @@ function fromWriter() {
   Error.stackTraceLimit = 6;
   const stack = new Error().stack ?? "";
   Error.stackTraceLimit = limit;
-  return /\/shared\/functions\/(ledgerWriter|journalNumbering)\.ts/.test(stack);
+  // The stored totals' build and check write their own rows and stamps past the writer on purpose (unwrappedLedgerDb).
+  return /\/shared\/functions\/(ledgerWriter|journalNumbering|ledgerRollup)\.ts/.test(stack);
 }
 
 type Method = "insert" | "patch" | "replace" | "delete";

@@ -36,6 +36,7 @@ import * as matching from "../shared/functions/bankMatching";
 import * as credits from "../shared/functions/customerCredits";
 import * as billingDocuments from "../shared/functions/billingDocuments";
 import { TRANSACTION_BACKFILL_SOURCE } from "../shared/functions/accounting";
+import { assertStoredTotalsIntact, buildStoredTotals, withLedgerWriter } from "./rollup-probe";
 
 // ---- the pure rules
 {
@@ -77,13 +78,14 @@ for (const table of ["invoices", "invoiceCatalogItems", "invoiceSettings", "invo
 const owner = seed.users.find((user) => user.role === "Owner")!;
 const S = String(owner.societyId);
 const db = new MemoryDb({ seed });
-const ctx: PortableMutationCtx = {
+// The ledger writer around the store, as both runtimes put it (it keeps the stored totals and numbers entries).
+const ctx: PortableMutationCtx = withLedgerWriter({
   db,
   principal: { kind: "user", runtime: "test", assurance: "trusted-workspace", subject: `sub-${owner._id}`, issuer: "https://issuer.test", userId: owner._id, societyId: S },
   capabilities: makeCapabilities({}),
   runQuery: async () => { throw new Error("nested"); },
   runMutation: async () => { throw new Error("nested"); },
-};
+});
 const account = (name: string, accountType: string, subtype?: string, currency = "CAD") => db.insert("financialAccounts", { societyId: S, name, accountType, ...(subtype ? { subtype } : {}), currency });
 const AR = await account("Accounts receivable", "Asset", "receivable");
 const BANK = await account("Chequing", "Bank");
@@ -95,6 +97,8 @@ const GST = await account("GST/HST payable", "Liability", "sales_tax_payable");
 const PST = await account("PST payable", "Liability", "pst_payable");
 await inv.saveAccountMappingPortable(ctx, { societyId: S, receivableAccountId: AR, defaultRevenueAccountId: REVENUE, taxPayableAccountId: GST, taxAccounts: [{ taxLabel: "PST", accountId: PST }], categoryAccounts: [] });
 const connectionId = String(seed.financialConnections[0]._id);
+// The stored totals exist before anything posts: every credit posting below must keep them equal to the journal.
+const entriesBefore = await buildStoredTotals(ctx, S);
 const today = (await inv.workspacePortable(ctx, { societyId: S })).today;
 const D = addDays(today, -20);
 
@@ -141,9 +145,9 @@ async function bankLine(amountCents: number, description: string, date = D, acco
 async function postedBankLine(amountCents: number, description: string) {
   const id = await bankLine(amountCents, description);
   const at = `${D}T12:00:00.000Z`;
-  const entryId = await db.insert("journalEntries", { societyId: S, date: D, memo: description, source: TRANSACTION_BACKFILL_SOURCE, sourceExternalId: id, basis: "both", status: "posted", postedAtISO: at, createdAtISO: at, updatedAtISO: at });
-  await db.insert("journalLines", { societyId: S, journalEntryId: entryId, accountId: BANK, side: "debit", amountCents, lineOrder: 0, financialTransactionId: id, createdAtISO: at, updatedAtISO: at });
-  await db.insert("journalLines", { societyId: S, journalEntryId: entryId, accountId: DONATIONS, side: "credit", amountCents, lineOrder: 1, financialTransactionId: id, createdAtISO: at, updatedAtISO: at });
+  const entryId = await ctx.db.insert("journalEntries", { societyId: S, date: D, memo: description, source: TRANSACTION_BACKFILL_SOURCE, sourceExternalId: id, basis: "both", status: "posted", postedAtISO: at, createdAtISO: at, updatedAtISO: at });
+  await ctx.db.insert("journalLines", { societyId: S, journalEntryId: entryId, accountId: BANK, side: "debit", amountCents, lineOrder: 0, financialTransactionId: id, createdAtISO: at, updatedAtISO: at });
+  await ctx.db.insert("journalLines", { societyId: S, journalEntryId: entryId, accountId: DONATIONS, side: "credit", amountCents, lineOrder: 1, financialTransactionId: id, createdAtISO: at, updatedAtISO: at });
   await db.patch(id, { category: "Donations", accountingAccountId: DONATIONS, categorizedBy: "rule" });
   return id;
 }
@@ -399,4 +403,6 @@ assert.equal(westsideCredit2.availableCents, 3800);
   assert.equal(counts.creditForOverdue?.count, 1, "1 customer has credit that could pay an overdue invoice");
 }
 
-console.log("customer credit: ok");
+// Every posting above (credit received, given, applied, refunded, reversed) is numbered and kept in the stored totals.
+const compared = await assertStoredTotalsIntact(ctx, S, "customer credit", entriesBefore);
+console.log(`customer credit: ok (${compared} entries numbered and kept in the stored totals)`);

@@ -433,6 +433,11 @@ const POSTING_PATHS: Array<{ script: string; paths: string }> = [
   // neither makes an entry of its own, and the entries they touch keep their numbers.
   { script: "check-bank-account-merge.ts", paths: "account merge (moves lines)" },
   { script: "check-rule-jobs.ts", paths: "rule runs and categorizing" },
+  // The fourth wave's postings.
+  { script: "check-customer-credit.ts", paths: "customer credit received (deposit remainder), given by hand, applied, refunded and reversed" },
+  { script: "check-cheque-register.ts", paths: "cheque payments, hand-entered cheques, voids and reissues" },
+  { script: "check-statement-pdf.ts", paths: "bank lines added from a statement PDF" },
+  { script: "check-payroll-recurring.ts", paths: "pay runs with recurring earnings and deductions, and their reversal" },
 ];
 
 {

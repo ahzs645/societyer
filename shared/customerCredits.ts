@@ -86,6 +86,8 @@ export type CustomerCreditLike = {
   applications: ReadonlyArray<CreditApplication>;
   refunds: ReadonlyArray<CreditRefund>;
   createdAtISO?: string;
+  /** The entry that recorded the credit as owed to the customer. */
+  journalEntryId?: string;
 };
 
 export type CreditBalance = { originalCents: number; usedCents: number; refundedCents: number; availableCents: number; active: boolean };
@@ -180,6 +182,8 @@ export type CreditHistoryEvent = {
   /** Signed effect on what is available: received and reversals of uses add, uses and refunds take away. */
   amountCents: number;
   invoiceId?: string;
+  /** The journal entry it posted (received and refunds; a use is posted as the invoice's payment). */
+  journalEntryId?: string;
 };
 
 /** Received, applied to which invoice, refunded, and any reversals, oldest first. */
@@ -190,13 +194,14 @@ export function creditHistory(credit: CustomerCreditLike): CreditHistoryEvent[] 
     kind: "received",
     label: `Received: ${CUSTOMER_CREDIT_SOURCE_LABEL[credit.source].toLowerCase()}${credit.sourceInvoiceNumber ? ` from ${credit.sourceInvoiceNumber}` : ""}`,
     amountCents: credit.amountCents,
+    ...(credit.journalEntryId ? { journalEntryId: credit.journalEntryId } : {}),
   }];
   for (const row of credit.applications) {
     events.push({ key: `${row.key}:applied`, date: row.date, kind: "applied", label: `Applied to ${row.invoiceNumber}`, amountCents: -row.amountCents, invoiceId: row.invoiceId });
     if (row.reversedDate) events.push({ key: `${row.key}:reversed`, date: row.reversedDate, kind: "application_reversed", label: `Taken off ${row.invoiceNumber}`, amountCents: row.amountCents, invoiceId: row.invoiceId });
   }
   for (const row of credit.refunds) {
-    events.push({ key: `${row.key}:refunded`, date: row.date, kind: "refunded", label: `Refunded${row.reference ? ` (${row.reference})` : ""}`, amountCents: -row.amountCents });
+    events.push({ key: `${row.key}:refunded`, date: row.date, kind: "refunded", label: `Refunded${row.reference ? ` (${row.reference})` : ""}`, amountCents: -row.amountCents, ...(row.journalEntryId ? { journalEntryId: row.journalEntryId } : {}) });
     if (row.reversedDate) events.push({ key: `${row.key}:reversed`, date: row.reversedDate, kind: "refund_reversed", label: "Refund reversed", amountCents: row.amountCents });
   }
   if (credit.reversedDate) events.push({ key: `${credit._id}:reversed`, date: credit.reversedDate, kind: "reversed", label: credit.reversalReason ? `Reversed: ${credit.reversalReason}` : "Reversed", amountCents: -credit.amountCents });

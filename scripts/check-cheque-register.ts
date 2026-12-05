@@ -24,6 +24,8 @@ import { PORTABLE_FUNCTIONS } from "../shared/functions/registry";
 import { chequeGaps, chequeNumberFromText, chequeNumberProblem, isStale, nextChequeNumber, parseChequeNumber, proposeClearing, staleOn } from "../shared/cheques";
 import { compareStatementWithBooks, type BookLine } from "../shared/reconciliationBooks";
 import { addDays, addMonthsClamped } from "../shared/invoicing";
+import type { PortableMutationCtx } from "../shared/portable/ctx";
+import { assertStoredTotalsIntact, buildStoredTotals, withLedgerWriter } from "./rollup-probe";
 
 /* ------------------------------------------------------------- the rules */
 assert.deepEqual(parseChequeNumber("0123"), { number: "0123", value: 123 });
@@ -88,6 +90,10 @@ const register = async () => (await treasurer.runQuery("cheques:register", { soc
 const cheque = async (number: string) => (await register()).cheques.find((row) => row.number === number);
 const bank = "financialAccounts_bank";
 const today = (await register()).today;
+// The stored totals exist before any cheque posts: every posting below must keep them equal to the journal.
+const nested = async (): Promise<never> => { throw new Error("nested"); };
+const ownerCtx = withLedgerWriter({ db, principal: { kind: "user", runtime: "test", assurance: "trusted-workspace", subject: "owner", userId: "users_owner", societyId }, capabilities: makeCapabilities({}), runQuery: nested, runMutation: nested } as PortableMutationCtx);
+const rollupEntriesBefore = await buildStoredTotals(ownerCtx, societyId);
 
 // A bill paid by cheque goes into the register.
 await treasurer.runMutation("bills:recordPayment", { id: "bills_A-1", date: today, amountCents: 12_000, method: "cheque", reference: "0101", cashAccountId: bank, chequeSigners: [{ name: "owner", userId: "users_owner" }, { name: "Pat Chair", title: "Chair" }] });
@@ -259,6 +265,10 @@ await assert.rejects(() => outsider.runMutation("cheques:backfill", { societyId 
 await assert.rejects(() => outsider.runMutation("cheques:create", { societyId, bankAccountId: bank, number: "5000", date: today, pays: "other", accountId: "financialAccounts_donations", payeeName: "Me", amountCents: 100 }), /./);
 assert.equal((await cheque("0109"))!.status, "issued", "nothing changed");
 console.log("PASS viewers read only; another workspace reads and changes none of it");
+
+// Cheque payments, hand-entered cheques, voids and reissues: numbered and kept in the stored totals.
+const posted = await assertStoredTotalsIntact(ownerCtx, societyId, "cheques", rollupEntriesBefore);
+console.log(`PASS ${posted} cheque entries numbered, in the general ledger from the stored totals, which still equal the journal`);
 
 async function row(table: string, id: string) {
   return (await db.get(id, table)) as Row;
