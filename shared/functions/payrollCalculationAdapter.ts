@@ -52,6 +52,16 @@ import {
   payrollWorkVacationSource,
   type PayrollRow,
 } from "./payrollCalculationData";
+import {
+  calculateWithRecurringDeductions,
+  loadEmployeeRecurring,
+  RECURRING_LINE_PREFIX,
+  recurringEarningLines,
+  recurringMoney,
+  recurringRegularPayCents,
+  recurringYearToDate,
+} from "./payrollRecurringRun";
+import { payrollRecurringWarnings } from "../payrollRecurring";
 
 const DAY = 86400000;
 const addDays = (date: string, days: number) =>
@@ -671,6 +681,24 @@ export async function buildPayrollPreview(
           : {}),
       });
     }
+    // Recurring earnings and deductions (shared/payrollRecurring.ts): fixed
+    // earnings join the run's classified earnings here; percentage earnings
+    // follow once regular pay and gross are known; deductions go into the
+    // deduction calculation below.
+    const handAdjustments = [...adjustments];
+    const recurring = await loadEmployeeRecurring(ctx, {
+      societyId: args.societyId,
+      employeeId,
+      input,
+      year,
+      excludeCalculationId,
+    });
+    source.push(...recurring.source);
+    if (recurring.items.length) {
+      const fixed = await recurringEarningLines(ctx, args.societyId, recurring, input, "fixed");
+      source.push(...fixed.source);
+      adjustments.push(...fixed.lines);
+    }
     const workDays: BcEarningsInput["workDays"] = [];
     for (const day of work.filter(
       (w) => input.runType !== "bonus" && w.date >= firstSunday,
@@ -881,6 +909,21 @@ export async function buildPayrollPreview(
       earningsInput = historyCalculation.input;
       earnings = historyCalculation.earnings;
     }
+    const recurringBases = () => ({
+      regularCents: recurringRegularPayCents(earnings, handAdjustments),
+      grossCents: earnings.bases.taxableCents,
+    });
+    if (recurring.items.some((item) => item.kind === "earning" && item.method === "percent")) {
+      const percent = await recurringEarningLines(ctx, args.societyId, recurring, input, "percent", recurringBases());
+      source.push(...percent.source);
+      if (percent.lines.length) {
+        earningsInput = { ...earningsInput, additionalEarnings: [...(earningsInput.additionalEarnings ?? []), ...percent.lines] };
+        historyCalculation = calculateEarningsWithNativeHistory(earningsInput, retainedHistory, work);
+        earningsInput = historyCalculation.input;
+        earnings = historyCalculation.earnings;
+      }
+    }
+    localBlockers.push(...recurring.blockers);
     const priorVacationReleased =
         earnings.priorVacationLiabilityReleasedCents ?? 0,
       currentVacationPaid = earnings.currentVacationPaidCents ?? 0;
@@ -1009,7 +1052,9 @@ export async function buildPayrollPreview(
         const resolvedTd1 = await resolvePayrollTd1Portable(ctx, {societyId: args.societyId, employeeId: employee._id, payDate: input.payDate, baseTd1: profile.td1, baseDeductions: profile.deductions});
         source.push({employeeId: employee._id, td1Declarations: resolvedTd1.sourceDeclarations});
         if (resolvedTd1.sourceDeclarations.length) result.td1Declarations = resolvedTd1.sourceDeclarations;
-        const deductions = calculatePayrollDeductions({
+        const deductionOptions = selectedRule ? {rateSet: selectedRule.rateSet, ruleEdition: {id: selectedRule.provenance.id, version: selectedRule.provenance.version, sourceReferences: selectedRule.provenance.sourceEvidence.map(item => item.url)}} : undefined;
+        // Recurring deductions add to the same per-pay inputs; with none, this is the plain calculation.
+        const deductions = calculateWithRecurringDeductions(recurring, {
           payDate: input.payDate,
           provinceOfEmployment: profile.provinceOfEmployment,
           method: input.method,
@@ -1043,10 +1088,15 @@ export async function buildPayrollPreview(
           deductions: resolvedTd1.deductions,
           ytdEmployerMatches: true,
           employmentKind: profile.employmentKind,
-        }, selectedRule ? {rateSet: selectedRule.rateSet, ruleEdition: {id: selectedRule.provenance.id, version: selectedRule.provenance.version, sourceReferences: selectedRule.provenance.sourceEvidence.map(item => item.url)}} : undefined);
+        }, (value, probe) => calculatePayrollDeductions(value, probe ? { ...deductionOptions, allowNegativeNet: true } : deductionOptions), recurringBases());
         result.deductions = deductions;
         result.ytdAfter = deductions.closingYtd;
         warnings.push(...deductions.warnings);
+        const recurringShortfalls = payrollRecurringWarnings(result.employeeName, recurring.applied, recurringMoney);
+        warnings.push(...recurringShortfalls);
+        preview.warnings.push(...recurringShortfalls);
+        const recurringYtd = recurringYearToDate(recurring.applied);
+        const recurringDeductions = recurring.applied.filter((row) => row.kind === "deduction" && row.amountCents > 0);
         const taxableTrueBonus = earnings.lines
           .filter((l) => l.kind === "bonus" && l.taxable)
           .reduce((a, l) => a + l.amountCents, 0);
@@ -1234,6 +1284,14 @@ export async function buildPayrollPreview(
                       l[k as keyof ClassifiedEarning] ? l.amountCents : 0,
                     ]),
                   ),
+                  ...(l.id?.startsWith(RECURRING_LINE_PREFIX) &&
+                  recurringYtd.has(l.id.slice(RECURRING_LINE_PREFIX.length))
+                    ? {
+                        yearToDateCents: recurringYtd.get(
+                          l.id.slice(RECURRING_LINE_PREFIX.length),
+                        ),
+                      }
+                    : {}),
                 }) as any,
             ),
             totals: {
@@ -1255,15 +1313,30 @@ export async function buildPayrollPreview(
               eiEmployerCents: deductions.eiEmployerCents,
               employerCostCents: result.employerCosts.totalEmployerCostCents,
             },
-            otherDeductions: other
-              ? [
-                  {
-                    label:
-                      "Registered plans, union dues, maintenance and other authorized deductions",
-                    amountCents: other,
-                  },
-                ]
-              : [],
+            // Each recurring deduction by its own name with its year to date;
+            // the profile's fixed amounts stay together as before.
+            otherDeductions: [
+              ...(other -
+                recurringDeductions.reduce((a, row) => a + row.amountCents, 0)
+                ? [
+                    {
+                      label:
+                        "Registered plans, union dues, maintenance and other authorized deductions",
+                      amountCents:
+                        other -
+                        recurringDeductions.reduce(
+                          (a, row) => a + row.amountCents,
+                          0,
+                        ),
+                    },
+                  ]
+                : []),
+              ...recurringDeductions.map((row) => ({
+                label: row.name,
+                amountCents: row.amountCents,
+                yearToDateCents: recurringYtd.get(row.itemId),
+              })),
+            ],
             employerCosts: [
               ...(priorVacationReleased
                 ? [
@@ -1360,6 +1433,7 @@ export async function buildPayrollPreview(
       } catch (error) {
         localBlockers.push(message(error));
       }
+    if (recurring.applied.length) result.recurring = recurring.applied;
     preview.employees.push(result);
     preview.blockers.push(
       ...localBlockers.map((b) => `${result.employeeName}: ${b}`),

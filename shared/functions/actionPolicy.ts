@@ -59,6 +59,7 @@ const METADATA_TABLE_DOMAINS: Readonly<Record<string, string>> = {
   costPlanningPeriods: "costPlanning", costPlanningItems: "costPlanning", staffCostPlans: "costPlanning",
   payrollEmployerProfiles: "payrollCalculation", payrollEmployeeProfiles: "payrollCalculation", payrollEarningCodes: "payrollCalculation",
   payrollWorkDays: "payrollCalculation", payrollOpeningBalances: "payrollCalculation", payrollCalculations: "payrollCalculation",
+  payrollRecurringItems: "payrollCalculation",
   payrollTd1Declarations: "payrollTd1", payrollRuleEditions: "payrollRules", payrollRoeWorkflowCases: "payrollRoeWorkflow",
   payrollRemittancePlans: "payrollRemittance", payrollRemittanceSettlements: "payrollRemittance", payrollRemittanceReadiness: "payrollRemittance",
   payrollVacationPeriods: "payrollLeave", payrollVacationRequests: "payrollLeave",

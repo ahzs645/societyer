@@ -6,3 +6,4 @@ export { saveDraftPortable, approvePortable, finalizePortable, reversePortable, 
 export { exportContextPortable } from "./payrollCalculationExports";
 export { payrollHomePortable as homePortable } from "./payrollHome";
 export { saveTimesheetPortable } from "./payrollTimesheet";
+export { recurringItemsPortable, saveRecurringItemPortable, changeRecurringItemPortable, removeRecurringItemPortable } from "./payrollRecurring";

@@ -464,6 +464,14 @@ const PAYROLL_CONTROL_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "payroll:saveEhtAccount", handler: payrollLedgerPostingFns.saveEhtAccountPortable }),
 ];
 
+// Recurring earnings and deductions on an employee's payroll profile (shared/functions/payrollRecurring.ts).
+const PAYROLL_RECURRING_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "payrollCalculation:recurringItems", handler: payrollCalculationFns.recurringItemsPortable }),
+  definePortableMutation({ name: "payrollCalculation:saveRecurringItem", handler: payrollCalculationFns.saveRecurringItemPortable }),
+  definePortableMutation({ name: "payrollCalculation:changeRecurringItem", handler: payrollCalculationFns.changeRecurringItemPortable }),
+  definePortableMutation({ name: "payrollCalculation:removeRecurringItem", handler: payrollCalculationFns.removeRecurringItemPortable }),
+];
+
 const INSURANCE_CLAUSE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "insurance:clauseChecksFor", handler: clauseChecks.readChecks }),
   definePortableMutation({ name: "insurance:saveClause", handler: clauseChecks.saveCheck }),
@@ -1211,6 +1219,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   ...GOVERNING_EVIDENCE_FUNCTIONS,
   ...PAYROLL_PROVIDER_DRAW_FUNCTIONS,
   ...PAYROLL_CONTROL_FUNCTIONS,
+  ...PAYROLL_RECURRING_FUNCTIONS,
   ...EXPORT_MANIFEST_FUNCTIONS,
   ...BOOKS_CLOSE_FUNCTIONS,
   // invoices

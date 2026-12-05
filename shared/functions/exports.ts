@@ -161,6 +161,7 @@ export const EXPORTABLE_TABLES = [
   "payrollEarningCodes",
   "payrollWorkDays",
   "payrollOpeningBalances",
+  "payrollRecurringItems",
   "payrollCalculations",
   "payrollTd1Declarations",
   "payrollRuleEditions",

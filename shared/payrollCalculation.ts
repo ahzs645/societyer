@@ -8,6 +8,7 @@ import type { PayrollRuleProvenance } from "./payrollRules";
 import type { PayrollTd1Declaration } from "./payrollTd1Settings";
 import type { PayScheduleSettings } from "./payrollPaySchedule";
 import type { PayrollStatement } from "./payrollReporting";
+import type { PayrollRecurringApplied, PayrollRecurringOverride } from "./payrollRecurring";
 import type {
   BcEarningsInput,
   BcEarningsResult,
@@ -290,6 +291,8 @@ export type PayrollCalculationInput = {
   vacationPayouts?: PayrollVacationPayout[];
   adjustments?: PayrollCalculationAdjustment[];
   correctionOfId?: string;
+  /** Skip a recurring item, or use another amount, for this run only (shared/payrollRecurring.ts). */
+  recurringOverrides?: PayrollRecurringOverride[];
   termination?: {
     at: string;
     initiatedBy: "employer" | "employee";
@@ -336,6 +339,8 @@ export type PayrollCalculatedEmployee = {
   warnings: string[];
   blockers: string[];
   statement?: PayrollStatement;
+  /** Recurring earnings and deductions this run applied, with each definition as it was. Absent when the employee has none in effect. */
+  recurring?: PayrollRecurringApplied[];
 };
 export type PayrollCalculationPreview = {
   input: PayrollCalculationInput;

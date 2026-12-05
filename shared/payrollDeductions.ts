@@ -28,7 +28,11 @@ export type PayrollDeductionInput = {
   employmentKind?: "ordinary" | "commission" | "pension" | "nonresident" | "quebec_transfer";
 };
 export type PayrollDeductionExplanation = { factor: string; label: string; amountCents: number; formula: string; source: string };
-export type PayrollDeductionOptions = { rateSet?: PayrollRateSet; ruleEdition?: { id: string; version: number; sourceReferences: string[] } };
+export type PayrollDeductionOptions = {
+  rateSet?: PayrollRateSet; ruleEdition?: { id: string; version: number; sourceReferences: string[] };
+  /** Only while sizing recurring deductions (shared/payrollRecurring.ts): report a negative net instead of refusing it. Never used for a stored result. */
+  allowNegativeNet?: boolean;
+};
 export type PayrollDeductionResult = {
   cashGrossCents: number; taxableGrossCents: number; pensionableCents: number; insurableCents: number;
   cppEmployeeCents: number; cppEmployerCents: number; cpp2EmployeeCents: number; cpp2EmployerCents: number;
@@ -264,7 +268,7 @@ export function calculatePayrollDeductions(raw: PayrollDeductionInput, options: 
   const regularTax = sum(regularFederal, regularProvincial), bonusTax = sum(bonusFederal, bonusProvincial), extra = td1.additionalTaxCents ?? 0;
   const incomeTax = sum(regularTax, bonusTax, extra), otherCash = sum(deductions.registeredPlanCents ?? 0, deductions.unionDuesCents ?? 0, deductions.maintenanceCents ?? 0, deductions.bonusRegisteredPlanCents ?? 0, deductions.otherCashCents ?? 0);
   const cashGross = sum(regular.cashCents, bonus.cashCents), totalDeductions = sum(cpp, cpp2, ei, incomeTax, otherCash), netCash = sum(cashGross, -totalDeductions);
-  if (netCash < 0) throw new Error("Cash remuneration is insufficient for the calculated deductions. Native non-cash-only recovery/advances require a reviewed provider calculation; no negative payment can be finalized.");
+  if (netCash < 0 && !options.allowNegativeNet) throw new Error("Cash remuneration is insufficient for the calculated deductions. Native non-cash-only recovery/advances require a reviewed provider calculation; no negative payment can be finalized.");
   const source = rates.effectiveFrom >= "2026-07-01" ? rates.formulaSources[1].url : JAN_SOURCE;
   for (const [factor, label, value] of [["A", "Annualized regular taxable income", regularAnnual.annualIncomeCents], ["TC", "Federal TD1 claim used", regularAnnual.federalClaim], ["TCP", "BC TD1 claim used", regularAnnual.provincialClaim], ["K1", "Federal personal credit", regularAnnual.k1], ["K2", "Federal CPP/EI credit", regularAnnual.k2], ["K4", "Canada employment credit", regularAnnual.k4], ["K1P", "BC personal credit", regularAnnual.k1p], ["K2P", "BC CPP/EI credit", regularAnnual.k2p], ["S", "BC tax reduction", regularAnnual.reduction], ["T1", "Annual federal withholding", regularAnnual.federal], ["T2", "Annual BC withholding", regularAnnual.provincial]] as const) explain(factor, label, value, `${input.method}, ${rates.id}; prescribed credits, pension/EI limits and rounding`, source);
   explain("A with bonus", "Annual taxable income including current bonus", withBonus.annualIncomeCents, "Annual regular taxable + previous net bonuses + current net bonus", source);

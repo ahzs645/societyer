@@ -213,6 +213,7 @@ export async function employeeHistoryKinds(ctx: PortableQueryCtx, societyId: str
     ["payrollProfiles", "payrollEmployeeProfiles", "by_society_employee_from"],
     ["workDays", "payrollWorkDays", "by_society_employee_date"],
     ["openingBalances", "payrollOpeningBalances", "by_society_employee_year"],
+    ["payrollProfiles", "payrollRecurringItems", "by_society_employee"],
     ["leave", "payrollVacationPeriods", "by_society_employee_service"],
     ["leave", "payrollVacationRequests", "by_society_employee_start"],
     ["td1", "payrollTd1Declarations", "by_society_employee_effective"],
