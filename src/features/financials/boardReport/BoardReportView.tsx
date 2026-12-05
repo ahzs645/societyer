@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "convex/react";
-import { AlertTriangle, BookOpen, FileSpreadsheet, Printer, RefreshCw } from "lucide-react";
+import { BookOpen, FileSpreadsheet, Printer, RefreshCw } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -40,6 +40,7 @@ import { BoardReportPrintProvider, BoardReportSection } from "./BoardReportSecti
 import { boardReportPdf, boardReportWorkbook, type NotableItem } from "./boardReportExport";
 import { agingTable, cashTable, claimsTable, forPhone, fundTable, fundingMixTable, grantTable, statementTable, type BoardTable, type DrillMeta, type FundingRollup, type GrantRow } from "./boardReportTables";
 import { FundingRegisters } from "./FundingRegisters";
+import { NotableItemsList } from "./NotableItemsList";
 
 const FALLBACK_SETTINGS: BooksSettingsView = { accountingBasis: "accrual", fiscalStartMonth: 1, firstEntryDate: null };
 
@@ -412,40 +413,9 @@ function BoardReportBody({ society, societyId, isSociety, today }: { society: So
             basis={<>{periodText} · large entries, changes to closed periods, reconciliation</>}
             summary={notable.length ? pluralize(notable.length, "item") : "Nothing stood out"}
           >
-            {!notableEntriesList || changes === undefined ? <Loading label="Loading notable items" /> : notable.length === 0 ? (
-              <p className="muted">Nothing stood out in this period: no entry was much larger than usual, nothing was changed in a closed period and every bank account is reconciled.</p>
-            ) : (
-              <ul className="board-notable">
-                {(notableEntriesList ?? []).map((entry) => (
-                  <li key={entry.entryId} className="board-notable__item">
-                    <span className="board-notable__date">{formatDate(entry.date)}</span>
-                    <span className="board-notable__text">
-                      <Link to={`/app/financials/journal-entries?entry=${encodeURIComponent(entry.entryId)}`}>{entry.memo || "Entry with no memo"}</Link>
-                      <span className="muted"> · {entry.timesMedian} times the period's typical entry</span>
-                    </span>
-                    <Money cents={entry.amountCents} currency={currency} trimWholeCents />
-                  </li>
-                ))}
-                {(changes?.rows ?? []).map((change) => (
-                  <li key={change._id} className="board-notable__item">
-                    <span className="board-notable__date">{formatDate(change.atISO.slice(0, 10))}</span>
-                    <span className="board-notable__text">
-                      <AlertTriangle size={12} aria-hidden="true" /> <Link to="/app/financials/change-log">Changed after the books were closed: {change.recordLabel ?? change.summary}</Link>
-                      <span className="muted"> · {[change.actorName, change.reason].filter(Boolean).join(" · ")}</span>
-                    </span>
-                    <span />
-                  </li>
-                ))}
-                {changes?.nextCursor && <li className="muted board-notable__more"><Link to="/app/financials/change-log">More changes after close in the change log</Link></li>}
-                {unreconciled && unreconciled.count > 0 && (
-                  <li className="board-notable__item">
-                    <span className="board-notable__date">Today</span>
-                    <span className="board-notable__text"><Link to="/app/reconciliation">{pluralize(unreconciled.count, "bank account")} with months not reconciled</Link></span>
-                    <span />
-                  </li>
-                )}
-              </ul>
-            )}
+            {!notableEntriesList || changes === undefined
+              ? <Loading label="Loading notable items" />
+              : <NotableItemsList entries={notableEntriesList} changes={changes.rows} moreChanges={Boolean(changes.nextCursor)} unreconciled={unreconciled?.count ?? 0} currency={currency} />}
           </BoardReportSection>
 
           <FundingRegisters societyId={societyId} societyName={society.name} from={shown.from} to={shown.to} today={state.today} canWrite={canWrite} isSociety={isSociety} basis={periodText} />
