@@ -1,7 +1,9 @@
 import { useEffect, useMemo } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link, useSearchParams } from "react-router-dom";
-import { BellRing, Check, ClipboardCheck, Download, Link2 } from "lucide-react";
+import { BellRing, Check, ClipboardCheck, Download, Link2, Pencil, Plus, Trash2 } from "lucide-react";
+import { ReimbursementsPanel, useClaimEditor } from "../features/financials/approvals/ClaimEditorHost";
+import { organizationTodayISO } from "../lib/dateRanges";
 import { FIELD_TYPES, RecordListTable, RecordTableBulkBar, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
 import { api } from "@/lib/convexApi";
 import { optimisticClaimDecision } from "../features/financials/approvals/optimisticDecisions";
@@ -31,17 +33,19 @@ import { mileageSummary } from "../../shared/expensePolicy";
 import { hasPayeeCondition, ruleAppliesToKind } from "../../shared/expenseApprovals";
 import type { Id } from "../../convex/_generated/dataModel";
 
-const TAB_IDS: QueueTab[] = ["awaiting", "bills", "approved", "paid", "closed", "drafts", "rules", "policy"];
+const TAB_IDS: QueueTab[] = ["awaiting", "bills", "approved", "paid", "closed", "drafts", "people", "rules", "policy"];
 
 /** The tabs that list expense claims. */
-type ClaimTab = Exclude<QueueTab, "bills" | "rules" | "policy">;
+type ClaimTab = Exclude<QueueTab, "bills" | "people" | "rules" | "policy">;
 
 /**
  * The page's sections. Claims shows one claim state at a time, chosen in the
  * table's toolbar; the URL keeps the state as `?tab=` so links stay put.
+ * Reimbursements ("people") holds what each person is owed and the bank
+ * history import, moved here from the Treasurer's report.
  */
-type Section = "claims" | "bills" | "rules" | "policy";
-const sectionOf = (tab: QueueTab): Section => (tab === "bills" || tab === "rules" || tab === "policy" ? tab : "claims");
+type Section = "claims" | "bills" | "people" | "rules" | "policy";
+const sectionOf = (tab: QueueTab): Section => (tab === "bills" || tab === "people" || tab === "rules" || tab === "policy" ? tab : "claims");
 
 const CLAIM_FLAG_OPTIONS = [
   { value: "policy_exception", label: "Policy exception", color: "amber" },
@@ -171,12 +175,12 @@ function rowsForTab(rows: QueueRow[], tab: QueueTab): QueueRow[] {
   }
 }
 
-const EMPTY_COPY: Record<Exclude<QueueTab, "bills" | "rules" | "policy">, { title: string; description: string }> = {
+const EMPTY_COPY: Record<ClaimTab, { title: string; description: string }> = {
   awaiting: { title: "Nothing waiting for approval", description: "Submitted expense claims appear here until they have the approvals your rules require." },
   approved: { title: "Nothing to pay", description: "Approved claims wait here until someone records the payment." },
   paid: { title: "No paid claims yet", description: "Reimbursed claims are kept here with their payment reference." },
   closed: { title: "No declined or recalled claims", description: "Declined claims keep the reason so the requester can fix and resubmit." },
-  drafts: { title: "No drafts", description: "Claims you start on the Treasurer's report stay here until you submit them." },
+  drafts: { title: "No drafts", description: "Claims you start with New claim stay here until you submit them." },
 };
 
 /**
@@ -206,9 +210,11 @@ export function ApprovalsPage() {
     setSearchParams(params, { replace: !id });
   };
   const share = useClaimShareActions();
+  // New claim, editing and deleting a claim (from the Treasurer's report); ?intent=new-claim opens the form.
+  const claimEditor = useClaimEditor(society?._id, canWrite, society ? organizationTodayISO(society) : "");
 
   const rows = useMemo(() => (queue ? rowsForTab(queue.rows, tab) : []), [queue, tab]);
-  const claimTab: ClaimTab | null = tab === "bills" || tab === "rules" || tab === "policy" ? null : tab;
+  const claimTab: ClaimTab | null = tab === "bills" || tab === "people" || tab === "rules" || tab === "policy" ? null : tab;
   const records = useMemo(() => (claimTab ? rows.map((row) => claimRecord(row, claimTab)) : []), [rows, claimTab]);
   const approvable = rows.filter((row) => row.canApprove);
   const openRow = queue?.rows.find((row) => row._id === openId) ?? null;
@@ -292,8 +298,8 @@ export function ApprovalsPage() {
     }
   };
 
-  const claimMenu = (row: QueueRow): MenuSection[] =>
-    tab === "awaiting"
+  const claimMenu = (row: QueueRow): MenuSection[] => [
+    ...(tab === "awaiting"
       ? [
           {
             id: "share",
@@ -310,7 +316,28 @@ export function ApprovalsPage() {
             ],
           },
         ]
-      : [];
+      : []),
+    // Edit and delete, as the Treasurer's report offered for every claim.
+    ...(canWrite
+      ? [
+          {
+            id: "edit",
+            items: [
+              { id: "edit", label: "Edit claim", icon: <Pencil size={14} />, onSelect: () => claimEditor.openEdit(row._id) },
+              {
+                id: "delete",
+                label: "Delete claim",
+                icon: <Trash2 size={14} />,
+                destructive: true,
+                onSelect: async () => {
+                  if ((await claimEditor.deleteClaim(row)) && openId === row._id) setOpenId(null);
+                },
+              },
+            ],
+          },
+        ]
+      : []),
+  ];
 
   const counts = queue?.counts;
   // The claim queue sums up the general rules that govern expense claims.
@@ -326,8 +353,7 @@ export function ApprovalsPage() {
         info={
           <p>
             Approval rules decide how many people must approve a claim of a given size and who may approve it.
-            They are enforced when an approval is recorded, so they also apply to approvals made from the
-            Treasurer's report.
+            They are enforced on the server whenever an approval is recorded.
           </p>
         }
         actions={
@@ -335,6 +361,11 @@ export function ApprovalsPage() {
             <button type="button" className="btn-action" disabled={!queue?.rows.length} onClick={() => queue && toast.success("Claims exported", exportClaimsCsv(queue.rows))}>
               <Download size={12} aria-hidden="true" /> Export all
             </button>
+            {canWrite && (
+              <button type="button" className="btn-action btn-action--primary" onClick={claimEditor.openNew}>
+                <Plus size={12} aria-hidden="true" /> New claim
+              </button>
+            )}
           </>
         }
       />
@@ -347,6 +378,7 @@ export function ApprovalsPage() {
         items={[
           { id: "claims", label: "Claims", count: counts?.awaiting ?? null },
           { id: "bills", label: "Bills", count: billApprovals.workspace ? billApprovals.rows.length : null },
+          { id: "people", label: "Reimbursements" },
           { id: "rules", label: "Approval rules" },
           { id: "policy", label: "Claim policy" },
         ]}
@@ -358,6 +390,8 @@ export function ApprovalsPage() {
         <div className="card approvals-card">
           <BillApprovalsPanel rows={billApprovals.rows} loading={billApprovals.workspace === undefined} />
         </div>
+      ) : tab === "people" ? (
+        <ReimbursementsPanel societyId={society._id} rows={queue.rows} canWrite={canWrite} onStartClaim={claimEditor.openFromHistory} />
       ) : tab === "policy" ? (
         <div className="approvals-settings">
           <ClaimPolicyCard queue={queue} societyId={society._id} />
@@ -483,6 +517,7 @@ export function ApprovalsPage() {
           onOpenClaim={(id) => setOpenId(id)}
         />
       )}
+      {claimEditor.element}
     </div>
   );
 }
