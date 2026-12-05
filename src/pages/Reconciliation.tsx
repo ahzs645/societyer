@@ -35,6 +35,7 @@ import { AddBankTransactionDrawer } from "../features/financials/reconciliation/
 import { formatPeriodRange } from "../features/financials/reconciliation/PeriodStatusPill";
 import type { ReconPeriodsData, StatementData } from "../features/financials/reconciliation/types";
 import { StatementBooks } from "../features/financials/reconciliation/StatementBooks";
+import { StatementPdfComparison } from "../features/financials/reconciliation/StatementPdfComparison";
 import { StatementReportDrawer } from "../features/financials/reconciliation/StatementReportDrawer";
 import { StatementStickySummary } from "../features/financials/reconciliation/StatementStickySummary";
 import { isPaymentLinkKind } from "../../shared/reconciliationPeriods";
@@ -355,6 +356,9 @@ export function ReconciliationPage() {
       ))}
       {activePeriod && statement && (
         <StatementBooks data={statement} societyId={society._id} canWrite={canWrite} canManage={canManage} />
+      )}
+      {activePeriod && statement?.statementPdf && (
+        <StatementPdfComparison data={statement} societyId={society._id} canWrite={canWrite} />
       )}
       {activePeriod && statement && (
         <StatementReportDrawer open={reportOpen} onClose={() => setReportOpen(false)} data={statement} societyId={society._id} canExport={canExport} />
