@@ -1,4 +1,5 @@
 import * as businessEvidenceFns from "./businessEvidence";
+import * as journalNumberReportsFns from "./journalNumberReports";
 import * as personHistoryFns from './personHistory';
 const personMergeFns = lazyHandlers(() => import("./personMerge"), "personMerge");
 const rosterPromotionFns = lazyHandlers(() => import("./rosterPromotion"), "rosterPromotion");
@@ -699,8 +700,18 @@ const PERFORMANCE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "receiptInbox:unmatchedCount", handler: receiptInboxFns.unmatchedCountPortable }),
 ];
 
+// Journal entry numbers: status, gaps report, go-to by number, link labels and the backfill.
+const JOURNAL_NUMBER_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "accounting:journalNumberStatus", handler: journalNumberReportsFns.statusPortable }),
+  definePortableQuery({ name: "accounting:journalNumberGaps", handler: journalNumberReportsFns.gapsPortable }),
+  definePortableQuery({ name: "accounting:findJournalEntryByNumber", handler: journalNumberReportsFns.findByNumberPortable }),
+  definePortableQuery({ name: "accounting:journalEntryNumbers", handler: journalNumberReportsFns.numbersPortable }),
+  definePortableMutation({ name: "transactionRules:startJournalNumberBackfill", handler: transactionJobsFns.startJournalNumberBackfillPortable }),
+];
+
 export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   ...PERFORMANCE_FUNCTIONS,
+  ...JOURNAL_NUMBER_FUNCTIONS,
   ...MONEY_IN_MATCHING_FUNCTIONS,
   ...APPROVALS_ACCESS_AUDIT_FUNCTIONS,
   ...PAYMENTS_AND_SCHEDULES_FUNCTIONS,

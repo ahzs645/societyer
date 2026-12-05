@@ -12,7 +12,7 @@ import {
   undoBatchPortable,
   removeApplicationPortable,
 } from "../shared/functions/transactionRules";
-import { continueJobPortable, jobPortable, recentJobsPortable, runJobSteps, startCitationBackfillPortable, startSuggestPortable } from "../shared/functions/transactionJobs";
+import { continueJobPortable, jobPortable, recentJobsPortable, runJobSteps, startCitationBackfillPortable, startJournalNumberBackfillPortable, startSuggestPortable } from "../shared/functions/transactionJobs";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 import { transactionRuleActionsValidator, transactionRuleConditionValidator } from "./tables/financeWorkflows";
 
@@ -97,6 +97,13 @@ export const startCitationBackfill = authorizedMutation("transactionRules:startC
   args: { societyId: v.id("societies") },
   returns: v.any(),
   handler: async (ctx, args) => continueOnServer(ctx, await startCitationBackfillPortable(await toPortableMutationCtx(ctx), args)),
+});
+
+// Number the journal entries that have none (in date order, after the highest number given), in batches.
+export const startJournalNumberBackfill = authorizedMutation("transactionRules:startJournalNumberBackfill", mutation)({
+  args: { societyId: v.id("societies") },
+  returns: v.any(),
+  handler: async (ctx, args) => continueOnServer(ctx, await startJournalNumberBackfillPortable(await toPortableMutationCtx(ctx), args)),
 });
 
 // Resume a job that stopped (or, on the local runtimes, take its next steps).
