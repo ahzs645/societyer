@@ -7,6 +7,17 @@ import { toPortableMutationCtx } from '../convex/lib/portable';
 import { markFiledPortable, updatePortable } from '../shared/functions/filings';
 import { upsertPortable } from '../shared/functions/annualFilings';
 import { StaticConvexClient } from '../src/lib/staticConvex';
+import { transposedFiling } from '../shared/paperless/importBundles';
+
+const paperlessFiling = transposedFiling({
+  id: 101, title: '2012 BC Registry Annual Report', created: '2025-09-24',
+  content: 'Society Annual Report. The date your 2012 Annual General Meeting was held is (YYYY/MM/DD).',
+});
+assert.equal(paperlessFiling?.kind, 'AnnualReport');
+assert.equal(paperlessFiling?.status, 'NeedsReview');
+assert.equal(paperlessFiling?.sourceDate, '2025-09-24');
+assert.equal('filedAt' in (paperlessFiling ?? {}), false);
+assert.equal('periodLabel' in (paperlessFiling ?? {}), false);
 
 const native = convexTest(schema, {
   './_generated/api.js': () => import('../convex/_generated/api.js'),

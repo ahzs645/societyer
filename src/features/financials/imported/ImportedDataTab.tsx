@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "convex/react";
 import { FileText, RefreshCw } from "lucide-react";
@@ -11,6 +11,8 @@ import { formatDate } from "../../../lib/format";
 import { evidenceReviewStatusLabel, evidenceReviewStatusTone } from "../../../../shared/documentReviewStatus";
 import { FIELD_TYPES, RecordListTable, RecordTableEmpty, staticRecordTable } from "@/platform/record-engine";
 import { isWaveLedgerArtifactAccount, waveResourceBadgeLabel } from "../lib/waveResources";
+import { financeRecordHref } from "../financeRecordLinks";
+import { employeeHref } from "../../businessRegisters/payrollLinks";
 
 /** One imported line, as `recordLinks:importedLines` returns it. */
 type ImportedLine = {
@@ -72,14 +74,10 @@ function recordHref(line: ImportedLine): string | null {
   if (!line.targetId) return null;
   const id = encodeURIComponent(line.targetId);
   switch (line.targetTable) {
-    case "bills": return `/app/bills?record=${id}`;
-    case "accountingCounterparties": return `/app/bills/vendors?record=${id}`;
-    case "financialTransactions": return `/app/financials?tab=transactions&transaction=${id}`;
-    case "financialAccounts": return `/app/financials/accounts?record=${id}`;
-    case "payRuns": return `/app/payroll?record=${id}`;
-    case "employees": return `/app/employees?record=${id}`;
-    case "documents": return `/app/documents/${id}`;
-    default: return null;
+    case "accountingCounterparties": return `/app/bills/vendors?vendor=${id}`;
+    case "financialAccounts": return `/app/financials/accounts?account=${id}`;
+    case "employees": return employeeHref(line.targetId);
+    default: return financeRecordHref(line.targetTable, line.targetId);
   }
 }
 
@@ -131,17 +129,30 @@ export function ImportedDataTab({ societyId, liveWave, onOpenWaveResource, onRef
   statements: ReactNode;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const openLineId = searchParams.get("record");
   const requested = searchParams.get("view");
   const view: ImportedView = requested === "statements" || (requested === "import" && importForm) ? requested : "records";
   const setView = (next: ImportedView) => {
     const params = new URLSearchParams(searchParams);
     if (next === "records") params.delete("view");
-    else params.set("view", next);
+    else {
+      params.set("view", next);
+      params.delete("record");
+    }
     setSearchParams(params, { replace: true });
+  };
+  const setOpenLineId = (id: string | null) => {
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (id) {
+        next.delete("view");
+        next.set("record", id);
+      } else next.delete("record");
+      return next;
+    }, { replace: !id });
   };
   const lines = useQuery(api.recordLinks.importedLines, { societyId: societyId as never }) as { rows: ImportedLine[]; truncated: boolean } | undefined;
   const resources = useQuery(api.waveCache.resources, liveWave ? { societyId: societyId as never, limit: 2000 } : "skip") as WaveCacheRow[] | undefined;
-  const [openLineId, setOpenLineId] = useState<string | null>(null);
 
   const records = useMemo<ImportedRecord[]>(() => {
     const fromLines: ImportedRecord[] = (lines?.rows ?? []).map((line) => ({

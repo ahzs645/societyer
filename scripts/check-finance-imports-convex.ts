@@ -11,6 +11,7 @@ const test = convexTest(schema, {
   "./bankAccounts.js": () => import("../convex/bankAccounts"),
   "./bankImports.js": () => import("../convex/bankImports"),
   "./booksImport.js": () => import("../convex/booksImport"),
+  "./recordLinks.js": () => import("../convex/recordLinks"),
   "./exchangeRates.js": () => import("../convex/exchangeRates"),
   "./exchangeRatesActions.js": () => import("../convex/exchangeRatesActions"),
 });
@@ -33,6 +34,30 @@ const { societyId, foreignSocietyId } = ids;
 const { accountId } = await owner.mutation(api.bankAccounts.createManualAccount, {
   societyId, name: "Example chequing", kind: "bank", openingBalanceCents: 0, openingDate: "2026-01-01",
 });
+
+const sourceIds = await test.run(async ({ db }) => {
+  const account = await db.get(accountId);
+  assert(account);
+  const { _id, _creationTime, ...fields } = account;
+  const removed = await db.insert("financialAccounts", { ...fields, externalId: "removed-account" });
+  await db.delete(removed);
+  const evidence = {
+    societyId, externalSystem: "fixture", evidenceKind: "provenance", targetTable: "financialAccounts",
+    sensitivity: "standard", accessLevel: "internal", summary: "Account imported", status: "Linked", createdAtISO,
+  };
+  const valid = await db.insert("sourceEvidence", { ...evidence, sourceTitle: "Existing account", targetId: accountId });
+  const missing = await db.insert("sourceEvidence", { ...evidence, sourceTitle: "Removed account", targetId: removed, notes: "Original provenance" });
+  return { valid, missing, removed };
+});
+const importedEvidence = (await owner.query(api.recordLinks.importedLines, { societyId })).rows;
+assert.equal(importedEvidence.find((row) => row._id === sourceIds.valid)?.targetId, accountId);
+const missingEvidence = importedEvidence.find((row) => row._id === sourceIds.missing);
+assert.equal(missingEvidence?.status, "NeedsReview");
+assert.equal(missingEvidence?.targetId, undefined);
+assert.match(missingEvidence?.notes ?? "", /missing from this workspace[\s\S]*Original provenance/);
+const [importedSource] = (await owner.query(api.recordLinks.importedSources, { societyId })).sources;
+assert.deepEqual([importedSource.linked, importedSource.needsReview], [1, 1]);
+assert.equal((await test.run(({ db }) => db.get(sourceIds.missing)))?.targetId, sourceIds.removed);
 
 const bankArgs = { societyId, accountId, currency: "CAD", lines: [{ date: "2026-01-12", amountCents: 3200, description: "Example deposit", fitId: "example-one" }] };
 assert.equal((await owner.query(api.bankImports.previewStatement, bankArgs)).counts.new, 1);

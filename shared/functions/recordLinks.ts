@@ -328,6 +328,7 @@ async function importedRowReader(ctx: PortableQueryCtx, societyId: string) {
     allowed.set(table, rule.every((permission) => principalHasPermission(ctx, user, permission)));
   }
   const documents = new Map<string, boolean>();
+  const targetPresence = new Map<string, Promise<boolean>>();
   return {
     user,
     async canRead(row: EvidenceRow) {
@@ -340,6 +341,22 @@ async function importedRowReader(ctx: PortableQueryCtx, societyId: string) {
         return documents.get(row.targetId) === true;
       }
       return allowed.get(row.targetTable) === true;
+    },
+    async displayLink(row: EvidenceRow) {
+      const { status, targetTable, targetId, notes } = row;
+      if (!targetTable || !targetId || targetTable === "documents") return { status, targetId, notes };
+      const key = `${targetTable}:${targetId}`;
+      let exists = targetPresence.get(key);
+      if (!exists) {
+        exists = ctx.db.get(targetId, targetTable).then((target) => Boolean(target && String(target.societyId) === societyId));
+        targetPresence.set(key, exists);
+      }
+      if (await exists) return { status, targetId, notes };
+      return {
+        status: status === "Linked" || status === "Verified" ? "NeedsReview" : status,
+        targetId: undefined,
+        notes: ["The linked record is missing from this workspace.", notes].filter(Boolean).join("\n"),
+      };
     },
   };
 }
@@ -364,6 +381,7 @@ export async function importedSourcesPortable(ctx: PortableQueryCtx, { societyId
     const visible: EvidenceRow[] = [];
     for (const row of members) if (await reader.canRead(row)) visible.push(row);
     if (!visible.length) continue;
+    const links = await Promise.all(visible.map((row) => reader.displayLink(row)));
     const first = visible[0];
     const document = first.sourceDocumentId ? await ctx.db.get<DocumentRow>(first.sourceDocumentId, "documents") : null;
     const readable = document && String(document.societyId) === societyId && opens(document) ? document : null;
@@ -376,8 +394,8 @@ export async function importedSourcesPortable(ctx: PortableQueryCtx, { societyId
       title: readable ? documentTitle(readable) : `${first.externalSystem} import`,
       sourceDocument: readable ? { _id: String(readable._id), title: documentTitle(readable) } : null,
       rows: visible.length,
-      linked: visible.filter((row) => row.status === "Linked" || row.status === "Verified").length,
-      needsReview: visible.filter((row) => row.status === "NeedsReview").length,
+      linked: links.filter((row) => row.status === "Linked" || row.status === "Verified").length,
+      needsReview: links.filter((row) => row.status === "NeedsReview").length,
       ...(dates.length ? { firstDate: dates[0], lastDate: dates[dates.length - 1] } : {}),
       tables,
     });
@@ -418,6 +436,7 @@ export async function importedLinesPortable(ctx: PortableQueryCtx, { societyId }
       files.set(fileId, document && String(document.societyId) === societyId && opens(document) ? { _id: String(document._id), title: documentTitle(document) } : null);
     }
     const row = sourceEvidenceForReader(raw, payrollRecords);
+    const link = await reader.displayLink(row);
     rows.push({
       _id: String(row._id),
       externalSystem: row.externalSystem,
@@ -426,12 +445,12 @@ export async function importedLinesPortable(ctx: PortableQueryCtx, { societyId }
       sourceTitle: row.sourceTitle,
       ...(row.sourceDate ? { sourceDate: row.sourceDate } : {}),
       ...(row.targetTable ? { targetTable: row.targetTable } : {}),
-      ...(row.targetId ? { targetId: row.targetId } : {}),
-      status: row.status,
+      ...(link.targetId ? { targetId: link.targetId } : {}),
+      status: link.status,
       summary: row.summary,
       ...(row.excerpt !== undefined ? { excerpt: row.excerpt } : {}),
       excerptWithheld: row.excerptWithheld === true,
-      ...(row.notes ? { notes: row.notes } : {}),
+      ...(link.notes ? { notes: link.notes } : {}),
     });
   }
   return { rows, truncated };

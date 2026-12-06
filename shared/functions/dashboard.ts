@@ -235,7 +235,7 @@ export async function navCountsPortable(
     members: activeMembers.length,
     directors: activeDirectors.length,
     meetingsThisYear: meetingsThisYear.length,
-    overdueFilings: overdueFilingRows.filter((filing) => filing.status !== "Filed").length,
+    overdueFilings: overdueFilingRows.filter((filing) => filing.status !== "Filed" && filing.status !== "NeedsReview").length,
     openDeadlines: openDeadlines.length,
     openConflicts: openConflicts.length,
     committees: activeCommittees.length,
@@ -327,9 +327,9 @@ export async function summaryPortable(
   const upcomingMeetings = upcomingMeetingCandidates
     .filter((m) => m.status === "Scheduled")
     .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
-  const overdueFilings = overdueFilingRows.filter((f) => f.status !== "Filed");
+  const overdueFilings = overdueFilingRows.filter((f) => f.status !== "Filed" && f.status !== "NeedsReview");
   const upcomingFilings = upcomingFilingCandidates
-    .filter((f) => f.status !== "Filed")
+    .filter((f) => f.status !== "Filed" && f.status !== "NeedsReview")
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const goalPreview = goals
     .sort((a, b) => a.targetDate.localeCompare(b.targetDate))

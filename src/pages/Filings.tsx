@@ -104,21 +104,22 @@ export function FilingsPage() {
 
   const openMarkFiled = useCallback((filing: Doc<"filings">) => {
     if (!canWrite) return;
+    const reviewingPaperless = filing.status === "NeedsReview" && filing.submissionMethod === "Paperless source review";
     setCompleteDraft({
       id: filing._id,
       kind: filing.kind,
       jurisdictionCode: filing.jurisdictionCode,
       contextKind: filing.contextKind,
       sourceRegistrationId: filing.sourceRegistrationId,
-      reportingYear: filing.reportingYear ?? statedReportingYear(filing),
+      reportingYear: reviewingPaperless ? filing.reportingYear : filing.reportingYear ?? statedReportingYear(filing),
       reportingPeriodEnd: filing.reportingPeriodEnd ?? "",
-      filedAt: calendarDateKey(new Date()),
-      submissionMethod: filing.submissionMethod ?? "ManualPortal",
+      filedAt: reviewingPaperless ? "" : calendarDateKey(new Date()),
+      submissionMethod: reviewingPaperless ? "ManualPortal" : filing.submissionMethod ?? "ManualPortal",
       confirmationNumber: filing.confirmationNumber ?? "",
       feePaidDollars: centsToDollarInput(filing.feePaidCents),
-      receiptDocumentId: filing.receiptDocumentId ?? "",
+      receiptDocumentId: reviewingPaperless ? "" : filing.receiptDocumentId ?? "",
       stagedPacketDocumentId: filing.stagedPacketDocumentId ?? "",
-      evidenceNotes: filing.evidenceNotes ?? "",
+      evidenceNotes: reviewingPaperless ? "" : filing.evidenceNotes ?? "",
       submissionChecklist: filing.submissionChecklist ?? [],
       registryUrl: filing.registryUrl ?? "",
     });
@@ -133,7 +134,7 @@ export function FilingsPage() {
     if (markFiledIntentHandled.current) return;
     if (!canWrite || !society || filings === undefined) return;
     markFiledIntentHandled.current = true;
-    const target = (filings ?? []).find((filing) => filing.status !== "Filed");
+    const target = (filings ?? []).find((filing) => filing.status !== "Filed" && filing.status !== "NeedsReview");
     setParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete("intent");
@@ -163,7 +164,7 @@ export function FilingsPage() {
       toast.info("That filing no longer exists");
       return;
     }
-    if (target.status !== "Filed" && canWrite) openMarkFiled(target);
+    if (target.status !== "Filed" && target.status !== "NeedsReview" && canWrite) openMarkFiled(target);
     else setViewFiled(target);
   }, [canWrite, filings, openMarkFiled, params, setParams, toast]);
 
@@ -270,11 +271,25 @@ export function FilingsPage() {
   // dashboard, instead of a stale stored "Upcoming" (G-17).
   const todayKey = calendarDateKey(new Date());
   const records = ((filings ?? []) as any[]).map((filing) =>
-    filing.status !== "Filed" && filing.status !== "Attested" && filing.dueDate && String(filing.dueDate).slice(0, 10) < todayKey
+    filing.status !== "Filed" && filing.status !== "Attested" && filing.status !== "NeedsReview" && filing.dueDate && String(filing.dueDate).slice(0, 10) < todayKey
       ? { ...filing, status: "Overdue" }
       : filing,
   );
   const showMetadataWarning = !tableData.loading && !tableData.objectMetadata;
+  const reviewImportedFiling = async () => {
+    if (!canWrite || !viewFiled || saving) return;
+    const evidenceNotes = [viewFiled.evidenceNotes, "Returned to review because the Paperless source does not establish a completed filing for the imported period."].filter(Boolean).join("\n\n");
+    setSaving(true);
+    try {
+      await update({ id: viewFiled._id, patch: { status: "NeedsReview", evidenceNotes } });
+      setViewFiled({ ...viewFiled, status: "NeedsReview", evidenceNotes });
+      toast.success("Filing marked as needing review");
+    } catch (error) {
+      toast.error("Could not update filing", error instanceof Error ? error.message : "Try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="page">
@@ -319,7 +334,7 @@ export function FilingsPage() {
           hydratedView={tableData.hydratedView}
           records={records}
           onRecordClick={(_recordId, r) => {
-            if (r.status === "Filed" || r.status === "Attested" || !canWrite) {
+            if (r.status === "Filed" || r.status === "Attested" || r.status === "NeedsReview" || !canWrite) {
               setViewFiled(r);
               return;
             }
@@ -469,7 +484,12 @@ export function FilingsPage() {
         open={!!viewFiled}
         onClose={() => setViewFiled(null)}
         title={viewFiled ? [kindLabel(viewFiled.kind), viewFiled.periodLabel].filter(Boolean).join(" · ") : "Filing"}
-        footer={<button className="btn" onClick={() => setViewFiled(null)}>Close</button>}
+        footer={<>
+          {canWrite && viewFiled?.status === "Filed" && viewFiled.submissionMethod === "Paperless source review" && !viewFiled.confirmationNumber && !viewFiled.attestedAtISO && (
+            <button className="btn" disabled={saving} onClick={reviewImportedFiling}>Mark as needing review</button>
+          )}
+          <button className="btn" onClick={() => setViewFiled(null)}>Close</button>
+        </>}
       >
         {viewFiled && (
           <div className="col" style={{ gap: 8 }}>
@@ -478,20 +498,24 @@ export function FilingsPage() {
               <InspectorNote title="Filed records are kept as evidence">
                 Filed filings cannot be deleted. To correct a detail, edit the cell in the table; the original submission evidence stays attached.
               </InspectorNote>
+            ) : viewFiled.status === "NeedsReview" ? (
+              <InspectorNote tone="warn" title="Filing evidence needs review">
+                Check the original source and registry confirmation before recording a filing date or due date.
+              </InspectorNote>
             ) : (
               <InspectorNote tone="warn" title="Read-only">You do not have permission to mark this filing filed.</InspectorNote>
             )}
-            <div><span className="muted">Status:</span> {viewFiled.status}</div>
-            <div><span className="muted">Due:</span> {viewFiled.dueDate ?? "—"}</div>
+            <div><span className="muted">Status:</span> {viewFiled.status === "NeedsReview" ? "Needs review" : viewFiled.status}</div>
+            <div><span className="muted">{viewFiled.status === "NeedsReview" ? "Imported due date:" : "Due:"}</span> {viewFiled.dueDate ?? "—"}</div>
             {viewFiled.reportingYear && <div><span className="muted">Reporting year:</span> {viewFiled.reportingYear}</div>}
             {viewFiled.reportingPeriodEnd && <div><span className="muted">Period end:</span> {viewFiled.reportingPeriodEnd}</div>}
-            {viewFiled.filedAt && <div><span className="muted">Filed:</span> {viewFiled.filedAt}{viewFiled.dueDate && String(viewFiled.filedAt).slice(0, 10) > String(viewFiled.dueDate).slice(0, 10) ? " (after the due date)" : ""}</div>}
+            {viewFiled.filedAt && <div><span className="muted">{viewFiled.status === "NeedsReview" ? "Imported filed date:" : "Filed:"}</span> {viewFiled.filedAt}{viewFiled.status !== "NeedsReview" && viewFiled.dueDate && String(viewFiled.filedAt).slice(0, 10) > String(viewFiled.dueDate).slice(0, 10) ? " (after the due date)" : ""}</div>}
             {viewFiled.submissionMethod && <div><span className="muted">Method:</span> {viewFiled.submissionMethod}</div>}
             {viewFiled.confirmationNumber && <div><span className="muted">Confirmation:</span> {viewFiled.confirmationNumber}</div>}
             {viewFiled.feePaidCents != null && <div><span className="muted">Fee paid:</span> ${(viewFiled.feePaidCents / 100).toFixed(2)}</div>}
             {viewFiled.evidenceNotes && <div><span className="muted">Evidence notes:</span> {viewFiled.evidenceNotes}</div>}
             {viewFiled.receiptDocumentId && (
-              <div><Link to={`/app/documents/${viewFiled.receiptDocumentId}`}>Open receipt document</Link></div>
+              <div><Link to={`/app/documents/${viewFiled.receiptDocumentId}`}>{viewFiled.status === "NeedsReview" ? "Open source document" : "Open receipt document"}</Link></div>
             )}
           </div>
         )}
