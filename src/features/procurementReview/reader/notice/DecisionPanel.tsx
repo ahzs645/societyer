@@ -25,6 +25,7 @@ export function DecisionPanel({
   review,
   reviewLoading,
   detailsId,
+  termsId,
   hint,
 }: {
   /** The panel's anchor (`?tab=review` scrolls to it). */
@@ -37,13 +38,15 @@ export function DecisionPanel({
   reviewLoading: boolean;
   /** The review details further down, which the verdict's requirements line links to. */
   detailsId?: string;
+  /** The key terms card, which the verdict's "values to check" line links to. */
+  termsId?: string;
   /** Show the triage's keyboard shortcuts (desktop). */
   hint: boolean;
 }) {
   const { sharedFeed } = useReaderSource();
   const reviewed = review && !review.empty;
   const verdict = sharedFeed ? null : reviewed ? (
-    <ReviewVerdict review={review} detailsId={detailsId} />
+    <ReviewVerdict review={review} detailsId={detailsId} termsId={termsId} />
   ) : reviewLoading && control ? (
     <div className="procurement-verdict" aria-busy="true">
       <Skeleton variant="line" width="40%" />

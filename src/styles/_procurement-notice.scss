@@ -523,6 +523,176 @@
   &__block > .btn { align-self: flex-start; margin-left: -8px; }
 }
 
+// Requirements by category once a long list is opened (NoticeReview.tsx).
+.procurement-review-card__categories { display: flex; flex-direction: column; }
+.procurement-review-card__category {
+  border-top: 1px solid token("border");
+  &:last-child { border-bottom: 1px solid token("border"); }
+  > summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px token("s-2");
+    min-height: token("control-h-touch");
+    padding: token("s-2") 0;
+    cursor: pointer;
+    font-size: token("fs-sm");
+    &:focus-visible { outline: 2px solid token("border-focus"); outline-offset: 2px; border-radius: token("r-xs"); }
+  }
+  &-name { font-weight: token("fw-medium"); }
+  .procurement-review-card__reqs { padding-left: token("s-3"); }
+}
+// Folds whose summary is a flex row lose the browser's marker; draw a chevron that turns when open.
+.procurement-terms__group > summary, .procurement-review-card__category > summary {
+  list-style: none;
+  &::-webkit-details-marker { display: none; }
+  &::before {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin: 0 4px 0 2px;
+    border-right: 1.5px solid token("text-tertiary");
+    border-bottom: 1.5px solid token("text-tertiary");
+    transform: rotate(-45deg);
+    transition: transform token("anim-fast");
+  }
+}
+.procurement-terms__group[open] > summary::before, .procurement-review-card__category[open] > summary::before { transform: rotate(45deg); }
+.procurement-review-card__category > summary { align-items: center; }
+
+// The verdict's "values to check" line leans on the warning colour.
+.procurement-verdict__requirements[data-open] a { color: token("warn-text"); }
+
+// The listing's closing date with the documents' own when they differ (NoticeParts.tsx FactValue).
+.procurement-notice__fact-note {
+  display: block;
+  margin-top: 2px;
+  color: token("warn-text");
+  font-size: token("fs-xs");
+  font-weight: token("fw-regular");
+}
+
+// Key terms from the tender documents (notice/KeyTerms.tsx). A row is a label
+// column beside its value; on a narrow page the label sits above the value.
+.procurement-terms {
+  .card__head { flex-wrap: wrap; row-gap: 2px; }
+  &__summary { font-size: token("fs-sm"); }
+  &__body { display: flex; flex-direction: column; gap: token("s-3"); }
+  &__intro { margin: 0; font-size: token("fs-xs"); }
+  &__check {
+    display: flex;
+    flex-direction: column;
+    gap: token("s-2");
+    padding: token("s-3");
+    border-radius: token("r-md");
+    background: token("warn-soft");
+    .procurement-review-card__label { color: token("warn-text"); }
+    .procurement-terms__row { border-color: token("border-alpha"); }
+  }
+  &__group {
+    border-top: 1px solid token("border");
+    > summary {
+      display: flex;
+      align-items: center;
+      gap: token("s-2");
+      min-height: token("control-h-touch");
+      cursor: pointer;
+      list-style-position: outside;
+      .procurement-review-card__label { display: inline; }
+      &:focus-visible { outline: 2px solid token("border-focus"); outline-offset: 2px; border-radius: token("r-xs"); }
+    }
+    &[open] > summary { margin-bottom: token("s-1"); }
+  }
+  &__list { margin: 0; }
+  &__row {
+    display: grid;
+    grid-template-columns: minmax(8rem, 13rem) minmax(0, 1fr);
+    gap: 2px token("s-4");
+    padding: token("s-2") 0;
+    font-size: token("fs-sm");
+    & + & { border-top: 1px solid token("border"); }
+    dt {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      color: token("text-secondary");
+      font-weight: token("fw-medium");
+      overflow-wrap: anywhere;
+      small { font-weight: token("fw-regular"); font-size: token("fs-xs"); }
+    }
+    dd { margin: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  }
+  &__value {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px token("s-2");
+    color: token("text-primary");
+    font-weight: token("fw-medium");
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    > .expandable-text { min-width: 0; }
+    &[data-muted] { color: token("text-tertiary"); font-weight: token("fw-regular"); }
+  }
+  &__note { display: block; font-size: token("fs-xs"); }
+  &__variants {
+    margin: 0;
+    padding-left: 1.1em;
+    display: grid;
+    gap: 2px;
+    font-size: token("fs-xs");
+    color: token("text-secondary");
+  }
+  &__question { margin: 0; font-size: token("fs-xs"); color: token("text-secondary"); }
+  &__open { display: flex; flex-direction: column; gap: token("s-1"); }
+  &__statements {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: token("s-1");
+    li {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: token("s-2");
+      border-radius: token("r-sm");
+      background: token("bg-panel");
+      border: 1px solid token("border");
+    }
+  }
+  &__statement { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px token("s-2"); overflow-wrap: anywhere; }
+  &__source, &__earlier {
+    font-size: token("fs-xs");
+    > summary {
+      cursor: pointer;
+      width: fit-content;
+      max-width: 100%;
+      border-radius: token("r-xs");
+      overflow-wrap: anywhere;
+      &:focus-visible { outline: 2px solid token("border-focus"); outline-offset: 2px; }
+    }
+    blockquote {
+      margin: 4px 0 0;
+      padding: 4px 0 4px token("s-3");
+      border-left: 2px solid token("border-strong");
+      color: token("text-secondary");
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+    }
+  }
+  &__earlier .procurement-terms__statements { margin-top: 4px; }
+}
+.procurement-notice[data-layout="narrow"] .procurement-terms__row {
+  grid-template-columns: minmax(0, 1fr);
+  dt { font-size: token("fs-xs"); color: token("text-tertiary"); }
+}
+// A tap target for every fold on touch screens.
+@media (pointer: coarse) {
+  .procurement-terms__source > summary, .procurement-terms__earlier > summary { min-height: 32px; display: flex; align-items: center; }
+}
+
 // ---------------------------------------------------------------------------
 // Awards (notice/AwardParts.tsx).
 

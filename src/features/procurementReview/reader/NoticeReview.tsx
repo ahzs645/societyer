@@ -12,25 +12,49 @@ import { Badge, Pill } from "../../../components/ui";
 import { ExpandableText } from "../../../components/ExpandableText";
 import { formatSourceDate, type Tone } from "../lib/notice";
 import type { ReviewModel } from "../lib/review";
+import { keyTermsLine } from "./notice/KeyTerms";
 
 const SHOWN_REQUIREMENTS = 5;
+/** Longer lists open by category, each folded, rather than as one long column. */
+const FLAT_REQUIREMENTS = 20;
+const count = (n: number) => n.toLocaleString("en-CA");
 const when = (value: string) => (value ? formatSourceDate(value) : "");
 
-/** "3 of 5 requirements met", or how many were found when none were matched. */
+/** "3 of 5 requirements met", or how many were found (and how many are mandatory) when none were matched. */
 export function requirementsLine(review: ReviewModel): string {
-  const { requirements } = review;
+  const { requirements, requirementCounts } = review;
   if (!requirements.length) return "";
   const met = requirements.filter((item) => item.match?.tone === "success").length;
-  return requirements.some((item) => item.match) ? `${met} of ${requirements.length} requirements met` : `${requirements.length} requirements found`;
+  if (requirements.some((item) => item.match)) return `${count(met)} of ${count(requirements.length)} requirements met`;
+  const mandatory = requirementCounts.mandatory && requirementCounts.mandatory < requirements.length ? ` · ${count(requirementCounts.mandatory)} mandatory` : "";
+  return `${count(requirements.length)} ${requirements.length === 1 ? "requirement" : "requirements"} found${mandatory}`;
+}
+
+/** Scrolls the page's own scroller to a section without a history entry. */
+function InPageLink({ to, children }: { to?: string; children: string }) {
+  if (!to) return <>{children}</>;
+  return (
+    <a
+      href={`#${to}`}
+      onClick={(event) => {
+        event.preventDefault();
+        document.getElementById(to)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }}
+    >
+      {children}
+    </a>
+  );
 }
 
 /**
  * The decision panel's half from Zoer. `detailsId` is the details section
  * further down, which the requirements line links to.
  */
-export function ReviewVerdict({ review, detailsId }: { review: ReviewModel; detailsId?: string }) {
+export function ReviewVerdict({ review, detailsId, termsId }: { review: ReviewModel; detailsId?: string; termsId?: string }) {
   const { decision, suggestion } = review;
   const requirements = requirementsLine(review);
+  const terms = keyTermsLine(review.fields);
+  const open = review.fields.some((field) => field.problem);
   const recorded = suggestion?.at || decision?.at || review.summary?.at || "";
   return (
     <section className="procurement-verdict" aria-labelledby="procurement-verdict-title">
@@ -79,24 +103,34 @@ export function ReviewVerdict({ review, detailsId }: { review: ReviewModel; deta
         </>
       )}
       {!suggestion && !decision && review.summary && <p className="procurement-verdict__summary">{review.summary.text}</p>}
-      {requirements && (
-        <p className="procurement-verdict__requirements">
-          {detailsId ? (
-            <a
-              href={`#${detailsId}`}
-              onClick={(event) => {
-                // In-page: no history entry, and the page scroller moves rather than the window.
-                event.preventDefault();
-                document.getElementById(detailsId)?.scrollIntoView({ behavior: "smooth", block: "start" });
-              }}
-            >
-              {requirements}
-            </a>
-          ) : requirements}
-        </p>
-      )}
+      {requirements && <p className="procurement-verdict__requirements"><InPageLink to={detailsId}>{requirements}</InPageLink></p>}
+      {terms && <p className="procurement-verdict__requirements" data-open={open || undefined}><InPageLink to={termsId}>{terms}</InPageLink></p>}
       <small className="muted procurement-verdict__source">Recorded in Zoer{recorded ? ` · ${when(recorded)}` : ""} · read only here</small>
     </section>
+  );
+}
+
+type Requirement = ReviewModel["requirements"][number];
+/** Categories in the order their first (most binding) requirement appears. */
+function byCategory(items: Requirement[]): { category: string; items: Requirement[] }[] {
+  const groups = new Map<string, Requirement[]>();
+  for (const item of items) groups.set(item.category, [...(groups.get(item.category) ?? []), item]);
+  return [...groups].map(([category, list]) => ({ category, items: list }));
+}
+
+function RequirementList({ items, showCategory }: { items: Requirement[]; showCategory: boolean }) {
+  return (
+    <ul className="procurement-review-card__reqs">
+      {items.map((item, index) => (
+        <li key={index}>
+          <ExpandableText className="procurement-review-card__req-text" lines={3} phoneLines={2} label="requirement">{item.text}</ExpandableText>
+          <span className="procurement-review-card__req-meta">
+            <span className="muted">{[item.strength, showCategory && item.category].filter(Boolean).join(" · ")}</span>
+            {item.match && <Badge tone={item.match.tone}>{item.match.label}</Badge>}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -130,22 +164,29 @@ export function ReviewDetails({ review, truncated, id }: { review: ReviewModel; 
           <div className="procurement-review-card__block">
             <div className="procurement-review-card__line">
               <h3 className="procurement-review-card__label">Requirements</h3>
-              <span className="muted">{requirementsLine(review).replace(" requirements", "")}</span>
+              <span className="muted">{requirementsLine(review).replace(/ requirements?/, "")}</span>
             </div>
-            <ul className="procurement-review-card__reqs">
-              {shown.map((item, index) => (
-                <li key={index}>
-                  <ExpandableText className="procurement-review-card__req-text" lines={3} phoneLines={2} label="requirement">{item.text}</ExpandableText>
-                  <span className="procurement-review-card__req-meta">
-                    <span className="muted">{[item.strength, item.category].filter(Boolean).join(" · ")}</span>
-                    {item.match && <Badge tone={item.match.tone}>{item.match.label}</Badge>}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            {allRequirements && requirements.length > FLAT_REQUIREMENTS ? (
+              <div className="procurement-review-card__categories">
+                {byCategory(requirements).map(({ category, items }) => {
+                  const mandatory = items.filter((item) => item.strengthKey === "mandatory").length;
+                  return (
+                    <details key={category} className="procurement-review-card__category">
+                      <summary>
+                        <span className="procurement-review-card__category-name">{category}</span>
+                        <span className="muted">{count(items.length)}{mandatory ? ` · ${count(mandatory)} mandatory` : ""}</span>
+                      </summary>
+                      <RequirementList items={items} showCategory={false} />
+                    </details>
+                  );
+                })}
+              </div>
+            ) : (
+              <RequirementList items={shown} showCategory />
+            )}
             {requirements.length > SHOWN_REQUIREMENTS && (
               <button type="button" className="btn btn--ghost btn--sm" aria-expanded={allRequirements} onClick={() => setAllRequirements(!allRequirements)}>
-                {allRequirements ? "Show fewer" : `Show all ${requirements.length}`}
+                {allRequirements ? "Show fewer" : requirements.length > FLAT_REQUIREMENTS ? `Show all ${count(requirements.length)} by category` : `Show all ${count(requirements.length)}`}
               </button>
             )}
           </div>

@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import { backLabel, deadlineOf, describeNotice, documentTipNames, formatSourceDate, noticeDocumentRows, onDocumentSource, onSource, parseSourceDate, partyCount, sortableDate, sourceLabel, statusOf } from "../src/features/procurementReview/lib/notice";
 import { describeReview } from "../src/features/procurementReview/lib/review";
+import { closingDateNote, fieldChip, keyTermsLine, sourceText } from "../src/features/procurementReview/reader/notice/KeyTerms";
 import { decodeHtmlEntities } from "../shared/htmlEntities";
 import { readableListRow, type ListRow } from "../shared/procurementListRow";
 import { toNoticeRow } from "../shared/procurementNoticeRow";
@@ -242,6 +243,52 @@ assert.equal(review.tasks.filter((task) => !task.done).length, 1);
 assert.equal(review.summary?.text, "Strong fit");
 assert.equal(review.empty, false);
 assert.equal(describeReview([]).empty, true);
+
+// Zoer's resolved fields replace the raw facts; requirements and facts come from the current extraction only.
+const fieldRow = (value: Record<string, unknown>) => row("procurement_field_view", value);
+const resolved = describeReview([
+  row("procurement_stage_runs", { id: "run-old", stage: "extract", is_current: 0 }),
+  row("procurement_stage_runs", { id: "run-new", stage: "extract", is_current: 1 }),
+  row("procurement_requirements", { id: "old", stage_run_id: "run-old", ordinal: 1, text: "Superseded wording", strength: "mandatory", category: "insurance" }),
+  row("procurement_requirements", { id: "p", stage_run_id: "run-new", ordinal: 1, text: "Describe your approach", strength: "preferred", category: "submission" }),
+  row("procurement_requirements", { id: "m", stage_run_id: "run-new", ordinal: 2, text: "Carry $5M CGL", strength: "mandatory", category: "insurance" }),
+  row("procurement_facts", { stage_run_id: "run-new", field_key: "closing_date", status: "stated", value: JSON.stringify({ raw: "raw fact" }) }),
+  fieldRow({ id: "closing_date|", field: "closing_date", label: "Closing date", group: "schedule", registered: true, lot: "", state: "resolved", text: "2026-10-27 15:00", note: "America/Vancouver",
+    problem: "listing", discrepancy: "differs", listing: "2026-10-27 00:00 (BC time)", variants: [], alsoFiledAs: [], replaced: 0,
+    source: { kind: "document", title: "RFP", page: 3, documentId: "doc", quote: "by 3:00 PM on October 27, 2026" }, statements: [] }),
+  // From the demo snapshot: SQLite keeps nested values as JSON text and booleans as 0/1.
+  fieldRow({ id: "meals|", field: "meals", label: "Meals provided", group: "scope", registered: 0, lot: "", state: "resolved", text: "Two meals a day", muted: 0, variants: "[]", alsoFiledAs: "[]", replaced: 0, statements: "[]",
+    source: JSON.stringify({ kind: "document", title: "RFP", page: 1, documentId: "doc", quote: "two meals a day" }) }),
+  fieldRow({ id: "insurance.cgl|", field: "insurance.cgl", label: "CGL", group: "insurance", registered: true, lot: "", state: "conflicting", text: "Sources disagree", problem: "conflict", variants: [], alsoFiledAs: [], replaced: 0,
+    statements: [{ kind: "document", title: "RFP", page: 1, documentId: "a", quote: null, text: "$2,000,000", chosen: false, replaced: false, rank: 1 }, { kind: "document", title: "Addendum 1", page: 1, documentId: "b", quote: null, text: "$5,000,000", chosen: false, replaced: false, rank: 2 }] }),
+]);
+assert.deepEqual(resolved.requirements.map((item) => item.text), ["Carry $5M CGL", "Describe your approach"], "Mandatory first; an older extraction's requirements are history");
+assert.deepEqual(resolved.requirementCounts, { mandatory: 1, preferred: 1, informational: 0, other: 0 });
+assert.deepEqual(resolved.facts, [], "Resolved fields replace the raw facts");
+assert.deepEqual(resolved.fields.map((field) => [field.key, field.group, field.registered, field.problem]), [["closing_date", "schedule", true, "listing"], ["insurance.cgl", "insurance", true, "conflict"], ["meals", "scope", false, null]], "Fields in category order");
+assert.equal(resolved.fields[2].source?.quote, "two meals a day", "JSON text columns are read");
+assert.equal(closingDateNote(resolved.fields), "Documents: 2026-10-27 15:00 (RFP)", "The documents' closing time is offered beside the listing's");
+assert.equal(keyTermsLine(resolved.fields), "2 values to check · 3 key terms");
+assert.deepEqual(fieldChip(resolved.fields[1], "BC Bid"), { text: "Sources disagree", tone: "danger" });
+assert.equal(sourceText(resolved.fields[0].source, "BC Bid"), "RFP, page 3");
+assert.equal(sourceText({ kind: "notice", title: null, page: null }, "BC Bid"), "BC Bid listing");
+// A listing value the documents contradict: the note names the latest document's statement; once a person confirms the listing, it goes.
+const listingShown = { ...resolved.fields[0], source: { kind: "notice" as const, title: null, page: null, documentId: null, quote: null },
+  statements: [{ kind: "document" as const, title: "RFP", page: 1, documentId: "a", quote: null, text: "2026-10-20 14:00", chosen: false, replaced: true, rank: 1 }, { kind: "document" as const, title: "Addendum 2", page: 1, documentId: "b", quote: null, text: "2026-10-27 14:00", chosen: false, replaced: true, rank: 3 }] };
+assert.equal(closingDateNote([listingShown]), "Documents: 2026-10-27 14:00 (Addendum 2)");
+assert.equal(closingDateNote([{ ...listingShown, review: "accepted" }]), null);
+// Dates Zoer publishes as instants read in this reader's own style, in BC time.
+const dated = describeReview([fieldRow({ id: "closing_date|", field: "closing_date", label: "Closing date", group: "schedule", lot: "", state: "resolved", text: "2026-10-29 15:00", when: "2026-10-29T22:00:00.000Z",
+  listing: "2026-10-27 15:00 (BC time)", listingWhen: "2026-10-27T22:00:00.000Z", problem: "listing", discrepancy: "differs", variants: [], alsoFiledAs: [], replaced: 0, statements: [], source: { kind: "document", title: "Addendum 1", page: 1 } })]).fields[0];
+assert.deepEqual([dated.text, dated.listing], ["Oct 29, 2026 · 3:00 PM", "Oct 27, 2026 · 3:00 PM"]);
+assert.equal(closingDateNote([dated]), "Documents: Oct 29, 2026 · 3:00 PM (Addendum 1)");
+// Raw facts of a newer extraction get their registry name, once.
+const rawFacts = describeReview([
+  row("procurement_facts", { field_key: "other", field_def: "evaluation.minimum_score", status: "stated", value: JSON.stringify({ n: 60, unit: "points out of 100" }) }),
+  row("procurement_facts", { field_key: "other", field_def: "evaluation.minimum_score", status: "stated", value: JSON.stringify({ n: 60, unit: "points out of 100" }) }),
+  row("procurement_facts", { field_key: "other", field_def: "credentials", proposed_label: "Credentials", status: "stated", value: JSON.stringify({ items: [{ text: "First aid" }, { text: "Naloxone" }] }) }),
+]);
+assert.deepEqual(rawFacts.facts.map((fact) => [fact.label, fact.value]), [["Evaluation — minimum score", "60 points out of 100"], ["Credentials", "First aid; Naloxone"]]);
 
 // A CanadaBuys notice as Zoer published it before decoding source text (opportunity:canadabuys:tender:MX-444188030829:000).
 const tungsten = "The purpose of this call for tenders is to solicit proposals for the Tungsten Total Agility (TTA) (formerly Kofax, &ldquo;KTA&rdquo;) managed services, as further detailed in section&nbsp;2 of tender document. The requirement combines three related activities: (i) authorized reseller and licensing management for TTA licenses and subscriptions; (ii) first-line application support and maintenance; and (iii) professional services for development, integration and continuous evolution of the existing Platform.Bidding and Documents are available on http://www.merx.com.  Fees may apply; See https://www.merx.com/public/pricing for more information.";

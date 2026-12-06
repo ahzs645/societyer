@@ -623,6 +623,7 @@ const DOCUMENTS: DocumentSpec[] = [
     paragraphs: [
       "This addendum forms part of the RFP. Section 2 is amended: the proponent must carry commercial general liability insurance of not less than $5,000,000 per occurrence.",
       "An optional site visit will be held on October 22, 2026 at 10:00 AM. Proponents who attend must register by email two days in advance.",
+      "Section 4 is amended: proposals must be received by 3:00 PM Pacific Time on October 29, 2026.",
     ] },
   { notice: "richmond-food", name: "RFP-26-0412 Food Security Strategy.pdf", title: "RFP-26-0412 Food Security Strategy Engagement Consultant",
     paragraphs: [
@@ -825,6 +826,49 @@ const FACTS: Record<string, { field: string; type: string; status: string; value
   ],
 };
 
+/**
+ * Zoer's resolved fields (`procurement_field_view`, as its publisher words them): one value per term with its
+ * source. The tenant-support notice shows every case the reader handles: documents that disagree (insurance), a
+ * closing time that differs from the listing, a value an addendum replaced, and fields the AI proposed itself.
+ */
+type DemoSource = { document?: string; page?: number; quote?: string; listing?: true };
+type DemoField = {
+  field: string; label: string; group: string; registered?: false; state?: string; text: string; note?: string; muted?: true; qualifier?: string;
+  variants?: { qualifier: string | null; text: string }[]; problem?: "conflict" | "listing" | "option"; discrepancy?: string; listing?: string;
+  when?: string; source?: DemoSource; statements?: (DemoSource & { text: string; when?: string; chosen?: true; replaced?: true; rank: number })[];
+};
+const FIELD_VIEW: Record<string, DemoField[]> = {
+  "bch-tenant-support": [
+    { field: "insurance.cgl", label: "Commercial general liability", group: "insurance", state: "conflicting", text: "Sources disagree", problem: "conflict", statements: [
+      { text: "$5,000,000 per occurrence", document: "Addendum 1.pdf", page: 1, quote: "the proponent must carry commercial general liability insurance of not less than $5,000,000 per occurrence.", rank: 2 },
+      { text: "$2,000,000 per occurrence", document: "RFP BCH-2026-0588.pdf", page: 1, quote: "The proponent must carry commercial general liability insurance of not less than $2,000,000 per occurrence.", rank: 1 },
+    ] },
+    { field: "closing_date", label: "Closing date", group: "schedule", state: "superseded_resolved", text: "2026-10-29 15:00", when: instant("2026-10-29", "15:00"), problem: "listing", discrepancy: "differs", listing: "LISTING",
+      source: { document: "Addendum 1.pdf", page: 1, quote: "proposals must be received by 3:00 PM Pacific Time on October 29, 2026." }, statements: [
+        { text: "2026-10-29 15:00", when: instant("2026-10-29", "15:00"), document: "Addendum 1.pdf", page: 1, quote: "proposals must be received by 3:00 PM Pacific Time on October 29, 2026.", chosen: true, rank: 2 },
+        { text: "2026-10-27 15:00", when: instant("2026-10-27", "15:00"), document: "RFP BCH-2026-0588.pdf", page: 1, quote: "Proposals must be received by 3:00 PM Pacific Time on October 27, 2026.", replaced: true, rank: 1 },
+      ] },
+    { field: "site_visit", label: "Site visit", group: "schedule", state: "superseded_resolved", text: "2026-10-22 10:00", when: instant("2026-10-22", "10:00"), note: "Optional; register by email two days in advance", source: { document: "Addendum 1.pdf", page: 1, quote: "An optional site visit will be held on October 22, 2026 at 10:00 AM." },
+      statements: [{ text: "No site visit planned", document: "RFP BCH-2026-0588.pdf", page: 1, replaced: true, rank: 1 }] },
+    { field: "budget", label: "Buyer budget", group: "commercial", text: "$1,300,000", note: "approximately; per year", source: { document: "RFP BCH-2026-0588.pdf", page: 1, quote: "Annual operating funding of approximately $1,300,000 will be provided under a three-year operating agreement." } },
+    { field: "contract_duration", label: "Contract duration", group: "term", text: "3 years", note: "operating agreement", source: { document: "RFP BCH-2026-0588.pdf", page: 1, quote: "a three-year operating agreement" } },
+    { field: "eligibility.legal_status", label: "Legal status", group: "eligibility", text: "Registered non-profit society in good standing", source: { document: "RFP BCH-2026-0588.pdf", page: 1, quote: "The proponent must be a registered non-profit society in good standing." } },
+    { field: "credentials", label: "Credentials and licences", group: "eligibility", text: "2 items", note: "Current first aid training; Naloxone training", source: { document: "RFP BCH-2026-0588.pdf", page: 1, quote: "Staff must hold current first aid and naloxone training." } },
+    { field: "submission_method", label: "Submission method", group: "submission", text: "BC Bid electronic submission", source: { listing: true } },
+    { field: "service_hours", label: "Service hours", group: "scope", registered: false, text: "24/7", source: { document: "RFP BCH-2026-0588.pdf", page: 1, quote: "Provide 24/7 tenant support at a 52-unit supportive housing building" } },
+    { field: "building_units", label: "Building units", group: "scope", registered: false, text: "52 units", source: { document: "RFP BCH-2026-0588.pdf", page: 1, quote: "a 52-unit supportive housing building" } },
+    { field: "meals", label: "Meals provided", group: "scope", registered: false, text: "Two meals a day", source: { document: "RFP BCH-2026-0588.pdf", page: 1, quote: "including two meals a day" } },
+  ],
+  "sdpr-engagement": [
+    { field: "closing_date", label: "Closing date", group: "schedule", text: "2026-10-30 14:00", when: instant("2026-10-30", "14:00"), discrepancy: "match", source: { document: "RFP SDPR-2026-RFP-0147.pdf", page: 1, quote: "2:00 PM Pacific Time on October 30, 2026" } },
+    { field: "questions_deadline", label: "Questions deadline", group: "schedule", text: "2026-10-23", when: "2026-10-23", note: "time not stated", source: { document: "RFP SDPR-2026-RFP-0147.pdf", page: 1, quote: "October 23, 2026" } },
+    { field: "estimated_value", label: "Estimated contract value", group: "commercial", text: "$180,000–$220,000", note: "CAD; total contract; tax exclusive", source: { document: "RFP SDPR-2026-RFP-0147.pdf", page: 1, quote: "$180,000 to $220,000, exclusive of GST" } },
+    { field: "insurance.cgl", label: "Commercial general liability", group: "insurance", text: "$5,000,000", note: "CAD; per occurrence", source: { document: "RFP SDPR-2026-RFP-0147.pdf", page: 1, quote: "$5,000,000 per occurrence" } },
+    { field: "security.bid_bond", label: "Bid bond", group: "security", state: "not_found", text: "Not found in the documents", muted: true },
+    { field: "contract_duration", label: "Contract duration", group: "term", text: "January 5, 2027 to September 30, 2027", source: { document: "RFP SDPR-2026-RFP-0147.pdf", page: 1, quote: "from January 5, 2027 to September 30, 2027" } },
+  ],
+};
+
 const PROFILE_DRAFT: JsonObject = {
   schemaVersion: 1,
   scenario: "partner",
@@ -899,6 +943,9 @@ CREATE INDEX procurement_spans_target ON procurement_spans(target_type,target_id
 CREATE TABLE procurement_review_events(id TEXT PRIMARY KEY,record_id TEXT NOT NULL,target_type TEXT NOT NULL,target_id TEXT NOT NULL,event TEXT NOT NULL,-- accept|reject|correct|request_clarification|reconfirm
   reason TEXT NOT NULL,correction TEXT,reviewer TEXT NOT NULL,revision INTEGER NOT NULL,occurred_at TEXT NOT NULL);
 CREATE INDEX procurement_review_events_target ON procurement_review_events(target_type,target_id,revision);
+CREATE TABLE procurement_field_view(id TEXT NOT NULL,record_id TEXT NOT NULL,field TEXT NOT NULL,label TEXT NOT NULL,"group" TEXT NOT NULL,registered INTEGER NOT NULL,lot TEXT NOT NULL,qualifier TEXT,"when" TEXT,listingWhen TEXT,
+  state TEXT NOT NULL,text TEXT NOT NULL,note TEXT,muted INTEGER NOT NULL,variants TEXT NOT NULL,alsoFiledAs TEXT NOT NULL,problem TEXT,review TEXT,discrepancy TEXT,listing TEXT,replaced INTEGER NOT NULL,
+  source TEXT,statements TEXT NOT NULL,updated_at TEXT,PRIMARY KEY(record_id,id));
 CREATE TABLE procurement_review_state(target_type TEXT NOT NULL,target_id TEXT NOT NULL,record_id TEXT NOT NULL,state TEXT NOT NULL,-- accepted|corrected|rejected|needs_clarification
   value TEXT,revision INTEGER NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(target_type,target_id));
 CREATE TABLE procurement_profiles(id TEXT PRIMARY KEY,name TEXT NOT NULL,draft TEXT NOT NULL,draft_version INTEGER NOT NULL,updated_at TEXT NOT NULL);
@@ -933,7 +980,7 @@ type Built = { catalog: Uint8Array; files: Map<string, Uint8Array>; counts: Reco
 
 function insert(db: DatabaseSync, table: string, row: Record<string, SqlParameter>) {
   const columns = Object.keys(row);
-  db.prepare(`INSERT INTO ${table}(${columns.join(",")}) VALUES (${columns.map(() => "?").join(",")})`).run(...columns.map((column) => row[column]));
+  db.prepare(`INSERT INTO ${table}(${columns.map((column) => `"${column}"`).join(",")}) VALUES (${columns.map(() => "?").join(",")})`).run(...columns.map((column) => row[column]));
 }
 
 const codePoints = (text: string) => Array.from(text).length;
@@ -1124,6 +1171,28 @@ function buildCatalog(path: string): Built {
       }
     });
   }
+  for (const [key, fields] of Object.entries(FIELD_VIEW)) {
+    const spec = NOTICES.find((item) => item.key === key);
+    // The listing's own closing time, which Addendum 1 moved in the documents only.
+    const listing = spec ? instant(daysFromToday(spec.closesIn), spec.closingTime ?? "14:00") : null;
+    const where = (source: DemoSource | undefined) => {
+      if (!source) return null;
+      if (source.listing) return { kind: "notice", title: null, page: null, documentId: null, quote: null };
+      const stored = source.document ? documentIds.get(`${key}|${source.document}`) : undefined;
+      if (source.document && !stored) throw new Error(`No document ${source.document} for ${key}`);
+      return { kind: "document", title: source.document?.replace(/\.pdf$/, "") ?? null, page: source.page ?? null, documentId: stored?.id ?? null, quote: source.quote ?? null };
+    };
+    for (const field of fields) {
+      const statements = (field.statements ?? []).map((statement) => ({ ...where(statement)!, text: statement.text, when: statement.when ?? null, chosen: statement.chosen ?? false, replaced: statement.replaced ?? false, rank: statement.rank }));
+      insert(db, "procurement_field_view", {
+        id: `${field.field}|`, record_id: notice(key), field: field.field, label: field.label, group: field.group, registered: field.registered === false ? 0 : 1, lot: "", qualifier: field.qualifier ?? null,
+        when: field.when ?? null, listingWhen: field.listing === "LISTING" ? listing : null, state: field.state ?? "resolved", text: field.text, note: field.note ?? null, muted: field.muted ? 1 : 0, variants: json(field.variants ?? []), alsoFiledAs: "[]",
+        problem: field.problem ?? null, review: null, discrepancy: field.discrepancy ?? null, listing: field.listing === "LISTING" ? `${listing} (BC time)` : field.listing ?? null,
+        replaced: statements.filter((statement) => statement.replaced).length, source: field.source ? json(where(field.source)) : null, statements: json(statements), updated_at: stamp(-1, "21:30"),
+      });
+    }
+  }
+
   // The extraction that failed in the partial batch: retried later, nothing current.
   insert(db, "procurement_stage_runs", { id: `sr-extract-${shortId("emcr-prep")}`, run_id: "run-20261018-extract", record_id: notice("emcr-prep"), stage: "extract", stage_key: sha256("extract:emcr-prep"), bundle_id: null,
     template_id: "procurement.extract", template_version: 1, model: MODEL, status: "failed", quality: null, is_current: 0, summary: null, output: null,

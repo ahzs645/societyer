@@ -16,7 +16,7 @@ import type { ReviewRow } from "../lib/review";
 import { progressive, useProgressive, type CatalogReviewRow, type DocumentPage, type ListRow, type Progressive, type ReaderSource, type RecordList, type RecordSummary } from "./source";
 
 type SqlRow = Record<string, unknown>;
-const REVIEW_TABLES = ["reviews", "procurement_stage_runs", "procurement_requirements", "procurement_facts", "procurement_assessments", "procurement_decisions", "procurement_tasks", "procurement_changes", "procurement_matches", "procurement_judgements"];
+const REVIEW_TABLES = ["reviews", "procurement_stage_runs", "procurement_requirements", "procurement_facts", "procurement_field_view", "procurement_assessments", "procurement_decisions", "procurement_tasks", "procurement_changes", "procurement_matches", "procurement_judgements"];
 /** The console's row limit. */
 const BATCH = 200;
 /** As the hosted reader (convexSource.ts). */

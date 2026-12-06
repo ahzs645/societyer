@@ -43,7 +43,17 @@ export function NoticeBadges({ model }: { model: NoticeModel }) {
 }
 
 /** The facts an opportunity is first judged on, in one row under the header where there is no rail: Closes, Buyer, Type. */
-export function FactStrip({ model }: { model: NoticeModel }) {
+/** A note under the closing date when the tender documents give another one (`closingNote` from `closingDateNote`). */
+function FactValue({ fact, note, countKind }: { fact: NoticeModel["facts"][number]; note?: string | null; countKind?: string }) {
+  return (
+    <>
+      {fact.party ? <PartyLink party={fact.party} name={fact.value} {...(countKind ? { countKind } : {})} /> : fact.value}
+      {note && fact.label === "Closes" && <small className="procurement-notice__fact-note">{note}</small>}
+    </>
+  );
+}
+
+export function FactStrip({ model, closingNote }: { model: NoticeModel; closingNote?: string | null }) {
   const facts = ["Closes", "Buyer", "Type"]
     .map((label) => model.facts.find((fact) => fact.label === label))
     .filter((fact) => fact !== undefined);
@@ -53,7 +63,7 @@ export function FactStrip({ model }: { model: NoticeModel }) {
       {facts.map((fact) => (
         <div key={fact.label}>
           <dt>{fact.label}</dt>
-          <dd>{fact.party ? <PartyLink party={fact.party} name={fact.value} /> : fact.value}</dd>
+          <dd><FactValue fact={fact} note={closingNote} /></dd>
         </div>
       ))}
     </dl>
@@ -61,7 +71,7 @@ export function FactStrip({ model }: { model: NoticeModel }) {
 }
 
 /** Every fact, and the commodities under them. `omit` leaves out facts shown elsewhere on the page (an award's own card). */
-export function NoticeFacts({ model, omit = [] }: { model: NoticeModel; omit?: readonly string[] }) {
+export function NoticeFacts({ model, omit = [], closingNote }: { model: NoticeModel; omit?: readonly string[]; closingNote?: string | null }) {
   const facts = model.facts.filter((fact) => !omit.includes(fact.label));
   return (
     <section className="procurement-notice__facts card" aria-label="Notice details">
@@ -70,7 +80,7 @@ export function NoticeFacts({ model, omit = [] }: { model: NoticeModel; omit?: r
           {facts.map((fact) => (
             <div key={fact.label}>
               <dt>{fact.label}</dt>
-              <dd>{fact.party ? <PartyLink party={fact.party} name={fact.value} countKind={model.kind} /> : fact.value}</dd>
+              <dd><FactValue fact={fact} note={closingNote} countKind={model.kind} /></dd>
             </div>
           ))}
           <div>

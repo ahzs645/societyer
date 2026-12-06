@@ -38,6 +38,7 @@ import { ReaderPlaceTitleContext } from "./routes";
 import { useReaderSource } from "./source";
 import { useNoticeLayout } from "./notice/layout";
 import { DecisionPanel } from "./notice/DecisionPanel";
+import { KeyTerms, closingDateNote } from "./notice/KeyTerms";
 import { AWARD_CARD_FACTS, AwardCard, RelatedAwards } from "./notice/AwardParts";
 import { AllDetails, Description, FactStrip, NoticeBadges, NoticeContacts, NoticeFacts, NoticeFields, PartyLink, SourceCapture } from "./notice/NoticeParts";
 
@@ -45,6 +46,7 @@ import { AllDetails, Description, FactStrip, NoticeBadges, NoticeContacts, Notic
 const DECISION_ID = "procurement-notice-decision";
 const DOCUMENTS_ID = "procurement-notice-documents";
 const REVIEW_DETAILS_ID = "procurement-notice-review";
+const KEY_TERMS_ID = "procurement-notice-terms";
 
 /** A notice as the source published it (ReaderSource `useRecord`). */
 export type NoticeRecord = NonNullable<ReturnType<ReturnType<typeof useReaderSource>["useRecord"]>>;
@@ -149,7 +151,9 @@ export function NoticePage({
     dateText: record.summary.dateText,
     reference: model.reference,
   });
-  const facts = <NoticeFacts model={model} omit={award ? AWARD_CARD_FACTS : []} />;
+  const fields = review?.fields ?? [];
+  const closingNote = closingDateNote(fields);
+  const facts = <NoticeFacts model={model} omit={award ? AWARD_CARD_FACTS : []} closingNote={closingNote} />;
   const contacts = <NoticeContacts model={model} />;
   const sourceFields = (
     <>
@@ -169,7 +173,7 @@ export function NoticePage({
             This notice was removed from the current source. Its last published details are retained for reference.
           </p>
         )}
-        {!wide && !award && <FactStrip model={model} />}
+        {!wide && !award && <FactStrip model={model} closingNote={closingNote} />}
         <div className="procurement-notice__layout">
           <div className="procurement-notice__main">
             {award && <AwardCard model={model} />}
@@ -181,6 +185,7 @@ export function NoticePage({
               review={review}
               reviewLoading={reviewRows === undefined}
               detailsId={REVIEW_DETAILS_ID}
+              termsId={KEY_TERMS_ID}
               hint={!phone}
             />
             {model.description ? (
@@ -189,6 +194,7 @@ export function NoticePage({
               !award && <p className="muted procurement-notice__no-description">The source published no description for this notice.</p>
             )}
             <NoticeDocuments recordKey={recordKey} model={model} id={DOCUMENTS_ID} defaultOpen={requested === "documents"} />
+            {!source.sharedFeed && <KeyTerms fields={fields} portal={model.source} narrow={narrow} id={KEY_TERMS_ID} />}
             {review && reviewRows && <ReviewDetails review={review} truncated={reviewRows.truncated} id={REVIEW_DETAILS_ID} />}
             {award && <RelatedAwards model={model} recordKey={recordKey} />}
             {wide ? sourceFields : <AllDetails folded={narrow} facts={facts} contacts={contacts} rest={sourceFields} />}

@@ -3,7 +3,7 @@
   "formatVersion": 1,
   "pluginId": "bc-bid-monitor",
   "pluginVersion": "0.35.3",
-  "snapshotId": "20261018T150000Z-56ff28d1550f",
+  "snapshotId": "20261018T150000Z-f018d7badec5",
   "publishedAt": "2026-10-18T15:00:00.000Z",
   "publisher": {
     "zoerVersion": "demo",
@@ -11,13 +11,13 @@
   },
   "catalog": {
     "encoding": "gzip",
-    "sha256": "56ff28d1550f8fd9311900941405dd6c156b3c7ab286126b868fdd0a2611591a",
-    "bytes": 1183744,
+    "sha256": "f018d7badec5ca8244e2382b33c84d7a4954bceccda9d8f7fac7fcf1db7e08a8",
+    "bytes": 1200128,
     "parts": [
       {
-        "path": "snapshots/20261018T150000Z-56ff28d1550f/catalog.part-000",
-        "bytes": 123143,
-        "sha256": "6f584e9cbbb6755c40ab3ac2819ee2d0087c9ded9c3360604765aec54a940621"
+        "path": "snapshots/20261018T150000Z-f018d7badec5/catalog.part-000",
+        "bytes": 125874,
+        "sha256": "8f86431e4e37d15fb4a7a449343a7dc56138739b56de5da450213e552e23b4ca"
       }
     ]
   },
@@ -50,6 +50,10 @@
       "bytes": 2430,
       "parts": 0
     },
+    "95c36de9f3007bb6e53c0d0b91667984e4e680b23b4eaf28ba90fe54d63f9ee8": {
+      "bytes": 1116,
+      "parts": 0
+    },
     "980682d9060ca4a01d86c3454b95bf37742e97e025039d3865ae7230143f6857": {
       "bytes": 1563,
       "parts": 0
@@ -60,10 +64,6 @@
     },
     "a1400cd1dc0282b050b8deb67929adffaf4d63ef62d5de90f90dad02fb966446": {
       "bytes": 1409,
-      "parts": 0
-    },
-    "c12fb9e0b2a3df99e4d5206c33cef51ea7187217f2399760e9cb767c233c1c25": {
-      "bytes": 997,
       "parts": 0
     },
     "c4c494fd003be5bc3f1a60698b4021a94398310c8fe6b724cedc82538e592dd2": {

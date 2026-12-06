@@ -109,6 +109,7 @@
     "procurement_stage_runs",
     "procurement_requirements",
     "procurement_facts",
+    "procurement_field_view",
     "procurement_assessments",
     "procurement_decisions",
     "procurement_tasks",
