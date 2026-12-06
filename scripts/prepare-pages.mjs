@@ -11,6 +11,7 @@ const demoAppRoutes = [
   "app/meetings",
   "app/meetings/static_meeting_agm_2025",
   "app/meetings/static_meeting_agm_2025/agm",
+  "app/motions/site-evidence",
   "app/minutes",
   "app/filings",
   "app/filings/prefill",
@@ -42,6 +43,8 @@ const demoAppRoutes = [
   "app/attestations",
   "app/retention",
   "app/insurance",
+  "app/agreements",
+  "app/agreements/review",
   "app/inventory",
   "app/pipa-training",
   "app/proxies",
@@ -65,7 +68,7 @@ const demoAppRoutes = [
 // or the landing page's setup link. Pages would otherwise answer these with a
 // 404 status before falling back to 404.html, which some clients (and the
 // service worker's navigation cache) treat as a genuine failure.
-const rootAppRoutes = ["setup", "app", "app/society/new"];
+const rootAppRoutes = ["setup", "app", "app/society/new", "app/agreements", "app/agreements/review", "app/motions/site-evidence"];
 
 if (!existsSync(indexHtml)) {
   throw new Error(`Expected build output at ${indexHtml}`);

@@ -77,3 +77,5 @@ packages/react-devtools-timeline/dist
 .claude/settings.local.json
 dist-procurement-catalog/
 dist-procurement-publisher/
+# LegalKit stages its browser runtime next to other public assets.
+/public/legalkit/docxodus/

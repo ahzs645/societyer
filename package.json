@@ -4,10 +4,12 @@
   "version": "0.1.0",
   "description": "Local-first desktop and web tools for society records, documents, and operations.",
   "author": "Societyer",
-  "copyright": "Copyright \u00a9 Societyer",
+  "copyright": "Copyright © Societyer",
   "type": "module",
   "main": "dist-electron/electron/main.js",
   "scripts": {
+    "postinstall": "npm run legalkit:prepare",
+    "legalkit:prepare": "node scripts/prepare-legalkit.mjs",
     "dev": "vite",
     "dev:k8s": "VITE_CONVEX_URL=${VITE_CONVEX_URL:-http://societyer.k8s.home:3220} VITE_AUTH_MODE=${VITE_AUTH_MODE:-none} vite --host 127.0.0.1",
     "dev:full": "concurrently -k \"npm run auth:server\" \"npm run dev\"",
@@ -130,6 +132,7 @@
     "test:organization-workflows-ui": "playwright test --config playwright.organization-workflows.config.ts",
     "test:jurisdiction-guides": "tsx scripts/validate-jurisdiction-guide-packs.ts && tsx scripts/check-jurisdiction-guide-tracks.ts",
     "test:compliance-rules": "tsx scripts/validate-compliance-rule-packs.ts && tsx scripts/check-compliance-obligations.ts && tsx scripts/check-static-corporation-obligations.ts",
+    "test:site-board-evidence": "tsx scripts/check-site-board-evidence.ts",
     "test:create-workspace-onboarding": "tsx scripts/check-create-workspace-onboarding.ts",
     "test:workspace-archive": "tsx scripts/check-workspace-archive.ts",
     "test:row-identity": "tsx scripts/check-row-identity-preserved.ts",
@@ -575,6 +578,7 @@
     "test:procurement-catalog": "tsx scripts/check-procurement-catalog-db.ts && tsx scripts/check-procurement-catalog-grants.ts && tsx scripts/check-procurement-catalog-authority.ts && tsx scripts/check-procurement-catalog-service.ts && tsx scripts/check-procurement-catalog-client.ts && python3 scripts/procurement/test-catalog-ssh-gateway.py"
   },
   "dependencies": {
+    "@ahzs645/legalkit": "file:vendor/legalkit",
     "@ai-sdk/openai": "^3.0.63",
     "@asteasolutions/zod-to-openapi": "^8.5.0",
     "@azure/msal-browser": "5.29.0",

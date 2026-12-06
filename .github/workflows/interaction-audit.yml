@@ -22,6 +22,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run legalkit:prepare
       - name: Interaction contracts (shared contracts are owned by portable conformance)
         run: npm run test:interaction-audit:focused
       - name: Shared contracts for a standalone manual run
@@ -52,6 +53,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run legalkit:prepare
       - run: npx playwright install --with-deps chromium
       - name: Repeated native phone sheet gestures
         run: npx playwright test -c playwright.interaction-audit.config.ts --project=narrow-phone --project=phone --grep "vetoed phone swipe" --repeat-each=3
@@ -76,6 +78,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run legalkit:prepare
       - run: npx playwright install --with-deps chromium
       - name: Optional external documents on desktop and phone
         run: npm run test:interface-external-documents

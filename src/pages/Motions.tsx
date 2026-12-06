@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "convex/react";
-import { BookOpen, CalendarPlus, Gavel, Layers, Pencil, Tag as TagIcon, X } from "lucide-react";
+import { BookOpen, CalendarPlus, ClipboardCheck, Gavel, Layers, Pencil, Tag as TagIcon, X } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../convex/_generated/dataModel";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
@@ -13,6 +13,7 @@ import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
 import { formatDate } from "../lib/format";
 import { isRoutineMotion, motionTagLabel } from "../lib/motionGovernance";
+import { canPrepareBoardEvidence } from "../lib/siteBoardEvidence";
 import { DECIDED_BY_LABELS, DECIDED_BY_VALUES, ROUTINE_MOTION_TAGS } from "../../shared/proceduralMotions";
 import { OUTCOME_OVERRIDE_DECIDED_BY, motionOutcomeConsistencyIssues, motionVoteIssues } from "../../shared/motionValidation";
 import { RecordTableMetadataEmpty } from "../components/RecordTableMetadataEmpty";
@@ -122,6 +123,8 @@ export function MotionsPage() {
             <CreateMenu items={[{ id: "backlog", label: "New backlog motion", onSelect: openComposer, disabled: !canWrite }]} />
           ) : tab === "templates" ? (
             <CreateMenu items={[{ id: "template", label: "New template", onSelect: openComposer, disabled: !canWrite }]} />
+          ) : canPrepareBoardEvidence(can) ? (
+            <Link className="btn-action" to="/app/motions/site-evidence"><ClipboardCheck size={14} aria-hidden="true" /> Site evidence</Link>
           ) : undefined
         }
       />

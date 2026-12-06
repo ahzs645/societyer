@@ -22,6 +22,8 @@ ENV VITE_DOCUMENT_STORAGE_PROVIDER=$VITE_DOCUMENT_STORAGE_PROVIDER
 ENV VITE_POWERSYNC_MEETING_PREPARATION=$VITE_POWERSYNC_MEETING_PREPARATION
 
 COPY package.json package-lock.json ./
+COPY vendor/legalkit ./vendor/legalkit
+COPY scripts/prepare-legalkit.mjs ./scripts/prepare-legalkit.mjs
 RUN npm ci --no-audit --no-fund
 
 COPY . .

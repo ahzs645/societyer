@@ -1,17 +1,20 @@
 import { calendarDateKey } from "../lib/calendarDates";
 import { useMemo } from "react";
-import { AlarmClock, BookTemplate, CheckCheck, CheckCircle2, ClipboardList, ExternalLink, Plus, RotateCcw, X } from "lucide-react";
+import { encodeFindingsReport, FINDINGS_REPORT_FORMAT } from "@ahzs645/legalkit/rules";
+import { AlarmClock, BookTemplate, CheckCheck, CheckCircle2, ClipboardList, Download, ExternalLink, Plus, RotateCcw, X } from "lucide-react";
 import type { MenuItem } from "../components/Menu";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { useOrganizationWorkspace } from "../hooks/useOrganizationWorkspace";
 import { Badge } from "../components/ui";
+import { CitationBadge } from "../components/CitationTooltip";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { ExpandableText } from "../components/ExpandableText";
 import { complianceMissingFacts } from "../features/compliance/ComplianceRulePacks";
 import { complianceFactsForOrganization, computeComplianceObligations, filterApplicableCompliancePacks } from "../lib/compliance";
 import type { ComplianceObligationStatus } from "../lib/compliance";
+import { obligationRuleFinding } from "../lib/compliance/legalkitFinding";
 import { formatDate, relative } from "../lib/format";
 import { jurisdictionDisplayCopy } from "../../shared/jurisdictionWorkspace";
 import { corporationPacketForComplianceObligation } from "../../shared/corporationDocumentPackets";
@@ -81,6 +84,7 @@ type ObligationRecord = {
   /** Set while a requirement's reminders are snoozed; it stays in the counts. */
   snooze: DashboardItemSnooze | undefined;
   obligation: Obligation;
+  ruleFinding?: ReturnType<typeof obligationRuleFinding>;
 };
 
 const OBLIGATIONS = staticRecordTable({
@@ -383,7 +387,10 @@ export function ComplianceObligationsPage() {
   };
 
   // Snoozed requirements stay in the table and the counts, after the others.
+  const packVersions = new Map(packs.map((pack) => [pack.packId, pack.version]));
   const obligationRecords: ObligationRecord[] = snoozedLast(obligations.map((obligation): ObligationRecord => {
+    const packVersion = packVersions.get(obligation.packId);
+    const ruleFinding = packVersion ? obligationRuleFinding(obligation, packVersion, today) : undefined;
     const filingKind = obligation.creates?.filingKind;
     const filingMatch = filingForObligation(obligation);
     const existingFiling = filingMatch?.filing ?? null;
@@ -396,6 +403,7 @@ export function ComplianceObligationsPage() {
       `Context: ${contextKindLabel(obligation.contextKind)}`,
       `Jurisdiction: ${obligation.jurisdictionCode}`,
       `Obligation key: ${obligation.obligationKey}`,
+      ruleFinding ? `Rule pack: ${ruleFinding.packId} · ${ruleFinding.packVersion}` : "",
       obligation.windowStartDate ? `Window opens: ${formatDate(obligation.windowStartDate)}` : "",
       filingKind ? `Filing kind: ${filingKind}` : "",
       obligation.caveat ? `Rule limits: ${obligation.caveat}` : "",
@@ -432,6 +440,7 @@ export function ComplianceObligationsPage() {
       basis: policy.basis ?? "statutory",
       snooze,
       obligation,
+      ruleFinding,
     };
   }));
 
@@ -476,6 +485,42 @@ export function ComplianceObligationsPage() {
     return { filingKind, existingFiling, isDismissed, isReviewed, secondaryActions };
   };
 
+  function exportFindings() {
+    try {
+      const entries = obligationRecords.flatMap(({ obligation, ruleFinding, status, basis, contextSummary }) => {
+        if (!ruleFinding) return [];
+        return [{
+          id: obligation.occurrenceKey,
+          subject: contextSummary ?? contextKindLabel(obligation.contextKind),
+          details: [
+            { label: "Nominal date", value: obligation.dueDate },
+            { label: "Workflow status", value: OBLIGATION_STATUS_LABEL[status] },
+            { label: "Requirement basis", value: REQUIREMENT_BASIS_LABEL[basis] },
+            { label: "Calendar review", value: "Required" },
+            ...(obligation.windowStartDate ? [{ label: "Window opens", value: obligation.windowStartDate }] : []),
+          ],
+          finding: ruleFinding,
+        }];
+      });
+      const issues = obligationRecords.filter(({ ruleFinding }) => !ruleFinding)
+        .map(({ obligation }) => ({ subject: obligation.title, message: "The obligation has no available pack version." }));
+      const text = encodeFindingsReport({ format: FINDINGS_REPORT_FORMAT, producer: "societyer", title: "Compliance obligations", entries, issues });
+      const href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = href;
+      link.download = "compliance-obligations.findings.json";
+      document.body.append(link);
+      try {
+        link.click();
+      } finally {
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(href), 1000);
+      }
+    } catch (error) {
+      toast.error("Could not export findings", error instanceof Error ? error.message : String(error));
+    }
+  }
+
   return (
     <div className="page">
       <PageHeader
@@ -484,9 +529,14 @@ export function ComplianceObligationsPage() {
         iconColor="green"
         subtitle={`Nominal dates computed from draft rule packs for ${jurisdictionCopy.entityLabel} workspaces.`}
         actions={
-          <Link className="btn-action" to="/app/filings">
-            <ExternalLink size={12} /> Open filings
-          </Link>
+          <>
+            <button type="button" className="btn-action" onClick={exportFindings} disabled={!obligationRecords.length}>
+              <Download size={12} /> Download obligation findings
+            </button>
+            <Link className="btn-action" to="/app/filings">
+              <ExternalLink size={12} /> Open filings
+            </Link>
+          </>
         }
       />
 
@@ -570,13 +620,10 @@ export function ComplianceObligationsPage() {
                   <span>{obligation.authority.displayCitation}</span>
                   {!sharedRuleStatus && <Badge tone={ruleStatusTone(obligation.ruleStatus)}>{ruleStatusLabel(obligation.ruleStatus)}</Badge>}
                 </span>
-                {obligation.sources.length ? (
-                  <div className="record-table__identifier-secondary muted">
-                    {obligation.sources.slice(0, 2).map((source, index) => (
-                      <span key={source.sourceId}>
-                        {index > 0 ? " · " : ""}
-                        <a href={source.url} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>{source.title}</a>
-                      </span>
+                {row.ruleFinding?.citations.length ? (
+                  <div className="record-table__identifier-secondary row" style={{ gap: 4, flexWrap: "wrap" }} onClick={(event) => event.stopPropagation()}>
+                    {row.ruleFinding.citations.slice(0, 2).map((source) => (
+                      <CitationBadge key={source.sourceId} reference={source} />
                     ))}
                   </div>
                 ) : null}

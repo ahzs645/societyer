@@ -323,6 +323,7 @@ export const ROUTE_IDENTITY: Record<string, RouteIdentity> = {
   "/app/meeting-templates": { icon: BookMarked, group: "meetings", label: "Meeting templates" },
   "/app/agendas": { icon: ListOrdered, group: "meetings", label: "Agendas" },
   "/app/motions": { icon: Gavel, group: "meetings", label: "Motions" },
+  "/app/motions/site-evidence": { icon: ClipboardCheck, group: "meetings", label: "Site evidence" },
   "/app/motion-backlog": { icon: Layers, group: "meetings", label: "Motion backlog" },
   "/app/motion-library": { icon: BookOpen, group: "meetings", label: "Motion library" },
   "/app/minutes": { icon: FileText, group: "meetings", label: "Minutes" },
@@ -429,6 +430,7 @@ export const ROUTE_IDENTITY: Record<string, RouteIdentity> = {
   "/app/inventory": { icon: Package, group: "finance", label: "Inventory", module: "assets" },
   "/app/grants": { icon: BadgeDollarSign, group: "finance", label: "Grants", module: "grants" },
   "/app/agreements": { icon: FileSignature, group: "finance", label: "Agreements", module: "agreements" },
+  "/app/agreements/review": { icon: GitCompare, group: "finance", label: "Contract review", module: "agreements" },
   "/app/reconciliation": { icon: Scale, group: "finance", label: "Reconciliation", module: "reconciliation" },
   // Contributions and receipt eligibility depend on registrations and each gift.
   "/app/receipts": { icon: Receipt, group: "finance", label: "Donation receipts", module: "donationReceipts" },

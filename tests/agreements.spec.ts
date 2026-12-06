@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import JSZip from "jszip";
 
 // Agreements register (A5): create → edit → renew → terminate, list filters and
 // the phone layout, on the local runtime. Synthetic data only.
@@ -40,6 +41,36 @@ async function pickDate(page: Page, label: string, value: string) {
 }
 
 test.describe.configure({ mode: "serial" });
+
+test("opens local contract review from the agreements register", async ({ page }) => {
+  await seed(page);
+  await page.goto("/app/agreements");
+  await page.getByRole("main").getByRole("link", { name: "Contract review", exact: true }).click();
+  await expect(page).toHaveURL(/\/app\/agreements\/review$/);
+  await expect(page.getByRole("heading", { name: "Contract review", level: 1 })).toBeVisible();
+
+  const document = new JSZip();
+  document.file("[Content_Types].xml", `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`);
+  document.file("_rels/.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
+  document.file("word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>The Government may terminate for convenience under FAR 52.249-2.</w:t></w:r></w:p></w:body></w:document>`);
+  await page.getByLabel("Original Word document").setInputFiles({
+    name: "synthetic-agreement.docx",
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    buffer: await document.generateAsync({ type: "nodebuffer" }),
+  });
+  await page.getByRole("button", { name: /^Citations/ }).click();
+  await expect(page.getByRole("link", { name: "Open published source" })).toHaveAttribute("href", "https://www.acquisition.gov/far/52.249-2");
+  await expect(page.getByRole("button", { name: "Download review" })).toBeEnabled();
+});
+
+test("opens the cited Societies Act provision from a computed obligation", async ({ page }) => {
+  await page.goto("/demo/app/compliance-obligations");
+  const obligation = page.getByRole("row").filter({ hasText: "Calendar-year AGM deadline" });
+  const source = obligation.getByRole("button", { name: /Societies Act.*71/ });
+  await source.hover();
+  const tooltip = page.getByRole("tooltip").filter({ hasText: "Societies Act" });
+  await expect(tooltip.getByRole("link", { name: "Open source" })).toHaveAttribute("href", /bclaws\.gov\.bc\.ca\/.*#section71$/);
+});
 
 test("create, edit, renew and terminate an agreement", async ({ page }) => {
   await seed(page);

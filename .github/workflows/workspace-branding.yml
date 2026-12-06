@@ -44,6 +44,7 @@ jobs:
       - name: Install dependencies
         id: dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run legalkit:prepare
       - name: Install Chromium
         id: chromium
         run: npx playwright install --with-deps chromium
