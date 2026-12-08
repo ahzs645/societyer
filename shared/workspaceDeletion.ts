@@ -83,6 +83,7 @@ export const DELETION_CHILDREN: readonly DeletionChild[] = [
   { table: "meetingTranscriptPages", parent: "meetingTranscriptionJobs", field: "jobId", index: "by_job_attempt_page" },
   { table: "notificationPrefs", parent: "users", field: "userId", index: "by_user" },
   { table: "procurementSyncBatches", parent: "procurementSyncRuns", field: "runId", index: "by_run_batch" },
+  { table: "grantDiscoveryBatches", parent: "grantDiscoveryPublications", field: "publication", index: "by_publication_index" },
   { table: "workspaceTransferIdMap", parent: "workspaceTransferRuns", field: "runId", index: "by_run_source" },
   { table: "workspaceTransferProgress", parent: "workspaceTransferRuns", field: "runId", index: "by_run_slot" },
   { table: "workspaceImportChunks", parent: "workspaceTransferRuns", field: "runId", index: "by_run_index" },

@@ -133,6 +133,15 @@ export async function connectionsManifestPortable(ctx: PortableQueryCtx, { socie
     });
   }
 
+  for (const row of await societyRows(ctx, "grantPublisherConnections", societyId)) {
+    connections.push({
+      table: "grantPublisherConnections", id: String(row._id), provider: "grants-publisher", label: "Grants publisher", status: row.enabled === true ? "enabled" : "disabled",
+      settings: pick(row, ["enabled", "sourceIds", "lastUsedAt"]),
+      credential: { kind: "key-hash" }, needsReentry: true,
+      reconnect: "Create a new grants publisher key on the destination and reconnect Zoer; only the old key's hash was stored. Refresh discovery to rebuild publication receipts and source health.",
+    });
+  }
+
   for (const row of await societyRows(ctx, "meetingTranscriptionConnections", societyId)) {
     const settings = row.settings && typeof row.settings === "object" ? row.settings as PortableDoc : undefined;
     connections.push({

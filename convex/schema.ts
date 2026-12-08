@@ -38,6 +38,7 @@ import { accountingTables } from "./tables/accounting";
 import { aiTables } from "./tables/ai";
 import { peopleTables } from "./tables/people";
 import { grantTables } from "./tables/grants";
+import { grantDiscoveryTables } from "./tables/grantDiscovery";
 import { yearEndTables } from "./tables/yearEnd";
 import { documentTables } from "./tables/documents";
 import { documentSourceTables } from "./tables/documentSources";
@@ -111,6 +112,7 @@ export default defineSchema({
     provider: v.optional(v.string()), acceptedAtMs: v.optional(v.number()),
   }).index("by_recipient_createdAtMs", ["to", "createdAtMs"]),
   ...meetingTranscriptionTables,
+  ...grantDiscoveryTables,
   ...microsoftMeetingTables,
   ...workspaceTransferTables,
   ...workspaceDeletionTables,

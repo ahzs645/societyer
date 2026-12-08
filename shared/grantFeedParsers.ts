@@ -12,12 +12,35 @@ export type DiscoveredOpportunity = {
   program?: string;
   opportunityUrl?: string;
   applicationDueDate?: string;
+  registrationDueDate?: string;
   amountText?: string;
   eligibilityText?: string;
   description?: string;
   /** Stable id for dedupe within a source (guid / link / title fallback). */
   externalId: string;
 };
+
+/** Saved source profiles use source-facing names; accept those and the
+ * normalized field names so existing callers keep their mapping contract. */
+export type GrantFeedFieldMappings = Partial<Record<keyof DiscoveredOpportunity, string>> & {
+  applicationDeadline?: string;
+  registrationDeadline?: string;
+  applicationUrl?: string;
+  amount?: string;
+  eligibility?: string;
+  contactEmail?: string;
+};
+
+export function normalizeGrantFeedMappings(mappings?: GrantFeedFieldMappings): Partial<Record<keyof DiscoveredOpportunity, string>> {
+  return {
+    ...mappings,
+    applicationDueDate: mappings?.applicationDueDate ?? mappings?.applicationDeadline,
+    registrationDueDate: mappings?.registrationDueDate ?? mappings?.registrationDeadline,
+    opportunityUrl: mappings?.opportunityUrl ?? mappings?.applicationUrl,
+    amountText: mappings?.amountText ?? mappings?.amount,
+    eligibilityText: mappings?.eligibilityText ?? mappings?.eligibility,
+  };
+}
 
 function decodeEntities(s: string): string {
   return s
@@ -55,13 +78,22 @@ export function parseRssOpportunities(xml: string): DiscoveredOpportunity[] {
       link = href ? href[1] : undefined;
     }
     const description = tagValue(block, "description") ?? tagValue(block, "summary");
-    const pubDate = tagValue(block, "pubDate") ?? tagValue(block, "updated") ?? tagValue(block, "published");
+    // RSS/Atom publication timestamps do not describe a funding deadline.
+    // Only a field that explicitly names the deadline may populate it.
+    const applicationDueDate = tagValue(block, "applicationDueDate")
+      ?? tagValue(block, "applicationDeadline")
+      ?? tagValue(block, "closingDate")
+      ?? tagValue(block, "deadline");
+    const registrationDueDate = tagValue(block, "registrationDueDate")
+      ?? tagValue(block, "registrationDeadline")
+      ?? tagValue(block, "loiDeadline");
     const guid = tagValue(block, "guid") ?? tagValue(block, "id");
     out.push({
       title,
       opportunityUrl: link,
       description,
-      applicationDueDate: pubDate,
+      applicationDueDate,
+      registrationDueDate,
       externalId: guid || link || title,
     });
   }
@@ -74,6 +106,7 @@ const FIELD_ALIASES: Record<keyof Omit<DiscoveredOpportunity, "externalId">, str
   program: ["program", "programName", "programme"],
   opportunityUrl: ["opportunityUrl", "url", "link", "applicationUrl", "detailUrl", "permalink"],
   applicationDueDate: ["applicationDueDate", "applicationDeadline", "deadline", "dueDate", "closeDate", "closingDate"],
+  registrationDueDate: ["registrationDueDate", "registrationDeadline", "loiDeadline"],
   amountText: ["amountText", "amount", "award", "value", "funding"],
   eligibilityText: ["eligibilityText", "eligibility", "eligibilityCriteria", "whoCanApply"],
   description: ["description", "summary", "abstract", "details"],
@@ -105,30 +138,31 @@ export function resolveJsonItems(json: any, listPath?: string): any[] {
  *  which source key feeds each field. */
 export function parseJsonFeedOpportunities(
   json: any,
-  mappings?: Partial<Record<keyof DiscoveredOpportunity, string>>,
+  mappings?: GrantFeedFieldMappings,
   listPath?: string,
 ): DiscoveredOpportunity[] {
   const items = resolveJsonItems(json, listPath);
+  const fields = normalizeGrantFeedMappings(mappings);
   const out: DiscoveredOpportunity[] = [];
   for (const item of items) {
     if (item == null || typeof item !== "object") continue;
-    const title = pick(item, FIELD_ALIASES.title, mappings?.title);
+    const title = pick(item, FIELD_ALIASES.title, fields.title);
     if (!title) continue;
-    const opportunityUrl = pick(item, FIELD_ALIASES.opportunityUrl, mappings?.opportunityUrl);
+    const opportunityUrl = pick(item, FIELD_ALIASES.opportunityUrl, fields.opportunityUrl);
     const externalId =
-      (item.id != null && String(item.id)) ||
-      (item.guid != null && String(item.guid)) ||
+      pick(item, ["id", "guid"], fields.externalId) ||
       opportunityUrl ||
       title;
     out.push({
       title,
-      funder: pick(item, FIELD_ALIASES.funder, mappings?.funder),
-      program: pick(item, FIELD_ALIASES.program, mappings?.program),
+      funder: pick(item, FIELD_ALIASES.funder, fields.funder),
+      program: pick(item, FIELD_ALIASES.program, fields.program),
       opportunityUrl,
-      applicationDueDate: pick(item, FIELD_ALIASES.applicationDueDate, mappings?.applicationDueDate),
-      amountText: pick(item, FIELD_ALIASES.amountText, mappings?.amountText),
-      eligibilityText: pick(item, FIELD_ALIASES.eligibilityText, mappings?.eligibilityText),
-      description: pick(item, FIELD_ALIASES.description, mappings?.description),
+      applicationDueDate: pick(item, FIELD_ALIASES.applicationDueDate, fields.applicationDueDate),
+      registrationDueDate: pick(item, FIELD_ALIASES.registrationDueDate, fields.registrationDueDate),
+      amountText: pick(item, FIELD_ALIASES.amountText, fields.amountText),
+      eligibilityText: pick(item, FIELD_ALIASES.eligibilityText, fields.eligibilityText),
+      description: pick(item, FIELD_ALIASES.description, fields.description),
       externalId: String(externalId),
     });
   }

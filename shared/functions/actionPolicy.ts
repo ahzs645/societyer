@@ -241,7 +241,7 @@ export function actionPermission(name: string, kind: "query" | "mutation" | "act
   if (name === "procurementCatalog:setSource") return "settings:write";
   if (domain === "procurementCatalog" || domain === "procurementCatalogActions") return "documents:read";
   // The server-side publisher key is workspace configuration; its handlers also require a signed-in person.
-  if (domain === "procurementPublisher") return kind === "query" ? "settings:read" : "settings:write";
+  if (domain === "procurementPublisher" || domain === "grantPublisher") return kind === "query" ? "settings:read" : "settings:write";
   // Source records and links between records: the handlers apply each target's own read rule.
   if (name === "recordLinks:transactionLinks") return "financials:read";
   if (name === "recordLinks:documentLinks") return "documents:read";

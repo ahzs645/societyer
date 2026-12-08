@@ -1746,6 +1746,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableQuery({ name: "grantSources:candidates", handler: grantSourcesFns.candidatesPortable }),
   definePortableMutation({ name: "grantSources:createCandidate", handler: grantSourcesFns.createCandidatePortable }),
   definePortableMutation({ name: "grantSources:setCandidateStatus", handler: grantSourcesFns.setCandidateStatusPortable }),
+  definePortableMutation({ name: "grantSources:promoteCandidate", handler: grantSourcesFns.promoteCandidatePortable }),
 
   // society
   definePortableQuery({ name: "society:get", handler: societyFns.getPortable }),

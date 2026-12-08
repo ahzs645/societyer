@@ -71,6 +71,9 @@ const NON_WORKSPACE_EXPORT_TABLES = new Set([
   // Server-side publisher credential (key hash) bound to this deployment.
   "procurementReaderPreferences", "procurementFeedShares",
   "procurementPublisherConnections",
+  // Grants publisher credentials and deployment-bound staging/monitoring state.
+  // Discovered opportunities remain exportable as workspace candidate records.
+  "grantPublisherConnections", "grantDiscoveryPublications", "grantDiscoveryBatches", "grantDiscoverySourceHealth",
   "procurementAnalyticsArtifacts", "procurementAnalyticsBundles", "procurementAnalytics",
   // Short-lived maintenance ownership coordinates writes on this deployment.
   // Restoring a lease could block the destination's importer or retirement job.

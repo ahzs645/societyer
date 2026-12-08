@@ -104,6 +104,10 @@ export const TRANSFER_POLICY: Readonly<Record<string, TablePolicy>> = {
   procurementReaderPreferences: skip("Reader choices and shared feeds require destination authorization."),
   procurementFeedShares: skip("Cross-workspace feed access requires explicit destination authorization."),
   procurementPublisherConnections: skip("Publisher key hash bound to this deployment's endpoint; create a new connection key on the destination."),
+  grantPublisherConnections: skip("Grants publisher key hash bound to this deployment's endpoint; create a new connection key on the destination."),
+  grantDiscoveryPublications: skip("Deployment-bound grants publication receipts and staging state; restart discovery on the destination."),
+  grantDiscoveryBatches: skip("Temporary grants publication batches; restart discovery on the destination."),
+  grantDiscoverySourceHealth: skip("Regenerable grants source monitoring; refresh discovery on the destination."),
 
   // Copied with changes.
   societies: {

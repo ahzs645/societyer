@@ -17,6 +17,7 @@ import {
   candidatesPortable,
   createCandidatePortable,
   setCandidateStatusPortable,
+  promoteCandidatePortable,
   addFromLibraryPortable,
 } from "../shared/functions/grantSources";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
@@ -161,6 +162,12 @@ export const setCandidateStatus = authorizedMutation("grantSources:setCandidateS
   handler: async (ctx, args) => setCandidateStatusPortable(await toPortableMutationCtx(ctx), args),
 });
 
+export const promoteCandidate = authorizedMutation("grantSources:promoteCandidate", mutation)({
+  args: { candidateId: v.id("grantOpportunityCandidates") },
+  returns: v.object({ grantId: v.id("grants"), created: v.boolean() }),
+  handler: async (ctx, args) => promoteCandidatePortable(await toPortableMutationCtx(ctx), args),
+});
+
 // Persist discovered opportunities into the queue, deduping by sourceExternalId
 // within the source, and stamp the source's lastScrapedAtISO.
 export const _recordDiscoveredCandidates = internalMutation({
@@ -198,6 +205,7 @@ export const _recordDiscoveredCandidates = internalMutation({
         program: item.program,
         opportunityUrl: item.opportunityUrl,
         applicationDueDate: item.applicationDueDate,
+        registrationDueDate: item.registrationDueDate,
         amountText: item.amountText,
         eligibilityText: item.eligibilityText,
         description: item.description,

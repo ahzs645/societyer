@@ -35,6 +35,7 @@ import { developmentMailConfigured } from "../shared/developmentMailConfiguratio
 
 import { registerMeetingTranscriptionRoutes } from "./meetingTranscriptionHttp";
 import { registerProcurementPublisherRoutes } from "./procurementPublisherHttp";
+import { registerGrantPublisherRoutes } from "./grantPublisherHttp";
 import { registerWorkspaceMfaRoutes } from "./workspaceMfaHttp";
 import { registerReceiptEmailRoutes } from "./receiptEmailHttp";
 
@@ -48,6 +49,7 @@ registerProcurementReviewRoutes(http);
 // Invoice card payments: each workspace's own Stripe account signs with its own secret.
 registerOnlinePaymentRoutes(http, verifyStripeSignature);
 registerProcurementPublisherRoutes(http);
+registerGrantPublisherRoutes(http);
 registerMeetingSourceRoutes(http);
 registerMcpRoutes(http);
 registerMcpOAuthRoutes(http);
