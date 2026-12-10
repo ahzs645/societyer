@@ -3,7 +3,7 @@ import { appBasePath } from "@/lib/staticRuntime";
 import { todayDateOnly } from "../../../shared/dateOnly";
 
 export const ASSET_CATEGORIES = ["IT", "Program equipment", "Consumable", "Furniture", "Vehicle", "Facilities", "Software/license", "Other"];
-export const ASSET_CONDITIONS = ["New", "Good", "Fair", "Needs repair", "Damaged", "Lost"];
+export const ASSET_CONDITIONS = ["New", "Good", "Fair", "Needs repair", "Damaged", "Lost", "Unknown"];
 export const ASSET_STATUSES = ["Available", "Checked out", "In maintenance", "Needs review", "Disposed", "Lost"];
 export const CUSTODIAN_TYPES = ["member", "director", "employee", "volunteer", "committee", "location", "other"];
 export const ASSET_CURRENCIES = ["CAD", "USD", "EUR", "GBP", "AUD", "NZD", "JPY", "CHF"];

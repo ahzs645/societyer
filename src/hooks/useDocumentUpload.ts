@@ -37,7 +37,7 @@ export function useUploadDocumentVersion() {
 }
 
 /** Common upload path for a new document's original file. */
-export function useDocumentUpload(societyId: string | undefined) {
+export function useDocumentUpload(societyId: string | undefined, { preferNativeOriginal = false } = {}) {
   const { available, policy } = useDocumentVersionAvailability(societyId);
   const archive = useContext(PaperlessOriginalUploadContext);
   const permissions = usePermissions();
@@ -48,12 +48,14 @@ export function useDocumentUpload(societyId: string | undefined) {
   const attachUploadedFile = useMutation(api.files.attachUploadedFileToDocument);
   const sameWorkspace = Boolean(societyId && archive.societyId === societyId);
   const pendingArchive = sameWorkspace && archive.configured === undefined;
-  const destination = available === false && pendingArchive ? null : documentUploadDestination({
+  const destination = available === false && pendingArchive && !(preferNativeOriginal && policy.nativeUploads && !policy.originalProvider)
+    ? null : documentUploadDestination({
     versionStore: available,
     sharePoint: policy.versionProvider === "sharepoint",
     paperlessConfigured: sameWorkspace && archive.configured === true,
     nativeUploads: policy.nativeUploads && !isLocalDataRuntime() && !isDemoMode(),
     preferPaperless: policy.originalProvider === "paperless",
+    preferNativeOriginal,
   });
   const toPaperless = destination === "paperless";
   const canUpload = Boolean(societyId && destination && permissions.loaded && permissions.can("documents:write") && (!toPaperless || (sameWorkspace && archive.client)));

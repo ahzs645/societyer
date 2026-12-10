@@ -27,7 +27,16 @@ function textOf(node: Element | null | undefined) {
   return node.textContent ?? "";
 }
 
-export async function xlsxToSheets(bytes: ArrayBuffer): Promise<SheetPreview[]> {
+export function xlsxPartPath(part: string, target: string) {
+  const segments = target.startsWith("/") ? [] : part.split("/").slice(0, -1);
+  for (const segment of target.split("/")) {
+    if (segment === "..") segments.pop();
+    else if (segment && segment !== ".") segments.push(segment);
+  }
+  return segments.join("/");
+}
+
+export async function openXlsxWorkbook(bytes: ArrayBuffer) {
   const zip = await JSZip.loadAsync(bytes);
   const parser = new DOMParser();
   const read = async (path: string) => {
@@ -37,28 +46,29 @@ export async function xlsxToSheets(bytes: ArrayBuffer): Promise<SheetPreview[]> 
   const shared = await read("xl/sharedStrings.xml");
   const sharedStrings = shared ? Array.from(shared.getElementsByTagName("si")).map((si) => textOf(si)) : [];
   const workbook = await read("xl/workbook.xml");
-  const rels = await read("xl/_rels/workbook.xml.rels");
-  const targets = new Map<string, string>();
-  for (const rel of Array.from(rels?.getElementsByTagName("Relationship") ?? [])) {
-    const target = rel.getAttribute("Target") ?? "";
-    targets.set(rel.getAttribute("Id") ?? "", target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\//, "")}`);
-  }
+  const relationships = async (part: string) => {
+    const slash = part.lastIndexOf("/");
+    const doc = await read(`${part.slice(0, slash + 1)}_rels/${part.slice(slash + 1)}.rels`);
+    return new Map(Array.from(doc?.getElementsByTagName("Relationship") ?? []).flatMap((rel) => {
+      const id = rel.getAttribute("Id");
+      const target = rel.getAttribute("Target");
+      return id && target && rel.getAttribute("TargetMode") !== "External" ? [[id, xlsxPartPath(part, target)] as const] : [];
+    }));
+  };
+  const targets = await relationships("xl/workbook.xml");
   const sheetEntries = Array.from(workbook?.getElementsByTagName("sheet") ?? []).map((sheet, index) => ({
     name: sheet.getAttribute("name") ?? `Sheet ${index + 1}`,
     path: targets.get(sheet.getAttribute("r:id") ?? sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") ?? "") ?? `xl/worksheets/sheet${index + 1}.xml`,
   }));
-  const sheets: SheetPreview[] = [];
-  for (const entry of sheetEntries.slice(0, MAX_SHEETS)) {
-    const doc = await read(entry.path);
-    if (!doc) continue;
-    const rows: string[][] = [];
+  const sheetRows = (doc: Document, rowLimit: number, columnLimit: number) => {
+    const rows: { number: number; cells: string[] }[] = [];
     let truncated = false;
-    for (const row of Array.from(doc.getElementsByTagName("row"))) {
-      if (rows.length >= MAX_ROWS) { truncated = true; break; }
+    for (const [index, row] of Array.from(doc.getElementsByTagName("row")).entries()) {
+      if (rows.length >= rowLimit) { truncated = true; break; }
       const cells: string[] = [];
       for (const cell of Array.from(row.getElementsByTagName("c"))) {
         const col = columnIndex(cell.getAttribute("r") ?? "");
-        if (col >= MAX_COLS) { truncated = true; continue; }
+        if (col >= columnLimit) { truncated = true; continue; }
         const type = cell.getAttribute("t");
         let value = "";
         if (type === "s") value = sharedStrings[Number(textOf(cell.getElementsByTagName("v")[0]))] ?? "";
@@ -68,9 +78,21 @@ export async function xlsxToSheets(bytes: ArrayBuffer): Promise<SheetPreview[]> 
         while (cells.length < col) cells.push("");
         cells[col] = value;
       }
-      if (cells.some((cell) => cell.trim())) rows.push(cells);
+      if (cells.some((cell) => cell.trim())) rows.push({ number: Number(row.getAttribute("r")) || index + 1, cells });
     }
-    sheets.push({ name: entry.name, rows, truncated });
+    return { rows, truncated };
+  };
+  return { zip, read, relationships, sheetEntries, sheetRows };
+}
+
+export async function xlsxToSheets(bytes: ArrayBuffer): Promise<SheetPreview[]> {
+  const { read, sheetEntries, sheetRows } = await openXlsxWorkbook(bytes);
+  const sheets: SheetPreview[] = [];
+  for (const entry of sheetEntries.slice(0, MAX_SHEETS)) {
+    const doc = await read(entry.path);
+    if (!doc) continue;
+    const { rows, truncated } = sheetRows(doc, MAX_ROWS, MAX_COLS);
+    sheets.push({ name: entry.name, rows: rows.map((row) => row.cells), truncated });
   }
   if (sheetEntries.length > MAX_SHEETS) sheets.push({ name: `${sheetEntries.length - MAX_SHEETS} more sheet(s) not shown`, rows: [], truncated: true });
   return sheets;

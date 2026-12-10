@@ -1,5 +1,6 @@
 import { authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
 import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { assertWorkspaceNativeUploads } from "./providers/env";
 import { mutation, query } from "./lib/untypedServer";
 import {
@@ -27,6 +28,7 @@ import {
 } from "../shared/functions/assets";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 import { buildConvexCapabilities } from "./providers/capabilities";
+import { requireCitableDocument } from "../shared/functions/documents";
 
 const assetPatch = v.object({
   assetTag: v.optional(v.string()),
@@ -226,6 +228,112 @@ export const update = authorizedMutation("assets:update", mutation)({
       if (current?.imageStorageId !== args.patch.imageStorageId) await assertWorkspaceNativeUploads(ctx.db, current?.societyId);
     }
     return updatePortable(await toPortableMutationCtx(ctx), args);
+  },
+});
+
+const workbookSourceKey = (digest: string, row: string) => {
+  if (!/^[a-f0-9]{64}$/.test(digest) || !row.trim() || row.length > 160) throw new Error("Invalid workbook row reference.");
+  return `${digest}/${row}`;
+};
+
+export const workbookProgress = authorizedQuery("assets:workbookProgress", query)({
+  args: { societyId: v.id("societies"), digest: v.string() },
+  returns: v.array(v.object({ row: v.string(), assetId: v.id("assets") })),
+  handler: async (ctx, { societyId, digest }) => {
+    workbookSourceKey(digest, "check");
+    const events = await ctx.db.query("assetEvents").withIndex("by_society_workbook_source_key", (q) =>
+      q.eq("societyId", societyId).gte("workbookSourceKey", `${digest}/`).lt("workbookSourceKey", `${digest}0`)).take(500);
+    return events.map((event) => ({ row: event.workbookSourceKey!.slice(digest.length + 1), assetId: event.assetId }));
+  },
+});
+
+export const workbookEvidence = authorizedQuery("assets:workbookEvidence", query)({
+  args: { societyId: v.id("societies"), title: v.string(), digest: v.string() },
+  returns: v.union(v.id("documents"), v.null()),
+  handler: async (ctx, { societyId, title, digest }) => {
+    workbookSourceKey(digest, "check");
+    const documents = await ctx.db.query("documents").withSearchIndex("search_title", (q) =>
+      q.search("title", title).eq("societyId", societyId)).take(24);
+    const document = documents.find((doc) =>
+      doc.title === title && !doc.archivedAtISO && !doc.flaggedForDeletion && doc.tags.includes(`inventory-sha256:${digest}`));
+    if (!document) return null;
+    await requireCitableDocument(await toPortableQueryCtx(ctx), document._id, societyId);
+    if (!document.storageId && !document.paperlessDocumentId && !document.externalReference &&
+      !await ctx.db.query("documentVersions").withIndex("by_document", (q) => q.eq("documentId", document._id)).first()) return null;
+    return document._id;
+  },
+});
+
+export const applyWorkbookRow = authorizedMutation("assets:applyWorkbookRow", mutation)({
+  args: {
+    societyId: v.id("societies"),
+    digest: v.string(),
+    row: v.string(),
+    name: v.string(),
+    tag: v.string(),
+    serial: v.string(),
+    category: v.string(),
+    location: v.string(),
+    condition: v.string(),
+    quantity: v.number(),
+    notes: v.string(),
+    evidence: v.array(v.id("documents")),
+    existingAssetId: v.optional(v.id("assets")),
+  },
+  returns: v.id("assets"),
+  handler: async (ctx, args) => {
+    const sourceKey = workbookSourceKey(args.digest, args.row);
+    const previous = await ctx.db.query("assetEvents").withIndex("by_society_workbook_source_key", (q) =>
+      q.eq("societyId", args.societyId).eq("workbookSourceKey", sourceKey)).first();
+    if (previous) {
+      if (args.existingAssetId && args.existingAssetId !== previous.assetId) throw new Error("This workbook row is already linked to another asset.");
+      return previous.assetId;
+    }
+    if (!args.name.trim() || args.name.length > 250 || args.notes.length > 6000 || !Number.isFinite(args.quantity) || args.quantity < 0 ||
+      !args.evidence.length || args.evidence.length > 14) throw new Error("Check the item name, observed quantity, and evidence for this row.");
+    const portable = await toPortableMutationCtx(ctx);
+    for (const id of new Set<Id<"documents">>(args.evidence)) await requireCitableDocument(portable, id, args.societyId);
+    if (!args.existingAssetId) {
+      const id = await createPortable(portable, {
+        societyId: args.societyId,
+        assetTag: args.tag,
+        serialNumber: args.serial.trim() || undefined,
+        name: args.name.trim(),
+        category: args.category,
+        location: args.location || undefined,
+        condition: args.condition,
+        status: "Needs review",
+        quantityOnHand: args.quantity,
+        quantityUnit: "each",
+        capitalized: false,
+        notes: args.notes,
+        sourceDocumentIds: args.evidence,
+      }) as Id<"assets">;
+      const intake = await ctx.db.query("assetEvents").withIndex("by_asset", (q) => q.eq("assetId", id)).first();
+      if (!intake) throw new Error("Could not save the asset intake event.");
+      await ctx.db.patch(intake._id, { workbookSourceKey: sourceKey });
+      return id;
+    }
+    const existing = await ctx.db.get(args.existingAssetId);
+    if (!existing || existing.societyId !== args.societyId || existing.status === "Disposed") {
+      throw new Error("Choose an existing asset in this workspace.");
+    }
+    const now = new Date().toISOString();
+    await ctx.db.patch(existing._id, {
+      sourceDocumentIds: [...new Set([...existing.sourceDocumentIds, ...args.evidence])],
+      updatedAtISO: now,
+    });
+    await ctx.db.insert("assetEvents", {
+      societyId: args.societyId,
+      assetId: existing._id,
+      eventType: "note",
+      happenedAtISO: now,
+      createdAtISO: now,
+      documentIds: args.evidence,
+      notes: args.notes,
+      workbookSourceKey: sourceKey,
+    });
+    return existing._id;
   },
 });
 

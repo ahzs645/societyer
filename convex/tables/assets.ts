@@ -96,10 +96,12 @@ export const assetTables = {
     expectedReturnDate: v.optional(v.string()),
     acceptanceSignature: v.optional(v.string()),
     documentIds: v.array(v.id("documents")),
+    workbookSourceKey: v.optional(v.string()),
     notes: v.optional(v.string()),
     createdAtISO: v.string(),
   })
     .index("by_society", ["societyId"])
+    .index("by_society_workbook_source_key", ["societyId", "workbookSourceKey"])
     .index("by_asset", ["assetId"])
     .index("by_asset_happened", ["assetId", "happenedAtISO"])
     .index("by_society_happened", ["societyId", "happenedAtISO"]),

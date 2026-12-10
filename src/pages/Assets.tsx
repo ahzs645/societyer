@@ -1,6 +1,6 @@
 import { AssetDepreciation } from "../features/financials/automation/AssetDepreciation";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
-import { type ComponentProps, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, type ComponentProps, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import {
@@ -83,6 +83,10 @@ import {
   todayDate,
 } from "../features/assets/assetUtils";
 import { StatStrip, StatTile } from "../components/StatTile";
+import { isDemoMode } from "../lib/demoMode";
+import { isLocalDataRuntime } from "../lib/staticRuntime";
+
+const AssetWorkbookImport = lazy(() => import("../features/assets/AssetWorkbookImport"));
 
 /** Seeded asset views this page offers; older workspaces are topped up. */
 const ASSET_SEEDED_VIEWS = ["Needs attention", "Disposed"] as const;
@@ -105,7 +109,7 @@ export function AssetsPage() {
   const linkReceiptLine = useMutation(api.assets.linkReceiptLine);
   const remove = useMutation(api.assets.remove);
   const startVerificationRun = useMutation(api.assets.startVerificationRun);
-  const [drawer, setDrawer] = useState<"new" | "edit" | "import" | "verify" | "stock" | "receiptLine" | null>(null);
+  const [drawer, setDrawer] = useState<"new" | "edit" | "import" | "workbook" | "verify" | "stock" | "receiptLine" | null>(null);
   const [saving, setSaving] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [scanCode, setScanCode] = useState<string | null>(null);
@@ -388,6 +392,7 @@ export function AssetsPage() {
               items={[
                 { disabled: !canExport, id: "export", label: "Export CSV", icon: <Download size={14} />, onSelect: () => downloadText(`societyer-assets-${todayDate()}.csv`, assetsToCsv(rows)) },
                 { disabled: !canWrite, id: "import", label: "Import CSV", icon: <Upload size={14} />, onSelect: () => setDrawer("import") },
+                ...(!isLocalDataRuntime() && !isDemoMode() ? [{ disabled: !canWrite || assets === undefined, id: "workbook", label: "Import inventory workbook", icon: <FileSpreadsheet size={14} />, onSelect: () => setDrawer("workbook") }] : []),
                 { disabled: !canWrite, id: "verify", label: "Start verification", icon: <ClipboardCheck size={14} />, onSelect: () => setDrawer("verify") },
               ]}
             />
@@ -547,6 +552,10 @@ export function AssetsPage() {
           transactions={transactions ?? []}
         />
       </Drawer>
+
+      {drawer === "workbook" && society && <Suspense fallback={<p role="status">Loading inventory import preview…</p>}>
+        <AssetWorkbookImport societyId={society._id} assets={assets ?? []} onClose={() => setDrawer(null)} />
+      </Suspense>}
 
       <Drawer
         open={drawer === "import"}

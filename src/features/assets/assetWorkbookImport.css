@@ -1,0 +1,65 @@
+.asset-workbook {
+  display: grid;
+  gap: 14px;
+}
+
+.asset-workbook__summary,
+.asset-workbook__filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.asset-workbook__summary {
+  justify-content: space-between;
+}
+
+.asset-workbook__filters input[type="search"] {
+  width: min(100%, 22rem);
+}
+
+.asset-workbook__table {
+  overflow: auto;
+  max-height: 54vh;
+}
+
+.asset-workbook__table table {
+  width: 100%;
+  min-width: 34rem;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.asset-workbook__table th,
+.asset-workbook__table td {
+  border-bottom: 1px solid var(--border);
+  padding: 9px;
+  vertical-align: top;
+}
+
+.asset-workbook__table td:first-child {
+  width: 38%;
+}
+
+.asset-workbook__table td:last-child {
+  min-width: 11rem;
+}
+
+.asset-workbook__table small {
+  display: block;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+
+.asset-workbook__table select + select {
+  margin-top: 4px;
+}
+
+.asset-workbook__photo img {
+  display: block;
+  width: 72px;
+  height: 56px;
+  object-fit: contain;
+  border-radius: 4px;
+}
