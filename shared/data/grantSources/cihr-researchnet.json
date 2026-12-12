@@ -1,7 +1,7 @@
 {
   "libraryKey": "cihr-researchnet",
   "name": "CIHR ResearchNet current funding opportunities",
-  "url": "https://www.researchnet-recherchenet.ca/rnetsso/ssologin?language=en",
+  "url": "https://www.researchnet-recherchenet.ca/rnr16/srch.do?all=1&masterList=true&org=CIHR&search=true&sort=program&view=currentOpps",
   "sourceType": "government_portal",
   "jurisdiction": "Canada",
   "funderType": "government",

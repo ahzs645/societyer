@@ -3,6 +3,9 @@ import { internal } from "./_generated/api";
 
 const crons = cronJobs();
 
+// Temporary grant uploads expire after a day; successful receipts remain for retries.
+crons.hourly("remove expired grant publications", { minuteUTC: 35 }, internal.grantPublisher.sweep, {});
+
 crons.hourly("purge expired Clerk second-factor proofs", { minuteUTC: 25 }, internal.workspaceMfa.purgeExpiredClerkSessions, {});
 
 // Clear sign-in throttle buckets that have long since refilled.

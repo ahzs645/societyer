@@ -233,6 +233,7 @@ export const grantTables = {
   })
     .index("by_society", ["societyId"])
     .index("by_library_key", ["libraryKey"])
+    .index("by_society_library_key", ["societyId", "libraryKey"])
     .index("by_society_status", ["societyId", "status"]),
 
   grantSourceProfiles: defineTable({
@@ -301,6 +302,19 @@ export const grantTables = {
 
   grantOpportunityCandidates: defineTable({
     societyId: v.id("societies"),
+    // Imported source identity/revisions are separate from private queue decisions.
+    sourceKey: v.optional(v.string()),
+    sourceRevision: v.optional(v.string()),
+    sourceObservedAtISO: v.optional(v.string()),
+    sourcePublicationId: v.optional(v.string()),
+    sourceChangedAtISO: v.optional(v.string()),
+    sourceChangeFields: v.optional(v.array(v.string())),
+    sourceEvidence: v.optional(v.array(v.object({ url: v.string(), kind: v.string(), title: v.optional(v.string()), quote: v.optional(v.string()), sha256: v.optional(v.string()) }))),
+    fundingType: v.optional(v.string()),
+    opportunityStatus: v.optional(v.string()),
+    currency: v.optional(v.string()),
+    // Explicit user promotion is idempotent; source refreshes retain this link.
+    linkedGrantId: v.optional(v.id("grants")),
     sourceId: v.optional(v.id("grantSources")),
     sourceLibraryKey: v.optional(v.string()),
     title: v.string(),
@@ -324,5 +338,6 @@ export const grantTables = {
   })
     .index("by_society", ["societyId"])
     .index("by_society_status", ["societyId", "status"])
-    .index("by_source", ["sourceId"]),
+    .index("by_source", ["sourceId"])
+    .index("by_society_source_key", ["societyId", "sourceKey"]),
 };

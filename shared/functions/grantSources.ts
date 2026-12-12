@@ -7,20 +7,23 @@
  * dependency-free built-in source library. Each handler runs unchanged on hosted
  * Convex, the local Dexie runtime, and the convex-test oracle.
  *
- * Role-gated writes (upsert / addFromLibrary), the internal recorder
- * (_recordDiscoveredCandidates), and the network discovery action
- * (discoverFromSource) stay on Convex — they need `requireRole`, internal*
- * registration, or `fetch`, none of which belong in a portable handler.
+ * The internal discovery recorder and network discovery action stay on Convex;
+ * portable handlers use the shared permission and ownership checks.
  */
 
 import { BUILT_IN_GRANT_SOURCE_PROFILES, BUILT_IN_GRANT_SOURCES } from "../grantSourceLibrary";
+import { grantFundingAmount } from "../grantFundingAmount";
 import { cleanText } from "./text";
 import {
   getOwned,
   principalUserId,
+  requireOwnedRow,
   requireRolePortable,
   requireSocietyMembership,
 } from "./access";
+import { requirePermissionPortable } from "./permissions";
+import { assertValid, isIsoDate, validateGrantInput } from "../recordValidation";
+import { normalizeModuleSettings } from "../../src/lib/modules";
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 
 const BUILT_IN_SOURCES = BUILT_IN_GRANT_SOURCES;
@@ -115,8 +118,16 @@ export async function candidatesPortable(
         .query("grantOpportunityCandidates")
         .withIndex("by_society", (q) => q.eq("societyId", societyId))
         .collect();
-  return rows
-    .filter((row: any) => row.societyId === societyId)
+  const ownedRows = rows.filter((row: any) => row.societyId === societyId);
+  const linkedIds = [...new Set(ownedRows.map((row) => cleanText(row.linkedGrantId)).filter((id): id is string => Boolean(id)))];
+  const existingLinks = new Map(await Promise.all(linkedIds.map(async (id) => {
+    const grant = await ctx.db.get(id, "grants");
+    return [id, grant?.societyId === societyId] as const;
+  })));
+  return ownedRows
+    // A removed grant can be added again explicitly. Never expose a foreign
+    // link, even if an imported candidate carries an invalid association.
+    .map((row) => row.linkedGrantId && !existingLinks.get(String(row.linkedGrantId)) ? { ...row, linkedGrantId: undefined } : row)
     .sort((a: any, b: any) => (a.applicationDueDate ?? "").localeCompare(b.applicationDueDate ?? ""));
 }
 
@@ -175,6 +186,101 @@ export async function setCandidateStatusPortable(
   );
   await ctx.db.patch(candidateId, { status, updatedAtISO: new Date().toISOString() });
   return candidateId;
+}
+
+/** A published maximum is not the amount this workspace intends to request.
+ * Preserve the source wording in the dossier and leave budget decisions empty. */
+export async function promoteCandidatePortable(
+  ctx: PortableMutationCtx,
+  { candidateId }: { candidateId: string },
+): Promise<{ grantId: string; created: boolean }> {
+  const candidate = await requireOwnedRow(ctx, "grantOpportunityCandidates", candidateId);
+  const societyId = String(candidate.societyId);
+  await requirePermissionPortable(ctx, societyId, "grants:write");
+  const society = await ctx.db.get(societyId, "societies");
+  if (!society || !normalizeModuleSettings({ modules: society.modules, disabledModules: society.disabledModules }).grants) throw new Error("Grants is disabled for this workspace.");
+
+  // The candidate link is written in the same transaction as the grant. A
+  // network retry returns the same grant without replacing later human edits.
+  if (candidate.linkedGrantId) {
+    const linked = await ctx.db.get(String(candidate.linkedGrantId), "grants");
+    if (linked) {
+      await getOwned(ctx, "grants", String(candidate.linkedGrantId), societyId);
+      return { grantId: String(candidate.linkedGrantId), created: false };
+    }
+  }
+  if (["Rejected", "Duplicate"].includes(String(candidate.status))) {
+    throw new Error("Accept this opportunity before adding it to the pipeline.");
+  }
+  const source = candidate.sourceId
+    ? await getOwned(ctx, "grantSources", String(candidate.sourceId), societyId)
+    : undefined;
+  const sourceLibraryKey = cleanText(candidate.sourceLibraryKey) ?? cleanText(source?.libraryKey);
+  const now = new Date().toISOString();
+  const textList = (values: unknown[]) => [...new Set(values.map(cleanText).filter((value): value is string => Boolean(value)))];
+  const sourceExternalIds = textList([
+    ...(Array.isArray(candidate.sourceExternalIds) ? candidate.sourceExternalIds : []),
+    `grantCandidate:${candidateId}`,
+    candidate.sourceKey ? `grantOpportunity:${candidate.sourceKey}` : undefined,
+    sourceLibraryKey ? `grantSource:${sourceLibraryKey}` : undefined,
+  ]);
+  const dateOnly = (value: unknown) => {
+    const date = cleanText(value);
+    if (!date) return undefined;
+    if (isIsoDate(date)) return date;
+    // Keep the source's calendar date instead of converting its time zone.
+    return /^\d{4}-\d{2}-\d{2}T/.test(date) && isIsoDate(date.slice(0, 10)) ? date.slice(0, 10) : undefined;
+  };
+  const registrationDueDate = dateOnly(candidate.registrationDueDate);
+  const publishedFunding = grantFundingAmount({
+    amountText: candidate.amountText, amountMinCents: candidate.amountMinCents,
+    amountMaxCents: candidate.amountMaxCents, currency: candidate.currency,
+  });
+  const evidence = Array.isArray(candidate.sourceEvidence) ? candidate.sourceEvidence : [];
+  const sourceNotes = textList([
+    `Opportunity candidate: ${candidateId}. The candidate retains its source snapshot and evidence.`,
+    source?.name ? `Source: ${source.name}` : undefined,
+    sourceLibraryKey ? `Source library: ${sourceLibraryKey}` : undefined,
+    candidate.sourcePublicationId ? `Publication: ${candidate.sourcePublicationId}` : undefined,
+    candidate.sourceRevision ? `Source revision: ${candidate.sourceRevision}` : undefined,
+    candidate.sourceObservedAtISO ? `Observed: ${candidate.sourceObservedAtISO}` : undefined,
+    ...evidence.map((item: Record<string, unknown>) => item && typeof item === "object"
+      ? textList([item.title, item.url, item.sha256 ? `SHA-256: ${item.sha256}` : undefined, item.quote]).join(" — ")
+      : undefined),
+  ]).join("\n");
+  const payload = {
+    societyId,
+    title: cleanText(candidate.title) ?? "",
+    funder: cleanText(candidate.funder) ?? "Funder not specified",
+    program: cleanText(candidate.program),
+    status: "Prospecting",
+    opportunityType: cleanText(candidate.fundingType),
+    opportunityUrl: cleanText(candidate.opportunityUrl),
+    applicationDueDate: dateOnly(candidate.applicationDueDate),
+    publicDescription: cleanText(candidate.description),
+    confidence: cleanText(candidate.confidence),
+    riskFlags: textList(Array.isArray(candidate.riskFlags) ? candidate.riskFlags : []),
+    sourceExternalIds,
+    sourceImportedAtISO: now,
+    sourceNotes,
+    keyFacts: textList([
+      candidate.opportunityStatus ? `Opportunity status (source): ${candidate.opportunityStatus}` : undefined,
+      publishedFunding ? `Published funding: ${publishedFunding}` : undefined,
+      cleanText(candidate.currency) ? `Published funding currency: ${cleanText(candidate.currency)}` : undefined,
+      candidate.eligibilityText ? `Eligibility: ${candidate.eligibilityText}` : undefined,
+      candidate.applicationDueDate ? `Application deadline (source): ${candidate.applicationDueDate}` : undefined,
+      candidate.registrationDueDate ? `Registration deadline (source): ${candidate.registrationDueDate}` : undefined,
+      cleanText(candidate.rawSnapshot?.applicationDeadlineText) ? `Application deadline wording (source): ${cleanText(candidate.rawSnapshot.applicationDeadlineText)}` : undefined,
+      cleanText(candidate.rawSnapshot?.registrationDeadlineText) ? `Registration deadline wording (source): ${cleanText(candidate.rawSnapshot.registrationDeadlineText)}` : undefined,
+    ]),
+    timelineEvents: registrationDueDate ? [{ label: "Registration deadline", date: registrationDueDate }] : undefined,
+    createdAtISO: now,
+    updatedAtISO: now,
+  };
+  assertValid(validateGrantInput(payload));
+  const grantId = await ctx.db.insert("grants", payload);
+  await ctx.db.patch(candidateId, { linkedGrantId: grantId, status: "Accepted", updatedAtISO: now });
+  return { grantId, created: true };
 }
 
 export async function addFromLibraryPortable(

@@ -1,11 +1,13 @@
 import { usePermissions } from "@/hooks/usePermissions";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useMemo, useState } from "react";
 import { BadgeDollarSign, Globe2, Plus, RefreshCw } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
+import { grantFundingAmount } from "../../shared/grantFundingAmount";
 import { GrantSourceLibrarySection } from "../features/grants/components/GrantSourceLibrary";
+import { GrantPublisherConnectionPanel } from "../features/grants/components/GrantPublisherConnectionPanel";
 import { useSociety } from "../hooks/useSociety";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { Badge, Banner, Drawer, Field } from "../components/ui";
@@ -49,6 +51,8 @@ export function GrantSourcesPage() {
           </Link>
         }
       />
+
+      {!isLocalDataRuntime() && <GrantPublisherConnectionPanel societyId={society._id} />}
 
       <GrantOpportunityQueue societyId={society._id} />
 
@@ -117,22 +121,27 @@ function GrantOpportunityQueue({ societyId }: { societyId: Id<"societies"> }) {
   const canWrite = loaded && can("grants:write");
   const canDiscover = canWrite && !isLocalDataRuntime() && (typeof navigator === "undefined" || navigator.onLine);
   const toast = useToast();
+  const navigate = useNavigate();
   const candidates = useQuery(api.grantSources.candidates, { societyId }) as Candidate[] | undefined;
   const sources = useQuery(api.grantSources.list, { societyId }) as Doc<"grantSources">[] | undefined;
   const createCandidate = useMutation(api.grantSources.createCandidate);
   const setStatus = useMutation(api.grantSources.setCandidateStatus);
+  const promoteCandidate = useMutation(api.grantSources.promoteCandidate);
   const discover = useAction(api.grantSources.discoverFromSource);
   const [form, setForm] = useState<OpportunityForm | null>(null);
   const [saving, setSaving] = useState(false);
   const [discoverSourceId, setDiscoverSourceId] = useState("");
   const [discovering, setDiscovering] = useState(false);
+  const [busyCandidateId, setBusyCandidateId] = useState<string | null>(null);
+  const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(null);
+  const selectedCandidate = (candidates ?? []).find((candidate) => candidate._id === selectedCandidateId) ?? null;
   const records = useMemo<CandidateRecord[]>(
     () => (candidates ?? []).map((candidate) => ({
       _id: candidate._id,
       title: candidate.title,
       status: candidate.status,
       funder: candidate.funder ?? null,
-      amountText: candidate.amountText ?? null,
+      amountText: grantFundingAmount(candidate) ?? null,
       applicationDueDate: candidate.applicationDueDate ?? null,
       candidate,
     })),
@@ -156,7 +165,7 @@ function GrantOpportunityQueue({ societyId }: { societyId: Id<"societies"> }) {
     }
   };
 
-  const openCount = (candidates ?? []).filter((c) => c.status !== "Rejected" && c.status !== "Duplicate").length;
+  const openCount = (candidates ?? []).filter((c) => !c.linkedGrantId && c.status !== "Rejected" && c.status !== "Duplicate").length;
 
   const save = async () => {
     if (!canWrite || !form || saving) return;
@@ -184,30 +193,60 @@ function GrantOpportunityQueue({ societyId }: { societyId: Id<"societies"> }) {
   };
 
   const review = async (candidate: Candidate, status: "Accepted" | "Rejected") => {
-    await setStatus({ candidateId: candidate._id, status });
-    if (status === "Accepted") toast.success("Accepted");
-    else toast.info("Rejected");
+    if (!canWrite || busyCandidateId) return;
+    setBusyCandidateId(candidate._id);
+    try {
+      await setStatus({ candidateId: candidate._id, status });
+      if (status === "Accepted") toast.success("Accepted for review", "Use Add to pipeline when you are ready to work on this opportunity.");
+      else toast.info("Rejected");
+    } catch (error) {
+      toast.error("Opportunity not updated", error instanceof Error ? error.message : "Please try again.");
+    } finally {
+      setBusyCandidateId(null);
+    }
+  };
+
+  const addToPipeline = async (candidate: Candidate) => {
+    if (!canWrite || busyCandidateId) return;
+    setBusyCandidateId(candidate._id);
+    try {
+      const result = await promoteCandidate({ candidateId: candidate._id });
+      toast.success(result.created ? "Added to grant pipeline" : "Already in grant pipeline");
+      navigate(`/app/grants/${result.grantId}/edit`);
+    } catch (error) {
+      toast.error("Opportunity not added", error instanceof Error ? error.message : "Please try again.");
+    } finally {
+      setBusyCandidateId(null);
+    }
   };
 
   const renderCell = ({ record, field }: { record: CandidateRecord; field: FieldMetadata }) => {
     if (field.name === "title") {
-      const url = record.candidate.opportunityUrl;
-      return url ? <a href={url} target="_blank" rel="noreferrer"><strong>{record.title}</strong></a> : <strong>{record.title}</strong>;
+      return <button className="btn btn--ghost btn--sm" onClick={() => setSelectedCandidateId(record._id)}><strong>{record.title}</strong></button>;
     }
     if (field.name === "status") return <Badge tone={CANDIDATE_TONES[record.status] ?? "neutral"}>{record.status}</Badge>;
     return undefined;
   };
 
-  const renderRowActions = ({ candidate }: CandidateRecord) => (
+  const candidateActions = (candidate: Candidate, includeDetails = true) => (
     <>
+      {includeDetails && <button className="btn btn--sm btn--ghost" onClick={() => setSelectedCandidateId(candidate._id)}>Details</button>}
+      {candidate.linkedGrantId ? (
+        <Link className="btn btn--sm" to={`/app/grants/${candidate.linkedGrantId}`}>Open pipeline</Link>
+      ) : !["Rejected", "Duplicate"].includes(candidate.status) && (
+        <button className="btn btn--sm btn--accent" onClick={() => addToPipeline(candidate)} disabled={!canWrite || busyCandidateId !== null}>
+          {busyCandidateId === candidate._id ? "Updating…" : "Add to pipeline"}
+        </button>
+      )}
       {candidate.status !== "Accepted" && (
-        <button className="btn btn--sm" onClick={() => review(candidate, "Accepted")} disabled={!canWrite}>Accept</button>
+        <button className="btn btn--sm" onClick={() => review(candidate, "Accepted")} disabled={!canWrite || busyCandidateId !== null}>Accept</button>
       )}
       {candidate.status !== "Rejected" && (
-        <button className="btn btn--sm btn--ghost" onClick={() => review(candidate, "Rejected")} disabled={!canWrite}>Reject</button>
+        <button className="btn btn--sm btn--ghost" onClick={() => review(candidate, "Rejected")} disabled={!canWrite || busyCandidateId !== null}>Reject</button>
       )}
     </>
   );
+  const renderRowActions = ({ candidate }: CandidateRecord) => candidateActions(candidate);
 
   const renderPhoneCard = (record: CandidateRecord, { selecting }: RecordTableCardHelpers) => (
     <RecordTablePhoneCard
@@ -264,8 +303,93 @@ function GrantOpportunityQueue({ societyId }: { societyId: Id<"societies"> }) {
       />
 
       <AddOpportunityDrawer form={form} onChange={setForm} onSave={save} saving={saving} canWrite={canWrite} />
+      <Drawer
+        open={Boolean(selectedCandidate)}
+        onClose={() => setSelectedCandidateId(null)}
+        title={selectedCandidate?.title ?? "Grant opportunity"}
+        footer={selectedCandidate ? candidateActions(selectedCandidate, false) : undefined}
+      >
+        {selectedCandidate && (
+          <div style={{ display: "grid", gap: 16 }}>
+            <div className="row">
+              <Badge tone={CANDIDATE_TONES[selectedCandidate.status] ?? "neutral"}>{selectedCandidate.status}</Badge>
+              <Badge tone="neutral">{selectedCandidate.confidence} confidence</Badge>
+            </div>
+            {selectedCandidate.sourceChangedAtISO && (
+              <Banner tone="info">
+                Source updated {formatDate(selectedCandidate.sourceChangedAtISO)}.
+                {(selectedCandidate.sourceChangeFields ?? []).length > 0 && ` Changed: ${selectedCandidate.sourceChangeFields!.map(opportunityFieldLabel).join(", ")}.`}
+                {selectedCandidate.linkedGrantId && " Your pipeline record keeps the details you saved; review the changes before updating it."}
+              </Banner>
+            )}
+            <OpportunityDetail label="Funder" value={selectedCandidate.funder} />
+            <OpportunityDetail label="Program" value={selectedCandidate.program} />
+            <OpportunityDetail label="Funding type" value={selectedCandidate.fundingType?.replaceAll("_", " ")} />
+            <OpportunityDetail label="Opportunity status" value={selectedCandidate.opportunityStatus?.replaceAll("_", " ")} />
+            <OpportunityDetail label="Funding available" value={grantFundingAmount(selectedCandidate)} />
+            <OpportunityDetail label="Currency" value={selectedCandidate.currency} />
+            <OpportunityDetail label="Application deadline" value={selectedCandidate.applicationDueDate} />
+            <OpportunityDetail label="Registration deadline" value={selectedCandidate.registrationDueDate} />
+            <OpportunityDetail label="Application deadline wording" value={sourceDeadlineText(selectedCandidate, "applicationDeadlineText")} />
+            <OpportunityDetail label="Registration deadline wording" value={sourceDeadlineText(selectedCandidate, "registrationDeadlineText")} />
+            <OpportunityDetail label="Description" value={selectedCandidate.description} />
+            <OpportunityDetail label="Eligibility" value={selectedCandidate.eligibilityText} />
+            <OpportunityDetail label="Source last checked" value={selectedCandidate.sourceObservedAtISO ? formatDate(selectedCandidate.sourceObservedAtISO) : undefined} />
+            {safeOpportunityUrl(selectedCandidate.opportunityUrl) && (
+              <a href={safeOpportunityUrl(selectedCandidate.opportunityUrl)} target="_blank" rel="noreferrer">Open original opportunity</a>
+            )}
+            {(selectedCandidate.sourceEvidence ?? []).length > 0 && (
+              <div style={{ display: "grid", gap: 8 }}>
+                <strong>Source evidence</strong>
+                {selectedCandidate.sourceEvidence!.map((evidence, index) => (
+                  <div key={`${evidence.url}:${index}`}>
+                    {safeOpportunityUrl(evidence.url)
+                      ? <a href={safeOpportunityUrl(evidence.url)} target="_blank" rel="noreferrer">{evidence.title || "Open source"}</a>
+                      : <span>{evidence.title || "Source reference"}</span>}
+                    {evidence.quote && <blockquote style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{evidence.quote}</blockquote>}
+                  </div>
+                ))}
+              </div>
+            )}
+            {(selectedCandidate.riskFlags ?? []).length > 0 && (
+              <div><strong>Source notes</strong><ul>{selectedCandidate.riskFlags!.map((flag) => <li key={flag}>{flag}</li>)}</ul></div>
+            )}
+            <p className="muted">Adding this opportunity creates a prospect in your grant pipeline. Its published funding amount stays in the source notes until you choose an amount to request.</p>
+          </div>
+        )}
+      </Drawer>
     </section>
   );
+}
+
+function safeOpportunityUrl(value?: string): string | undefined {
+  try {
+    const url = new URL(value ?? "");
+    return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function OpportunityDetail({ label, value }: { label: string; value?: string }) {
+  if (!value) return null;
+  return <div><div className="muted">{label}</div><div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{value}</div></div>;
+}
+
+function sourceDeadlineText(candidate: Candidate, field: "applicationDeadlineText" | "registrationDeadlineText"): string | undefined {
+  const value = candidate.rawSnapshot?.[field];
+  return typeof value === "string" && value.trim() ? value : undefined;
+}
+
+function opportunityFieldLabel(field: string): string {
+  const labels: Record<string, string> = {
+    applicationDueDate: "application deadline", registrationDueDate: "registration deadline",
+    applicationDeadlineText: "application deadline wording", registrationDeadlineText: "registration deadline wording",
+    amountText: "funding amount", amountMinCents: "minimum funding", amountMaxCents: "maximum funding",
+    eligibilityText: "eligibility", opportunityStatus: "opportunity status", fundingType: "funding type",
+    sourceEvidence: "source evidence", opportunityUrl: "opportunity link",
+  };
+  return labels[field] ?? field.replace(/([a-z])([A-Z])/g, "$1 $2").replaceAll("_", " ").toLowerCase();
 }
 
 /** The queue's "Add opportunity" form, for an opportunity entered by hand. */

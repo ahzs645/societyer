@@ -62,6 +62,10 @@ assert.throws(() => deletionPlan(defineSchema({ ...schema.tables, mysteryRecords
 assert.equal(plan.children.get("inventoryCounts")?.[0]?.table, "inventoryCountLines");
 assert.ok(plan.children.get("workspaceTransferRuns")?.some((child) => child.table === "workspaceTransferIdMap"));
 assert.ok(plan.roots.some((root) => root.table === "storageOwnership"), "file claims are found by workspace");
+assert.ok(plan.children.get("grantDiscoveryPublications")?.some((child) => child.table === "grantDiscoveryBatches"), "grants staging batches are deleted before their publication");
+for (const table of ["grantPublisherConnections", "grantDiscoveryPublications", "grantDiscoverySourceHealth"]) {
+  assert.ok(plan.roots.some((root) => root.table === table), `${table} is deleted with its workspace`);
+}
 
 const modules = {
   "./_generated/api.js": () => import("../convex/_generated/api"),

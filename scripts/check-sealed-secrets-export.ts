@@ -45,7 +45,7 @@ const SECRETS = {
   registry: "registry-key-4a6c8e0b2d",
 };
 const ENV_TOKEN = "env-paperless-token-5e7c9a1b3d";
-const KEY_HASHES = ["worker-key-hash-8c0e2a4b6d", "publisher-key-hash-1f3b5d7e9a", "api-token-hash-0d2f4b6c8e"];
+const KEY_HASHES = ["worker-key-hash-8c0e2a4b6d", "publisher-key-hash-1f3b5d7e9a", "api-token-hash-0d2f4b6c8e", "grants-key-hash-2e4f6a8c0b"];
 const issuer = "https://sealed-secrets.test";
 Object.assign(process.env, { AUTH_MODE: "better-auth", VITE_AUTH_MODE: "better-auth", BETTER_AUTH_BASE_URL: issuer, PAPERLESS_NGX_TOKEN: ENV_TOKEN });
 delete process.env.SECRET_VAULT_ENCRYPTION_KEY;
@@ -146,6 +146,7 @@ const fixture = await src.run(async (ctx) => {
   await ctx.db.insert("meetingTranscriptionConnections", { societyId, name: "Office GPU", keyHash: KEY_HASHES[0], enabled: true,
     settings: { model: "large-v3", language: "en", device: "cuda", batchSize: 8, diarize: true }, createdBy: users.Owner, updatedAt: 1 });
   await ctx.db.insert("procurementPublisherConnections", { societyId, keyHash: KEY_HASHES[1], createdBy: users.Owner, createdAt: 1, updatedAt: 1, enabled: true });
+  await ctx.db.insert("grantPublisherConnections", { societyId, keyHash: KEY_HASHES[3], createdBy: users.Owner, createdAt: 1, updatedAt: 1, enabled: true, sourceIds: ["cihr"] });
   const clientId = await ctx.db.insert("apiClients", { societyId, name: "Zapier", kind: "integration", status: "active", createdAtISO: now, updatedAtISO: now });
   await ctx.db.insert("apiTokens", { societyId, clientId, name: "zap", tokenHash: KEY_HASHES[2], tokenStart: "soc_live", scopes: ["members:read"], status: "active", createdAtISO: now });
   await ctx.db.insert("webhookSubscriptions", { societyId, name: "Hook", targetUrl: "https://hooks.example.com/catch/123/secret-path", eventTypes: ["member.created"],
@@ -210,6 +211,9 @@ assert.equal(ai.needsReentry, false);
 assert.match(ai.reconnect, /sealed secrets/);
 assert.equal(byTable("meetingTranscriptionConnections")[0].credential.kind, "key-hash");
 assert.equal(byTable("procurementPublisherConnections")[0].credential.kind, "key-hash");
+assert.deepEqual(byTable("grantPublisherConnections")[0].credential, { kind: "key-hash" });
+assert.deepEqual(byTable("grantPublisherConnections")[0].settings, { enabled: true, sourceIds: ["cihr"] });
+assert.equal(byTable("grantPublisherConnections")[0].needsReentry, true);
 assert.equal(byTable("apiClients")[0].settings.activeTokens, 1);
 assert.equal(byTable("webhookSubscriptions")[0].settings.targetOrigin, "https://hooks.example.com", "a webhook's path (often a secret) is left out");
 assert.ok(!JSON.stringify(connections).includes("secret-path"));

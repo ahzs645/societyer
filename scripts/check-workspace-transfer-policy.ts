@@ -29,7 +29,8 @@ for (const [table, policy] of policyEntries) {
 // Credentials and per-deployment state must stay skipped.
 for (const table of ["apiTokens", "apiClients", "agentGrants", "mcpOAuthTokens", "invitations", "workspaceDomains", "workspaceSignInPolicies",
   "workspaceStoragePolicies", "personAccounts", "personIdentityLinks", "externalIdentities", "authRateLimits", "webhookSubscriptions",
-  "integrationSyncStates", "storageOwnership", "workspaceTransferRuns", "workspaceTransferIdMap"]) {
+  "integrationSyncStates", "storageOwnership", "workspaceTransferRuns", "workspaceTransferIdMap",
+  "grantPublisherConnections", "grantDiscoveryPublications", "grantDiscoveryBatches", "grantDiscoverySourceHealth"]) {
   assert.equal(TRANSFER_POLICY[table]?.mode, "skip", `${table} must be skipped by a workspace transfer.`);
 }
 
