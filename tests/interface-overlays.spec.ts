@@ -361,14 +361,14 @@ test("a phone form sheet swipes away only from its grabber or header", async ({ 
   await expect(modal).toBeHidden();
 });
 
-test("Save as on a record table view opens on its name field, so a typed space stays in the name", async ({ page }) => {
+test("Save personal view on a record table view opens on its name field, so a typed space stays in the name", async ({ page }) => {
   test.skip(isTouch(page), "Typing straight into a prompt is a hardware keyboard flow");
   await page.goto("/demo/app/deadlines");
   await page.locator(".record-table__row").first().waitFor();
-  // Sorting makes the view unsaved, which offers Save as.
+  // Sorting makes the view unsaved, which offers Save personal view.
   await page.locator(".record-table__header-cell, th").filter({ hasText: /^Category/ }).first().click();
-  await page.getByRole("button", { name: "Save as", exact: true }).click();
-  const prompt = page.getByRole("dialog", { name: "Save as a new view" });
+  await page.getByRole("button", { name: "Save personal view", exact: true }).click();
+  const prompt = page.getByRole("dialog", { name: "Save personal view" });
   await expect(prompt).toBeVisible();
   const name = prompt.getByRole("textbox");
   await expect(name).toBeFocused();

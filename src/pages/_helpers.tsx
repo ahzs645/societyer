@@ -272,7 +272,20 @@ function usePhoneHeaderActionsFit(
         const icon = header.querySelector<HTMLElement>(".page__icon")?.getBoundingClientRect().width ?? 0;
         titleRoom = Math.max(titleRoom, Math.min(natural, natural / 2 + 24) + icon + 8);
       }
-      const fits = () => actions.scrollWidth + 8 + titleRoom <= width;
+      // Right-aligned controls can spill left of a shrinking flex box.
+      // Measure the entire group and check the actual title lines as well.
+      const fits = () => {
+        const bounds = actions.getBoundingClientRect();
+        const start = Array.from(actions.children).reduce((left, child) => {
+          const box = child.getBoundingClientRect();
+          return box.width ? Math.min(left, box.left) : left;
+        }, bounds.left);
+        if (Math.max(actions.scrollWidth, bounds.right - start) + 8 + titleRoom > width) return false;
+        if (!titleText) return true;
+        const range = document.createRange();
+        range.selectNodeContents(titleText);
+        return Array.from(range.getClientRects()).every((line) => line.right + 4 <= start);
+      };
       header.dataset.actionsFit = "inline";
       if (fits()) return;
       const iconActions = actions.querySelectorAll(":is(.btn, .btn-action):has(> svg)").length;
@@ -290,7 +303,9 @@ function usePhoneHeaderActionsFit(
     mutations.observe(header, { childList: true, subtree: true, characterData: true });
     const onMedia = () => measure(true);
     media.addEventListener("change", onMedia);
+    document.fonts?.addEventListener("loadingdone", onMedia);
     return () => {
+      document.fonts?.removeEventListener("loadingdone", onMedia);
       resize?.disconnect();
       mutations.disconnect();
       media.removeEventListener("change", onMedia);

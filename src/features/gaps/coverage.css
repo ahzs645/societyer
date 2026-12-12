@@ -277,10 +277,10 @@
 }
 
 @media (max-width: 640px) {
-  /* Ten years fit a 390px phone without sideways scrolling. */
-  .continuity-grid { --continuity-label: 116px; --continuity-col: 24px; }
+  /* Keep touch targets at least 36px wide. The scroller opens on the latest year. */
+  .continuity-grid { --continuity-label: 116px; --continuity-col: 38px; }
   .continuity-grid__label { min-width: 0; max-width: 116px; padding: 6px; }
-  .continuity-cell { min-width: 0; }
+  .continuity-grid .continuity-cell { min-width: 0; min-height: 36px; }
   .coverage-gap-row { grid-template-columns: minmax(0, 1fr); }
 }
 

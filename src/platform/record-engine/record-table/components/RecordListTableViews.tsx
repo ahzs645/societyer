@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, type ComponentProps, type Muta
 import { useMutation, useQuery } from "convex/react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "@/lib/convexApi";
+import { useCurrentUserId } from "@/hooks/useCurrentUser";
 import type { HydratedView } from "../../types";
 import { useRecordTableState, useRecordTableStoreHandle, useRecordTableStoreOrThrow } from "../state/recordTableStore";
 import { applyTableSlices } from "../utils/listTableMemory";
@@ -21,7 +22,7 @@ type SavedListView = { _id: string; name: string; state: ListViewState; private:
 
 type ToolbarProps = Omit<
   ComponentProps<typeof RecordTableToolbar>,
-  "views" | "currentViewId" | "onChangeView" | "onSaveView" | "onSaveAsView" | "saveAsViewMessage" | "onRenameView" | "onDeleteView"
+  "views" | "currentViewId" | "onChangeView" | "onSaveView" | "onSaveAsView" | "saveAsViewScope" | "onRenameView" | "onDeleteView"
 >;
 
 /**
@@ -55,6 +56,15 @@ export function RecordListTableViews({
   const viewId = useRecordTableState((state) => state.viewId);
   const [searchParams, setSearchParams] = useSearchParams();
   const defaultId = base.view._id;
+  // The create mutation can finish after the user has left this list.
+  // Do not navigate them back or mark a different table as saved.
+  const actorId = useCurrentUserId();
+  const scope = useMemo(() => ({ actorId, handle, societyId, tableId }), [actorId, handle, societyId, tableId]);
+  const activeScope = useRef<typeof scope | null>(scope);
+  useEffect(() => {
+    activeScope.current = scope;
+    return () => { activeScope.current = null; };
+  }, [scope]);
 
   // A row that no longer reads (written by a newer version, say) is left out.
   const savedViews = useMemo<SavedListView[] | undefined>(
@@ -180,13 +190,14 @@ export function RecordListTableViews({
       onSaveAsView={async (name) => {
         const state = handle.get();
         const id = String(await createView({ societyId, tableId, name, stateJson: JSON.stringify(listViewStateFromTable(state, { includeSearch: true })) }));
+        if (activeScope.current !== scope) return id;
         handle.set({ viewId: id });
-        handle.get().markSaved();
+        handle.get().markSaved({ ...state, viewId: id });
         handledRequest.current = id;
         setViewParam(id);
         return id;
       }}
-      saveAsViewMessage="Saves the current columns, filters, sort and grouping as a view everyone in the workspace can choose."
+      saveAsViewScope="workspace"
       onRenameView={async (id, name) => {
         // The menu shows private views as "Name (only you)"; that is not part of the name.
         await updateView({ societyId, id, name: name.replace(/ \(only you\)$/, "") });

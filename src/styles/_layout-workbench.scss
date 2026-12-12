@@ -637,7 +637,7 @@ $page-header-touch: 44px;
     > .page__actions {
       flex: 0 1 auto;
       min-width: 0;
-      width: auto;
+      width: max-content;
       flex-wrap: nowrap;
       justify-content: flex-end;
       gap: 6px;

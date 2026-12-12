@@ -132,7 +132,8 @@ test("a kanban drop onto a status the tab hides keeps the card and explains the 
     await card.getByRole("button", { name: "Move to column" }).tap();
     await page.getByRole("menuitem", { name: "Complete", exact: true }).tap();
   } else {
-    await card.dragTo(column("Complete").locator(".kanban__body"));
+    // The empty drop zone can be taller than the viewport. Aim just below its header.
+    await card.dragTo(column("Complete").locator(".kanban__body"), { targetPosition: { x: 100, y: 25 } });
   }
 
   // Still on screen, in its new column, with an explanation, Undo and Show.

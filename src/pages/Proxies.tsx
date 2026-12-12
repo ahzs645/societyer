@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "convex/react";
+import { useConfirm } from "../components/Modal";
 import { usePermissions } from "../hooks/usePermissions";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { api } from "@/lib/convexApi";
@@ -43,6 +44,7 @@ export function ProxiesPage() {
   const create = usePermissionedMutation(api.proxies.create, canWrite);
   const update = usePermissionedMutation(api.proxies.update, canWrite);
   const revoke = usePermissionedMutation(api.proxies.revoke, canWrite);
+  const confirm = useConfirm();
   const remove = usePermissionedMutation(api.proxies.remove, canWrite);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<any>(null);
@@ -162,14 +164,36 @@ export function ProxiesPage() {
             renderRowActions={(r) => (
               <>
                 {!r.revokedAtISO && (
-                  <button className="btn btn--ghost btn--sm" disabled={!canWrite} onClick={() => revoke({ id: r._id })}>
+                  <button
+                    className="btn btn--ghost btn--sm"
+                    disabled={!canWrite}
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: "Revoke proxy?",
+                        message: `Revoke the proxy for ${r.grantorName} at ${r.meetingTitle}? The record will remain in the register.`,
+                        confirmLabel: "Revoke",
+                        tone: "danger",
+                      });
+                      if (ok) await revoke({ id: r._id });
+                    }}
+                  >
                     Revoke
                   </button>
                 )}
                 <button
                   className="btn btn--ghost btn--sm btn--icon"
                   aria-label={`Delete proxy for ${r.grantorName}`}
-                  disabled={!canWrite} onClick={() => remove({ id: r._id })}
+                  data-row-action-label="Delete proxy"
+                  disabled={!canWrite}
+                  onClick={async () => {
+                    const ok = await confirm({
+                      title: "Delete proxy?",
+                      message: `Permanently delete the proxy for ${r.grantorName} at ${r.meetingTitle}?`,
+                      confirmLabel: "Delete",
+                      tone: "danger",
+                    });
+                    if (ok) await remove({ id: r._id });
+                  }}
                 >
                   <Trash2 size={12} />
                 </button>

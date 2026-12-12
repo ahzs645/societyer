@@ -1,6 +1,7 @@
 import { LegalGovernanceGuidance } from "../components/LegalGovernanceGuidance";
 import { useEffect, useState } from "react";
 import { useQuery } from "convex/react";
+import { useConfirm } from "../components/Modal";
 import { usePermissions } from "../hooks/usePermissions";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { api } from "@/lib/convexApi";
@@ -38,6 +39,7 @@ export function CourtOrdersPage() {
   const documents = useQuery(api.documents.list, society ? { societyId: society._id } : "skip");
   const create = usePermissionedMutation(api.courtOrders.create, canWrite);
   const update = usePermissionedMutation(api.courtOrders.update, canWrite);
+  const confirm = useConfirm();
   const remove = usePermissionedMutation(api.courtOrders.remove, canWrite);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<any>(null);
@@ -129,7 +131,17 @@ export function CourtOrdersPage() {
               <button
                 className="btn btn--ghost btn--sm btn--icon"
                 aria-label={`Delete court order ${r.title}`}
-                disabled={!canWrite} onClick={() => remove({ id: r._id })}
+                data-row-action-label="Delete court order"
+                disabled={!canWrite}
+                onClick={async () => {
+                  const ok = await confirm({
+                    title: "Delete court order?",
+                    message: `Permanently delete the record for “${r.title}”?`,
+                    confirmLabel: "Delete",
+                    tone: "danger",
+                  });
+                  if (ok) await remove({ id: r._id });
+                }}
               >
                 <Trash2 size={12} />
               </button>

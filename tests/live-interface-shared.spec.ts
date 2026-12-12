@@ -92,7 +92,7 @@ test("live Viewer may sort locally but cannot edit rows or save shared views", a
   await expect(page.getByRole("button", { name: "Select records", exact: true })).toHaveCount(0);
   await page.locator(".record-table__header-row").getByRole("button", { name: "First name", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save changes", exact: true })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Save as", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Save personal view", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Discard", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Options", exact: true }).click();
   await expectInsideViewport(page, page.getByRole("dialog", { name: "Table options", exact: true }));

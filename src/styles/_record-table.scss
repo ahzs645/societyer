@@ -2638,8 +2638,8 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
 
 /* ----- pinned row actions (table wider than its frame) -----
  * RecordTable sets `data-row-actions="pinned"` on the frame when the inline
- * buttons would make the table scroll sideways (never on touch, which keeps
- * the inline layout). Each row then pins a 40px opaque cell to the frame's
+ * buttons would make the table scroll sideways on desktop, or on phones.
+ * Each row then pins a 40px opaque cell to the frame's
  * right edge holding one "Row actions" button; the inline buttons stay in
  * the cell, hidden, and the menu runs them. Sticky `right: 0` only engages
  * while columns are out of view on the right; scrolled to the end (or with
@@ -2735,9 +2735,7 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
   }
 }
 
-/* Touch has no hover affordance. Keep row actions in the table's own
- * horizontal scroller, with real tap targets; a static trailing column avoids
- * wide action groups covering the frozen identifier or the visible data. */
+/* Touch has no hover affordance. Tablets retain inline row actions. */
 @media (hover: none), (pointer: coarse) {
   .record-table__cell-actions { display: none; }
   /* …except on the focused cell (and its row's name cell): with no hover,
@@ -2845,8 +2843,10 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
    * the full name. Only a real identifier cell collapses (it has the letter
    * card); a plain first column (Members, Directors: first name) keeps its
    * frozen width instead of clipping to "Conn", "Fatim". */
-  .record-table__scroll-frame.is-scrolled-x,
-  .record-table__interaction-root.is-scrolled-x {
+  // A pinned menu needs a stable row name. Shrinking that name can also
+  // eliminate the overflow mid-swipe and snap the last column back out of view.
+  .record-table__scroll-frame.is-scrolled-x:not([data-row-actions='pinned']),
+  .record-table__interaction-root.is-scrolled-x:not([data-row-actions='pinned']) {
     .record-table:has(> tbody > tr > td.record-table__cell--identifier:first-child) > thead > tr > th:first-child,
     .record-table:has(> tbody > tr > td.record-table__cell--identifier:first-child) > tbody > tr:not(.record-table__action-row, .record-table__group-row, .record-table__list-footer) > td:first-child,
     .record-table:has(> tbody > tr > td.record-table__cell--identifier:first-child) > tfoot > tr > td:first-child {
@@ -2924,6 +2924,44 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
  * and each cell's content is bounded to its column (`--rt-col-size`), since
  * an auto-layout column can't be narrower than its widest content. */
 @media (max-width: 760px) {
+  // Let the final field reach the pinned menu without an empty spacer.
+  [data-phone-fit][data-row-actions='pinned'] {
+    .record-table__fill-head,
+    .record-table__fill-cell {
+      min-width: 0;
+      padding: 0;
+    }
+
+    .record-table__scroll-columns {
+      display: none;
+      pointer-events: auto;
+    }
+
+    &:is([data-more-right], .is-scrolled-x) .record-table__scroll-columns {
+      display: inline-flex;
+    }
+
+    &:not([data-more-right]) .record-table__scroll-columns svg {
+      transform: rotate(180deg);
+    }
+  }
+
+  // Narrow status and date columns still need room for the field name
+  // alongside its menu. Use the existing scroll area for any extra width.
+  [data-phone-fit][data-row-actions='pinned'] .record-table {
+    > thead > tr > th.record-table__header-cell:not(:first-child) {
+      min-width: 104px;
+
+      .record-table__header-cell-button {
+        max-width: max(58px, calc(var(--rt-col-size, 46vw) * var(--rt-stretch, 1) - 46px));
+      }
+    }
+
+    > tbody > tr > td.record-table__cell:not(:first-child) > .record-table__cell-content {
+      max-width: max(88px, calc(var(--rt-col-size, 46vw) * var(--rt-stretch, 1) - 16px));
+    }
+  }
+
   [data-phone-fit] :is(.record-table__scroll, .record-table__virtuoso) .record-table {
     > thead > tr > th:first-child,
     > tbody > tr:not(.record-table__group-row, .record-table__action-row, .record-table__list-footer) > td:first-child,

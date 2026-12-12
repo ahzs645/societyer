@@ -240,7 +240,7 @@ function trackScrollState(node: HTMLElement, classTarget: HTMLElement, { capHeig
   };
 }
 
-/** Pointers with no hover keep the inline, always-visible row actions. */
+/** Touch tablets keep inline, always-visible row actions. */
 const TOUCH_MEDIA_QUERY = "(hover: none), (pointer: coarse)";
 /** Horizontal padding of `.record-table__row-actions-cell` (inline layout). */
 const ROW_ACTIONS_CELL_PADDING = 12;
@@ -597,13 +597,13 @@ export function RecordTable({
       }
       const actionsLayout = !hasRowActions
         ? null
-        : !touch.matches && !rowActionsFitInline(frame, sizeTotal + frame.fixed) ? "pinned" : "inline";
+        : isMobile || (!touch.matches && !rowActionsFitInline(frame, sizeTotal + frame.fixed)) ? "pinned" : "inline";
       if (actionsLayout === null) delete stretchRoot.dataset.rowActions;
       else if (stretchRoot.dataset.rowActions !== actionsLayout) stretchRoot.dataset.rowActions = actionsLayout;
       // Phones: the capped table (identifier + a couple of columns) shrinks
       // its columns, frozen identifier included, to share the frame instead
-      // of panning (`data-phone-fit`, see _record-table.scss). Trailing row
-      // actions stay in the scroller, a short swipe away.
+      // of panning (`data-phone-fit`, see _record-table.scss). Pin a single
+      // action button on phones so actions are reachable before scrolling.
       if (isMobile && sizeTotal) stretchRoot.dataset.phoneFit = "";
       else delete stretchRoot.dataset.phoneFit;
       const applyStretch = (next: number) => {

@@ -95,7 +95,7 @@ export function RecordTableViewToolbar({
       onSaveView={saveCurrentView}
       onSaveAsView={async (name) => {
         const viewId = await saveAsNewView(name);
-        changeView?.(String(viewId));
+        if (viewId) changeView?.(String(viewId));
         return viewId;
       }}
       actions={actions}

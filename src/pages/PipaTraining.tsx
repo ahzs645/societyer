@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "convex/react";
+import { useConfirm } from "../components/Modal";
 import { usePermissions } from "../hooks/usePermissions";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { api } from "@/lib/convexApi";
@@ -37,6 +38,7 @@ export function PipaTrainingPage() {
   const items = useQuery(api.pipaTraining.list, society ? { societyId: society._id } : "skip");
   const create = usePermissionedMutation(api.pipaTraining.create, canWrite);
   const update = usePermissionedMutation(api.pipaTraining.update, canWrite);
+  const confirm = useConfirm();
   const remove = usePermissionedMutation(api.pipaTraining.remove, canWrite);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<any>(null);
@@ -147,7 +149,17 @@ export function PipaTrainingPage() {
               <button
                 className="btn btn--ghost btn--sm btn--icon"
                 aria-label={`Delete training record for ${r.participantName}`}
-                disabled={!canWrite} onClick={() => remove({ id: r._id })}
+                data-row-action-label="Delete training record"
+                disabled={!canWrite}
+                onClick={async () => {
+                  const ok = await confirm({
+                    title: "Delete training record?",
+                    message: `Permanently delete the training record for ${r.participantName}?`,
+                    confirmLabel: "Delete",
+                    tone: "danger",
+                  });
+                  if (ok) await remove({ id: r._id });
+                }}
               >
                 <Trash2 size={12} />
               </button>

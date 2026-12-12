@@ -96,6 +96,7 @@ export async function createPortable(
     isShared?: boolean;
     isSystem?: boolean;
     createdByUserId?: string;
+    initialFields?: Array<Omit<Parameters<typeof addFieldPortable>[1], "societyId" | "viewId">>;
   },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
@@ -123,7 +124,7 @@ export async function createPortable(
     .query("views")
     .withIndex("by_object", (q) => q.eq("objectMetadataId", args.objectMetadataId))
     .collect();
-  return ctx.db.insert("views", {
+  const viewId = await ctx.db.insert("views", {
     societyId: args.societyId,
     objectMetadataId: args.objectMetadataId,
     name: args.name,
@@ -152,6 +153,14 @@ export async function createPortable(
     createdAtISO: now,
     updatedAtISO: now,
   });
+  // Existing callers create just the view and expect its ID. A table copy
+  // supplies its columns so the whole snapshot commits in one transaction.
+  if (!args.initialFields) return viewId;
+  const fieldIds: string[] = [];
+  for (const field of args.initialFields) {
+    fieldIds.push(await addFieldPortable(ctx, { ...field, societyId: args.societyId, viewId }));
+  }
+  return { viewId, fieldIds };
 }
 
 export async function updatePortable(

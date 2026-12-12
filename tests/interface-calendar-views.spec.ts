@@ -65,10 +65,10 @@ test("calendar layouts save, discard and reload while dated records open their a
   await calendar.getByRole("button", { name: "Month", exact: true }).click();
   await fits(page);
   await calendar.getByRole("button", { name: "Week", exact: true }).click();
-  await page.getByRole("button", { name: "Save as", exact: true }).click();
-  const saveAs = page.getByRole("dialog", { name: "Save as a new view", exact: true });
+  await page.getByRole("button", { name: "Save personal view", exact: true }).click();
+  const saveAs = page.getByRole("dialog", { name: "Save personal view", exact: true });
   await saveAs.getByRole("textbox").fill("Personal week agenda");
-  await saveAs.getByRole("button", { name: "Save view", exact: true }).click();
+  await saveAs.getByRole("button", { name: "Save personal view", exact: true }).click();
   await expect(saveAs).toBeHidden();
   await expect(page.locator(".record-table__view-button")).toContainText("Personal week agenda");
   await page.reload();
@@ -133,7 +133,7 @@ test("Viewer can change the presentation and inspect a deadline while save and e
   const calendar = page.locator(".calendar-view");
   await calendar.getByRole("button", { name: "Agenda", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save changes", exact: true })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Save as", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Save personal view", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "New deadline", exact: true })).toBeDisabled();
   await calendar.locator(".calendar-view__event").first().click();
   await page.locator(".record-side-panel__open").click();

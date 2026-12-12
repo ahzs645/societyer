@@ -218,8 +218,8 @@ assert.match(
 // --- Phones: a collapsible search is an icon in the toolbar row ---------------
 assert.match(
   toolbarSource,
-  /\{collapsibleSearch && \(isPhone \|\| !showSearch\) && \([\s\S]*?record-table__toolbar-button--search/,
-  "a collapsible search keeps its button in the phone row (beside the open field) and swaps it for the field on wider screens",
+  /\{\(isPhone \|\| \(collapsibleSearch && !showSearch\)\) && \([\s\S]*?record-table__toolbar-button--search/,
+  "every phone row offers a search shortcut and wider collapsible searches swap it for the open field",
 );
 assert.match(
   toolbarSource,

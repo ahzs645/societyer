@@ -24,7 +24,7 @@ const rememberedKeys = (page: Page) =>
 test.describe("list saved views", () => {
   test("a list comes back as it was left", async ({ page }) => {
     await gotoInvoices(page);
-    const saveAs = page.getByRole("button", { name: /^Save as$/ });
+    const saveAs = page.getByRole("button", { name: /^Save workspace view$/ });
     await expect(saveAs).toBeHidden();
 
     await sortSecondColumnAscending(page);
@@ -47,12 +47,17 @@ test.describe("list saved views", () => {
     await gotoInvoices(page);
     await sortSecondColumnAscending(page);
 
-    await page.getByRole("button", { name: /^Save as$/ }).click();
-    await page.getByPlaceholder("View name").fill("By customer");
-    await page.getByRole("button", { name: "Save view" }).click();
+    const save = page.getByRole("button", { name: "Save workspace view", exact: true });
+    await expect(save).toHaveAttribute("title", /Everyone in this workspace/);
+    const message = await save.getAttribute("title");
+    await save.click();
+    const prompt = page.getByRole("dialog", { name: "Save workspace view" });
+    await expect(prompt).toContainText(message!);
+    await prompt.getByPlaceholder("View name").fill("By customer");
+    await prompt.getByRole("button", { name: "Save workspace view" }).click();
 
     const viewButton = page.locator(".record-table__view-button");
-    await expect(viewButton).toContainText("By customer");
+    await expect(viewButton).toContainText("By customer", { timeout: 15_000 });
     await expect(page).toHaveURL(/[?&]view=/);
     const link = new URL(page.url());
 
@@ -62,7 +67,7 @@ test.describe("list saved views", () => {
     });
     await gotoInvoices(page, link.search);
     await expect(viewButton).toContainText("By customer");
-    await expect(page.getByRole("button", { name: /^Save as$/ })).toBeHidden();
+    await expect(page.getByRole("button", { name: /^Save workspace view$/ })).toBeHidden();
 
     await viewButton.click();
     await page.locator(".record-table__menu").getByRole("button", { name: /Rename view/ }).click();

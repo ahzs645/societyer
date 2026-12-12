@@ -64,3 +64,26 @@ assert.equal(hydrated.columns.length, 0, "a corrupt imported cross-object column
 assert.ok(!JSON.stringify(hydrated).includes("Confidential balance"));
 assert.deepEqual(await member.query(api.views.listFieldsForView, { viewId: rows.sharedId }), []);
 console.log("Cross-object view fields are rejected on creation and quarantined from scoped view reads, including Member reads.");
+
+
+// A copy and all of its columns are one private write, even when the source
+// was a shared view. A field from a different object must abort the copy.
+const copyArgs = {
+  societyId: rows.societyId, objectMetadataId: rows.objectMetadataId,
+  name: "Personal copy", visibility: "personal",
+  initialFields: [{ fieldMetadataId: rows.fieldMetadataId, position: 0, isVisible: true, size: 222 }],
+};
+const copy = await a.mutation(api.views.create, copyArgs);
+const copyData = await a.query(api.views.getHydrated, { id: copy.viewId });
+assert.equal(copyData.view.isShared, false);
+assert.equal(copyData.columns.length, 1);
+assert.equal(copyData.columns[0].viewField.size, 222);
+assert.deepEqual(copy.fieldIds, [copyData.columns[0].viewField._id]);
+await assert.rejects(() => b.query(api.views.get, { id: copy.viewId }), /not found/);
+await assert.rejects(() => a.mutation(api.views.create, {
+  ...copyArgs, name: "Invalid copy", initialFields: [
+    ...copyArgs.initialFields,
+    { fieldMetadataId: rows.financialFieldId, position: 1, isVisible: true, size: 160 },
+  ],
+}), /fieldMetadata not found/);
+assert.ok(!(await a.query(api.views.listForObject, { objectMetadataId: rows.objectMetadataId })).some((view: any) => view.name === "Invalid copy"));

@@ -4,11 +4,13 @@ import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
 import { betterAuthIssuer } from "../convex/lib/authIdentity";
 import { toPortableMutationCtx } from "../convex/lib/portable";
+import { profile } from "../shared/functions/personHistory";
 import { listPortable, upsertPortable } from "../shared/functions/peopleDirectory";
 
 const t = convexTest(schema, {
   "./_generated/api.js": () => import("../convex/_generated/api.js"),
   "./_generated/server.js": () => import("../convex/_generated/server.js"),
+  "./personHistory.js": () => import("../convex/personHistory"),
   "./peopleDirectory.js": () => import("../convex/peopleDirectory"),
 });
 const issuer = betterAuthIssuer();
@@ -40,6 +42,13 @@ for (const subject of ["owner-a", "viewer", "member", "director"]) {
   const rows = await client.query(api.peopleDirectory.list, { societyId: fixture.a });
   assert.ok(rows.some((row: any) => row._id === owned));
   assert.ok(rows.some((row: any) => row._id === fixture.aLegacy));
+  const profileOf = (personId: typeof fixture.aLegacy) => client.query(api.personHistory.profile, { societyId: fixture.a, personId });
+  assert.equal((await profileOf(fixture.aLegacy)).person?._id, fixture.aLegacy);
+  await assert.rejects(() => profileOf(foreignOwned), /Record not found/);
+  for (const id of [fixture.bLegacy, fixture.unlinked]) {
+    assert.deepEqual(await profileOf(id), { notFound: true });
+  }
+  if (subject === "member") assert.deepEqual(await profileOf(fixture.controller), { notFound: true });
   assert.ok(rows.some((row: any) => row._id === fixture.signerOnly), "Readable signer-only legacy references stay available");
   assert.equal(rows.find((row: any) => row._id === fixture.shared)?.editable, false);
   for (const id of [foreignOwned, fixture.bLegacy, fixture.unlinked]) assert.ok(!rows.some((row: any) => row._id === id));
@@ -63,5 +72,11 @@ await t.run(async (ctx) => {
   assert.ok(!rows.some((row) => row._id === foreignOwned), "Trusted local directory never lists another workspace's people (P12)");
   const created = await upsertPortable(portable, { fullName: "Reusable local contact", nowISO });
   assert.equal((await ctx.db.get(created as any))?.societyId, undefined);
+  const scoped = await upsertPortable(portable, { societyId: fixture.a, fullName: "Directory profile", nowISO });
+  assert.equal((await ctx.db.get(scoped as any))?.societyId, fixture.a);
+  const lookup = (personId: string) => profile(portable, { societyId: fixture.a, personId });
+  assert.equal((await lookup(scoped)).person?.fullName, "Directory profile");
+  assert.equal((await lookup(created)).person?.fullName, "Reusable local contact");
+  assert.deepEqual(await lookup(foreignOwned), { notFound: true });
 });
 console.log("OK people directory security: scoped hosted reads/writes, foreign and shared legacy denials, sensitive legacy links, trusted local reuse");

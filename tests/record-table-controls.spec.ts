@@ -139,11 +139,11 @@ test.describe("record table controls", () => {
     await expect(page.getByRole("button", { name: "Hide field" })).toBeEnabled();
   });
 
-  test("'Save as' stays hidden on a pristine view and appears only once the view is dirty", async ({ page }) => {
+  test("'Save personal view' stays hidden on a pristine view and appears only once the view is dirty", async ({ page }) => {
     const members = new MembersPage(page);
     await members.gotoDemo();
 
-    const saveAs = page.getByRole("button", { name: /^Save as$/ });
+    const saveAs = page.getByRole("button", { name: /^Save personal view$/ });
     // Nothing has changed yet — there is no divergence to fork into a new view.
     await expect(saveAs).toBeHidden();
 
@@ -155,5 +155,17 @@ test.describe("record table controls", () => {
     // Both save affordances surface together once the view diverges.
     await expect(saveAs).toBeVisible();
     await expect(page.getByRole("button", { name: /Save changes/ })).toBeVisible();
+    await expect(saveAs).toHaveAttribute("title", /Only you/);
+    const message = await saveAs.getAttribute("title");
+    await saveAs.click();
+    const prompt = page.getByRole("dialog", { name: "Save personal view" });
+    await expect(prompt).toContainText(message!);
+    await prompt.getByRole("textbox").fill("My sorted members");
+    await prompt.getByRole("button", { name: "Save personal view" }).click();
+    const view = page.locator(".record-table__view-button");
+    await expect(view).toContainText("My sorted members", { timeout: 15_000 });
+    await page.reload();
+    await expect(view).toContainText("My sorted members", { timeout: 15_000 });
+    await expect(saveAs).toBeHidden();
   });
 });

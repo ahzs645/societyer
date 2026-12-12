@@ -1,6 +1,11 @@
 @use "tokens" as *;
 @use "mixins" as *;
 
+// Allow the file picker to shrink with its upload card on narrow screens.
+.lkcr .lkcr-upload {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 // Agreements register (A5): create/edit drawer rows and the detail page grid.
 
 .agreement-form__heading {

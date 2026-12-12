@@ -61,7 +61,15 @@ test("people directory rejects blank names and retains saved edits on narrow scr
   await form.getByLabel("Full name", { exact: true }).fill("Interface Audit Person With A Long Name For A Narrow Phone");
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await expect(form).toHaveCount(0);
-  await expect(page.getByText("Interface Audit Person With A Long Name For A Narrow Phone", { exact: true }).first()).toBeVisible();
+  const name = "Interface Audit Person With A Long Name For A Narrow Phone";
+  const profile = recordRows(page).getByText(name, { exact: true });
+  await expect(profile).toBeVisible();
+  await fitsPage(page);
+  await profile.click();
+  const heading = page.getByRole("heading", { name, exact: true });
+  await expect(heading).toBeVisible();
+  await page.reload();
+  await expect(heading).toBeVisible();
   await fitsPage(page);
   expect(errors).toEqual([]);
 });

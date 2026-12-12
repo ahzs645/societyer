@@ -132,6 +132,7 @@ export const INTERFACE_ROUTE_READ_PERMISSIONS: Readonly<Record<string, Permissio
   "/app/workflow-packages": "tasks:read",
   "/app/integrations": "settings:read",
   "/app/ai-agents": "tasks:read",
+  "/app/agent-tools": "tasks:read",
   "/app/outbox": "communications:read",
   "/app/exports": "exports:read",
   "/app/audit": "audit:read",

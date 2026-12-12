@@ -423,7 +423,6 @@ export function PersonProfilePage() {
   const society = useSociety();
   const { loaded, can } = usePermissions();
   const canRead = can("members:read");
-  const canWrite = can("members:write");
   const [tab, setTab] = useUrlTab<ProfileTab>(PROFILE_TABS, "history");
   const [asOf, setAsOf] = useState("");
 
@@ -433,8 +432,9 @@ export function PersonProfilePage() {
     society && id && canRead ? { societyId: society._id, personId: id, ...(asOf ? { asOf } : {}) } : "skip",
   );
   const profile = data && !data.notFound ? data : undefined;
-  // Merge history waits for the profile: a missing id must show the not-found state, not fail this panel (FF-2).
-  const profileId = profile?.person._id;
+  // Legacy directory entries can be readable without belonging to this workspace.
+  const profileId = society && profile?.person.societyId === society._id ? profile.person._id : undefined;
+  const canWrite = !!profileId && can("members:write");
   const merges = useQuery(
     api.personHistory.mergeHistory,
     society && profileId && canRead ? { societyId: society._id, personId: profileId } : "skip",
@@ -518,7 +518,7 @@ export function PersonProfilePage() {
           <div className="col" style={{ gap: 16 }}>
             <AliasesCard societyId={society._id} personId={person._id} aliases={aliases} canWrite={canWrite} />
             <RegistersCard registers={data.registers} />
-            <MergesCard societyId={society._id} person={person} merges={merges} canWrite={canWrite} />
+            {profileId && <MergesCard societyId={society._id} person={person} merges={merges} canWrite={canWrite} />}
           </div>
         )}
       </div>

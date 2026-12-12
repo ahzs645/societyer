@@ -1,4 +1,6 @@
 import { useMemo } from "react";
+import { ChevronRight } from "lucide-react";
+import { useIsMobile } from "@/lib/useIsMobile";
 import { useRecordTableState, useRecordTableStoreHandle } from "../state/recordTableStore";
 import { RecordTableHeaderCell } from "./RecordTableHeaderCell";
 import { useFilteredRecords } from "../hooks/useFilteredRecords";
@@ -18,6 +20,7 @@ export function RecordTableHeader({
   hasRowActions?: boolean;
   showDragHandle?: boolean;
 }) {
+  const isMobile = useIsMobile();
   const selected = useRecordTableState((s) => s.selectedRecordIds);
   const handle = useRecordTableStoreHandle();
   const filtered = useFilteredRecords();
@@ -71,7 +74,23 @@ export function RecordTableHeader({
         />
       ))}
       {hasRowActions && (
-        <th className="record-table__row-actions-head" aria-hidden="true" />
+        <th className="record-table__row-actions-head" aria-hidden={isMobile ? undefined : true}>
+          {isMobile && (
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm btn--icon record-table__scroll-columns"
+              aria-label="Switch between first and last columns"
+              onClick={(event) => {
+                const scroller = event.currentTarget.closest<HTMLElement>(".record-table__scroll, .record-table__virtuoso");
+                if (!scroller) return;
+                const end = scroller.scrollWidth - scroller.clientWidth;
+                scroller.scrollLeft = scroller.scrollLeft < end - 1 ? end : 0;
+              }}
+            >
+              <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          )}
+        </th>
       )}
       <th className="record-table__fill-head" aria-hidden="true" />
     </tr>

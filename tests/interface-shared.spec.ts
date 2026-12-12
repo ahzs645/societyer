@@ -374,7 +374,7 @@ test("saved view writes stay disabled for Member and Viewer while local sorting 
     await expect(recordRows(page).first()).toBeVisible();
     await sortLocally({ selectable: false });
     await expect(page.getByRole("button", { name: "Save changes", exact: true })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Save as", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Save personal view", exact: true })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Discard", exact: true })).toBeEnabled();
     await expect(page.getByRole("button", { name: "Select records", exact: true })).toHaveCount(0);
     await expect(page.locator(".record-table__cell--editable")).toHaveCount(0);
@@ -385,7 +385,7 @@ test("saved view writes stay disabled for Member and Viewer while local sorting 
   await expect(recordRows(page).first()).toBeVisible();
   await sortLocally({ selectable: true });
   await expect(page.getByRole("button", { name: "Save changes", exact: true })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "Save as", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Save personal view", exact: true })).toBeEnabled();
 });
 
 

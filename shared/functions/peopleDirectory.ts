@@ -164,8 +164,9 @@ export async function upsertPortable(
     await ctx.db.patch(args.id, patch);
     return args.id;
   }
+  // Only explicitly unscoped trusted-local callers create reusable contacts.
   return await ctx.db.insert("peopleDirectory", {
-    ...(!trustedLocalDirectory(ctx) ? { societyId } : {}),
+    ...(args.societyId || !trustedLocalDirectory(ctx) ? { societyId } : {}),
     ...fields,
     createdAtISO: args.nowISO,
     updatedAtISO: args.nowISO,

@@ -385,8 +385,10 @@
   },
   "recordTable": {
     "allRecords": "Tous les enregistrements",
-    "saveViewTitle": "Enregistrer comme nouvelle vue",
-    "saveViewMessage": "Enregistre les colonnes, filtres et tris actuels dans une vue personnelle.",
+    "saveWorkspaceView": "Enregistrer une vue partagée",
+    "workspaceViewMessage": "Tout le monde dans cet espace peut utiliser cette vue, y compris ses filtres et sa recherche.",
+    "savePersonalView": "Enregistrer une vue personnelle",
+    "personalViewMessage": "Vous seul pouvez utiliser cette vue, y compris ses filtres et sa recherche.",
     "viewName": "Nom de la vue",
     "saveView": "Enregistrer la vue",
     "tableView": "Vue tableau",

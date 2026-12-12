@@ -102,7 +102,7 @@ export function RecordTableToolbar({
   onOpenFilter,
   onSaveView,
   onSaveAsView,
-  saveAsViewMessage,
+  saveAsViewScope = "personal",
   onRenameView,
   onDeleteView,
   actions,
@@ -139,8 +139,8 @@ export function RecordTableToolbar({
   // new to fork off, so "Save as" stays hidden until the user changes
   // something (filters, sort, columns, density).
   onSaveAsView?: (name: string) => void | Promise<unknown>;
-  /** What "Save as" says it saves (default: a personal view). */
-  saveAsViewMessage?: string;
+  /** Who can use the newly created copy. */
+  saveAsViewScope?: "personal" | "workspace";
   /**
    * Rename / delete the view on show, offered at the foot of the views menu
    * for a view that isn't a system view, to people who may save views.
@@ -233,6 +233,15 @@ export function RecordTableToolbar({
   const prompt = usePrompt();
   const confirm = useConfirm();
   const { t } = useTranslation();
+  const saveCopy = saveAsViewScope === "workspace"
+    ? {
+        label: t("recordTable.saveWorkspaceView", "Save workspace view"),
+        message: t("recordTable.workspaceViewMessage", "Everyone in this workspace can use this view, including its filters and search."),
+      }
+    : {
+        label: t("recordTable.savePersonalView", "Save personal view"),
+        message: t("recordTable.personalViewMessage", "Only you can use this view, including its filters and search."),
+      };
   const canPersistView = usePermissions().can("settings:write");
   // Phones: search is an icon until tapped, and the "Select records" toggle
   // sits in this row instead of taking a row of its own above the table.
@@ -336,7 +345,8 @@ export function RecordTableToolbar({
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const [saving, setSaving] = useState<"copy" | "current" | null>(null);
+  const isSaving = saving !== null;
   const groupByFieldId = useRecordTableState((s) => getViewGroupBy(s.viewGroups)?.fieldMetadataId ?? null);
   const groupByLabel = groupByFieldId
     ? columns.find((column) => column.fieldMetadataId === groupByFieldId)?.field.label ?? null
@@ -548,12 +558,12 @@ export function RecordTableToolbar({
                           });
                           if (!name?.trim() || name.trim() === currentView.name) return;
                           try {
-                            setIsSaving(true);
+                            setSaving("current");
                             await onRenameView(currentView._id, name.trim());
                           } catch (error) {
                             toast.error("Couldn't rename view", error instanceof Error ? error.message : undefined);
                           } finally {
-                            setIsSaving(false);
+                            setSaving(null);
                           }
                         }}
                       >
@@ -576,12 +586,12 @@ export function RecordTableToolbar({
                           });
                           if (!ok) return;
                           try {
-                            setIsSaving(true);
+                            setSaving("current");
                             await onDeleteView(currentView._id);
                           } catch (error) {
                             toast.error("Couldn't delete view", error instanceof Error ? error.message : undefined);
                           } finally {
-                            setIsSaving(false);
+                            setSaving(null);
                           }
                         }}
                       >
@@ -682,7 +692,7 @@ export function RecordTableToolbar({
 
       <div className="record-table__toolbar-right">
         {/* Phones keep the button beside the open field (it shows the search is on); wider screens swap it for the field. */}
-        {collapsibleSearch && (isPhone || !showSearch) && (
+        {(isPhone || (collapsibleSearch && !showSearch)) && (
           <button
             type="button"
             className={
@@ -716,7 +726,7 @@ export function RecordTableToolbar({
               disabled={isSaving || !canPersistView}
               onClick={async () => {
                 try {
-                  setIsSaving(true);
+                  setSaving("current");
                   await onSaveView();
                 } catch (error) {
                   toast.error(
@@ -724,13 +734,13 @@ export function RecordTableToolbar({
                     error instanceof Error ? error.message : undefined,
                   );
                 } finally {
-                  setIsSaving(false);
+                  setSaving(null);
                 }
               }}
               title="Save the current column layout, filters and sort into this view"
             >
               <Save size={12} />
-              <span>{isSaving ? t("common.saving", "Saving…") : t("common.saveChanges", "Save changes")}</span>
+              <span>{saving === "current" ? t("common.saving", "Saving…") : t("common.saveChanges", "Save changes")}</span>
             </button>
             <button
               type="button"
@@ -752,15 +762,15 @@ export function RecordTableToolbar({
             disabled={isSaving || !canPersistView}
             onClick={async () => {
               const name = await prompt({
-                title: t("recordTable.saveViewTitle", "Save as a new view"),
-                message: saveAsViewMessage ?? t("recordTable.saveViewMessage", "Saves the current columns, filters and sort as a personal view."),
+                title: saveCopy.label,
+                message: saveCopy.message,
                 placeholder: t("recordTable.viewName", "View name"),
-                confirmLabel: t("recordTable.saveView", "Save view"),
+                confirmLabel: saveCopy.label,
                 required: true,
               });
               if (!name?.trim()) return;
               try {
-                setIsSaving(true);
+                setSaving("copy");
                 await onSaveAsView(name.trim());
               } catch (error) {
                 toast.error(
@@ -768,13 +778,13 @@ export function RecordTableToolbar({
                   error instanceof Error ? error.message : undefined,
                 );
               } finally {
-                setIsSaving(false);
+                setSaving(null);
               }
             }}
-            title="Save the current table setup as a new personal view"
+            title={saveCopy.message}
           >
             <Save size={12} />
-            <span>{t("common.saveAs", "Save as")}</span>
+            <span>{saving === "copy" ? t("common.saving", "Saving…") : saveCopy.label}</span>
           </button>
         )}
         </div>

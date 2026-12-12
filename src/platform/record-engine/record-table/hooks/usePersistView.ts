@@ -127,7 +127,17 @@ export function usePersistView({
     async (name: string) => {
       requireCurrentAuthority();
       const state = handle.get();
-      const viewId = await createView({
+      const initialFields = state.columns.flatMap((col, position) =>
+        isVirtualColumn(col) && !col.isVisible ? [] : [{
+          fieldMetadataId: col.fieldMetadataId as Id<"fieldMetadata">,
+          isVisible: col.isVisible,
+          position,
+          size: col.size,
+          aggregateOperation: col.aggregateOperation ?? undefined,
+          viewFieldGroupId: col.viewFieldGroupId ?? undefined,
+        }],
+      );
+      const { viewId, fieldIds } = await createView({
         societyId,
         objectMetadataId,
         name,
@@ -143,41 +153,24 @@ export function usePersistView({
         viewFieldGroupsJson: JSON.stringify(state.fieldGroups),
         searchTerm: state.searchTerm || undefined,
         anyFieldFilterValue: state.anyFieldFilterValue || undefined,
-        visibility: state.visibility,
+        visibility: "personal",
         openRecordIn: state.openRecordIn,
-        isShared: false,
+        initialFields,
       });
-      const newColumns = [] as typeof state.columns;
-      for (let i = 0; i < state.columns.length; i++) {
-        requireCurrentAuthority();
-        const col = state.columns[i];
-        if (isVirtualColumn(col) && !col.isVisible) {
-          newColumns.push(col);
-          continue;
-        }
-        const newViewFieldId = await addField({
-          societyId,
-          viewId,
-          fieldMetadataId: col.fieldMetadataId as Id<"fieldMetadata">,
-          isVisible: col.isVisible,
-          position: i,
-          size: col.size,
-          aggregateOperation: col.aggregateOperation ?? undefined,
-          viewFieldGroupId: col.viewFieldGroupId ?? undefined,
-        });
-        newColumns.push({
-          ...col,
-          viewFieldId: String(newViewFieldId),
-          position: i,
-        });
-      }
-      // Future saves must target the newly-created view and its fields.
+      // A finished write belongs to the original actor. Never select it in
+      // a different table or after navigating away while the write was pending.
+      if (!active.current || authority.current.handle !== handle || authority.current.actorId !== actorId) return;
       requireCurrentAuthority();
-      handle.set({ viewId: String(viewId), columns: newColumns });
-      handle.get().markSaved({ ...state, viewId: String(viewId), columns: newColumns });
+      const columns = [...state.columns];
+      initialFields.forEach(({ position }, index) => {
+        columns[position] = { ...columns[position], position, viewFieldId: String(fieldIds[index]) };
+      });
+      const saved = { viewId: String(viewId), columns, visibility: "personal" as const };
+      handle.set(saved);
+      handle.get().markSaved({ ...state, ...saved });
       return viewId;
     },
-    [createView, addField, societyId, objectMetadataId, handle, requireCurrentAuthority],
+    [createView, actorId, societyId, objectMetadataId, handle, requireCurrentAuthority],
   );
 
   return { saveCurrentView, saveAsNewView };

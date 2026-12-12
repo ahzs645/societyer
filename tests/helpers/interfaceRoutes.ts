@@ -10,6 +10,9 @@ export type InterfaceRoute = {
   redirectTo?: string;
 };
 export const INTERFACE_ROUTES: InterfaceRoute[] = [
+  { pattern: "/app/agent-tools", path: "/demo/app/agent-tools", kind: "app", fixture: "route" },
+  { pattern: "/app/agreements/review", path: "/demo/app/agreements/review", kind: "app", fixture: "route" },
+  { pattern: "/app/motions/site-evidence", path: "/demo/app/motions/site-evidence", kind: "app", fixture: "route" },
   { pattern: "/app/meetings/offline", path: "/demo/app/meetings/offline", kind: "app", fixture: "route" },
   { pattern: "/app/financials/planning", path: "/demo/app/financials/planning", kind: "app", fixture: "route" },
   { pattern: "/app/financials/budgets", path: "/demo/app/financials/budgets", kind: "app", fixture: "route" },

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { MobileFold } from "../components/MobileFold";
 import { useMutation, useQuery } from "convex/react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "@/lib/convexApi";
@@ -1681,6 +1682,7 @@ export function RightsLedgerPage() {
 }
 
 export function TemplateEnginePage() {
+  const emptySections = useEmptySections("Templates");
   const society = useSociety();
   const { can } = usePermissions();
   const canWrite = can("documents:write");
@@ -1919,7 +1921,7 @@ export function TemplateEnginePage() {
         }
       />
 
-      <Section title="Templates" count={data?.templates?.length ?? 0}>
+      <Section emptySections={emptySections} title="Templates" count={data?.templates?.length ?? 0}>
         <RecordListTable<ListRecord<TemplateRow>>
           variant="card"
           table={TEMPLATES_TABLE}
@@ -1940,6 +1942,7 @@ export function TemplateEnginePage() {
       </Section>
 
       <Section
+        emptySections={emptySections}
         title="Precedents and runs"
         count={(data?.precedents?.length ?? 0) + (data?.runs?.length ?? 0)}
       >
@@ -1962,6 +1965,7 @@ export function TemplateEnginePage() {
       </Section>
 
       <Section
+        emptySections={emptySections}
         title="Generated documents and signers"
         count={(data?.generatedDocuments?.length ?? 0) + (data?.signers?.length ?? 0)}
       >
@@ -1996,6 +2000,7 @@ export function TemplateEnginePage() {
 }
 
 export function FormationMaintenancePage() {
+  const emptySections = useEmptySections("Formation records");
   const society = useSociety();
   const { can } = usePermissions();
   const canWrite = can("documents:write");
@@ -2234,7 +2239,7 @@ export function FormationMaintenancePage() {
         }
       />
 
-      <Section title="Formation records" count={data?.formations?.length ?? 0}>
+      <Section emptySections={emptySections} title="Formation records" count={data?.formations?.length ?? 0}>
         <RecordListTable<ListRecord<FormationRow>>
           variant="card"
           table={FORMATIONS_TABLE}
@@ -2253,7 +2258,7 @@ export function FormationMaintenancePage() {
         />
       </Section>
 
-      <Section title="Name requests" count={data?.nameSearches?.length ?? 0}>
+      <Section emptySections={emptySections} title="Name requests" count={data?.nameSearches?.length ?? 0}>
         <RecordListTable<ListRecord<NameSearchRow>>
           variant="card"
           table={NAME_SEARCHES_TABLE}
@@ -2286,7 +2291,7 @@ export function FormationMaintenancePage() {
         />
       </Section>
 
-      <Section title="Amendments" count={data?.amendments?.length ?? 0}>
+      <Section emptySections={emptySections} title="Amendments" count={data?.amendments?.length ?? 0}>
         <RecordListTable<ListRecord<AmendmentRow>>
           variant="card"
           table={AMENDMENTS_TABLE}
@@ -2309,7 +2314,7 @@ export function FormationMaintenancePage() {
         />
       </Section>
 
-      <Section title="Annual maintenance" count={data?.annualRecords?.length ?? 0}>
+      <Section emptySections={emptySections} title="Annual maintenance" count={data?.annualRecords?.length ?? 0}>
         <RecordListTable<ListRecord<AnnualMaintenanceRow>>
           variant="card"
           table={corporateMaintenance ? ANNUAL_CORPORATION_TABLE : ANNUAL_SOCIETY_TABLE}
@@ -2330,7 +2335,7 @@ export function FormationMaintenancePage() {
         />
       </Section>
 
-      <Section title="Jurisdiction metadata" count={data?.jurisdictionMetadata?.length ?? 0}>
+      <Section emptySections={emptySections} title="Jurisdiction metadata" count={data?.jurisdictionMetadata?.length ?? 0}>
         <RecordListTable<ListRecord<JurisdictionMetadataRow>>
           variant="card"
           table={JURISDICTIONS_TABLE}
@@ -2349,7 +2354,7 @@ export function FormationMaintenancePage() {
         />
       </Section>
 
-      <Section title="Operational logs" count={data?.logs?.length ?? 0}>
+      <Section emptySections={emptySections} title="Operational logs" count={data?.logs?.length ?? 0}>
         <RecordListTable<ListRecord<SupportLogRow>>
           variant="card"
           table={LOGS_TABLE}
@@ -2671,12 +2676,35 @@ function NameRequestForm({ draft, setDraft, societyId }: { draft: any; setDraft:
   );
 }
 
-function Section({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
-  return (
+// Keep populated registers open. On phones the empty registers share one
+// expanded section so their identical toolbars do not bury the next title.
+function useEmptySections(first: string) {
+  const [open, setOpen] = useState<string | null>(first);
+  return { open, setOpen };
+}
+
+function Section({ title, count, children, emptySections }: {
+  title: string;
+  count: number;
+  children: React.ReactNode;
+  emptySections?: ReturnType<typeof useEmptySections>;
+}) {
+  const card = (
     <div className="card">
       <div className="card__head"><h2 className="card__title">{title} <Badge>{count}</Badge></h2></div>
       {children}
     </div>
+  );
+  if (!emptySections || count > 0) return card;
+  return (
+    <MobileFold
+      title={title}
+      summary="0 records"
+      open={emptySections.open === title}
+      onOpenChange={(next) => emptySections.setOpen(next ? title : null)}
+    >
+      {card}
+    </MobileFold>
   );
 }
 

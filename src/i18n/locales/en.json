@@ -385,8 +385,10 @@
   },
   "recordTable": {
     "allRecords": "All records",
-    "saveViewTitle": "Save as a new view",
-    "saveViewMessage": "Saves the current columns, filters and sort as a personal view.",
+    "saveWorkspaceView": "Save workspace view",
+    "workspaceViewMessage": "Everyone in this workspace can use this view, including its filters and search.",
+    "savePersonalView": "Save personal view",
+    "personalViewMessage": "Only you can use this view, including its filters and search.",
     "viewName": "View name",
     "saveView": "Save view",
     "tableView": "Table view",

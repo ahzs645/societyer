@@ -95,7 +95,7 @@ export type MergeRow = {
   status: string;
 };
 
-export type ProfilePerson = { _id: string; fullName: string; aliases?: string[] };
+export type ProfilePerson = { _id: string; societyId?: string; fullName: string; aliases?: string[] };
 export type FoundProfile = {
   notFound?: false;
   person: ProfilePerson;

@@ -1,3 +1,4 @@
+import { visibleDirectoryRows } from "./peopleDirectory";
 import {filterDocumentLinkedRows,requireDocumentAccess} from "./documents";
 import type {PortableMutationCtx,PortableQueryCtx} from '../portable/ctx';
 import {getOwned} from './access';import {requirePermissionPortable,type Permission} from './permissions';
@@ -56,7 +57,12 @@ export async function profile(ctx:PortableQueryCtx,{societyId,personId,asOf}:{so
  await requirePermissionPortable(ctx,societyId,'members:read');
  // P12: a profile outside this workspace is reported as not found (never a spinner).
  const candidate=await ctx.db.get(personId,'peopleDirectory');
- if(!candidate||candidate.societyId!==societyId)return {notFound:true as const};
+ if(!candidate)return {notFound:true as const};
+ // A legacy contact may be listed through a readable link or trusted local
+ // reuse. Apply the same visibility rules here, without claiming ownership.
+ if(candidate.societyId!==societyId){
+  if(candidate.societyId||!(await visibleDirectoryRows(ctx,societyId)).some(row=>row._id===personId))return {notFound:true as const};
+ }
  const person=candidate;
  if(person.mergedIntoId){const survivor=await ctx.db.get(person.mergedIntoId,'peopleDirectory');return {notFound:false as const,mergedInto:{_id:person.mergedIntoId,fullName:survivor?.fullName??'another profile'},person,registers:[],contactPoints:[],events:[],historical:null,occurrences:[]};}
  const occurrences=await visibleOccurrences(ctx,societyId,undefined,personId);
