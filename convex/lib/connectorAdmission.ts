@@ -6,6 +6,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { grantAccess, type GrantDenied } from "./agentToolRunner";
+import { BOARD_REQUESTS_PER_MINUTE } from "../../shared/mcp/board";
 import { RATE_LIMIT_WINDOW_MS, rateLimitPerMinute } from "../../shared/mcp/connectorPolicy";
 import type { McpSession } from "../../shared/mcp/server";
 
@@ -17,7 +18,8 @@ export type GrantAdmission =
 export async function admitGrant(ctx: MutationCtx, grant: Doc<"agentGrants"> | null, nowMs: number): Promise<GrantAdmission> {
   const access = await grantAccess(ctx, grant, nowMs);
   if (!access.ok) return access;
-  const limit = rateLimitPerMinute(process.env);
+  const configured = rateLimitPerMinute(process.env);
+  const limit = access.grant.boardResource ? Math.min(configured, BOARD_REQUESTS_PER_MINUTE) : configured;
   const windowStart = Math.floor(nowMs / RATE_LIMIT_WINDOW_MS) * RATE_LIMIT_WINDOW_MS;
   const count = access.grant.rateWindowStartMs === windowStart ? access.grant.rateWindowCount ?? 0 : 0;
   if (count >= limit) {
@@ -38,6 +40,12 @@ export async function admitGrant(ctx: MutationCtx, grant: Doc<"agentGrants"> | n
       societyId: access.grant.societyId,
       permissions: access.permissions,
       rolePermissions: access.rolePermissions,
+      ...(access.grant.boardResource ? {
+        boardMembership: {
+          id: String(access.user._id),
+          ...(access.permissions.includes("society:read") ? { nickname: access.society.name.slice(0, 100) } : {}),
+        },
+      } : {}),
       ...(access.grant.allowedTools ? { allowedTools: access.grant.allowedTools } : {}),
     },
   };

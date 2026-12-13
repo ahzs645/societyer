@@ -57,6 +57,7 @@ export type AgentBrowserCapabilities = {
 };
 
 export type AgentToolContext = {
+  boardOnly?: boolean;
   surface: AgentSurface;
   workspace: AgentWorkspace;
   principal: AgentToolPrincipal;
@@ -102,7 +103,7 @@ export function toolDraftApprovalPath(draftId: string, workspaceId?: string): st
 
 export type AgentToolRunOptions = { signal?: AbortSignal };
 
-export type AgentToolErrorCode = "invalid_input" | "permission_denied" | "not_available" | "not_found" | "not_ready";
+export type AgentToolErrorCode = "invalid_input" | "permission_denied" | "not_available" | "not_found" | "not_ready" | "read_limit";
 
 export class AgentToolError extends Error {
   constructor(readonly code: AgentToolErrorCode, message: string) {

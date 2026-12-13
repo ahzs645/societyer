@@ -32,6 +32,7 @@ type ConnectorGrant = {
   clientHost?: string;
   scopes: string[];
   allowedTools?: string[];
+  boardOnly?: boolean;
   createdAtISO: string;
   expiresAtISO: string;
   lastUsedAtISO?: string;
@@ -44,6 +45,7 @@ type ConnectorOverview = {
   enabled: boolean;
   canManageWorkspace: boolean;
   endpointUrl: string | null;
+  boardEndpointUrl?: string | null;
   oauthAvailable: boolean;
   scopeOptions: ConnectorScope[];
   defaultScopes: string[];
@@ -123,7 +125,8 @@ function GrantRow({ grant, connectorsEnabled, onRevoke, onRevokeSession }: {
         <div className="ai-connectors__grant-title">
           <strong>{grant.name}</strong>
           <Badge tone={status.tone}>{status.label}</Badge>
-          {grant.scopes.includes("tasks:write") && <Badge tone="warn">Can propose changes</Badge>}
+          {grant.boardOnly && <Badge tone="neutral">Board · Read only</Badge>}
+          {grant.scopes.some((scope) => scope.endsWith(":write")) && <Badge tone="warn">Can propose changes</Badge>}
         </div>
         <div className="muted ai-connectors__grant-meta">
           {grant.kind === "oauth"
@@ -352,6 +355,24 @@ export function AiConnectorsCard({ societyId }: { societyId: Id<"societies"> }) 
           />
         ) : (
           !overview.enabled && <p className="muted">AI connectors are off for this workspace. An Owner or Admin can turn them on here.</p>
+        )}
+
+        {overview.enabled && overview.boardEndpointUrl && (
+          <section className="col" style={{ gap: 8 }} aria-label="Societyer Board">
+            <strong>Societyer Board · Read only</strong>
+            <span>Prepare a board brief with your own sign-in. This connection can read selected records and cannot make changes or request transcripts.</span>
+            <div className="ai-connectors__reveal">
+              <code className="ai-connectors__token mono">{overview.boardEndpointUrl}</code>
+              <CopyButton value={overview.boardEndpointUrl} label="Board URL" />
+            </div>
+            <span>
+              Open <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">ChatGPT Plugins</a>,
+              select + → Add custom MCP server, paste the Board URL and choose OAuth.
+              Create the plugin, connect and choose this workspace. You can also{" "}
+              <a href={`https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Societyer+Board&connectorUrl=${encodeURIComponent(overview.boardEndpointUrl)}`} target="_blank" rel="noopener noreferrer">add it to Claude</a>.
+            </span>
+            <span className="muted">Try “What needs our board’s attention in the next 30 days?” Disconnect at any time under connected apps.</span>
+          </section>
         )}
 
         {minted && (

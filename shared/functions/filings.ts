@@ -64,11 +64,14 @@ export async function getPortable(ctx: PortableQueryCtx, { id }: { id: string })
   return requireOwnedRow(ctx, "filings", id);
 }
 
-export async function listPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
+export async function listPortable(ctx: PortableQueryCtx, { societyId, dueThrough }: { societyId: string; dueThrough?: string }) {
   await requireSocietyMembership(ctx, societyId);
   return ctx.db
     .query("filings")
-    .withIndex("by_society_due", (q) => q.eq("societyId", societyId))
+    .withIndex("by_society_due", (q) => {
+      const range = q.eq("societyId", societyId);
+      return dueThrough ? range.lte("dueDate", dueThrough + "\uffff") : range;
+    })
     .order("asc")
     .collect();
 }

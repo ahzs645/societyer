@@ -7,7 +7,8 @@
  * `requirePermissionPortable`). The token is re-checked in the same
  * transaction as the reads.
  */
-import { ConvexError } from "convex/values";
+import { ConvexError, getConvexSize } from "convex/values";
+import { BOARD_MAX_RESULT_BYTES, BOARD_TOOLS } from "../../shared/mcp/board";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { AgentToolError, findAgentTool, toolDraftApprovalPath, type AgentToolAdapter, type AgentToolDraftProposal } from "../../shared/agentTools";
@@ -149,12 +150,32 @@ export async function runConnectorTool(ctx: QueryCtx | MutationCtx, args: RunToo
     throw new ConvexError<ToolFailure>({ code: "permission_denied", message: `${args.toolName} isn't available to this token.` });
   }
   const principal = connectorPrincipal(access.grant);
-  const runtime = new PortableRuntime({
-    db: convexPortableDb(ctx.db),
+  const boardOnly = !!access.grant.boardResource;
+  if (boardOnly && (tool.kind !== "read" || !BOARD_TOOLS.some((name) => name === tool.name))) {
+    throw new ConvexError<ToolFailure>({ code: "permission_denied", message: "This tool is unavailable on Societyer Board." });
+  }
+  const snapshot = boardOnly && tool.name === "get_governance_snapshot";
+  const makeRuntime = (budget?: BoardReadBudget) => new PortableRuntime({
+    db: convexPortableDb(ctx.db, budget),
     capabilities: makeCapabilities({}),
     principalProvider: () => principal,
   }).registerAll([...AGENT_TOOL_FUNCTIONS]);
-  const portableAdapter = createPortableAgentAdapter(runtime, {
+  // Separate quarters of the budget let a small section succeed even when a
+  // different one cannot be read in full. All normal access rules still run.
+  let sections = 4;
+  const sharedBudget = boardOnly && !snapshot ? new BoardReadBudget(1) : undefined;
+  const boardRuntime: Pick<PortableRuntime, "runQuery" | "runMutation"> = {
+    async runQuery<T>(name: string, args: Record<string, unknown>) {
+      if (snapshot && --sections < 0) throw limitError();
+      const budget = sharedBudget ?? new BoardReadBudget(4);
+      const result = await makeRuntime(budget).runQuery<T>(name, args);
+      budget.check();
+      return result;
+    },
+    async runMutation() { throw new AgentToolError("permission_denied", "Societyer Board is read only."); },
+  };
+  const portableAdapter = createPortableAgentAdapter(boardOnly ? boardRuntime : makeRuntime(), {
+    boardOnly,
     surface: "remote",
     workspace: {
       id: access.society._id,
@@ -170,9 +191,35 @@ export async function runConnectorTool(ctx: QueryCtx | MutationCtx, args: RunToo
     ? { ...portableAdapter, proposeDraft: (proposal) => proposeConnectorDraft(ctx, access, proposal, args.nowMs) }
     : portableAdapter;
   try {
-    return JSON.stringify(await tool.run(args.input, adapter));
+    const result = JSON.stringify(await tool.run(args.input, adapter));
+    if (boardOnly && new TextEncoder().encode(result).length > BOARD_MAX_RESULT_BYTES) {
+      throw new AgentToolError("read_limit", "The result is too large. Ask for fewer items or open the record in Societyer.");
+    }
+    return result;
   } catch (error) {
     throw new ConvexError<ToolFailure>(toolFailure(tool.name, error));
+  }
+}
+
+const limitError = () => new AgentToolError("read_limit", "This section exceeds the board reading limit. Open it in Societyer.");
+
+/** Per call, across portable data reads including joins and privacy checks.
+ * The row crossing a byte threshold is charged before it can enter results. */
+class BoardReadBudget {
+  private operations = 0;
+  private rows = 0;
+  private bytes = 0;
+  constructor(private readonly parts: number) {}
+  start() { this.operations++; this.check(); }
+  row(value: Record<string, any>) {
+    this.rows++;
+    this.bytes += getConvexSize(value);
+    this.check();
+  }
+  check() {
+    if (this.rows > 400 / this.parts || this.bytes > 2 * 1024 * 1024 / this.parts || this.operations > 96 / this.parts) {
+      throw limitError();
+    }
   }
 }
 

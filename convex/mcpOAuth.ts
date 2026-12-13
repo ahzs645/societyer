@@ -25,6 +25,8 @@ import { liveSessions, revokeFamily, touchFamily } from "./lib/oauthSessions";
 import { assertMembershipStatus, requireSocietyMembership } from "../shared/functions/access";
 import { insertAgentAudit } from "../shared/functions/aiAgents";
 import { listPermissionsForRole } from "../shared/functions/permissions";
+import { BOARD_DEFAULT_SCOPES, BOARD_SCOPES, BOARD_TOOLS, isBoardResource } from "../shared/mcp/board";
+import { linkedIdentityKeys, membershipsForIdentities } from "../shared/functions/identity";
 import { CONNECTOR_SCOPES } from "../shared/mcp/connectorPolicy";
 import {
   ACCESS_TOKEN_SECONDS,
@@ -217,8 +219,10 @@ async function clientById(ctx: QueryCtx, clientId: string) {
 async function myMemberships(ctx: QueryCtx) {
   const principal = hostedPrincipal(await ctx.auth.getUserIdentity());
   if (principal.kind !== "user" || !principal.subject) return null;
-  const rows = await ctx.db.query("users").withIndex("by_auth_subject", (q) => q.eq("authSubject", principal.subject)).collect();
   const portable = await toPortableQueryCtx(ctx);
+  // Discover candidates through the same verified identities as the workspace picker.
+  // Membership, ambiguity and sign-in policy are still checked separately below.
+  const rows = await membershipsForIdentities<Doc<"users">>(portable.db, await linkedIdentityKeys(portable));
   const memberships: { user: Doc<"users">; society: Doc<"societies"> }[] = [];
   for (const societyId of new Set(rows.map((row) => row.societyId))) {
     try {
@@ -269,16 +273,21 @@ export const consentContext = internalQuery({
     if (!request || status !== "pending") return { status, client: null, workspaces: [], requestedScopes: [] };
     const client = await clientById(ctx, request.clientId);
     if (!client) return { status: "not_found" as const, client: null, workspaces: [], requestedScopes: [] };
+    const board = isBoardResource(request.resource);
     const workspaces: ConsentWorkspace[] = [];
     for (const { user, society } of memberships) {
       const held: readonly string[] = listPermissionsForRole(String(user.role));
-      const existing = await liveOAuthGrant(ctx, society._id, user._id, client.clientId, nowMs);
+      const existing = await liveOAuthGrant(ctx, society._id, user._id, client.clientId, nowMs, request.resource);
       workspaces.push({
         societyId: society._id,
         name: society.name,
         role: String(user.role),
         connectorsEnabled: await connectorsEnabled(ctx, society._id),
-        scopeOptions: CONNECTOR_SCOPES.map((scope) => ({ ...scope, held: held.includes(scope.permission) })),
+        scopeOptions: CONNECTOR_SCOPES.filter((scope) => !board || BOARD_SCOPES.includes(scope.permission)).map((scope) => ({
+          ...scope, held: held.includes(scope.permission),
+          ...(board && scope.permission === "minutes:read" ? { label: "Meeting minutes", description: "Draft and approved minutes. No transcripts or in-camera material." } : {}),
+          ...(board && scope.permission === "society:read" ? { description: "A limited board overview of the records you select." } : {}),
+        })),
         ...(existing ? { connectedScopes: existing.scopes, connectedSessions: (await liveSessions(ctx, existing._id, nowMs)).length } : {}),
       });
     }
@@ -296,7 +305,7 @@ export const consentContext = internalQuery({
         redirectHost: redirectHost(request.redirectUri),
         loopback: isLoopbackRedirect(request.redirectUri),
       },
-      requestedScopes: request.requestedScopes,
+      requestedScopes: board ? request.requestedScopes.filter((scope) => BOARD_DEFAULT_SCOPES.includes(scope)) : request.requestedScopes,
       expiresAtMs: request.expiresAtMs,
       /** Where this request must be decided; the page refuses to offer a decision anywhere else. */
       consentOrigin: boundConsentOrigin(request),
@@ -305,11 +314,12 @@ export const consentContext = internalQuery({
   },
 });
 
-async function liveOAuthGrant(ctx: QueryCtx, societyId: Id<"societies">, userId: Id<"users">, clientId: string, nowMs: number) {
+async function liveOAuthGrant(ctx: QueryCtx, societyId: Id<"societies">, userId: Id<"users">, clientId: string, nowMs: number, resource: string) {
   const grants = await ctx.db.query("agentGrants")
     .withIndex("by_society_user_client", (q) => q.eq("societyId", societyId).eq("userId", userId).eq("oauthClientId", clientId))
     .collect();
-  return grants.find((grant) => grant.kind === "oauth" && !grant.revokedAtISO && Date.parse(grant.expiresAtISO) > nowMs) ?? null;
+  const boardResource = isBoardResource(resource) ? resource : undefined;
+  return grants.find((grant) => grant.boardResource === boardResource && grant.kind === "oauth" && !grant.revokedAtISO && Date.parse(grant.expiresAtISO) > nowMs) ?? null;
 }
 
 /**
@@ -357,7 +367,7 @@ export const recordApproval = internalMutation({
       throw consentError("connectors_disabled", "AI connectors are turned off for this workspace. An Owner or Admin can turn them on in Settings → AI connectors.");
     }
     const scopes = [...new Set(chosen)];
-    const scopeError = scopeProblem(scopes, String(user.role));
+    const scopeError = scopeProblem(scopes, String(user.role), request.resource);
     if (scopeError) throw consentError("invalid_scope", scopeError);
     if (!await clientById(ctx, request.clientId)) throw consentError("not_found", "This app's registration is gone. Start connecting again from the app.");
     await ctx.db.patch(request._id, {
@@ -368,7 +378,10 @@ export const recordApproval = internalMutation({
 });
 
 /** Why these scopes can't be granted to this role, or null. */
-function scopeProblem(scopes: readonly string[], role: string): string | null {
+function scopeProblem(scopes: readonly string[], role: string, resource: string): string | null {
+  if (isBoardResource(resource) && scopes.some((scope) => !BOARD_SCOPES.includes(scope))) {
+    return "Societyer Board only supports read access.";
+  }
   const held: readonly string[] = listPermissionsForRole(role);
   const known = CONNECTOR_SCOPES.map((scope) => scope.permission);
   if (!scopes.length) return "Choose at least one thing the app may read.";
@@ -488,12 +501,12 @@ export const completeDecision = internalMutation({
     }
     if (isDeletionPending(await ctx.db.get(societyId))) return refused("That workspace is scheduled for deletion.");
     if (!await connectorsEnabled(ctx, societyId)) return refused("AI connectors were turned off for this workspace.");
-    const scopeError = scopeProblem(decision.scopes, String(user.role));
+    const scopeError = scopeProblem(decision.scopes, String(user.role), request.resource);
     if (scopeError) return refused(scopeError);
 
     const host = clientPublisherHost(client.clientId);
     const expiresAtISO = new Date(nowMs + OAUTH_GRANT_DAYS * DAY_MS).toISOString();
-    const existing = await liveOAuthGrant(ctx, societyId, userId, client.clientId, nowMs);
+    const existing = await liveOAuthGrant(ctx, societyId, userId, client.clientId, nowMs, request.resource);
     let grantId: Id<"agentGrants">;
     if (existing) {
       grantId = existing._id;
@@ -509,6 +522,7 @@ export const completeDecision = internalMutation({
         userId,
         kind: "oauth",
         name: client.clientName,
+        ...(isBoardResource(request.resource) ? { boardResource: request.resource, allowedTools: [...BOARD_TOOLS] } : {}),
         oauthClientId: client.clientId,
         ...(host ? { oauthClientHost: host } : {}),
         scopes: decision.scopes,
@@ -752,7 +766,10 @@ export const authorizeAccessToken = internalMutation({
     if (!row) return unknown;
     if (row.revokedAtMs) return { ...unknown, message: "This access token was revoked." };
     if (row.accessExpiresAtMs <= nowMs) return { ...unknown, message: "This access token has expired. Refresh it." };
-    if (row.resource !== config.resource && row.resource !== (resource ?? config.resource)) return { ...unknown, message: "This access token was issued for another resource." };
+    const target = resource ?? config.resource;
+    // Keep legacy tokens working on the original per-portal endpoints only.
+    const legacy = row.resource === config.resource && !isBoardResource(target);
+    if (row.resource !== target && !legacy) return { ...unknown, message: "This access token was issued for another resource." };
     const admitted = await admitGrant(ctx, await ctx.db.get(row.grantId), nowMs);
     if (admitted.ok) await touchFamily(ctx, row.familyId, nowMs);
     return admitted;

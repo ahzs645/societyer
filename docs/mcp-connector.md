@@ -15,6 +15,13 @@ agent tools the browser offers over WebMCP (see [agent-tools.md](agent-tools.md)
 - **Hosted only.** The local, desktop and demo runtimes have no endpoint and don't show
   the card.
 
+## Societyer Board
+
+For read-only board briefs in ChatGPT or Claude, use the [Board setup and release guide](../plugins/societyer-board/README.md).
+The dedicated OAuth resource is `/mcp/board` or `/mcp/board/<app host>`.
+It has a separate consent grant, a fixed set of read tools and tighter request and data limits.
+The remainder of this guide describes the general connector.
+
 ## Privacy and the workspace opt-in
 
 Data a connector reads goes to the AI company the user connected, under that user's own

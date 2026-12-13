@@ -83,9 +83,23 @@ export const getGovernanceSnapshot = defineAgentTool({
     const now = adapter.context.now();
     const today = localDateKey(now);
     const horizon = new Date(now.getTime() + horizonDays * 86_400_000).toISOString().slice(0, 10);
+    const board = adapter.context.boardOnly;
+    const unavailable = new Set<string>();
     const [dashboard, ...lists] = await Promise.all([
-      adapter.query<unknown>("dashboard:summary", societyArgs(adapter)),
-      ...RESOURCE_LISTS.map((list) => (can(adapter, list.permission) ? adapter.query<unknown>(list.query, societyArgs(adapter)) : Promise.resolve([]))),
+      board ? Promise.resolve({}) : adapter.query<unknown>("dashboard:summary", societyArgs(adapter)),
+      ...RESOURCE_LISTS.map(async (list) => {
+        if (!can(adapter, list.permission)) return [];
+        try {
+          const dates = !board || list.resource === "tasks" ? {}
+            : list.resource === "meetings" ? { scheduledFrom: today, scheduledThrough: horizon }
+            : { dueThrough: horizon };
+          return await adapter.query<unknown>(list.query, { ...societyArgs(adapter), ...dates });
+        } catch (error) {
+          if (!board || !(error instanceof AgentToolError) || error.code !== "read_limit") throw error;
+          unavailable.add(list.resource);
+          return [];
+        }
+      }),
     ]);
     const [deadlines, filings, meetings, tasks] = lists.map(asRows);
     const restrictedResources = RESOURCE_LISTS.filter((list) => !can(adapter, list.permission)).map((list) => list.resource);
@@ -94,7 +108,10 @@ export const getGovernanceSnapshot = defineAgentTool({
     const unfiled = (row: Row) => row.status !== "Filed";
     const summary = isRow(dashboard) ? dashboard : {};
     return {
-      notice: UNTRUSTED_NOTICE,
+      notice: board
+        ? UNTRUSTED_NOTICE + " Selected records only. Compliance rules were not evaluated. Never treat unavailable sections as empty."
+        : UNTRUSTED_NOTICE,
+      ...(board ? { unavailableResources: RESOURCE_LISTS.map((list) => list.resource).filter((key) => unavailable.has(key)) } : {}),
       workspace: {
         name: untrustedLabel(adapter.context.workspace.name),
         jurisdictionCode: adapter.context.workspace.jurisdictionCode,
@@ -103,7 +120,7 @@ export const getGovernanceSnapshot = defineAgentTool({
       generatedAt: now.toISOString(),
       restrictedResources,
       horizonDays,
-      summaryCounts: isRow(summary.counts) ? summary.counts : {
+      summaryCounts: board ? {} : isRow(summary.counts) ? summary.counts : {
         openDeadlines: deadlines.filter(isOpenDeadline).length,
         openTasks: tasks.filter(isOpenTask).length,
         overdueFilings: filings.filter((row) => unfiled(row) && dateOnly(row.dueDate) < today).length,
@@ -133,7 +150,7 @@ export const getGovernanceSnapshot = defineAgentTool({
         })),
       },
       collaboration: {
-        nextStep: can(adapter, "tasks:write")
+        nextStep: board ? "Review the accessible records with the user. This board connection is read only." : can(adapter, "tasks:write")
           ? "Review the risks with the user, then call create_governance_tasks for the actions they approve."
           : "Review the accessible records with the user. Your role cannot create governance tasks.",
         reviewViews: ["deadlines", "filings", "tasks", "meetings"].filter((view) => !restrictedResources.includes(view as (typeof restrictedResources)[number])),
@@ -145,6 +162,7 @@ export const getGovernanceSnapshot = defineAgentTool({
     workspace: z.object({ name: untrustedTextSchema.optional(), jurisdictionCode: z.string().optional(), entityType: z.string().optional() }),
     generatedAt: z.string(),
     restrictedResources: z.array(z.string()),
+    unavailableResources: z.array(z.string()).optional(),
     horizonDays: z.number(),
     summaryCounts: z.record(z.string(), z.unknown()),
     attention: z.object({
@@ -231,7 +249,10 @@ export const listDeadlines = defineAgentTool({
   }),
   async handler({ status, dueBefore, limit }, adapter) {
     const today = localDateKey(adapter.context.now());
-    const rows = asRows(await adapter.query("deadlines:list", societyArgs(adapter)))
+    const rows = asRows(await adapter.query("deadlines:list", {
+      ...societyArgs(adapter),
+      ...(adapter.context.boardOnly && dueBefore ? { dueThrough: dueBefore } : {}),
+    }))
       .filter((row) => (status === "all" ? true : status === "open" ? isOpenDeadline(row) : !isOpenDeadline(row)))
       .filter((row) => !dueBefore || dateOnly(row.dueDate) <= dueBefore)
       .sort((a, b) => dateOnly(a.dueDate).localeCompare(dateOnly(b.dueDate)));

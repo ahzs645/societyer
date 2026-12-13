@@ -31,12 +31,18 @@ import type {
   TransactionalDb,
 } from "../../shared/portable/ctx";
 
+/** Charge reads before projection or filtering. Never silently truncate security checks. */
+export interface PortableReadBudget {
+  start(): void;
+  row(value: PortableDoc): void;
+}
+
 class ConvexPortableQuery<T extends PortableDoc> implements PortableQuery<T> {
   private inner: any;
   private predicates: ((doc: T) => boolean)[] = [];
   private omitted: string[] = [];
 
-  constructor(inner: any) {
+  constructor(inner: any, private readonly budget?: PortableReadBudget) {
     this.inner = inner;
   }
 
@@ -80,6 +86,7 @@ class ConvexPortableQuery<T extends PortableDoc> implements PortableQuery<T> {
   }
 
   async collect(): Promise<T[]> {
+    if (this.budget) return this.take(Number.MAX_SAFE_INTEGER);
     return this.apply(await this.inner.collect()).map((row) => this.project(row));
   }
 
@@ -92,13 +99,15 @@ class ConvexPortableQuery<T extends PortableDoc> implements PortableQuery<T> {
   }
 
   async take(n: number): Promise<T[]> {
-    if (!this.predicates.length) return ((await this.inner.take(n)) as T[]).map((row) => this.project(row));
+    if (!this.budget && !this.predicates.length) return ((await this.inner.take(n)) as T[]).map((row) => this.project(row));
     if (!Number.isSafeInteger(n) || n < 0) throw new Error("take() requires a non-negative safe integer");
     const rows: T[] = [];
     if (n === 0) return rows;
     // A sparse predicate may still scan many documents. Prefer an index for
     // common filters; do not read the rest once the requested matches exist.
+    this.budget?.start();
     for await (const row of this.inner as AsyncIterable<T>) {
+      this.budget?.row(row);
       if (!this.predicates.every((predicate) => predicate(row))) continue;
       rows.push(this.project(row));
       if (rows.length === n) break;
@@ -107,18 +116,19 @@ class ConvexPortableQuery<T extends PortableDoc> implements PortableQuery<T> {
   }
 
   async first(): Promise<T | null> {
-    if (!this.predicates.length) return this.project(((await this.inner.first()) ?? null) as T | null);
+    if (!this.budget && !this.predicates.length) return this.project(((await this.inner.first()) ?? null) as T | null);
     return (await this.take(1))[0] ?? null;
   }
 
   async unique(): Promise<T | null> {
-    if (!this.predicates.length) return this.project(((await this.inner.unique()) ?? null) as T | null);
+    if (!this.budget && !this.predicates.length) return this.project(((await this.inner.unique()) ?? null) as T | null);
     const rows = await this.take(2);
     if (rows.length > 1) throw new Error("unique() found more than one matching document");
     return rows[0] ?? null;
   }
 
   async paginate(opts: PaginationOptions) {
+    if (this.budget) throw new Error("Pagination unavailable with a read budget.");
     const res = await this.inner.paginate(opts);
     // A filtered page may be short or empty. isDone and continueCursor describe
     // the underlying range, so callers must continue until isDone, not until
@@ -130,19 +140,21 @@ class ConvexPortableQuery<T extends PortableDoc> implements PortableQuery<T> {
 class ConvexPortableDb implements TransactionalDb {
   private readonly db: any;
 
-  constructor(db: any) {
+  constructor(db: any, private readonly budget?: PortableReadBudget) {
     this.db = db;
   }
 
   async get<T extends PortableDoc = PortableDoc>(id: string, expectedTable?: string, options?: PortableGetOptions): Promise<T | null> {
     const normalizedId = expectedTable ? this.db.normalizeId(expectedTable, id) : id;
     if (!normalizedId) return null;
+    this.budget?.start();
     const row = (await this.db.get(normalizedId as any)) ?? null;
+    if (row) this.budget?.row(row);
     return row && options?.omitFields?.length ? omitRowFields(row, options.omitFields) : row;
   }
 
   query<T extends PortableDoc = PortableDoc>(table: string): PortableQuery<T> {
-    return new ConvexPortableQuery<T>(this.db.query(table as any));
+    return new ConvexPortableQuery<T>(this.db.query(table as any), this.budget);
   }
 
   async insert(table: string, doc: Record<string, any>): Promise<string> {
@@ -168,8 +180,8 @@ class ConvexPortableDb implements TransactionalDb {
 }
 
 /** The portable `ctx.db` over a real Convex `ctx.db`, for server code that builds its own principal. */
-export function convexPortableDb(db: object): TransactionalDb {
-  return new ConvexPortableDb(db);
+export function convexPortableDb(db: object, budget?: PortableReadBudget): TransactionalDb {
+  return new ConvexPortableDb(db, budget);
 }
 
 /** convexPortableDb for a mutation that may write journal lines: writes go through the ledger writer. */

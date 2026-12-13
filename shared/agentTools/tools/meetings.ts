@@ -72,7 +72,11 @@ export const listMeetings = defineAgentTool({
     limit: limitInput(20, 50),
   }),
   async handler({ from, to, status, query, limit }, adapter) {
-    const rows = asRows(await adapter.query("meetings:list", { societyId: adapter.context.workspace.id }))
+    const rows = asRows(await adapter.query("meetings:list", {
+      societyId: adapter.context.workspace.id,
+      ...(adapter.context.boardOnly && from ? { scheduledFrom: from } : {}),
+      ...(adapter.context.boardOnly && to ? { scheduledThrough: to } : {}),
+    }))
       .filter((row) => !from || dateOnly(row.scheduledAt) >= from)
       .filter((row) => !to || dateOnly(row.scheduledAt) <= to)
       .filter((row) => !status || String(row.status).toLowerCase() === status.toLowerCase())

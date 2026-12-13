@@ -568,7 +568,16 @@ const revoke = withConfig(async (ctx, request) => {
   }
 });
 
+// OpenAI's publisher dashboard verifies the exact public challenge on the
+// MCP host. Leave unset for private installations. Never echo request input.
+const openaiChallenge = httpAction(async () => {
+  const value = process.env.SOCIETYER_OPENAI_APPS_CHALLENGE;
+  if (!value || value.length > 1024 || /\s/.test(value)) return new Response(null, { status: 404 });
+  return new Response(value, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+});
+
 export function registerMcpOAuthRoutes(http: HttpRouter) {
+  http.route({ path: "/.well-known/openai-apps-challenge", method: "GET", handler: openaiChallenge });
   for (const [prefix, handler] of [[PROTECTED_RESOURCE, resourceMetadata], [AUTHORIZATION_SERVER, serverMetadata]] as const) {
     for (const path of [prefix, `${prefix}/mcp`]) {
       http.route({ path, method: "GET", handler });

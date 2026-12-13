@@ -43,8 +43,6 @@ const STATUS_MESSAGES: Record<Exclude<ConsentDetails["status"], "pending">, stri
 };
 const WRONG_ORIGIN_MESSAGE = "This connection was started for another Societyer address, so it can't be finished here. Go back to the app and connect again with the server URL from Settings → AI connectors.";
 
-/** The write scope, in plain language: under A4 a connector's writes are drafts a person approves. */
-const WRITE_LABEL = "Can propose changes for you to approve";
 /** Approve stays off until the page has been visible and focused this long without a break. */
 const APPROVE_DELAY_MS = 500;
 
@@ -374,8 +372,8 @@ function ScopeChoice({ workspace, scopes, onChange }: { workspace: ConsentWorksp
                 key={scope.permission}
                 checked={scopes.includes(scope.permission)}
                 onChange={(on) => toggle(scope.permission, on)}
-                label={WRITE_LABEL}
-                hint={`${scope.label}: nothing changes until you approve it in Societyer.`}
+                label={scope.label}
+                hint={scope.description}
               />
             ))}
           </div>

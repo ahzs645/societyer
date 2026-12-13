@@ -11,6 +11,7 @@ import type { HttpRouter } from "convex/server";
 import { httpAction, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { isBoardResource } from "../shared/mcp/board";
 import { allowedConnectorOrigins, hashConnectorToken, isConnectorTokenShape } from "../shared/mcp/connectorPolicy";
 import { handleMcpHttp, type McpBackend, type McpSession, type McpToolOutcome } from "../shared/mcp/server";
 import { OAUTH_ACCESS_TOKEN_PREFIX, bearerChallenge, hasOpaqueShape, hashOpaque, mcpOAuthConfig, mcpResourceForPath } from "../shared/mcp/oauth";
@@ -31,7 +32,7 @@ function convexBackend(ctx: ActionCtx, resource: string | undefined): McpBackend
   return {
     async authenticate(token) {
       // A personal token (soc_mcp_…) or an OAuth access token (soc_mat_…); both resolve to an agentGrants row.
-      const result = isConnectorTokenShape(token)
+      const result = isConnectorTokenShape(token) && !(resource && isBoardResource(resource))
         ? await ctx.runMutation(internal.agentConnectors.authorizeRequest, { tokenHash: await hashConnectorToken(token), nowMs: Date.now() })
         : hasOpaqueShape(token, OAUTH_ACCESS_TOKEN_PREFIX)
           ? await ctx.runMutation(internal.mcpOAuth.authorizeAccessToken, { accessTokenHash: await hashOpaque(token), ...(resource ? { resource } : {}), nowMs: Date.now() })
@@ -71,6 +72,10 @@ const mcp = httpAction(async (ctx, request) => {
   }
   return handleMcpHttp(request, convexBackend(ctx, target?.resource), {
     allowedOrigins: allowedConnectorOrigins(process.env),
+    boardOnly: !!target && isBoardResource(target.resource),
+    boardBrief: target && isBoardResource(target.resource)
+      ? process.env.SOCIETYER_MCP_BOARD_BRIEF !== "0"
+      : process.env.SOCIETYER_MCP_BOARD_BRIEF === "1",
     ...(target ? { bearerChallenge: (error?: { error: string; description: string }) => bearerChallenge(target, error) } : {}),
   });
 });

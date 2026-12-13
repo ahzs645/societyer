@@ -16,6 +16,7 @@
  *   A request for that resource is approved on that origin's consent page,
  *   and its completion is accepted only from that origin (stored with it).
  */
+import { BOARD_DEFAULT_SCOPES, BOARD_SCOPES, isBoardResource } from "./board";
 import { CONNECTOR_READ_SCOPES, CONNECTOR_SCOPES, hashConnectorToken } from "./connectorPolicy";
 
 export const OAUTH_ACCESS_TOKEN_PREFIX = "soc_mat_";
@@ -174,7 +175,8 @@ function originTarget(config: McpOAuthConfig, origin: string): McpResourceTarget
  * RFC 8707: the target a `resource` names, or null if this server doesn't
  * serve it. `<issuer>/mcp` (or the bare issuer, which some clients send) is
  * the default; `<issuer>/mcp/<host>` is the one `SITE_URL` origin with that
- * host, and nothing else. Scheme and host compare case-insensitively; a
+ * host. Board has its own /mcp/board[/<host>] audience with the same origin rules.
+ * Scheme and host compare case-insensitively; a
  * trailing slash is ignored.
  */
 export function mcpResource(config: McpOAuthConfig, value: string): McpResourceTarget | null {
@@ -188,6 +190,14 @@ export function mcpResource(config: McpOAuthConfig, value: string): McpResourceT
   const normalized = trimSlash(`${url.origin}${url.pathname}`);
   if (normalized === config.resource || normalized === config.issuer) return defaultTarget(config);
   if (!normalized.startsWith(`${config.resource}/`)) return null;
+  if (isBoardResource(normalized)) {
+    const host = normalized.slice(`${config.resource}/board`.length);
+    const origin = host && appOriginForHost(config, host.slice(1));
+    if (host && !origin) return null;
+    const base = origin ? originTarget(config, origin) : defaultTarget(config);
+    const resource = `${config.resource}/board${origin ? "/" + new URL(origin).host : ""}`;
+    return { ...base, resource, resourceMetadataUrl: metadataUrlFor(config.issuer, resource) };
+  }
   const origin = appOriginForHost(config, normalized.slice(config.resource.length + 1));
   return origin ? originTarget(config, origin) : null;
 }
@@ -217,9 +227,9 @@ export function protectedResourceMetadata(config: McpOAuthConfig, target: McpRes
   return {
     resource: target.resource,
     authorization_servers: [config.issuer],
-    scopes_supported: [...CONNECTOR_READ_SCOPES],
+    scopes_supported: isBoardResource(target.resource) ? [...BOARD_SCOPES] : [...CONNECTOR_READ_SCOPES],
     bearer_methods_supported: ["header"],
-    resource_name: "Societyer",
+    resource_name: isBoardResource(target.resource) ? "Societyer Board" : "Societyer",
   };
 }
 
@@ -244,11 +254,11 @@ export function authorizationServerMetadata(config: McpOAuthConfig) {
 }
 
 /** The `WWW-Authenticate` value for a 401 from a resource URL when OAuth is on: its own metadata. */
-export function bearerChallenge(target: Pick<McpResourceTarget, "resourceMetadataUrl">, error?: { error: string; description: string }): string {
+export function bearerChallenge(target: Pick<McpResourceTarget, "resourceMetadataUrl"> & { resource?: string }, error?: { error: string; description: string }): string {
   const parts = [
     'Bearer realm="societyer-mcp"',
     `resource_metadata="${target.resourceMetadataUrl}"`,
-    `scope="${CONNECTOR_READ_SCOPES.join(" ")}"`,
+    `scope="${(target.resource && isBoardResource(target.resource) ? BOARD_DEFAULT_SCOPES : CONNECTOR_READ_SCOPES).join(" ")}"`,
   ];
   if (error) parts.push(`error="${error.error}"`, `error_description="${error.description.replace(/["\\]/g, "'")}"`);
   return parts.join(", ");
@@ -565,7 +575,14 @@ export function parseClientMetadataDocument(clientId: string, document: unknown,
   const plural = Array.isArray(document.token_endpoint_auth_methods_supported) ? document.token_endpoint_auth_methods_supported : undefined;
   const publicClient = plural ? plural.includes("none") : single === undefined || single === "none";
   if (!publicClient) throw new OAuthError("invalid_client", "This server only accepts public clients (token_endpoint_auth_method \"none\") from client metadata documents.");
-  checkGrantAndResponseTypes(document, "invalid_client");
+  // A published client document can describe flows for several servers.
+  // Require the flow we use. DCR and actual token requests remain strict.
+  if (document.grant_types !== undefined && !stringArray(document.grant_types, "grant_types").includes("authorization_code")) {
+    throw new OAuthError("invalid_client", "The app must support the authorization_code grant.");
+  }
+  if (document.response_types !== undefined && !stringArray(document.response_types, "response_types").includes("code")) {
+    throw new OAuthError("invalid_client", "The app must support the code response type.");
+  }
   return {
     clientName,
     clientUri: httpsUrl(document.client_uri),

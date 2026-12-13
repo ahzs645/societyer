@@ -21,6 +21,7 @@ import { convexTest } from "convex-test";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import { BOARD_DEFAULT_SCOPES, BOARD_SCOPES, BOARD_TOOLS, boardUrl } from "../shared/mcp/board";
 import { CONNECTOR_READ_SCOPES } from "../shared/mcp/connectorPolicy";
 import { MCP_LATEST_LEGACY_PROTOCOL_VERSION } from "../shared/mcp/server";
 import { consentOrigins, mcpOAuthConfig, mcpResource, mcpServerUrlFor, s256Challenge } from "../shared/mcp/oauth";
@@ -113,11 +114,11 @@ const getJson = async (path: string) => {
   const response = await test.fetch(path, { method: "GET" });
   return { status: response.status, body: await response.json() as Json };
 };
-const rpc = async (path: string, token: string | null, method = "tools/list") => {
+const rpc = async (path: string, token: string | null, method = "tools/list", params: Json = {}) => {
   const response = await test.fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json", "MCP-Protocol-Version": MCP_LATEST_LEGACY_PROTOCOL_VERSION, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method }),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
   return { status: response.status, challenge: response.headers.get("www-authenticate") ?? "", text: await response.text() };
 };
@@ -248,6 +249,7 @@ for (const resource of [undefined, BASE, SITE]) {
   const done = await complete(approval, flow, DDC);
   assert.equal(done.status, 303);
   const token = await tokensFor(flow, done.location);
+  assert.equal((await rpc("/mcp/board/firstform.test", token)).status, 401, "a generic grant never opens Board");
   for (const path of ["/mcp", "/mcp/firstform.test"]) assert.equal((await rpc(path, token)).status, 200, `a token bound to /mcp (a client that sent no resource) works at ${path}`);
 }
 
@@ -282,4 +284,119 @@ assert.equal(await shown(DDC), DDC_URL);
 assert.equal(await shown("https://evil.test"), BASE);
 assert.equal(await shown(), BASE);
 
+{
+  const path = "/.well-known/openai-apps-challenge";
+  delete process.env.SOCIETYER_OPENAI_APPS_CHALLENGE;
+  assert.equal((await test.fetch(path)).status, 404);
+  process.env.SOCIETYER_OPENAI_APPS_CHALLENGE = "fixture-proof";
+  assert.equal(await (await test.fetch(path)).text(), "fixture-proof");
+  delete process.env.SOCIETYER_OPENAI_APPS_CHALLENGE;
+}
+
+// Board is an independent OAuth audience even for an existing connection.
+{
+  const url = boardUrl(FF_URL);
+  const path = new URL(url).pathname;
+  assert.equal(path, "/mcp/board/firstform.test");
+  assert.equal((await as("ff").query(api.agentConnectors.overview, { societyId: ffId, origin: FF })).boardEndpointUrl, url);
+  assert.equal((await rpc("/mcp/board/untrusted.test", null)).status, 404);
+  for (const endpoint of ["/mcp/board", path]) {
+    const metadata = await getJson("/.well-known/oauth-protected-resource" + endpoint);
+    assert.equal(metadata.body.resource, SITE + endpoint);
+    assert.deepEqual(metadata.body.scopes_supported, BOARD_SCOPES);
+    assert.ok((await rpc(endpoint, null)).challenge.includes(BOARD_DEFAULT_SCOPES.join(" ")));
+  }
+  const pat = await as("ff").action(api.agentConnectors.mintToken, { societyId: ffId, name: "Test personal token" });
+  assert.equal((await rpc(path, pat.token)).status, 401);
+  assert.equal((await rpc("/mcp/firstform.test", pat.token)).status, 200);
+  const flow = await startFlow(url);
+  assert.equal(consentPage(flow), FF + "/oauth/consent");
+  await test.run(async ctx => {
+    const personAccountId = await ctx.db.insert("personAccounts", { status: "Active", createdAtISO: at, updatedAtISO: at });
+    for (const subject of ["ff", "alternate"]) {
+      const identity = { issuer: SITE, subject, status: "Active" as const };
+      const externalIdentityId = await ctx.db.insert("externalIdentities", { ...identity, createdAtISO: at });
+      await ctx.db.insert("personIdentityLinks", { personAccountId, externalIdentityId, ...identity, linkedAtISO: at });
+    }
+  });
+  const linked = test.withIdentity({ issuer: SITE, subject: "alternate", "societyer_session.id": "test-session" });
+  const linkedDetails = await linked.action(api.mcpOAuth.consentDetails, { request: flow.request });
+  assert.deepEqual(linkedDetails.workspaces.map((w: { societyId: string }) => w.societyId), [ffId], "verified linked sign-in");
+  const details = await as("ff").action(api.mcpOAuth.consentDetails, { request: flow.request });
+  assert.deepEqual(new Set(details.requestedScopes), new Set(BOARD_DEFAULT_SCOPES));
+  assert.ok(details.workspaces[0].scopeOptions.every((option: { kind: string }) => option.kind === "read"));
+  const decide = (scopes: string[]) => as("ff").action(api.mcpOAuth.approve, { request: flow.request, societyId: ffId, scopes });
+  await assert.rejects(decide(["meetings:read", "tasks:write"]), /only supports read/);
+  const consent = await decide(BOARD_SCOPES) as Completion;
+  const token = await tokensFor(flow, (await complete(consent, flow, FF)).location, url);
+  for (const other of ["/mcp", "/mcp/board", "/mcp/firstform.test", "/mcp/board/portal.ddc.test"]) {
+    assert.equal((await rpc(other, token)).status, 401, other);
+  }
+  const list = JSON.parse((await rpc(path, token)).text).result.tools;
+  assert.deepEqual(new Set(list.map((tool: { name: string }) => tool.name)), new Set(BOARD_TOOLS));
+  assert.equal(list.filter((entry: any) => entry._meta?.["openai/profile"]).length, 1);
+  const getProfile = async (args = {}) => JSON.parse((await rpc(path, token, "tools/call", { name: "get_profile", arguments: args })).text).result;
+  const profile = (await getProfile()).structuredContent;
+  assert.deepEqual(Object.keys(profile).sort(), ["id", "nickname"]);
+  assert.equal(profile.nickname, "First Form");
+  assert.match(profile.id, /^[0-9a-f]{64}$/);
+  assert.equal((await getProfile({ userId: "other" })).isError, true);
+  await test.run(ctx => ctx.db.patch(ffId, { name: "Updated label" }));
+  assert.deepEqual((await getProfile()).structuredContent, { id: profile.id, nickname: "Updated label" });
+  const uri = list.find((tool: { name: string }) => tool.name === "get_governance_snapshot")._meta.ui.resourceUri;
+  assert.match((await rpc(path, token, "resources/read", { uri })).text, /Board brief/);
+  assert.match((await rpc(path, token, "tools/call", { name: "create_governance_tasks" })).text, /Unknown tool/);
+  const meetingId = await test.run(ctx => ctx.db.insert("meetings", {
+    societyId: ffId, type: "Board", title: "Board meeting", electronic: false, scheduledAt: "2025-01-01", status: "Held", attendeeIds: [],
+  }));
+  const meeting = JSON.parse((await rpc(path, token, "tools/call", { name: "get_meeting", arguments: { meetingId } })).text).result;
+  assert.equal(meeting.isError, false, JSON.stringify(meeting));
+  assert.deepEqual(meeting.structuredContent.restricted, [], "meeting and minutes can share a single budget");
+  const brief = async () => {
+    const result = JSON.parse((await rpc(path, token, "tools/call", { name: "get_governance_snapshot" })).text).result;
+    assert.equal(result.isError, false, JSON.stringify(result).slice(0,300));
+    return result.structuredContent;
+  };
+  await test.run(async ctx => {
+    for (let i = 0; i < 120; i++) {
+      await ctx.db.insert("filings", { societyId: ffId, dueDate: "2099-01-01", kind: "Outside window", status: "Open" });
+    }
+    await ctx.db.insert("filings", { societyId: ffId, dueDate: "2020-01-01", kind: "Annual filing", status: "Open" });
+  });
+  const within = await brief();
+  assert.deepEqual(within.unavailableResources, [], "indexed date bound excludes distant records");
+  assert.equal(within.attention.overdueFilings.length, 1);
+  assert.deepEqual(within.summaryCounts, {});
+  assert.match(within.notice, /Compliance rules were not evaluated/);
+  const oversized = await test.run(async ctx => {
+    return ctx.db.insert("filings", { societyId: ffId, dueDate: "2010-01-01", kind: "Oversized", status: "Open", notes: "X".repeat(530000) });
+  });
+  assert.deepEqual((await brief()).unavailableResources, ["filings"], "one large record triggers the byte limit");
+  await test.run(ctx => ctx.db.delete(oversized));
+  await test.run(async ctx => {
+    for (let i = 0; i < 110; i++) {
+      await ctx.db.insert("filings", { societyId: ffId, dueDate: "2021-01-01", kind: "Large section", status: "Open" });
+    }
+  });
+  const limited = await brief();
+  assert.deepEqual(limited.unavailableResources, ["filings"]);
+  assert.deepEqual(limited.attention.overdueFilings, [], "an oversized section cannot leak partial results");
+  await test.run(async ctx => {
+    for (let i = 0; i < 50; i++) {
+      await ctx.db.insert("meetings", { societyId: ffId, title: "問".repeat(200), location: "字".repeat(200), type: "Board",
+        electronic: false, scheduledAt: "2023-05-15", status: "Held", attendeeIds: [] });
+    }
+  });
+  const meetings = async (limit: number) => JSON.parse((await rpc(path, token, "tools/call",
+    { name: "list_meetings", arguments: { limit } })).text).result;
+  assert.match((await meetings(50)).content[0].text, /result is too large/, "UTF-8 result byte limit");
+  assert.equal((await meetings(1)).isError, false);
+  const grants = await test.run(ctx => ctx.db.query("agentGrants").collect());
+  assert.ok(grants.some((grant) => grant.societyId === ffId && grant.kind === "oauth" && !grant.boardResource && !grant.revokedAtISO));
+  const board = grants.find((grant) => grant.boardResource === url)!;
+  await test.run(ctx => ctx.db.patch(board._id, { rateWindowCount: 20, rateWindowStartMs: Math.floor(Date.now()/60000)*60000 }));
+  assert.equal((await rpc(path, token)).status, 429);
+}
+
+console.log("Societyer Board isolation, read budgets and OAuth checks passed.");
 console.log("MCP OAuth origin checks passed: per-origin metadata and challenges, each origin's own consent page, completion only from the bound origin, untrusted hints refused, no-hint and override unchanged, token audience per URL, Settings URL per origin.");
