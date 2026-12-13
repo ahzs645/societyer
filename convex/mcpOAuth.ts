@@ -25,9 +25,9 @@ import { liveSessions, revokeFamily, touchFamily } from "./lib/oauthSessions";
 import { assertMembershipStatus, requireSocietyMembership } from "../shared/functions/access";
 import { insertAgentAudit } from "../shared/functions/aiAgents";
 import { listPermissionsForRole } from "../shared/functions/permissions";
-import { BOARD_DEFAULT_SCOPES, BOARD_SCOPES, BOARD_TOOLS, isBoardResource } from "../shared/mcp/board";
+import { BOARD_DEFAULT_SCOPES, BOARD_SCOPES, BOARD_TOOLS, isBoardResource, isFullResource } from "../shared/mcp/board";
 import { linkedIdentityKeys, membershipsForIdentities } from "../shared/functions/identity";
-import { CONNECTOR_SCOPES } from "../shared/mcp/connectorPolicy";
+import { CONNECTOR_SCOPES, FULL_SCOPES, FULL_TOOLS } from "../shared/mcp/connectorPolicy";
 import {
   ACCESS_TOKEN_SECONDS,
   AUTHORIZATION_CODE_SECONDS,
@@ -274,6 +274,7 @@ export const consentContext = internalQuery({
     const client = await clientById(ctx, request.clientId);
     if (!client) return { status: "not_found" as const, client: null, workspaces: [], requestedScopes: [] };
     const board = isBoardResource(request.resource);
+    const full = isFullResource(request.resource);
     const workspaces: ConsentWorkspace[] = [];
     for (const { user, society } of memberships) {
       const held: readonly string[] = listPermissionsForRole(String(user.role));
@@ -283,10 +284,10 @@ export const consentContext = internalQuery({
         name: society.name,
         role: String(user.role),
         connectorsEnabled: await connectorsEnabled(ctx, society._id),
-        scopeOptions: CONNECTOR_SCOPES.filter((scope) => !board || BOARD_SCOPES.includes(scope.permission)).map((scope) => ({
+        scopeOptions: (full ? FULL_SCOPES : CONNECTOR_SCOPES).filter((scope) => !board || BOARD_SCOPES.includes(scope.permission)).map((scope) => ({
           ...scope, held: held.includes(scope.permission),
           ...(board && scope.permission === "minutes:read" ? { label: "Meeting minutes", description: "Draft and approved minutes. No transcripts or in-camera material." } : {}),
-          ...(board && scope.permission === "society:read" ? { description: "A limited board overview of the records you select." } : {}),
+          ...((board || full) && scope.permission === "society:read" ? { description: "A limited board overview of the records you select." } : {}),
         })),
         ...(existing ? { connectedScopes: existing.scopes, connectedSessions: (await liveSessions(ctx, existing._id, nowMs)).length } : {}),
       });
@@ -305,7 +306,8 @@ export const consentContext = internalQuery({
         redirectHost: redirectHost(request.redirectUri),
         loopback: isLoopbackRedirect(request.redirectUri),
       },
-      requestedScopes: board ? request.requestedScopes.filter((scope) => BOARD_DEFAULT_SCOPES.includes(scope)) : request.requestedScopes,
+      connectionMode: full ? "full" : board ? "board" : "general",
+      requestedScopes: board || full ? request.requestedScopes.filter((scope) => BOARD_DEFAULT_SCOPES.includes(scope)) : request.requestedScopes,
       expiresAtMs: request.expiresAtMs,
       /** Where this request must be decided; the page refuses to offer a decision anywhere else. */
       consentOrigin: boundConsentOrigin(request),
@@ -319,7 +321,8 @@ async function liveOAuthGrant(ctx: QueryCtx, societyId: Id<"societies">, userId:
     .withIndex("by_society_user_client", (q) => q.eq("societyId", societyId).eq("userId", userId).eq("oauthClientId", clientId))
     .collect();
   const boardResource = isBoardResource(resource) ? resource : undefined;
-  return grants.find((grant) => grant.boardResource === boardResource && grant.kind === "oauth" && !grant.revokedAtISO && Date.parse(grant.expiresAtISO) > nowMs) ?? null;
+  const fullResource = isFullResource(resource) ? resource : undefined;
+  return grants.find((grant) => grant.boardResource === boardResource && grant.fullResource === fullResource && grant.kind === "oauth" && !grant.revokedAtISO && Date.parse(grant.expiresAtISO) > nowMs) ?? null;
 }
 
 /**
@@ -383,7 +386,7 @@ function scopeProblem(scopes: readonly string[], role: string, resource: string)
     return "Societyer Board only supports read access.";
   }
   const held: readonly string[] = listPermissionsForRole(role);
-  const known = CONNECTOR_SCOPES.map((scope) => scope.permission);
+  const known = (isFullResource(resource) ? FULL_SCOPES : CONNECTOR_SCOPES).map((scope) => scope.permission);
   if (!scopes.length) return "Choose at least one thing the app may read.";
   const unknown = scopes.filter((scope) => !known.includes(scope));
   if (unknown.length) return `AI connectors can't use ${unknown.join(", ")}.`;
@@ -506,7 +509,15 @@ export const completeDecision = internalMutation({
 
     const host = clientPublisherHost(client.clientId);
     const expiresAtISO = new Date(nowMs + OAUTH_GRANT_DAYS * DAY_MS).toISOString();
-    const existing = await liveOAuthGrant(ctx, societyId, userId, client.clientId, nowMs, request.resource);
+    let existing = await liveOAuthGrant(ctx, societyId, userId, client.clientId, nowMs, request.resource);
+    // Changing Full permissions starts a distinct grant. Earlier access and
+    // refresh tokens must never inherit broader permissions from a reconnect.
+    if (existing?.fullResource && (existing.scopes.length !== decision.scopes.length ||
+      existing.scopes.some(scope => !decision.scopes!.includes(scope)))) {
+      await ctx.db.patch(existing._id, { revokedAtISO: new Date(nowMs).toISOString(), revokedByUserId: userId });
+      await audit(societyId, "oauth_grant_revoked", "Replaced Full permissions.", { grantId: existing._id });
+      existing = null;
+    }
     let grantId: Id<"agentGrants">;
     if (existing) {
       grantId = existing._id;
@@ -523,6 +534,7 @@ export const completeDecision = internalMutation({
         kind: "oauth",
         name: client.clientName,
         ...(isBoardResource(request.resource) ? { boardResource: request.resource, allowedTools: [...BOARD_TOOLS] } : {}),
+        ...(isFullResource(request.resource) ? { fullResource: request.resource, allowedTools: [...FULL_TOOLS] } : {}),
         oauthClientId: client.clientId,
         ...(host ? { oauthClientHost: host } : {}),
         scopes: decision.scopes,
@@ -768,7 +780,7 @@ export const authorizeAccessToken = internalMutation({
     if (row.accessExpiresAtMs <= nowMs) return { ...unknown, message: "This access token has expired. Refresh it." };
     const target = resource ?? config.resource;
     // Keep legacy tokens working on the original per-portal endpoints only.
-    const legacy = row.resource === config.resource && !isBoardResource(target);
+    const legacy = row.resource === config.resource && !isBoardResource(target) && !isFullResource(target);
     if (row.resource !== target && !legacy) return { ...unknown, message: "This access token was issued for another resource." };
     const admitted = await admitGrant(ctx, await ctx.db.get(row.grantId), nowMs);
     if (admitted.ok) await touchFamily(ctx, row.familyId, nowMs);

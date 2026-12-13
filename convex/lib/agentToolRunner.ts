@@ -24,6 +24,10 @@ import * as commitments from "../../shared/functions/commitments";
 import * as dashboard from "../../shared/functions/dashboard";
 import * as deadlines from "../../shared/functions/deadlines";
 import * as documents from "../../shared/functions/documents";
+import * as grants from "../../shared/functions/grants";
+import * as insurance from "../../shared/functions/insurance";
+import { mcpOAuthConfig, mcpResource } from "../../shared/mcp/oauth";
+import { checkDraftTargets } from "../../shared/functions/aiAgents";
 import * as filings from "../../shared/functions/filings";
 import * as meetings from "../../shared/functions/meetings";
 import * as meetingNotes from "../../shared/functions/meetingNotes";
@@ -31,6 +35,7 @@ import * as minutes from "../../shared/functions/minutes";
 import * as tasks from "../../shared/functions/tasks";
 import * as transcripts from "../../shared/functions/transcripts";
 import { convexPortableDb } from "./portable";
+import { normalizeModuleSettings } from "../../src/lib/modules";
 import { isDeletionPending } from "../../shared/workspaceDeletionLock";
 
 /**
@@ -50,6 +55,13 @@ export const AGENT_TOOL_FUNCTIONS: readonly PortableFunctionDef[] = [
   definePortableQuery({ name: "documents:get", handler: documents.getPortable }),
   definePortableQuery({ name: "tasks:list", handler: tasks.tasksList }),
   definePortableQuery({ name: "commitments:list", handler: commitments.listPortable }),
+  definePortableQuery({ name: "grants:list", handler: grants.listPortable }),
+  definePortableQuery({ name: "grants:reports", handler: grants.reportsPortable }),
+  definePortableQuery({ name: "insurance:list", handler: insurance.listPortable }),
+  definePortableMutation({ name: "insurance:createRenewal", handler: insurance.createRenewalPortable }),
+  definePortableMutation({ name: "grants:upsertReport", handler: grants.upsertReportPortable }),
+  definePortableMutation({ name: "documents:create", handler: documents.createPortable }),
+  definePortableMutation({ name: "deadlines:create", handler: deadlines.createPortable }),
   definePortableMutation({ name: "tasks:create", handler: tasks.taskCreate }),
   // Meeting notes tools (shared/agentTools/tools/meetingNotes.ts).
   definePortableQuery({ name: "meetings:notesSkillContext", handler: meetingNotes.notesSkillContextPortable }),
@@ -120,7 +132,13 @@ export async function grantAccess(ctx: QueryCtx, grant: Doc<"agentGrants"> | nul
     return denied(401, "invalid_token", "The person who created this token is no longer an active member of the workspace.");
   }
   const rolePermissions = [...listPermissionsForRole(String(user.role))];
-  const permissions = effectiveConnectorPermissions(rolePermissions, grant.scopes);
+  const modules = normalizeModuleSettings(society);
+  const permissions = effectiveConnectorPermissions(rolePermissions, grant.scopes).filter(permission => {
+    if (!grant.fullResource) return true;
+    if (permission.startsWith("grants:")) return modules.grants;
+    if (permission.startsWith("financials:")) return modules.insurance;
+    return true;
+  });
   return { ok: true, grant, user, society, permissions, rolePermissions };
 }
 
@@ -154,7 +172,8 @@ export async function runConnectorTool(ctx: QueryCtx | MutationCtx, args: RunToo
   if (boardOnly && (tool.kind !== "read" || !BOARD_TOOLS.some((name) => name === tool.name))) {
     throw new ConvexError<ToolFailure>({ code: "permission_denied", message: "This tool is unavailable on Societyer Board." });
   }
-  const snapshot = boardOnly && tool.name === "get_governance_snapshot";
+  const bounded = boardOnly || !!access.grant.fullResource;
+  const snapshot = bounded && tool.name === "get_governance_snapshot";
   const makeRuntime = (budget?: BoardReadBudget) => new PortableRuntime({
     db: convexPortableDb(ctx.db, budget),
     capabilities: makeCapabilities({}),
@@ -163,7 +182,7 @@ export async function runConnectorTool(ctx: QueryCtx | MutationCtx, args: RunToo
   // Separate quarters of the budget let a small section succeed even when a
   // different one cannot be read in full. All normal access rules still run.
   let sections = 4;
-  const sharedBudget = boardOnly && !snapshot ? new BoardReadBudget(1) : undefined;
+  const sharedBudget = bounded && !snapshot ? new BoardReadBudget(1) : undefined;
   const boardRuntime: Pick<PortableRuntime, "runQuery" | "runMutation"> = {
     async runQuery<T>(name: string, args: Record<string, unknown>) {
       if (snapshot && --sections < 0) throw limitError();
@@ -174,8 +193,8 @@ export async function runConnectorTool(ctx: QueryCtx | MutationCtx, args: RunToo
     },
     async runMutation() { throw new AgentToolError("permission_denied", "Societyer Board is read only."); },
   };
-  const portableAdapter = createPortableAgentAdapter(boardOnly ? boardRuntime : makeRuntime(), {
-    boardOnly,
+  const portableAdapter = createPortableAgentAdapter(bounded ? boardRuntime : makeRuntime(), {
+    boardOnly, bounded,
     surface: "remote",
     workspace: {
       id: access.society._id,
@@ -192,7 +211,7 @@ export async function runConnectorTool(ctx: QueryCtx | MutationCtx, args: RunToo
     : portableAdapter;
   try {
     const result = JSON.stringify(await tool.run(args.input, adapter));
-    if (boardOnly && new TextEncoder().encode(result).length > BOARD_MAX_RESULT_BYTES) {
+    if (bounded && new TextEncoder().encode(result).length > BOARD_MAX_RESULT_BYTES) {
       throw new AgentToolError("read_limit", "The result is too large. Ask for fewer items or open the record in Societyer.");
     }
     return result;
@@ -201,7 +220,7 @@ export async function runConnectorTool(ctx: QueryCtx | MutationCtx, args: RunToo
   }
 }
 
-const limitError = () => new AgentToolError("read_limit", "This section exceeds the board reading limit. Open it in Societyer.");
+const limitError = () => new AgentToolError("read_limit", "This section exceeds the connection’s reading limit. Open it in Societyer.");
 
 /** Per call, across portable data reads including joins and privacy checks.
  * The row crossing a byte threshold is charged before it can enter results. */
@@ -245,6 +264,7 @@ function appOrigin(): string | undefined {
  */
 async function proposeConnectorDraft(ctx: MutationCtx, access: GrantAccess, proposal: AgentToolDraftProposal, nowMs: number) {
   const now = new Date(nowMs).toISOString();
+  await checkDraftTargets(portableReader(ctx, connectorPrincipal(access.grant)), access.society._id, proposal.toolName, proposal.input);
   const draftId = await ctx.db.insert("aiToolDrafts", {
     societyId: access.grant.societyId,
     agentKey: CONNECTOR_AGENT_KEY,
@@ -266,6 +286,9 @@ async function proposeConnectorDraft(ctx: MutationCtx, access: GrantAccess, prop
     actorUserId: access.user._id,
   });
   const approvePath = toolDraftApprovalPath(draftId, access.grant.societyId);
-  const origin = appOrigin();
+  const config = mcpOAuthConfig(process.env);
+  const origin = access.grant.fullResource
+    ? config && mcpResource(config, access.grant.fullResource)?.appOrigin
+    : appOrigin();
   return { draftId, approvePath, ...(origin ? { approveUrl: `${origin}${approvePath}` } : {}) };
 }

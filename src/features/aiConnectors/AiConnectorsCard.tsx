@@ -33,6 +33,7 @@ type ConnectorGrant = {
   scopes: string[];
   allowedTools?: string[];
   boardOnly?: boolean;
+  fullAccess?: boolean;
   createdAtISO: string;
   expiresAtISO: string;
   lastUsedAtISO?: string;
@@ -46,6 +47,7 @@ type ConnectorOverview = {
   canManageWorkspace: boolean;
   endpointUrl: string | null;
   boardEndpointUrl?: string | null;
+  fullEndpointUrl?: string | null;
   oauthAvailable: boolean;
   scopeOptions: ConnectorScope[];
   defaultScopes: string[];
@@ -125,6 +127,7 @@ function GrantRow({ grant, connectorsEnabled, onRevoke, onRevokeSession }: {
         <div className="ai-connectors__grant-title">
           <strong>{grant.name}</strong>
           <Badge tone={status.tone}>{status.label}</Badge>
+          {grant.fullAccess && <Badge tone="neutral">Societyer Full</Badge>}
           {grant.boardOnly && <Badge tone="neutral">Board · Read only</Badge>}
           {grant.scopes.some((scope) => scope.endsWith(":write")) && <Badge tone="warn">Can propose changes</Badge>}
         </div>
@@ -372,6 +375,24 @@ export function AiConnectorsCard({ societyId }: { societyId: Id<"societies"> }) 
               <a href={`https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Societyer+Board&connectorUrl=${encodeURIComponent(overview.boardEndpointUrl)}`} target="_blank" rel="noopener noreferrer">add it to Claude</a>.
             </span>
             <span className="muted">Try “What needs our board’s attention in the next 30 days?” Disconnect at any time under connected apps.</span>
+          </section>
+        )}
+
+        {overview.enabled && overview.fullEndpointUrl && (
+          <section className="col" style={{ gap: 8 }} aria-label="Societyer Full">
+            <strong>Societyer Full · Read and propose changes</strong>
+            <span>Choose the records your AI can read and the changes it can propose. Tasks, meeting edits, documents,
+              deadlines, grant reports and insurance renewals require human approval.</span>
+            <div className="ai-connectors__reveal">
+              <code className="ai-connectors__token mono">{overview.fullEndpointUrl}</code>
+              <CopyButton value={overview.fullEndpointUrl} label="Full URL" />
+            </div>
+            <span>
+              Add this URL as a separate OAuth connection in <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">ChatGPT Plugins</a>{" "}
+              or <a href={`https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Societyer+Full&connectorUrl=${encodeURIComponent(overview.fullEndpointUrl)}`} target="_blank" rel="noopener noreferrer">Claude</a>.
+              {" "}Review proposals in the <a href="/app/agent-tools">approval inbox</a>.
+            </span>
+            <a href={overview.fullEndpointUrl + "/openapi.json"} target="_blank" rel="noopener noreferrer">OpenAPI 3.1 specification</a>
           </section>
         )}
 

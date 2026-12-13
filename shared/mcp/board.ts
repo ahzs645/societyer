@@ -17,6 +17,17 @@ export function isBoardResource(resource: string): boolean {
   return path === "/mcp/board" || path.startsWith("/mcp/board/");
 }
 
+export function isFullResource(resource: string): boolean {
+  const path = new URL(resource).pathname;
+  return path === "/mcp/full" || path.startsWith("/mcp/full/");
+}
+
+export function fullUrl(endpoint: string): string {
+  const url = new URL(endpoint);
+  url.pathname = url.pathname.replace(/^\/mcp(?=\/|$)/, "/mcp/full");
+  return url.toString();
+}
+
 export function boardUrl(endpoint: string): string {
   const url = new URL(endpoint);
   url.pathname = url.pathname.replace(/^\/mcp(?=\/|$)/, "/mcp/board");

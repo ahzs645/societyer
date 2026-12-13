@@ -25,6 +25,7 @@ export const agentConnectorTables = {
     oauthClientHost: v.optional(v.string()),
     /** Read-only board grants are distinct from the same client's general grants. */
     boardResource: v.optional(v.string()),
+    fullResource: v.optional(v.string()),
     scopes: v.array(v.string()),
     allowedTools: v.optional(v.array(v.string())),
     createdAtISO: v.string(),

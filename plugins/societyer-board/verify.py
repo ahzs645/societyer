@@ -5,10 +5,11 @@ from urllib.parse import parse_qs, urlsplit
 import zipfile
 import re
 import sys
-from build import NAME, SCOPES, parse_address
+from build import plugin_name, SCOPES, parse_address
 
 root = Path(sys.argv[1] if len(sys.argv)>1 else "pilot")
-skills = {"board-brief", "meeting-follow-up"}
+[NAME] = [p.name for p in (root/"openai"/"plugins").iterdir() if p.is_dir()]
+skills = {"workspace-review","prepare-changes"} if NAME=="societyer-full" else {"board-brief", "meeting-follow-up"}
 urls = set()
 for platform, layout in [("claude","claude"),("openai","codex")]:
     plugin = root/platform/"plugins"/NAME
@@ -29,6 +30,7 @@ for platform, layout in [("claude","claude"),("openai","codex")]:
         assert list(servers)==["societyer"]
         server=servers["societyer"]
         url=parse_address(server["url"])
+        assert NAME == plugin_name(url)
         urls.add(url)
         if platform=="openai":
             assert manifest["mcpServers"]=="./.mcp.json" and manifest["skills"]=="./skills/"

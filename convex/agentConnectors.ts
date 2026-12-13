@@ -31,7 +31,7 @@ import {
   validateGrantRequest,
   type ValidGrantRequest,
 } from "../shared/mcp/connectorPolicy";
-import { boardUrl } from "../shared/mcp/board";
+import { boardUrl, fullUrl } from "../shared/mcp/board";
 import { mcpOAuthConfig, mcpServerUrlFor } from "../shared/mcp/oauth";
 
 const AGENT_KEY = "mcp_connector";
@@ -47,6 +47,7 @@ function publicGrant(grant: Doc<"agentGrants">) {
     _id: grant._id,
     kind: grant.kind ?? "token",
     name: grant.name,
+    ...(grant.fullResource ? { fullAccess: true } : {}),
     ...(grant.boardResource ? { boardOnly: true } : {}),
     ...(grant.tokenHint ? { tokenHint: grant.tokenHint } : {}),
     ...(grant.oauthClientHost ? { clientHost: grant.oauthClientHost } : {}),
@@ -92,6 +93,7 @@ export const overview = authorizedQuery("agentConnectors:overview", query)({
     return {
       enabled: await connectorsEnabled(ctx, societyId),
       canManageWorkspace,
+      fullEndpointUrl: oauth ? fullUrl(mcpServerUrlFor(oauth, origin)) : null,
       boardEndpointUrl: oauth ? boardUrl(mcpServerUrlFor(oauth, origin)) : null,
       endpointUrl: oauth ? mcpServerUrlFor(oauth, origin) : siteUrl ? `${siteUrl.replace(/\/+$/, "")}/mcp` : null,
       /** Whether claude.ai, ChatGPT and other OAuth clients can connect without a token. */

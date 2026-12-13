@@ -34,7 +34,7 @@ export function AgentToolsPage() {
   const workspace = params.get("workspace");
   const target = workspace && workspace !== society._id ? societies?.find(item => item._id === workspace) : undefined;
   const wrongWorkspace = !!workspace && workspace !== society._id;
-  const canReview = can("tasks:write");
+  const canReview = canActAs(role as Role | null, "Director") && (can("tasks:write") || can("meetings:write") || can("documents:write") || can("financials:write") || can("deadlines:write") || can("grants:write"));
   const connectorTab = params.get("section") === "connectors";
   return (
     <SettingsShell title="Agent tools">
@@ -59,7 +59,7 @@ export function AgentToolsPage() {
           {error && <p role="alert">{error}</p>}
         </div>
         : canReview ? <ApprovalInbox key={society._id} societyId={society._id} canDecide={canActAs(role as Role | null, "Director")} focus={params.get("draft")} />
-        : <p>Approval drafts require access to manage tasks in this workspace.</p>}
+        : <p>Only authorized reviewers can open the approval inbox for this workspace.</p>}
     </SettingsShell>
   );
 }

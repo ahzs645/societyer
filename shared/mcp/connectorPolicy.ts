@@ -7,7 +7,7 @@
  * creator's current role permissions intersected with the token's scopes, so
  * a demotion or removal narrows or ends access at once. See docs/mcp-connector.md.
  */
-import { AGENT_TOOLS, agentToolsFor, toolRunsOn, type AgentTool } from "../agentTools";
+import { AGENT_TOOLS, operationsTools, agentToolsFor, toolRunsOn, type AgentTool } from "../agentTools";
 
 export const CONNECTOR_TOKEN_PREFIX = "soc_mcp_";
 /** 32 random bytes, base64url without padding. */
@@ -27,6 +27,12 @@ export type ConnectorScopeKind = "read" | "write";
 export type ConnectorScope = { permission: string; kind: ConnectorScopeKind; label: string; description: string };
 
 const SCOPE_TEXT: Record<string, { label: string; description: string }> = {
+  "grants:read": { label: "Grant deadlines", description: "Grant names, funders, due dates and reporting status." },
+  "grants:write": { label: "Schedule grant reports", description: "Propose a new report date for approval. Nothing is sent to a funder." },
+  "financials:read": { label: "Insurance renewals", description: "Insurance types, insurers and renewal dates only. No accounting ledger or policy numbers." },
+  "financials:write": { label: "Record an insurance renewal", description: "Propose a new policy term for approval. No payments or purchases." },
+  "deadlines:write": { label: "Add deadlines", description: "Propose an open deadline for approval." },
+  "documents:write": { label: "Add text documents", description: "Propose a new document for approval. No attachments or external publishing." },
   "society:read": { label: "Workspace overview", description: "The governance snapshot: compliance flags and what needs attention." },
   "meetings:read": { label: "Meetings", description: "Meeting dates, titles and status." },
   "minutes:read": { label: "Minutes and transcripts", description: "Draft and approved minutes and motions, and working transcripts if your role keeps the minutes. In-camera sessions stay hidden." },
@@ -44,7 +50,7 @@ function unique(values: readonly string[]): string[] {
 }
 
 function remoteTools(): AgentTool[] {
-  return AGENT_TOOLS.filter((tool) => toolRunsOn(tool, "remote"));
+  return AGENT_TOOLS.filter((tool) => toolRunsOn(tool, "remote") && !operationsTools.includes(tool));
 }
 
 /** Permissions the remote read tools use. A read-only token holds a subset of these. */
@@ -61,6 +67,18 @@ export const CONNECTOR_SCOPES: readonly ConnectorScope[] = Object.freeze([
   ...CONNECTOR_READ_SCOPES.map((permission) => scope(permission, "read")),
   ...CONNECTOR_WRITE_SCOPES.map((permission) => scope(permission, "write")),
 ]);
+
+// The generic connection and personal tokens keep their original scope set.
+// Additional register permissions are opt-in on an isolated Full OAuth grant.
+export const FULL_SCOPES = [
+  ...CONNECTOR_SCOPES,
+  ...unique(operationsTools.flatMap(tool => tool.requires)).map(permission => scope(permission, permission.endsWith(":read") ? "read" : "write")),
+];
+export const FULL_TOOLS = [
+  "get_profile", "get_governance_snapshot", "list_meetings", "get_meeting", "get_transcript", "get_meeting_notes_context",
+  "add_meeting_action_items", "name_transcript_speakers", "search_documents", "get_document", "list_tasks", "list_deadlines",
+  "list_commitments", "create_governance_tasks", ...operationsTools.map(tool => tool.name),
+];
 
 function scope(permission: string, kind: ConnectorScopeKind): ConnectorScope {
   const text = SCOPE_TEXT[permission] ?? { label: permission, description: permission };

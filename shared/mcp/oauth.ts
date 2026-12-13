@@ -16,8 +16,8 @@
  *   A request for that resource is approved on that origin's consent page,
  *   and its completion is accepted only from that origin (stored with it).
  */
-import { BOARD_DEFAULT_SCOPES, BOARD_SCOPES, isBoardResource } from "./board";
-import { CONNECTOR_READ_SCOPES, CONNECTOR_SCOPES, hashConnectorToken } from "./connectorPolicy";
+import { BOARD_DEFAULT_SCOPES, BOARD_SCOPES, isBoardResource, isFullResource } from "./board";
+import { CONNECTOR_READ_SCOPES, FULL_SCOPES, hashConnectorToken } from "./connectorPolicy";
 
 export const OAUTH_ACCESS_TOKEN_PREFIX = "soc_mat_";
 export const OAUTH_REFRESH_TOKEN_PREFIX = "soc_mrt_";
@@ -190,12 +190,13 @@ export function mcpResource(config: McpOAuthConfig, value: string): McpResourceT
   const normalized = trimSlash(`${url.origin}${url.pathname}`);
   if (normalized === config.resource || normalized === config.issuer) return defaultTarget(config);
   if (!normalized.startsWith(`${config.resource}/`)) return null;
-  if (isBoardResource(normalized)) {
-    const host = normalized.slice(`${config.resource}/board`.length);
+  if (isBoardResource(normalized) || isFullResource(normalized)) {
+    const prefix = config.resource + (isBoardResource(normalized) ? "/board" : "/full");
+    const host = normalized.slice(prefix.length);
     const origin = host && appOriginForHost(config, host.slice(1));
     if (host && !origin) return null;
     const base = origin ? originTarget(config, origin) : defaultTarget(config);
-    const resource = `${config.resource}/board${origin ? "/" + new URL(origin).host : ""}`;
+    const resource = `${prefix}${origin ? "/" + new URL(origin).host : ""}`;
     return { ...base, resource, resourceMetadataUrl: metadataUrlFor(config.issuer, resource) };
   }
   const origin = appOriginForHost(config, normalized.slice(config.resource.length + 1));
@@ -227,9 +228,9 @@ export function protectedResourceMetadata(config: McpOAuthConfig, target: McpRes
   return {
     resource: target.resource,
     authorization_servers: [config.issuer],
-    scopes_supported: isBoardResource(target.resource) ? [...BOARD_SCOPES] : [...CONNECTOR_READ_SCOPES],
+    scopes_supported: isBoardResource(target.resource) ? [...BOARD_SCOPES] : isFullResource(target.resource) ? FULL_SCOPES.map(scope => scope.permission) : [...CONNECTOR_READ_SCOPES],
     bearer_methods_supported: ["header"],
-    resource_name: isBoardResource(target.resource) ? "Societyer Board" : "Societyer",
+    resource_name: isBoardResource(target.resource) ? "Societyer Board" : isFullResource(target.resource) ? "Societyer Full" : "Societyer",
   };
 }
 
@@ -247,7 +248,7 @@ export function authorizationServerMetadata(config: McpOAuthConfig) {
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
     revocation_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
-    scopes_supported: [...CONNECTOR_SCOPES.map((scope) => scope.permission), "offline_access"],
+    scopes_supported: [...FULL_SCOPES.map((scope) => scope.permission), "offline_access"],
     client_id_metadata_document_supported: true,
     authorization_response_iss_parameter_supported: true,
   };
@@ -258,7 +259,7 @@ export function bearerChallenge(target: Pick<McpResourceTarget, "resourceMetadat
   const parts = [
     'Bearer realm="societyer-mcp"',
     `resource_metadata="${target.resourceMetadataUrl}"`,
-    `scope="${(target.resource && isBoardResource(target.resource) ? BOARD_DEFAULT_SCOPES : CONNECTOR_READ_SCOPES).join(" ")}"`,
+    `scope="${(target.resource && (isBoardResource(target.resource) || isFullResource(target.resource)) ? BOARD_DEFAULT_SCOPES : CONNECTOR_READ_SCOPES).join(" ")}"`,
   ];
   if (error) parts.push(`error="${error.error}"`, `error_description="${error.description.replace(/["\\]/g, "'")}"`);
   return parts.join(", ");
@@ -427,7 +428,7 @@ export function throttleIpKey(ip: string): string {
 
 /** Connector scopes named in a `scope` parameter. Unknown values are dropped; none known means the read set. */
 export function requestedConnectorScopes(scope: string | null | undefined): string[] {
-  const known = new Set(CONNECTOR_SCOPES.map((entry) => entry.permission));
+  const known = new Set(FULL_SCOPES.map((entry) => entry.permission));
   const named = (scope ?? "").split(/\s+/).filter(Boolean);
   const chosen = [...new Set(named.filter((value) => known.has(value)))];
   return chosen.length ? chosen : [...CONNECTOR_READ_SCOPES];

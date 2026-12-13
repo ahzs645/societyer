@@ -9,7 +9,7 @@ const page = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Societyer Board · Connect to ChatGPT or Claude</title>
+<title>Societyer · Connect to ChatGPT or Claude</title>
 <style>
 *{box-sizing:border-box}
 body{background:#f7f6f0;color:#173e34;font:16px/1.55 system-ui,sans-serif;margin:0}
@@ -47,11 +47,11 @@ footer{margin-top:24px;border-top:1px solid #cfddd4;padding:16px 0}
 </head>
 <body>
 <main>
-<header><div><b aria-hidden="true">S</b>Societyer Board</div><span>Read-only connection</span></header>
+<header><div><b aria-hidden="true">S</b>Societyer</div><span>AI connections</span></header>
 <article>
 <section>
 <h1>Before the board meets</h1>
-<p>Ask ChatGPT or Claude what’s due, which meetings are coming up and what still needs a follow-up.</p>
+<p>Ask ChatGPT or Claude what’s due and what still needs a follow-up. With Full, you can also propose changes for review.</p>
 <aside>
 <small>Interactive example · Fictional records</small>
 <iframe title="Try the board brief" sandbox="allow-scripts"></iframe>
@@ -60,24 +60,31 @@ footer{margin-top:24px;border-top:1px solid #cfddd4;padding:16px 0}
 <section class="setup">
 <h2>Connect your workspace</h2>
 <p>Ask an Owner or Admin to turn on <strong>Settings → AI connectors</strong> in Societyer first.</p>
+<label for="mode">What do you want to do?</label>
+<select id="mode">
+<option value="board">Board · Read only</option>
+<option value="full">Full · Read and propose changes</option>
+</select>
+<small id="mode-info">Review meetings, tasks, deadlines and filings.</small>
 <label for="portal">Where do you sign in?</label>
 <select id="portal">
 <option value="">Choose your Societyer portal</option>
 <option value="portal.ddcnorth.com">DDC North · portal.ddcnorth.com</option>
 <option value="portal.1stform.ca">First Form · portal.1stform.ca</option>
 </select>
-<p role="status" id="status">Choose a portal to check its public Board address. No sign-in is required for this check.</p>
+<p role="status" id="status">Choose a portal to check the connection address. No sign-in is required for this check.</p>
 <div id="connection" hidden>
-<label for="endpoint">Board MCP server URL</label>
+<label for="endpoint">MCP server URL</label>
 <div class="copy"><input id="endpoint" readonly><button id="copy">Copy</button></div>
+<a hidden id="spec" target="_blank" rel="noopener noreferrer">OpenAPI 3.1 specification</a>
 </div>
 <ol>
 <li>Open <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">ChatGPT Plugins</a>. Choose <strong>+ → Add custom MCP server</strong>. Your workspace may require admin access or Developer mode.</li>
-<li>Name it <strong>Societyer Board</strong>. Paste the Board URL, select <strong>OAuth</strong>, review the prompt and choose <strong>Create as a plugin</strong>.</li>
-<li>Install and connect. Sign in on your Societyer portal, choose one workspace and approve only the reads you need.</li>
-<li>In a new chat, select <strong>@Societyer Board</strong> and ask “What needs our attention over the next 30 days?”</li>
+<li>Name it <strong class="name">Societyer Board</strong>. Paste the server URL, select <strong>OAuth</strong>, review the prompt and choose <strong>Create as a plugin</strong>.</li>
+<li>Install and connect. Sign in on your Societyer portal, choose one workspace and select only the permissions you need.</li>
+<li>In a new chat, select <strong>@<span class="name">Societyer Board</span></strong> and ask “What needs our attention over the next 30 days?”</li>
 </ol>
-<p id="alternative" hidden>Using Claude? <a id="claude" target="_blank" rel="noopener noreferrer">Add Societyer Board to Claude</a> and connect with the same sign-in.</p>
+<p id="alternative" hidden>Using Claude? <a id="claude" target="_blank" rel="noopener noreferrer">Add <span class="name">Societyer Board</span> to Claude</a> and connect with the same sign-in.</p>
 <small>Records you choose to share go to your AI provider. Never paste passwords or access tokens into chat. Disconnect in Societyer under AI connectors.</small>
 </section>
 </article>
@@ -88,7 +95,17 @@ const byId = id => document.getElementById(id);
 const portal = byId("portal"), endpoint = byId("endpoint"), statusBox = byId("status");
 let check;
 portal.value = "";
-portal.onchange = async () => {
+const mode = byId("mode");
+mode.value = new URLSearchParams(location.search).get("mode") === "full" ? "full" : "board";
+async function checkAddress() {
+  const full = mode.value === "full";
+  const title = full ? "Societyer Full" : "Societyer Board";
+  for (const label of document.querySelectorAll(".name")) label.textContent = title;
+  byId("mode-info").textContent = full
+    ? "You choose the permissions. Tasks, meeting edits, documents, deadlines, grant reports and renewals wait for approval in Societyer."
+    : "Review meetings, tasks, deadlines and filings without write access.";
+  byId("spec").hidden = true;
+  byId("spec").removeAttribute("href");
   check?.abort();
   const controller = check = new AbortController();
   const host = portal.value;
@@ -101,9 +118,9 @@ portal.onchange = async () => {
     statusBox.textContent = "Choose your Societyer portal.";
     return;
   }
-  const path = "/mcp/board/" + host;
+  const path = (full ? "/mcp/full/" : "/mcp/board/") + host;
   const url = "${issuer}" + path;
-  statusBox.textContent = "Checking the public Board address…";
+  statusBox.textContent = "Checking the public address…";
   const timeout = setTimeout(() => controller.abort(), 7000);
   try {
     const res = await fetch("${issuer}/.well-known/oauth-protected-resource" + path, {
@@ -112,22 +129,28 @@ portal.onchange = async () => {
     if (controller !== check) return;
     if (res.status === 404) {
       statusBox.dataset.state = "pending";
-      statusBox.textContent = "Board is awaiting activation on this portal. You can try the example now. Check back after your Societyer administrator deploys Board.";
+      statusBox.textContent = title + " is awaiting activation on this portal. Try the example while your administrator finishes setup.";
       return;
     }
     const data = await res.json();
     if (controller !== check) return;
-    if (!res.ok || data.resource !== url || data.resource_name !== "Societyer Board" ||
+    if (!res.ok || data.resource !== url || data.resource_name !== title ||
         !data.authorization_servers?.includes("${issuer}") || !data.scopes_supported?.includes("society:read") ||
-        data.scopes_supported.some(scope => !scope.endsWith(":read"))) throw new Error();
+        (full ? !data.scopes_supported.includes("tasks:write") : data.scopes_supported.some(scope => !scope.endsWith(":read")))) throw new Error();
+    if (full) {
+      byId("spec").href = url + "/openapi.json";
+      byId("spec").hidden = false;
+    }
     endpoint.value = url;
-    byId("claude").href = "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Societyer+Board&connectorUrl=" + encodeURIComponent(url);
+    byId("claude").href = "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=" + encodeURIComponent(title) + "&connectorUrl=" + encodeURIComponent(url);
     byId("connection").hidden = byId("alternative").hidden = false;
-    statusBox.textContent = "Board address verified. Copy it to start setup.";
+    statusBox.textContent = title + " address verified. Copy it to start setup.";
   } catch {
-    if (controller === check) statusBox.textContent = "Couldn’t verify the Board URL. Select your portal again to retry.";
+    if (controller === check) statusBox.textContent = "Couldn’t verify this URL. Select your portal again to retry.";
   } finally { clearTimeout(timeout); }
-};
+}
+portal.onchange = mode.onchange = checkAddress;
+void checkAddress();
 byId("copy").onclick = async () => {
   try {
     await navigator.clipboard.writeText(endpoint.value);
@@ -170,7 +193,7 @@ export default {
       headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "public, max-age=300",
-        "Content-Security-Policy": `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self' about:; frame-ancestors 'none'; connect-src ${issuer}/.well-known/oauth-protected-resource/mcp/board/; base-uri 'none'; form-action 'none'`,
+        "Content-Security-Policy": `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self' about:; frame-ancestors 'none'; connect-src ${issuer}/.well-known/oauth-protected-resource/mcp/board/ ${issuer}/.well-known/oauth-protected-resource/mcp/full/; base-uri 'none'; form-action 'none'`,
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
       },

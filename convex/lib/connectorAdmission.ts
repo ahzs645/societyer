@@ -19,7 +19,7 @@ export async function admitGrant(ctx: MutationCtx, grant: Doc<"agentGrants"> | n
   const access = await grantAccess(ctx, grant, nowMs);
   if (!access.ok) return access;
   const configured = rateLimitPerMinute(process.env);
-  const limit = access.grant.boardResource ? Math.min(configured, BOARD_REQUESTS_PER_MINUTE) : configured;
+  const limit = access.grant.boardResource || access.grant.fullResource ? Math.min(configured, BOARD_REQUESTS_PER_MINUTE) : configured;
   const windowStart = Math.floor(nowMs / RATE_LIMIT_WINDOW_MS) * RATE_LIMIT_WINDOW_MS;
   const count = access.grant.rateWindowStartMs === windowStart ? access.grant.rateWindowCount ?? 0 : 0;
   if (count >= limit) {
@@ -40,7 +40,7 @@ export async function admitGrant(ctx: MutationCtx, grant: Doc<"agentGrants"> | n
       societyId: access.grant.societyId,
       permissions: access.permissions,
       rolePermissions: access.rolePermissions,
-      ...(access.grant.boardResource ? {
+      ...(access.grant.boardResource || access.grant.fullResource ? {
         boardMembership: {
           id: String(access.user._id),
           ...(access.permissions.includes("society:read") ? { nickname: access.society.name.slice(0, 100) } : {}),

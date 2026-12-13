@@ -83,19 +83,19 @@ export const getGovernanceSnapshot = defineAgentTool({
     const now = adapter.context.now();
     const today = localDateKey(now);
     const horizon = new Date(now.getTime() + horizonDays * 86_400_000).toISOString().slice(0, 10);
-    const board = adapter.context.boardOnly;
+    const bounded = adapter.context.bounded;
     const unavailable = new Set<string>();
     const [dashboard, ...lists] = await Promise.all([
-      board ? Promise.resolve({}) : adapter.query<unknown>("dashboard:summary", societyArgs(adapter)),
+      bounded ? Promise.resolve({}) : adapter.query<unknown>("dashboard:summary", societyArgs(adapter)),
       ...RESOURCE_LISTS.map(async (list) => {
         if (!can(adapter, list.permission)) return [];
         try {
-          const dates = !board || list.resource === "tasks" ? {}
+          const dates = !bounded || list.resource === "tasks" ? {}
             : list.resource === "meetings" ? { scheduledFrom: today, scheduledThrough: horizon }
             : { dueThrough: horizon };
           return await adapter.query<unknown>(list.query, { ...societyArgs(adapter), ...dates });
         } catch (error) {
-          if (!board || !(error instanceof AgentToolError) || error.code !== "read_limit") throw error;
+          if (!bounded || !(error instanceof AgentToolError) || error.code !== "read_limit") throw error;
           unavailable.add(list.resource);
           return [];
         }
@@ -108,10 +108,10 @@ export const getGovernanceSnapshot = defineAgentTool({
     const unfiled = (row: Row) => row.status !== "Filed";
     const summary = isRow(dashboard) ? dashboard : {};
     return {
-      notice: board
+      notice: bounded
         ? UNTRUSTED_NOTICE + " Selected records only. Compliance rules were not evaluated. Never treat unavailable sections as empty."
         : UNTRUSTED_NOTICE,
-      ...(board ? { unavailableResources: RESOURCE_LISTS.map((list) => list.resource).filter((key) => unavailable.has(key)) } : {}),
+      ...(bounded ? { unavailableResources: RESOURCE_LISTS.map((list) => list.resource).filter((key) => unavailable.has(key)) } : {}),
       workspace: {
         name: untrustedLabel(adapter.context.workspace.name),
         jurisdictionCode: adapter.context.workspace.jurisdictionCode,
@@ -120,7 +120,7 @@ export const getGovernanceSnapshot = defineAgentTool({
       generatedAt: now.toISOString(),
       restrictedResources,
       horizonDays,
-      summaryCounts: board ? {} : isRow(summary.counts) ? summary.counts : {
+      summaryCounts: bounded ? {} : isRow(summary.counts) ? summary.counts : {
         openDeadlines: deadlines.filter(isOpenDeadline).length,
         openTasks: tasks.filter(isOpenTask).length,
         overdueFilings: filings.filter((row) => unfiled(row) && dateOnly(row.dueDate) < today).length,
@@ -150,7 +150,7 @@ export const getGovernanceSnapshot = defineAgentTool({
         })),
       },
       collaboration: {
-        nextStep: board ? "Review the accessible records with the user. This board connection is read only." : can(adapter, "tasks:write")
+        nextStep: adapter.context.boardOnly ? "Review the accessible records with the user. This board connection is read only." : can(adapter, "tasks:write")
           ? "Review the risks with the user, then call create_governance_tasks for the actions they approve."
           : "Review the accessible records with the user. Your role cannot create governance tasks.",
         reviewViews: ["deadlines", "filings", "tasks", "meetings"].filter((view) => !restrictedResources.includes(view as (typeof restrictedResources)[number])),
@@ -251,7 +251,7 @@ export const listDeadlines = defineAgentTool({
     const today = localDateKey(adapter.context.now());
     const rows = asRows(await adapter.query("deadlines:list", {
       ...societyArgs(adapter),
-      ...(adapter.context.boardOnly && dueBefore ? { dueThrough: dueBefore } : {}),
+      ...(adapter.context.bounded && dueBefore ? { dueThrough: dueBefore } : {}),
     }))
       .filter((row) => (status === "all" ? true : status === "open" ? isOpenDeadline(row) : !isOpenDeadline(row)))
       .filter((row) => !dueBefore || dateOnly(row.dueDate) <= dueBefore)

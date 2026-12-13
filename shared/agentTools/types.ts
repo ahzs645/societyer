@@ -58,6 +58,7 @@ export type AgentBrowserCapabilities = {
 
 export type AgentToolContext = {
   boardOnly?: boolean;
+  bounded?: boolean;
   surface: AgentSurface;
   workspace: AgentWorkspace;
   principal: AgentToolPrincipal;

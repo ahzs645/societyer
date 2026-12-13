@@ -15,6 +15,12 @@ agent tools the browser offers over WebMCP (see [agent-tools.md](agent-tools.md)
 - **Hosted only.** The local, desktop and demo runtimes have no endpoint and don't show
   the card.
 
+## Societyer Full
+
+For workspace reads and approval-based writes, see [Societyer Full](../plugins/societyer-full/README.md).
+The separate OAuth resource `/mcp/full/<app host>` also serves OpenAPI 3.1 at `/openapi.json` below that resource.
+The REST endpoints and MCP calls share the same permission checks, per-connection limits and draft review workflow.
+
 ## Societyer Board
 
 For read-only board briefs in ChatGPT or Claude, use the [Board setup and release guide](../plugins/societyer-board/README.md).

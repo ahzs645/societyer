@@ -126,7 +126,7 @@ assert.equal(findAgentTool("create_governance_tasks")?.kind, "write");
 assert.deepEqual(findAgentTool("open_governance_view")?.surfaces, ["browser"]);
 
 // --- Visibility per role ----------------------------------------------------------
-const ALL = names;
+const ALL = AGENT_TOOLS.filter(tool => toolRunsOn(tool, "browser")).map(tool => tool.name);
 const expectedBrowser: Record<FixtureRole, string[]> = {
   Owner: ALL,
   Admin: ALL,
@@ -139,7 +139,10 @@ for (const role of ROLES) {
   assert.deepEqual(agentToolsFor({ surface: "browser", permissions }).map((tool) => tool.name), expectedBrowser[role], `${role} browser tools`);
   assert.deepEqual(
     agentToolsFor({ surface: "remote", permissions }).map((tool) => tool.name),
-    expectedBrowser[role].filter((name) => name !== "open_governance_view"),
+    [...expectedBrowser[role].filter((name) => name !== "open_governance_view"),
+      ...(role === "Member" ? ["list_grants", "list_grant_reports"] : ["list_grants", "list_grant_reports", "list_insurance_policies"]),
+      ...(role === "Owner" || role === "Admin" ? ["create_deadline", "create_document", "create_grant_report", "create_insurance_renewal"]
+        : role === "Director" ? ["create_document"] : [])],
     `${role} remote tools leave out browser-only tools`,
   );
 }

@@ -76,6 +76,8 @@ const HANDLER_POLICIES = new Set([
   "notifications:setMyPref",
   // AI connector tokens (hosted only). Any active member mints and revokes their own tokens
   // within their role; the opt-in needs Owner or Admin. The handlers check all of it.
+  // The approval inbox checks each draft's own tool permissions and workspace.
+  "aiAgents:listToolDrafts", "aiAgents:approveToolDraft", "aiAgents:rejectToolDraft",
   "agentConnectors:overview", "agentConnectors:setEnabled", "agentConnectors:mintToken", "agentConnectors:revokeToken",
   // OAuth consent for AI connectors (hosted only): the handlers check the signed-in person's
   // membership, the workspace opt-in and that the chosen scopes are within their role.

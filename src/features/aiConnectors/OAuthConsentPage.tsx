@@ -33,7 +33,7 @@ type ConsentClient = {
   loopback: boolean;
 };
 type ConsentDetails =
-  | { status: "pending"; client: ConsentClient; requestedScopes: string[]; expiresAtMs: number; consentOrigin: string | null; workspaces: ConsentWorkspace[] }
+  | { status: "pending"; connectionMode?: "board" | "full" | "general"; client: ConsentClient; requestedScopes: string[]; expiresAtMs: number; consentOrigin: string | null; workspaces: ConsentWorkspace[] }
   | { status: "expired" | "used" | "not_found"; client: null; requestedScopes: string[]; workspaces: ConsentWorkspace[] };
 
 const STATUS_MESSAGES: Record<Exclude<ConsentDetails["status"], "pending">, string> = {
@@ -208,6 +208,13 @@ function ConsentForm({ request, details }: { request: string; details: PendingDe
     >
       <div className="oauth-consent">
         <ClientFacts client={client} identity={identity} />
+        {details.connectionMode === "full" && (
+          <p className="oauth-consent__note">
+            Societyer Full starts with read access. Choose any additional permissions below.
+            Changes stay in the approval inbox until an authorized person approves them.
+          </p>
+        )}
+        {details.connectionMode === "board" && <p className="oauth-consent__note">Societyer Board is read only.</p>}
 
         {enabledWorkspaces.length === 0 ? (
           <Banner tone="info" title="No workspace allows AI connectors">
@@ -220,8 +227,10 @@ function ConsentForm({ request, details }: { request: string; details: PendingDe
             <WorkspaceChoice workspaces={details.workspaces} workspace={workspace} onPick={pickWorkspace} />
             {workspace?.connectedScopes && (
               <p className="oauth-consent__note">
-                This app is already connected to this workspace{sessionCount(workspace.connectedSessions)}. Approving adds a new
-                session, listed in Settings → AI connectors, and sets what every session can read.
+                This app is already connected to this workspace{sessionCount(workspace.connectedSessions)}.{" "}
+                {details.connectionMode === "full"
+                  ? "Changing permissions disconnects earlier sessions for this Full connection."
+                  : "Approving adds a session and sets the permissions for every session on this connection."}
               </p>
             )}
             {workspace && <ScopeChoice workspace={workspace} scopes={scopes} onChange={setScopes} />}
@@ -230,7 +239,7 @@ function ConsentForm({ request, details }: { request: string; details: PendingDe
 
         <p className="oauth-consent__privacy">
           What {identity.name} reads goes to the company that runs it, under your own account and plan with them.
-          It can only read what your role can read, and nothing from an in-camera session is shared: not minutes, transcripts or documents.
+          Your role limits what the app can read. In-camera minutes, transcripts and documents stay private.
           You can disconnect it any time in Settings → AI connectors.
         </p>
 

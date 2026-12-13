@@ -22,7 +22,7 @@ import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { BOARD_DEFAULT_SCOPES, BOARD_SCOPES, BOARD_TOOLS, boardUrl } from "../shared/mcp/board";
-import { CONNECTOR_READ_SCOPES } from "../shared/mcp/connectorPolicy";
+import { FULL_SCOPES, FULL_TOOLS, CONNECTOR_READ_SCOPES } from "../shared/mcp/connectorPolicy";
 import { MCP_LATEST_LEGACY_PROTOCOL_VERSION } from "../shared/mcp/server";
 import { consentOrigins, mcpOAuthConfig, mcpResource, mcpServerUrlFor, s256Challenge } from "../shared/mcp/oauth";
 
@@ -80,6 +80,11 @@ const modules: Record<string, () => Promise<unknown>> = {
   "./_generated/server.js": () => import("../convex/_generated/server.js"),
   "./http.js": () => import("../convex/http"),
   "./agentConnectors.js": () => import("../convex/agentConnectors"),
+  "./aiAgents.js": () => import("../convex/aiAgents"),
+  "./grants.js": () => import("../convex/grants"),
+  "./insurance.js": () => import("../convex/insurance"),
+  "./deadlines.js": () => import("../convex/deadlines"),
+  "./documents.js": () => import("../convex/documents"),
   "./mcpOAuth.js": () => import("../convex/mcpOAuth"),
   "./authThrottle.js": () => import("../convex/authThrottle"),
   "./authorization.js": () => import("../convex/authorization"),
@@ -332,6 +337,7 @@ assert.equal(await shown(), BASE);
   for (const other of ["/mcp", "/mcp/board", "/mcp/firstform.test", "/mcp/board/portal.ddc.test"]) {
     assert.equal((await rpc(other, token)).status, 401, other);
   }
+  assert.equal((await rpc("/mcp/full/firstform.test", token)).status, 401);
   const list = JSON.parse((await rpc(path, token)).text).result.tools;
   assert.deepEqual(new Set(list.map((tool: { name: string }) => tool.name)), new Set(BOARD_TOOLS));
   assert.equal(list.filter((entry: any) => entry._meta?.["openai/profile"]).length, 1);
@@ -398,5 +404,108 @@ assert.equal(await shown(), BASE);
   assert.equal((await rpc(path, token)).status, 429);
 }
 
+// Full uses the same catalog for JSON actions and MCP. Test through real HTTP routes.
+{
+  const path = "/mcp/full/firstform.test";
+  const url = SITE + path;
+  const openapi = await getJson(path + "/openapi.json");
+  assert.equal(openapi.status, 200);
+  assert.equal(openapi.body.openapi, "3.1.0");
+  const operations = openapi.body.paths as Record<string, any>;
+  assert.deepEqual(new Set(Object.keys(operations)), new Set(FULL_TOOLS.map(name => "/actions/" + name)));
+  assert.equal(operations["/actions/create_deadline"].post.responses["202"].content["application/json"].schema.properties.status.const, "pending_approval");
+  assert.equal((await getJson("/mcp/board/firstform.test/openapi.json")).status, 404);
+  assert.equal((await getJson("/mcp/full/other.test/openapi.json")).status, 404);
+  assert.equal((await rpc(path, ffToken)).status, 401);
+  const flow = await startFlow(url);
+  assert.equal(consentPage(flow), FF + "/oauth/consent");
+  const details = await as("ff").action(api.mcpOAuth.consentDetails, { request: flow.request });
+  assert.ok(details.requestedScopes.every((s: string) => s.endsWith(":read")));
+  assert.ok(details.workspaces[0].scopeOptions.some((s: { permission: string }) => s.permission === "financials:write"));
+  const decision = await as("ff").action(api.mcpOAuth.approve, {
+    request: flow.request, societyId: ffId, scopes: FULL_SCOPES.map(s => s.permission),
+  }) as Completion;
+  const token = await tokensFor(flow, (await complete(decision, flow, FF)).location, url);
+  for (const other of ["/mcp", "/mcp/firstform.test", "/mcp/board/firstform.test", "/mcp/full/portal.ddc.test"]) {
+    assert.equal((await rpc(other, token)).status, 401);
+  }
+  const tools = JSON.parse((await rpc(path, token)).text).result.tools;
+  assert.deepEqual(new Set(tools.map((tool: any) => tool.name)), new Set(FULL_TOOLS));
+  for (const tool of tools) {
+    const operation = operations["/actions/" + tool.name].post;
+    assert.deepEqual(operation.requestBody.content["application/json"].schema, tool.inputSchema);
+    assert.deepEqual(operation.security[0].societyer, tool.securitySchemes[0].scopes);
+  }
+  const action = async (name: string, args = {}, credential = token) => {
+    const res = await test.fetch(path + "/actions/" + name, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + credential }, body: JSON.stringify(args),
+    });
+    return { code: res.status, data: await res.json() as any };
+  };
+  assert.equal((await action("get_profile")).data.nickname, "Updated label");
+  assert.equal((await action("create_deadline", { societyId: ddcId })).code, 400);
+  assert.equal((await action("approve_tool_draft")).code, 403);
+  const { grantId, policyId, foreignPolicy } = await test.run(async ctx => {
+    const grantId = await ctx.db.insert("grants", { societyId: ffId, title: "Grant A", status: "Active", funder: "Funder", createdAtISO: at });
+    const policy = { status: "Active", kind: "GeneralLiability", insurer: "Example insurance", policyNumber: "HIDDEN-POLICY-NUMBER",
+      startDate: "2026-01-01", endDate: "2027-01-01", renewalDate: "2026-12-01", createdAtISO: at, updatedAtISO: at };
+    const policyId = await ctx.db.insert("insurancePolicies", { societyId: ffId, ...policy });
+    const foreignPolicy = await ctx.db.insert("insurancePolicies", { societyId: ddcId, ...policy });
+    return { grantId, policyId, foreignPolicy };
+  });
+  assert.equal((await action("list_grants")).data.items[0].id, grantId);
+  const insurance = await action("list_insurance_policies");
+  assert.equal(insurance.data.items[0].id, policyId);
+  assert.doesNotMatch(JSON.stringify(insurance.data), /HIDDEN-POLICY-NUMBER/);
+  const term = { policyNumber: "TEST-RENEWAL", startDate: "2027-01-01", endDate: "2028-01-01" };
+  assert.equal((await action("create_insurance_renewal", { policyId: foreignPolicy, ...term })).code, 400);
+  const proposed = await action("create_deadline", { title: "AGM package", category: "Other", dueDate: "2027-03-10" });
+  assert.equal(proposed.code, 202, JSON.stringify(proposed.data));
+  assert.ok(proposed.data.approveUrl.startsWith(FF + "/app/agent-tools?"));
+  assert.equal(proposed.data.status, "pending_approval");
+  const count = async () => (await test.run(ctx => ctx.db.query("deadlines").collect())).length;
+  assert.equal(await count(), 0);
+  const approveDraft = (id: Id<"aiToolDrafts">) => as("ff").mutation(api.aiAgents.approveToolDraft, { societyId: ffId, id });
+  const director = test.withIdentity({ issuer: SITE, subject: "director" });
+  const meeting = await test.run(async ctx => {
+    await ctx.db.insert("users", { societyId: ffId, role: "Director", status: "Active", email: "director@origins.test",
+      displayName: "Director", authIssuer: SITE, authSubject: "director", createdAtISO: at });
+    return ctx.db.insert("meetings", { societyId: ffId, type: "Board", title: "Board meeting",
+      electronic: false, status: "Held", scheduledAt: "2026-05-01", attendeeIds: [] });
+  });
+  const notes = await action("add_meeting_action_items", { meetingId: meeting, items: [{ text: "Confirm the venue" }] });
+  assert.equal(notes.code, 202);
+  const visible = await director.query(api.aiAgents.listToolDrafts, { societyId: ffId, status: "draft", focus: proposed.data.draftId });
+  assert.deepEqual(visible.map((draft: any) => draft._id), [notes.data.draftId], "director sees meeting changes but not a restricted deadline");
+  await assert.rejects(director.mutation(api.aiAgents.rejectToolDraft, { societyId: ffId, id: proposed.data.draftId }), /restricted/);
+  await director.mutation(api.aiAgents.rejectToolDraft, { societyId: ffId, id: notes.data.draftId });
+  await approveDraft(proposed.data.draftId);
+  assert.equal(await count(), 1);
+  await assert.rejects(approveDraft(proposed.data.draftId), /executed/);
+  for (const [name, input] of [
+    ["create_grant_report", { grantId, title: "Annual grantee report", dueDate: "2027-05-30" }],
+    ["create_document", { title: "Proposed agenda", content: "Example agenda" }],
+    ["create_insurance_renewal", { policyId, ...term }],
+  ] as const) {
+    const response = JSON.parse((await rpc(path, token, "tools/call", { name, arguments: input })).text).result;
+    assert.equal(response.isError, false, JSON.stringify(response));
+    const id = response.structuredContent.draftId;
+    const result = name === "create_document"
+      ? await director.mutation(api.aiAgents.approveToolDraft, { societyId: ffId, id })
+      : await approveDraft(id);
+    assert.equal(result.status, "executed");
+  }
+  assert.equal((await action("list_grant_reports")).data.items[0].grantId, grantId);
+  await test.run(ctx => ctx.db.patch(ffId, { disabledModules: ["insurance"] }));
+  assert.equal((await action("list_insurance_policies")).code, 403);
+  await test.run(ctx => ctx.db.patch(ffId, { disabledModules: [] }));
+  const restricted = await startFlow(url);
+  const readOnly = await approve("ff", restricted, ffId);
+  const reader = await tokensFor(restricted, (await complete(readOnly, restricted, FF)).location, url);
+  assert.equal((await action("list_meetings", {}, token)).code, 401, "replaced grant cannot inherit other permissions");
+  assert.equal((await action("create_deadline", {}, reader)).code, 403, "Full requires explicit write permissions");
+  assert.equal((await action("list_meetings", { limit: 1 }, reader)).code, 200);
+}
+console.log("Full OAuth, OpenAPI parity, bounded reads, proposal approvals and workspace isolation passed.");
 console.log("Societyer Board isolation, read budgets and OAuth checks passed.");
 console.log("MCP OAuth origin checks passed: per-origin metadata and challenges, each origin's own consent page, completion only from the bound origin, untrusted hints refused, no-hint and override unchanged, token audience per URL, Settings URL per origin.");

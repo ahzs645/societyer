@@ -68,7 +68,7 @@ for (const definition of AGENT_TOOL_FUNCTIONS) {
   assert.equal(registered.kind, definition.kind, `${definition.name}: kind`);
   assert.equal(definition.applicationPolicy, true, `${definition.name}: runs the action policy`);
   // Lazily loaded registry modules wrap the handler; compare the rest by identity.
-  if (!definition.name.startsWith("transcripts:")) assert.equal(registered.handler, definition.handler, `${definition.name}: same handler as the registry`);
+  if (!/^(transcripts|grants):/.test(definition.name)) assert.equal(registered.handler, definition.handler, `${definition.name}: same handler as the registry`);
 }
 assert.deepEqual([...CONNECTOR_READ_SCOPES].sort(), ["commitments:read", "deadlines:read", "documents:read", "filings:read", "meetings:read", "minutes:read", "society:read", "tasks:read"]);
 assert.deepEqual([...CONNECTOR_WRITE_SCOPES].sort(), ["meetings:write", "tasks:write"]);
