@@ -14,7 +14,7 @@
     "dev:k8s": "VITE_CONVEX_URL=${VITE_CONVEX_URL:-http://societyer.k8s.home:3220} VITE_AUTH_MODE=${VITE_AUTH_MODE:-none} vite --host 127.0.0.1",
     "dev:full": "concurrently -k \"npm run auth:server\" \"npm run dev\"",
     "build:plugins": "tsx scripts/build-plugins.ts",
-    "test:plugins": "tsx scripts/check-plugins.ts",
+    "test:plugins": "tsx scripts/check-plugins.ts && tsx scripts/check-assistant-connections.ts && tsx scripts/check-chatgpt-settings.tsx",
     "postbuild": "npm run build:plugins",
     "postbuild:shared": "npm run build:plugins",
     "postbuild:pages": "npm run build:plugins",

@@ -4,7 +4,8 @@ export const CHATGPT_DIRECTORY = "https://chatgpt.com/plugins";
 export function listingFor(server: string, listings: unknown): string | null {
   if (!listings || typeof listings !== "object" || !Object.prototype.hasOwnProperty.call(listings, server)) return null;
   const id = (listings as Record<string, unknown>)[server];
-  return typeof id === "string" && /^plugin_asdk_app_[a-zA-Z0-9_-]{1,120}$/.test(id)
+  // A Sites plugin is private to its owner or invited workspace.
+  return typeof id === "string" && !id.startsWith("plugin_asdk_app_sites_") && /^plugin_asdk_app_[a-zA-Z0-9_-]{1,120}$/.test(id)
     ? CHATGPT_DIRECTORY + "/" + id : null;
 }
 

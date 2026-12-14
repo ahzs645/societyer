@@ -9,7 +9,7 @@ const listings = { [server]: id };
 assert.equal(listingFor(server, listings), "https://chatgpt.com/plugins/" + id);
 assert.equal(listingFor(server.replace("/full/", "/board/"), listings), null);
 assert.equal(listingFor(server.replace("portal.ddcnorth.com", "portal.1stform.ca"), listings), null);
-for (const bad of ["", "https://untrusted.test", id + "?other", id + "/../other", true]) {
+for (const bad of ["", "plugin_asdk_app_sites_private", "https://untrusted.test", id + "?other", id + "/../other", true]) {
   assert.equal(listingFor(server, { [server]: bad }), null);
 }
 assert.equal(new URL(claudeSetup(server, "Societyer Full")).searchParams.get("connectorUrl"), server);

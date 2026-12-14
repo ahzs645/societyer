@@ -320,7 +320,18 @@
     background: #173d35;
     &[data-provider="claude.ai"] { background: #b55330; }
   }
+  &__help {
+    grid-column: 1 / -1;
+    font-size: token('fs-sm');
+    line-height: 1.55;
+    summary { cursor: pointer; font-weight: token('fw-semibold'); }
+    p, ol, [role="status"] { margin: token('s-2') 0 0; font-size: inherit; }
+    ol { padding-left: token('s-5'); }
+    li + li { margin-top: token('s-1'); }
+  }
   &__fields {
+    margin-top: token('s-2');
+    .btn { grid-column: 1 / -1; justify-self: start; }
     background: token('bg-subtle');
     padding: token('s-3');
     display: grid;
@@ -330,7 +341,7 @@
     span { color: token('text-secondary'); }
     code { user-select: all; font-size: token('fs-xs'); }
   }
-  @container (max-width: 360px) {
+  @container (max-width: 440px) {
     &__modes { width: 100%; }
     &__provider { grid-template-columns: auto minmax(0, 1fr); padding: token('s-3'); }
     &__provider .btn { grid-column: 1 / -1; }
