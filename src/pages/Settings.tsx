@@ -706,7 +706,7 @@ export function SettingsPage() {
         </MobileFold>
       )}
       {/* Tokens for the hosted MCP endpoint; the local runtimes have no endpoint. */}
-      {!isLocalDataRuntime() && society && <AiConnectorsCard societyId={society._id} />}
+      {!isLocalDataRuntime() && society && <AiConnectorsCard key={society._id} societyId={society._id} workspace={society.name} />}
       {/* Owners only, on a hosted workspace: deletion locks it at once and purges it after 30 days. */}
       {society && canDeleteWorkspace && (
         <div className="card" id="workspace-delete" style={{ marginBottom: 16, borderColor: "var(--danger)" }}>

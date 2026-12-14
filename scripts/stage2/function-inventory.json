@@ -3703,6 +3703,34 @@
     ]
   },
   {
+    "key": "convex:assets:applyWorkbookRow",
+    "surface": "convex",
+    "name": "assets:applyWorkbookRow",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/assets.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "evidence",
+        "table": "documents",
+        "array": true,
+        "optional": false
+      },
+      {
+        "path": "existingAssetId",
+        "table": "assets",
+        "array": false,
+        "optional": true
+      }
+    ]
+  },
+  {
     "key": "convex:assets:bundle",
     "surface": "convex",
     "name": "assets:bundle",
@@ -4095,6 +4123,38 @@
       {
         "path": "itemId",
         "table": "assetVerificationItems",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:assets:workbookEvidence",
+    "surface": "convex",
+    "name": "assets:workbookEvidence",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/assets.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:assets:workbookProgress",
+    "surface": "convex",
+    "name": "assets:workbookProgress",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/assets.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
         "array": false,
         "optional": false
       }
@@ -11672,6 +11732,28 @@
         "table": "financialAccounts",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "convex:expenseReports:setSupportingDocument",
+    "surface": "convex",
+    "name": "expenseReports:setSupportingDocument",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/expenseReports.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "expenseReports",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": false
       }
     ]
   },
@@ -24744,6 +24826,28 @@
     ]
   },
   {
+    "key": "convex:paperless:authorizeOriginalUpload",
+    "surface": "convex",
+    "name": "paperless:authorizeOriginalUpload",
+    "kind": "query",
+    "access": "service",
+    "source": "convex/paperless.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "actingUserId",
+        "table": "users",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:paperless:connect",
     "surface": "convex",
     "name": "paperless:connect",
@@ -25020,6 +25124,18 @@
       {
         "path": "fields.committeeId",
         "table": "committees",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "fields.meetingId",
+        "table": "meetings",
+        "array": false,
+        "optional": true
+      },
+      {
+        "path": "fields.agendaItemId",
+        "table": "agendaItems",
         "array": false,
         "optional": true
       }
@@ -47407,6 +47523,28 @@
         "table": "financialAccounts",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:expenseReports:setSupportingDocument",
+    "surface": "portable",
+    "name": "expenseReports:setSupportingDocument",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "expenseReports",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "documentId",
+        "table": "documents",
+        "array": false,
+        "optional": false
       }
     ]
   },

@@ -3,6 +3,8 @@
  * adapter runs it. See README.md in this folder and docs/agent-tools.md.
  */
 import { z } from "zod";
+import { operationsTools } from "./tools/operations";
+export { operationsTools };
 import { createGovernanceTasks, getGovernanceSnapshot, listCommitments, listDeadlines, listTasks, openGovernanceView } from "./tools/governance";
 import { getMeeting, getTranscript, listMeetings } from "./tools/meetings";
 import { addMeetingActionItems, getMeetingNotesContext, nameTranscriptSpeakers } from "./tools/meetingNotes";
@@ -38,6 +40,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = Object.freeze([
   listCommitments,
   createGovernanceTasks,
   openGovernanceView,
+  ...operationsTools,
 ]);
 
 export function findAgentTool(name: string): AgentTool | undefined {

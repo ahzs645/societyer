@@ -148,11 +148,14 @@ async function applyStatusTransition(
   return completionResult(null);
 }
 
-export async function listPortable(ctx: PortableQueryCtx, { societyId }: { societyId: string }) {
+export async function listPortable(ctx: PortableQueryCtx, { societyId, dueThrough }: { societyId: string; dueThrough?: string }) {
   await requireSocietyMembership(ctx, societyId);
   const rows = await ctx.db
     .query("deadlines")
-    .withIndex("by_society_due", (q) => q.eq("societyId", societyId))
+    .withIndex("by_society_due", (q) => {
+      const range = q.eq("societyId", societyId);
+      return dueThrough ? range.lte("dueDate", dueThrough + "\uffff") : range;
+    })
     .order("asc")
     .collect();
   return rows.map((r: any) => {

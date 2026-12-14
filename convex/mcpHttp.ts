@@ -11,6 +11,8 @@ import type { HttpRouter } from "convex/server";
 import { httpAction, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { fullOpenApi } from "../shared/mcp/openapi";
+import { isBoardResource, isFullResource } from "../shared/mcp/board";
 import { allowedConnectorOrigins, hashConnectorToken, isConnectorTokenShape } from "../shared/mcp/connectorPolicy";
 import { handleMcpHttp, type McpBackend, type McpSession, type McpToolOutcome } from "../shared/mcp/server";
 import { OAUTH_ACCESS_TOKEN_PREFIX, bearerChallenge, hasOpaqueShape, hashOpaque, mcpOAuthConfig, mcpResourceForPath } from "../shared/mcp/oauth";
@@ -31,7 +33,7 @@ function convexBackend(ctx: ActionCtx, resource: string | undefined): McpBackend
   return {
     async authenticate(token) {
       // A personal token (soc_mcp_…) or an OAuth access token (soc_mat_…); both resolve to an agentGrants row.
-      const result = isConnectorTokenShape(token)
+      const result = isConnectorTokenShape(token) && !(resource && (isBoardResource(resource) || isFullResource(resource)))
         ? await ctx.runMutation(internal.agentConnectors.authorizeRequest, { tokenHash: await hashConnectorToken(token), nowMs: Date.now() })
         : hasOpaqueShape(token, OAUTH_ACCESS_TOKEN_PREFIX)
           ? await ctx.runMutation(internal.mcpOAuth.authorizeAccessToken, { accessTokenHash: await hashOpaque(token), ...(resource ? { resource } : {}), nowMs: Date.now() })
@@ -63,7 +65,15 @@ function convexBackend(ctx: ActionCtx, resource: string | undefined): McpBackend
 const mcp = httpAction(async (ctx, request) => {
   const oauth = mcpOAuthConfig(process.env);
   const path = new URL(request.url).pathname;
-  const target = oauth ? mcpResourceForPath(oauth, path) : null;
+  const route = /^(\/mcp\/full(?:\/[^/]+)?)\/(openapi\.json|actions\/([a-z][a-z0-9_]{0,63}))$/.exec(path);
+  const target = oauth ? mcpResourceForPath(oauth, route?.[1] ?? path) : null;
+  const full = !!target && isFullResource(target.resource);
+  if (target && full && route?.[2] === "openapi.json") {
+    if (request.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });
+    return Response.json(fullOpenApi(target.resource), {
+      headers: { "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=300" },
+    });
+  }
   if (path !== "/mcp" && !target) {
     return new Response(JSON.stringify({ error: "not_found", error_description: "No MCP endpoint at this URL." }), {
       status: 404, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
@@ -71,6 +81,11 @@ const mcp = httpAction(async (ctx, request) => {
   }
   return handleMcpHttp(request, convexBackend(ctx, target?.resource), {
     allowedOrigins: allowedConnectorOrigins(process.env),
+    full, actionName: route?.[3],
+    boardOnly: !!target && isBoardResource(target.resource),
+    boardBrief: full || (target && isBoardResource(target.resource))
+      ? process.env.SOCIETYER_MCP_BOARD_BRIEF !== "0"
+      : process.env.SOCIETYER_MCP_BOARD_BRIEF === "1",
     ...(target ? { bearerChallenge: (error?: { error: string; description: string }) => bearerChallenge(target, error) } : {}),
   });
 });

@@ -15,6 +15,19 @@ agent tools the browser offers over WebMCP (see [agent-tools.md](agent-tools.md)
 - **Hosted only.** The local, desktop and demo runtimes have no endpoint and don't show
   the card.
 
+## Societyer Full
+
+For workspace reads and approval-based writes, see [Societyer Full](../plugins/societyer-full/README.md).
+The separate OAuth resource `/mcp/full/<app host>` also serves OpenAPI 3.1 at `/openapi.json` below that resource.
+The REST endpoints and MCP calls share the same permission checks, per-connection limits and draft review workflow.
+
+## Societyer Board
+
+For read-only board briefs in ChatGPT or Claude, use the [Board setup and release guide](../plugins/societyer-board/README.md).
+The dedicated OAuth resource is `/mcp/board` or `/mcp/board/<app host>`.
+It has a separate consent grant, a fixed set of read tools and tighter request and data limits.
+The remainder of this guide describes the general connector.
+
 ## Privacy and the workspace opt-in
 
 Data a connector reads goes to the AI company the user connected, under that user's own
@@ -184,11 +197,9 @@ for the domain you're on.
 
 **ChatGPT**
 
-1. Turn on developer mode (Settings → Apps → Advanced settings; OpenAI renames these
-   menus often), then create an app or connector with the server URL and **OAuth**
-   authentication.
-2. ChatGPT reads the metadata, identifies itself (Client ID Metadata Document, or dynamic
-   registration) and opens the Societyer consent page. Approve.
+1. Under **Settings → AI connectors**, choose **Read only** for Board or **Read and propose changes** for Full. Select **Connect to ChatGPT**. If there is a public listing for this portal and access level, install it and skip to step 3. Otherwise the button opens ChatGPT Plugins and copies only the selected server URL. Return to **Setup instructions** in Societyer to copy manually. Personal Sites plugin IDs stay private.
+2. For a new personal connection, choose **+ → Add custom MCP server** in [ChatGPT Plugins](https://chatgpt.com/plugins). Enter the name and server URL. Select OAuth and CIMD if prompted. Review the permissions and choose **Create as a plugin**.
+3. Install and connect. ChatGPT opens Societyer for sign-in, organization selection and consent. The organization switch only enables connections. Each user approves their own permissions.
 
 ChatGPT's callback is `https://chatgpt.com/connector_platform_oauth_redirect` or a
 per-connector `https://chatgpt.com/connector/oauth/<id>`; both are accepted.

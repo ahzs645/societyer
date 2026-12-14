@@ -20,6 +20,14 @@ resources and qualified checks.
 
 ---
 
+## ChatGPT and Claude plugins
+
+An Owner or Admin enables **Settings → AI connectors** separately for each organization. Members sign in to one workspace and select permissions. [Societyer Board](plugins/societyer-board/README.md) is read-only. [Societyer Full](plugins/societyer-full/README.md) also supports proposals for human review.
+
+For the [private ChatGPT web plugin](plugins/societyer-web/README.md), connect through the hosted Site. ChatGPT may restrict uploaded MCP archives to desktop. `npm run build:plugins` generates both portal builds and the Full OpenAPI contracts in `dist-plugins/`. Run `npm run test:plugins` with Node 22.13 or newer to verify them offline. The normal web builds also generate the packages separately from the public frontend.
+
+---
+
 ## WebMCP challenge demo
 
 Open the credential-free [Societyer demo](https://society.ahmadjalil.com/demo/app) in ChatGPT's in-app browser. When a workspace is active, Societyer registers three imperative [WebMCP](https://webmachinelearning.github.io/webmcp/) tools:

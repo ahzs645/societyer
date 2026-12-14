@@ -9,6 +9,7 @@ import { useConfirm } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import { formatDate, formatDateTime, relative } from "../../lib/format";
 import { copyTextToClipboard } from "../../lib/regulatoryCitations";
+import { AssistantConnections } from "./AssistantConnections";
 import { connectorStatus } from "./connectorDisplay";
 import type { Id } from "../../../convex/_generated/dataModel";
 
@@ -32,6 +33,8 @@ type ConnectorGrant = {
   clientHost?: string;
   scopes: string[];
   allowedTools?: string[];
+  boardOnly?: boolean;
+  fullAccess?: boolean;
   createdAtISO: string;
   expiresAtISO: string;
   lastUsedAtISO?: string;
@@ -44,6 +47,8 @@ type ConnectorOverview = {
   enabled: boolean;
   canManageWorkspace: boolean;
   endpointUrl: string | null;
+  boardEndpointUrl?: string | null;
+  fullEndpointUrl?: string | null;
   oauthAvailable: boolean;
   scopeOptions: ConnectorScope[];
   defaultScopes: string[];
@@ -123,7 +128,9 @@ function GrantRow({ grant, connectorsEnabled, onRevoke, onRevokeSession }: {
         <div className="ai-connectors__grant-title">
           <strong>{grant.name}</strong>
           <Badge tone={status.tone}>{status.label}</Badge>
-          {grant.scopes.includes("tasks:write") && <Badge tone="warn">Can propose changes</Badge>}
+          {grant.fullAccess && <Badge tone="neutral">Societyer Full</Badge>}
+          {grant.boardOnly && <Badge tone="neutral">Board · Read only</Badge>}
+          {grant.scopes.some((scope) => scope.endsWith(":write")) && <Badge tone="warn">Can propose changes</Badge>}
         </div>
         <div className="muted ai-connectors__grant-meta">
           {grant.kind === "oauth"
@@ -282,7 +289,7 @@ function useRevokeSession() {
  * tokens for the remote MCP endpoint and setup for Codex CLI, Claude Code and
  * MCP Inspector. See docs/mcp-connector.md.
  */
-export function AiConnectorsCard({ societyId }: { societyId: Id<"societies"> }) {
+export function AiConnectorsCard({ societyId, workspace }: { societyId: Id<"societies">; workspace: string }) {
   // The server URL for this origin: on a shared deployment, sign-in is then approved on this domain.
   const overview = useQuery(api.agentConnectors.overview, { societyId, origin: window.location.origin }) as ConnectorOverview | undefined;
   const setEnabled = useMutation(api.agentConnectors.setEnabled);
@@ -333,16 +340,10 @@ export function AiConnectorsCard({ societyId }: { societyId: Id<"societies"> }) 
     <div className="card ai-connectors" style={{ marginBottom: 16 }}>
       <div className="card__head">
         <h2 className="card__title">AI connectors</h2>
-        <span className="card__subtitle">Use this workspace from Claude, ChatGPT, Codex and other MCP clients.</span>
+        <span className="card__subtitle">Connect your apps to {workspace}.</span>
         <Badge tone={overview.enabled ? "success" : "neutral"}>{overview.enabled ? "On" : "Off"}</Badge>
       </div>
       <div className="card__body col" style={{ gap: 16 }}>
-        <div className="notice">
-          A connector sends the records it reads to the AI company you connect, under your own account and plan with them.
-          Check that company's data terms before connecting records with personal information. Tokens only read what your
-          role can read, in-camera content is never sent, and changes an AI asks for wait for your approval in AI tool drafts.
-        </div>
-
         {overview.canManageWorkspace ? (
           <Toggle
             checked={overview.enabled}
@@ -354,33 +355,14 @@ export function AiConnectorsCard({ societyId }: { societyId: Id<"societies"> }) 
           !overview.enabled && <p className="muted">AI connectors are off for this workspace. An Owner or Admin can turn them on here.</p>
         )}
 
-        {minted && (
-          <Banner tone="warn" title="Copy this token now. It won't be shown again." onDismiss={() => setMinted(null)}>
-            <div className="ai-connectors__reveal">
-              <code className="ai-connectors__token mono">{minted.token}</code>
-              <CopyButton value={minted.token} label="token" />
-            </div>
-            <Snippets endpoint={endpoint} token={minted.token} />
-          </Banner>
+        {overview.enabled && overview.oauthAvailable && (
+          <AssistantConnections workspace={workspace} grants={myApps}
+            full={overview.fullEndpointUrl} board={overview.boardEndpointUrl} />
         )}
-
-        {overview.enabled && !creating && (
-          <div>
-            <Button variant="primary" icon={<Plug size={14} />} onClick={() => setCreating(true)}>Create token</Button>
-          </div>
-        )}
-
-        {overview.enabled && creating && (
-          <CreateTokenForm
-            societyId={societyId}
-            overview={overview}
-            onCancel={() => setCreating(false)}
-            onCreated={(result) => {
-              setMinted(result);
-              setCreating(false);
-            }}
-          />
-        )}
+        {overview.enabled && <p className="muted ai-connectors__footnote">
+          Your AI provider receives the records you choose to share. Your role still limits access.
+          In-camera content stays private. Review proposals in the <a href="/app/agent-tools">approval inbox</a>.
+        </p>}
 
         {myApps.length > 0 && (
           <div className="col" style={{ gap: 8 }}>
@@ -409,27 +391,48 @@ export function AiConnectorsCard({ societyId }: { societyId: Id<"societies"> }) 
           </div>
         )}
 
+        {overview.enabled && !overview.oauthAvailable && <p className="muted">
+          Connecting ChatGPT or Claude requires OAuth sign-in. Ask your administrator to configure it.
+        </p>}
         {overview.enabled && (
           <details className="ai-connectors__setup">
-            <summary>Set up a client</summary>
-            <p className="muted">Endpoint: <span className="mono">{endpoint}</span>. Each token is limited to {overview.limits.requestsPerMinute} requests a minute.</p>
+            <summary>Developer tools and personal tokens</summary>
+            <p className="muted">Personal access tokens work with the general endpoint. Each token allows up to {overview.limits.requestsPerMinute} requests per minute.</p>
+            <div className="ai-connectors__reveal">
+              <code className="ai-connectors__token mono">{endpoint}</code>
+              <CopyButton value={endpoint} label="general URL" />
+            </div>
+            {overview.fullEndpointUrl && <p><a href={overview.fullEndpointUrl + "/openapi.json"} target="_blank" rel="noopener noreferrer">OpenAPI 3.1 specification</a></p>}
+            {minted && (
+              <Banner tone="warn" title="Copy this token now. It won't be shown again." onDismiss={() => setMinted(null)}>
+                <div className="ai-connectors__reveal">
+                  <code className="ai-connectors__token mono">{minted.token}</code>
+                  <CopyButton value={minted.token} label="token" />
+                </div>
+                <Snippets endpoint={endpoint} token={minted.token} />
+              </Banner>
+            )}
+
+            {!creating && (
+              <div>
+                <Button variant="secondary" icon={<Plug size={14} />} onClick={() => setCreating(true)}>Create token</Button>
+              </div>
+            )}
+
+            {creating && (
+              <CreateTokenForm
+                societyId={societyId}
+                overview={overview}
+                onCancel={() => setCreating(false)}
+                onCreated={(result) => {
+                  setMinted(result);
+                  setCreating(false);
+                }}
+              />
+            )}
+
             <Snippets endpoint={endpoint} />
           </details>
-        )}
-
-        {overview.oauthAvailable ? (
-          overview.enabled && (
-            <p className="muted ai-connectors__footnote">
-              In claude.ai or ChatGPT, add a custom connector with the URL <span className="mono">{endpoint}</span> and
-              sign in when asked; you'll pick this workspace and what it can read. Claude Code and Codex can sign in the
-              same way instead of using a token.
-            </p>
-          )
-        ) : (
-          <p className="muted ai-connectors__footnote">
-            claude.ai and ChatGPT connectors need OAuth sign-in, which isn't set up on this deployment. Connect from Codex
-            CLI, Claude Code or MCP Inspector with a token instead.
-          </p>
         )}
       </div>
     </div>

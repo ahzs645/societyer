@@ -374,12 +374,16 @@ function inferAgendaSectionType(title: string) {
 
 export async function listPortable(
   ctx: PortableQueryCtx,
-  { societyId }: { societyId: string },
+  { societyId, scheduledFrom, scheduledThrough }: { societyId: string; scheduledFrom?: string; scheduledThrough?: string },
 ) {
   await requireSocietyMembership(ctx, societyId);
   const rows = await ctx.db
     .query("meetings")
-    .withIndex("by_society_date", (q) => q.eq("societyId", societyId))
+    .withIndex("by_society_date", (q) => {
+      let range = q.eq("societyId", societyId);
+      if (scheduledFrom) range = range.gte("scheduledAt", scheduledFrom);
+      return scheduledThrough ? range.lte("scheduledAt", scheduledThrough + "\uffff") : range;
+    })
     .order("desc")
     // Working notes can be long and no list view reads them; the detail page loads them via `get`.
     // Replay receipts are internal bookkeeping and never part of a reader's view.

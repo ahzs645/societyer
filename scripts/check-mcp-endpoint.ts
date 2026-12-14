@@ -34,13 +34,14 @@ import { PORTABLE_FUNCTIONS } from "../shared/functions/registry";
 import { listPermissionsForRole } from "../shared/functions/permissions";
 import { IN_CAMERA_PLACEHOLDER } from "../shared/minutesPrivacy";
 import { CONNECTOR_READ_SCOPES, CONNECTOR_WRITE_SCOPES, hashConnectorToken } from "../shared/mcp/connectorPolicy";
-import { MCP_LATEST_PROTOCOL_VERSION, MCP_LATEST_LEGACY_PROTOCOL_VERSION, MCP_MAX_BODY_BYTES, readBodyWithin } from "../shared/mcp/server";
+import { MCP_LATEST_PROTOCOL_VERSION, MCP_LATEST_LEGACY_PROTOCOL_VERSION, MCP_MAX_BODY_BYTES, describeTool, readBodyWithin } from "../shared/mcp/server";
 
 const SITE = "https://mcp-test.convex.site";
 const ALLOWED_ORIGIN = "https://inspector.example.test";
 Object.assign(process.env, {
   AUTH_MODE: "convex", CONVEX_SITE_URL: SITE, SITE_URL: "https://app.example.test",
   BETTER_AUTH_SECRET: "fixture-only-societyer-secret-that-is-not-real", SOCIETYER_PORTABLE_ACCESS_ENFORCEMENT: "1",
+  SOCIETYER_MCP_BOARD_BRIEF: "0",
   SOCIETYER_MCP_ALLOWED_ORIGINS: `${ALLOWED_ORIGIN}/`,
 });
 const SECRET = "SECRET";
@@ -50,6 +51,15 @@ const transcript = process.env.MCP_TRANSCRIPT === "1";
 const registry = new Map(PORTABLE_FUNCTIONS.map((definition) => [definition.name, definition]));
 const runnerNames = new Set(AGENT_TOOL_FUNCTIONS.map((definition) => definition.name));
 for (const tool of AGENT_TOOLS.filter((entry) => toolRunsOn(entry, "remote"))) {
+  const descriptor = describeTool(tool, true);
+  assert.deepEqual(descriptor.securitySchemes, [{ type: "oauth2", scopes: [...tool.requires] }]);
+  assert.deepEqual(descriptor._meta?.securitySchemes, descriptor.securitySchemes);
+  assert.ok(!descriptor.securitySchemes?.[0].scopes.includes("minutes:write"), "role-only permissions stay out of OAuth");
+  assert.equal(describeTool(tool, false).securitySchemes, undefined, "no OAuth advertisement on token-only endpoints");
+  if (tool.kind === "write") {
+    assert.match(descriptor.description, /draft for approval/);
+    assert.equal(descriptor.annotations.idempotentHint, false, "retrying a proposal can create another draft");
+  }
   for (const call of tool.calls) assert.ok(runnerNames.has(call.name), `${tool.name}: the MCP runner registers ${call.name}`);
 }
 for (const definition of AGENT_TOOL_FUNCTIONS) {
@@ -58,7 +68,7 @@ for (const definition of AGENT_TOOL_FUNCTIONS) {
   assert.equal(registered.kind, definition.kind, `${definition.name}: kind`);
   assert.equal(definition.applicationPolicy, true, `${definition.name}: runs the action policy`);
   // Lazily loaded registry modules wrap the handler; compare the rest by identity.
-  if (!definition.name.startsWith("transcripts:")) assert.equal(registered.handler, definition.handler, `${definition.name}: same handler as the registry`);
+  if (!/^(transcripts|grants):/.test(definition.name)) assert.equal(registered.handler, definition.handler, `${definition.name}: same handler as the registry`);
 }
 assert.deepEqual([...CONNECTOR_READ_SCOPES].sort(), ["commitments:read", "deadlines:read", "documents:read", "filings:read", "meetings:read", "minutes:read", "society:read", "tasks:read"]);
 assert.deepEqual([...CONNECTOR_WRITE_SCOPES].sort(), ["meetings:write", "tasks:write"]);
@@ -277,12 +287,17 @@ assert.ok(!(await toolNames(viewer.token)).includes("get_transcript"), "a Viewer
 assert.deepEqual(await toolNames(viewer.token), remote("Viewer"));
 const listed = resultOf(await rpc(owner.token, "tools/list")).tools as Record<string, unknown>[];
 for (const tool of listed) {
+  assert.ok(tool.securitySchemes, "OAuth-enabled endpoints publish tool requirements");
   assert.ok(tool.title, `${tool.name}: title`);
   assert.equal((tool.inputSchema as Record<string, unknown>).type, "object");
   assert.equal((tool.outputSchema as Record<string, unknown>).type, "object", `${tool.name}: MCP needs an object output schema`);
   assert.equal((tool.annotations as Record<string, unknown>).readOnlyHint, true);
 }
 
+assert.deepEqual(listed.find((tool) => tool.name === "get_governance_snapshot")?.securitySchemes,
+  [{ type: "oauth2", scopes: ["society:read"] }], "enrichments are optional");
+assert.deepEqual(listed.find((tool) => tool.name === "get_transcript")?.securitySchemes,
+  [{ type: "oauth2", scopes: ["meetings:read", "minutes:read"] }]);
 const meetingsOnly = await mint("Owner", { name: "Meetings only", scopes: ["meetings:read"] });
 assert.deepEqual(await toolNames(meetingsOnly.token), ["list_meetings", "get_meeting", "get_meeting_notes_context"], "scopes narrow the tools");
 // The notes context follows the token's scopes, not only its creator's role: no roster, goals or committees here.
@@ -298,6 +313,32 @@ assert.equal(errorOf(transcriptDenied)?.code, -32602, "get_transcript needs minu
 const meetingNoMinutes = await call(meetingsOnly.token, "get_meeting", { meetingId: publicId });
 assert.deepEqual(meetingNoMinutes.structuredContent?.restricted, ["minutes"], "minutes stay out without minutes:read");
 const oneTool = await mint("Owner", { name: "One tool", allowedTools: ["list_meetings"] });
+// Opt-in view uses a static resource and the normal, filtered snapshot result.
+process.env.SOCIETYER_MCP_BOARD_BRIEF = "1";
+try {
+  const uri = "ui://societyer/board-brief-v1.html";
+  const caps = (resultOf(await rpc(owner.token, "initialize", {})).capabilities as Record<string, unknown>);
+  assert.deepEqual(caps.resources, {});
+  const descriptors = resultOf(await rpc(owner.token, "tools/list")).tools as { name: string; _meta?: { ui?: { resourceUri: string }; securitySchemes?: unknown } }[];
+  const withUi = descriptors.filter((d) => d._meta?.ui);
+  assert.deepEqual(withUi.map((d) => d.name), ["get_governance_snapshot"]);
+  assert.equal(withUi[0]._meta?.ui?.resourceUri, uri);
+  assert.ok(withUi[0]._meta?.securitySchemes);
+  const list = resultOf(await modernRpc("resources/list", MCP_LATEST_PROTOCOL_VERSION));
+  assert.equal((list.resources as { uri: string }[])[0].uri, uri);
+  const widget = resultOf(await modernRpc("resources/read", MCP_LATEST_PROTOCOL_VERSION, { uri }, { "Mcp-Name": uri }));
+  const [html] = widget.contents as { text: string; mimeType: string }[];
+  assert.equal(html.mimeType, "text/html;profile=mcp-app");
+  assert.ok(html.text.includes("ui/notifications/tool-result"));
+  assert.ok(!html.text.includes(societyId) && !html.text.includes(owner.token));
+  assert.deepEqual(resultOf(await rpc(oneTool.token, "resources/list")).resources, [], "tool allowlist applies");
+  assert.equal(errorOf(await rpc(meetingsOnly.token, "resources/read", { uri }))?.code, -32002);
+  assert.equal(errorOf(await rpc(owner.token, "resources/read", { uri: "ui://societyer/missing" }))?.code, -32002);
+  assert.equal((await rpc(null, "resources/read", { uri })).status, 401);
+} finally {
+  process.env.SOCIETYER_MCP_BOARD_BRIEF = "0";
+}
+
 assert.deepEqual(await toolNames(oneTool.token), ["list_meetings"], "allowed tools narrow further");
 assert.equal(errorOf(await rpc(oneTool.token, "tools/call", { name: "list_tasks", arguments: {} }))?.code, -32602);
 

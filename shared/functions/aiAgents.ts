@@ -15,6 +15,7 @@
  * them back so live and offline share one source of truth.
  */
 
+import { normalizeModuleSettings } from "../../src/lib/modules";
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import {
   getOwned,
@@ -23,7 +24,7 @@ import {
   requireSocietyMembership,
 } from "./access";
 import { hasPermission, listPermissionsForRole, requirePermissionPortable } from "./permissions";
-import { AGENT_SURFACES, findAgentTool, type AgentSurface, type AgentToolAdapter } from "../agentTools";
+import { AGENT_SURFACES, findAgentTool, principalMayUse, type AgentSurface, type AgentToolAdapter } from "../agentTools";
 
 export async function requireAiRunAccess(ctx: PortableQueryCtx, runId: string) {
   const candidate = await ctx.db.get(runId, "aiAgentRuns");
@@ -393,11 +394,38 @@ export async function listLogicFunctionsPortable(ctx: PortableQueryCtx, { societ
     .collect();
 }
 
+/** A record referenced by an approval must belong to the selected workspace,
+ * including when an approver is a member of both workspaces. */
+export async function checkDraftTargets(ctx: PortableQueryCtx, societyId: string, toolName: string, input: unknown) {
+  const args = input as Record<string, unknown> | undefined;
+  if (toolName === "create_insurance_renewal" || toolName === "create_grant_report") {
+    const society = await ctx.db.get(societyId, "societies");
+    const modules = normalizeModuleSettings({ disabledModules: society?.disabledModules, modules: society?.modules });
+    if (!society || !(toolName === "create_insurance_renewal" ? modules.insurance : modules.grants)) {
+      throw new Error("This workspace module is disabled.");
+    }
+  }
+  if (toolName === "create_insurance_renewal") await getOwned(ctx, "insurancePolicies", String(args?.policyId), societyId);
+  if (toolName === "create_grant_report") await getOwned(ctx, "grants", String(args?.grantId), societyId);
+  if (toolName === "add_meeting_action_items" || toolName === "name_transcript_speakers") {
+    await getOwned(ctx, "meetings", String(args?.meetingId), societyId);
+  }
+}
+
+function mayReviewTool(role: string, name: string) {
+  const tool = findAgentTool(name);
+  const permissions = listPermissionsForRole(role);
+  if (!tool || tool.kind === "read") return permissions.includes("tasks:write");
+  return principalMayUse(tool, permissions);
+}
+
 export async function listToolDraftsPortable(
   ctx: PortableQueryCtx,
   args: { societyId: string; status?: string; limit?: number; focus?: string },
 ) {
-  await requirePermissionPortable(ctx, args.societyId, "tasks:write");
+  const actor = await requireSocietyMembership(ctx, args.societyId);
+  if (ctx.principal.kind === "service") throw new Error("A person must review tool drafts.");
+  const visible = (row: Record<string, unknown>) => mayReviewTool(String(actor.role), String(row.toolName));
   const source = ctx.db.query("aiToolDrafts");
   const rows = await (args.status
     ? source.withIndex("by_society_status", q => q.eq("societyId", args.societyId).eq("status", args.status))
@@ -406,9 +434,9 @@ export async function listToolDraftsPortable(
     .take(Math.max(1, Math.min(100, Math.trunc(args.limit ?? 30))));
   if (args.focus && !rows.some(row => row._id === args.focus)) {
     const focused = await ctx.db.get(args.focus, "aiToolDrafts").catch(() => null);
-    if (focused?.societyId === args.societyId) return [focused, ...rows];
+    if (focused?.societyId === args.societyId && visible(focused)) return [focused, ...rows.filter(visible)];
   }
-  return rows;
+  return rows.filter(visible);
 }
 
 export async function approveToolDraftPortable(
@@ -422,6 +450,11 @@ export async function approveToolDraftPortable(
     required: "Director",
   });
   const draft = await getOwned(ctx, "aiToolDrafts", args.id, args.societyId);
+  if (ctx.principal.kind === "service") throw new Error("A person must approve tool drafts.");
+  if (!mayReviewTool(String(user?.role), String(draft.toolName))) {
+    const permission = findAgentTool(draft.toolName)?.requires.find(p => !hasPermission(String(user?.role), p)) ?? "tasks:write";
+    throw new Error(`Permission ${permission} required.`);
+  }
   const actorUserId = await principalUserId(ctx, args.societyId);
   if (draft.status !== "draft" && draft.status !== "approved") throw new Error(`Draft is ${draft.status}.`);
   const now = new Date().toISOString();
@@ -456,6 +489,7 @@ export async function approveToolDraftPortable(
   let output: unknown;
   const tool = draft.toolName === "draft_task" ? undefined : findAgentTool(draft.toolName);
   if (tool && tool.kind !== "read") {
+    await checkDraftTargets(ctx, args.societyId, tool.name, draft.payload?.input);
     output = await tool.execute(draft.payload?.input, approvalAdapter(ctx, {
       societyId: args.societyId,
       userId: actorUserId,
@@ -513,12 +547,13 @@ export async function rejectToolDraftPortable(
   args: { societyId: string; actingUserId?: string; id: string },
 ) {
   await requireSocietyMembership(ctx, args.societyId);
-  await requireRolePortable(ctx, {
+  const { user } = await requireRolePortable(ctx, {
     actingUserId: args.actingUserId,
     societyId: args.societyId,
     required: "Director",
   });
   const draft = await getOwned(ctx, "aiToolDrafts", args.id, args.societyId);
+  if (ctx.principal.kind === "service" || !mayReviewTool(String(user?.role), String(draft.toolName))) throw new Error("This draft is restricted.");
   if (draft.status === "rejected") return args.id;
   if (draft.status !== "draft") throw new Error(`Draft is ${draft.status}.`);
   const actorUserId = await principalUserId(ctx, args.societyId);

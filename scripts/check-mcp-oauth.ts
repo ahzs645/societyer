@@ -45,6 +45,7 @@ import {
   declaredClientHost,
   hashOpaque,
   isClientMetadataUrl,
+  parseClientMetadataDocument,
   parseRegistrationRequest,
   redirectUriAllowed,
   redirectUriMatches,
@@ -195,7 +196,17 @@ const CIMD = "https://claude-client.example.com/oauth/client-metadata";
 const CLI_CIMD = "https://cli.example.com/client.json";
 const MISMATCH_CIMD = "https://mismatch.example.com/client.json";
 const BAD_REDIRECT_CIMD = "https://badredirect.example.com/client.json";
+// ChatGPT's public client also advertises a grant for other authorization servers.
+const CHATGPT_ID = "https://chatgpt.com/oauth/client.json";
+const CHATGPT_REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect";
+const JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer";
+const chatgpt = {
+  client_id: CHATGPT_ID, client_name: "ChatGPT", redirect_uris: [CHATGPT_REDIRECT],
+  grant_types: ["authorization_code", "refresh_token", JWT_BEARER], response_types: ["code"],
+  token_endpoint_auth_method: "private_key_jwt", token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
+};
 const documents: Record<string, unknown> = {
+  [CHATGPT_ID]: chatgpt,
   [CIMD]: { client_id: CIMD, client_name: "Claude", client_uri: "https://claude-client.example.com", redirect_uris: [CLAUDE_CALLBACK], token_endpoint_auth_method: "none" },
   [CLI_CIMD]: { client_id: CLI_CIMD, client_name: "Claude Code", redirect_uris: ["http://localhost/callback", "http://127.0.0.1/callback"] },
   [MISMATCH_CIMD]: { client_id: "https://someone-else.example.com/client.json", client_name: "Impostor", redirect_uris: [CLAUDE_CALLBACK] },
@@ -505,6 +516,23 @@ const overview = await as("Owner").query(api.agentConnectors.overview, { society
 const listedGrant = overview.grants.find((entry: { kind: string }) => entry.kind === "oauth") as { name: string; clientHost?: string } | undefined;
 assert.deepEqual([listedGrant?.name, listedGrant?.clientHost], ["Claude", "claude-client.example.com"], "OAuth grants are listed with personal tokens");
 assert.equal(overview.oauthAvailable, true);
+
+// Exercise a multi-grant client through consent, PKCE and a real scoped tool call in convex-test.
+const chatgptTokens = await connect("Member", CHATGPT_ID, CHATGPT_REDIRECT, ["meetings:read"]);
+assert.equal(chatgptTokens.scope, "meetings:read");
+const meetingList = await rpc(chatgptTokens.access_token, "tools/call", { name: "list_meetings", arguments: {} });
+assert.equal((meetingList.body?.result as Json).isError, false);
+assert.ok(!(await toolNames(chatgptTokens.access_token)).includes("get_transcript"));
+const unsupported = await form("/oauth/token", { client_id: CHATGPT_ID, grant_type: JWT_BEARER });
+assert.equal(unsupported.body.error, "unsupported_grant_type");
+for (const change of [
+  { grant_types: [JWT_BEARER] }, { grant_types: [] }, { grant_types: ["authorization_code", 42] },
+  { response_types: ["token"] }, { token_endpoint_auth_methods_supported: ["private_key_jwt"] },
+]) {
+  assert.throws(() => parseClientMetadataDocument(CHATGPT_ID, { ...chatgpt, ...change }, { extraRedirectUris: [] }));
+}
+assert.throws(() => parseRegistrationRequest({ redirect_uris: [CHATGPT_REDIRECT], grant_types: chatgpt.grant_types },
+  { extraRedirectUris: [] }), /Unsupported grant type/, "dynamic registration remains strict");
 
 // --- Code failures ----------------------------------------------------------------------------------------------
 const tokenError = (response: { status: number; body: Json }) => [response.status, response.body.error];
