@@ -1,13 +1,13 @@
 # Societyer Board
 
-[Open the setup page and interactive sample](https://societyer-board.ahzs645.workers.dev/)
+[Set up a read-only connection](https://societyer-board.ahzs645.workers.dev/?mode=board)
 
-A board member can sign in with their Societyer login, choose one workspace and ask for a brief, a meeting follow-up or a specific supporting document. The example uses fictional data. A portal showing **awaiting activation** still needs the Convex release. The page reveals an install address only after the portal advertises the read-only Board resource.
+A board member can sign in with their Societyer login, choose one workspace and ask for a brief, a meeting follow-up or a specific supporting document. The setup page checks the server before offering to copy its address.
 
 ## Connect on ChatGPT web
 
 1. An Owner or Admin enables **Settings → AI connectors → Allow AI connectors for this workspace** in Societyer. Confirm the organization's data policy permits using the selected AI provider. Start with fictional records.
-2. Choose the portal where you normally sign in on the setup page. Copy the **Board MCP server URL**. The updated Societyer settings also show that URL. It ends in `/mcp/board/<portal host>` for a shared deployment. The setup page itself is not a server address.
+2. Choose your portal, select **Board**, then **Copy URL and open ChatGPT**. In the updated Societyer settings you can also select **Read only → Set up ChatGPT**.
 3. At [ChatGPT Plugins](https://chatgpt.com/plugins), choose **+ → Add custom MCP server**. Enter **Societyer Board** and “Review meetings, due dates and tasks in my selected Societyer workspace.” Paste the full HTTPS address and choose **OAuth**. Review the warning and choose **Create as a plugin**. If the option is missing, check **Settings → Apps → Advanced settings → Developer mode** where available, and ask your ChatGPT workspace admin about custom MCP access.
 4. Review the discovered tools, install and **Connect**. Sign in at your usual Societyer portal. Approve the connection you started in that browser, choose the workspace and check the requested permissions. Use one connection per workspace. Never put a password, access token or deploy key in chat.
 5. Start a new conversation, select **@Societyer Board** and ask “What needs our board’s attention in the next 30 days?” Verify the workspace name and a date against Societyer. An MCP Apps host can show a brief with three tabs. Clients without that feature receive text and structured data.

@@ -197,11 +197,9 @@ for the domain you're on.
 
 **ChatGPT**
 
-1. Turn on developer mode (Settings → Apps → Advanced settings; OpenAI renames these
-   menus often), then create an app or connector with the server URL and **OAuth**
-   authentication.
-2. ChatGPT reads the metadata, identifies itself (Client ID Metadata Document, or dynamic
-   registration) and opens the Societyer consent page. Approve.
+1. Pick Full or Board in Societyer. Use **Set up ChatGPT** to copy the server URL for the selected access level. If the plugin is already available, open its ChatGPT listing and select **Connect**.
+2. For a new personal connection, choose **+ → Add custom MCP server** in [ChatGPT Plugins](https://chatgpt.com/plugins). Enter the name and server URL. Select OAuth and CIMD if prompted. Review the permissions and choose **Create as a plugin**.
+3. Install and connect. ChatGPT opens Societyer for sign-in, organization selection and consent. The organization switch only enables connections. Each user approves their own permissions.
 
 ChatGPT's callback is `https://chatgpt.com/connector_platform_oauth_redirect` or a
 per-connector `https://chatgpt.com/connector/oauth/<id>`; both are accepted.

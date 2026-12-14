@@ -1,12 +1,12 @@
 # Societyer Full
 
-[Choose a portal on the setup page](https://societyer-board.ahzs645.workers.dev/?mode=full). The page confirms discovery before showing an address. **Awaiting activation** means the Convex backend has yet to publish that endpoint.
+For personal ChatGPT, start with [DDC North](https://societyer-board.ahzs645.workers.dev/?mode=full&portal=portal.ddcnorth.com) or [First Form](https://societyer-board.ahzs645.workers.dev/?mode=full&portal=portal.1stform.ca). The shortcut verifies the public server address. ChatGPT starts the sign-in request.
 
 ## Connect your AI assistant
 
 1. An Owner or Admin enables **Allow AI connectors for this workspace** under Settings → AI connectors in Societyer. Confirm that sharing the selected information with your AI provider is allowed.
-2. Select **Full** on the setup page and choose the portal where you sign in. Copy the verified MCP address. Board remains available as a separate, read-only option.
-3. In [ChatGPT Plugins](https://chatgpt.com/plugins), choose **+ → Add custom MCP server**. Name it **Societyer Full**, enter the server URL, choose OAuth and select **Create as a plugin**. Install and connect. Custom connectors may require Developer mode or workspace admin approval. For Claude, use the matching link on the setup page.
+2. In the updated Societyer settings, select **Read and propose changes → Set up ChatGPT**. The shortcuts above also work on older portal versions. Choose **Copy URL and open ChatGPT**. For read-only access, choose Board instead.
+3. In [ChatGPT Plugins](https://chatgpt.com/plugins), choose **+ → Add custom MCP server**. Name it **Societyer Full**, paste the server URL, and select **OAuth**. Choose **CIMD** if asked for client mode. Review the warning and choose **Create as a plugin**. Install and connect. If the plugin is already available in your account, open it and connect directly.
 4. Sign in on your usual Societyer portal. Choose one workspace. Write permissions start unchecked. Select only the records and proposals you want to authorize. Changing permissions for the same Full connection disconnects its earlier sessions.
 5. Start a new chat with **@Societyer Full**. Try “List grant reports due this quarter. Propose a reminder task for each report that lacks one.” Confirm details before requesting a proposal. Open the returned link to review the draft under **Agent tools → Approval inbox**. Approving runs the change under the reviewer's current permissions. Rejecting leaves the records unchanged.
 6. Revoke access under **AI connectors → Disconnect**. Removing access stops future calls. Your AI provider's data policy applies to records already shared.
@@ -41,6 +41,14 @@ Single-origin deployments can omit the final portal hostname in the MCP address.
 For example, POST `{"horizonDays":30,"maxItems":5}` to `actions/get_governance_snapshot`. A read returns HTTP 200. A successful change request returns HTTP 202 with `pending_approval`, a draft ID and an approval path. Never retry a proposal automatically. For rate limits, honor `Retry-After`.
 
 The Board and Full connections are limited to 20 authenticated requests per minute per grant or a lower deployment setting. Data tools share thresholds of 400 portable rows, 96 read operations and 2 MiB of portable data. The first row crossing a threshold is rejected after reading it. A brief divides the budget across four sections and identifies those it cannot show. It skips the full compliance engine. Serialized tool results are capped at 48 KiB before MCP framing. Standard authentication, approval, audit and database overhead still apply. No new AI provider calls, synchronization jobs, queues or periodic scans are required.
+
+## ChatGPT installation links
+
+A personal plugin belongs to its creator. Keep personal plugin IDs out of shared configuration. For team distribution a ChatGPT administrator can use **Admin → Plugins → Add → Create MCP plugin** and set the allowed roles. See [custom MCP servers](https://developers.openai.com/api/docs/guides/custom-mcp-server).
+
+After public publication, put the verified public plugin ID from ChatGPT in `shared/mcp/chatgptListings.json` under the exact OAuth resource URL it serves. Only IDs beginning with `plugin_asdk_app_` are accepted. Deploy the updated panel and Worker. Other portal and mode combinations keep their own setup path. Never put credentials, arbitrary redirect URLs or user information in this file.
+
+The public helper cannot see whether a person has connected. The signed-in panel uses the personal OAuth sessions from the existing workspace subscription. It shows the connected state only for a live grant and a matching live callback session. Run `npx tsx scripts/check-assistant-connections.ts` to verify these rules.
 
 ## Build and release
 

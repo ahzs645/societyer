@@ -49,7 +49,7 @@ export function AgentToolsPage() {
           <div className="card__body">{webMcpContext() ? "Available in this browser. Tools use your current workspace and permissions."
             : "WebMCP is unavailable in this browser session."}</div>
         </section>
-        {!isLocalDataRuntime() && <AiConnectorsCard societyId={society._id} />}
+        {!isLocalDataRuntime() && <AiConnectorsCard key={society._id} societyId={society._id} workspace={society.name} />}
       </div>
         : wrongWorkspace ? <div className="col">
           {target ? <button type="button" className="btn btn--sm" disabled={opening !== null} onClick={() => {
