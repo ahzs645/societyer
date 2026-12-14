@@ -24,6 +24,9 @@ export const EXPLICIT_SERVER_ONLY = new Set([
   // Access requests bind a deployment-signed identity; a local runtime has none.
   "accessRequests:availability", "accessRequests:submit", "accessRequests:withdraw", "accessRequests:mine",
   "accessRequests:listForWorkspace", "accessRequests:approve", "accessRequests:decline", "accessRequests:getSettings", "accessRequests:setSettings",
+  // Inventory import is hidden in local/demo mode. These handlers use Convex
+  // evidence search and indexed workbook events, even when reusing asset creation.
+  "assets:workbookProgress", "assets:workbookEvidence", "assets:applyWorkbookRow",
   // AI connector tokens serve the hosted /mcp endpoint, which the local runtimes don't have.
   "agentConnectors:overview",
   "agentConnectors:setEnabled",

@@ -119,6 +119,7 @@ export function isStaticGenericCrud(name: string): boolean {
 
 /** These hosted capabilities fail explicitly; they must never report a local save. */
 export const STATIC_UNSUPPORTED_WRITES: ReadonlyMap<string, string> = new Map([
+  ["assets:applyWorkbookRow", "Importing an inventory workbook requires a connected workspace."],
   ["payroll:readProvider", "Payroll provider lookups require a connected workspace."],
   ["paperless:connect", "Connecting a workspace's own Paperless needs a connected workspace. It isn't available in local or demo mode."],
   ["paperless:recordBrowserConnectionTest", "Paperless browser mode needs a connected workspace. It isn't available in local or demo mode."],
