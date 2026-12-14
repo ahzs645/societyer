@@ -31,7 +31,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install dependencies
@@ -42,6 +42,18 @@ jobs:
         env:
           # The typecheck and bundle outgrew Node's default heap (same limit as the test workflows).
           NODE_OPTIONS: --max-old-space-size=6144
+
+      - name: Check plugin packages
+        run: npm run test:plugins
+
+      - name: Save plugin builds separately from Pages
+        uses: actions/upload-artifact@v4
+        with:
+          name: societyer-plugins
+          path: dist-plugins/
+          if-no-files-found: error
+          retention-days: 14
+          include-hidden-files: true
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

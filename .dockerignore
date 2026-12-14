@@ -3,6 +3,7 @@ vendor/legalkit/node_modules
 vendor/legalkit/dist
 public/legalkit/docxodus
 dist
+dist-plugins
 .git
 .env
 .env.local

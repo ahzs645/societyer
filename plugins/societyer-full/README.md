@@ -1,5 +1,7 @@
 # Societyer Full
 
+The regular build includes [plugin packages for desktop and a private ChatGPT web version](../societyer-web/README.md). Use the hosted plugin in a browser. ChatGPT can mark an uploaded MCP ZIP **Desktop only**.
+
 For personal ChatGPT, start with [DDC North](https://societyer-board.ahzs645.workers.dev/?mode=full&portal=portal.ddcnorth.com) or [First Form](https://societyer-board.ahzs645.workers.dev/?mode=full&portal=portal.1stform.ca). The shortcut verifies the public server address. ChatGPT starts the sign-in request.
 
 ## Connect your AI assistant
@@ -58,7 +60,7 @@ Run these from the repository root, substituting the other portal host when need
 host=portal.ddcnorth.com
 url="https://industrious-cricket-610.convex.site/mcp/full/$host"
 folder="/tmp/$host/full"
-python3 -B plugins/societyer-board/build.py "$url" --out "$folder"
+npm run build:plugins -- --url "$url" --out "$folder"
 python3 -B plugins/societyer-board/verify.py "$folder"
 npx tsx plugins/societyer-full/export-openapi.ts "$url" > "$folder/openapi.json"
 node plugins/societyer-full/export-docs.mjs "$folder"

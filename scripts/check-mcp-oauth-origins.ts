@@ -12,7 +12,8 @@
  *     SOCIETYER_MCP_OAUTH_CONSENT_URL still wins;
  *   - an access token works only at the URL it was issued for (or anywhere
  *     when bound to `<site>/mcp`);
- *   - Settings → AI connectors shows the URL for the origin it's on.
+ *   - Settings → AI connectors shows the URL for the origin it's on;
+ *   - one login can connect organizations on the same portal independently.
  *
  * Run: tsx scripts/check-mcp-oauth-origins.ts
  */
@@ -506,6 +507,47 @@ assert.equal(await shown(), BASE);
   assert.equal((await action("create_deadline", {}, reader)).code, 403, "Full requires explicit write permissions");
   assert.equal((await action("list_meetings", { limit: 1 }, reader)).code, 200);
 }
+// Same identity, client and Board URL. Only the organization changes.
+{
+  const owner = as("ddc");
+  const secondId = await test.run(async (ctx) => {
+    const societyId = await ctx.db.insert("societies", {
+      name: "Example Society", isCharity: false, isMemberFunded: false, updatedAt: 0,
+    });
+    await ctx.db.insert("users", {
+      societyId, role: "Owner", status: "Active", email: "ddc@origins.test",
+      displayName: "ddc", authIssuer: SITE, authSubject: "ddc", createdAtISO: at,
+    });
+    return societyId;
+  });
+  const url = boardUrl(DDC_URL);
+  const path = new URL(url).pathname;
+  const connect = async (flow: Flow, societyId: Id<"societies">) => {
+    const decision = await owner.action(api.mcpOAuth.approve, {
+      request: flow.request, societyId, scopes: ["society:read"],
+    });
+    return tokensFor(flow, (await complete(decision, flow, DDC)).location, url);
+  };
+  const profile = async (token: string) => {
+    const result = await rpc(path, token, "tools/call", { name: "get_profile", arguments: {} });
+    assert.equal(result.status, 200);
+    return JSON.parse(result.text).result.structuredContent.nickname;
+  };
+  const first = await startFlow(url);
+  const details = await owner.action(api.mcpOAuth.consentDetails, { request: first.request });
+  assert.deepEqual(details.workspaces.map(({ societyId, connectorsEnabled }) => [societyId, connectorsEnabled]),
+    [[ddcId, true], [secondId, false]], "a new organization does not inherit account access");
+  await assert.rejects(connect(first, secondId), /turned off/);
+  const tokenA = await connect(first, ddcId);
+  await owner.mutation(api.agentConnectors.setEnabled, { societyId: secondId, enabled: true });
+  const tokenB = await connect(await startFlow(url), secondId);
+  assert.equal(await profile(tokenA), "DDC North", "the second consent cannot switch the first connection");
+  assert.equal(await profile(tokenB), "Example Society");
+  await owner.mutation(api.agentConnectors.setEnabled, { societyId: ddcId, enabled: false });
+  assert.equal((await rpc(path, tokenA)).status, 403);
+  assert.equal(await profile(tokenB), "Example Society", "pausing one organization leaves the other connected");
+}
+console.log("One login, two organizations on the same portal: separate consent, reads and opt-out passed.");
 console.log("Full OAuth, OpenAPI parity, bounded reads, proposal approvals and workspace isolation passed.");
 console.log("Societyer Board isolation, read budgets and OAuth checks passed.");
 console.log("MCP OAuth origin checks passed: per-origin metadata and challenges, each origin's own consent page, completion only from the bound origin, untrusted hints refused, no-hint and override unchanged, token audience per URL, Settings URL per origin.");

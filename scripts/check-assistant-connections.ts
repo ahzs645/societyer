@@ -21,6 +21,12 @@ const grant: AssistantGrant = { kind: "oauth", expiresAtISO, clientHost: "chatgp
 const active = (patch: Partial<AssistantGrant>) => connectedTo({ ...grant, ...patch }, "chatgpt.com", "full", now);
 assert.equal(active({}), true);
 assert.equal(active({ clientHost: undefined }), true, "registered callback is present on a dynamic client");
+const site = { ...grant, clientHost: undefined, sessions: [{ ...session, redirectHost: "societyer.user.chatgpt.site" }] };
+assert.equal(active(site), true);
+assert.equal(active({ ...site, sessions: [{ ...site.sessions[0], expiresAtISO: expired }] }), false);
+assert.equal(active({ ...site, sessions: [{ ...session, redirectHost: "fake.chatgpt.site.example.org" }] }), false);
+assert.equal(connectedTo(site, "claude.ai", "full", now), false);
+assert.equal(connectedTo({ ...site, boardOnly: true }, "chatgpt.com", "board", now), false);
 assert.equal(connectedTo(grant, "claude.ai", "full", now), false);
 assert.equal(connectedTo(grant, "chatgpt.com", "board", now), false);
 for (const patch of [

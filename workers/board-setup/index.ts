@@ -2,11 +2,7 @@
 import { CHATGPT_DIRECTORY, claudeSetup, listingFor } from "../../shared/mcp/assistantSetup";
 import listings from "../../shared/mcp/chatgptListings.json";
 
-const issuer = "https://industrious-cricket-610.convex.site";
-const portals = [
-  { host: "portal.ddcnorth.com", name: "DDC North" },
-  { host: "portal.1stform.ca", name: "First Form" },
-];
+import { issuer, portals } from "../../shared/mcp/hostedPortals";
 
 function render(params: URLSearchParams) {
   const full = params.get("mode") === "full";

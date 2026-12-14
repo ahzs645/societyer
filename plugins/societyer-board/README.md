@@ -1,5 +1,7 @@
 # Societyer Board
 
+The regular build includes [plugin packages for desktop and a private ChatGPT web version](../societyer-web/README.md). Use the hosted plugin in a browser. ChatGPT can mark an uploaded MCP ZIP **Desktop only**.
+
 [Set up a read-only connection](https://societyer-board.ahzs645.workers.dev/?mode=board)
 
 A board member can sign in with their Societyer login, choose one workspace and ask for a brief, a meeting follow-up or a specific supporting document. The setup page checks the server before offering to copy its address.
@@ -31,7 +33,7 @@ From the repository root, select the host matching the actual sign-in portal. Us
 
 ```sh
 host=portal.ddcnorth.com
-python3 -B plugins/societyer-board/build.py "https://industrious-cricket-610.convex.site/mcp/board/$host" --out "/tmp/$host"
+npm run build:plugins -- --url "https://industrious-cricket-610.convex.site/mcp/board/$host" --out "/tmp/$host"
 python3 -B plugins/societyer-board/verify.py "/tmp/$host"
 ```
 

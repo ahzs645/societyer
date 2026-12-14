@@ -28,5 +28,13 @@ export function connectedTo(grant: AssistantGrant, provider: "chatgpt.com" | "cl
   if (grant.kind !== "oauth" || grant.revokedAtISO || !(Date.parse(grant.expiresAtISO) > now)) return false;
   if (mode === "full" ? !grant.fullAccess : !grant.boardOnly) return false;
   if (grant.clientHost && grant.clientHost !== provider) return false;
-  return !!grant.sessions?.some(session => session.redirectHost === provider && Date.parse(session.expiresAtISO) > now);
+  return !!grant.sessions?.some(session => {
+    if (!(Date.parse(session.expiresAtISO) > now)) return false;
+    if (session.redirectHost === provider) return true;
+    // A private Sites plugin uses a registered public client. The server
+    // already checked its exact callback before creating this session.
+    // This display check never grants OAuth access or generates a link.
+    return provider === "chatgpt.com" && mode === "full" && !grant.clientHost &&
+      /^[a-z0-9-]+\.[a-z0-9-]+\.chatgpt\.site$/.test(session.redirectHost);
+  });
 }

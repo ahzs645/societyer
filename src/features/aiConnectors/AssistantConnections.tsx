@@ -78,7 +78,9 @@ export function AssistantConnections({ workspace, grants, full, board }: Props) 
           <p>You connected <strong>{workspace}</strong>. Select @{title} in a new chat and ask “Which organization am I connected to?”</p>
           <a className="btn btn--primary" {...external} href="https://chatgpt.com/">Open ChatGPT <ArrowUpRight size={14}/></a>
         </> : <>
-          <p>In <a href={CHATGPT_DIRECTORY} {...external}>ChatGPT Plugins</a>, select <strong>+ → Add custom MCP server</strong>. If you already see {title}, open it and select <strong>Connect</strong>.</p>
+          <p>Open <a href={CHATGPT_DIRECTORY} {...external}>ChatGPT Plugins</a> and look for <strong>{title}</strong>. If you already have the web plugin, open it and connect your workspace.</p>
+          {mode === "full" && <p>For a private ChatGPT Site, look under <strong>Personal → Created by you</strong>. Sign in from the Site. Uploaded ZIP files can be marked Desktop only.</p>}
+          <p>To add the server directly, select <strong>Add → Add custom MCP server</strong>.</p>
           <div className="assistant-connections__fields">
             <span>Name</span><strong>{title}</strong>
             <span>Authentication</span><strong>OAuth · CIMD</strong>
