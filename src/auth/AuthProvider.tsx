@@ -21,6 +21,7 @@ import { AppBootScreen } from "../components/AppBootScreen";
 import { setDocumentSourceSessionKey } from "../features/externalDocuments/microsoftAccess";
 import { setPrincipalUsers, setStoredUserId } from "../hooks/useCurrentUser";
 import {
+  clearTabSelection,
   getStoredSocietyId,
   setMembershipSocietyIds,
   setSelectionFallbackAllowed,
@@ -361,6 +362,7 @@ function MembershipProviderReady({
   // selection counts as explicit, so live membership updates don't move it.
   const startupSessionRef = useRef<string | null>(null);
 
+  const accountId = session?.user.id ?? null;
   const sessionKey = session ? `${session.user.id}:${session.session?.id ?? ""}` : null;
   const sessionKeyRef = useRef(sessionKey);
   sessionKeyRef.current = sessionKey;
@@ -371,12 +373,14 @@ function MembershipProviderReady({
     if (!lookup || domain === undefined) return;
     const accessible = lookup.status === "bound" ? lookup.memberships : [];
     const resumed = startupSessionRef.current !== null && startupSessionRef.current === sessionKeyRef.current;
+    const explicit = preferredSocietyIdRef.current ?? takeStartupWorkspace();
+    const remembered = getStoredSocietyId();
     const choice = chooseStartupWorkspace({
-      memberships: accessible.map((membership) => ({ societyId: membership.society._id })),
+      memberships: accessible.map(({ society, canonicalOrigin }) => ({ societyId: society._id, canonicalOrigin })),
       lockedWorkspaces: lookup.lockedWorkspaces ?? [],
       domainWorkspace: domain,
-      explicitSocietyId: preferredSocietyIdRef.current ?? takeStartupWorkspace() ?? (resumed ? getStoredSocietyId() : null),
-      rememberedSocietyId: getStoredSocietyId(),
+      explicitSocietyId: explicit ?? (resumed ? remembered : null),
+      rememberedSocietyId: remembered,
     });
     preferredSocietyIdRef.current = null;
     startupSessionRef.current = sessionKeyRef.current;
@@ -384,8 +388,11 @@ function MembershipProviderReady({
     const selected = choice.kind === "open"
       ? accessible.find((membership) => membership.society._id === choice.societyId)
       : undefined;
-    setStoredSocietyId(selected?.society._id ?? null);
-    setStoredUserId(selected?.userId ?? null);
+    // Automatic startup updates this tab without overwriting another tab's
+    // explicit choice. setStoredSocietyId also selects the matching user.
+    setStoredSocietyId(selected?.society._id ?? null, {
+      remember: !!explicit && explicit === selected?.society._id,
+    });
   }, []);
 
   useEffect(() => {
@@ -421,13 +428,11 @@ function MembershipProviderReady({
   }, [mode, session, sessionPending]);
 
   useEffect(() => {
-    if (!session || !convexAuth.isAuthenticated) {
+    if (!accountId || !convexAuth.isAuthenticated) {
       setMembershipSocietyIds(null);
       setPrincipalUsers(null);
-      // Session/token initialization can temporarily look unauthenticated.
-      // Retain the preference until sign-out or resolved membership rejects it.
-      if (sessionSignedOut) setStoredSocietyId(null);
-      setStoredUserId(null);
+      // Authentication may be pending. Only a confirmed sign-out clears the tab.
+      if (sessionSignedOut) clearTabSelection();
       setMemberships(null);
       setMembershipStatus(null);
       setLockedWorkspaces([]);
@@ -436,7 +441,7 @@ function MembershipProviderReady({
       setSessionMicrosoft(false);
       setStartup(null);
       lookupRef.current = null;
-      if (!session) startupSessionRef.current = null;
+      if (!accountId) startupSessionRef.current = null;
       setMembershipFailure(null);
       return;
     }
@@ -473,11 +478,11 @@ function MembershipProviderReady({
         setSecondFactorVerified(lookup.secondFactorVerified === true);
         setSessionMicrosoft(lookup.sessionMethods?.microsoft === true);
 
+        setPrincipalUsers(lookup.memberships.map((membership) => membership.user));
         setMembershipSocietyIds(lookup.memberships.map((membership) => ({
           societyId: membership.society._id,
           userId: membership.userId,
-        })));
-        setPrincipalUsers(lookup.memberships.map((membership) => membership.user));
+        })), accountId);
         if (resolvedStatus === "bound" && lookup.memberships.length > 0) hadMembershipRef.current = true;
         lookupRef.current = { ...lookup, status: resolvedStatus };
         // Waits for the origin's mapping when it hasn't loaded yet.
@@ -504,7 +509,7 @@ function MembershipProviderReady({
       clearTimeout(timeout);
       unsubscribe();
     };
-  }, [applyStartup, convex, convexAuth.isAuthenticated, membershipRefresh, sessionKey, sessionSignedOut]);
+  }, [accountId, applyStartup, convex, convexAuth.isAuthenticated, membershipRefresh, sessionKey, sessionSignedOut]);
 
   const sessionStatus: SessionStatus = sessionPending && !session
     ? "loading"
@@ -592,8 +597,7 @@ function MembershipProviderReady({
         hadMembershipRef.current = false;
         setMembershipSocietyIds(null);
         setPrincipalUsers(null);
-        setStoredSocietyId(null);
-        setStoredUserId(null);
+        clearTabSelection();
         setMemberships(null);
         setMembershipStatus(null);
         setLockedWorkspaces([]);

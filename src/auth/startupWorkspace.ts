@@ -1,10 +1,13 @@
+import { workspaceOpenRoute } from "../lib/workspaceDomain";
+
 /**
  * Which workspace a signed-in tab opens first. The rules are in
  * docs/shared-workspaces/architecture.md ("Frontend startup on a mapped origin"):
  *
  * 1. An explicit choice wins: a handoff `workspace`, `refreshMembership(id)`,
  *    or the tab's own selection once startup has run.
- * 2. On a mapped origin, the domain's workspace opens if the person can reach it.
+ * 2. When the mapped workspace is accessible, restore an available workspace
+ *    that opens on this origin, otherwise open the mapped workspace.
  * 3. If that workspace is locked, its lock screen offers the missing step.
  * 4. If the person isn't a member there, say so. Never open another
  *    organization silently.
@@ -19,7 +22,7 @@ export type StartupChoice<L, D> =
   | { kind: "no-access-here"; domainWorkspace: D }
   | { kind: "none" };
 
-export function chooseStartupWorkspace<L extends { id: string }, D extends { societyId: string }>({
+export function chooseStartupWorkspace<L extends { id: string }, D extends { societyId: string; origin: string }>({
   memberships,
   lockedWorkspaces,
   domainWorkspace,
@@ -27,7 +30,7 @@ export function chooseStartupWorkspace<L extends { id: string }, D extends { soc
   rememberedSocietyId,
 }: {
   /** Workspaces this session can open now. */
-  memberships: readonly { societyId: string }[];
+  memberships: readonly { societyId: string; canonicalOrigin?: string }[];
   lockedWorkspaces: readonly L[];
   /** The workspace mapped to this origin, or null when the origin is unmapped. */
   domainWorkspace: D | null;
@@ -46,7 +49,17 @@ export function chooseStartupWorkspace<L extends { id: string }, D extends { soc
 
   if (domainWorkspace) {
     const domainOpen = open(domainWorkspace.societyId);
-    if (domainOpen) return { kind: "open", societyId: domainOpen };
+    if (domainOpen) {
+      const remembered = memberships.find(membership => membership.societyId === rememberedSocietyId);
+      if (remembered && workspaceOpenRoute({
+        currentOrigin: domainWorkspace.origin,
+        currentOriginMapped: true,
+        canonicalOrigin: remembered.canonicalOrigin,
+      }).kind === "here") {
+        return { kind: "open", societyId: remembered.societyId };
+      }
+      return { kind: "open", societyId: domainOpen };
+    }
     const domainLocked = locked(domainWorkspace.societyId);
     if (domainLocked) return { kind: "locked", workspace: domainLocked };
     return memberships.length || lockedWorkspaces.length

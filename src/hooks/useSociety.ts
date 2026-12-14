@@ -7,7 +7,7 @@ import { getAuthMode } from "../lib/authMode";
 import { STATIC_DEMO_SOCIETY_ID } from "../lib/staticIds";
 import { isLocalDataRuntime, isStaticDemoRuntime } from "../lib/staticRuntime";
 import { resolvedConvexUrl } from "../lib/appRuntime";
-import { setStoredUserId } from "./useCurrentUser";
+import { getStoredUserId, setStoredUserId } from "./useCurrentUser";
 import { useLocalWorkspaceReady } from "./useLocalWorkspaceReady";
 
 const KEY = "societyer.currentSocietyId";
@@ -30,6 +30,7 @@ let staticSocietyId = (readDemoSelection() ?? STATIC_DEMO_SOCIETY_ID) as Id<"soc
 // A tab keeps its own selection. localStorage remembers the last choice for a
 // reload/new tab, but another tab (possibly with stale memberships) cannot undo it.
 let tabSocietyId: Id<"societies"> | null | undefined;
+let selectionAccount: string | null = null;
 let membershipUserIds: Map<Id<"societies">, Id<"users">> | null = null;
 // On a mapped origin the sign-in step picks the workspace; a missing selection
 // must not quietly become the first organization in the list.
@@ -45,15 +46,44 @@ function requiresMembershipSelection() {
   return getAuthMode() !== "none" && !isLocalDataRuntime();
 }
 
-/**
- * Signed-in selections are remembered per backend, so pointing a build at a
- * different deployment can't reuse a stale workspace ID. The old unscoped key
- * is ignored there: at worst the first sign-in after upgrading opens the
- * domain's or the first workspace. Local and no-auth runtimes keep the old key.
- */
-function selectionKey() {
+// Scope hosted preferences by both deployment and sign-in account. An account
+// can have a different membership user ID in each organization.
+function selectionKey(account = selectionAccount) {
   if (!requiresMembershipSelection()) return KEY;
-  try { return `${KEY}@${resolvedConvexUrl().replace(/\/+$/, "")}`; } catch { return KEY; }
+  const backend = resolvedConvexUrl().replace(/\/+$/, "");
+  return account ? `${KEY}@${backend}#${account}` : `${KEY}@${backend}`;
+}
+
+function readSelection(): Id<"societies"> | null {
+  const key = selectionKey();
+  if (requiresMembershipSelection()) {
+    try {
+      const tab = sessionStorage.getItem(key);
+      if (tab) return tab as Id<"societies">;
+    } catch { /* Try the account preference below. */ }
+  }
+  try { return localStorage.getItem(key) as Id<"societies"> | null; }
+  catch { return null; }
+}
+
+function writeSelection(store: "sessionStorage" | "localStorage", key: string, id: Id<"societies"> | null) {
+  try {
+    const storage = store === "sessionStorage" ? sessionStorage : localStorage;
+    if (id) storage.setItem(key, id);
+    else storage.removeItem(key);
+  } catch { /* Keep the in-memory selection when storage is unavailable. */ }
+}
+
+function migrateAccountSelection() {
+  const legacyKey = selectionKey(null);
+  const accountKey = selectionKey();
+  try {
+    const previous = localStorage.getItem(legacyKey) as Id<"societies"> | null;
+    // Migrate only the old preference that belongs to this signed-in member.
+    if (!previous || membershipUserIds?.get(previous) !== getStoredUserId()) return;
+    if (!localStorage.getItem(accountKey)) localStorage.setItem(accountKey, previous);
+    localStorage.removeItem(legacyKey);
+  } catch { /* Preference migration is optional. */ }
 }
 
 export function setSelectionFallbackAllowed(allowed: boolean) {
@@ -68,31 +98,28 @@ function getSelectionFallbackAllowed() {
 
 export function setMembershipSocietyIds(
   memberships: ReadonlyArray<{ societyId: Id<"societies">; userId: Id<"users"> }> | null,
+  account: string | null = null,
 ) {
   membershipUserIds = memberships
     ? new Map(memberships.map(({ societyId, userId }) => [societyId, userId]))
     : null;
+  if (memberships && selectionAccount !== account) {
+    selectionAccount = account;
+    tabSocietyId = undefined;
+    if (account) migrateAccountSelection();
+  }
 }
 
 export function getStoredSocietyId(): Id<"societies"> | null {
   if (isStaticDemoRuntime()) return staticSocietyId;
-  if (tabSocietyId === undefined) {
-    try { tabSocietyId = localStorage.getItem(selectionKey()) as Id<"societies"> | null; }
-    catch { tabSocietyId = null; }
-  }
+  if (requiresMembershipSelection() && membershipUserIds === null) return null;
+  if (tabSocietyId === undefined) tabSocietyId = readSelection();
   const value = tabSocietyId;
-  if (requiresMembershipSelection() && value) {
-    // An unresolved membership set grants no access, but cannot invalidate a
-    // durable preference during initial session/token hydration or a retry.
-    if (membershipUserIds === null) return null;
-    if (!membershipUserIds.has(value)) {
-      return null;
-    }
-  }
+  if (requiresMembershipSelection() && value && !membershipUserIds?.has(value)) return null;
   return value;
 }
 
-export function setStoredSocietyId(id: Id<"societies"> | null) {
+export function setStoredSocietyId(id: Id<"societies"> | null, { remember = true } = {}) {
   if (requiresMembershipSelection() && id && !membershipUserIds?.has(id)) {
     return false;
   }
@@ -102,16 +129,20 @@ export function setStoredSocietyId(id: Id<"societies"> | null) {
     writeDemoSelection(id);
   } else {
     tabSocietyId = id;
-    try {
-      if (id) localStorage.setItem(selectionKey(), id);
-      else localStorage.removeItem(selectionKey());
-    } catch { /* The tab's in-memory selection still works without storage. */ }
+    const key = selectionKey();
+    if (requiresMembershipSelection()) writeSelection("sessionStorage", key, id);
+    if (remember) writeSelection("localStorage", key, id);
   }
   if (requiresMembershipSelection()) {
     setStoredUserId(id ? membershipUserIds?.get(id) ?? null : null);
   }
   window.dispatchEvent(new Event(SOCIETY_CHANGED_EVENT));
   return true;
+}
+
+export function clearTabSelection() {
+  setStoredSocietyId(null, { remember: false });
+  selectionAccount = null;
 }
 
 function subscribeSocietySelection(onChange: () => void) {

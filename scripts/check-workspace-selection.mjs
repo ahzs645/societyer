@@ -24,11 +24,12 @@ function SwitchOnMount(){useLayoutEffect(()=>{society.setStoredSocietyId('b')},[
 export function setup(ids, options={}){
   globalThis.fixture={...options,societies:ids.map(id=>({_id:id,name:id}))};
   user.setPrincipalUsers(ids.map(id=>({_id:'user-'+id,role:id==='a'?'Owner':'Admin'})));
-  society.setMembershipSocietyIds(ids.map(id=>({societyId:id,userId:'user-'+id})));
+  society.setMembershipSocietyIds(ids.map(id=>({societyId:id,userId:'user-'+id})), options.account);
   act(()=>{tree=create(React.createElement(React.Fragment,null,...Array.from({length:5},(_,key)=>React.createElement(Reader,{key})),options.switchOnMount?React.createElement(SwitchOnMount):null))});
 }
 export function meetingScope(meeting){return meetingWorkspaceScope(meeting,society.getStoredSocietyId())}
-export function select(id){let result;act(()=>{result=society.setStoredSocietyId(id)});return result}
+export function select(id, options){let result;act(()=>{result=society.setStoredSocietyId(id, options)});return result}
+export function signOut(){act(()=>{society.setMembershipSocietyIds(null);user.setPrincipalUsers(null);society.clearTabSelection()})}
 export function receive(event){act(()=>window.dispatchEvent(event))}
 export function snapshot(){const nodes=tree.toJSON();return (Array.isArray(nodes)?nodes:[nodes]).map(n=>n.children[0])}
 export function unmount(){act(()=>tree.unmount())}
@@ -55,7 +56,7 @@ const LEGACY_SOCIETY = "societyer.currentSocietyId", SOCIETY = `${LEGACY_SOCIETY
 function environment(initial = [[SOCIETY, "a"], [USER, "user-a"]]) {
   const values = new Map(initial), tabs = [], events = [];
   let failWrites = false;
-  function tab() {
+  function tab(session = new Map()) {
     const window = new EventTarget(); setMaxListeners(0, window);
     const t = { window }, module = { exports: {} }; tabs.push(t);
     const storage = {
@@ -63,7 +64,8 @@ function environment(initial = [[SOCIETY, "a"], [USER, "user-a"]]) {
       setItem(key, value) { if (failWrites) throw new Error("Storage unavailable"); if (values.get(key) === value) return; values.set(key, value); events.push([t, key]); },
       removeItem(key) { if (failWrites) throw new Error("Storage unavailable"); if (values.delete(key)) events.push([t, key]); },
     };
-    vm.runInNewContext(outputFiles[0].text, { module, exports: module.exports, require, console, process, Event, EventTarget, setTimeout, clearTimeout, setImmediate, clearImmediate, performance, window, localStorage: storage });
+    vm.runInNewContext(outputFiles[0].text, { module, exports: module.exports, require, console, process, Event, EventTarget, setTimeout, clearTimeout, setImmediate, clearImmediate, performance, window, localStorage: storage,
+      sessionStorage: { getItem: key => session.get(key) ?? null, setItem: (key, value) => session.set(key, value), removeItem: key => session.delete(key) } });
     t.api = module.exports;
     return t.api;
   }
@@ -129,6 +131,48 @@ const scoped = environment([[OTHER, "b"], [LEGACY_SOCIETY, "b"]]), scopedTab = s
 scopedTab.setup(["a", "b"]); shows(scopedTab, "a:user-a:Owner");
 assert.equal(scoped.values.get(SOCIETY), "a"); assert.equal(scoped.values.get(OTHER), "b"); assert.equal(scoped.values.get(LEGACY_SOCIETY), "b");
 scopedTab.select("b"); assert.equal(scoped.values.get(SOCIETY), "b"); assert.equal(scoped.values.get(OTHER), "b"); scoped.close();
+
+// An existing installation can migrate a verified selection to the sign-in
+// account. A tab reload preserves its own selection after a second tab switches.
+const profile = environment(), session = new Map(), account = "login-1";
+const scopedKey = `${SOCIETY}#${account}`;
+const first = profile.tab(session);
+first.setup(["a", "b"], { account });
+assert.equal(profile.values.has(SOCIETY), false);
+assert.equal(profile.values.get(scopedKey), "a");
+first.select("b");
+const second = profile.tab();
+second.setup(["a", "b"], { account });
+shows(second, "b:user-b:Admin");
+second.select("a");
+const restored = profile.tab(session);
+restored.setup(["a", "b"], { account });
+restored.select("b", { remember: false });
+shows(restored, "b:user-b:Admin");
+assert.equal(profile.values.get(scopedKey), "a", "Automatic startup cannot change the default for new tabs");
+const reopened = profile.tab(session);
+reopened.setup(["a", "b"], { account });
+assert.equal(reopened.society.getStoredSocietyId(), "b");
+const newTab = profile.tab();
+newTab.setup(["a", "b"], { account });
+assert.equal(newTab.society.getStoredSocietyId(), "a");
+restored.signOut();
+assert.equal(session.has(scopedKey), false);
+assert.equal(profile.values.get(scopedKey), "a", "Signing out keeps only the account preference");
+const otherLogin = profile.tab(session);
+otherLogin.setup(["b", "a"], { account: "login-2" });
+otherLogin.select("b");
+assert.equal(profile.values.get(scopedKey), "a");
+assert.equal(profile.values.get(SOCIETY + "#login-2"), "b");
+profile.close();
+
+const unverified = environment([[SOCIETY, "b"], [USER, "user-a"]]);
+const separate = unverified.tab();
+separate.society.setSelectionFallbackAllowed(false);
+separate.setup(["a", "b"], { account });
+assert.equal(separate.society.getStoredSocietyId(), null, "Do not migrate another membership's selection");
+assert.equal(unverified.values.get(SOCIETY), "b");
+unverified.close();
 
 // On a mapped origin sign-in owns the choice: with no valid selection the
 // hooks show no workspace rather than quietly opening the first one.

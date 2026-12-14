@@ -22,7 +22,7 @@ const { signInOptions, isAccountLinkSignIn } = await import("../src/auth/signInO
 const ddc = { societyId: "ddc", workspaceName: "DDC North", origin: "https://portal.ddcnorth.com", signIn: { requiredMethod: "microsoft" as const } };
 const lockedDdc = { id: "ddc", name: "DDC North", reason: "microsoft" as const };
 const lockedForm = { id: "form", name: "First Form", reason: "email-domain" as const };
-const both = [{ societyId: "form" }, { societyId: "ddc" }];
+const both = [{ societyId: "form", canonicalOrigin: "https://portal.1stform.ca" }, { societyId: "ddc" }];
 const choose = (input: Partial<Parameters<typeof chooseStartupWorkspace>[0]>) => chooseStartupWorkspace({
   memberships: [], lockedWorkspaces: [], domainWorkspace: null, ...input,
 });
@@ -31,7 +31,14 @@ const choose = (input: Partial<Parameters<typeof chooseStartupWorkspace>[0]>) =>
 assert.deepEqual(choose({ memberships: both, domainWorkspace: ddc, explicitSocietyId: "form" }), { kind: "open", societyId: "form" });
 assert.deepEqual(choose({ memberships: [{ societyId: "form" }], lockedWorkspaces: [lockedDdc], explicitSocietyId: "ddc" }), { kind: "locked", workspace: lockedDdc });
 assert.deepEqual(choose({ memberships: both, domainWorkspace: ddc, explicitSocietyId: "foreign" }), { kind: "open", societyId: "ddc" }, "An unknown explicit ID falls through");
-// Rule 2: the mapped workspace opens, ahead of the remembered one.
+// Remember a choice only if it is available on this portal. A different
+// canonical origin still requires a handoff, even for a member of both.
+const samePortal = [...both, { societyId: "board" }, { societyId: "branch", canonicalOrigin: ddc.origin }];
+for (const societyId of ["board", "branch"]) {
+  assert.deepEqual(choose({ memberships: samePortal, domainWorkspace: ddc, rememberedSocietyId: societyId }), { kind: "open", societyId });
+}
+assert.deepEqual(choose({ memberships: samePortal, domainWorkspace: ddc, rememberedSocietyId: "removed" }), { kind: "open", societyId: "ddc" });
+assert.deepEqual(choose({ memberships: samePortal, domainWorkspace: ddc, explicitSocietyId: "ddc", rememberedSocietyId: "board" }), { kind: "open", societyId: "ddc" });
 assert.deepEqual(choose({ memberships: both, domainWorkspace: ddc, rememberedSocietyId: "form" }), { kind: "open", societyId: "ddc" });
 // Rule 3: a locked mapped workspace shows its lock screen, never another org.
 assert.deepEqual(choose({ memberships: [{ societyId: "form" }], lockedWorkspaces: [lockedDdc], domainWorkspace: ddc, rememberedSocietyId: "form" }), { kind: "locked", workspace: lockedDdc });

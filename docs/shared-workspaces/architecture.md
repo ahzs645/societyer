@@ -249,7 +249,11 @@ Frontend startup on a mapped origin:
 
 1. An explicit choice wins: a handoff `workspace` parameter or
    `refreshMembership(id)`.
-2. Otherwise the mapped workspace opens if the person can reach it.
+2. If the mapped workspace is accessible, restore the tab's selection or the
+   account's last explicit choice when the membership is still active and opens
+   on this origin. Otherwise open the mapped workspace. Reloads use tab storage
+   first. New tabs can use the preference scoped to this backend and account.
+   Automatic startup never changes that preference.
 3. If the mapped workspace is locked, the lock screen offers the missing step
    (for example **Continue with Microsoft for DDC North**).
 4. If the person has no membership there, a "no access to this workspace" page
