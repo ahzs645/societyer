@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link, useSearchParams } from "react-router-dom";
 import { BellRing, Check, ClipboardCheck, Download, Link2, Pencil, Plus, Trash2 } from "lucide-react";
@@ -192,7 +192,23 @@ const EMPTY_COPY: Record<ClaimTab, { title: string; description: string }> = {
 export function ApprovalsPage() {
   const society = useSociety();
   const { canWrite } = useFinancePermissions();
-  const queue = useQuery(api.expenseReports.approvalQueue, society ? { societyId: society._id } : "skip") as ApprovalQueue | undefined;
+  const liveQueue = useQuery(api.expenseReports.approvalQueue, society ? { societyId: society._id } : "skip") as ApprovalQueue | undefined;
+  // Convex subscriptions don't refresh just because a deadline passes.
+  const until = liveQueue?.policy.claimSetupUntilISO;
+  const [expiredWindow, setExpiredWindow] = useState<string>();
+  useEffect(() => {
+    if (!until) return;
+    const timer = window.setTimeout(() => setExpiredWindow(until), Math.max(0, Date.parse(until) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [until]);
+  const queue = useMemo(() => {
+    if (!liveQueue || !until || until !== expiredWindow) return liveQueue;
+    return {
+      ...liveQueue,
+      policy: { ...liveQueue.policy, claimSetupUntilISO: undefined },
+      rows: liveQueue.rows.map((row) => ({ ...row, setupApproval: undefined })),
+    };
+  }, [liveQueue, until, expiredWindow]);
   const bulkApprove = useMutation(api.expenseReports.bulkApprove);
   const billApprovals = useBillsAwaitingApproval(society?._id);
   // Approving shows at once in the queue; Convex rolls it back if the server refuses.
@@ -481,6 +497,8 @@ export function ApprovalsPage() {
                     <Check size={12} aria-hidden="true" /> Approve
                   </button>
                 );
+              if (tab === "awaiting" && row.setupApproval)
+                return <button type="button" className="btn btn--sm" onClick={() => setOpenId(row._id)}>Review for setup</button>;
               if (tab === "approved")
                 return <button type="button" className="btn btn--ghost btn--sm" onClick={() => setOpenId(row._id)}>Pay</button>;
               return null;

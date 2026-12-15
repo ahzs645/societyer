@@ -21,8 +21,9 @@
  * shows them anyway.
  *
  * Segregation of duties, enforced on the server:
- * - Nobody approves an item they entered or proposed (bills and claims
- *   already block self-approval; adjusting entries do too).
+ * - By default people cannot approve their own claims or bills. A temporary
+ *   admin setup exception only applies to individual claim votes. Adjusting
+ *   entries always require a different approver.
  * - Approving needs `financials:approve`, which Bookkeepers and Accountants
  *   never hold.
  * - Closing or reopening a period, moving the books lock and posting the

@@ -16,10 +16,32 @@ import type { ApprovalQueue, PendingPolicyChange } from "./types";
  */
 export function RulesChangeControl({ queue, societyId }: { queue: ApprovalQueue; societyId: string }) {
   const setControl = useMutation(api.expenseReports.setRulesChangeControl);
+  const setSetup = useMutation(api.expenseReports.setClaimSetupApprovals);
   const confirm = useConfirm();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const { enabled, canChange, pending } = queue.changeControl;
+  const until = queue.policy.claimSetupUntilISO;
+
+  const toggleSetup = async (next: boolean) => {
+    if (busy) return;
+    if (next && !await confirm({
+      title: "Allow self-approval during setup?",
+      message: "For 24 hours, eligible owners and admins can approve claims they submitted, changed or are owed. Each vote needs a reason. All other approval requirements stay in force." +
+        (enabled ? " The 24 hours start when a second reviewer approves this change." : ""),
+      confirmLabel: enabled ? "Request setup approvals" : "Allow for 24 hours",
+    })) return;
+    setBusy(true);
+    try {
+      const result = await setSetup({ societyId: societyId as any, enabled: next });
+      if (result?.pending) toast.info("Waiting for a second reviewer");
+      else toast.success(next ? "Setup approvals enabled for 24 hours" : "Setup approvals ended");
+    } catch (error: any) {
+      toast.error("Could not change setup approvals", error?.message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const toggle = async (next: boolean) => {
     if (busy) return;
@@ -54,6 +76,19 @@ export function RulesChangeControl({ queue, societyId }: { queue: ApprovalQueue;
           hint="Saving creates a proposed change. Another owner, admin or director approves it before it takes effect."
         />
       </div>
+      {(queue.canManageSetup || until) && (
+        <div className="change-control__setting">
+          <Toggle
+            checked={Boolean(until)}
+            disabled={!queue.canManageSetup || busy || (!until && Boolean(pending))}
+            onChange={(next) => void toggleSetup(next)}
+            label="Allow owners and admins to approve their own claims during setup"
+            hint={until
+              ? `Active until ${formatDateTime(until)}. Each claim needs a separate vote and a recorded reason. You can end this early.`
+              : "Lasts 24 hours. Each claim needs a separate vote and a recorded reason. Bills, payments and required approval counts stay unchanged."}
+          />
+        </div>
+      )}
       {pending && <PendingChange change={pending} />}
     </div>
   );
@@ -83,7 +118,9 @@ function PendingChange({ change }: { change: PendingPolicyChange }) {
     }
   };
 
-  const title = change.kind === "change_control_off"
+  const title = change.kind === "claim_setup"
+    ? "Allow owner and admin claim self-approval for 24 hours during setup"
+    : change.kind === "change_control_off"
     ? "Proposed: turn off second-approver review"
     : change.restoresDefaults
       ? "Proposed: restore the default approval rules"

@@ -42,7 +42,7 @@ export const expensePolicyTables = {
 
   approvalPolicyChanges: defineTable({
     societyId: v.id("societies"),
-    kind: v.string(), // rules | change_control_off
+    kind: v.string(), // rules | change_control_off | claim_setup
     status: v.string(), // pending | approved | declined | withdrawn
     // For kind "rules": the rule set that applies once approved (empty = the defaults).
     proposedRules: v.optional(v.array(approvalRuleSnapshot)),

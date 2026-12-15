@@ -29,6 +29,14 @@ Societyer gets payments ready for you. It does not send them. It never connects 
 
 6. **Match the bank withdrawal.** Your bank statement shows the whole batch as one withdrawal. When you match it, Societyer moves the total out of clearing: debit Payments clearing, credit the bank account. Once every batch is matched, clearing should be back at zero.
 
+### Approving a claim during workspace setup
+
+If you need to approve your own submitted claim while migrating records, open **Approvals → Approval rules**. An owner or admin with finance approval and management access can turn on **Allow owners and admins to approve their own claims during setup**. The setting starts off. If the workspace requires a second reviewer for policy changes, the 24 hours start when that reviewer accepts the request. You can end the window early from the same page.
+
+Open the individual claim, review the amount and supporting records, and choose **Approve during setup**. Give a reason for the exception. The claim history records your name, role and reason. The activity log records the vote. The same process applies if you submitted or changed the claim for someone else.
+
+Each vote counts once. Named approvers, required groups and additional votes still apply. Bulk approvals, bills and payment batches keep their normal rules. Claim approval leaves payment and journal posting for a separate step.
+
 ### Payee bank details
 
 - A payee's institution number (3 digits), transit number (5 digits) and account number are stored encrypted in the workspace vault.

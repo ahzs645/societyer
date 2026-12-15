@@ -252,6 +252,8 @@ export const financeWorkflowTables = {
     approverAccess: v.string(), // finance_writers | rule_roles
     // Approval-rule changes need a second approver (approvalPolicyChanges).
     rulesChangeControl: v.optional(v.boolean()),
+    // Temporary exception for a single, reasoned claim vote at a time.
+    claimSetupUntilISO: v.optional(v.string()),
     updatedByUserId: v.optional(v.id("users")),
     updatedByName: v.optional(v.string()),
     createdAtISO: v.string(),

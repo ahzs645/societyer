@@ -88,6 +88,8 @@ export function ClaimDetailDrawer({
 }) {
   // The decision shows at once in the queue; Convex rolls it back if the server refuses.
   const decide = useMutation(api.expenseReports.decide).withOptimisticUpdate(optimisticClaimDecision);
+  // Wait for the server to verify the setup window and the reviewed version.
+  const decideDuringSetup = useMutation(api.expenseReports.decide);
   const setStatus = useMutation(api.expenseReports.setStatus);
   const attachReceipt = useMutation(api.expenseReports.attachReceipt);
   const setSupportingDocument = useMutation(api.expenseReports.setSupportingDocument);
@@ -174,6 +176,24 @@ export function ClaimDetailDrawer({
     run("approve", () => decide({ id: row._id as any, decision: "approve" }), row.approvalsRemaining <= 1 ? "Claim approved" : "Approval recorded",
       row.approvalsRemaining <= 1 ? "It's ready to pay." : `${row.approvalsRemaining - 1} more approval needed.`);
 
+  const approveDuringSetup = async () => {
+    const setupApproval = row.setupApproval;
+    if (!setupApproval || busy) return;
+    const amount = formatMoney(row.amountCents, { currency: row.currency });
+    const reason = await prompt({
+      title: "Record a setup self-approval?",
+      message: `“${row.title}” for ${row.claimantName} · ${amount} ${row.currency}. Your name and reason will appear in the claim history. This counts as one approval and sends no money.`,
+      placeholder: "Why is self-approval needed during setup? (5–500 characters)",
+      required: true,
+      multiline: true,
+      confirmLabel: "Approve during setup",
+    });
+    if (!reason) return;
+    await run("approve during setup", () => decideDuringSetup({
+      id: row._id as Id<"expenseReports">, decision: "approve", setupApproval, reason,
+    }), "Setup approval recorded", row.approvalsRemaining > 1 ? "Further approval is required." : "Payment is a separate step.");
+  };
+
   const decline = async () => {
     const reason = await prompt({
       title: "Decline claim",
@@ -227,6 +247,10 @@ export function ClaimDetailDrawer({
   const primaryAction = row.status === "Draft" ? (
     <button className="btn btn--accent" type="button" disabled={!canWrite || busy} onClick={() => void submit("submit", "Claim submitted for approval")}>
       <Send size={12} aria-hidden="true" /> Submit for approval
+    </button>
+  ) : row.status === "Submitted" && row.setupApproval ? (
+    <button className="btn btn--accent" type="button" disabled={busy} onClick={() => void approveDuringSetup()}>
+      <Check size={12} aria-hidden="true" /> Approve during setup
     </button>
   ) : deciding ? (
     <button className="btn btn--accent" type="button" disabled={busy || !row.canApprove} title={row.cannotApproveReason} onClick={() => void approve()}>
@@ -388,7 +412,7 @@ export function ClaimDetailDrawer({
           <ApprovalProgress row={row} />
           <p className="claim-drawer__rule muted">
             {row.ruleThresholdCents > 0 ? `Claims of ${formatMoney(row.ruleThresholdCents)} or more need` : "Every claim needs"} {row.requiredApprovals} approval{row.requiredApprovals === 1 ? "" : "s"}
-            {row.ruleBlocksSelfApproval ? "; the requester can't approve their own claim." : "."}
+            {row.ruleBlocksSelfApproval && !row.setupApproval ? ". The standard rule blocks self-approval." : "."}
           </p>
           {row.approvals.length > 0 && (
             <ul className="claim-drawer__votes">
@@ -401,10 +425,19 @@ export function ClaimDetailDrawer({
               ))}
             </ul>
           )}
-          {row.status === "Submitted" && !row.canApprove && row.cannotApproveReason && (
+          {row.status === "Submitted" && row.setupApproval && (
+            <Banner tone="warn" title="Setup self-approval available">
+              You can record one vote with a reason until {formatDateTime(row.setupApproval.untilISO)}. Payment is separate.
+            </Banner>
+          )}
+          {row.status === "Submitted" && !row.setupApproval && !row.canApprove && row.cannotApproveReason && (
             <p className="claim-drawer__reason" role="note">
               <strong>Why you can't approve:</strong> {row.cannotApproveReason}
-              {row.cannotApproveReason === FINANCE_EDIT_REQUIRED_REASON ? (
+              {row.setupEligible ? (
+                <span className="claim-drawer__reason-source">
+                  {" "}During workspace setup, you can temporarily enable admin self-approval in <Link to="/app/approvals?tab=rules">Approval rules</Link>.
+                </span>
+              ) : row.cannotApproveReason === FINANCE_EDIT_REQUIRED_REASON ? (
                 <span className="claim-drawer__reason-source">
                   {" "}Set by this workspace's <Link to="/app/approvals?tab=rules" onClick={onClose}>who can approve claims</Link> setting.
                 </span>

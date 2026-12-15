@@ -22,7 +22,7 @@
 import { getPortable as getAccessibleDocument, requireCitableDocument, requireDocumentAccess } from "./documents";
 import { claimCitationIds, citedIds, syncCitations } from "./financeCitations";
 import type { PortableDoc, PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
-import { getOwned, requireOwnedRow, principalUserId, requireSocietyMembership } from "./access";
+import { getOwned, isActiveMembership, requireOwnedRow, principalUserId, requireSocietyMembership } from "./access";
 import { hasPermission, requirePermissionPortable } from "./permissions";
 import { isDateOnly, todayDateOnly } from "../dateOnly";
 import { assertBooksOpen } from "./booksLock";
@@ -585,6 +585,37 @@ export function claimEligibility(rule: ApprovalRule, me: { _id: string; role?: s
   return result;
 }
 
+const CLAIM_SETUP_MS = 24 * 60 * 60 * 1000;
+type SetupApproval = { untilISO: string; updatedAtISO: string; amountCents: number };
+
+function activeSetupUntil(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const remaining = Date.parse(value) - Date.now();
+  return remaining > 0 && remaining <= CLAIM_SETUP_MS ? value : undefined;
+}
+
+function directSetupSession(ctx: PortableQueryCtx, actor: Awaited<ReturnType<typeof actorFor>>) {
+  const p = ctx.principal;
+  return p.kind === "user" && !p.gatewayService && !p.actingAsFromUserId && !p.sessionChecksDeferred &&
+    !!actor.id && isActiveMembership(actor.user) && (!p.userId || p.userId === actor.id) &&
+    (!p.societyId || p.societyId === String(actor.user.societyId));
+}
+
+function isSetupAdmin(ctx: PortableQueryCtx, actor: Awaited<ReturnType<typeof actorFor>>) {
+  return directSetupSession(ctx, actor) && (actor.role === "Owner" || actor.role === "Admin");
+}
+
+// Only the conflict with the claimant/submitter can be waived. Named approvers,
+// required groups, active membership and the one-vote limit still apply.
+function setupVoteAllowed(
+  rule: ApprovalRule, me: Parameters<typeof claimEligibility>[1],
+  report: ClaimForApproval & { approvalTrail?: unknown }, access: ApproverAccessContext,
+) {
+  return rule.blockSelfApproval && access.hasFinanceWrite &&
+    (String(report.claimantUserId) === me._id || claimAuthorIds(report).includes(me._id)) &&
+    claimEligibility({ ...rule, blockSelfApproval: false }, me, report, access).eligible;
+}
+
 function withTrail(report: any, entry: ReturnType<typeof trailEntry>) {
   return [...(report.approvalTrail ?? []), entry].slice(-TRAIL_LIMIT);
 }
@@ -634,6 +665,7 @@ export async function loadApprovalPolicy(ctx: PortableQueryCtx, societyId: strin
     approverAccessUpdatedAtISO: settings?.updatedAtISO as string | undefined,
     approverAccessUpdatedByName: settings?.updatedByName as string | undefined,
     rulesChangeControl: settings?.rulesChangeControl === true,
+    claimSetupUntilISO: activeSetupUntil(settings?.claimSetupUntilISO),
   };
 }
 
@@ -647,7 +679,7 @@ export async function financeControlFindingsFor(ctx: PortableQueryCtx, societyId
     loadApprovalPolicy(ctx, societyId),
     ctx.db.query("signingAuthorities").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect(),
   ]);
-  return financeControlFindings(policy.rules, { signingAuthorities: authorities as any[], asOf: todayDateOnly(), rulesAreConfigured: policy.source === "configured" });
+  return financeControlFindings(policy.rules, { signingAuthorities: authorities as any[], asOf: todayDateOnly(), rulesAreConfigured: policy.source === "configured", claimSetupUntilISO: policy.claimSetupUntilISO });
 }
 
 /* ---------------------------------------------------------- claim policy */
@@ -816,6 +848,7 @@ export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }
   const budgetById = new Map(budgets.map((budget) => [String(budget._id), budget]));
   const spendEntries = spendSources.sources.flatMap((source) => source());
   const access: ApproverAccessContext = { approverAccess: policy.approverAccess, hasFinanceWrite: canApproveFinance };
+  const canManageSetup = isSetupAdmin(ctx, actor) && canManageFinance && canApproveFinance;
   const me = { _id: String(actor.user._id), role: actor.role, status: actor.user.status };
   const today = todayDateOnly();
   // Duplicate hints compare open and settled claims, never declined or recalled ones.
@@ -828,6 +861,7 @@ export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }
       const required = report.status === "Submitted" ? rule.requiredApprovals : report.requiredApprovals ?? rule.requiredApprovals;
       const approvals = report.approvals ?? [];
       const eligibility = report.status === "Submitted" ? claimEligibility(rule, me, report, access) : { eligible: false as const, reason: "Only submitted claims can be approved." };
+      const setupEligible = canManageSetup && report.status === "Submitted" && setupVoteAllowed(rule, me, report, access);
       const open = report.status === "Submitted" || report.status === "Draft";
       const policyIssues = open
         ? evaluateClaimPolicy(claimPolicy.policy, { ...report, receiptDocumentId: claimReceiptId(report) }, report.status === "Submitted" && report.submittedAtISO ? String(report.submittedAtISO).slice(0, 10) : today)
@@ -872,6 +906,10 @@ export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }
         ruleLabel: rule.label,
         ruleBlocksSelfApproval: rule.blockSelfApproval,
         canApprove: eligibility.eligible,
+        setupEligible,
+        setupApproval: setupEligible && policy.claimSetupUntilISO
+          ? { untilISO: policy.claimSetupUntilISO, updatedAtISO: report.updatedAtISO, amountCents: report.amountCents }
+          : undefined,
         cannotApproveReason: eligibility.eligible ? undefined : eligibility.reason,
         isMine,
         trail: report.approvalTrail ?? [],
@@ -903,6 +941,7 @@ export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }
     counts,
     policy,
     currentUser: { _id: me._id, role: me.role, name: actor.name, hasFinanceWrite },
+    canManageSetup,
     approverAccess: {
       value: policy.approverAccess,
       isDefault: policy.approverAccess === DEFAULT_APPROVER_ACCESS,
@@ -925,7 +964,7 @@ export async function approvalQueuePortable(ctx: PortableQueryCtx, { societyId }
     changeControl: {
       enabled: policy.rulesChangeControl,
       canChange: canManageFinance,
-      pending: pendingChange ? describePendingChange(pendingChange, actor, users) : null,
+      pending: pendingChange ? describePendingChange(ctx, pendingChange, actor, users) : null,
     },
   };
 }
@@ -1170,7 +1209,10 @@ async function loadPendingPolicyChange(ctx: PortableQueryCtx, societyId: string)
 const PENDING_CHANGE_MESSAGE = "This rule has a pending change. Approve, decline or withdraw it before editing the rules.";
 
 /** Who may decide a pending change: another active owner, admin or director. */
-function policyChangeEligibility(change: any, actor: Awaited<ReturnType<typeof actorFor>>): { eligible: true } | { eligible: false; reason: string } {
+function policyChangeEligibility(ctx: PortableQueryCtx, change: any, actor: Awaited<ReturnType<typeof actorFor>>): { eligible: true } | { eligible: false; reason: string } {
+  if (change.kind === "claim_setup" && !directSetupSession(ctx, actor)) {
+    return { eligible: false, reason: "Sign in as yourself to review a setup exception." };
+  }
   if (actor.user.status && actor.user.status !== "Active") return { eligible: false, reason: "Your membership is not active." };
   if (!APPROVER_ROLES.includes(actor.role as any)) return { eligible: false, reason: "Only owners, admins and directors can approve changes to approval rules." };
   if (!actor.id || !change.proposedByUserId || String(change.proposedByUserId) === actor.id) {
@@ -1179,16 +1221,16 @@ function policyChangeEligibility(change: any, actor: Awaited<ReturnType<typeof a
   return { eligible: true };
 }
 
-function describePendingChange(change: any, actor: Awaited<ReturnType<typeof actorFor>>, users: any[]) {
+function describePendingChange(ctx: PortableQueryCtx, change: any, actor: Awaited<ReturnType<typeof actorFor>>, users: any[]) {
   const names = Object.fromEntries(users.map((user: any) => [String(user._id), String(user.displayName ?? user.name ?? "Member")]));
-  const eligibility = policyChangeEligibility(change, actor);
+  const eligibility = policyChangeEligibility(ctx, change, actor);
   const isMine = Boolean(actor.id && change.proposedByUserId && String(change.proposedByUserId) === actor.id);
   const proposed: ApprovalRule[] = change.kind === "rules"
     ? ((change.proposedRules ?? []).length ? change.proposedRules : DEFAULT_APPROVAL_RULES)
     : [];
   return {
     _id: String(change._id),
-    kind: change.kind as "rules" | "change_control_off",
+    kind: change.kind as "rules" | "change_control_off" | "claim_setup",
     proposedByName: String(change.proposedByName),
     createdAtISO: String(change.createdAtISO),
     restoresDefaults: change.kind === "rules" && !(change.proposedRules ?? []).length,
@@ -1245,6 +1287,43 @@ export async function setRulesChangeControlPortable(ctx: PortableMutationCtx, { 
   return { enabled: true, pending: false };
 }
 
+async function applyClaimSetup(ctx: PortableMutationCtx, societyId: string, enabled: boolean, actorName: string) {
+  const settings = await loadApprovalSettings(ctx, societyId);
+  const nowISO = new Date().toISOString();
+  const claimSetupUntilISO = enabled ? new Date(Date.now() + CLAIM_SETUP_MS).toISOString() : undefined;
+  if (settings) await ctx.db.patch(settings._id, { claimSetupUntilISO });
+  else if (enabled) await ctx.db.insert("expenseApprovalSettings", {
+    societyId, approverAccess: DEFAULT_APPROVER_ACCESS, claimSetupUntilISO, createdAtISO: nowISO, updatedAtISO: nowISO,
+  });
+  await logPolicyActivity(ctx, societyId, actorName, enabled ? "claim-setup-enabled" : "claim-setup-disabled",
+    enabled ? `Allowed owner and admin claim self-approval during setup until ${claimSetupUntilISO}.` : "Ended setup self-approval for claims.");
+}
+
+/** This switch never replaces the standing rules or changes approval counts. */
+export async function setClaimSetupApprovalsPortable(ctx: PortableMutationCtx, { societyId, enabled }: { societyId: string; enabled: boolean }) {
+  await requirePermissionPortable(ctx, societyId, "financials:manage");
+  await requirePermissionPortable(ctx, societyId, "financials:approve");
+  const actor = await actorFor(ctx, societyId);
+  if (!isSetupAdmin(ctx, actor)) throw new Error("Only a signed-in owner or admin can change setup approvals.");
+  if (typeof enabled !== "boolean") throw new Error("Choose whether to allow setup approvals.");
+  const settings = await loadApprovalSettings(ctx, societyId);
+  // Retrying an enable must never extend an existing window.
+  if (Boolean(activeSetupUntil(settings?.claimSetupUntilISO)) === enabled) return { pending: false };
+  if (enabled && await loadPendingPolicyChange(ctx, societyId)) throw new Error(PENDING_CHANGE_MESSAGE);
+  if (enabled && settings?.rulesChangeControl === true) {
+    const nowISO = new Date().toISOString();
+    const changeId = await ctx.db.insert("approvalPolicyChanges", {
+      societyId, kind: "claim_setup", status: "pending", proposedByName: actor.name,
+      proposedByUserId: actor.id, createdAtISO: nowISO, updatedAtISO: nowISO,
+    });
+    await logPolicyActivity(ctx, societyId, actor.name, "approval-change-proposed", "Proposed allowing owner and admin claim self-approval for 24 hours during setup.");
+    await notifyApprovalRuleChangePending(ctx, { societyId, proposedByName: actor.name, proposedByUserId: actor.id, claimSetup: true });
+    return { pending: true, changeId };
+  }
+  await applyClaimSetup(ctx, societyId, enabled, actor.name);
+  return { pending: false };
+}
+
 /** Approve or decline a pending approval-policy change, or withdraw your own. */
 export async function decidePolicyChangePortable(
   ctx: PortableMutationCtx,
@@ -1256,7 +1335,8 @@ export async function decidePolicyChangePortable(
   if (change.status !== "pending") throw new Error("This change has already been decided.");
   const nowISO = new Date().toISOString();
   const decided = { decidedByName: actor.name, decidedAtISO: nowISO, updatedAtISO: nowISO, ...(actor.id ? { decidedByUserId: actor.id } : {}) };
-  const what = change.kind === "rules" ? "approval-rule change" : "turning off second-approver review";
+  const what = change.kind === "rules" ? "approval-rule change"
+    : change.kind === "claim_setup" ? "24-hour setup exception for claim self-approval" : "turning off second-approver review";
   if (decision === "withdraw") {
     if (!actor.id || String(change.proposedByUserId ?? "") !== actor.id) throw new Error("Only the person who proposed this change can withdraw it.");
     await ctx.db.patch(id, { status: "withdrawn", ...decided });
@@ -1264,7 +1344,7 @@ export async function decidePolicyChangePortable(
     return { status: "withdrawn" };
   }
   if (decision !== "approve" && decision !== "decline") throw new Error("Choose approve, decline or withdraw.");
-  const eligibility = policyChangeEligibility(change, actor);
+  const eligibility = policyChangeEligibility(ctx, change, actor);
   if (!eligibility.eligible) throw new Error(eligibility.reason);
   if (decision === "decline") {
     const text = String(reason ?? "").trim();
@@ -1274,6 +1354,8 @@ export async function decidePolicyChangePortable(
   }
   if (change.kind === "rules") {
     await applyApprovalRules(ctx, societyId, change.proposedRules ?? []);
+  } else if (change.kind === "claim_setup") {
+    await applyClaimSetup(ctx, societyId, true, actor.name);
   } else if (change.kind === "change_control_off") {
     const settings = await loadApprovalSettings(ctx, societyId);
     if (settings) await ctx.db.patch(settings._id, { rulesChangeControl: false });
@@ -1296,16 +1378,34 @@ async function approveOne(
   actor: Awaited<ReturnType<typeof actorFor>>,
   rules: readonly ApprovalRule[],
   access: ApproverAccessContext,
+  setup?: { confirmation: SetupApproval; untilISO?: string; reason?: string },
 ) {
   if (report.status !== "Submitted") throw new Error("Only submitted claims can be approved.");
   const rule = ruleFor(rules, report.amountCents ?? 0, claimApprovalSubject(report));
   const me = { _id: String(actor.user._id), role: actor.role, status: actor.user.status };
   const eligibility = claimEligibility(rule, me, report, access);
-  if (!eligibility.eligible) throw new Error(eligibility.reason);
+  let setupReason = "";
+  if (setup) {
+    if (!isSetupAdmin(ctx, actor) || !setupVoteAllowed(rule, me, report, access)) {
+      throw new Error("You cannot use setup approval for this claim.");
+    }
+    await requirePermissionPortable(ctx, String(report.societyId), "financials:manage");
+    if (!activeSetupUntil(setup.untilISO) || setup.untilISO !== setup.confirmation.untilISO) {
+      throw new Error("Setup approval is off or expired. Check Approval rules.");
+    }
+    if (setup.confirmation.updatedAtISO !== report.updatedAtISO || setup.confirmation.amountCents !== report.amountCents) {
+      throw new Error("This claim changed. Review it again before approving.");
+    }
+    setupReason = typeof setup.reason === "string" ? setup.reason.trim() : "";
+    if (setupReason.length < MIN_EXCEPTION_REASON_LENGTH || setupReason.length > 500) {
+      throw new Error(`Give a reason for setup approval (${MIN_EXCEPTION_REASON_LENGTH} to 500 characters).`);
+    }
+  } else if (!eligibility.eligible) throw new Error(eligibility.reason);
   const nowISO = new Date().toISOString();
   const approvals = [...(report.approvals ?? []), { userId: me._id, name: actor.name, role: actor.role || undefined, atISO: nowISO }];
   const complete = approvals.length >= rule.requiredApprovals;
-  const note = `${approvals.length} of ${rule.requiredApprovals} approval${rule.requiredApprovals === 1 ? "" : "s"}`;
+  const progress = `${approvals.length} of ${rule.requiredApprovals} approval${rule.requiredApprovals === 1 ? "" : "s"}`;
+  const note = setup ? `Setup self-approval (${actor.role}) · ${progress} · ${setupReason}` : progress;
   await ctx.db.patch(report._id, {
     approvals,
     requiredApprovals: rule.requiredApprovals,
@@ -1313,6 +1413,13 @@ async function approveOne(
     updatedAtISO: nowISO,
     ...(complete ? { status: "Approved", approverUserId: actor.id, approvedAtISO: nowISO } : {}),
   });
+  if (setup) {
+    await ctx.db.insert("activity", {
+      societyId: report.societyId, actor: actor.name, actorUserId: actor.id, entityType: "expenseReports",
+      entityId: String(report._id), action: "claim-setup-self-approval", createdAtISO: nowISO,
+      summary: `${actor.role} recorded a setup self-approval for ${report.currency ?? "CAD"} ${(report.amountCents / 100).toFixed(2)} (${progress}). Reason recorded on the claim.`,
+    });
+  }
   await notifyClaimStatus(ctx, String(report._id), report.status);
   return { status: complete ? "Approved" : "Submitted", approvals: approvals.length, required: rule.requiredApprovals };
 }
@@ -1320,14 +1427,16 @@ async function approveOne(
 /** Approve or decline a submitted claim. Enforces the approval rules. */
 export async function decidePortable(
   ctx: PortableMutationCtx,
-  { id, decision, reason }: { id: string; decision: string; reason?: string },
+  { id, decision, reason, setupApproval }: { id: string; decision: string; reason?: string; setupApproval?: SetupApproval },
 ) {
   const report: any = await requireOwnedRow(ctx, "expenseReports", id);
   const societyId = String(report.societyId);
   const actor = await actorFor(ctx, societyId);
   const policy = await loadApprovalPolicy(ctx, societyId);
   const access = await approverAccessFor(ctx, societyId, policy.approverAccess);
-  if (decision === "approve") return approveOne(ctx, report, actor, policy.rules, access);
+  if (setupApproval && decision !== "approve") throw new Error("Setup approval is only for approving a submitted claim.");
+  if (decision === "approve") return approveOne(ctx, report, actor, policy.rules, access,
+    setupApproval ? { confirmation: setupApproval, untilISO: policy.claimSetupUntilISO, reason } : undefined);
   if (decision !== "decline" && decision !== "request_changes") throw new Error("Choose approve, decline or ask for changes.");
   const changes = decision === "request_changes";
   if (report.status !== "Submitted" && report.status !== "Approved") throw new Error(changes ? "Only submitted or approved claims can be sent back for changes." : "Only submitted or approved claims can be declined.");

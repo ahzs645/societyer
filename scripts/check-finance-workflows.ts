@@ -193,7 +193,7 @@ await rules.removePortable(mina, { id: autoId });
 // A rule whose account was removed needs attention and is skipped when applying.
 const scratchAccount = await db.insert("financialAccounts", { societyId: S, connectionId: seed.financialAccounts[0].connectionId, externalId: "scratch-6100", code: "6100", name: "Scratch fees", currency: "CAD", accountType: "Expense", balanceCents: 0, isRestricted: false });
 const brokenId = await rules.upsertPortable(mina, { societyId: S, conditions: [{ field: "payee", operator: "contains", value: "coastal hydro" }], actions: { category: "Facilities", accountingAccountId: scratchAccount } });
-assert.equal((await db.get(brokenId)).name, "Coastal Hydro → Facilities");
+assert.equal((await db.get(brokenId)).name, "Coastal Hydro → Scratch fees");
 await rules.reorderPortable(mina, { societyId: S, orderedIds: [brokenId, ...ws.rules.filter((r: any) => r._id !== autoId).map((r: any) => r._id)] });
 await db.delete(scratchAccount);
 ws = await rules.workspacePortable(mina, { societyId: S });
@@ -204,7 +204,7 @@ assert.equal(broken.pendingCount, 0, "an invalid rule has nothing to apply");
 assert.equal(ws.rules.find((r: any) => r._id === hydroRule._id).coverage.wins, hydroRule.coverage.wins, "an invalid rule above takes nothing");
 await assert.rejects(() => rules.applyToUncategorizedPortable(mina, { societyId: S, ruleId: brokenId }), /needs attention: the account was removed/);
 const skippedRun = await rules.applyToUncategorizedPortable(mina, { societyId: S });
-assert.deepEqual(skippedRun.skippedRules, [{ name: "Coastal Hydro → Facilities", problem: "the account was removed" }]);
+assert.deepEqual(skippedRun.skippedRules, [{ name: "Coastal Hydro → Scratch fees", problem: "the account was removed" }]);
 assert.equal((await db.get(latestHydro._id)).ruleId, hydroRule._id, "the valid rule below categorised the line");
 await rules.undoBatchPortable(mina, { societyId: S, batch: skippedRun.batchId });
 await rules.removePortable(mina, { id: brokenId });
@@ -271,7 +271,7 @@ await rules.removePortable(mina, { id: recodeId });
   assert.equal((await db.get(latestHydro._id)).category, undefined);
 }
 
-// ---- approvals (default approver access: finance edit access required)
+// ---- approvals (default approver access requires finance approval permission)
 // Mina = Owner, Avery = Admin (both finance writers); Jordan = Director with
 // read-only finance access; a Viewer is added below.
 let q = await exp.approvalQueuePortable(mina, { societyId: S });
@@ -296,7 +296,7 @@ const jordanSupplies = jq.rows.find((r: any) => r._id === "static_expense_worksh
 assert.equal(jordanSupplies.canApprove, false);
 assert.equal(jordanSupplies.cannotApproveReason, FINANCE_EDIT_REQUIRED_REASON);
 await assert.rejects(() => exp.decidePortable(jordan, { id: "static_expense_workshop_supplies", decision: "approve" }), /finance (edit|approval) access/);
-await assert.rejects(() => exp.decidePortable(jordan, { id: "static_expense_workshop_supplies", decision: "decline", reason: "Not budgeted" }), /Declining requires finance edit access/);
+await assert.rejects(() => exp.decidePortable(jordan, { id: "static_expense_workshop_supplies", decision: "decline", reason: "Not budgeted" }), /Declining needs finance approval access/);
 await assert.rejects(() => exp.setStatusPortable(jordan, { id: "static_expense_workshop_supplies", status: "Approved" }), /finance (edit|approval) access/);
 await assert.rejects(() => exp.bulkApprovePortable(jordan, { societyId: S, ids: ["static_expense_workshop_supplies"] }), /finance (edit|approval) access/);
 assert.equal((await db.get("static_expense_workshop_supplies")).approvals.length, 0, "no vote was recorded");
@@ -348,12 +348,12 @@ const newClaim = (title: string) => exp.upsertPortable(avery, { societyId: S, cl
 const pens = await newClaim("Pens");
 const chairs = await newClaim("Folding chairs");
 // Viewers never approve, under either setting.
-await assert.rejects(() => exp.decidePortable(viewer, { id: pens, decision: "approve" }), /owners, admins and directors/);
+await assert.rejects(() => exp.decidePortable(viewer, { id: pens, decision: "approve" }), /owners, admins, directors and treasurers/);
 
-// ---- saving the setting needs finance edit access and is audited
-await assert.rejects(() => exp.saveApproverAccessPortable(jordan, { societyId: S, approverAccess: "rule_roles" }), /financials:write/);
-await assert.rejects(() => exp.saveApproverAccessPortable(viewer, { societyId: S, approverAccess: "rule_roles" }), /financials:write/);
-await assert.rejects(() => requireFunctionAction(jordan, "expenseReports:saveApproverAccess", "mutation", { societyId: S, approverAccess: "rule_roles" }), /financials:write/);
+// ---- saving the setting needs finance management access and is audited
+await assert.rejects(() => exp.saveApproverAccessPortable(jordan, { societyId: S, approverAccess: "rule_roles" }), /financials:manage/);
+await assert.rejects(() => exp.saveApproverAccessPortable(viewer, { societyId: S, approverAccess: "rule_roles" }), /financials:manage/);
+await assert.rejects(() => requireFunctionAction(jordan, "expenseReports:saveApproverAccess", "mutation", { societyId: S, approverAccess: "rule_roles" }), /financials:manage/);
 await assert.rejects(() => exp.saveApproverAccessPortable(mina, { societyId: S, approverAccess: "everyone" }), /who can approve/);
 const auditCount = async () => (await db.query("activity").withIndex("by_society", (x: any) => x.eq("societyId", S)).collect()).filter((a: any) => a.action === "approver-access-changed").length;
 assert.equal(await auditCount(), 0);
@@ -373,7 +373,7 @@ assert.equal(jq.rows.find((row: any) => row._id === pens).canApprove, true);
 await requireFunctionAction(jordan, "expenseReports:decide", "mutation", { id: pens, decision: "approve" });
 r = await exp.decidePortable(jordan, { id: pens, decision: "approve" });
 assert.equal(r.status, "Approved");
-await assert.rejects(() => exp.decidePortable(viewer, { id: chairs, decision: "approve" }), /owners, admins and directors/);
+await assert.rejects(() => exp.decidePortable(viewer, { id: chairs, decision: "approve" }), /owners, admins, directors and treasurers/);
 const viewerBulk = await exp.bulkApprovePortable(viewer, { societyId: S, ids: [chairs] });
 assert.equal(viewerBulk.approved + viewerBulk.recorded, 0, "a Viewer's bulk approve records nothing");
 // bulk approve obeys the setting and never echoes another workspace's ids
@@ -444,10 +444,10 @@ assert.deepEqual(evaluateClaimPolicy(policy75, dinner, "2026-04-13").map((issue)
 const repeat = q.rows.find((row: any) => row._id === "static_expense_bus_rental_repeat");
 assert.equal(repeat.possibleDuplicate._id, "static_expense_bus_rental", "the repeated bus rental points at the approved one");
 
-// ---- saving the policy needs finance edit access and is audited
+// ---- saving the policy needs finance management access and is audited
 const policyAudit = async () => (await db.query("activity").withIndex("by_society", (x: any) => x.eq("societyId", S)).collect()).filter((a: any) => a.action === "claim-policy-changed").length;
-await assert.rejects(() => exp.saveClaimPolicyPortable(jordan, { societyId: S, receiptOverCents: 7500, enforcement: "block" }), /financials:write/);
-await assert.rejects(() => requireFunctionAction(viewer, "expenseReports:saveClaimPolicy", "mutation", { societyId: S, enforcement: "block" }), /financials:write/);
+await assert.rejects(() => exp.saveClaimPolicyPortable(jordan, { societyId: S, receiptOverCents: 7500, enforcement: "block" }), /financials:manage/);
+await assert.rejects(() => requireFunctionAction(viewer, "expenseReports:saveClaimPolicy", "mutation", { societyId: S, enforcement: "block" }), /financials:manage/);
 await assert.rejects(() => exp.saveClaimPolicyPortable(mina, { societyId: S, maxAgeDays: 0, enforcement: "block" }), /submission window/);
 assert.equal(await policyAudit(), 0);
 await exp.saveClaimPolicyPortable(mina, { societyId: S, receiptOverCents: 7500, noteOverCents: 50000, maxAgeDays: 60, enforcement: "block" });
@@ -499,7 +499,7 @@ const outboxBefore = (await db.query("pendingEmails").withIndex("by_society", (x
 await assert.rejects(() => exp.remindApproversPortable(viewer, { id: "static_expense_bus_rental_repeat" }), /requester or someone with finance edit access/);
 await requireFunctionAction(jordan, "expenseReports:remindApprovers", "mutation", { id: "static_expense_bus_rental_repeat" });
 const reminded = await exp.remindApproversPortable(jordan, { id: "static_expense_bus_rental_repeat" });
-assert.equal(reminded.notified, 2, "the requester reminds both finance writers who can approve");
+assert.equal(reminded.notified, 3, "the requester reminds the owner, admin and treasurer");
 assert.equal((await notificationsFor("static_user_secretary")).length, 1);
 assert.match((await notificationsFor("static_user_secretary"))[0].linkHref, /\/app\/approvals\?claim=static_expense_bus_rental_repeat$/);
 assert.equal((await notificationsFor("static_user_treasurer")).length, 0, "the requester is never reminded about their own claim");
@@ -512,15 +512,18 @@ await db.patch("static_expense_bus_rental_repeat", { lastReminderAtISO: new Date
 assert.ok(((await db.get("static_user_secretary")) as any)?.email, "the approver has an email address, so only the preference can skip it");
 const optOut = await db.insert("notificationPrefs", { userId: "static_user_secretary", channel: "email", kind: "approval", enabled: false });
 const outboxBeforeOptOut = (await db.query("pendingEmails").withIndex("by_society", (x: any) => x.eq("societyId", S)).collect()).length;
-assert.equal((await exp.remindApproversPortable(mina, { id: "static_expense_bus_rental_repeat" })).notified, 1, "after 24h; the sender is not reminded");
-assert.equal((await db.query("pendingEmails").withIndex("by_society", (x: any) => x.eq("societyId", S)).collect()).length, outboxBeforeOptOut, "an approver who turned approval emails off still gets the in-app reminder but no email");
+assert.equal((await exp.remindApproversPortable(mina, { id: "static_expense_bus_rental_repeat" })).notified, 2, "the sender is excluded from the next reminder");
+const outboxAfterOptOut = await db.query("pendingEmails").withIndex("by_society", (x: any) => x.eq("societyId", S)).collect();
+assert.equal(outboxAfterOptOut.length, outboxBeforeOptOut + 1);
+assert.equal(outboxAfterOptOut.at(-1)?.to, (await db.get("static_user_finance_treasurer"))?.email, "only the treasurer still receives the reminder by email");
+assert.equal((await notificationsFor("static_user_secretary")).length, 2, "opting out of email preserves the in-app reminder");
 await db.delete(optOut);
 await assert.rejects(() => exp.remindApproversPortable(mina, { id: "static_expense_zoom_plan" }), /awaiting approval/);
 await assert.rejects(() => exp.remindApproversPortable(mina, { id: foreignClaim }));
 
 // ---- approval-rule change control: a second approver, never the proposer
 const pendingRules = [{ minAmountCents: 0, requiredApprovals: 1 }, { minAmountCents: 200000, requiredApprovals: 2 }];
-await assert.rejects(() => exp.setRulesChangeControlPortable(jordan, { societyId: S, enabled: true }), /financials:write/);
+await assert.rejects(() => exp.setRulesChangeControlPortable(jordan, { societyId: S, enabled: true }), /financials:manage/);
 await exp.setRulesChangeControlPortable(mina, { societyId: S, enabled: true });
 q = await exp.approvalQueuePortable(mina, { societyId: S });
 assert.equal(q.changeControl.enabled, true);
@@ -554,7 +557,7 @@ const off3 = await exp.setRulesChangeControlPortable(mina, { societyId: S, enabl
 await exp.decidePolicyChangePortable(avery, { id: off3.changeId, decision: "approve" });
 assert.equal((await exp.approvalQueuePortable(mina, { societyId: S })).changeControl.enabled, false);
 const changeAudit = (await db.query("activity").withIndex("by_society", (x: any) => x.eq("societyId", S)).collect()).filter((a: any) => a.entityType === "approvalPolicyChanges").map((a: any) => a.action);
-assert.deepEqual(changeAudit, ["approval-change-control-on", "approval-change-proposed", "approval-change-approved", "approval-change-proposed", "approval-change-declined", "approval-change-proposed", "approval-change-withdrawn", "approval-change-proposed", "approval-change-approved"]);
+assert.deepEqual(changeAudit, ["approval-rules-changed", "approval-rules-changed", "approval-change-control-on", "approval-change-proposed", "approval-change-approved", "approval-change-proposed", "approval-change-declined", "approval-change-proposed", "approval-change-withdrawn", "approval-change-proposed", "approval-change-approved"]);
 // another workspace's change is never decidable from here
 const foreignChange = await db.insert("approvalPolicyChanges", { societyId: otherSociety, kind: "rules", status: "pending", proposedRules: [], previousRules: [], proposedByName: "Someone Else", createdAtISO: "2026-04-01T00:00:00.000Z", updatedAtISO: "2026-04-01T00:00:00.000Z" });
 await assert.rejects(() => exp.decidePolicyChangePortable(avery, { id: foreignChange, decision: "approve" }));

@@ -11686,6 +11686,22 @@
     ]
   },
   {
+    "key": "convex:expenseReports:setClaimSetupApprovals",
+    "surface": "convex",
+    "name": "expenseReports:setClaimSetupApprovals",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/expenseReports.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:expenseReports:setRulesChangeControl",
     "surface": "convex",
     "name": "expenseReports:setRulesChangeControl",
@@ -47464,6 +47480,22 @@
     "key": "portable:expenseReports:saveClaimPolicy",
     "surface": "portable",
     "name": "expenseReports:saveClaimPolicy",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "portable:expenseReports:setClaimSetupApprovals",
+    "surface": "portable",
+    "name": "expenseReports:setClaimSetupApprovals",
     "kind": "mutation",
     "access": "authenticated",
     "source": "shared/functions/registry.ts",

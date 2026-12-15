@@ -212,6 +212,7 @@ export const FINANCE_ACTION_PERMISSIONS: Readonly<Record<string, Permission>> = 
   "expenseReports:saveClaimPolicy": "financials:manage",
   "remittanceAdvice:setDefault": "financials:manage",
   "expenseReports:setRulesChangeControl": "financials:manage",
+  "expenseReports:setClaimSetupApprovals": "financials:manage",
   "salesTax:saveSettings": "financials:manage",
   "salesTax:markFiled": "financials:close",
   "salesTax:reopen": "financials:close",

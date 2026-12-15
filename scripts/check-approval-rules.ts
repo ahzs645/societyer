@@ -173,9 +173,9 @@ const db = new MemoryDb({
     expenseReports: [{ _id: "expenseReports_1", societyId, claimantName: "Mo Member", claimantUserId: "users_member", title: "Printer ink", category: "Office", amountCents: 12_000, currency: "CAD", incurredAtISO: "2026-11-20", submittedAtISO: now, status: "Submitted", approvals: [], createdAtISO: now, updatedAtISO: now }],
   },
 });
-const runtime = (userId: string) => new PortableRuntime({
+const runtime = (userId: string, actingAsFromUserId?: string) => new PortableRuntime({
   db, capabilities: makeCapabilities({}),
-  principalProvider: () => ({ kind: "user", runtime: "test", assurance: "trusted-workspace", subject: userId, userId, societyId }),
+  principalProvider: () => ({ kind: "user", runtime: "test", assurance: "trusted-workspace", subject: userId, userId, societyId, actingAsFromUserId }),
 }).registerAll(PORTABLE_FUNCTIONS);
 const owner = runtime("users_owner");
 
@@ -232,4 +232,95 @@ const losePresident = approverImpact(rulePeople.rules, rulePeople.people.filter(
 assert.equal(loseTreasurer.breaks.length, 1, "losing the Treasurer leaves only the President: newly fragile");
 assert.ok(losePresident.breaks.some((entry) => /can't be met/.test(entry.message)), "losing both officers makes the rule impossible");
 
-console.log("Approval rules: applies-to, required group, payee, plain language, capacity and people impact checks passed.");
+// Setup uses a separate, temporary approval path. Use the real transaction
+// handlers and both built-in thresholds, including a submitted legacy claim.
+await owner.runMutation("expenseReports:saveApprovalRules", { societyId, rules: [] });
+const adminId = await db.insert("users", { societyId, role: "Admin", status: "Active", displayName: "Ari Admin", email: "admin@example.test" });
+const admin = runtime(adminId);
+const preview = runtime(adminId, "users_owner");
+const treasurer = runtime(await db.insert("users", { societyId, role: "Treasurer", status: "Active", displayName: "Terry", email: "terry@example.test" }));
+const setupClaim = (claimantUserId: string, amountCents = 457_244) => db.insert("expenseReports", {
+  societyId, claimantUserId, claimantName: "Fixture claimant", title: "Migration claim", category: "Other", amountCents, currency: "CAD",
+  incurredAtISO: "2026-11-30", submittedAtISO: now, status: "Submitted", approvals: [], createdAtISO: now, updatedAtISO: now,
+});
+const ownId = await setupClaim(adminId);
+const getClaim = async (who: PortableRuntime, id: string) => {
+  const result = await who.runQuery("expenseReports:approvalQueue", { societyId }) as any;
+  return result.rows.find((row: any) => row._id === id);
+};
+const toggleSetup = (who: PortableRuntime, enabled: boolean) =>
+  who.runMutation("expenseReports:setClaimSetupApprovals", { societyId, enabled });
+const reason = "Reviewed the migration records";
+const selfVote = (who: PortableRuntime, id: string, setupApproval: unknown, note = reason) =>
+  who.runMutation("expenseReports:decide", { id, decision: "approve", setupApproval, reason: note });
+assert.equal((await getClaim(admin, ownId)).setupApproval, undefined);
+await assert.rejects(() => toggleSetup(treasurer, true), /owner or admin/);
+await assert.rejects(() => toggleSetup(preview, true), /owner or admin/);
+await toggleSetup(admin, true);
+const offered = await getClaim(admin, ownId);
+assert.equal(offered.canApprove, false, "self-approval never enters the quick/bulk approval set");
+const confirmation = offered.setupApproval;
+assert.ok(Date.parse(confirmation.untilISO) > Date.now());
+assert.ok(Date.parse(confirmation.untilISO) <= Date.now() + 86_400_000);
+await toggleSetup(owner, true);
+assert.deepEqual((await getClaim(admin, ownId)).setupApproval, confirmation, "retrying does not extend the window");
+assert.equal(db.dump("expenseApprovalRules").length, 0, "standing rules are untouched");
+await assert.rejects(() => admin.runMutation("expenseReports:decide", { id: ownId, decision: "approve" }), /own claim/);
+await assert.rejects(() => admin.runMutation("expenseReports:setStatus", { id: ownId, status: "Approved" }), /own claim/);
+const batch = await admin.runMutation("expenseReports:bulkApprove", { societyId, ids: [ownId] }) as any;
+assert.equal(batch.skipped.length, 1);
+await assert.rejects(() => selfVote(admin, ownId, confirmation, "  "), /reason/);
+await assert.rejects(() => selfVote(preview, ownId, confirmation), /cannot use/);
+await db.patch(adminId, { role: "Treasurer" });
+await assert.rejects(() => selfVote(admin, ownId, confirmation), /cannot use/);
+await db.patch(adminId, { role: "Admin" });
+await assert.rejects(() => selfVote(admin, ownId, { ...confirmation, amountCents: 10 }), /changed/);
+await assert.rejects(() => selfVote(admin, ownId, { ...confirmation, updatedAtISO: "old" }), /changed/);
+await assert.rejects(() => selfVote(owner, ownId, confirmation), /cannot use/);
+await assert.rejects(() => admin.runMutation("expenseReports:decide", { id: ownId, decision: "decline", setupApproval: confirmation, reason }), /only for approving/);
+const journalsBefore = db.dump("journalEntries");
+await selfVote(admin, ownId, confirmation);
+const approved = await getClaim(admin, ownId);
+assert.equal(approved.status, "Approved");
+assert.equal(approved.approvals.length, 1);
+assert.equal(approved.trail.at(-1).actorUserId, adminId);
+assert.match(approved.trail.at(-1).note, /Setup self-approval .*Reviewed the migration records/);
+assert.ok(db.dump("activity").some(row => row.action === "claim-setup-self-approval" && row.actorUserId === adminId && row.entityId === ownId));
+assert.equal(approved.paidAtISO, undefined);
+assert.deepEqual(db.dump("journalEntries"), journalsBefore);
+await assert.rejects(() => selfVote(admin, ownId, confirmation), /Only submitted/);
+
+const dualId = await setupClaim("users_owner", 500_000);
+await selfVote(owner, dualId, (await getClaim(owner, dualId)).setupApproval);
+const partial = await getClaim(owner, dualId);
+assert.equal(partial.status, "Submitted");
+assert.equal(partial.approvalsRemaining, 1);
+assert.equal(partial.setupApproval, undefined, "the same owner cannot vote twice");
+await admin.runMutation("expenseReports:decide", { id: dualId, decision: "approve" });
+assert.equal((await getClaim(owner, dualId)).status, "Approved");
+
+const nextId = await setupClaim(adminId);
+const next = (await getClaim(admin, nextId)).setupApproval;
+await owner.runMutation("expenseReports:saveApprovalRules", {
+  societyId, rules: [{ minAmountCents: 0, requiredApprovals: 1, requiredFrom: { roles: ["Treasurer"] } }],
+});
+assert.equal((await getClaim(admin, nextId)).setupApproval, undefined);
+await assert.rejects(() => selfVote(admin, nextId, next), /cannot use/);
+await owner.runMutation("expenseReports:saveApprovalRules", { societyId, rules: [] });
+await db.patch("expenseApprovalSettings_1", { claimSetupUntilISO: new Date(Date.now() - 1).toISOString() });
+await assert.rejects(() => selfVote(admin, nextId, next), /expired/);
+assert.equal((await getClaim(admin, nextId)).setupApproval, undefined);
+await owner.runMutation("expenseReports:setRulesChangeControl", { societyId, enabled: true });
+const proposal = await toggleSetup(admin, true) as any;
+assert.equal(proposal.pending, true);
+assert.equal((await getClaim(admin, nextId)).setupApproval, undefined);
+const accept = (who: PortableRuntime) => who.runMutation("expenseReports:decidePolicyChange", { id: proposal.changeId, decision: "approve" });
+await assert.rejects(() => accept(admin), /another/);
+await assert.rejects(() => accept(runtime("users_owner", adminId)), /Sign in as yourself/);
+await accept(owner);
+const reviewed = (await getClaim(admin, nextId)).setupApproval;
+assert.ok(reviewed);
+await toggleSetup(admin, false);
+await assert.rejects(() => selfVote(admin, nextId, reviewed), /off or expired/);
+
+console.log("Approval rules, capacity, people impact and temporary admin setup approvals passed.");

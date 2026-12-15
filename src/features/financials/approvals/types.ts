@@ -37,6 +37,8 @@ export type QueueRow = {
   ruleLabel?: string;
   ruleBlocksSelfApproval: boolean;
   canApprove: boolean;
+  setupEligible?: boolean;
+  setupApproval?: { untilISO: string; updatedAtISO: string; amountCents: number };
   cannotApproveReason?: string;
   isMine: boolean;
   trail: TrailEntry[];
@@ -57,7 +59,7 @@ export type QueueRow = {
 
 export type PendingPolicyChange = {
   _id: string;
-  kind: "rules" | "change_control_off";
+  kind: "rules" | "change_control_off" | "claim_setup";
   proposedByName: string;
   createdAtISO: string;
   restoresDefaults: boolean;
@@ -69,8 +71,10 @@ export type PendingPolicyChange = {
 
 export type ApprovalQueue = {
   rows: QueueRow[];
+  canManageSetup?: boolean;
   counts: { awaiting: number; awaitingMe: number; approved: number; paid: number; closed: number; drafts: number };
   policy: {
+    claimSetupUntilISO?: string;
     rules: ApprovalRule[];
     source: "configured" | "signing_authority" | "default";
     suggested: ApprovalRule[];

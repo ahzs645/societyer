@@ -79,6 +79,42 @@ async function fixture(page: Page) {
   });
 }
 
+test("setup self-approval requires a reason and leaves the claim unpaid", async ({ page }) => {
+  const { societyId } = await fixture(page);
+  const id = await page.evaluate(async (workspaceId) => {
+    const { localDataClient } = await import("/src/lib/localDataClient.ts");
+    const client = localDataClient as any;
+    const users = await client.query("users:list", { societyId: workspaceId });
+    const owner = users.find((user: any) => user.role === "Owner");
+    const now = new Date().toISOString();
+    client.store.upsertRow("expenseReports", {
+      _id: "fixture-setup-claim", societyId: workspaceId, claimantUserId: owner._id, claimantName: owner.displayName,
+      title: "Fixture reimbursement", category: "Office", amountCents: 457244, currency: "CAD",
+      incurredAtISO: "2026-11-30", submittedAtISO: now, status: "Submitted", approvals: [], createdAtISO: now, updatedAtISO: now,
+    });
+    await client.store.rowStore.flushLegacyWrites();
+    return "fixture-setup-claim";
+  }, societyId);
+  await page.goto(`/app/approvals?claim=${id}`);
+  await page.getByRole("link", { name: "Approval rules", exact: true }).click();
+  const setting = page.getByText("Allow owners and admins to approve their own claims during setup", { exact: true });
+  await setting.click();
+  await page.getByRole("button", { name: "Allow for 24 hours" }).click();
+  await expect(page.getByText(/Active until .*Each claim/)).toBeVisible();
+  await page.goto(`/app/approvals?claim=${id}`);
+  const approve = page.getByRole("button", { name: "Approve during setup", exact: true });
+  await approve.click();
+  const modal = page.getByRole("dialog").filter({ hasText: "Record a setup self-approval?" }).last();
+  await modal.getByRole("textbox").fill("Confirmed against migration records");
+  await modal.getByRole("button", { name: "Approve during setup" }).click();
+  await expect(page.getByRole("button", { name: "Mark paid", exact: true })).toBeVisible();
+  await expect(page.getByText(/Setup self-approval .*Confirmed against migration records/)).toBeVisible();
+  await fit(page);
+  await page.goto("/app/approvals?tab=rules");
+  await setting.click();
+  await expect(page.getByText(/Lasts 24 hours. Each claim/)).toBeVisible();
+});
+
 test("reimbursement claims import and restore history, itemize expenses, and schedule drafts", async ({ page }) => {
   const { societyId } = await fixture(page);
   await page.evaluate(async (workspaceId) => {

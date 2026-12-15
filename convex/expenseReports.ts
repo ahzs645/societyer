@@ -16,6 +16,7 @@ import {
   setSupportingDocumentPortable,
   remindApproversPortable,
   setRulesChangeControlPortable,
+  setClaimSetupApprovalsPortable,
   decidePolicyChangePortable,
   approvalRulePeoplePortable,
   waitingForMePortable,
@@ -161,6 +162,7 @@ export const decide = authorizedMutation("expenseReports:decide", mutation)({
     id: v.id("expenseReports"),
     decision: v.union(v.literal("approve"), v.literal("decline"), v.literal("request_changes")),
     reason: v.optional(v.string()),
+    setupApproval: v.optional(v.object({ untilISO: v.string(), updatedAtISO: v.string(), amountCents: v.number() })),
   },
   returns: v.any(),
   handler: async (ctx, args) => decidePortable(await toPortableMutationCtx(ctx), args),
@@ -249,6 +251,12 @@ export const setRulesChangeControl = authorizedMutation("expenseReports:setRules
   args: { societyId: v.id("societies"), enabled: v.boolean() },
   returns: v.any(),
   handler: async (ctx, args) => setRulesChangeControlPortable(await toPortableMutationCtx(ctx), args),
+});
+
+export const setClaimSetupApprovals = authorizedMutation("expenseReports:setClaimSetupApprovals", mutation)({
+  args: { societyId: v.id("societies"), enabled: v.boolean() },
+  returns: v.any(),
+  handler: async (ctx, args) => setClaimSetupApprovalsPortable(await toPortableMutationCtx(ctx), args),
 });
 
 // Approve or decline a pending approval-policy change (never the proposer's

@@ -373,10 +373,11 @@ export async function notifyEditAfterClose(ctx: PortableMutationCtx, args: { soc
 }
 
 /** An approval-rule change is waiting for a second approver. */
-export async function notifyApprovalRuleChangePending(ctx: PortableMutationCtx, args: { societyId: string; proposedByName: string; proposedByUserId?: string | null; turningOffChangeControl?: boolean }): Promise<number> {
+export async function notifyApprovalRuleChangePending(ctx: PortableMutationCtx, args: { societyId: string; proposedByName: string; proposedByUserId?: string | null; turningOffChangeControl?: boolean; claimSetup?: boolean }): Promise<number> {
   return safely(async () => send(ctx, args.societyId, await treasurerAndOwners(ctx, args.societyId), {
     kind: "approval_rule_change",
-    title: args.turningOffChangeControl ? "Turning off approval-rule review is waiting for you" : "An approval rule change is waiting for you",
+    title: args.claimSetup ? "Review a 24-hour exception for claim self-approval"
+      : args.turningOffChangeControl ? "Turning off approval-rule review is waiting for you" : "An approval rule change is waiting for you",
     body: `${args.proposedByName} proposed it. It takes effect once someone else approves it.`,
     linkHref: "/app/approvals?tab=rules",
   }, [args.proposedByUserId]));

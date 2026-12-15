@@ -619,7 +619,7 @@ const RULES_TAB = "/app/approvals?tab=rules";
  */
 export function financeControlFindings(
   rules: readonly ApprovalRule[],
-  options: { signingAuthorities?: readonly SigningAuthorityLike[]; asOf: string; rulesAreConfigured: boolean },
+  options: { signingAuthorities?: readonly SigningAuthorityLike[]; asOf: string; rulesAreConfigured: boolean; claimSetupUntilISO?: string },
 ): FinanceControlFinding[] {
   const findings: FinanceControlFinding[] = [];
   const enabled = rules.filter((rule) => rule.enabled).sort((a, b) => a.minAmountCents - b.minAmountCents);
@@ -646,6 +646,14 @@ export function financeControlFindings(
         ? "Requesters can approve their own expense claims."
         : `Requesters can approve their own expense claims of ${money(lowest)} or more.`,
       fixLabel: "Block self-approval",
+      fixTo: RULES_TAB,
+    });
+  } else if (options.claimSetupUntilISO) {
+    findings.push({
+      id: "FINANCE-CONTROL-SELF-APPROVAL",
+      level: "warn",
+      text: `Owners and admins can approve their own claims during setup until ${options.claimSetupUntilISO}.`,
+      fixLabel: "Review setup approvals",
       fixTo: RULES_TAB,
     });
   }

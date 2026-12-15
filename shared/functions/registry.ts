@@ -1176,6 +1176,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "expenseReports:setSupportingDocument", handler: expenseReportsFns.setSupportingDocumentPortable }),
   definePortableMutation({ name: "expenseReports:remindApprovers", handler: expenseReportsFns.remindApproversPortable }),
   definePortableMutation({ name: "expenseReports:setRulesChangeControl", handler: expenseReportsFns.setRulesChangeControlPortable }),
+  definePortableMutation({ name: "expenseReports:setClaimSetupApprovals", handler: expenseReportsFns.setClaimSetupApprovalsPortable }),
   definePortableMutation({ name: "expenseReports:decidePolicyChange", handler: expenseReportsFns.decidePolicyChangePortable }),
 
   // insurance
