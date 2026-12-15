@@ -301,6 +301,7 @@ export const NAV_TREE: readonly NavTreeConfigEntry[] = [
       // Grants (with their sources) and funding agreements: money the organization is given.
       "/app/grants",
       "/app/agreements",
+      "/app/agreements/review",
       "/app/membership",
     ],
   },

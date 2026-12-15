@@ -971,6 +971,8 @@ $tap-block: (
   display: inline-flex;
 }
 .record-phone-card__meta {
+  // Keep screen-reader separators inside this line when facts overflow.
+  position: relative;
   grid-column: 1;
   min-width: 0;
   overflow: hidden;
@@ -984,7 +986,7 @@ $tap-block: (
   color: token('text-tertiary');
 }
 .record-phone-card__warn {
-  color: token('warn');
+  color: token('warn-text');
   font-weight: token('fw-medium');
 }
 .record-phone-card__chevron {
@@ -1019,10 +1021,23 @@ $tap-block: (
     }
   }
 }
-// Generated titles can be long ("Organization Visa statement (last month)"),
-// and so can a page's when it asks (wrapTitle): two lines before the ellipsis.
-.record-phone-card--wrap-title .record-phone-card__title,
-.record-phone-card-shell--auto .record-phone-card__title {
+// Allow two lines for names before truncation. Dates and other secondary
+// facts can use the space under the status badge on phone-sized cards.
+@media (max-width: 560px) {
+  .record-phone-card-shell--auto .record-phone-card__meta {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  :where(.record-phone-card:not(.record-phone-card--detail)) {
+    > .record-phone-card__meta { grid-column: 1 / 3; }
+    &:where(:has(> .record-phone-card__meta)) > .record-phone-card__badge { grid-row: 1; }
+  }
+}
+.record-phone-card__title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

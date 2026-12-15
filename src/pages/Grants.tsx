@@ -303,7 +303,7 @@ export function GrantsPage() {
                   onSelect: () =>
                     setTxnDraft({
                       societyId: society._id,
-                      grantId: grants?.[0]?._id ?? "",
+                      grantId: grants?.length === 1 ? grants[0]._id : "",
                       date: todayDateOnly(),
                       direction: "outflow",
                       amountDollars: "",
@@ -317,7 +317,7 @@ export function GrantsPage() {
                   onSelect: () =>
                     setReportDraft({
                       societyId: society._id,
-                      grantId: grants?.[0]?._id ?? "",
+                      grantId: grants?.length === 1 ? grants[0]._id : "",
                       title: "",
                       dueAtISO: todayDateOnly(),
                       status: "Upcoming",
@@ -851,7 +851,7 @@ export function GrantsPage() {
         title={txnDraft?.id ? "Edit ledger entry" : "New ledger entry"}
         footer={
           <>
-            <button className="btn" onClick={() => setTxnDraft(null)}>Cancel</button>
+            <button className="btn" onClick={() => { setTxnDraft(null); setTxnErrors({}); }}>Cancel</button>
             <button
               className="btn btn--accent"
               onClick={async () => {
@@ -876,7 +876,7 @@ export function GrantsPage() {
         {txnDraft && (
           <div>
             <Field label="Grant" required error={txnErrors.grantId}>
-              <Select value={txnDraft.grantId ?? ""} onChange={(value) => setTxnDraft({ ...txnDraft, grantId: value })}
+              <Select placeholder="Choose a grant" value={txnDraft.grantId ?? ""} onChange={(value) => setTxnDraft({ ...txnDraft, grantId: value })}
                 options={(grants ?? []).map((grant) => ({ value: grant._id, label: grant.title }))} />
             </Field>
             <div className="row" style={{ gap: 12 }}>
@@ -908,7 +908,7 @@ export function GrantsPage() {
         title={reportDraft?.id ? "Edit report" : "New report"}
         footer={
           <>
-            <button className="btn" onClick={() => setReportDraft(null)}>Cancel</button>
+            <button className="btn" onClick={() => { setReportDraft(null); setReportErrors({}); }}>Cancel</button>
             <button
               className="btn btn--accent"
               onClick={async () => {
@@ -933,7 +933,7 @@ export function GrantsPage() {
         {reportDraft && (
           <div>
             <Field label="Grant" required error={reportErrors.grantId}>
-              <Select value={reportDraft.grantId ?? ""} onChange={(value) => setReportDraft({ ...reportDraft, grantId: value })}
+              <Select placeholder="Choose a grant" value={reportDraft.grantId ?? ""} onChange={(value) => setReportDraft({ ...reportDraft, grantId: value })}
                 options={(grants ?? []).map((grant) => ({ value: grant._id, label: grant.title }))} />
             </Field>
             <Field label="Title" required error={reportErrors.title}><input className="input" value={reportDraft.title} onChange={(e) => setReportDraft({ ...reportDraft, title: e.target.value })} /></Field>

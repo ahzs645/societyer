@@ -38,6 +38,9 @@ const rowsOf = (id: string) => sections.find((node) => node.id === id)!.children
 assert.ok(rowsOf("finance-banking")[0] === "/app/financials/transactions", "Transactions is Banking's first row");
 assert.deepEqual(rowsOf("finance"), ["/app/financials"], "the finance home is one row; the Board report is its second view, not a row of its own");
 
+const moneyIn = rowsOf("finance-money-in");
+assert.equal(moneyIn[moneyIn.indexOf("/app/agreements") + 1], "/app/agreements/review", "Contract review follows Agreements");
+
 /** Where each finance route's sidebar highlight lands (route pattern → row). */
 const OWNER: Record<string, string> = {
   "/app/financials": "/app/financials",
@@ -52,6 +55,7 @@ const OWNER: Record<string, string> = {
   "/app/grants/:id": "/app/grants",
   "/app/grants/:id/edit": "/app/grants",
   "/app/agreements": "/app/agreements",
+  "/app/agreements/review": "/app/agreements/review",
   "/app/agreements/:id": "/app/agreements",
   "/app/membership": "/app/membership",
   "/app/bills": "/app/bills",
@@ -175,6 +179,7 @@ assert.deepEqual(gates("/app/financials/payment-batches"), { module: "bills", pe
 assert.deepEqual(gates("/app/dividends").entityKinds, ["corporation"]);
 assert.equal(gates("/app/receipts").module, "donationReceipts");
 assert.equal(gates("/app/membership").module, "membershipBilling");
+assert.deepEqual(gates("/app/agreements/review"), gates("/app/agreements"));
 assert.equal(gates("/app/reconciliation").module, "reconciliation");
 assert.equal(gates("/app/payroll").module, "payroll");
 

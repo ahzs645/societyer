@@ -632,15 +632,23 @@ export function ComplianceObligationsPage() {
             return undefined;
           }}
           renderPhoneCard={(row, { field, selecting }) => {
+            const citations = selecting ? [] : row.ruleFinding?.citations.slice(0, 2) ?? [];
             return (
-              <RecordTablePhoneCard
-                title={row.obligation.title}
-                wrapTitle
-                badge={field("status")}
-                meta={[formatDate(row.obligation.dueDate), `Nominal · ${relative(row.obligation.dueDate)}`]}
-                detail={[[REQUIREMENT_BASIS_LABEL[row.basis], row.contextSummary].filter(Boolean).join(" · "), row.obligation.authority.displayCitation]}
-                selecting={selecting}
-              />
+              <div className="obligation-phone-card">
+                <RecordTablePhoneCard
+                  title={row.obligation.title}
+                  wrapTitle
+                  badge={field("status")}
+                  meta={[formatDate(row.obligation.dueDate), `Nominal · ${relative(row.obligation.dueDate)}`]}
+                  detail={[[REQUIREMENT_BASIS_LABEL[row.basis], row.contextSummary].filter(Boolean).join(" · "), !citations.length && row.obligation.authority.displayCitation]}
+                  selecting={selecting}
+                />
+                {citations.length > 0 && (
+                  <div className="obligation-phone-card__sources">
+                    {citations.map((source) => <CitationBadge key={source.sourceId} reference={source} />)}
+                  </div>
+                )}
+              </div>
             );
           }}
           renderRowActions={(record) => {

@@ -1,4 +1,6 @@
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { usePermissions } from "../hooks/usePermissions";
 import { useSociety } from "../hooks/useSociety";
 import { PageSkeleton } from "./PageSkeleton";
 import { deploymentUnavailableReason, isModuleEnabled, MODULES_BY_KEY, type ModuleKey } from "../lib/modules";
@@ -60,24 +62,34 @@ export function ModuleGate({
     );
   }
 
+  return <DisabledModule moduleKey={moduleKey} />;
+}
+
+function DisabledModule({ moduleKey }: { moduleKey: ModuleKey }) {
+  const { t } = useTranslation();
+  const { loaded, can } = usePermissions();
+  const canEnable = loaded && can("settings:write");
+  const module = MODULES_BY_KEY[moduleKey];
+  const label = t(`modules.${moduleKey}.label`, module.label);
   return (
     <div className="page">
       <div className="card" style={{ maxWidth: 720 }}>
         <div className="card__head">
-          <h2 className="card__title">{module.label} is disabled</h2>
-          <span className="card__subtitle">This workspace turned this module off.</span>
+          <h1 className="card__title">{t("settings.moduleDisabled", { label })}</h1>
         </div>
         <div className="card__body col">
-          <div className="muted">{module.description}</div>
+          <div className="muted">{t(`modules.${moduleKey}.description`, module.description)}</div>
           <div className="muted" style={{ fontSize: "var(--fs-sm)" }}>
-            Existing records are preserved. Re-enable the module in Settings to access them again.
+            {t("settings.moduleDataPreserved")} {loaded && !canEnable && t("settings.askToEnableModule")}
           </div>
-          <div className="row" style={{ gap: 8 }}>
-            <Link to="/app/settings?tab=modules" className="btn btn--accent">
-              Open settings
-            </Link>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            {canEnable && (
+              <Link to={`/app/settings?tab=modules#module-${moduleKey}`} className="btn btn--accent">
+                {t("settings.openModuleSettings")}
+              </Link>
+            )}
             <Link to="/app" className="btn">
-              Back to dashboard
+              {t("settings.backToDashboard")}
             </Link>
           </div>
         </div>

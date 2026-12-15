@@ -65,8 +65,7 @@
    Regulatory citation badge + popover
    ============================================================ */
 /* The badge sits inline next to compliance copy (for example in a Flag).
-   Clicking it opens the source in a new tab; hovering/focusing reveals a
-   portal popover with the exact rule quote and full citation. */
+   Hover for a preview, or activate it to read the source and use its links. */
 .citation-badge {
   @include inline-flex-center;
   gap: 4px;
@@ -80,7 +79,7 @@
   font: inherit;
   font-size: token('fs-xs');
   line-height: 1.2;
-  cursor: help;
+  cursor: pointer;
   opacity: 0.85;
   text-decoration: none;
   white-space: normal;
@@ -94,10 +93,15 @@
 }
 
 .citation-badge:hover,
+.citation-badge[aria-expanded="true"],
 .citation-badge:focus-visible {
   opacity: 1;
-  background: rgba(255, 255, 255, 0.25);
-  outline: none;
+  background: token('bg-hover');
+}
+
+.citation-badge:focus-visible {
+  outline: token('focus-ring-width') solid token('focus-ring-color');
+  outline-offset: token('focus-ring-offset');
 }
 
 .flag--ok .citation-badge:hover,
@@ -107,7 +111,14 @@
 .flag--err .citation-badge:hover,
 .flag--err .citation-badge:focus-visible { background: token('danger-soft'); }
 
-.citation-badge--icon-only { padding: 3px; }
+.citation-badge--icon-only {
+  padding: 3px;
+  min-width: 24px;
+  min-height: 24px;
+  @media (pointer: coarse), (max-width: 760px) {
+    min-width: token('tap-target');
+  }
+}
 
 .citation-badge--missing {
   cursor: help;
@@ -121,6 +132,10 @@
   width: max-content;
   min-width: min(320px, calc(100vw - 16px));
   max-width: min(440px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
   padding: 12px 14px;
   background: token('bg-floating');
   color: token('text-floating');
@@ -141,11 +156,28 @@
   background: transparent;
 }
 
-.citation-popover__source {
+.citation-popover__close {
   @include inline-flex-center;
+  float: right;
+  margin: -6px -8px 4px 8px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: token('r-sm');
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  &:hover { background: rgba(255, 255, 255, 0.1); }
+}
+
+.citation-popover__source {
+  display: flex;
+  align-items: center;
   gap: 6px;
+  min-height: 20px;
   font-weight: 600;
   margin-bottom: 6px;
+  > svg { flex-shrink: 0; }
 }
 
 .citation-popover__quote {
@@ -177,6 +209,7 @@
 }
 
 .citation-popover__actions {
+  clear: both;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -198,8 +231,7 @@
 .citation-popover__copy {
   @include inline-flex-center;
   gap: 4px;
-  padding: 2px 8px;
-  margin: -2px 0;
+  padding: 4px 8px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: token('r-sm');
   background: transparent;
@@ -224,8 +256,60 @@
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(255, 255, 255, 0.32);
 }
-.citation-popover__copy:focus-visible {
-  box-shadow: 0 0 0 2px token('accent-soft');
+.citation-popover :is(button, a):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+
+.citation-popover__actions > :is(button, a) {
+  min-height: 32px;
+}
+
+@media (pointer: coarse), (max-width: 760px) {
+  .citation-popover__close,
+  .citation-popover__actions > :is(button, a) {
+    min-height: token('tap-target');
+    min-width: token('tap-target');
+    font-size: token('fs-sm');
+  }
+}
+
+/* The calculated status can be wider than the remaining space next to a date. */
+.obligation-phone-card {
+  .record-phone-card {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: token('s-1');
+  }
+  .record-phone-card__title,
+  .record-phone-card__meta {
+    display: block;
+    grid-column: 1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .record-phone-card .record-phone-card__badge {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+    max-width: 100%;
+  }
+  &:has(.obligation-phone-card__sources) .record-phone-card {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+}
+
+.obligation-phone-card__sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 token('s-2');
+  padding: token('s-1') token('s-3');
+  border: 1px solid token('border');
+  border-top: 0;
+  border-radius: 0 0 token('r-card') token('r-card');
+  background: token('bg-panel');
+  color: token('text-secondary');
+  .citation-badge { text-align: left; }
 }
 
 /* ============================================================

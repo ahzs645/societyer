@@ -147,7 +147,19 @@
   background: token('bg-selected-alpha');
 }
 
-/* The nav filter is available on desktop too; keep it compact there. */
+/* Keep the desktop filter above long Favorites lists and out of the way
+ * when scrolling focused links into view. */
+.app-shell:not(.is-mobile) .sidebar__drawer-search {
+  position: sticky;
+  top: calc(-1 * #{token('s-1')});
+  z-index: 2;
+  flex-shrink: 0;
+  padding-top: token('s-1');
+  background: token('bg-app');
+}
+.app-shell:not(.is-mobile):not(.is-rail) .sidebar__nav {
+  scroll-padding-top: 44px;
+}
 .app-shell:not(.is-mobile) .sidebar__nav-filter {
   height: 30px;
   margin: 2px 0 4px;
@@ -951,8 +963,11 @@
   height: 100%;
 }
 .app-shell.is-mobile .sidebar__drawer-search .sidebar__nav-filter button {
-  width: 36px;
-  height: 36px;
+  width: token('tap-target');
+  height: token('tap-target');
+}
+.app-shell.is-mobile .sidebar__nav {
+  scroll-padding-top: calc(#{token('tap-target')} + #{token('s-5')});
 }
 
 /* The area choice (All · Governance · Finance) narrows the list below, so on
@@ -986,7 +1001,8 @@
 }
 
 /* The first heading under the pinned filter doesn't need its own top gap. */
-.app-shell.is-mobile .sidebar__drawer-search + .sidebar__section {
+.app-shell.is-mobile .sidebar__nav > .sidebar__section--favorites,
+.app-shell.is-mobile .sidebar__filter-status + .sidebar__tree > [role="group"]:first-child > .sidebar__section {
   padding-top: 0;
 }
 
@@ -1065,7 +1081,7 @@
 /* All records: the groups sit two across as compact tiles. The group
  * wrapper drops out of the layout, so an open group's tile keeps its place
  * and its pages take the full row underneath; tiles keep reading order.
- * A filter query opens the matching groups, so results stay one column. */
+ * Filtered groups span the full row and use plain section labels. */
 .app-shell.is-mobile .sidebar__tree {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

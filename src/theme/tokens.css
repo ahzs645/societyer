@@ -68,7 +68,7 @@
   /* ---------------- Text (FONT_LIGHT) ---------------- */
   --font-color-primary:   var(--slate-12);
   --font-color-secondary: var(--slate-11);
-  --font-color-tertiary:  var(--slate-10);
+  --font-color-tertiary:  color-mix(in srgb, var(--slate-11) 75%, var(--slate-10));
   --font-color-light:     var(--slate-9);
   --font-color-extra-light: var(--slate-8);
   --font-color-inverted-primary:   var(--slate-1);
@@ -425,7 +425,7 @@
   /* Text */
   --font-color-primary:   var(--slate-12);
   --font-color-secondary: var(--slate-11);
-  --font-color-tertiary:  var(--slate-10);
+  --font-color-tertiary:  color-mix(in srgb, var(--slate-11) 75%, var(--slate-10));
   --font-color-light:     var(--slate-9);
   --font-color-extra-light: var(--slate-8);
   --font-color-inverted-primary:   var(--slate-1);

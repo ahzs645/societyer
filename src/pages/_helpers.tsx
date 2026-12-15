@@ -218,17 +218,9 @@ function titleWordRoom(header: HTMLElement): number {
   return Math.ceil(longest + (icon ? icon.offsetWidth + gap : 0) + (info ? info.offsetWidth + 6 : 0)) + 2;
 }
 
-/** Past this many, bare icons stop being recognisable — keep labels and wrap. */
-const PHONE_HEADER_MAX_ICON_ACTIONS = 3;
-
-/**
- * Phones: put the page actions on the title's row, right-aligned. If they
- * don't fit at full size, icon buttons drop their text ("+ New member" →
- * "+", label kept for assistive tech) — at most three of them, since a
- * longer row of bare icons stops being readable; otherwise, or if even that
- * doesn't fit, they wrap under the title as before. Sets `data-actions-fit` on the
- * header ("inline" | "compact" | "wrap") before paint, and re-measures when
- * the header is resized or the actions change.
+/** Try full labels first, then shorten create and task controls. If the
+ * remaining actions still need space, give them a row with full labels.
+ * Measure before paint and whenever the header's content or width changes.
  */
 function usePhoneHeaderActionsFit(
   headerRef: React.RefObject<HTMLDivElement | null>,
@@ -288,8 +280,7 @@ function usePhoneHeaderActionsFit(
       };
       header.dataset.actionsFit = "inline";
       if (fits()) return;
-      const iconActions = actions.querySelectorAll(":is(.btn, .btn-action):has(> svg)").length;
-      if (iconActions <= PHONE_HEADER_MAX_ICON_ACTIONS) {
+      if (actions.querySelector(".lucide-plus, .task-summary-button")) {
         header.dataset.actionsFit = "compact";
         if (fits()) return;
       }

@@ -1,7 +1,7 @@
 import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { MeetingRecordingSettingsCard } from "../features/meetings/recordings/MeetingRecordingSettingsCard";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { api } from "@/lib/convexApi";
 import { PageLoading, SeedPrompt } from "./_helpers";
 import { isDemoMode, setDemoMode } from "../lib/demoMode";
@@ -43,8 +43,9 @@ import {
   normalizeModuleSettings,
   settingsToDisabledModules,
   type ModuleKey,
+  type ModuleSettings,
 } from "../lib/modules";
-import { organizationKind } from "../../shared/organizationDomain";
+import { organizationKind, type OrganizationKind } from "../../shared/organizationDomain";
 import { NotificationSettingsRow } from "../features/notifications/NotificationSettingsRow";
 import { WorkspaceBrandSettings } from "../components/WorkspaceBrandSettings";
 import { DeleteWorkspaceSection, useWorkspaceDeletionAvailable } from "../features/workspaceDeletion/WorkspaceDeletion";
@@ -116,17 +117,6 @@ export function SettingsPage() {
     setInventoryPromptEnabled(Boolean(society.consumableIntakeCountPromptEnabled));
     setRetentionDays(String(society.notificationRetentionDays ?? 30));
   }, [society]);
-
-  // Contributions are cross-form; membership billing keeps its own module scope.
-  const entityKind = society ? organizationKind(society as any) : null;
-  const modulesByCategory = useMemo(
-    () =>
-      MODULE_CATEGORIES.map((category) => ({
-        category,
-        items: MODULE_DEFINITIONS.filter((module) => module.category === category && moduleAppliesToEntityKind(module, entityKind)),
-      })).filter((group) => group.items.length > 0),
-    [entityKind],
-  );
 
   const themeOptions = useMemo(
     () => [
@@ -680,7 +670,9 @@ export function SettingsPage() {
           {!aiModuleEnabled && (
             <div className="muted">
               {t("settings.aiModuleOff", "AI is turned off for this workspace.")}{" "}
-              <Link to="/app/settings?tab=modules">{t("settings.aiModuleOffLink", "Turn it on in Modules")}</Link>
+              {canManageModules
+                ? <Link className="text-link" to="/app/settings?tab=modules#module-aiAgents">{t("settings.aiModuleOffLink")}</Link>
+                : t("settings.askToEnableModule")}
             </div>
           )}
           <Toggle
@@ -733,50 +725,17 @@ export function SettingsPage() {
           <div className="muted" style={{ fontSize: "var(--fs-sm)" }}>
             {t("settings.modulesHint")}
             {" "}{t("settings.modulesAccessNote")}
-            {!canManageModules && ` ${t("settings.modulesOwnerOnly")}`}
+            {!canManageModules && ` ${t("settings.modulesOwnerOnly")}`}{" "}
+            {can("users:read") && <Link className="text-link" to="/app/users">{t("settings.viewUsersAccess")}</Link>}
           </div>
-          <Link to="/app/users" className="btn btn--ghost btn--sm" style={{ alignSelf: "flex-start" }}>
-            {t("settings.viewUsersAccess")}
-          </Link>
 
-          <div className="settings-modules">
-            {modulesByCategory.map(({ category, items }) => (
-              <div key={category} className="card" style={{ background: "var(--bg-base)" }}>
-                <div className="card__head">
-                  <h3 className="card__title" style={{ fontSize: "var(--fs-md)" }}>{t(`moduleCategories.${category}`, category)}</h3>
-                </div>
-                <div className="card__body col" style={{ gap: 12 }}>
-                  {items.map((module) => {
-                    const unavailable = deploymentUnavailableReason(module.key);
-                    return (
-                    <div
-                      key={module.key}
-                      style={{
-                        paddingBottom: 12,
-                        borderBottom:
-                          module.key === items[items.length - 1]?.key
-                            ? "none"
-                            : "1px solid var(--border)",
-                      }}
-                    >
-                      {/* Unavailable: shown off and locked; the saved choice is kept for when the service runs. */}
-                      <Toggle
-                        checked={!unavailable && moduleSettings[module.key]}
-                        onChange={(checked) => toggleModule(module.key, checked)}
-                        disabled={Boolean(unavailable) || !canManageModules || savingModule !== null}
-                        label={t(`modules.${module.key}.label`, module.label)}
-                        hint={t(`modules.${module.key}.description`, module.description)}
-                      />
-                      <div className="muted" style={{ fontSize: "var(--fs-sm)", paddingLeft: 42, marginTop: 4 }}>
-                        {unavailable ?? t("settings.moduleIncludes", { items: module.includes.map((item) => translateNavLabel(t, item)).join(", ") })}
-                      </div>
-                    </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
+          <ModuleSettingsList
+            key={society._id}
+            entityKind={organizationKind(society)}
+            settings={moduleSettings}
+            disabled={!canManageModules || savingModule !== null}
+            onToggle={toggleModule}
+          />
         </div>
       </div>
 
@@ -996,5 +955,107 @@ export function SettingsPage() {
       )}
       </SettingsShell>
     </div>
+  );
+}
+
+function moduleSearchText(text: string) {
+  return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+}
+
+function ModuleSettingsList({ entityKind, settings, disabled, onToggle }: {
+  entityKind: OrganizationKind;
+  settings: ModuleSettings;
+  disabled: boolean;
+  onToggle: (key: ModuleKey, checked: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const { hash } = useLocation();
+  const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
+  const target = useRef<HTMLDivElement>(null);
+  // The shell scrolls to linked modules. Start keyboard navigation at that
+  // same row without scrolling the shell or changing a workspace setting.
+  useEffect(() => { target.current?.focus({ preventScroll: true }); }, [hash]);
+
+  const catalog = useMemo(() => MODULE_DEFINITIONS
+    .filter((module) => moduleAppliesToEntityKind(module, entityKind))
+    .map((module) => {
+      const category = t(`moduleCategories.${module.category}`, module.category);
+      const label = t(`modules.${module.key}.label`, module.label);
+      const description = t(`modules.${module.key}.description`, module.description);
+      const includes = module.includes.map((item) => translateNavLabel(t, item)).join(", ");
+      const text = moduleSearchText([category, label, description, includes].join(" "));
+      return { ...module, label, description, includes, text };
+    }), [entityKind, t]);
+  const terms = moduleSearchText(query).split(/\s+/).filter(Boolean);
+  const matches = catalog.filter(({ text }) => terms.every((term) => text.includes(term)));
+
+  return (
+    <>
+      <div className="settings-module-filter">
+        <input
+          type="search"
+          ref={search}
+          className="input"
+          value={query}
+          onChange={(event) => setQuery(event.currentTarget.value)}
+          aria-label={t("settings.searchModules")}
+          placeholder={t("settings.searchModules")}
+          aria-controls="settings-modules"
+        />
+        {query && (
+          <button type="button" className="btn btn--sm" onClick={() => {
+            setQuery("");
+            search.current?.focus();
+          }}>{t("settings.clearSearch")}</button>
+        )}
+        <span className="muted" role="status">
+          {matches.length
+            ? t("settings.moduleResults", { shown: matches.length, total: catalog.length })
+            : t("settings.noModuleResults")}
+        </span>
+      </div>
+      <div className="settings-modules" id="settings-modules">
+        {MODULE_CATEGORIES.map((category) => {
+          const items = matches.filter((module) => module.category === category);
+          if (!items.length) return null;
+          return (
+            <div key={category} className="card">
+              <div className="card__head">
+                <h3 className="card__title">{t(`moduleCategories.${category}`, category)}</h3>
+              </div>
+              <div className="card__body col">
+                {items.map((module) => {
+                  const unavailable = deploymentUnavailableReason(module.key);
+                  const id = `module-${module.key}`;
+                  return (
+                    <div
+                      key={module.key}
+                      className="settings-module"
+                      id={id}
+                      tabIndex={-1}
+                      role="group"
+                      aria-label={module.label}
+                      ref={hash === `#${id}` ? target : undefined}
+                    >
+                      <Toggle
+                        checked={!unavailable && settings[module.key]}
+                        onChange={(checked) => onToggle(module.key, checked)}
+                        disabled={Boolean(unavailable) || disabled}
+                        label={module.label}
+                        hint={module.description}
+                      />
+                      <div className="muted settings-module__includes">
+                        {unavailable ?? t("settings.moduleIncludes", { items: module.includes })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </>
   );
 }

@@ -18,13 +18,14 @@ test("the sidebar area switcher narrows the tree, keeps favorites and follows th
   await expect(sidebar.getByRole("button", { name: "Meetings", exact: true })).toHaveCount(1);
 
   // Finance: goes to the Financials overview; governance sections are hidden,
-  // finance pages read as a flat list, favorites stay.
+  // finance pages are grouped by section and favorites stay.
   await areas.getByRole("radio", { name: "Finance", exact: true }).click();
   await expect(page).toHaveURL(/\/demo\/app\/financials$/);
   await openNavigation(page);
   await expect(areas.getByRole("radio", { name: "Finance", exact: true })).toHaveAttribute("aria-checked", "true");
   await expect(sidebar.getByRole("button", { name: "Meetings", exact: true })).toHaveCount(0);
-  await expect(sidebar.locator(".sidebar__nav").getByText("Reconciliation", { exact: true })).toBeVisible();
+  await sidebar.getByRole("button", { name: "Banking", exact: true }).click();
+  await expect(sidebar.getByRole("group", { name: "Banking", exact: true }).getByText("Reconciliation", { exact: true })).toBeVisible();
   await expect(sidebar.locator("[data-pinned]").first()).toBeVisible();
 
   // Governance from a finance page returns to the dashboard.

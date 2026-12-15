@@ -136,8 +136,8 @@ export function PeopleDirectoryPage() {
         info={
           <p>
             Shared legacy records stay reachable through their role links. Governance roles live in{" "}
-            <Link to="/app/directors">Directors</Link> and <Link to="/app/role-holders">Role holders</Link>;{" "}
-            <Link to="/app/people-history">People and source history</Link> matches names found in meeting records to these profiles.
+            <Link className="text-link" to="/app/directors">Directors</Link> and <Link className="text-link" to="/app/role-holders">Role holders</Link>.{" "}
+            <Link className="text-link" to="/app/people-history">People and source history</Link> matches names found in meeting records to these profiles.
           </p>
         }
         actions={
@@ -255,9 +255,9 @@ function ProfilesTable({
   ];
 
   const emptyDescription = isCorporation ? (
-    <>Directors, officers and shareholders are in <Link to="/app/role-holders">Role holders</Link>.</>
+    <>Directors, officers and shareholders are in <Link className="text-link" to="/app/role-holders">Role holders</Link>.</>
   ) : (
-    <>Board and members are in <Link to="/app/directors">Directors</Link> and <Link to="/app/members">Members</Link>.</>
+    <>Board and members are in <Link className="text-link" to="/app/directors">Directors</Link> and <Link className="text-link" to="/app/members">Members</Link>.</>
   );
 
   return (

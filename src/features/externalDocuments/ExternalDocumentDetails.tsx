@@ -53,7 +53,7 @@ export function ExternalDocumentDetails({ document, canEdit = false, onUnlinked 
             {resolved.item.sizeBytes !== undefined && <><dt>Size</dt><dd>{formatBytes(resolved.item.sizeBytes) ?? "0 B"}</dd></>}
           </>}
         </dl>
-        {!actions.moduleEnabled && <p className="notice">External documents are off for this workspace. {permissions.can("settings:write") ? <Link to="/app/settings?tab=modules">Enable the module in Settings</Link> : "Ask a workspace administrator to enable the module."}</p>}
+        {!actions.moduleEnabled && <p className="notice">External documents are off for this workspace. {permissions.can("settings:write") ? <Link className="text-link" to="/app/settings?tab=modules#module-externalDocuments">Enable the module in Settings</Link> : "Ask a workspace administrator to enable the module."}</p>}
         {actions.unavailableReason && <p className="notice" role="status">{actions.unavailableReason}</p>}
         {actions.moduleEnabled && actions.sources === undefined && <p className="muted" role="status">Loading source settings…</p>}
         {actions.moduleEnabled && actions.sources && !source && <p className="notice">The configured source is unavailable. Ask a workspace administrator to review document source settings.</p>}

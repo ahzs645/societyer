@@ -134,3 +134,75 @@
 .insurance-clauses + .agreement-detail__grid { margin-top: token(s-4); }
 .agreement-detail__grid > .card { min-width: 0; }
 .agreement-detail__rows { margin-block: 0; }
+
+.agreement-documents__head { flex-wrap: wrap; }
+
+.review-project-note {
+  color: token('text-secondary');
+  font-size: token('fs-sm');
+  line-height: 1.5;
+  max-width: 80ch;
+  margin: 0 0 token('s-3');
+}
+
+// Use the workspace palette for both embedded readers. Keep LegalKit's
+// highlight colours for the individual clause types and redlines.
+.page .lkcr {
+  --lkcr-text: #{token('text-primary')};
+  --lkcr-muted: #{token('text-secondary')};
+  --lkcr-surface: #{token('bg-panel')};
+  --lkcr-panel: #{token('bg-subtle')};
+  --lkcr-edge: #{token('border')};
+  --lkcr-accent: #{token('accent-text')};
+  --lkcr-accent-bg: #{token('accent-soft')};
+  --lkcr-danger: #{token('danger-text')};
+
+  grid-template-columns: minmax(0, 1fr);
+  .lkcr-jurisdiction .select-trigger { margin-top: token('s-1'); }
+  .lkcr-jurisdiction, .lkcr-playbook, .lkcr-exports { max-width: 100%; }
+  .lkcr-header p { line-height: 1.5; }
+  .lkcr-upload input { min-width: 0; width: 100%; }
+}
+
+.board-evidence {
+  .col, .input { min-width: 0; max-width: 100%; }
+  p { margin: 0; font-size: token('fs-sm'); line-height: 1.5; overflow-wrap: anywhere; }
+}
+
+.site-evidence-review {
+  margin-top: token('s-4');
+
+  > summary {
+    padding: token('s-4');
+    font-weight: token('fw-semibold');
+    cursor: pointer;
+  }
+  &[open] > summary { border-bottom: 1px solid token('border'); }
+
+  .lkse {
+    --lkse-text: #{token('text-primary')};
+    --lkse-muted: #{token('text-secondary')};
+    --lkse-surface: #{token('bg-panel')};
+    --lkse-panel: #{token('bg-subtle')};
+    --lkse-edge: #{token('border')};
+    --lkse-accent: #{token('accent-text')};
+    --lkse-accent-bg: #{token('accent-soft')};
+    --lkse-danger: #{token('danger-text')};
+    --lkse-warning: #{token('warn-text')};
+    --lkse-warning-bg: #{token('warn-soft')};
+  }
+}
+
+@media (pointer: coarse) {
+  .page .lkcr :is(.lkcr-action, .lkcr-views button, .lkcr-navigation button, .lkcr-categories button),
+  .page .lkcr input[type="file"]::file-selector-button,
+  .page .lkse input[type="file"]::file-selector-button,
+  .page .lkse button {
+    min-block-size: token('tap-target');
+  }
+  .page .lkcr .lkcr-action { display: inline-flex; align-items: center; justify-content: center; }
+  .page .lkcr .lkcr-open-project input { height: 100%; }
+  .page .lkcr .lkcr-playbook input,
+  .page .lkcr textarea,
+  .page .lkse input:not([type="file"]) { font-size: token('fs-input-touch'); }
+}

@@ -485,3 +485,61 @@
   font-weight: 600;
   margin: 0;
 }
+
+/* Module discovery and anchored links from disabled pages. */
+.settings-module-filter {
+  display: flex;
+  align-items: center;
+  gap: token('s-2');
+  flex-wrap: wrap;
+  font-size: token('fs-sm');
+
+  .input {
+    min-width: 0;
+    flex: 1 1 140px;
+    max-width: 440px;
+  }
+
+  .input::-webkit-search-cancel-button { display: none; }
+
+  @media (max-width: 560px) {
+    [role="status"] { flex-basis: 100%; }
+  }
+}
+
+.settings-modules {
+  > .card { background: token('bg-base'); }
+  .card__body { gap: token('s-3'); }
+
+  // Let short categories stack alongside long ones without leaving a
+  // finance-sized gap after the three engagement switches.
+  @media (min-width: 1101px) {
+    display: block;
+    column-count: 2;
+    > .card { break-inside: avoid; }
+    > .card:not(:last-child) { margin-block-end: token('s-3'); }
+    > .card:only-child { column-span: all; }
+  }
+}
+
+.settings-module {
+  scroll-margin-block: token('s-4');
+  overflow-wrap: anywhere;
+
+  &:not(:last-child) {
+    padding-bottom: token('s-3');
+    border-bottom: 1px solid token('border');
+  }
+
+  &:focus {
+    outline: token('focus-ring-width') solid token('focus-ring-color');
+    outline-offset: token('s-1');
+    border-radius: token('r-sm');
+  }
+}
+
+.settings-module__includes {
+  font-size: token('fs-sm');
+  padding-inline-start: 42px;
+  margin-top: token('s-1');
+}

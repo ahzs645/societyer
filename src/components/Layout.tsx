@@ -205,6 +205,11 @@ import { WorkspaceLogo } from "./WorkspaceLogo";
 import { useWorkspaceBrandTheme } from "../hooks/useWorkspaceBrandTheme";
 import { useWorkspaceFavicon } from "../hooks/useWorkspaceFavicon";
 
+// Accept an unaccented search for a translated name (e.g. "reunions").
+function navSearchText(value: string) {
+  return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+}
+
 export function Layout() {
   const auth = useAuth();
   const { society, societies } = useSocietySelection();
@@ -233,6 +238,7 @@ export function Layout() {
   // (declutters rows), and the 90+-item nav catalog gets a local filter.
   const [favoritesEditing, setFavoritesEditing] = useState(false);
   const [navFilter, setNavFilter] = useState("");
+  const navFilterRef = useRef<HTMLInputElement>(null);
   // Tracks a touch on the mobile drawer so a decisive left-swipe can dismiss it.
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   // Desktop sidebar: full tree, a 56px icon rail, or hidden (focus mode).
@@ -520,10 +526,10 @@ export function Layout() {
   }, [isMobileNav]);
 
   useEffect(() => {
-    if (isMobileNav) {
-      setMobileSidebarOpen(false);
-    }
-  }, [isMobileNav, loc.pathname]);
+    // Selecting a match also finishes the search when it is the current page.
+    setNavFilter("");
+    if (isMobileNav) setMobileSidebarOpen(false);
+  }, [isMobileNav, loc.key]);
 
   // Closing the drawer resets its transient UI (edit mode, nav filter) so it
   // reopens in the clean browse state.
@@ -758,10 +764,7 @@ export function Layout() {
       .filter((command) => (!command.module || isModuleEnabled(society, command.module)) && (!command.permission || can(command.permission)));
   }, [staticCommands, pinnedCommandIds, society, can]);
   const unavailableCommandIds = pinnedCommandIds.filter((id) => !staticCommands.some((command) => command.id === id));
-  // The two-level tree, minus pages this organization can't use. A parent
-  // whose children are all hidden disappears with them. A pinned top-level
-  // page (Dashboard) already sits in Favorites, so it isn't repeated; pages
-  // inside a section stay in place so the section reads complete.
+  // Keep the complete authorized tree for search, including pinned pages.
   const visibleNavTree = useMemo(
     () =>
       filterNavTree(
@@ -773,8 +776,8 @@ export function Layout() {
           (!item.permission || can(item.permission)) &&
           // A row for a page this role can't open (shared/interfaceRouteAccess.ts) isn't offered.
           interfaceRouteReadable(item.to, can),
-      ).filter((entry) => entry.kind !== "item" || !pinnedRouteSet.has(entry.item.to)),
-    [society, isMultiEntity, can, pinnedRouteSet, paperlessConnected],
+      ),
+    [society, isMultiEntity, can, paperlessConnected],
   );
   const getNavItemLabel = (item: NavItem) => {
     const label = routeLabelForOrganization(item, society as any);
@@ -787,12 +790,13 @@ export function Layout() {
     entry.i18nKey ? t(entry.i18nKey, entry.label) : entry.label;
   const activeNavRoute = navRouteForPath(loc.pathname);
   const isRail = !isMobileNav && sidebarMode === "rail";
-  // Nav filter: matches L1 and L2 labels (translated, plus the page's own name
-  // for relabelled rows). A matching parent keeps all its pages; otherwise only
-  // the matching pages show, and every remaining parent renders expanded.
-  const navFilterQuery = navFilter.trim().toLowerCase();
-  // The area switcher narrows the tree; typing in the filter searches every area.
-  const areaNavTree = filterEntriesForArea(visibleNavTree, navArea);
+  // In browse mode pinned top-level pages already live in Favorites. Search
+  // replaces Favorites and spans all areas, so it must include those pages.
+  const navFilterQuery = navSearchText(navFilter).trim();
+  const areaNavTree = filterEntriesForArea(
+    visibleNavTree.filter((entry) => entry.kind !== "item" || !pinnedRouteSet.has(entry.item.to)),
+    navArea,
+  );
   // Phones: the bottom bar shows the first four pinned pages, so the More
   // drawer's Favorites leaves them out (they come back while editing, so the
   // order can still be changed).
@@ -811,17 +815,24 @@ export function Layout() {
   );
   const operationsDeskRepeatsNav =
     isMobileNav && !deadlinesNeedSetup && drawerRoutes.has("/app/tasks") && drawerRoutes.has("/app/deadlines");
+  // Terms can span the section and page labels, e.g. "banking reconciliation".
+  const terms = navFilterQuery.split(/\s+/);
   const displayedNavTree: VisibleNavEntry[] = navFilterQuery
     ? visibleNavTree.flatMap<VisibleNavEntry>((entry) => {
-        const matches = (item: NavItem) =>
-          getTreeItemLabel(item).toLowerCase().includes(navFilterQuery) ||
-          getNavItemLabel(item).toLowerCase().includes(navFilterQuery);
+        const section = entry.kind === "parent" ? getParentLabel(entry) : "";
+        const matches = (item: NavItem) => {
+          const alias = item.treeLabel ? getTreeItemLabel(item) : "";
+          const labels = navSearchText(`${section} ${getNavItemLabel(item)} ${alias}`);
+          return terms.every((term) => labels.includes(term));
+        };
         if (entry.kind === "item") return matches(entry.item) ? [entry] : [];
-        if (getParentLabel(entry).toLowerCase().includes(navFilterQuery)) return [entry];
         const children = entry.children.filter(matches);
         return children.length > 0 ? [{ ...entry, children }] : [];
       })
     : areaNavTree;
+  const matchCount = navFilterQuery
+    ? displayedNavTree.reduce((count, entry) => count + (entry.kind === "item" ? 1 : entry.children.length), 0)
+    : 0;
   const setParentOpen = (id: string, open: boolean) => {
     setOpenParents((prev) => {
       if (Boolean(prev[id]) === open) return prev;
@@ -1243,33 +1254,27 @@ export function Layout() {
       </div>
     ) : null;
 
-  // While filtering on a phone only the matches show: Favorites, the section
-  // headings, the area chips and the Operations desk step aside.
-  const navFilterOnly = isMobileNav && Boolean(navFilterQuery);
-  // With ~95 routes, type-to-jump beats scrolling. Matches L1 and L2 labels;
-  // matching sections expand.
+  const updateNavFilter = (value: string) => {
+    setNavFilter(value);
+    const nav = navFilterRef.current?.closest<HTMLElement>(".sidebar__nav");
+    if (nav) nav.scrollTop = 0;
+  };
+  const clearNavFilter = () => {
+    updateNavFilter("");
+    navFilterRef.current?.focus();
+  };
   const navFilterField = (
     <div className="sidebar__nav-filter">
       <Search size={isMobileNav ? 16 : 13} aria-hidden="true" />
       <input
+        ref={navFilterRef}
         type="text"
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        enterKeyHint={matchCount === 1 ? "go" : "search"}
         value={navFilter}
-        onChange={(event) => {
-          const value = event.target.value;
-          setNavFilter(value);
-          const box = event.currentTarget.parentElement;
-          const nav = box?.closest<HTMLElement>(".sidebar__nav");
-          if (!value || !box || !nav) return;
-          // Phones: the filter is pinned at the top, so the matches start
-          // right under it. Desktop: the filter sits below Favorites; lift it
-          // (and the matches under it) to the top of the scrolling nav.
-          if (isMobileNav) {
-            nav.scrollTop = 0;
-            return;
-          }
-          const offset = box.getBoundingClientRect().top - nav.getBoundingClientRect().top - 36;
-          if (offset > 0) nav.scrollBy({ top: offset });
-        }}
+        onChange={(event) => updateNavFilter(event.target.value)}
         // Phone sheet: typing raises the keyboard, so the sheet takes the
         // full height to keep the matches in view.
         onFocus={isNavSheet ? () => setNavSheetExpanded(true) : undefined}
@@ -1280,7 +1285,7 @@ export function Layout() {
         <button
           type="button"
           aria-label={t("common.clear", "Clear")}
-          onClick={() => setNavFilter("")}
+          onClick={clearNavFilter}
         >
           <X size={isMobileNav ? 16 : 12} />
         </button>
@@ -1422,7 +1427,12 @@ export function Layout() {
             </div>
           </div>
           {/* Phones show the area choice as scope chips under the nav filter. */}
-          {!isRail && !isMobileNav && <SidebarAreaSwitcher area={navArea} labels={navAreaLabels} onChange={switchNavArea} />}
+          {!isRail && !isMobileNav && (
+            <SidebarAreaSwitcher area={navArea} labels={navAreaLabels} onChange={(area) => {
+              if (navFilter) updateNavFilter("");
+              switchNavArea(area);
+            }} />
+          )}
           {!isMobileNav && !isRail && (
             <div className="sidebar__setup">
               <SetupPill variant="sidebar" />
@@ -1433,9 +1443,16 @@ export function Layout() {
           <nav
             className="sidebar__nav"
             aria-label={t("sidebar.navigation")}
-            onKeyDown={(event) =>
-              handleSidebarNavKeyDown(event, setParentOpen, isRail ? railFlyoutRef.current ?? undefined : undefined)
-            }
+            onKeyDown={(event) => {
+              if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+              if (event.key === "Escape" && navFilter && !isRail) {
+                // Clear first. A second Escape still closes the More sheet.
+                event.preventDefault();
+                clearNavFilter();
+                return;
+              }
+              handleSidebarNavKeyDown(event, setParentOpen, isRail ? railFlyoutRef.current ?? undefined : undefined);
+            }}
           >
             {isRail ? (
               <>
@@ -1485,16 +1502,15 @@ export function Layout() {
               </>
             ) : (
             <>
-            {/* Phones: the filter leads the drawer and stays pinned while the
-              * list scrolls; the area choice rides under it as scope chips. */}
-            {isMobileNav && (
-              <div className="sidebar__drawer-search">
-                {navFilterField}
-                {!navFilterQuery && <SidebarAreaSwitcher area={navArea} labels={navAreaLabels} onChange={switchNavArea} />}
-              </div>
-            )}
-            {isMobileNav && !navFilterOnly && operationsDesk}
-            {!navFilterOnly && (
+            <div className="sidebar__drawer-search">
+              {navFilterField}
+              {isMobileNav && !navFilterQuery && <SidebarAreaSwitcher area={navArea} labels={navAreaLabels} onChange={switchNavArea} />}
+            </div>
+            <div role="status" className={navFilterQuery ? "sidebar__filter-status" : "sr-only"}>
+              {navFilterQuery && t("sidebar.navMatches", { count: matchCount })}
+            </div>
+            {isMobileNav && !navFilterQuery && operationsDesk}
+            {!navFilterQuery && (
             <>
             <div className="sidebar__section sidebar__section--compact sidebar__section--favorites">
               <span>{t("nav.favorites")}</span>
@@ -1674,14 +1690,10 @@ export function Layout() {
             </div>
             </>
             )}
-            {!isMobileNav && navFilterField}
-            {navFilterQuery && displayedNavTree.length === 0 && (
-              <div className="sidebar__filter-empty">{t("sidebar.noNavMatches", "No matches")}</div>
-            )}
             <SidebarNavTree
               entries={displayedNavTree}
               openParents={openParents}
-              forceOpen={Boolean(navFilterQuery)}
+              filtering={Boolean(navFilterQuery)}
               activeRoute={activeNavRoute}
               onToggleParent={setParentOpen}
               getParentLabel={getParentLabel}
@@ -1701,7 +1713,7 @@ export function Layout() {
                 })
               }
             />
-            {!navFilterOnly && (
+            {!navFilterQuery && (
             <>
             <div className="sidebar__section sidebar__section--compact">
               <span>{t("nav.resources")}</span>

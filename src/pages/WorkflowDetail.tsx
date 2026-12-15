@@ -151,6 +151,7 @@ function WorkflowDetailWorkspace() {
   const actingUserId = useCurrentUserId() ?? undefined;
   const toast = useToast();
   const navigate = useNavigate();
+  const setupHeading = useRef<HTMLHeadingElement>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [intakeOpen, setIntakeOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
@@ -357,7 +358,14 @@ function WorkflowDetailWorkspace() {
                 type="button"
                 className={`workflow-steps-list__item${selectedNode?.key === node.key ? " is-selected" : ""}`}
                 aria-current={selectedNode?.key === node.key ? "step" : undefined}
-                onClick={() => setSelectedKey(node.key)}
+                aria-controls="workflow-step-setup"
+                onClick={() => {
+                  setSelectedKey(node.key);
+                  requestAnimationFrame(() => {
+                    setupHeading.current?.focus({ preventScroll: true });
+                    setupHeading.current?.scrollIntoView({ block: "start" });
+                  });
+                }}
               >
                 <span className="workflow-steps-list__index">{index + 1}</span>
                 <NodeIcon type={node.type} />
@@ -370,14 +378,14 @@ function WorkflowDetailWorkspace() {
           ))}
         </ol>
 
-        <aside className="workflow-sidepanel">
+        <aside className="workflow-sidepanel" id="workflow-step-setup">
           {selectedNode ? (
             <>
               <div className="workflow-sidepanel__head">
                 <NodeIcon type={selectedNode.type} />
                 <div>
                   <div className="workflow-sidepanel__eyebrow">{nodeTypeLabel(selectedNode.type)}</div>
-                  <h2>{selectedNode.label}</h2>
+                  <h2 ref={setupHeading} tabIndex={-1}>{selectedNode.label}</h2>
                 </div>
               </div>
               <p className="muted">{selectedNode.description ?? "No description configured."}</p>
@@ -421,8 +429,8 @@ function WorkflowDetailWorkspace() {
                 node={selectedNode}
                 workflow={workflow}
                 documents={documents ?? []}
-                onLaunch={() => (launchUsesIntake ? openIntake() : runWorkflow())}
-                launchDisabled={!canManage || busy || isLocalDataRuntime()}
+                onLaunch={launch}
+                launchDisabled={launchDisabled}
                 onSave={async (patch) => {
                   if (!canManage) return;
                   await updateNodeConfig({
