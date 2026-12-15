@@ -1197,3 +1197,31 @@ $tap-block: (
     margin-left: 0;
   }
 }
+
+// An empty field can still be edited from the preview. Keep the same row
+// controls inside the disclosure and leave room for translated open actions.
+.record-side-panel__empty-fields > summary {
+  padding: token('s-2') token('s-3');
+  border-top: 1px solid token('border');
+  font-size: token('fs-sm');
+  color: token('text-secondary');
+  cursor: pointer;
+}
+.record-side-panel__footer > .record-side-panel__open {
+  min-width: 0;
+  flex: 0 1 auto;
+  white-space: normal;
+  height: auto;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .record-side-panel__empty-fields > summary {
+    min-height: token('tap-target');
+    line-height: 28px;
+  }
+  .record-side-panel__footer .record-side-panel__open {
+    min-height: token('tap-target');
+    kbd { display: none; }
+  }
+}

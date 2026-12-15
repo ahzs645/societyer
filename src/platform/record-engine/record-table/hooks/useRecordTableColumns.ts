@@ -97,7 +97,13 @@ export function shrinkOrder(columns: RecordField[], collapsed: ReadonlySet<strin
     (column) => !first.includes(column) && column.field.name !== identifier && plainText(column) && !isAlwaysKept(column),
   );
   const last = open.filter((column) => !first.includes(column) && column.field.name === identifier && plainText(column));
-  const entry = (min: number) => (column: RecordField): ShrinkColumn => ({ viewFieldId: column.viewFieldId, size: column.size, min });
+  const entry = (min: number) => (column: RecordField): ShrinkColumn => {
+    // Fit the longest word and a touch menu (48px including padding). Cap
+    // the estimate so an unusually long label cannot force a wider table.
+    const longest = Math.max(...column.field.label.split(/\s+/).map((word) => word.length));
+    const labelWidth = Math.min(SHRINK_MIN_WIDTH.description, 48 + 7 * longest);
+    return { viewFieldId: column.viewFieldId, size: column.size, min: Math.max(min, labelWidth) };
+  };
   return [
     ...first.map(entry(SHRINK_MIN_WIDTH.description)),
     ...then.map(entry(SHRINK_MIN_WIDTH.text)),
@@ -185,7 +191,7 @@ export type RecordTableColumns = {
   columns: RecordField[];
   /** Field name of the column that opens the record (see resolveIdentifierFieldName). */
   identifierFieldName: string | undefined;
-  /** viewFieldIds folded to zero width while a side panel is open. */
+  /** Fields folded for a narrow built-in view or a side panel. */
   collapsed: ReadonlySet<string>;
   /** Column indexes keyboard navigation and range copy may land on. */
   navigable: number[];
@@ -212,6 +218,7 @@ export function useRecordTableColumns(labelIdentifierFieldName?: string): Record
   const allColumns = useRecordTableState((state) => state.columns);
   const records = useRecordTableState((state) => state.records);
   const panelOpen = useSidePanelOpen();
+  const responsiveFolds = useRecordTableState((state) => state.responsiveFoldedColumns);
   const isMobile = useIsMobile();
 
   return useMemo(() => {
@@ -235,9 +242,11 @@ export function useRecordTableColumns(labelIdentifierFieldName?: string): Record
         return status ? candidates.find((column) => column.field === status) : undefined;
       },
     );
-    // Condensing only helps a wide table sitting beside the panel.
-    const collapsed = panelOpen && !isMobile ? foldedColumns(columns, identifierFieldName) : new Set<string>();
+    // Phone cards and open panels have their own field priorities.
+    const collapsed = isMobile ? new Set<string>()
+      : panelOpen ? foldedColumns(columns, identifierFieldName)
+      : responsiveFolds ?? new Set<string>();
     const navigable = columns.map((_, index) => index).filter((index) => !collapsed.has(columns[index].viewFieldId));
     return { columns, identifierFieldName, collapsed, navigable };
-  }, [allColumns, records, isMobile, labelIdentifierFieldName, panelOpen]);
+  }, [allColumns, records, isMobile, labelIdentifierFieldName, panelOpen, responsiveFolds]);
 }

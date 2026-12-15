@@ -6,6 +6,8 @@ December 15, 2026 · Reviewed against `2d135cd` using synthetic workspaces.
 
 The first pass keeps the current routes, saved favorites, table views, permissions and legal calculations. It changes how people find a page, read a result and get back to their work.
 
+The [table and view review](table-and-view-review.md) covers the second pass, including which fields move out of the way on smaller screens.
+
 ## Three places to try
 
 1. Open **More** on a phone or use the desktop sidebar. Choose Governance, search for `banking recon`, then clear it. The original area remains selected. Search for `Dashboard` to find a pinned page.
@@ -60,7 +62,6 @@ Use LegalKit for document comparison, source data and evidence validation. Socie
 | 1 | Dashboard, Tasks, Deadlines and Obligations | Give repeat appearances of the same issue one destination with owner, due date, source and next action. Start with an upcoming AGM. | From any entry point the director reaches the same record and sees the same status after returning. |
 | 1 | Documents, Document catalogue, Library, Minute book and Records archive | Show where a document lives and what those five destinations contain. Put the current version, access level and linked matter together. | A secretary can find the approved minutes from a meeting, inspect the source document and return to the originating tab. |
 | 1 | Finance, invoices, banking and payroll | Keep desktop tables for reconciliation. On phones, put payee, amount, account, status and approval consequences above secondary details. Preserve the active view on return. | A reviewer can open a pending item, verify the total and go back to the same filtered list. Test restricted roles and long currency values. |
-| 2 | Record previews | The default phone agreement card opens a preview. Its generic Open button leads to the full agreement, including Documents. Label this action **Open agreement** and hide desktop key hints on touch devices. Preserve each view’s existing choice of preview or direct navigation. | A first-time user can find Contract review from a phone card and return without losing the list filter. |
 | 2 | Navigation and onboarding | Trial fewer starter favorites for new workspaces. Keep all existing user choices. Test an Agreements shortcut under governance or documents as well as Finance → Money in, since leases and supplier contracts also live there. | New board and finance users can each find the same contract without knowing its accounting category. |
 | 2 | Meetings, motions and workflows | Show the next eligible step near the current status. Explain missing minutes, approvals or permissions beside disabled actions. | A phone user can identify the blocker and reach its source without opening several menus. |
 | 2 | Grants, procurement, insurance and integrations | Distinguish a published opportunity, a local record and a disconnected service. Keep source, last update and recovery action together. | A user can identify what is editable locally and what requires reconnecting a provider. |

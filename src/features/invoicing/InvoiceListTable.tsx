@@ -243,11 +243,12 @@ export function InvoiceListTable({
             recordName={`${row.number} ${row.billToName}`}
             meta={[
               <span key="number">{row.number}{row.seriesId && <span className="invoice-table__tag">Recurring</span>}</span>,
-              `Due ${formatDate(row.dueDate)}`,
-              split ? <span key="of">of <Money cents={row.totalCents} currency={row.currency} /></span> : "",
+              row.status === "paid" || row.status === "void" ? `Issued ${formatDate(row.issueDate)}` : `Due ${formatDate(row.dueDate)}`,
+            ]}
+            detail={[
+              split ? <span key="of">Total <Money cents={row.totalCents} currency={row.currency} /></span> : "",
               creditMark(row) ?? "",
             ]}
-            detail={[itemsSummary(row)]}
             onOpen={open}
             selecting={selecting}
           />

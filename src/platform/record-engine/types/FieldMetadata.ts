@@ -32,7 +32,12 @@ export type FieldMetadata = {
  * Convex queries should pipe rows through this before handing them to
  * the table.
  */
-export function hydrateFieldMetadata(raw: any): FieldMetadata {
+export function hydrateFieldMetadata(raw: any, objectName?: string): FieldMetadata {
+  const config = raw.configJson ? safeParse(raw.configJson) : {};
+  // Older workspaces seeded agreement values without their unit. Repair the
+  // display and export in memory even before metadata is next refreshed.
+  const legacyAgreementValue = objectName === "agreement" && raw.name === "valueCents" &&
+    raw.fieldType === "CURRENCY" && config?.isCents == null;
   return {
     _id: String(raw._id),
     objectMetadataId: String(raw.objectMetadataId),
@@ -41,7 +46,7 @@ export function hydrateFieldMetadata(raw: any): FieldMetadata {
     description: raw.description,
     icon: raw.icon,
     fieldType: raw.fieldType,
-    config: raw.configJson ? safeParse(raw.configJson) : {},
+    config: legacyAgreementValue ? { ...config, isCents: true, currencyField: "currency" } : config,
     defaultValue: raw.defaultValueJson ? safeParse(raw.defaultValueJson) : undefined,
     isSystem: !!raw.isSystem,
     isHidden: !!raw.isHidden,

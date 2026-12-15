@@ -294,7 +294,7 @@ export function PoliciesPage() {
   };
 
   return (
-    <div className="page page--wide">
+    <div className="page page--wide policies-register">
       <PageHeader
         title="Policy registry"
         icon={<FileText size={16} />}
@@ -341,6 +341,16 @@ export function PoliciesPage() {
           }
           if (field.name === "documents") {
             const { docxLabel, pdfLabel } = record;
+            if (!row.docxDocumentId && !row.pdfDocumentId) return <span className="muted">No files linked</span>;
+            if (!row.docxDocumentId || !row.pdfDocumentId || docxLabel === pdfLabel) {
+              const available = [row.docxDocumentId && "DOCX", row.pdfDocumentId && "PDF"].filter(Boolean).join(" · ");
+              return (
+                <div className="record-table__identifier-lines">
+                  <span className="record-table__identifier-primary">{row.docxDocumentId ? docxLabel : pdfLabel}</span>
+                  <div className="record-table__identifier-secondary muted">{available}</div>
+                </div>
+              );
+            }
             return (
               <div className="record-table__identifier-lines">
                 <span className="record-table__identifier-primary">{docxLabel}</span>
@@ -366,14 +376,18 @@ export function PoliciesPage() {
           );
           return undefined;
         }}
-        renderPhoneCard={(record, { field, selecting }) => {
+        renderPhoneCard={(record, { selecting }) => {
           const { policy: row } = record;
           return (
             <RecordTablePhoneCard
               title={row.policyName}
-              badge={field("status")}
-              meta={[row.owner ?? "", reviewText(row)]}
-              detail={[row.policyNumber ?? ""]}
+              badge={row.status && <Badge tone={toneForStatus(row.status)}>{optionLabel("policyStatuses", row.status) || row.status}</Badge>}
+              meta={[<span key="date" className={row.lifecycle?.reviewState === "overdue" ? "record-phone-card__warn" : undefined}>{reviewText(row)}</span>]}
+              detail={[
+                row.policyNumber ?? "",
+                row.owner ?? "",
+                row.lifecycle?.signatureState === "missing_signers" && labelize("missing_signers"),
+              ]}
               selecting={selecting}
             />
           );
@@ -524,11 +538,15 @@ function AdoptionCell({ row, maps }: { row: any; maps: any }) {
 function LifecycleBadges({ lifecycle }: { lifecycle?: any }) {
   if (!lifecycle) return null;
   const published = lifecycle.publicationStatus === "Published";
+  const counts = [
+    lifecycle.versionCount > 0 && pluralizeCount(lifecycle.versionCount, "version"),
+    lifecycle.taskCount > 0 && pluralizeCount(lifecycle.taskCount, "task"),
+  ].filter(Boolean).join(" · ");
   return (
     <>
       <Badge tone={published ? "success" : "neutral"}>{published ? "Published" : lifecycle.publicationStatus ? `Publication ${String(lifecycle.publicationStatus).toLowerCase()}` : "Not published"}</Badge>
       {lifecycle.signatureState === "missing_signers" && <Badge tone="danger">{labelize(lifecycle.signatureState)}</Badge>}
-      <span className="muted policies-table__counts">{pluralizeCount(lifecycle.versionCount ?? 0, "version")} · {pluralizeCount(lifecycle.taskCount ?? 0, "task")}</span>
+      {counts && <span className="muted policies-table__counts">{counts}</span>}
     </>
   );
 }

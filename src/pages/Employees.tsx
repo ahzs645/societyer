@@ -104,7 +104,7 @@ export function EmployeesPage() {
   const [ending, setEnding] = useState<EndEmploymentEmployee | null>(null);
   const [deleting, setDeleting] = useState<{ _id: string; name: string } | null>(null);
   // "Invite to view pay" from the row menu opens the employee at their pay page section.
-  const [payPageFocus, setPayPageFocus] = useState<string | null>(null);
+  const [payPageFocus, setPayPageFocus] = useState<{ employeeId: string; requestId?: string } | null>(null);
   const [form, setForm] = useState<any>(null);
   const [currentViewId, setCurrentViewId] = useState<Id<"views"> | undefined>(undefined);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -133,6 +133,7 @@ export function EmployeesPage() {
   const loadedEmployeeRef = useRef<string | null>(null);
   useEffect(() => {
     if (!employeeId) {
+      setPayPageFocus(null);
       loadedEmployeeRef.current = null;
       return;
     }
@@ -238,7 +239,12 @@ export function EmployeesPage() {
         </>}
       />
 
-      {canInvite && <EmployeeRequestsPanel societyId={society._id} onOpenEmployee={setEmployeeParam} />}
+      {canInvite && (
+        <EmployeeRequestsPanel societyId={society._id} onOpenEmployee={(id, requestId) => {
+          setPayPageFocus({ employeeId: id, requestId });
+          setEmployeeParam(id);
+        }} />
+      )}
 
       {showMetadataWarning ? (
         <RecordTableMetadataEmpty societyId={society?._id} objectLabel="employee" />
@@ -304,7 +310,7 @@ export function EmployeesPage() {
                 items: [
                   // A former employee can still be invited, to fetch their final statement and T4.
                   ...(canInvite
-                    ? [{ id: "invite", label: "Invite to view pay", icon: <Link2 size={14} />, onSelect: () => { setPayPageFocus(r._id); setEmployeeParam(r._id); } }]
+                    ? [{ id: "invite", label: "Invite to view pay", icon: <Link2 size={14} />, onSelect: () => { setPayPageFocus({ employeeId: r._id }); setEmployeeParam(r._id); } }]
                     : []),
                   ...(canWrite
                     ? [
@@ -412,7 +418,8 @@ export function EmployeesPage() {
               societyId={society._id}
               employeeId={linkedEmployee._id}
               former={employmentState(linkedEmployee, today) === "former"}
-              focus={payPageFocus === linkedEmployee._id}
+              focus={payPageFocus?.employeeId === linkedEmployee._id && !payPageFocus.requestId}
+              requestId={payPageFocus?.employeeId === linkedEmployee._id ? payPageFocus.requestId : undefined}
             />
             <EmployeePayStatements societyId={society._id} employeeId={linkedEmployee._id} />
             <SourceRecordPanel societyId={society._id} targetTable="employees" targetId={linkedEmployee._id} variant="drawer" />

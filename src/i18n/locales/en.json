@@ -400,6 +400,13 @@
     "wipe": "Wipe"
   },
   "recordTable": {
+    "moreColumns_one": "{{count}} more column",
+    "moreColumns_other": "{{count}} more columns",
+    "foldedColumns": "Includes columns folded to fit this screen — {{fields}}",
+    "fewerColumns": "Fewer columns",
+    "openRecord": "Open {{kind}}",
+    "emptyFields_one": "{{count}} empty field",
+    "emptyFields_other": "{{count}} empty fields",
     "allRecords": "All records",
     "saveWorkspaceView": "Save workspace view",
     "workspaceViewMessage": "Everyone in this workspace can use this view, including its filters and search.",

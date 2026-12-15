@@ -144,9 +144,10 @@ for (const org of [BC_COMPANY, BC_SOCIETY]) {
 }
 assert.equal(stateOf([entry("a", { basis: "Conduct", evidenceLocation: "Board minutes", reviewStatus: "Reviewed" })], consentAssessmentOptions(BC_COMPANY, today)), "verified", "BCA s.123(1)(b) conduct");
 
-// "Today" is the organization's calendar day.
-assert.equal(consentToday(BC_SOCIETY, new Date("2026-11-21T07:30:00Z")), "2026-11-20", "Vancouver is still on the 20th");
-assert.equal(consentToday(OBCA, new Date("2026-11-21T07:30:00Z")), "2026-11-21", "Toronto has moved on");
+// "Today" is the organization's calendar day. At 06:30 UTC the dates
+// differ under both the older and newer Vancouver time-zone data.
+assert.equal(consentToday(BC_SOCIETY, new Date("2026-11-21T06:30:00Z")), "2026-11-20", "Vancouver is still on the 20th");
+assert.equal(consentToday(OBCA, new Date("2026-11-21T06:30:00Z")), "2026-11-21", "Toronto has moved on");
 
 // Wording.
 assert.equal(unverifiedConsentSentence(["verified", "awaiting_review", "none"]), "Consent to act isn't verified for 2 active directors (1 with no basis recorded, 1 awaiting review).");

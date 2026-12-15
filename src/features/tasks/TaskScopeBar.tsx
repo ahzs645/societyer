@@ -51,7 +51,8 @@ export function TaskScopeBar({
             >
               {option.icon}
               {option.label}
-              <span className="task-scope-chip__count">{count}</span>
+              {/* The Current tab already carries the total, including in the phone sheet. */}
+              {option.value !== "all" && <span className="task-scope-chip__count">{count}</span>}
             </button>
           );
         })}

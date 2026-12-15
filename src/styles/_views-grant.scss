@@ -1,6 +1,30 @@
 @use "tokens" as *;
 @use "mixins" as *;
 
+.grant-funding-summary {
+  margin-bottom: token(s-4);
+
+  > summary {
+    padding: token(s-2) token(s-4);
+    min-height: token(tap-target);
+    > strong { flex: none; }
+    > span {
+      flex: 1 1 auto;
+      color: token(text-secondary);
+      font-size: token(fs-sm);
+      strong { color: token(danger-text); }
+    }
+  }
+
+  .grant-funding-card {
+    margin: 0;
+    border: 0;
+    border-top: 1px solid token(border);
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
 .grant-edit-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);

@@ -230,6 +230,11 @@ function DocumentWorkbench({ id }: { id: string | undefined }) {
     }
   };
   const openComments = (comments ?? []).filter((comment: any) => comment.status !== "resolved").length;
+  const signatureCount = signatures?.length ?? 0;
+  const reviewSummary = [
+    openComments ? `${openComments} open comment${openComments === 1 ? "" : "s"}` : "",
+    signatureCount ? `${signatureCount} signature${signatureCount === 1 ? "" : "s"}` : "",
+  ].filter(Boolean).join(" · ");
   const downloadAvailable = Boolean(openable && documentHasFile(openable)) || Boolean(legacyUrl);
   const fileName = document.fileName ?? latest?.fileName;
 
@@ -276,9 +281,7 @@ function DocumentWorkbench({ id }: { id: string | undefined }) {
             <div className="card__head document-workbench-head">
               <h2 className="card__title">Review workbench</h2>
               {openable && downloadAvailable && !paperlessSource.origin && <DocumentPreviewButton document={openable} label="Expand preview" />}
-              <span className="card__subtitle">
-                {openComments} open comment{openComments === 1 ? "" : "s"} · {(signatures ?? []).length} signature{(signatures ?? []).length === 1 ? "" : "s"}
-              </span>
+              {reviewSummary && <span className="card__subtitle">{reviewSummary}</span>}
             </div>
             <div className="card__body">
               <DocumentPreviewPane

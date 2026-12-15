@@ -110,12 +110,15 @@ test.describe("hover cards", () => {
     await expect(panel).toBeVisible();
   });
 
-  test("never open on touch; a tap opens the record instead", async ({ page }) => {
-    test.skip(!isPhone(page), "Touch-only behaviour");
+  test("never open on touch; a tap opens the record instead", async ({ page, hasTouch, isMobile }) => {
+    test.skip(!hasTouch, "Touch-only behaviour");
     await page.goto("/demo/app/members");
-    const name = page.locator(".record-table__row[data-row-index='0'] [data-field-name='firstName'] .record-table__identifier-button").first();
+    const name = isMobile
+      ? page.getByRole("list", { name: "Members" }).getByRole("button", { name: /^Avery Santos/ })
+      : page.locator(".record-table__row[data-row-index='0'] [data-field-name='firstName'] .record-table__identifier-button").first();
     await expect(name).toBeVisible();
     await name.tap();
+    await expect(page.getByRole("dialog").first()).toBeVisible();
     await page.waitForTimeout(600);
     await expect(page.locator(".hover-card")).toHaveCount(0);
   });

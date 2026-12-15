@@ -175,6 +175,47 @@ export function IntegrationMarketplacePage() {
     setDetailOpen(true);
   };
 
+  // Keep installed connectors discoverable even if their catalog status changes.
+  const visibleConnectors = rows.filter((item) => item.installed || (activeTab === "catalog" && item.status !== "planned"));
+  const planned = rows.filter((item) => !item.installed && item.status === "planned");
+  const renderCard = (item: CatalogItem) => (
+    <button
+      key={item.slug}
+      type="button"
+      className="card integration-card"
+      data-installed={item.installed}
+      style={{
+        textAlign: "left",
+        cursor: "pointer",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+      }}
+      onClick={() => openItem(item)}
+    >
+      <div className="card__body col" style={{ gap: 10 }}>
+        <div className="integration-card__head">
+          <span className="integration-card__icon" aria-hidden="true">{CATEGORY_ICONS[item.category] ?? <Plug size={14} />}</span>
+          <strong className="integration-card__title">{item.name}</strong>
+          <span className="integration-card__status">
+            <Badge tone={item.installed ? "success" : item.status === "planned" ? "warn" : "info"}>
+              {item.installed ? "Installed" : statusLabel(item.status)}
+            </Badge>
+          </span>
+        </div>
+        <div className="muted integration-card__summary">{item.summary}</div>
+      </div>
+      <div className="card__body integration-card__facts" style={{ paddingTop: 0 }}>
+        <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+          <Badge>{item.category}</Badge>
+          {/* "Not installed" / "Coming soon" repeat the status badge; only
+            * an installed integration has a setup state worth showing. */}
+          {item.installed && <Badge tone={healthTone(item.health.status)}>{healthLabel(item.health.status)}</Badge>}
+        </div>
+      </div>
+    </button>
+  );
+
   return (
     <div className="page page--wide">
       <SettingsShell
@@ -198,53 +239,17 @@ export function IntegrationMarketplacePage() {
         activeTab={activeTab}
         onTabChange={(tab) => setSearchParams((previous) => { const next = new URLSearchParams(previous); next.set("tab", tab); return next; })}
       >
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 260px), 1fr))",
-            gap: 12,
-          }}
-        >
-          {rows.filter((item) => activeTab === "catalog" || item.installed).map((item) => (
-            <button
-              key={item.slug}
-              type="button"
-              className="card integration-card"
-              style={{
-                textAlign: "left",
-                cursor: "pointer",
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "space-between",
-              }}
-              onClick={() => openItem(item)}
-            >
-              <div className="card__body col" style={{ gap: 10 }}>
-                <div className="integration-card__head">
-                  <span className="integration-card__icon" aria-hidden="true">{CATEGORY_ICONS[item.category] ?? <Plug size={14} />}</span>
-                  <strong className="integration-card__title">{item.name}</strong>
-                  <span className="integration-card__status">
-                    <Badge tone={item.installed ? "success" : item.status === "planned" ? "warn" : "info"}>
-                      {item.installed ? "Installed" : statusLabel(item.status)}
-                    </Badge>
-                  </span>
-                </div>
-                <div className="muted">{item.summary}</div>
-              </div>
-              <div className="card__body" style={{ paddingTop: 0 }}>
-                <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-                  <Badge>{item.category}</Badge>
-                  {/* "Not installed" / "Coming soon" repeat the status badge; only
-                    * an installed integration has a setup state worth showing. */}
-                  {item.installed && <Badge tone={healthTone(item.health.status)}>{healthLabel(item.health.status)}</Badge>}
-                  <Badge>{item.capabilities.length} feature{item.capabilities.length === 1 ? "" : "s"}</Badge>
-                </div>
-              </div>
-            </button>
-          ))}
+        <div className="integration-catalog">
+          {visibleConnectors.map(renderCard)}
           {activeTab === "setup" && installations === undefined && <p className="muted">Loading installed integrations…</p>}
-          {activeTab === "setup" && installations !== undefined && !rows.some((item) => item.installed) && <p className="muted">No integrations installed. Open the Catalog to review available connectors and setup requirements.</p>}
+          {activeTab === "setup" && installations !== undefined && !visibleConnectors.length && <p className="muted">No integrations installed. Open the Catalog to review available connectors and setup requirements.</p>}
         </div>
+        {activeTab === "catalog" && planned.length > 0 && (
+          <details className="integration-disclosure">
+            <summary>Coming soon ({planned.length})</summary>
+            <div className="integration-catalog">{planned.map(renderCard)}</div>
+          </details>
+        )}
 
         <Drawer
           open={detailOpen && Boolean(selected)}
@@ -266,13 +271,13 @@ export function IntegrationMarketplacePage() {
           ) : undefined}
         >
           {selected && (
-            <div className="col" style={{ gap: 18 }}>
+            <div key={selected.slug} className="col integration-details" style={{ gap: 14 }}>
               <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                 <Badge>{selected.category}</Badge>
                 <Badge tone={selected.installed ? "success" : selected.status === "planned" ? "warn" : "info"}>
                   {selected.installed ? "Installed" : statusLabel(selected.status)}
                 </Badge>
-                <Badge tone={healthTone(selected.health.status)}>{healthLabel(selected.health.status)}</Badge>
+                {selected.installation && <Badge tone={healthTone(selected.health.status)}>{healthLabel(selected.health.status)}</Badge>}
                 <Badge>{kindLabel(selected.kind)}</Badge>
               </div>
               <p className="muted" style={{ margin: 0 }}>{selected.description}</p>
@@ -313,59 +318,49 @@ export function IntegrationMarketplacePage() {
 
               <IntegrationDeepLinks item={selected} />
 
-              <Section
-                title="What this integration can do"
-                hint="Actions this connector is allowed to perform once installed."
-                values={selected.capabilities}
-              />
-              <Section
-                title="Data it syncs"
-                hint="Societyer records this integration reads from or writes to."
-                values={selected.dataMappings}
-              />
-              <Section
-                title="Activity log entries"
-                hint="Events this integration records to the audit log for accountability."
-                values={selected.auditEvents}
-              />
-              <Section
-                title="Available actions"
-                values={selected.actions.map((action) => `${action.label}: ${action.description}`)}
-              />
-
               <div className="col" style={{ gap: 8 }}>
                 <strong style={{ fontSize: "var(--fs-sm)" }}>Setup checklist</strong>
-                <div className="muted" style={{ fontSize: "var(--fs-sm)" }}>
-                  Confirm each credential or connection this integration needs before relying on it.
-                </div>
                 {selected.requiredSecrets.length === 0 ? (
                   <div className="row muted" style={{ gap: 6 }}>
                     <CheckCircle2 size={14} /> No provider credentials required.
                   </div>
-                ) : (
-                  selected.requiredSecrets.map((secret) => (
-                    <label key={secret} className="row" style={{ gap: 8 }}>
-                      <input
-                        type="checkbox"
-                        disabled={!canWriteSettings}
-                        checked={Boolean(healthDraft[secret])}
-                        onChange={(event) => setHealthDraft({ ...healthDraft, [secret]: event.target.checked })}
-                      />
-                      <span className="mono">{secret}</span>
-                    </label>
-                  ))
-                )}
+                ) : !selected.installed ? (
+                  <ul className="integration-details__list">
+                    {selected.requiredSecrets.map((secret) => <li key={secret} className="mono">{secret}</li>)}
+                  </ul>
+                ) : selected.requiredSecrets.map((secret) => (
+                  <label key={secret} className="row" style={{ gap: 8 }}>
+                    <input
+                      type="checkbox"
+                      disabled={!canWriteSettings}
+                      checked={Boolean(healthDraft[secret])}
+                      onChange={(event) => setHealthDraft({ ...healthDraft, [secret]: event.target.checked })}
+                    />
+                    <span className="mono">{secret}</span>
+                  </label>
+                ))}
                 <div className="col" style={{ gap: 4 }}>
                   {selected.health.messages.map((message) => (
                     <div key={message} className="muted">{message}</div>
                   ))}
                 </div>
-                {selected.installation && selected.requiredSecrets.length > 0 && (
+                {selected.installed && selected.requiredSecrets.length > 0 && (
                   <Button disabled={!canWriteSettings || busySlug === selected.slug} onClick={() => saveHealth(selected)}>
                     <CheckCircle2 size={12} /> Save setup checklist
                   </Button>
                 )}
               </div>
+
+              <Section
+                title={selected.status === "planned" ? "Planned actions" : "Available actions"}
+                values={selected.actions.map((action) => action.label + " — " + action.description)}
+              />
+              <Section title="Data it syncs" values={selected.dataMappings} />
+              <details className="integration-disclosure">
+                <summary>Permissions and activity log</summary>
+                <Section title="Capabilities" values={selected.capabilities} />
+                <Section title="Activity log entries" values={selected.auditEvents} />
+              </details>
             </div>
           )}
         </Drawer>
@@ -382,7 +377,6 @@ function IntegrationDeepLinks({ item }: { item: CatalogItem }) {
   if (links.length === 0) return null;
   return (
     <div className="col" style={{ gap: 8 }}>
-      <strong style={{ fontSize: "var(--fs-sm)" }}>Open integration surface</strong>
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
         {links.map((link) => (
           <Link key={link.to} className={`btn btn--sm${link.primary ? " btn--accent" : ""}`} to={link.to}>
@@ -433,15 +427,15 @@ function integrationLinksFor(slug: string, paperlessConnected: boolean) {
   return links[slug] ?? [];
 }
 
-function Section({ title, hint, values }: { title: string; hint?: string; values: string[] }) {
+function Section({ title, values }: { title: string; values: string[] }) {
+  if (!values.length) return null;
   return (
-    <div className="col" style={{ gap: 6 }}>
-      <strong style={{ fontSize: "var(--fs-sm)" }}>{title}</strong>
-      {hint && <div className="muted" style={{ fontSize: "var(--fs-sm)" }}>{hint}</div>}
-      <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-        {values.map((value) => <Badge key={value}>{value}</Badge>)}
-      </div>
-    </div>
+    <section>
+      <h3 className="card__title">{title}</h3>
+      <ul className="integration-details__list">
+        {values.map((value) => <li key={value}>{value}</li>)}
+      </ul>
+    </section>
   );
 }
 
@@ -495,7 +489,7 @@ function mergeCatalogWithInstallations(installations: Installation[]): CatalogIt
               : manifest.status === "planned" ? "planned" : "ready",
         checkedAtISO: config.healthCheckedAtISO,
         messages: !installation
-          ? ["Install this integration to configure credentials, actions, and connections."]
+          ? (manifest.status === "planned" ? [] : ["Install this integration to configure it."])
           : [
               missingSecrets.length ? `Still needs setup: ${missingSecrets.join(", ")}` : "Setup checklist complete. Provider connectivity has not been tested here.",
               ...(Array.isArray(config.healthMessages) ? config.healthMessages : []),

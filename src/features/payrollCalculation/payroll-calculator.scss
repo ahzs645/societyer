@@ -236,6 +236,10 @@
       > a {
         flex: 1 1 0;
         min-width: 0;
+        min-height: token(tap-target);
+        height: auto;
+        white-space: normal;
+        text-align: center;
         font-size: token(fs-sm);
       }
     }

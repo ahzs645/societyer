@@ -412,3 +412,9 @@ a.attention-item__main:focus-visible {
   padding: token('s-3') token('s-4');
   .needs-attention__toggle + & { padding-top: 0; }
 }
+
+// The period can distinguish filings with the same name and due date.
+.attention-item__detail--filing {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

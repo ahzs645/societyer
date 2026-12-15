@@ -79,7 +79,7 @@ export function useObjectRecordTableData({
   );
   const hydratedView = useMemo<HydratedView | null>(
     () => adaptLegacyDataTableView(
-      applyEntityViewLabels(nameSingular, setup?.activeView ? hydrateHydratedView(setup.activeView) : null, organization),
+      applyEntityViewLabels(nameSingular, setup?.activeView ? hydrateHydratedView(setup.activeView, nameSingular) : null, organization),
       objectMetadata?.fields,
       setup?.activeView?.view?.columnStateJson,
     ),

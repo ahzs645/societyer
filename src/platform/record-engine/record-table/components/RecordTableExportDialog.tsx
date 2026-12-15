@@ -17,6 +17,7 @@ import { recordCellText, recordCellXlsx, recordFieldXlsxColumn } from "../utils/
 import { sortRecords } from "../utils/sortRecords";
 import { lowerLabel } from "../utils/lowerLabel";
 import { useRecordTableContextOrThrow } from "../contexts/RecordTableContext";
+import { FoldedColumnsNote } from "./RecordTableColumnFit";
 
 type Scope = "view" | "all";
 
@@ -149,6 +150,7 @@ export function RecordTableExportDialog({
               <small>
                 {ordered.length} {ordered.length === 1 ? "row" : "rows"} · {viewColumns.length} visible {viewColumns.length === 1 ? "column" : "columns"}, with current filters and sort
               </small>
+              <FoldedColumnsNote />
             </span>
           </label>
           <label className={`record-table__export-choice${scope === "all" ? " is-selected" : ""}`}>

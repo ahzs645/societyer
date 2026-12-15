@@ -116,14 +116,41 @@
 }
 
 /* ---------- Integration marketplace cards ---------- */
+.integration-catalog {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: token('s-3');
+}
 .integration-card {
   color: token('text-primary');
-  min-height: 190px;
+}
+.integration-disclosure {
+  border-top: 1px solid token('border');
+  margin-top: token('s-3');
+  > summary {
+    padding-block: token('s-3');
+    min-height: token('tap-target');
+    cursor: pointer;
+    font-weight: token('fw-semibold');
+  }
+  > section { margin-bottom: token('s-3'); }
+}
+.integration-details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  .integration-disclosure { margin-top: 0; }
+  .mono { white-space: normal; }
+}
+.integration-details__list {
+  margin: token('s-1') 0 0;
+  padding-inline-start: token('s-4');
+  line-height: 1.5;
+  font-size: token('fs-sm');
+  color: token('text-secondary');
 }
 @media (max-width: 760px) {
-  .integration-card {
-    min-height: 0;
-  }
+  .integration-card[data-installed="false"] .integration-card__facts { display: none; }
+  .integration-card__summary { font-size: token('fs-sm'); }
 }
 .integration-card__head {
   align-items: flex-start;

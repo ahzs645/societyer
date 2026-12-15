@@ -1054,3 +1054,26 @@
   .settings-section__row:not(.settings-section__row--pair) { grid-template-columns: minmax(0, 1fr); }
   .settings-section__row--action { grid-template-columns: minmax(0, 1fr) auto; }
 }
+
+// Unfiltered empty evidence sections should not push populated registers
+// below multiple unused toolbars. The disclosure retains the setup links.
+.register-empty {
+  margin-bottom: token('s-3');
+  > summary {
+    padding: token('s-3');
+    cursor: pointer;
+    min-height: token('tap-target');
+    .muted { font-size: token('fs-sm'); margin-inline-start: token('s-2'); }
+  }
+}
+.obligations-review-note {
+  display: flex;
+  align-items: flex-start;
+  gap: token('s-2');
+  margin-block: token('s-2') token('s-3');
+  color: token('text-secondary');
+  font-size: token('fs-sm');
+  line-height: 1.45;
+  > .badge { flex-shrink: 0; }
+  > :last-child { min-width: 0; }
+}

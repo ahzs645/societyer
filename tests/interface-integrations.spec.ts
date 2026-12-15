@@ -70,6 +70,7 @@ test("integration setup, unavailable browser sessions, and package lifecycle tab
   await expect(page.getByRole("tab", { name: "Setup", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page).toHaveURL(/tab=setup/);
   await page.getByRole("tab", { name: "Catalog", exact: true }).click();
+  await page.locator("summary").filter({ hasText: "Coming soon" }).click();
   await page.getByRole("button", { name: /Microsoft 365/ }).click();
   await expect(page.getByRole("button", { name: "Coming soon", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Close", exact: true }).last().click();
@@ -146,7 +147,7 @@ test("local preparation stays useful while external sends, workflow runs, and fe
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await openApp(page, "paperless", "Paperless-ngx");
-  await expect(page.getByRole("button", { name: "Disable", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Turn off", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Test", exact: true }).click();
   await expect(page.getByText("Paperless demo adapter is ready", { exact: true })).toBeVisible();
   await openApp(page, "workflows", "Workflows");
@@ -212,7 +213,7 @@ test("Admin manages API clients while Viewer retains read-only client access", a
     await form.getByLabel("Display name", { exact: true }).fill(`API client ${role}`);
     await form.getByLabel("Email", { exact: true }).fill(`api-client-${role.toLowerCase()}@interface.example`);
     await form.getByLabel("Role", { exact: true }).click();
-    await page.getByRole("option", { name: role, exact: true }).click();
+    await page.getByRole("option", { name: new RegExp(`^${role}(?: ·|$)`) }).click();
     await form.getByRole("button", { name: "Save", exact: true }).click();
     await expect(form).toBeHidden();
   }

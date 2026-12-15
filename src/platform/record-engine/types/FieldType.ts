@@ -54,6 +54,8 @@ export type NumberFieldConfig = {
 
 export type CurrencyFieldConfig = {
   currencyCode?: "USD" | "CAD" | "EUR" | "GBP" | string;
+  /** Optional ISO code on the same row for multi-currency registers. */
+  currencyField?: string;
   /** When true, the raw value is stored in cents and divided for display. */
   isCents?: boolean;
   decimals?: number;

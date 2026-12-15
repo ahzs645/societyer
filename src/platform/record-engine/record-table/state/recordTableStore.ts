@@ -168,6 +168,8 @@ export type RecordTableState = {
   setToolbarMounted: (on: boolean) => void;
   /** The mounted toolbar's root: the filter editor floats from it. */
   toolbarElement: HTMLElement | null;
+  /** Temporary folds on a narrow built-in view. Never part of a saved view. */
+  responsiveFoldedColumns: ReadonlySet<string> | null;
   setToolbarElement: (element: HTMLElement | null) => void;
 
   /* selection */
@@ -311,6 +313,7 @@ export function createRecordTableStore(opts: {
     chipsSlot: null,
     toolbarMounted: false,
     toolbarElement: null,
+    responsiveFoldedColumns: null,
     selectedRecordIds: new Set(),
     selectionAnchorId: null,
     hoverPosition: null,

@@ -767,3 +767,41 @@ details.exports-tables {
   text-align: left !important; // a phone rule right-aligns a row's last column
   justify-content: flex-start;
 }
+
+// Phone evidence summaries keep source links and review status readable.
+// Detailed facts also work on previous versions, which have no edit action.
+.business-record-summary {
+  min-width: 0;
+  .record-phone-card__meta {
+    grid-column: 1 / 3;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .record-phone-card .record-phone-card__badge {
+    grid-row: 1;
+    align-self: start;
+    white-space: normal;
+  }
+  &:has(> details) .record-phone-card {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  > details {
+    border: 1px solid token('border');
+    border-top: 0;
+    border-radius: 0 0 token('r-card') token('r-card');
+    background: token('bg-panel');
+    font-size: token('fs-sm');
+    overflow-wrap: anywhere;
+    > summary {
+      padding: token('s-3');
+      cursor: pointer;
+      color: token('text-secondary');
+      min-height: token('tap-target');
+    }
+    dl { padding: 0 token('s-3') token('s-3'); margin: 0; }
+    dt { color: token('text-secondary'); font-size: token('fs-xs'); }
+    dd { margin: 0; }
+    dl > div + div { margin-top: token('s-2'); }
+  }
+}

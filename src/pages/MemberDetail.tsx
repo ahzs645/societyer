@@ -1,18 +1,18 @@
-import {PersonRecordLinks} from "../components/PersonRecordLinks";
+import { PersonRecordLinks } from "../components/PersonRecordLinks";
 import { MembershipEvidenceCard } from "../components/MembershipEvidenceCard";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
-import type { Id } from "../../convex/_generated/dataModel";
 import { useSociety } from "../hooks/useSociety";
 import { PageLoading, SeedPrompt } from "./_helpers";
+import { RecordNotFound } from "../components/RecordNotFound";
 import { RecordShowPage } from "../components/RecordShowPage";
 import { CustomFieldsPanel } from "../components/CustomFieldsPanel";
 import { NotesPanel } from "../components/NotesPanel";
 import { ActivityTimeline } from "../components/ActivityTimeline";
 import { MemberHistoryPanel } from "../components/MemberHistoryPanel";
 import { useTrackRecentRecord } from "../hooks/useTrackRecentRecord";
-import { ArrowLeft, Users, MessageSquare, Activity, Sparkles, ExternalLink } from "lucide-react";
+import { Users, MessageSquare, Activity, Sparkles } from "lucide-react";
 import { formatDate } from "../lib/format";
 
 export function MemberDetailPage() {
@@ -33,28 +33,28 @@ export function MemberDetailPage() {
   if (members === undefined) return <PageLoading variant="detail" />;
 
   if (!member) {
-    return (
-      <div className="page">
-        <Link to="/app/members" className="row muted" style={{ marginBottom: 12, fontSize: "var(--fs-sm)" }}>
-          <ArrowLeft size={12} /> All members
-        </Link>
-        <div className="empty-state">Member not found in this society's register.</div>
-      </div>
-    );
+    return <RecordNotFound recordLabel="Member" backTo="/app/members" backLabel="All members" />;
   }
 
   const fullName = fullNameOrNull ?? "Member";
-  const aliases = (member.aliases ?? []).filter(Boolean);
+  const contact = [
+    ["Email", member.email],
+    ["Phone", member.phone],
+    ["Address", member.address],
+    ["Also known as", (member.aliases ?? []).filter(Boolean).join(", ")],
+  ].filter(([, value]) => value);
 
   const overview = (
     <div className="col" style={{ gap: 16 }}>
       <div className="card">
         <div className="card__head"><h2 className="card__title">Contact</h2></div>
         <div className="card__body col" style={{ gap: 6 }}>
-          <Detail label="Email" value={member.email} />
-          <Detail label="Phone" value={member.phone} />
-          <Detail label="Address" value={member.address} />
-          {aliases.length > 0 && <Detail label="Also known as" value={aliases.join(", ")} />}
+          {contact.length ? contact.map(([label, value]) => (
+            <div key={label} className="row" style={{ gap: 8, alignItems: "baseline" }}>
+              <span className="muted" style={{ minWidth: 96 }}>{label}</span>
+              <span style={{ overflowWrap: "anywhere" }}>{value}</span>
+            </div>
+          )) : <span className="muted">No contact details recorded.</span>}
         </div>
       </div>
       {member.notes && (
@@ -70,14 +70,10 @@ export function MemberDetailPage() {
 
   return (
     <div className="page">
-      <Link to="/app/members" className="row muted" style={{ marginBottom: 12, fontSize: "var(--fs-sm)" }}>
-        <ArrowLeft size={12} /> All members
-      </Link>
       <RecordShowPage
         title={fullName}
         icon={<Users size={16} />}
         iconColor="blue"
-        subtitle={member.email ?? undefined}
         summary={[
           { label: "Class", value: member.membershipClass ?? "—" },
           { label: "Status", value: member.status ?? "—" },
@@ -85,11 +81,6 @@ export function MemberDetailPage() {
           ...(member.leftAt ? [{ label: "Left", value: formatDate(member.leftAt) }] : []),
           { label: "Voting", value: member.votingRights ? "Yes" : "No" },
         ]}
-        actions={
-          <Link className="btn-action" to="/app/members">
-            <ExternalLink size={12} /> Open in register
-          </Link>
-        }
         tabs={[
           { id: "overview", label: "Overview", content: overview },
           { id: "history", label: "History", icon: <Activity size={12} />, content: <><PersonRecordLinks societyId={society._id} recordTable="members" recordId={member._id} personName={fullName} observedDate={member.joinedAt} /><MemberHistoryPanel societyId={society._id} memberId={member._id} /><MembershipEvidenceCard societyId={society._id} memberId={member._id} /></> },
@@ -115,15 +106,6 @@ export function MemberDetailPage() {
           },
         ]}
       />
-    </div>
-  );
-}
-
-function Detail({ label, value }: { label: string; value?: string }) {
-  return (
-    <div className="row" style={{ gap: 8 }}>
-      <span className="muted" style={{ minWidth: 120 }}>{label}</span>
-      <span>{value || "—"}</span>
     </div>
   );
 }

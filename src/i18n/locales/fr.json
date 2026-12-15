@@ -400,6 +400,13 @@
     "wipe": "Effacer"
   },
   "recordTable": {
+    "moreColumns_one": "{{count}} colonne de plus",
+    "moreColumns_other": "{{count}} colonnes de plus",
+    "foldedColumns": "Comprend les colonnes masquées pour cet écran — {{fields}}",
+    "fewerColumns": "Moins de colonnes",
+    "openRecord": "Ouvrir la fiche ({{kind}})",
+    "emptyFields_one": "{{count}} champ vide",
+    "emptyFields_other": "{{count}} champs vides",
     "allRecords": "Tous les enregistrements",
     "saveWorkspaceView": "Enregistrer une vue partagée",
     "workspaceViewMessage": "Tout le monde dans cet espace peut utiliser cette vue, y compris ses filtres et sa recherche.",

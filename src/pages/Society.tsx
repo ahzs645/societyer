@@ -261,7 +261,7 @@ export function SocietyPage() {
         }
       />
 
-      <ProfileHeaderFacts form={form} detail={detail} />
+      <ProfileHeaderFacts form={form} detail={detail} tab={tab} />
 
       <div className="org-profile-tabs">
         <Tabs<ProfileTab> value={tab} onChange={setTab} tabRoles ariaLabel="Organization profile sections" items={tabItems} />

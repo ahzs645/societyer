@@ -357,6 +357,18 @@
 .insurance-clause__meta { flex-wrap: wrap; }
 
 .insurance-policy-page { container: policy-content / inline-size; }
+.insurance-policy-reference { display: none; }
+@media (max-width: 760px) {
+  // The header's descriptive subtitle is hidden on phones. Keep the policy
+  // number available when multiple policies share the same insurer.
+  .insurance-policy-reference {
+    display: block;
+    margin: 0 0 token(s-3);
+    color: token(text-secondary);
+    font-size: token(fs-sm);
+    overflow-wrap: anywhere;
+  }
+}
 .insurance-policy-page .insurance-full-layout {
   grid-template-columns: minmax(0, 1fr);
 }

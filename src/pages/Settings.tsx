@@ -390,6 +390,54 @@ export function SettingsPage() {
 
       {activeTab === "workspace" && (
       <>
+      <div className="settings-pair" style={{ marginBottom: 16 }}>
+        <div className="card">
+          <div className="card__head">
+            <h2 className="card__title">{t("settings.languageTitle")}</h2>
+            <span className="card__subtitle">{t("settings.languageSubtitle")}</span>
+          </div>
+          <div className="card__body row" style={{ gap: 8 }}>
+            {/* The card heading already says "Language"; the switcher keeps its aria-label. */}
+            <LocaleSwitcher compact />
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card__head"><h2 className="card__title">{t("settings.appearanceTitle")}</h2></div>
+          <div className="card__body row settings-appearance" style={{ gap: 8 }}>
+            <RadioGroup<ThemePreference>
+              name="appearance-theme"
+              value={theme}
+              onChange={setTheme}
+              options={themeOptions}
+              direction="horizontal"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card__head">
+          <h2 className="card__title">{t("settings.sidebarTitle", "Sidebar")}</h2>
+          <span className="card__subtitle">{t("settings.sidebarSubtitle", "Choose which sidebar sections show in your workspace.")}</span>
+        </div>
+        <div className="card__body col" style={{ gap: 12 }}>
+          <Toggle
+            checked={!operationsDeskHidden}
+            onChange={(checked) => setOperationsDeskHidden(!checked)}
+            label={t("sidebar.showOperationsDesk")}
+            hint={t("sidebar.showOperationsDeskHint")}
+          />
+          <div className="settings-tips-row">
+            <div>
+              <div className="settings-tips-row__label">{t("settings.tipsLabel", "In-app tips")}</div>
+              <div className="muted">{t("settings.tipsHint", "Show the feature tips you have dismissed again.")}</div>
+            </div>
+            <ResetTipsButton onReset={() => toast.success(t("settings.tipsReset", "Tips will show again"))} />
+          </div>
+        </div>
+      </div>
+
       <WorkspaceBrandSettings organization={society} canEdit={canEditBranding} canReadTemplates={permissionsLoaded && can("financials:read")} />
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card__head">
@@ -611,55 +659,7 @@ export function SettingsPage() {
         </div>
       </div>
 
-      <div className="settings-pair" style={{ marginBottom: 16 }}>
-        <div className="card">
-          <div className="card__head">
-            <h2 className="card__title">{t("settings.languageTitle")}</h2>
-            <span className="card__subtitle">{t("settings.languageSubtitle")}</span>
-          </div>
-          <div className="card__body row" style={{ gap: 8 }}>
-            {/* The card heading already says "Language"; the switcher keeps its aria-label. */}
-            <LocaleSwitcher compact />
-          </div>
-        </div>
-
-        <div className="card">
-          <div className="card__head"><h2 className="card__title">{t("settings.appearanceTitle")}</h2></div>
-          <div className="card__body row settings-appearance" style={{ gap: 8 }}>
-            <RadioGroup<ThemePreference>
-              name="appearance-theme"
-              value={theme}
-              onChange={setTheme}
-              options={themeOptions}
-              direction="horizontal"
-            />
-          </div>
-        </div>
-      </div>
-
       <DesktopDiagnosticsPanel />
-
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card__head">
-          <h2 className="card__title">{t("settings.sidebarTitle", "Sidebar")}</h2>
-          <span className="card__subtitle">{t("settings.sidebarSubtitle", "Choose which sidebar sections show in your workspace.")}</span>
-        </div>
-        <div className="card__body col" style={{ gap: 12 }}>
-          <Toggle
-            checked={!operationsDeskHidden}
-            onChange={(checked) => setOperationsDeskHidden(!checked)}
-            label={t("sidebar.showOperationsDesk")}
-            hint={t("sidebar.showOperationsDeskHint")}
-          />
-          <div className="settings-tips-row">
-            <div>
-              <div className="settings-tips-row__label">{t("settings.tipsLabel", "In-app tips")}</div>
-              <div className="muted">{t("settings.tipsHint", "Show the feature tips you have dismissed again.")}</div>
-            </div>
-            <ResetTipsButton onReset={() => toast.success(t("settings.tipsReset", "Tips will show again"))} />
-          </div>
-        </div>
-      </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card__head">

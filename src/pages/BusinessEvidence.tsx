@@ -167,24 +167,44 @@ function renderEvidenceCell({ record, field }: { record: EvidenceRecord; field: 
   return undefined;
 }
 
-/** A record on phones: its first field as the title, the next few on the first line, the rest below. */
+/** The phone card is also used for read-only and historical records. A
+ * non-editing disclosure keeps every supporting fact available on those rows. */
 function EvidencePhoneCard({ register, record, selecting }: { register: EvidenceRegister; record: EvidenceRecord; selecting: boolean }) {
   const [identifier, ...rest] = register.fields;
-  const values = rest.map((field) => String(record[field.key])).filter(Boolean);
+  const fields = rest.filter((field) => record[field.key]);
+  const priority = fields.filter((field) => field.required || field.key === "renewalDate" || field.key === "reviewStatus");
+  const summary = priority.length ? priority : fields.slice(0, 2);
+  const remaining = fields.filter((field) => !summary.includes(field));
   const documentText = String(record[DOCUMENT_COLUMN]);
+  const particulars = register.shares && record[PARTICULARS_COLUMN];
+  const hasDetails = remaining.length > 0 || Boolean(particulars);
   return (
-    <RecordTablePhoneCard
-      title={String(record[identifier.key])}
-      badge={<VersionBadge row={record.row} />}
-      meta={values.slice(0, 3)}
-      detail={[
-        documentText ? <SupportingDocument row={record.row} label={documentText} /> : "",
-        register.shares ? String(record[PARTICULARS_COLUMN]) : "",
-        ...values.slice(3),
-        record.row.selfReviewed === true ? SELF_REVIEWED : "",
-      ]}
-      selecting={selecting}
-    />
+    <div className="business-record-summary">
+      <RecordTablePhoneCard
+        title={String(record[identifier.key])}
+        badge={<VersionBadge row={record.row} />}
+        meta={summary.map((field) => {
+          const value = String(record[field.key]);
+          return field.type === "date" || field.type === "count" ? `${field.label} ${value}` : value;
+        })}
+        detail={[
+          record.row.selfReviewed === true ? SELF_REVIEWED : "",
+          documentText && !selecting ? <SupportingDocument row={record.row} label={documentText} /> : "",
+        ]}
+        selecting={selecting}
+      />
+      {hasDetails && !selecting && (
+        <details key={record._id}>
+          <summary>Record details<span className="sr-only"> for {String(record[identifier.key])}</span></summary>
+          <dl>
+            {remaining.map((field) => (
+              <div key={field.key}><dt>{field.label}</dt><dd>{String(record[field.key])}</dd></div>
+            ))}
+            {particulars && <div><dt>Particulars</dt><dd>{String(particulars)}</dd></div>}
+          </dl>
+        </details>
+      )}
+    </div>
   );
 }
 
