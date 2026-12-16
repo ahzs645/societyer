@@ -120,7 +120,7 @@ export function buildAttentionItems({
 
   const filingItem = (filing: AttentionFiling, severity: AttentionSeverity): AttentionItem => {
     const due = formatShortDate(filing.dueDate, todayISO);
-    const when = severity === "err" ? `Overdue · was due ${due}` : `Due ${due} (${relative(filing.dueDate)})`;
+    const when = severity === "err" ? `Overdue · ${due}` : `Due ${due} (${relative(filing.dueDate)})`;
     return {
       key: `filing:${filing._id}`,
       severity,
@@ -254,7 +254,7 @@ function AttentionRow({ item }: { item: AttentionItem }) {
         {item.detail && (
           <span
             ref={detailRef}
-            className={`attention-item__detail${item.prose ? " attention-item__detail--prose" : ""}${expanded ? " is-expanded" : ""}`}
+            className={`attention-item__detail${item.kind === "filing" ? " attention-item__detail--filing" : ""}${item.prose ? " attention-item__detail--prose" : ""}${expanded ? " is-expanded" : ""}`}
           >
             {item.detail}
           </span>

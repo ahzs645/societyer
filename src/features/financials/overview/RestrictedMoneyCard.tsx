@@ -49,7 +49,10 @@ function Figure({ title, basis, total, items, empty, link, linkLabel, info, load
       {!loading && (items.length ? (
         <ul className="restricted-card__items">
           {items.slice(0, SHOWN).map((item) => (
-            <li key={item.key}><span className="restricted-card__name">{item.name}</span><Money cents={item.cents} currency={currency} trimWholeCents negativeStyle="parentheses" /></li>
+            <li key={item.key}>
+              <span className="restricted-card__name">{item.name}</span>
+              {(items.length > 1 || item.cents !== total) && <Money cents={item.cents} currency={currency} trimWholeCents negativeStyle="parentheses" />}
+            </li>
           ))}
           {items.length > SHOWN && <li className="muted">and {items.length - SHOWN} more</li>}
         </ul>

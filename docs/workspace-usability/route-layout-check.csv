@@ -1,0 +1,199 @@
+Route pattern,Surface,Fixture,Observed destination if changed,320 px,390 px,768 px,1440 px,Review area,Suggested phone priority,Suggested desktop priority,Keep available on demand
+*,fallback,route,Same path,Pass,Pass,Pass,Pass,Recovery,Page unavailable and a way back,Return path,Navigation to a known area
+/,public,route,Same path,Pass,Pass,Pass,Pass,Public or account,Primary action and recovery,Context and available actions,Help and alternate sign-in methods
+/account/link,public,route,/demo/app,Pass,Pass,Pass,Pass,Public or account,Primary action and recovery,Context and available actions,Help and alternate sign-in methods
+/account/link/confirm,public,route,/demo/app,Pass,Pass,Pass,Pass,Public or account,Primary action and recovery,Context and available actions,Help and alternate sign-in methods
+/account/security,public,route,/demo/app,Pass,Pass,Pass,Pass,Public or account,Primary action and recovery,Context and available actions,Help and alternate sign-in methods
+/account/sign-in-methods,public,route,/demo/app,Pass,Pass,Pass,Pass,Public or account,Primary action and recovery,Context and available actions,Help and alternate sign-in methods
+/account/workspaces,public,route,/demo/app,Pass,Pass,Pass,Pass,Public or account,Primary action and recovery,Context and available actions,Help and alternate sign-in methods
+/app,app,route,Same path,Pass,Pass,Pass,Pass,Work and deadlines,"Issue, due date and next action","Compare owner, status and deadline","Source, linked work and history"
+/app/*,fallback,route,Same path,Pass,Pass,Pass,Pass,Recovery,Page unavailable and a way back,Return path,Navigation to a known area
+/app/access-custody,app,route,Same path,Pass,Pass,Pass,Pass,Access and retention,Current obligation and safe action,Review scope and exceptions,Authorized details and access history
+/app/agendas,app,route,Same path,Pass,Pass,Pass,Pass,Meetings,"Time, decision and next eligible step","Compare evidence, notices and decisions",Related minutes and prior versions
+/app/agent-tools,app,route,Same path,Pass,Pass,Pass,Pass,Automation,"Current step, availability and blocker","Compare runs, permissions and configuration",Execution history and provider details
+/app/agreements,app,route,Same path,Pass,Pass,Pass,Pass,Agreements,"Counterparty, renewal and state","Compare value, renewal and authority","Full term, evidence and Contract review"
+/app/agreements/:id,app,seeded,Same path,Pass,Pass,Pass,Pass,Agreements,"Counterparty, renewal and state","Compare value, renewal and authority","Full term, evidence and Contract review"
+/app/agreements/review,app,route,Same path,Pass,Pass,Pass,Pass,Agreements,"Counterparty, renewal and state","Compare value, renewal and authority","Full term, evidence and Contract review"
+/app/ai-agents,app,route,Same path,Pass,Pass,Pass,Pass,Automation,"Current step, availability and blocker","Compare runs, permissions and configuration",Execution history and provider details
+/app/annual-cycle,app,route,Same path,Pass,Pass,Pass,Pass,Work and deadlines,"Issue, due date and next action","Compare owner, status and deadline","Source, linked work and history"
+/app/annual-filings,app,route,Same path,Pass,Pass,Pass,Pass,Filing and rule review,"Applicability, deadline and source",Compare evidence and rule state,Explanations and version history
+/app/approvals,app,route,Same path,Pass,Pass,Pass,Pass,Money and review,"Counterparty, value and status","Compare amounts, dates and approvals","Allocation, evidence and history"
+/app/assets,app,route,Same path,Pass,Pass,Pass,Pass,Assets,"Item, identifier and condition",Compare location and condition,Receipts and verification history
+/app/assets/:id,app,seeded,Same path,Pass,Pass,Pass,Pass,Assets,"Item, identifier and condition",Compare location and condition,Receipts and verification history
+/app/assets/verification/:runId,app,missing-record,Same path,Pass,Pass,Pass,Pass,Missing record,Explain what could not be loaded,Parent list and recovery action,New lookup or accessible parent
+/app/attestations,app,route,Same path,Pass,Pass,Pass,Pass,Evidence and governance,"Subject, decision and review state",Compare effective dates and exceptions,"Supporting evidence, source and history"
+/app/audit,app,route,Same path,Pass,Pass,Pass,Pass,Import and export,"Batch, state and error count",Review source and staged changes,Individual entries and logs
+/app/auditors,app,route,Same path,Pass,Pass,Pass,Pass,People,"Person, role and unresolved issues",Compare terms and status,Contact information and history
+/app/bills,app,route,Same path,Pass,Pass,Pass,Pass,Money and review,"Counterparty, value and status","Compare amounts, dates and approvals","Allocation, evidence and history"
+/app/bills/vendors,app,route,Same path,Pass,Pass,Pass,Pass,Money and review,"Counterparty, value and status","Compare amounts, dates and approvals","Allocation, evidence and history"
+/app/browser-connectors,app,route,Same path,Pass,Pass,Pass,Pass,Connections,Availability and recovery,Inspect connection state and setup,Permissions and recent failures
+/app/business-records,app,route,Same path,Pass,Pass,Pass,Pass,Evidence and governance,"Subject, decision and review state",Compare effective dates and exceptions,"Supporting evidence, source and history"
+/app/bylaw-diff,app,route,Same path,Pass,Pass,Pass,Pass,Filing and rule review,"Applicability, deadline and source",Compare evidence and rule state,Explanations and version history
+/app/bylaw-rules,app,route,Same path,Pass,Pass,Pass,Pass,Filing and rule review,"Applicability, deadline and source",Compare evidence and rule state,Explanations and version history
+/app/bylaws-history,app,route,Same path,Pass,Pass,Pass,Pass,Filing and rule review,"Applicability, deadline and source",Compare evidence and rule state,Explanations and version history
+/app/calendar-sync,app,route,Same path,Pass,Pass,Pass,Pass,Connections,Availability and recovery,Inspect connection state and setup,Permissions and recent failures
+/app/certificate-register,app,route,Same path,Pass,Pass,Pass,Pass,Evidence and governance,"Subject, decision and review state",Compare effective dates and exceptions,"Supporting evidence, source and history"
+/app/commitments,app,route,Same path,Pass,Pass,Pass,Pass,Work and deadlines,"Issue, due date and next action","Compare owner, status and deadline","Source, linked work and history"
+/app/committees,app,route,Same path,Pass,Pass,Pass,Pass,People,"Person, role and unresolved issues",Compare terms and status,Contact information and history
+/app/committees/:id,app,seeded,Same path,Pass,Pass,Pass,Pass,People,"Person, role and unresolved issues",Compare terms and status,Contact information and history
+/app/communications,app,route,Same path,Pass,Pass,Pass,Pass,Communication,Recipient or topic and delivery state,Compare recipients and pending actions,Delivery history and drafts
+/app/compliance-obligations,app,route,Same path,Pass,Pass,Pass,Pass,Work and deadlines,"Issue, due date and next action","Compare owner, status and deadline","Source, linked work and history"
+/app/compliance-settings,app,route,Same path,Pass,Pass,Pass,Pass,Filing and rule review,"Applicability, deadline and source",Compare evidence and rule state,Explanations and version history
+/app/conflicts,app,route,Same path,Pass,Pass,Pass,Pass,Evidence and governance,"Subject, decision and review state",Compare effective dates and exceptions,"Supporting evidence, source and history"
+/app/corporate-cards,app,route,Same path,Pass,Pass,Pass,Pass,Money and review,"Counterparty, value and status","Compare amounts, dates and approvals","Allocation, evidence and history"
+/app/corporate-history,app,route,Same path,Pass,Pass,Pass,Pass,History,"Date, event and subject",Compare changes by date,Related records and source evidence
+/app/court-orders,app,route,Same path,Pass,Pass,Pass,Pass,Evidence and governance,"Subject, decision and review state",Compare effective dates and exceptions,"Supporting evidence, source and history"
+/app/coverage,app,route,Same path,Pass,Pass,Pass,Pass,Filing and rule review,"Applicability, deadline and source",Compare evidence and rule state,Explanations and version history
+/app/custom-fields,app,route,Same path,Pass,Pass,Pass,Pass,Configuration,Find the setting and its current state,Compare options and access,Technical detail and reset controls
+/app/deadlines,app,route,Same path,Pass,Pass,Pass,Pass,Work and deadlines,"Issue, due date and next action","Compare owner, status and deadline","Source, linked work and history"
+/app/directors,app,route,Same path,Pass,Pass,Pass,Pass,People,"Person, role and unresolved issues",Compare terms and status,Contact information and history
+/app/dividends,app,route,Same path,Pass,Pass,Pass,Pass,Money and review,"Counterparty, value and status","Compare amounts, dates and approvals","Allocation, evidence and history"
+/app/document-catalog,app,route,Same path,Pass,Pass,Pass,Pass,Documents,"Name, review status and action count",Find the current version and linked record,"Source, tags and activity"
+/app/documents,app,route,Same path,Pass,Pass,Pass,Pass,Documents,"Name, review status and action count",Find the current version and linked record,"Source, tags and activity"
+/app/documents/:id,app,seeded,Same path,Pass,Pass,Pass,Pass,Documents,"Name, review status and action count",Find the current version and linked record,"Source, tags and activity"
+/app/elections,app,route,Same path,Pass,Pass,Pass,Pass,Evidence and governance,"Subject, decision and review state",Compare effective dates and exceptions,"Supporting evidence, source and history"
+/app/elections/:id,app,seeded,Same path,Pass,Pass,Pass,Pass,Evidence and governance,"Subject, decision and review state",Compare effective dates and exceptions,"Supporting evidence, source and history"
+/app/employees,app,route,Same path,Pass,Pass,Pass,Pass,Payroll and employees,"Request type, period or summary",Identify employee and review status,Authorized request or pay detail
+/app/exports,app,route,Same path,Pass,Pass,Pass,Pass,Import and export,"Batch, state and error count",Review source and staged changes,Individual entries and logs
+/app/filings,app,route,Same path,Pass,Pass,Pass,Pass,Filing and rule review,"Applicability, deadline and source",Compare evidence and rule state,Explanations and version history
+/app/filings/prefill,app,route,Same path,Pass,Pass,Pass,Pass,Filing and rule review,"Applicability, deadline and source",Compare evidence and rule state,Explanations and version history
+/app/finance-imports,app,route,/demo/app/financials/imported?view=statements,Pass,Pass,Pass,Pass,Import and export,"Batch, state and error count",Review source and staged changes,Individual entries and logs
+/app/financials,app,route,Same path,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/accounting,app,route,Same path,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/accounts,app,route,Same path,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/board-report,app,route,Same path,Pass,Pass,Pass,Pass,Reports,Selected period and current total,Compare periods and totals,Charts and data tables
+/app/financials/books-settings,app,route,Same path,Pass,Pass,Pass,Pass,Books setup and close,Current year and blockers,Checklist with unresolved balances,Source transactions and audit history
+/app/financials/budgets,app,route,Same path,Pass,Pass,Pass,Pass,Budget,Variance and period,Compare budget against actual,Individual accounts and notes
+/app/financials/change-log,app,route,Same path,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/chart-of-accounts,app,route,Same path,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/cheques,app,route,Same path,Pass,Pass,Pass,Pass,Payments,"Payee, amount and authorization state",Compare batches by date and status,History and payment context
+/app/financials/fy/:fiscalYear,app,seeded,Same path,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/imported,app,route,Same path,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/journal-entries,app,route,Same path,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/online-payments,app,route,Same path,Pass,Pass,Pass,Pass,Payments,"Payee, amount and authorization state",Compare batches by date and status,History and payment context
+/app/financials/payment-batches,app,route,Same path,Pass,Pass,Pass,Pass,Payments,"Payee, amount and authorization state",Compare batches by date and status,History and payment context
+/app/financials/planning,app,route,Same path,Pass,Pass,Pass,Pass,Budget,Variance and period,Compare budget against actual,Individual accounts and notes
+/app/financials/pre-authorized-debits,app,route,Same path,Pass,Pass,Pass,Pass,Payments,"Payee, amount and authorization state",Compare batches by date and status,History and payment context
+/app/financials/receipt-inbox,app,route,Same path,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/receipts,app,route,/demo/app/financials/receipt-inbox,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/recurring-schedules,app,route,Same path,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/reports,app,route,/demo/app/financials/reports/balance-sheet,Pass,Pass,Pass,Pass,Reports,Selected period and current total,Compare periods and totals,Charts and data tables
+/app/financials/reports/:report,app,route,Same path,Pass,Pass,Pass,Pass,Reports,Selected period and current total,Compare periods and totals,Charts and data tables
+/app/financials/reports/catalog,app,route,Same path,Pass,Pass,Pass,Pass,Reports,Selected period and current total,Compare periods and totals,Charts and data tables
+/app/financials/sales-tax,app,route,Same path,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/subscriptions,app,route,Same path,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/tags,app,route,Same path,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/transactions,app,route,Same path,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/wave/:resourceType,app,seeded,Same path,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/wave/:resourceType/:resourceId,app,seeded,Same path,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/wave/account/:resourceId,app,seeded,Same path,Pass,Pass,Pass,Pass,Finance,"Account, amount, date and exception",Align amounts and compare dates,"Chart, source and prior activity"
+/app/financials/year-end,app,route,Same path,Pass,Pass,Pass,Pass,Books setup and close,Current year and blockers,Checklist with unresolved balances,Source transactions and audit history
+/app/financials/year-end-close,app,route,Same path,Pass,Pass,Pass,Pass,Books setup and close,Current year and blockers,Checklist with unresolved balances,Source transactions and audit history
+/app/formation-maintenance,app,route,Same path,Pass,Pass,Pass,Pass,Organization,"Entity, current state and missing steps",Review identity and filing status,Supporting records and setup instructions
+/app/goals,app,route,Same path,Pass,Pass,Pass,Pass,Work and deadlines,"Issue, due date and next action","Compare owner, status and deadline","Source, linked work and history"
+/app/goals/:id,app,seeded,Same path,Pass,Pass,Pass,Pass,Work and deadlines,"Issue, due date and next action","Compare owner, status and deadline","Source, linked work and history"
+/app/governance-registers,app,route,Same path,Pass,Pass,Pass,Pass,Evidence and governance,"Subject, decision and review state",Compare effective dates and exceptions,"Supporting evidence, source and history"
+/app/grants,app,route,Same path,Pass,Pass,Pass,Pass,Grants,"Next action, award and balance","Compare readiness, amount and due date","Sources, intake and award breakdown"
+/app/grants/:id,app,seeded,Same path,Pass,Pass,Pass,Pass,Grants,"Next action, award and balance","Compare readiness, amount and due date","Sources, intake and award breakdown"
+/app/grants/:id/edit,app,seeded,Same path,Pass,Pass,Pass,Pass,Grants,"Next action, award and balance","Compare readiness, amount and due date","Sources, intake and award breakdown"
+/app/grants/sources,app,route,Same path,Pass,Pass,Pass,Pass,Grants,"Next action, award and balance","Compare readiness, amount and due date","Sources, intake and award breakdown"
+/app/grants/sources/:libraryKey,app,seeded,Same path,Pass,Pass,Pass,Pass,Grants,"Next action, award and balance","Compare readiness, amount and due date","Sources, intake and award breakdown"
+/app/imports,app,route,Same path,Pass,Pass,Pass,Pass,Import and export,"Batch, state and error count",Review source and staged changes,Individual entries and logs
+/app/inspections,app,route,Same path,Pass,Pass,Pass,Pass,Assets,"Item, identifier and condition",Compare location and condition,Receipts and verification history
+/app/insurance,app,route,Same path,Pass,Pass,Pass,Pass,Coverage and policies,"Identity, renewal and review warning","Compare coverage, status and dates","Documents, parties and evidence"
+/app/insurance/:id,app,seeded,Same path,Pass,Pass,Pass,Pass,Coverage and policies,"Identity, renewal and review warning","Compare coverage, status and dates","Documents, parties and evidence"
+/app/intake,app,route,Same path,Pass,Pass,Pass,Pass,Import and export,"Batch, state and error count",Review source and staged changes,Individual entries and logs
+/app/intake/:runId/review,app,missing-record,Same path,Pass,Pass,Pass,Pass,Missing record,Explain what could not be loaded,Parent list and recovery action,New lookup or accessible parent
+/app/integrations,app,route,Same path,Pass,Pass,Pass,Pass,Connections,Availability and recovery,Inspect connection state and setup,Permissions and recent failures
+/app/inventory,app,route,Same path,Pass,Pass,Pass,Pass,Assets,"Item, identifier and condition",Compare location and condition,Receipts and verification history
+/app/investments,app,route,Same path,Pass,Pass,Pass,Pass,Money and review,"Counterparty, value and status","Compare amounts, dates and approvals","Allocation, evidence and history"
+/app/invoices,app,route,Same path,Pass,Pass,Pass,Pass,Money and review,"Counterparty, value and status","Compare amounts, dates and approvals","Allocation, evidence and history"
+/app/invoices/customers,app,route,Same path,Pass,Pass,Pass,Pass,Money and review,"Counterparty, value and status","Compare amounts, dates and approvals","Allocation, evidence and history"
+/app/library,app,route,Same path,Pass,Pass,Pass,Pass,Documents,"Name, review status and action count",Find the current version and linked record,"Source, tags and activity"
+/app/meeting-evidence,app,route,Same path,Pass,Pass,Pass,Pass,Meetings,"Time, decision and next eligible step","Compare evidence, notices and decisions",Related minutes and prior versions
+/app/meeting-templates,app,route,Same path,Pass,Pass,Pass,Pass,Meetings,"Time, decision and next eligible step","Compare evidence, notices and decisions",Related minutes and prior versions
+/app/meeting-templates/:templateId,app,seeded,Same path,Pass,Pass,Pass,Pass,Meetings,"Time, decision and next eligible step","Compare evidence, notices and decisions",Related minutes and prior versions
+/app/meeting-templates/new,app,route,Same path,Pass,Pass,Pass,Pass,Meetings,"Time, decision and next eligible step","Compare evidence, notices and decisions",Related minutes and prior versions
+/app/meetings,app,route,Same path,Pass,Pass,Pass,Pass,Meetings,"Time, decision and next eligible step","Compare evidence, notices and decisions",Related minutes and prior versions
+/app/meetings/:id,app,seeded,Same path,Pass,Pass,Pass,Pass,Meetings,"Time, decision and next eligible step","Compare evidence, notices and decisions",Related minutes and prior versions
+/app/meetings/:id/agm,app,seeded,Same path,Pass,Pass,Pass,Pass,Meetings,"Time, decision and next eligible step","Compare evidence, notices and decisions",Related minutes and prior versions
+/app/meetings/:id/preview,app,seeded,Same path,Pass,Pass,Pass,Pass,Meetings,"Time, decision and next eligible step","Compare evidence, notices and decisions",Related minutes and prior versions
+/app/meetings/offline,app,route,Same path,Pass,Pass,Pass,Pass,Meetings,"Time, decision and next eligible step","Compare evidence, notices and decisions",Related minutes and prior versions
+/app/members,app,route,Same path,Pass,Pass,Pass,Pass,People,"Person, role and unresolved issues",Compare terms and status,Contact information and history
+/app/members/:id,app,seeded,Same path,Pass,Pass,Pass,Pass,People,"Person, role and unresolved issues",Compare terms and status,Contact information and history
+/app/membership,app,route,Same path,Pass,Pass,Pass,Pass,People,"Person, role and unresolved issues",Compare terms and status,Contact information and history
+/app/minute-book,app,route,Same path,Pass,Pass,Pass,Pass,Documents,"Name, review status and action count",Find the current version and linked record,"Source, tags and activity"
+/app/minutes,app,route,Same path,Pass,Pass,Pass,Pass,Meetings,"Time, decision and next eligible step","Compare evidence, notices and decisions",Related minutes and prior versions
+/app/motion-backlog,app,route,/demo/app/motions?tab=tabled,Pass,Pass,Pass,Pass,Meetings,"Time, decision and next eligible step","Compare evidence, notices and decisions",Related minutes and prior versions
+/app/motion-library,app,route,/demo/app/motions?tab=templates,Pass,Pass,Pass,Pass,Meetings,"Time, decision and next eligible step","Compare evidence, notices and decisions",Related minutes and prior versions
+/app/motions,app,route,Same path,Pass,Pass,Pass,Pass,Meetings,"Time, decision and next eligible step","Compare evidence, notices and decisions",Related minutes and prior versions
+/app/motions/site-evidence,app,route,Same path,Pass,Pass,Pass,Pass,Meetings,"Time, decision and next eligible step","Compare evidence, notices and decisions",Related minutes and prior versions
+/app/notifications,app,route,Same path,Pass,Pass,Pass,Pass,Communication,Recipient or topic and delivery state,Compare recipients and pending actions,Delivery history and drafts
+/app/org-chart,app,route,Same path,Pass,Pass,Pass,Pass,People,"Person, role and unresolved issues",Compare terms and status,Contact information and history
+/app/org-history,app,route,Same path,Pass,Pass,Pass,Pass,History,"Date, event and subject",Compare changes by date,Related records and source evidence
+/app/org-history/budgets/:budgetId,app,missing-record,Same path,Pass,Pass,Pass,Pass,Missing record,Explain what could not be loaded,Parent list and recovery action,New lookup or accessible parent
+/app/organization-details,app,route,/demo/app/society?tab=registrations,Pass,Pass,Pass,Pass,Organization,"Entity, current state and missing steps",Review identity and filing status,Supporting records and setup instructions
+/app/organization-setup,app,route,Same path,Pass,Pass,Pass,Pass,Configuration,Find the setting and its current state,Compare options and access,Technical detail and reset controls
+/app/outbox,app,route,Same path,Pass,Pass,Pass,Pass,Communication,Recipient or topic and delivery state,Compare recipients and pending actions,Delivery history and drafts
+/app/paperless,app,route,Same path,Pass,Pass,Pass,Pass,Connections,Availability and recovery,Inspect connection state and setup,Permissions and recent failures
+/app/payouts,app,route,Same path,Pass,Pass,Pass,Pass,Money and review,"Counterparty, value and status","Compare amounts, dates and approvals","Allocation, evidence and history"
+/app/payroll,app,route,Same path,Pass,Pass,Pass,Pass,Payroll and employees,"Request type, period or summary",Identify employee and review status,Authorized request or pay detail
+/app/payroll/calculator,app,route,Same path,Pass,Pass,Pass,Pass,Payroll and employees,"Request type, period or summary",Identify employee and review status,Authorized request or pay detail
+/app/people-directory,app,route,Same path,Pass,Pass,Pass,Pass,People,"Person, role and unresolved issues",Compare terms and status,Contact information and history
+/app/people-directory/:id,app,missing-record,Same path,Pass,Pass,Pass,Pass,Missing record,Explain what could not be loaded,Parent list and recovery action,New lookup or accessible parent
+/app/people-history,app,route,Same path,Pass,Pass,Pass,Pass,History,"Date, event and subject",Compare changes by date,Related records and source evidence
+/app/pipa-training,app,route,Same path,Pass,Pass,Pass,Pass,Access and retention,Current obligation and safe action,Review scope and exceptions,Authorized details and access history
+/app/point-in-time-register,app,route,Same path,Pass,Pass,Pass,Pass,Evidence and governance,"Subject, decision and review state",Compare effective dates and exceptions,"Supporting evidence, source and history"
+/app/policies,app,route,Same path,Pass,Pass,Pass,Pass,Coverage and policies,"Identity, renewal and review warning","Compare coverage, status and dates","Documents, parties and evidence"
+/app/portfolio,app,route,Same path,Pass,Pass,Pass,Pass,Organization,"Entity, current state and missing steps",Review identity and filing status,Supporting records and setup instructions
+/app/post-incorporation,app,route,Same path,Pass,Pass,Pass,Pass,Organization,"Entity, current state and missing steps",Review identity and filing status,Supporting records and setup instructions
+/app/privacy,app,route,Same path,Pass,Pass,Pass,Pass,Access and retention,Current obligation and safe action,Review scope and exceptions,Authorized details and access history
+/app/procurement-review/*,app,route,Same path,Pass,Pass,Pass,Pass,Procurement,"Decision, deadline and next step",Compare requirements and evidence,Source files and review history
+/app/proposals,app,route,Same path,Pass,Pass,Pass,Pass,Evidence and governance,"Subject, decision and review state",Compare effective dates and exceptions,"Supporting evidence, source and history"
+/app/proxies,app,route,Same path,Pass,Pass,Pass,Pass,Evidence and governance,"Subject, decision and review state",Compare effective dates and exceptions,"Supporting evidence, source and history"
+/app/receipts,app,route,Same path,Pass,Pass,Pass,Pass,Money and review,"Counterparty, value and status","Compare amounts, dates and approvals","Allocation, evidence and history"
+/app/reconciliation,app,route,Same path,Pass,Pass,Pass,Pass,Reconciliation,Balance difference and unresolved entries,Compare both sides and totals,Source feed and previous periods
+/app/records-archive,app,route,Same path,Pass,Pass,Pass,Pass,Documents,"Name, review status and action count",Find the current version and linked record,"Source, tags and activity"
+/app/research-library,app,route,Same path,Pass,Pass,Pass,Pass,Documents,"Name, review status and action count",Find the current version and linked record,"Source, tags and activity"
+/app/retention,app,route,Same path,Pass,Pass,Pass,Pass,Access and retention,Current obligation and safe action,Review scope and exceptions,Authorized details and access history
+/app/rights-ledger,app,route,Same path,Pass,Pass,Pass,Pass,Evidence and governance,"Subject, decision and review state",Compare effective dates and exceptions,"Supporting evidence, source and history"
+/app/role-holders,app,route,Same path,Pass,Pass,Pass,Pass,People,"Person, role and unresolved issues",Compare terms and status,Contact information and history
+/app/secrets,app,route,/demo/app/access-custody,Pass,Pass,Pass,Pass,Access and retention,Current obligation and safe action,Review scope and exceptions,Authorized details and access history
+/app/service-providers,app,route,Same path,Pass,Pass,Pass,Pass,People,"Person, role and unresolved issues",Compare terms and status,Contact information and history
+/app/settings,app,route,Same path,Pass,Pass,Pass,Pass,Configuration,Find the setting and its current state,Compare options and access,Technical detail and reset controls
+/app/settings/api-keys,app,route,Same path,Pass,Pass,Pass,Pass,Configuration,Find the setting and its current state,Compare options and access,Technical detail and reset controls
+/app/setup,app,route,Same path,Pass,Pass,Pass,Pass,Configuration,Find the setting and its current state,Compare options and access,Technical detail and reset controls
+/app/significant-individuals,app,route,Same path,Pass,Pass,Pass,Pass,People,"Person, role and unresolved issues",Compare terms and status,Contact information and history
+/app/society,app,route,Same path,Pass,Pass,Pass,Pass,Organization,"Entity, current state and missing steps",Review identity and filing status,Supporting records and setup instructions
+/app/society/new,app,route,Same path,Pass,Pass,Pass,Pass,Organization,"Entity, current state and missing steps",Review identity and filing status,Supporting records and setup instructions
+/app/source-model-coverage,app,route,/demo/app/coverage?tab=system,Pass,Pass,Pass,Pass,Filing and rule review,"Applicability, deadline and source",Compare evidence and rule state,Explanations and version history
+/app/spend-budgets,app,route,Same path,Pass,Pass,Pass,Pass,Money and review,"Counterparty, value and status","Compare amounts, dates and approvals","Allocation, evidence and history"
+/app/table-field-lab,app,route,Same path,Pass,Pass,Pass,Pass,Configuration,Find the setting and its current state,Compare options and access,Technical detail and reset controls
+/app/tasks,app,route,Same path,Pass,Pass,Pass,Pass,Work and deadlines,"Issue, due date and next action","Compare owner, status and deadline","Source, linked work and history"
+/app/template-engine,app,route,Same path,Pass,Pass,Pass,Pass,Organization,"Entity, current state and missing steps",Review identity and filing status,Supporting records and setup instructions
+/app/timeline,app,route,Same path,Pass,Pass,Pass,Pass,History,"Date, event and subject",Compare changes by date,Related records and source evidence
+/app/transaction-rules,app,route,Same path,Pass,Pass,Pass,Pass,Money and review,"Counterparty, value and status","Compare amounts, dates and approvals","Allocation, evidence and history"
+/app/transparency,app,route,Same path,Pass,Pass,Pass,Pass,Communication,Recipient or topic and delivery state,Compare recipients and pending actions,Delivery history and drafts
+/app/treasurer,app,route,/demo/app/financials/board-report,Pass,Pass,Pass,Pass,Money and review,"Counterparty, value and status","Compare amounts, dates and approvals","Allocation, evidence and history"
+/app/users,app,route,Same path,Pass,Pass,Pass,Pass,Configuration,Find the setting and its current state,Compare options and access,Technical detail and reset controls
+/app/volunteers,app,route,Same path,Pass,Pass,Pass,Pass,People,"Person, role and unresolved issues",Compare terms and status,Contact information and history
+/app/webhooks,app,route,Same path,Pass,Pass,Pass,Pass,Connections,Availability and recovery,Inspect connection state and setup,Permissions and recent failures
+/app/workflow-packages,app,route,Same path,Pass,Pass,Pass,Pass,Automation,"Current step, availability and blocker","Compare runs, permissions and configuration",Execution history and provider details
+/app/workflow-runs,app,route,Same path,Pass,Pass,Pass,Pass,Automation,"Current step, availability and blocker","Compare runs, permissions and configuration",Execution history and provider details
+/app/workflows,app,route,Same path,Pass,Pass,Pass,Pass,Automation,"Current step, availability and blocker","Compare runs, permissions and configuration",Execution history and provider details
+/app/workflows/:id,app,seeded,Same path,Pass,Pass,Pass,Pass,Automation,"Current step, availability and blocker","Compare runs, permissions and configuration",Execution history and provider details
+/app/written-resolutions,app,route,Same path,Pass,Pass,Pass,Pass,Meetings,"Time, decision and next eligible step","Compare evidence, notices and decisions",Related minutes and prior versions
+/handoff,public,route,/demo/app,Pass,Pass,Pass,Pass,Public or account,Primary action and recovery,Context and available actions,Help and alternate sign-in methods
+/invite/:token,public,invalid-token,/demo/app,Pass,Pass,Pass,Pass,Private link,Safe explanation and retry,Same recovery with visible focus,Instructions to obtain a new link
+/login,public,route,/demo/app,Pass,Pass,Pass,Pass,Public or account,Primary action and recovery,Context and available actions,Help and alternate sign-in methods
+/my-pay/:token,public,invalid-token,Same path,Pass,Pass,Pass,Pass,Private link,Safe explanation and retry,Same recovery with visible focus,Instructions to obtain a new link
+/oauth/consent,public,invalid-token,/demo/app,Pass,Pass,Pass,Pass,Private link,Safe explanation and retry,Same recovery with visible focus,Instructions to obtain a new link
+/pay/:token,public,invalid-token,Same path,Pass,Pass,Pass,Pass,Private link,Safe explanation and retry,Same recovery with visible focus,Instructions to obtain a new link
+/portal,public,route,/demo/app,Pass,Pass,Pass,Pass,Public or account,Primary action and recovery,Context and available actions,Help and alternate sign-in methods
+/portal/:token,public,invalid-token,Same path,Pass,Pass,Pass,Pass,Private link,Safe explanation and retry,Same recovery with visible focus,Instructions to obtain a new link
+/public,public,route,Same path,Pass,Pass,Pass,Pass,Public or account,Primary action and recovery,Context and available actions,Help and alternate sign-in methods
+/public/:slug,public,seeded,Same path,Pass,Pass,Pass,Pass,Public or account,Primary action and recovery,Context and available actions,Help and alternate sign-in methods
+/public/:slug/grant-apply,public,seeded,Same path,Pass,Pass,Pass,Pass,Application form,Current field and next required step,Group related answers,Instructions and validation near inputs
+/public/:slug/volunteer-apply,public,seeded,Same path,Pass,Pass,Pass,Pass,Application form,Current field and next required step,Group related answers,Instructions and validation near inputs
+/reset-password,public,invalid-token,Same path,Pass,Pass,Pass,Pass,Private link,Safe explanation and retry,Same recovery with visible focus,Instructions to obtain a new link
+/setup,public,route,Same path,Pass,Pass,Pass,Pass,Public or account,Primary action and recovery,Context and available actions,Help and alternate sign-in methods

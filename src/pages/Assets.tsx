@@ -814,9 +814,9 @@ export function AssetDetailPage() {
             ) : null}
             <dl className="record-kv">
               <div><dt>Category</dt><dd>{asset.category}</dd></div>
-              <div><dt>Serial</dt><dd className="mono">{asset.serialNumber || "—"}</dd></div>
+              {asset.serialNumber && <div><dt>Serial</dt><dd className="mono">{asset.serialNumber}</dd></div>}
               <div><dt>Condition</dt><dd>{asset.condition}</dd></div>
-              <div><dt>Quantity on hand</dt><dd>{asset.category === "Consumable" ? formatQuantity(asset.quantityOnHand, asset.quantityUnit) : "—"}</dd></div>
+              {asset.category === "Consumable" && <div><dt>Quantity on hand</dt><dd>{formatQuantity(asset.quantityOnHand, asset.quantityUnit)}</dd></div>}
               <div><dt>Location</dt><dd>{asset.location || "—"}</dd></div>
               <div><dt>Responsible person</dt><dd>{asset.responsiblePersonName || "—"}</dd></div>
               <div><dt>Custodian</dt><dd>{asset.custodianName || "—"}</dd></div>
@@ -1246,9 +1246,8 @@ function AssetMobileCard({
     <article className="asset-mobile-card">
       <div className="asset-mobile-card__head">
         <button className="asset-mobile-card__title" onClick={onOpen}>
-          <span className="mono">{row.assetTag}</span>
           <strong>{row.name}</strong>
-          <span>{[row.category, row.serialNumber].filter(Boolean).join(" · ")}</span>
+          <span>{[row.assetTag, row.category].filter(Boolean).join(" · ")}</span>
         </button>
         <span className="row" style={{ gap: 4, alignItems: "center", flex: "none" }}>
           <StatusBadge status={row.status} />
@@ -1276,12 +1275,13 @@ function AssetMobileCard({
           <dt>{row.category === "Consumable" ? "On hand" : "Value"}</dt>
           <dd>{row.category === "Consumable" ? formatQuantity(row.quantityOnHand, row.quantityUnit) : money(row.bookValueCents ?? row.purchaseValueCents, row.currency)}</dd>
         </div>
-        <div><dt>Purchase</dt><dd className={hasPurchaseEvidence ? "" : "muted"}>{hasPurchaseEvidence ? "Linked" : "Not linked"}</dd></div>
+        {row.serialNumber && <div><dt>Serial</dt><dd className="mono">{row.serialNumber}</dd></div>}
       </dl>
       {hasPurchaseEvidence && (
-        <div className="asset-mobile-card__evidence">
+        <details className="asset-mobile-card__evidence">
+          <summary>Purchase records</summary>
           <EvidenceCell row={row} documents={documents} transactions={transactions} />
-        </div>
+        </details>
       )}
     </article>
   );

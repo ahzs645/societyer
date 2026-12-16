@@ -115,9 +115,10 @@ function BoardEvidenceWorkspace({ society }: { society: Doc<"societies"> }) {
 
   return (
     <>
-      <section className="card" aria-labelledby="board-evidence-heading">
+      <section className="card board-evidence" aria-labelledby="board-evidence-heading">
         <div className="card__head"><h2 id="board-evidence-heading" className="card__title">Prepare board evidence</h2></div>
         <div className="card__body col" style={{ gap: 12 }}>
+          <p className="muted">Choose a GIS file and a recorded motion, then confirm they refer to the same site. To check existing files instead, open the review below.</p>
           <div className="col" style={{ gap: 4 }}>
             <label htmlFor="gis-site-file">GIS evidence file</label>
             <input id="gis-site-file" className="input" type="file" accept=".json,application/json" onChange={(event) => void readGisFile(event)} />
@@ -127,8 +128,8 @@ function BoardEvidenceWorkspace({ society }: { society: Doc<"societies"> }) {
           <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
             <div className="col" style={{ gap: 4 }}>
               <label htmlFor="site-board-meeting">Board meeting</label>
-              <select id="site-board-meeting" className="input" value={meetingId} onChange={(event) => { setMeetingId(event.target.value); setMotionId(""); clearConfirmation(); }}>
-                <option value="">Choose a held board meeting</option>
+              <select id="site-board-meeting" className="input" disabled={!meetings.length} value={meetingId} onChange={(event) => { setMeetingId(event.target.value); setMotionId(""); clearConfirmation(); }}>
+                <option value="">{allMeetings === undefined ? "Loading meetings…" : meetings.length ? "Choose a held board meeting" : "No held board meetings"}</option>
                 {meetings.map((item) => <option value={item._id} key={item._id}>{item.title} · {formatMeetingDate(item, { withTime: false, timeZone: zone })}</option>)}
               </select>
             </div>
@@ -164,7 +165,15 @@ function BoardEvidenceWorkspace({ society }: { society: Doc<"societies"> }) {
           </div>
         </div>
       </section>
-      <SiteEvidenceReview gisEvidence={gis} boardEvidence={board} theme={resolvedTheme} trustedRestrictedOrigin={trustedRestrictedOrigin} />
+      <details className="card site-evidence-review">
+        <summary>Review site evidence</summary>
+        <div className="card__body">
+          <p className="review-project-note">
+            Your GIS file and confirmed board decision appear here automatically. Files you open below take their place for this review until you remove them.
+          </p>
+          <SiteEvidenceReview showHeading={false} gisEvidence={gis} boardEvidence={board} theme={resolvedTheme} trustedRestrictedOrigin={trustedRestrictedOrigin} />
+        </div>
+      </details>
     </>
   );
 }

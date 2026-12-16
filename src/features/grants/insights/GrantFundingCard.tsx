@@ -1,8 +1,7 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { BudgetBars, ChartCard } from "../../../components/charts";
-import { MobileFold } from "../../../components/MobileFold";
 import { formatMoney } from "../../../lib/money";
 
 const FUNDED_STATUSES = new Set(["Awarded", "Active", "Closed", "Completed"]);
@@ -34,38 +33,51 @@ export function GrantFundingCard({ societyId }: { societyId: string }) {
       .sort((a, b) => b.planned - a.planned);
   }, [grants, ledger]);
 
+  const [open, setOpen] = useState(false);
   const loading = grants === undefined || ledger === undefined;
   if (!loading && rows.length === 0) return null;
   const committed = rows.reduce((sum, r) => sum + r.planned, 0);
   const spent = rows.reduce((sum, r) => sum + r.actual, 0);
 
-  const summary = loading ? undefined : `${formatMoney(spent, { trimWholeCents: true })} spent of ${formatMoney(committed, { trimWholeCents: true })} awarded · ${formatMoney(committed - spent, { trimWholeCents: true, signDisplay: "auto" })} remaining`;
+  const overspent = rows.filter((row) => row.actual > row.planned).length;
+  const remaining = committed - spent;
 
   return (
-    <MobileFold title="Grant funds" summary={summary}>
-    <ChartCard
-      title="Grant funds: committed, spent and remaining"
-      subtitle={summary}
-      loading={loading}
-      height={120}
-      className="grant-funding-card"
-      table={{
-        caption: "Grant funds by grant",
-        columns: [
-          { key: "grant", label: "Grant" },
-          { key: "awarded", label: "Awarded", numeric: true },
-          { key: "spent", label: "Spent", numeric: true },
-          { key: "remaining", label: "Remaining", numeric: true },
-        ],
-        rows: rows.map((r) => ({ grant: r.label, awarded: formatMoney(r.planned), spent: formatMoney(r.actual), remaining: formatMoney(r.planned - r.actual) })),
-      }}
-    >
-      <BudgetBars
-        rows={rows}
-        ariaLabel="Spent against awarded amount for each funded grant"
-        labels={{ planned: "Awarded", favourable: "remaining", unfavourable: "overspent" }}
-      />
-    </ChartCard>
-    </MobileFold>
+    <details className="card disclosure grant-funding-summary" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        <strong>Grant funds</strong>
+        {!loading && (
+          <span>
+            {formatMoney(Math.abs(remaining), { trimWholeCents: true })} {remaining < 0 ? "over budget" : "remaining"}
+            {overspent > 0 && <strong> · {overspent} {overspent === 1 ? "grant" : "grants"} overspent</strong>}
+          </span>
+        )}
+      </summary>
+      {open && (
+        <ChartCard
+          title="Spending by grant"
+          subtitle={loading ? undefined : `${formatMoney(spent, { trimWholeCents: true })} spent of ${formatMoney(committed, { trimWholeCents: true })} awarded`}
+          loading={loading}
+          height={120}
+          className="grant-funding-card"
+          table={{
+            caption: "Grant funds by grant",
+            columns: [
+              { key: "grant", label: "Grant" },
+              { key: "awarded", label: "Awarded", numeric: true },
+              { key: "spent", label: "Spent", numeric: true },
+              { key: "remaining", label: "Remaining", numeric: true },
+            ],
+            rows: rows.map((r) => ({ grant: r.label, awarded: formatMoney(r.planned), spent: formatMoney(r.actual), remaining: formatMoney(r.planned - r.actual) })),
+          }}
+        >
+          <BudgetBars
+            rows={rows}
+            ariaLabel="Spent against awarded amount for each funded grant"
+            labels={{ planned: "Awarded", favourable: "remaining", unfavourable: "overspent" }}
+          />
+        </ChartCard>
+      )}
+    </details>
   );
 }

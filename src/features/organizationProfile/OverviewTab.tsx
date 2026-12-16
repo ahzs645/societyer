@@ -12,8 +12,8 @@ import { ComingUpCard, PeopleAndSharesCard, useOverviewRegisters } from "./Overv
 import { actShortName, profileStatus } from "./status";
 import type { OrganizationDetail, OrganizationRecord, ProfileForm, ProfileTab } from "./types";
 
-/** Facts under the page title on every tab: status, entity and Act, and the registry numbers. */
-export function ProfileHeaderFacts({ form, detail }: { form: ProfileForm; detail: OrganizationDetail | undefined }) {
+/** Overview and Registrations already show the copyable corporation number. */
+export function ProfileHeaderFacts({ form, detail, tab }: { form: ProfileForm; detail: OrganizationDetail | undefined; tab: ProfileTab }) {
   const status = profileStatus(form);
   const act = actShortName(form);
   const entity = form.entityType ? optionLabel("entityTypes", form.entityType) : "";
@@ -22,7 +22,7 @@ export function ProfileHeaderFacts({ form, detail }: { form: ProfileForm; detail
     <div className="org-profile-facts" aria-label="Organization facts">
       <Badge tone={status.tone}>{status.label}</Badge>
       {(entity || act) && <span className="org-profile-facts__chip">{[entity, act].filter(Boolean).join(" · ")}</span>}
-      {form.incorporationNumber && <span className="org-profile-facts__chip mono">{form.incorporationNumber}</span>}
+      {tab !== "overview" && tab !== "registrations" && form.incorporationNumber && <span className="org-profile-facts__chip mono">{form.incorporationNumber}</span>}
       {registrations.map((row) => (
         <span key={row._id} className="org-profile-facts__chip">
           {isBcJurisdiction(row.jurisdiction) ? "BC" : optionLabel("entityJurisdictions", row.jurisdiction)} extra-provincial <span className="mono">{row.registrationNumber}</span>
@@ -87,14 +87,13 @@ function KeyFactsCard({ form, detail }: { form: ProfileForm; detail: Organizatio
   const bcRegistration = (detail?.registrations ?? []).find((row) => isExtraProvincialRegistration(row) && isBcJurisdiction(row.jurisdiction) && row.registrationNumber);
   const office = findCurrentAddress(detail?.addresses ?? [], "registered_office");
   const officeLine = office ? addressLine(office) : form.registeredOfficeAddress ?? "";
-  const act = actShortName(form);
   return (
     <section className="card" aria-labelledby="org-key-facts">
       <div className="card__head"><h2 className="card__title" id="org-key-facts">Key facts</h2></div>
       <div className="card__body">
         <dl className="org-profile-kv">
           <Fact label="Corporation no.">{form.incorporationNumber ? <TooltipCopyable value={form.incorporationNumber} label="corporation number" /> : <span className="muted">Not assigned yet</span>}</Fact>
-          <Fact label="Incorporated">{form.incorporationDate ? `${formatDate(form.incorporationDate)}${act ? ` · ${act}` : ""}` : <span className="muted">Not incorporated yet</span>}</Fact>
+          <Fact label="Incorporated">{form.incorporationDate ? formatDate(form.incorporationDate) : <span className="muted">Not incorporated yet</span>}</Fact>
           <Fact label="Business number">{!bn?.number ? <span className="muted">Not recorded</span>
             : bn.accessLevel === "restricted" || isSecretIdentifier(bn) ? <span className="mono">{mask(bn.number)}</span>
             : <TooltipCopyable value={bn.number} label="business number" />}</Fact>
@@ -109,15 +108,15 @@ function KeyFactsCard({ form, detail }: { form: ProfileForm; detail: Organizatio
 }
 
 function AttentionCard({ items, canEdit, onOpenTab, onAction }: { items: AttentionItem[] | undefined; canEdit: boolean; onOpenTab: OverviewProps["onOpenTab"]; onAction: OverviewProps["onAction"] }) {
+  if (items?.length === 0) return null;
   return (
     <section className="card" aria-labelledby="org-needs-attention">
       <div className="card__head">
         <h2 className="card__title" id="org-needs-attention">Needs attention</h2>
-        {items && items.length > 0 && <Badge tone="warn">{items.length}</Badge>}
+        {items && <Badge tone="warn">{items.length}</Badge>}
       </div>
       <div className="card__body">
         {items === undefined ? <p className="muted org-profile-empty">Checking the profile…</p>
-          : items.length === 0 ? <p className="muted org-profile-empty">Nothing outstanding on the profile.</p>
           : (
             <ul className="org-profile-todo">
               {items.map((item) => (

@@ -196,7 +196,7 @@ test("document metadata opens its review workbench and validates page comments",
   await userDialog.getByLabel("Display name", { exact: true }).fill("Interface Records Viewer");
   await userDialog.getByLabel("Email", { exact: true }).fill("records-viewer@interface.example");
   await userDialog.getByLabel("Role", { exact: true }).click();
-  await page.getByRole("option", { name: "Viewer", exact: true }).click();
+  await page.getByRole("option", { name: /^Viewer(?: ·|$)/ }).click();
   await userDialog.getByLabel("Status", { exact: true }).click();
   await page.getByRole("option", { name: "Active", exact: true }).click();
   await userDialog.getByRole("button", { name: "Save", exact: true }).click();

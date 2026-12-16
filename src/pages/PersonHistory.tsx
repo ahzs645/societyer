@@ -449,6 +449,7 @@ export function PersonProfilePage() {
   if (data === null || data.notFound) {
     return (
       <div className="page">
+        <PageHeader title="Person profile" />
         <EmptyState
           icon={<UserX size={18} />}
           title="Person not found in this workspace"
@@ -461,6 +462,7 @@ export function PersonProfilePage() {
   if (data.mergedInto) {
     return (
       <div className="page">
+        <PageHeader title="Person profile" />
         <EmptyState
           icon={<GitMerge size={18} />}
           title={`${data.person.fullName} was merged`}

@@ -50,15 +50,17 @@ export function handleSidebarNavKeyDown(
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   const container = event.currentTarget;
   const target = event.target as HTMLElement;
-  // From the filter box, ↓ drops into the first result.
+  // Enter opens a single match. With several matches, move to the first
+  // link so the user can choose without guessing which page would open.
   if (target instanceof HTMLInputElement) {
-    if (event.key !== "ArrowDown") return;
+    const enter = event.key === "Enter" && target.value.trim() !== "" && !event.shiftKey;
+    if (event.key !== "ArrowDown" && !enter) return;
     const rows = navRows(container);
-    const next = rows.find((row) => target.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING);
-    if (next) {
-      event.preventDefault();
-      next.focus();
-    }
+    const first = rows[0];
+    if (!first) return;
+    event.preventDefault();
+    if (enter && rows.length === 1 && first instanceof HTMLAnchorElement) first.click();
+    else first.focus();
     return;
   }
   if (!target.hasAttribute("data-nav-row")) return;
@@ -79,7 +81,9 @@ export function handleSidebarNavKeyDown(
       break;
     case "ArrowUp":
       event.preventDefault();
-      focusAt(index - 1);
+      if (index === 0 && !target.hasAttribute("data-nav-rail")) {
+        container.querySelector<HTMLInputElement>(".sidebar__nav-filter input")?.focus();
+      } else focusAt(index - 1);
       break;
     case "Home":
       event.preventDefault();
@@ -121,7 +125,7 @@ export function handleSidebarNavKeyDown(
 export function SidebarNavTree({
   entries,
   openParents,
-  forceOpen,
+  filtering,
   activeRoute,
   onToggleParent,
   getParentLabel,
@@ -129,8 +133,7 @@ export function SidebarNavTree({
 }: {
   entries: VisibleNavEntry[];
   openParents: Record<string, boolean>;
-  /** The nav filter is active: every remaining parent shows its matches. */
-  forceOpen: boolean;
+  filtering: boolean;
   activeRoute: string | null;
   onToggleParent: (id: string, open: boolean) => void;
   getParentLabel: (entry: VisibleNavParent) => string;
@@ -141,9 +144,19 @@ export function SidebarNavTree({
     <div className="sidebar__tree">
       {entries.map((entry) => {
         if (entry.kind === "item") return renderItem(entry.item);
-        const open = forceOpen || Boolean(openParents[entry.id]);
-        const containsActive = entry.children.some((child) => child.to === activeRoute);
         const label = getParentLabel(entry);
+        // A fixed-open search section is a label, never a disclosure button.
+        // Arrow keys then move only between actual destinations.
+        if (filtering) {
+          return (
+            <div key={entry.id} role="group" aria-label={label}>
+              <div className="sidebar__section">{label}</div>
+              {entry.children.map((child) => renderItem(child))}
+            </div>
+          );
+        }
+        const open = Boolean(openParents[entry.id]);
+        const containsActive = entry.children.some((child) => child.to === activeRoute);
         const Icon = entry.icon;
         const groupId = `${baseId}-${entry.id}`;
         return (

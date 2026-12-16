@@ -337,6 +337,13 @@
 
 @media (max-width: 760px) {
 
+  .asset-hero {
+    aspect-ratio: auto;
+    max-width: 100%;
+    height: clamp(100px, 18vh, 150px);
+    img { object-fit: contain; }
+  }
+
   .asset-mobile-card {
     min-width: 0;
     overflow: hidden;
@@ -368,9 +375,7 @@
     strong,
     span {
       max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
     }
 
     strong {
@@ -386,9 +391,9 @@
   .asset-mobile-card__facts {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px 14px;
+    gap: 6px 14px;
     margin: 0;
-    padding: 12px;
+    padding: 8px 12px;
 
     dt {
       margin-bottom: 2px;
@@ -405,8 +410,16 @@
   }
 
   .asset-mobile-card__evidence {
-    padding: 0 12px 12px;
-    font-size: token('fs-tiny');
+    padding: 0 12px;
+    font-size: token('fs-xs');
+    overflow-wrap: anywhere;
+    > summary {
+      border-top: 1px solid token('border');
+      min-height: token('tap-target');
+      padding-block: token('s-3');
+      cursor: pointer;
+    }
+    &[open] { padding-bottom: token('s-3'); }
   }
 
   .asset-mobile-card__actions {

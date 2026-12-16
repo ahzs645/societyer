@@ -29,6 +29,10 @@ async function seed(page: Page) {
       societyId, title: "Synthetic consulting draft", kind: "consulting", status: "draft", reviewStatus: "NeedsReview",
       parties: [{ name: "Example Advisors Inc", role: "counterparty" }],
     });
+    await client.mutation("agreements:create", {
+      societyId, title: "Synthetic pending licence", kind: "licence", status: "negotiating",
+      parties: [{ name: "Example Negotiator", role: "counterparty" }],
+    });
     return { societyId };
   }, { expiring: iso(40), past: iso(-200) });
 }
@@ -68,8 +72,8 @@ test("opens the cited Societies Act provision from a computed obligation", async
   const obligation = page.getByRole("row").filter({ hasText: "Calendar-year AGM deadline" });
   const source = obligation.getByRole("button", { name: /Societies Act.*71/ });
   await source.hover();
-  const tooltip = page.getByRole("tooltip").filter({ hasText: "Societies Act" });
-  await expect(tooltip.getByRole("link", { name: "Open source" })).toHaveAttribute("href", /bclaws\.gov\.bc\.ca\/.*#section71$/);
+  const preview = page.getByRole("dialog", { name: /Citation: Societies Act.*71/ });
+  await expect(preview.getByRole("link", { name: "Open source" })).toHaveAttribute("href", /bclaws\.gov\.bc\.ca\/.*#section71$/);
 });
 
 test("create, edit, renew and terminate an agreement", async ({ page }) => {
@@ -143,6 +147,11 @@ test("register filters and phone layout", async ({ page }) => {
   const table = page.locator(".record-table, table").first();
   await expect(page.getByRole("link", { name: "Synthetic storage licence" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Synthetic consulting draft" })).toBeVisible();
+  const pending = page.getByRole("link", { name: "Synthetic pending licence" });
+  await expect(pending).toBeVisible();
+  await page.getByRole("button", { name: "Active: 1", exact: true }).click();
+  await expect(pending).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Synthetic storage licence" })).toBeVisible();
   await page.getByRole("button", { name: /^Needs review/ }).click();
   await expect(page.getByRole("link", { name: "Synthetic consulting draft" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Synthetic storage licence" })).toHaveCount(0);
@@ -162,7 +171,10 @@ test("register filters and phone layout", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Agreements", level: 1 })).toBeVisible();
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(await overflow()).toBeLessThanOrEqual(1);
-  await page.getByRole("link", { name: "Synthetic storage licence" }).first().click();
+  await page.getByRole("button", { name: /Synthetic storage licence/ }).click();
+  const preview = page.getByRole("dialog", { name: /Synthetic storage licence/ });
+  await expect(preview.getByText("Example Storage Ltd", { exact: true })).toBeVisible();
+  await preview.getByRole("button", { name: /^Open\b/ }).click();
   await expect(page.getByRole("heading", { name: "Synthetic storage licence", level: 1 })).toBeVisible();
   expect(await overflow()).toBeLessThanOrEqual(1);
 });

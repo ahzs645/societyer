@@ -592,7 +592,7 @@ $page-header-touch: 44px;
     /* A long name wraps beside its icon tile, never leaving the icon alone
      * on its own row (with or without header actions). */
     flex-wrap: nowrap;
-    align-items: flex-start;
+    align-items: center;
   }
 
   .page__subtitle {
@@ -616,7 +616,12 @@ $page-header-touch: 44px;
    * they fit and sets data-actions-fit). */
   .page__header:is([data-actions-fit="inline"], [data-actions-fit="compact"]) {
     flex-wrap: nowrap;
-    align-items: flex-start;
+    align-items: center;
+
+    /* Keep the leading Back control aligned with a multiline record name. */
+    &:has(.page__leading, .breadcrumbs, .page__eyebrow) {
+      align-items: flex-start;
+    }
 
     /* The title never gives up its longest word ("T a s k s" one letter per
      * line): the measurement above reserves that room, and if it ever comes
@@ -644,10 +649,11 @@ $page-header-touch: 44px;
     }
   }
 
-  /* "New …" actions are always a bare + on phones, whatever the fit, so the
-   * create button looks the same on every page. */
-  .page__header .page__actions :is(.btn, .btn-action):has(> svg.lucide-plus:first-child),
-  .page__header .page__actions .btn:has(> .btn__icon:first-child > svg.lucide-plus),
+  /* Keep the action name when there is space. Only familiar create and
+   * overflow controls become icons. Less obvious actions keep their names
+   * even if that means starting a second row. */
+  .page__header[data-actions-fit="compact"] .page__actions :is(.btn, .btn-action):has(> svg.lucide-plus:first-child),
+  .page__header[data-actions-fit="compact"] .page__actions .btn:has(> .btn__icon:first-child > svg.lucide-plus),
   .settings-shell__actions :is(.btn, .btn-action):has(> svg.lucide-plus:first-child),
   .settings-shell__actions .btn:has(> .btn__icon:first-child > svg.lucide-plus) {
     justify-content: center;
@@ -668,23 +674,12 @@ $page-header-touch: 44px;
     > .create-menu__caret { display: none; }
   }
 
-  /* Compact: icon buttons drop their visible text (it stays in the DOM, so
-   * the accessible name is unchanged) and become square icon targets. */
-  .page__header[data-actions-fit="compact"] .page__actions :is(.btn, .btn-action):has(> svg) {
-    justify-content: center;
-    width: $page-header-touch;
-    min-width: $page-header-touch;
-    height: $page-header-touch;
-    min-height: $page-header-touch;
-    padding: 0;
-    gap: 0;
-    font-size: 0;
-    letter-spacing: 0;
-
-    > svg {
-      width: 16px;
-      height: 16px;
-    }
+  .page__header[data-actions-fit="wrap"] .page__actions :is(.btn, .btn-action) {
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
   }
 }
 

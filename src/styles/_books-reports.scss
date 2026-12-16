@@ -244,6 +244,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: token('s-3');
   min-width: 0;
+  > .mobile-fold,
   .chart-card {
     margin: 0;
   }

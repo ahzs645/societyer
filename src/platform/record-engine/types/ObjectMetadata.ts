@@ -46,6 +46,6 @@ export function hydrateObjectMetadata(raw: any): ObjectMetadata {
     isSystem: !!object.isSystem,
     isActive: object.isActive !== false,
     routePath: object.routePath,
-    fields: fields.map(hydrateFieldMetadata),
+    fields: fields.map((field) => hydrateFieldMetadata(field, object.nameSingular)),
   };
 }

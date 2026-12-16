@@ -70,7 +70,16 @@ export function EmployeeRequestDetails({ request }: { request: EmployeeRequestVi
 }
 
 /** One pending request with approve and decline. */
-function RequestReview({ societyId, request }: { societyId: string; request: EmployeeRequestView }) {
+function RequestReview({ societyId, request, focus }: { societyId: string; request: EmployeeRequestView; focus: boolean }) {
+  const item = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    const frame = requestAnimationFrame(() => {
+      item.current?.focus({ preventScroll: true });
+      item.current?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focus]);
   const approve = useMutation(api.payrollSelfService.approveRequest);
   const approveBank = useMutation(api.employeePayBanking.approve);
   const decline = useMutation(api.payrollSelfService.declineRequest);
@@ -105,7 +114,7 @@ function RequestReview({ societyId, request }: { societyId: string; request: Emp
     await run(() => decline({ societyId, requestId: request._id, ...(reason.trim() ? { reason: reason.trim() } : {}) }), "Request declined");
   };
   return (
-    <li className="employee-request">
+    <li className="employee-request" ref={item} tabIndex={-1}>
       <div className="employee-request__head">
         <strong>{request.kindLabel}</strong>
         <span className="muted">sent {formatDateTime(request.submittedAtISO)}</span>
@@ -144,6 +153,7 @@ export function EmployeePayAccessPanel({
   employeeId,
   former = false,
   focus = false,
+  requestId,
 }: {
   societyId: string;
   employeeId: string;
@@ -151,6 +161,7 @@ export function EmployeePayAccessPanel({
   former?: boolean;
   /** Scroll this section into view once loaded (the row menu's "Invite to view pay"). */
   focus?: boolean;
+  requestId?: string;
 }) {
   const data = useQuery(api.payrollSelfService.employeeAccess, { societyId, employeeId }) as EmployeeAccess | undefined;
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -294,7 +305,7 @@ export function EmployeePayAccessPanel({
       {pending.length === 0 && decided.length === 0 && <p className="muted">Nothing sent yet. Requests from the pay page appear here for you to approve.</p>}
       {pending.length > 0 && (
         <ul className="employee-request-list" aria-label="Waiting for approval">
-          {pending.map((request) => <RequestReview key={request._id} societyId={societyId} request={request} />)}
+          {pending.map((request) => <RequestReview key={request._id} societyId={societyId} request={request} focus={requestId === request._id} />)}
         </ul>
       )}
       {decided.length > 0 && (
@@ -322,7 +333,7 @@ export function EmployeePayAccessPanel({
   );
 }
 
-type RequestRecord = { _id: string; employeeId: string; employeeName: string; kindLabel: string; submittedAtISO: string; summary: string };
+type RequestRecord = { _id: string; employeeId: string; employeeName: string; kindLabel: string; submittedAtISO: string };
 
 const REQUESTS_TABLE = staticRecordTable({
   id: "employees:pay-page-requests",
@@ -336,26 +347,21 @@ const REQUESTS_TABLE = staticRecordTable({
     { name: "employeeName", label: "Employee", fieldType: FIELD_TYPES.TEXT, size: 200, config: { groupable: false } },
     { name: "kindLabel", label: "Request", fieldType: FIELD_TYPES.TEXT, size: 190 },
     { name: "submittedAtISO", label: "Sent", fieldType: FIELD_TYPES.DATE_TIME, size: 170 },
-    { name: "summary", label: "Details", fieldType: FIELD_TYPES.TEXT, size: 320, config: { groupable: false } },
   ],
 });
-
-function requestSummary(request: EmployeeRequestView): string {
-  if (request.kind === "address" && request.address) return `${request.address.line1}, ${request.address.city}`;
-  if (request.kind === "bank" && request.bankMasked) return `Account ${request.bankMasked.accountMasked} at institution ${request.bankMasked.institution}`;
-  if (request.kind === "td1" && request.td1) return [request.td1.federal ? "Federal" : "", request.td1.bc ? "B.C." : ""].filter(Boolean).join(" and ") + ` ${request.td1.year}`;
-  return "";
-}
 
 /**
  * Employee requests waiting for approval, across the workspace (Employees
  * page). Opening one opens the employee, where it is approved or declined.
  * Shows nothing when nothing is waiting.
  */
-export function EmployeeRequestsPanel({ societyId, onOpenEmployee }: { societyId: string; onOpenEmployee: (employeeId: string) => void }) {
+export function EmployeeRequestsPanel({ societyId, onOpenEmployee }: { societyId: string; onOpenEmployee: (employeeId: string, requestId: string) => void }) {
   const data = useQuery(api.payrollSelfService.pendingRequests, { societyId }) as PendingRequests | undefined;
   if (!data || data.requests.length === 0) return null;
-  const records: RequestRecord[] = data.requests.map((request) => ({ _id: request._id, employeeId: request.employeeId, employeeName: request.employeeName, kindLabel: request.kindLabel, submittedAtISO: request.submittedAtISO, summary: requestSummary(request) }));
+  // Keep personal details out of the list, its search index and exports.
+  // The selected employee's approval panel shows the actual request.
+  const records: RequestRecord[] = data.requests.map(({ _id, employeeId, employeeName, kindLabel, submittedAtISO }) =>
+    ({ _id, employeeId, employeeName, kindLabel, submittedAtISO }));
   return (
     <section className="card employee-requests" aria-labelledby="employee-requests-title">
       <div className="card__head">
@@ -363,7 +369,7 @@ export function EmployeeRequestsPanel({ societyId, onOpenEmployee }: { societyId
         <Badge tone="warn">{data.more ? "200+" : records.length} waiting</Badge>
       </div>
       <div className="card__body">
-        <p className="muted">Sent from employees' pay pages. Nothing changes until you approve. Open one to review it.</p>
+        <p className="muted">Open a request to review the details before approving.</p>
         <RecordListTable<RequestRecord>
           variant="card"
           table={REQUESTS_TABLE}
@@ -372,15 +378,14 @@ export function EmployeeRequestsPanel({ societyId, onOpenEmployee }: { societyId
           icon={<Inbox size={14} />}
           records={records}
           rememberState={false}
-          onOpen={(record) => onOpenEmployee(record.employeeId)}
+          onOpen={(record) => onOpenEmployee(record.employeeId, record._id)}
           renderCell={({ record, field }) => (field.name === "submittedAtISO" ? <span className="num">{formatDateTime(record.submittedAtISO)}</span> : undefined)}
           renderPhoneCard={(record, { selecting }) => (
             <RecordTablePhoneCard
               title={record.employeeName}
               badge={<Badge tone="warn">{record.kindLabel}</Badge>}
               meta={[formatDateTime(record.submittedAtISO)]}
-              detail={record.summary ? [record.summary] : []}
-              onOpen={() => onOpenEmployee(record.employeeId)}
+              onOpen={() => onOpenEmployee(record.employeeId, record._id)}
               selecting={selecting}
             />
           )}

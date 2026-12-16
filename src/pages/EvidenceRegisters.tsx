@@ -500,7 +500,6 @@ export function GovernanceRegistersPage() {
         title="Governance registers"
         icon={<GitBranch size={16} />}
         iconColor="blue"
-        subtitle="Director and officer timeline, role changes and signing authority."
         info={<p>Source-backed director/officer timeline, board role changes, and signing authority records.</p>}
         actions={
           <>
@@ -945,6 +944,19 @@ function Register({
   );
   const [openId, setOpenId] = useState<string | null>(null);
   const openRecord = openId ? records.find((record) => record._id === openId) ?? null : null;
+  // Only a genuinely empty source can fold. A filter with no matches must
+  // keep its controls, and an access restriction must stay explicit.
+  if (!loading && !restricted && !toolbar && rows.length === 0) {
+    return (
+      <details className="card register-empty">
+        <summary>
+          <span className="card__title">{title}</span>
+          <span className="muted">No records</span>
+        </summary>
+        {empty}
+      </details>
+    );
+  }
   return (
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="card__head">

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { formatShortcut } from "../../../../lib/shortcutsRegistry";
 import { useNavigate } from "react-router-dom";
 import {
   CalendarClock,
@@ -69,7 +71,11 @@ export function RecordTableSidePanel({
   /** Card stack state; RecordTableScope owns it so the URL can follow it. */
   stack: RecordPanelStack;
 }) {
-  const [activeTab, setActiveTab] = useState<PanelTab>("home");
+  const { t } = useTranslation();
+  const [tab, setActiveTab] = useState<PanelTab>("home");
+  const hasNotes = Boolean(String(record?.notes ?? "").trim());
+  const hasTimeline = Boolean(record?.scheduledAt || record?.createdAt || record?._creationTime);
+  const activeTab = (tab === "notes" && !hasNotes) || (tab === "timeline" && !hasTimeline) ? "home" : tab;
   const navigate = useNavigate();
   const columns = useRecordTableState((state) => state.columns);
   const labelIdentifierFieldName = objectMetadata.labelIdentifierFieldName ?? "name";
@@ -117,6 +123,22 @@ export function RecordTableSidePanel({
     [entityPage, navigate],
   );
   const openActive = activeEntity ? openEntityPage : onOpenRecord;
+  const kind = activeEntity ? ENTITY_KIND_LABEL[activeEntity.kind] : objectMetadata.labelSingular;
+  const openLabel = t("recordTable.openRecord", { kind: kind.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase()) });
+
+  // Keep meaningful zeroes, unchecked boxes, linked labels and missing
+  // required values with the populated fields. Only fold optional blanks.
+  const isEmpty = ({ field }: typeof visibleFields[number]) => {
+    const value = record?.[field.name];
+    if (!field.isNullable || record?.[`${field.name}Label`]) return false;
+    return value == null || (typeof value === "string" && !value.trim()) || (Array.isArray(value) && !value.length);
+  };
+  const empty = visibleFields.filter(isEmpty);
+  const foldEmpty = empty.length > 0 && empty.length < visibleFields.length;
+  const primary = foldEmpty ? visibleFields.filter((column) => !isEmpty(column)) : visibleFields;
+  const fieldRow = (column: typeof visibleFields[number]) => (
+    <SidePanelField key={column.viewFieldId} field={column.field} record={record} recordId={recordId} onUpdate={onUpdate} />
+  );
 
   // Cards opened from a link carry no name; keep the resolved title so the
   // breadcrumb and the dock can show it once the card is out of view.
@@ -239,8 +261,8 @@ export function RecordTableSidePanel({
               onClick={openActive}
             >
               <ExternalLink size={14} />
-              <span>{activeEntity ? "Open page" : "Open"}</span>
-              <kbd>⌘↵</kbd>
+              <span>{openLabel}</span>
+              <kbd aria-hidden="true">{formatShortcut({ keys: ["Mod", "Enter"] })}</kbd>
             </button>
           )}
         </>
@@ -262,35 +284,32 @@ export function RecordTableSidePanel({
           </section>
         ) : (
           <>
-            <nav className="record-side-panel__tabs" aria-label="Record sidebar tabs">
-              <PanelTabButton active={activeTab === "home"} onClick={() => setActiveTab("home")}>
-                <Home size={15} /> Home
-              </PanelTabButton>
-              <PanelTabButton active={activeTab === "timeline"} onClick={() => setActiveTab("timeline")}>
-                <Clock3 size={15} /> Timeline
-              </PanelTabButton>
-              <PanelTabButton active={activeTab === "notes"} onClick={() => setActiveTab("notes")}>
-                <StickyNote size={15} /> Notes
-              </PanelTabButton>
-            </nav>
+            {(hasTimeline || hasNotes) && (
+              <nav className="record-side-panel__tabs" aria-label="Record sidebar tabs">
+                <PanelTabButton active={activeTab === "home"} onClick={() => setActiveTab("home")}>
+                  <Home size={15} /> Home
+                </PanelTabButton>
+                {hasTimeline && <PanelTabButton active={activeTab === "timeline"} onClick={() => setActiveTab("timeline")}>
+                  <Clock3 size={15} /> Timeline
+                </PanelTabButton>}
+                {hasNotes && <PanelTabButton active={activeTab === "notes"} onClick={() => setActiveTab("notes")}>
+                  <StickyNote size={15} /> Notes
+                </PanelTabButton>}
+              </nav>
+            )}
 
             {activeTab === "home" && details}
 
-            {activeTab === "home" && (
+            {activeTab === "home" && visibleFields.length > 0 && (
               <section className="record-side-panel__widget" aria-labelledby="record-side-panel-fields">
                 <h3 id="record-side-panel-fields">Fields</h3>
-                <div className="record-side-panel__group-title">General</div>
-                <div className="record-side-panel__fields">
-                  {visibleFields.map((column) => (
-                    <SidePanelField
-                      key={column.viewFieldId}
-                      field={column.field}
-                      record={record}
-                      recordId={recordId}
-                      onUpdate={onUpdate}
-                    />
-                  ))}
-                </div>
+                <div className="record-side-panel__fields">{primary.map(fieldRow)}</div>
+                {foldEmpty && (
+                  <details key={recordId} className="record-side-panel__empty-fields">
+                    <summary>{t("recordTable.emptyFields", { count: empty.length })}</summary>
+                    <div className="record-side-panel__fields">{empty.map(fieldRow)}</div>
+                  </details>
+                )}
               </section>
             )}
 
@@ -316,10 +335,9 @@ export function RecordTableSidePanel({
                     icon={<CalendarClock size={15} />}
                     label={timelineLabel(record)}
                   />
-                  <TimelineItem
-                    icon={<Clock3 size={15} />}
-                    label={`Opened in the ${objectMetadata.labelSingular.toLowerCase()} sidebar`}
-                  />
+                  {record?.scheduledAt && (record?.createdAt || record?._creationTime) && (
+                    <TimelineItem icon={<Clock3 size={15} />} label={`Created ${formatPanelDate(record.createdAt ?? record._creationTime)}`} />
+                  )}
                 </div>
               </section>
             )}
@@ -328,7 +346,7 @@ export function RecordTableSidePanel({
               <section className="record-side-panel__widget" aria-labelledby="record-side-panel-notes">
                 <h3 id="record-side-panel-notes">Notes</h3>
                 <div className="record-side-panel__notes">
-                  {record?.notes ? String(record.notes) : "No notes have been added to this record."}
+                  {String(record.notes)}
                 </div>
               </section>
             )}

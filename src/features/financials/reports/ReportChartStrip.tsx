@@ -1,5 +1,7 @@
 import { useMemo } from "react";
 import { ChartCard, FlowBarChart, TimeSeriesChart, type ChartSeries, type ChartTable, type FlowRow, type TimeRow } from "../../../components/charts";
+import { MobileFold } from "../../../components/MobileFold";
+import { useIsMobile } from "../../../lib/useIsMobile";
 import { Money } from "../../../components/Money";
 import { formatDate } from "../../../lib/format";
 import { formatMoney } from "../../../lib/money";
@@ -120,14 +122,22 @@ export function ReportChartStrip({ kind, report }: { kind: BooksReportKind; repo
   const formatValue = useMemo(() => (value: number) => formatMoney(value, { currency }), [currency]);
   const empty = !loading && view.empty;
   const shared = { headingLevel: 3 as const, height: CHART_HEIGHT, loading, empty, emptyMessage: "No periods in this range." };
-  const latest = (key: string) => (view.last ? <LatestStat label={`As at ${formatDate(view.last.end)}`} cents={view.last.values[key] ?? 0} currency={currency} /> : undefined);
+  const isMobile = useIsMobile();
+  const balance = (key: string) => view.last && `${money(view.last.values[key] ?? 0, currency)} · ${formatDate(view.last.end)}`;
+  const net = (rows: FlowRow[]) => {
+    const last = rows[rows.length - 1];
+    return last && `Net ${money(last.inflow - last.outflow, currency)} · ${last.label}`;
+  };
+  const latest = (key: string) => (!isMobile && view.last ? <LatestStat label={`As at ${formatDate(view.last.end)}`} cents={view.last.values[key] ?? 0} currency={currency} /> : undefined);
 
   if (kind === "balance_sheet") {
     return (
       <div className="books-report-charts">
-        <ChartCard {...shared} title="Working capital" subtitle="Current assets less current liabilities at each period end." table={view.workingCapitalTable} actions={latest("workingCapital")}>
-          <TimeSeriesChart data={view.workingCapital} series={[WORKING_CAPITAL]} height={CHART_HEIGHT} includeZero formatValue={formatValue} ariaLabel={view.workingCapitalSummary} />
-        </ChartCard>
+        <MobileFold title="Working capital" summary={balance("workingCapital")}>
+          <ChartCard {...shared} title="Working capital" subtitle="Current assets less current liabilities at each period end." table={view.workingCapitalTable} actions={latest("workingCapital")}>
+            <TimeSeriesChart data={view.workingCapital} series={[WORKING_CAPITAL]} height={CHART_HEIGHT} includeZero formatValue={formatValue} ariaLabel={view.workingCapitalSummary} />
+          </ChartCard>
+        </MobileFold>
       </div>
     );
   }
@@ -135,21 +145,27 @@ export function ReportChartStrip({ kind, report }: { kind: BooksReportKind; repo
   if (kind === "operations") {
     return (
       <div className="books-report-charts">
-        <ChartCard {...shared} title="Revenue and expenses" subtitle="Revenue above the line, expenses below, with the excess (deficiency) for each period." table={view.operationsTable}>
-          <FlowBarChart rows={view.operations} showNet labels={OPERATIONS_LABELS} height={CHART_HEIGHT} formatValue={formatValue} ariaLabel={view.operationsSummary} />
-        </ChartCard>
+        <MobileFold title="Revenue and expenses" summary={net(view.operations)}>
+          <ChartCard {...shared} title="Revenue and expenses" subtitle="Revenue above the line, expenses below, with the excess (deficiency) for each period." table={view.operationsTable}>
+            <FlowBarChart rows={view.operations} showNet labels={OPERATIONS_LABELS} height={CHART_HEIGHT} formatValue={formatValue} ariaLabel={view.operationsSummary} />
+          </ChartCard>
+        </MobileFold>
       </div>
     );
   }
 
   return (
     <div className="books-report-charts books-report-charts--two">
-      <ChartCard {...shared} title="Cash at period end" subtitle="Cash and bank balances at the end of each period." table={view.endingCashTable} actions={latest("ending")}>
-        <TimeSeriesChart data={view.endingCash} series={[ENDING_CASH]} height={CHART_HEIGHT} curve="step" includeZero formatValue={formatValue} ariaLabel={view.endingCashSummary} />
-      </ChartCard>
-      <ChartCard {...shared} title="Cash in and out" subtitle="Money into and out of cash and bank accounts, with the net change." table={view.cashMovesTable}>
-        <FlowBarChart rows={view.cashMoves} showNet labels={CASH_LABELS} height={CHART_HEIGHT} formatValue={formatValue} ariaLabel={view.cashMovesSummary} />
-      </ChartCard>
+      <MobileFold title="Cash at period end" summary={balance("ending")}>
+        <ChartCard {...shared} title="Cash at period end" subtitle="Cash and bank balances at the end of each period." table={view.endingCashTable} actions={latest("ending")}>
+          <TimeSeriesChart data={view.endingCash} series={[ENDING_CASH]} height={CHART_HEIGHT} curve="step" includeZero formatValue={formatValue} ariaLabel={view.endingCashSummary} />
+        </ChartCard>
+      </MobileFold>
+      <MobileFold title="Cash in and out" summary={net(view.cashMoves)}>
+        <ChartCard {...shared} title="Cash in and out" subtitle="Money into and out of cash and bank accounts, with the net change." table={view.cashMovesTable}>
+          <FlowBarChart rows={view.cashMoves} showNet labels={CASH_LABELS} height={CHART_HEIGHT} formatValue={formatValue} ariaLabel={view.cashMovesSummary} />
+        </ChartCard>
+      </MobileFold>
     </div>
   );
 }

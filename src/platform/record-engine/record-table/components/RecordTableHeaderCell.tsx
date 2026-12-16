@@ -240,7 +240,9 @@ export function RecordTableHeaderCell({
         aria-disabled={!sortable || undefined}
       >
         <FieldIcon size={13} className="record-table__header-cell-icon" aria-hidden="true" />
-        <span className="record-table__header-cell-label">{recordField.field.label}</span>
+        <span className="record-table__header-cell-label" data-wrap={/\s/.test(recordField.field.label) || undefined}>
+          {recordField.field.label}
+        </span>
         {sort?.direction === "asc" && <ArrowUp size={11} aria-label="Sorted ascending" />}
         {sort?.direction === "desc" && <ArrowDown size={11} aria-label="Sorted descending" />}
         {isFiltered && <Filter size={11} className="record-table__header-cell-filtered" aria-label="Filtered" />}

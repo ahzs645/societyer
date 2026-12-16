@@ -14,7 +14,7 @@ export type Crumb = {
 
 /**
  * Breadcrumb trail for a detail page. Desktop shows the whole path
- * ("Meetings › Meetings › Board meeting"); phones show just "← Parent".
+ * ("Meetings › Board meeting"). Phones show just "← Parent".
  * The last crumb is the current page (not a link).
  */
 export function Breadcrumbs({ items }: { items: Crumb[] }) {
@@ -87,10 +87,11 @@ export function useRouteBreadcrumbs(
     const label = identity ? routeLabelForOrganization(identity, organization) : entry.label;
     return { label: translateNavLabel(t, label), to: entry.to };
   });
-  // "Meetings › Meetings › …" reads as a stutter: when a section and its list
-  // page share a name, keep only the list page.
+  // When a section and its list share a label or destination, keep the
+  // more specific list link. People and Members can both lead to /members.
   const deduped = crumbs.filter((crumb, index) => {
     const next = crumbs[index + 1];
+    if (crumb.to && crumb.to === next?.to) return false;
     return !(
       next &&
       typeof crumb.label === "string" &&

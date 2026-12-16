@@ -5,7 +5,8 @@ import { aggregateRecordValues, getAvailableAggregateOperationsForFieldType } fr
 import { filterAndSortRecords } from "../src/platform/record-engine/record-table/utils/filterAndSortRecords";
 import { deserializeViewFiltersFromUrl, serializeViewFiltersToUrl } from "../src/platform/record-engine/record-table/utils/viewFilterGroups";
 import { adaptLegacyDataTableView } from "../src/platform/record-engine/record-table/utils/legacyDataTableView";
-import { hydrateHydratedView } from "../src/platform/record-engine/types";
+import { recordCellText, recordCellXlsx } from "../src/platform/record-engine/record-table/utils/recordCellText";
+import { hydrateFieldMetadata, hydrateHydratedView } from "../src/platform/record-engine/types";
 import { filterRecords, parseSearchTerms, suggestSearchCorrection } from "../src/platform/record-engine/record-table/utils/filterRecords";
 import { sortRecords } from "../src/platform/record-engine/record-table/utils/sortRecords";
 import { distinctFieldValues, searchDistinctValues, supportsValuePicker } from "../src/platform/record-engine/record-table/utils/distinctFieldValues";
@@ -20,6 +21,7 @@ import {
 import { withViewGroupBy, getViewGroupBy } from "../src/platform/record-engine/record-table/utils/groupRecords";
 import { buildRowModel, pageRowModel } from "../src/platform/record-engine/record-table/hooks/useRecordTableRowModel";
 import { computeIsDirty, computeIsViewEdited, createRecordTableStore } from "../src/platform/record-engine/record-table/state/recordTableStore";
+import { autoPhoneCardBadgeVaries, autoPhoneCardMeta, planAutoPhoneCard } from "../src/platform/record-engine/record-table/utils/autoPhoneCard";
 
 function field(id: string, name: string, fieldType: FieldType): RecordField {
   const metadata: FieldMetadata = {
@@ -44,6 +46,39 @@ function field(id: string, name: string, fieldType: FieldType): RecordField {
     isVisible: true,
     field: metadata,
   };
+}
+
+// Reopen a workspace created before agreement amounts carried a cents flag.
+{
+  const raw = { name: "valueCents", fieldType: FIELD_TYPES.CURRENCY, isReadOnly: true };
+  const amount = hydrateFieldMetadata(raw, "agreement");
+  assert.equal(recordCellText(amount, 2160000), "21600.00");
+  assert.equal(recordCellXlsx(amount, 2160075), 21600.75);
+  assert.equal(recordCellText(hydrateFieldMetadata(raw, "custom"), 123), "123.00");
+}
+
+// On a phone, avoid repeating the title, preserve a genuine zero amount
+// and prefer a deadline to an audit timestamp, even in a filtered list.
+{
+  const plan = planAutoPhoneCard([
+    field("name", "name", FIELD_TYPES.TEXT),
+    field("status", "status", FIELD_TYPES.SELECT),
+    field("alias", "alias", FIELD_TYPES.TEXT),
+    field("notes", "notes", FIELD_TYPES.TEXT),
+    field("amount", "amount", FIELD_TYPES.CURRENCY),
+    field("created", "createdAt", FIELD_TYPES.DATE_TIME),
+    { ...field("hidden", "expires", FIELD_TYPES.DATE), isVisible: false },
+    field("due", "dueDate", FIELD_TYPES.DATE),
+  ], "name");
+  assert.ok(plan);
+  const invoice = {
+    name: "Hall rent", status: "overdue", alias: "Hall  RENT", notes: "Long description ".repeat(12),
+    amount: 0, createdAt: "2026-01-04", expires: "2026-02-01", dueDate: "2026-03-01",
+  };
+  assert.deepEqual(autoPhoneCardMeta(invoice, plan).map(f => f.name), ["amount", "dueDate"]);
+  assert.deepEqual(autoPhoneCardMeta({ ...invoice, alias: "—", amount: null }, plan).map(f => f.name), ["dueDate"]);
+  assert.equal(autoPhoneCardBadgeVaries([invoice, invoice], plan), true);
+  assert.equal(autoPhoneCardBadgeVaries([{ status: "open" }, { status: "open" }], plan), false);
 }
 
 const columns = [

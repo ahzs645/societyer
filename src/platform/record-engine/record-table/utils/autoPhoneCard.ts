@@ -13,7 +13,7 @@ export type AutoPhoneCardPlan = {
   identifier: FieldMetadata;
   /** First visible status/select-like field, drawn as the cell draws it. */
   badge?: FieldMetadata;
-  /** Visible date fields, in view order; the card shows the first one set. */
+  /** Visible dates, with due dates ahead of audit timestamps. */
   dates: FieldMetadata[];
   /** Visible short text/number fields, best first; the card fills from these. */
   shorts: FieldMetadata[];
@@ -53,7 +53,15 @@ export function planAutoPhoneCard(
     .filter((field) => field.name !== identifierFieldName && !(NAME_PARTS.has(identifierFieldName) && NAME_PARTS.has(field.name)));
   const badge = pickStatusField(rest);
   const others = rest.filter((field) => field !== badge);
-  const dates = others.filter((field) => DATE_TYPES.has(field.fieldType));
+  // Use the user's ordering within each priority. A creation timestamp
+  // should not displace a due date or renewal on the two-fact summary.
+  const datePriority = (name: string) => {
+    if (/due|deadlin|expir|renew/i.test(name)) return 0;
+    if (/^(created|updated|modified|imported|recorded|lastEdited)/i.test(name)) return 2;
+    return 1;
+  };
+  const dates = others.filter((field) => DATE_TYPES.has(field.fieldType))
+    .sort((a, b) => datePriority(a.name) - datePriority(b.name));
   const byType = SHORT_TYPES.flatMap((type) => others.filter((field) => field.fieldType === type));
   const shorts = [...byType.filter((field) => !LONG_TEXT_NAME.test(field.name)), ...byType.filter((field) => LONG_TEXT_NAME.test(field.name))];
   return { identifierFieldName, identifier: identifier.field, badge, dates, shorts };
@@ -101,6 +109,8 @@ export function autoPhoneCardBadgeVaries(records: readonly Record<string, unknow
   const badge = plan.badge;
   if (!badge || records.length < 2) return true;
   const first = badgeKey(records[0][badge.name]);
+  // Even a filtered list must keep exceptional states apparent on each row.
+  if (/overdue|expired|reject|disput|void|past.?due|needs?.?review|review.?required|warning|fail|blocked|cancel|declin|terminated/i.test(first)) return true;
   return records.some((record) => badgeKey(record[badge.name]) !== first);
 }
 
@@ -117,7 +127,21 @@ function isBlank(value: unknown): boolean {
  * preference. Empty fields are skipped so the line never shows "—".
  */
 export function autoPhoneCardMeta(record: Record<string, unknown>, plan: AutoPhoneCardPlan): FieldMetadata[] {
-  const shorts = plan.shorts.filter((field) => !isBlank(record[field.name]));
+  // A title or badge repeated as ordinary text adds no information. Keep
+  // non-text values distinct (a count of 10 is not the same as $10).
+  const normalise = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+  const seen = new Set([normalise(autoPhoneCardTitle(record, plan) ?? "")]);
+  if (plan.badge) seen.add(normalise(recordText(record[plan.badge.name])));
+  const shorts = plan.shorts.filter((field) => {
+    const value = record[field.name];
+    if (field.fieldType === FIELD_TYPES.CURRENCY && value === 0) return true;
+    if (isBlank(value)) return false;
+    if (field.fieldType !== FIELD_TYPES.TEXT || typeof value !== "string") return true;
+    const text = normalise(value);
+    if (seen.has(text) || text === "—" || text === "-" || (LONG_TEXT_NAME.test(field.name) && text.length > 90)) return false;
+    seen.add(text);
+    return true;
+  });
   const date = plan.dates.find((field) => !isBlank(record[field.name]));
   const picked: FieldMetadata[] = [];
   if (shorts[0]) picked.push(shorts[0]);

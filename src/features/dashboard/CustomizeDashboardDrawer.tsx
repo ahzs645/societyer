@@ -10,6 +10,7 @@ import {
   type DashboardModuleId,
   type DashboardPlacement,
 } from "./dashboardLayout";
+import { useIsMobile } from "../../lib/useIsMobile";
 import { Tooltip } from "../../components/Tooltip";
 
 const DEFINITIONS = new Map(DASHBOARD_MODULES.map((module) => [module.id, module]));
@@ -45,6 +46,7 @@ export function CustomizeDashboardDrawer({
   onChange: (layout: DashboardLayout) => void;
   onReset: () => void;
 }) {
+  const phone = useIsMobile();
   const availableSet = new Set(available);
   const rowsFor = (placement: DashboardPlacement, source: DashboardLayout = layout) =>
     source.order.filter((id) => availableSet.has(id) && modulePlacement(source, id) === placement);
@@ -104,7 +106,9 @@ export function CustomizeDashboardDrawer({
       }
     >
       <p className="muted dashboard-customize__intro">
-        Choose the modules you want, then drag them into place. On a handle, ↑ and ↓ reorder and ← and → switch columns.
+        {phone
+          ? "Use the arrows to reorder cards. Phones combine compliance, record continuity and filings under Needs attention. Column choices apply on larger screens."
+          : "Choose the modules you want, then drag them into place. On a handle, ↑ and ↓ reorder and ← and → switch columns."}
       </p>
       {GROUPS.map((group) => {
         const rows = rowsFor(group.placement);

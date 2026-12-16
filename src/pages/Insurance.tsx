@@ -496,6 +496,9 @@ export function InsurancePolicyDetailPage() {
           {renewalError && <p role="alert">{renewalError}</p>}
         </>}
       </Drawer>
+      {policy.insurer && (
+        <p className="insurance-policy-reference">{[kindLabel(policy.kind), policy.policyNumber].filter(Boolean).join(" · ")}</p>
+      )}
       <InsuranceInsightCards policy={policy} />
 
       <div className="insurance-full-layout">
@@ -576,25 +579,33 @@ function InsuranceInsightCards({ policy }: { policy: any }) {
   return (
     <div className="insurance-insights" aria-label="Insurance policy quick answers">
       <div className="insurance-insight-card">
-        <span>What it covers</span>
+        <span>Coverage</span>
         <strong>{policy.coverageCents != null ? insuranceAmount(policy.coverageCents, policy.currency) : `${coverageItems.length} coverage line${coverageItems.length === 1 ? "" : "s"}`}</strong>
-
       </div>
       <div className="insurance-insight-card">
-        <span>Who it covers</span>
-        <strong>{coveredLabel}</strong>
-        {!!policy.additionalInsureds?.length && <small>{policy.additionalInsureds.length} additional insured</small>}
+        <span>Renewal</span>
+        <strong>{policy.renewalDate ? formatDate(policy.renewalDate) : "Not recorded"}</strong>
       </div>
-      <div className="insurance-insight-card">
-        <span>Rooms / COIs</span>
-        <strong>{locations.length || certificates.length ? `${locations.length + certificates.length} record${locations.length + certificates.length === 1 ? "" : "s"}` : "None captured"}</strong>
-
-      </div>
-      <div className="insurance-insight-card">
-        <span>Review state</span>
-        <strong>{openChecks ? `${openChecks} open check${openChecks === 1 ? "" : "s"}` : "No open checks"}</strong>
-        {evidenceCount > 0 && <small>{`${evidenceCount} preserved source${evidenceCount === 1 ? "" : "s"}`}</small>}
-      </div>
+      {(parties.length > 0 || policy.additionalInsureds?.length > 0) && (
+        <div className="insurance-insight-card">
+          <span>Who it covers</span>
+          <strong>{coveredLabel}</strong>
+          {!!policy.additionalInsureds?.length && <small>{policy.additionalInsureds.length} additional insured</small>}
+        </div>
+      )}
+      {(locations.length > 0 || certificates.length > 0) && (
+        <div className="insurance-insight-card">
+          <span>Locations and certificates</span>
+          <strong>{[locations.length > 0 && `${locations.length} location${locations.length === 1 ? "" : "s"}`, certificates.length > 0 && `${certificates.length} certificate${certificates.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</strong>
+        </div>
+      )}
+      {(checks.length > 0 || evidenceCount > 0) && (
+        <div className="insurance-insight-card">
+          <span>Review state</span>
+          <strong>{!checks.length ? "No checks recorded" : openChecks ? `${openChecks} open check${openChecks === 1 ? "" : "s"}` : "No open checks"}</strong>
+          {evidenceCount > 0 && <small>{`${evidenceCount} preserved source${evidenceCount === 1 ? "" : "s"}`}</small>}
+        </div>
+      )}
     </div>
   );
 }
@@ -1381,7 +1392,8 @@ function PolicyHistoryCard({ versions }: { versions: any[] }) {
               <Link to={`/app/insurance/${version._id}`}>{version.policyTermLabel || formatDate(version.startDate)}</Link>
               <Badge tone={statusTone(version.status)}>{version.archivedAtISO ? "Archived" : version.status}</Badge>
               <span>Premium {insuranceAmount(version.premiumCents, version.currency)}</span>
-              <span>Fee {insuranceAmount(version.policyFeeCents, version.currency)} · Total invoiced {insuranceAmount(version.totalCostCents, version.currency)}</span>
+              {version.policyFeeCents != null && <span>Fee {insuranceAmount(version.policyFeeCents, version.currency)}</span>}
+              {version.totalCostCents != null && <span>Total invoiced {insuranceAmount(version.totalCostCents, version.currency)}</span>}
               <span>Coverage {insuranceAmount(version.coverageCents, version.currency)}</span>
               <span>Deductible {insuranceAmount(version.deductibleCents, version.currency)}</span>
               {previous && (previous.currency ?? "") === (version.currency ?? "") && <div style={{ width: "100%" }} className="muted">

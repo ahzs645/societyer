@@ -41,11 +41,23 @@
     gap: 0;
   }
   .meeting-governance-strip__item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: token('s-1');
     border: 0;
     border-bottom: 1px solid token('border');
     border-radius: 0;
     background: transparent;
     padding: token('s-2') 0;
+    > .btn-action {
+      grid-area: 1 / 2 / span 2;
+      min-height: token('tap-target');
+    }
+    .meeting-governance-strip__value .badge {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      height: auto;
+    }
   }
 }
 

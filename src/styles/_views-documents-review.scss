@@ -75,6 +75,30 @@
 .document-file-name {
   overflow-wrap: anywhere;
 }
+.document-quick-access {
+  margin-bottom: token('s-3');
+  border-bottom: 1px solid token('border');
+  > summary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: token('s-2');
+    padding-block: token('s-2');
+    min-height: token('tap-target');
+    font-size: token('fs-sm');
+    cursor: pointer;
+    list-style: none;
+    &::-webkit-details-marker { display: none; }
+    > svg { margin-left: auto; }
+  }
+  &[open] > summary > svg { transform: rotate(180deg); }
+}
+.document-queues-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: token('s-3');
+  margin-bottom: token('s-3');
+}
 .document-queue-link {
   gap: 4px;
   padding: 10px;

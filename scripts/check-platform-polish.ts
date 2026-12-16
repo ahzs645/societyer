@@ -104,6 +104,14 @@ assert.match(moduleGate, /\/app\/settings\?tab=modules/, "a disabled module link
 const mainSource = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 // An embedded plugin's splat route ("procurement-review/*") is its page's route.
 const gatedRoutes = new Map([...mainSource.matchAll(/path="([^"]+)"\s*element=\{withModule\("(\w+)"/g)].map((m) => [`/app/${m[1].replace(/\/\*$/, "")}`, m[2]]));
+// The AI route redirects legacy tool links before rendering its gated page.
+const agentRoute = mainSource.match(/path="([^"]+)"\s*element=\{<AiAgentsRoute\s*\/>\}/);
+if (agentRoute) {
+  const body = mainSource.match(/function AiAgentsRoute\(\)\s*\{([\s\S]*?)\n\}/)?.[1];
+  const gate = body?.match(/return withModule\("(\w+)",\s*<AiAgentsPage\s*\/>\);\s*$/);
+  assert.ok(gate, "AiAgentsRoute must gate the AI agents page after its redirects");
+  gatedRoutes.set(`/app/${agentRoute[1]}`, gate[1]);
+}
 assert.ok(gatedRoutes.size > 20, "found the module-gated routes in main.tsx");
 for (const [path, module] of gatedRoutes) {
   const identity = (ROUTE_IDENTITY as Record<string, { module?: string }>)[path];

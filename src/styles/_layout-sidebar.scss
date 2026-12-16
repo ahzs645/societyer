@@ -288,8 +288,7 @@
   background: token('bg-hover');
 }
 
-/* Drawer nav filter (mobile-only, rendered conditionally) — with ~95 routes,
- * type-to-jump beats scrolling. */
+/* Shared sidebar and drawer navigation filter. */
 .sidebar__nav-filter {
   display: flex;
   align-items: center;
@@ -333,9 +332,10 @@
 .sidebar__nav-filter button:active {
   background: token('bg-hover');
 }
-.sidebar__filter-empty {
-  padding: token('s-2') token('s-3');
-  color: token('text-tertiary');
+.sidebar__filter-status {
+  white-space: normal;
+  padding-inline: token('s-3');
+  color: token('text-secondary');
   font-size: token('fs-sm');
 }
 .app-shell.is-collapsed .sidebar {

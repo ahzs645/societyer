@@ -2711,6 +2711,7 @@ function MeetingDetailWorkspace() {
             <div>
               <MeetingSidebarColumn
                 {...sharedSidebarProps}
+                sourceHeaderText={sourceHeaderText}
                 visiblePanels={meeting.type === "AGM" ? ["details", "agm"] : ["details"]}
               />
               {keepsMinutes && <MeetingGapsPanel meetingId={meeting._id} minutesId={minutes?._id} />}

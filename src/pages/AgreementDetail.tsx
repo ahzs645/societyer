@@ -1,7 +1,7 @@
 import { InsuranceClausePanel } from "../features/insurance/InsuranceClausePanel";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { AlertTriangle, Ban, CheckCircle2, FileSignature, FileText, GitBranch, Pencil, RefreshCcw, Trash2 } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, FileSignature, FileText, GitBranch, GitCompare, Pencil, RefreshCcw, Trash2 } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../convex/_generated/dataModel";
 import { useRecordQuery } from "../hooks/useRecordQuery";
@@ -348,9 +348,14 @@ export function AgreementDetailPage() {
         </section>
 
         <section className="card" aria-labelledby="agreement-documents">
-          <div className="card__head"><h2 className="card__title" id="agreement-documents">Documents</h2></div>
+          <div className="card__head agreement-documents__head">
+            <h2 className="card__title" id="agreement-documents">Documents</h2>
+            <Link className="btn-action" to="/app/agreements/review" state={{ agreementId: agreement._id, societyId: society._id }}>
+              <GitCompare size={14} aria-hidden="true" /> Contract review
+            </Link>
+          </div>
           <div className="card__body col" style={{ gap: 8 }}>
-            {!(data.documents ?? []).length && !agreement.intakeExtractionId && <div className="muted">No documents linked. Edit the agreement to choose the signed copy.</div>}
+            {!(data.documents ?? []).length && !agreement.intakeExtractionId && <div className="muted">No documents linked.{canWrite && " Edit the agreement to choose the signed copy."}</div>}
             {(data.documents ?? []).map((doc: any) => (
               <div key={doc._id} className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                 <FileText size={12} aria-hidden="true" />

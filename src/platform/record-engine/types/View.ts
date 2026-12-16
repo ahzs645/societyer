@@ -203,7 +203,7 @@ export function hydrateView(raw: any): View {
   };
 }
 
-export function hydrateHydratedView(raw: any): HydratedView | null {
+export function hydrateHydratedView(raw: any, objectName?: string): HydratedView | null {
   if (!raw) return null;
   const view = hydrateView(raw.view);
   const columns: RecordField[] = (raw.columns ?? []).map((entry: any) => ({
@@ -214,7 +214,7 @@ export function hydrateHydratedView(raw: any): HydratedView | null {
     isVisible: entry.viewField.isVisible !== false,
     aggregateOperation: entry.viewField.aggregateOperation ?? null,
     viewFieldGroupId: entry.viewField.viewFieldGroupId ? String(entry.viewField.viewFieldGroupId) : null,
-    field: hydrateFieldMetadata(entry.field),
+    field: hydrateFieldMetadata(entry.field, objectName),
   }));
   return { view, columns };
 }

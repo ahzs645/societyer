@@ -248,8 +248,10 @@ export function BankAccountsTable({
           badge={<Badge tone={BANK_ACCOUNT_STATUS_TONE[record.status]}>{record.account.statusLabel}</Badge>}
           meta={[<Money key="balance" cents={record.balanceCents} currency={record.currency} />, record.sourceLabel]}
           detail={[
-            phoneCardRelation(record.account) ?? (record.ledgerAccount || "No ledger account"),
-            pluralize(record.transactionCount, "transaction"),
+            phoneCardRelation(record.account) ?? (
+              record.account.ledgerAccount?.isSelf ? "" : record.ledgerAccount || "No ledger account"
+            ),
+            record.isRestricted ? "Restricted" : "",
           ]}
           recordName={record.name}
           onOpen={open}

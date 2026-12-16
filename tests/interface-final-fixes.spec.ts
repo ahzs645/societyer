@@ -26,6 +26,7 @@ test("a missing record shows its not-found state, not the error boundary (P-O2, 
   // for the profile instead of failing the page (FF-2).
   await page.goto("/demo/app/people-directory/synthetic_missing_person");
   await expect(page.getByText("Person not found in this workspace")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Person profile" })).toBeVisible();
   await page.waitForTimeout(2_000);
   await expect(page.getByRole("alert").filter({ hasText: "Couldn't load this page" })).toHaveCount(0);
   // A page with its own not-found state keeps it.

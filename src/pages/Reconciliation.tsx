@@ -299,6 +299,7 @@ export function ReconciliationPage() {
               the statement balance, less cheques and payments not yet through the bank, plus deposits in transit, must
               equal the book balance.
             </p>
+            <p>The month view uses ledger accounts. Linking or adding a bank account on the Accounts page creates its ledger account automatically.</p>
             <p>Anything unreconciled at year-end is a red flag for the auditor.</p>
           </>
         }

@@ -98,6 +98,7 @@
     "assets": "Assets",
     "grants": "Grants",
     "procurementReview": "Procurement review",
+    "contractReview": "Contract review",
     "agreements": "Agreements",
     "businessRecords": "Business records",
     "reconciliation": "Reconciliation",
@@ -106,6 +107,7 @@
     "treasurer": "Treasurer",
     "meetingTemplates": "Meeting templates",
     "agenda": "Agendas",
+    "siteEvidence": "Site evidence",
     "motionLibrary": "Motion library",
     "workflows": "Workflows",
     "workflowRuns": "Workflow runs",
@@ -116,6 +118,7 @@
     "aiIntake": "AI intake",
     "auditLog": "Audit log",
     "dataExport": "Data export",
+    "agentTools": "Agent tools",
     "aiAgents": "AI agents",
     "apiKeys": "API keys",
     "accounting": "Accounting",
@@ -262,6 +265,10 @@
     "viewAllEntities": "All entities",
     "viewAllEntitiesHint": "Firm-wide portfolio across every entity",
     "noSocieties": "No societies available yet.",
+    "filterNav": "Filter navigation…",
+    "navMatches_zero": "No matching pages",
+    "navMatches_one": "1 result · All areas",
+    "navMatches_other": "{{count}} results · All areas",
     "filterEntities": "Filter entities…",
     "noMatchingEntities": "No matching entities."
   },
@@ -279,7 +286,7 @@
     "darkThemeHint": "Always use dark mode.",
     "modulesTitle": "Modules",
     "modulesSubtitle": "Enable only the parts this organization actually uses.",
-    "modulesHint": "Disabling a module hides its navigation, command-palette entries, public entry points, and guarded routes. Existing data stays in place and becomes available again if you re-enable the module later.",
+    "modulesHint": "Turning off a module hides its pages, shortcuts and public links. Existing records are preserved.",
     "tabWorkspace": "Workspace",
     "tabModules": "Modules",
     "tabRuntime": "Runtime",
@@ -313,9 +320,18 @@
     "irreversible": "Irreversible",
     "sharedViews": "Workspace shared views",
     "demoData": "Demo data",
-    "modulesAccessNote": "Modules are workspace-wide feature switches. User access follows workspace roles.",
+    "modulesAccessNote": "Changes affect the whole workspace. Roles still control access.",
     "modulesOwnerOnly": "Only an Owner or Admin can change these settings.",
     "viewUsersAccess": "View users & access",
+    "searchModules": "Search modules",
+    "clearSearch": "Clear",
+    "moduleResults": "{{shown}} of {{total}} modules",
+    "noModuleResults": "No matching modules. Try another name or page.",
+    "moduleDisabled": "{{label}} is disabled",
+    "moduleDataPreserved": "Existing records are preserved.",
+    "askToEnableModule": "Ask a workspace administrator to enable this module.",
+    "openModuleSettings": "Open module settings",
+    "backToDashboard": "Back to dashboard",
     "moduleIncludes": "Includes: {{items}}"
   },
   "onDeviceAi": {
@@ -384,6 +400,13 @@
     "wipe": "Wipe"
   },
   "recordTable": {
+    "moreColumns_one": "{{count}} more column",
+    "moreColumns_other": "{{count}} more columns",
+    "foldedColumns": "Includes columns folded to fit this screen — {{fields}}",
+    "fewerColumns": "Fewer columns",
+    "openRecord": "Open {{kind}}",
+    "emptyFields_one": "{{count}} empty field",
+    "emptyFields_other": "{{count}} empty fields",
     "allRecords": "All records",
     "saveWorkspaceView": "Save workspace view",
     "workspaceViewMessage": "Everyone in this workspace can use this view, including its filters and search.",
@@ -462,7 +485,7 @@
     },
     "donationReceipts": {
       "label": "Donation receipts",
-      "description": "Receipt issuance, voiding, and receipt history."
+      "description": "Contribution acknowledgements, reviewed official receipt preparation, and receipt history."
     },
     "membershipBilling": {
       "label": "Membership billing",
@@ -470,7 +493,7 @@
     },
     "employees": {
       "label": "Employee register",
-      "description": "Employee records for societies with payroll or staff."
+      "description": "Employee records for organizations with payroll or staff."
     },
     "bills": {
       "label": "Bills and vendors",

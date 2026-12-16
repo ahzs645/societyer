@@ -92,7 +92,7 @@ export function ExternalDocumentSourcesSettingsCard() {
       </div>
       <div className="card__body external-documents__stack">
         <p className="muted">Link files kept in approved external libraries. Societyer keeps a stable reference and the record title you choose. Each reader signs into the source service to access the file.</p>
-        {!moduleEnabled && <p className="notice">External documents are off for this workspace. <Link to="/app/settings?tab=modules">Enable External documents in Modules</Link> to add and open links.</p>}
+        {!moduleEnabled && <p className="notice">External documents are off for this workspace. {canManage ? <Link className="text-link" to="/app/settings?tab=modules#module-externalDocuments">Enable External documents in Modules</Link> : "Ask a workspace administrator to enable the module."}</p>}
         {unavailable && <p className="notice" role="status">{unavailable}</p>}
         {!canManage && <p className="muted">A workspace settings administrator manages document sources.</p>}
         {canRead && sources === undefined && <p className="muted" role="status">Loading document sources…</p>}

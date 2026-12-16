@@ -139,10 +139,6 @@ function MonthCard({
           onOpenPeriod={onOpenPeriod}
         />
       )}
-      <p className="muted recon-month-view__note">
-        Each account here is a ledger account in your chart of accounts; accounts you link or add on the Accounts page get
-        theirs automatically.
-      </p>
     </section>
   );
 }

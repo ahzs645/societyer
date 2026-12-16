@@ -35,6 +35,7 @@ export function MeetingSidebarColumn({
   meeting,
   minutes,
   society,
+  sourceHeaderText,
   visiblePanels = ["details", "export", "quorum", "sources", "transcript", "agm"],
   selectedMinutesExportStyle,
   minutesExportStyle,
@@ -91,6 +92,7 @@ export function MeetingSidebarColumn({
   meeting: any;
   minutes: any;
   society: any;
+  sourceHeaderText?: string;
   visiblePanels?: Array<"details" | "export" | "quorum" | "sources" | "transcript" | "agm">;
   selectedMinutesExportStyle: any;
   minutesExportStyle: MinutesExportStyleId;
@@ -177,15 +179,12 @@ export function MeetingSidebarColumn({
               {isPhone && (meeting.location || meeting.electronic) && <Detail label="Where">{meeting.location || "Online"}</Detail>}
               {meetingDatePrecision(meeting) === "date" && <Detail label="Time">Not recorded (date only)</Detail>}
               {meeting.timeZone && <Detail label="Time zone">{meeting.timeZone}</Detail>}
-              {minutes?.sourceMeetingRecord?.header && (minutes.sourceMeetingRecord.header.dateText || minutes.sourceMeetingRecord.header.locationText) && (
+              {isPhone && sourceHeaderText && (
                 <Detail label="As written in source">
-                  <span className="muted meeting-detail-source-header">
-                    {[minutes.sourceMeetingRecord.header.dateText, minutes.sourceMeetingRecord.header.locationText].filter(Boolean).join(" · ")}
-                  </span>
+                  <span className="muted meeting-detail-source-header">{sourceHeaderText}</span>
                 </Detail>
               )}
               <Detail label="Electronic">{meeting.electronic ? "Yes" : "No"}</Detail>
-              <Detail label="Notice sent">{meeting.noticeSentAt ? formatDate(meeting.noticeSentAt) : "—"}</Detail>
               {/* Quorum is part of formal minutes; notes and no-write-up meetings don't record it. */}
               {keepsMinutes && (
                 <>

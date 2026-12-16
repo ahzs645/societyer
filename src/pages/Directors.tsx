@@ -11,6 +11,7 @@ import { useRevealOnFieldLeave } from "../hooks/useRevealOnFieldLeave";
 import { useSociety } from "../hooks/useSociety";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { Badge, Drawer, Field, Flag, InspectorNote } from "../components/ui";
+import { InfoPopover } from "../components/InfoPopover";
 import { SourceProvenanceButton } from "../components/SourceProvenanceButton";
 import { directorProblems, directorTermLapsed, eligibilityScopeFor, roleHolderEligibility, sharedOfficeWarnings } from "../../shared/registerValidation";
 import { CustomFieldsPanel } from "../components/CustomFieldsPanel";
@@ -54,7 +55,7 @@ import {
   type ConsentRegisterRow,
   type DirectorConsentStateRow,
 } from "../features/people/DirectorConsentSection";
-import { describeUnverifiedConsents, unverifiedConsentSentence, type DirectorConsentState } from "../../shared/directorConsentRecords";
+import { unverifiedConsentSentence, type DirectorConsentState } from "../../shared/directorConsentRecords";
 
 const CURRENT_DIRECTORS_VIEW = "Current directors";
 
@@ -362,7 +363,6 @@ export function DirectorsPage() {
           label="Consent verified"
           value={directorsLoaded && consentStatesLoaded ? `${active.length - missingConsent.length}/${active.length}` : "—"}
           tone={directorsLoaded && missingConsent.length ? "warn" : undefined}
-          sub={!directorsLoaded || !consentStatesLoaded ? undefined : missingConsent.length ? describeUnverifiedConsents(activeConsentStates) : "Every active director's consent basis is verified."}
         />
         <StatTile
           label="Change of directors"
@@ -391,7 +391,8 @@ export function DirectorsPage() {
                 </>
               }
             >
-              {unverifiedConsentText} {directorProfile.consentRule}
+              {unverifiedConsentText}{" "}
+              <InfoPopover label="How director consent is recorded">{directorProfile.consentRule}</InfoPopover>
             </Flag>
           )}
         </div>

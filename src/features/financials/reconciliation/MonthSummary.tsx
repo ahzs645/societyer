@@ -115,20 +115,26 @@ export function MonthSummary({
         </div>
       </div>
 
-      <dl className="recon-month-summary__figures">
-        <div className="recon-figure recon-figure--computed">
-          <dt>Reconciled balance</dt>
-          <dd>{period ? <Money cents={period.clearedBalanceCents} /> : <span className="muted">—</span>}</dd>
-        </div>
-        <div className="recon-figure">
-          <dt>{period ? "Statement ending balance" : "Feed balance at month end"}</dt>
-          <dd><Money cents={period ? period.endingBalanceCents : detail.feedEndingBalanceCents} /></dd>
-        </div>
-        <div className={`recon-figure recon-figure--difference${period ? (balanced ? " is-zero" : " is-off") : ""}`}>
-          <dt>Difference</dt>
-          <dd>{period ? <Money cents={period.differenceCents} signDisplay="exceptZero" /> : <span className="muted">No statement yet</span>}</dd>
-        </div>
-      </dl>
+      {period ? (
+        <dl className="recon-month-summary__figures">
+          <div className="recon-figure recon-figure--computed">
+            <dt>Reconciled balance</dt>
+            <dd><Money cents={period.clearedBalanceCents} /></dd>
+          </div>
+          <div className="recon-figure">
+            <dt>Statement ending balance</dt>
+            <dd><Money cents={period.endingBalanceCents} /></dd>
+          </div>
+          <div className={`recon-figure recon-figure--difference${balanced ? " is-zero" : " is-off"}`}>
+            <dt>Difference</dt>
+            <dd><Money cents={period.differenceCents} signDisplay="exceptZero" /></dd>
+          </div>
+        </dl>
+      ) : (
+        <p className="recon-month-summary__feed">
+          Feed balance at {formatDate(detail.end)} <Money cents={detail.feedEndingBalanceCents} />
+        </p>
+      )}
 
       <div className="recon-banner__foot">
         {period && !exactMonth && <span>Statement covers {formatPeriodRange(period.startDate, period.endDate)}.</span>}
@@ -153,7 +159,7 @@ export function MonthSummary({
                 : `Not ready to auto-reconcile: ${auto.reason}`}
           </span>
         )}
-        {!period && <span>Start a reconciliation for this month with the ending balance on your bank statement. The feed shows {formatMoney(detail.feedEndingBalanceCents)} at {formatDate(detail.end)}.</span>}
+        {!period && <span>{canWrite ? "Use your bank statement’s ending balance to start reconciliation." : "No statement yet."}</span>}
       </div>
     </section>
   );

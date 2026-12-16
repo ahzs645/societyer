@@ -3,27 +3,29 @@
 
 /* Compliance flags */
 .flag { display: flex; gap: token('s-2'); padding: token('s-2') 10px; border-radius: token('r-sm'); font-size: token('fs-md'); align-items: flex-start; }
-.flag--ok { background: token('success-soft'); color: token('success'); }
-.flag--warn { background: token('warn-soft'); color: token('warn'); }
-.flag--err { background: token('danger-soft'); color: token('danger'); }
+.flag--ok { background: token('success-soft'); color: token('success-text'); }
+.flag--warn { background: token('warn-soft'); color: token('warn-text'); }
+.flag--err { background: token('danger-soft'); color: token('danger-text'); }
 /* A status note, not a pass or a gap ("isn't incorporated yet"). */
 .flag--info { background: token('bg-subtle'); color: token('text-secondary'); }
 .flag > svg { width: 14px; height: 14px; flex-shrink: 0; margin-top: 2px; }
 /* Still listed and counted, but snoozed: neutral box, the icon keeps the level's colour. */
 .flag--muted { background: token('bg-subtle'); color: token('text-secondary'); }
-.flag--muted.flag--warn > svg { color: token('warn'); }
-.flag--muted.flag--err > svg { color: token('danger'); }
+.flag--muted.flag--warn > svg { color: token('warn-text'); }
+.flag--muted.flag--err > svg { color: token('danger-text'); }
 
 /* Citation chips follow the flag text on the same line when there's room,
  * and only wrap underneath when there isn't. */
 .flag__body { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; flex: 1; }
-.flag__text { min-width: 0; flex: 0 1 auto; }
+.flag__text { min-width: 0; flex: 0 1 auto; line-height: 1.4; overflow-wrap: anywhere; }
+.flag--has-actions:not(.flag--muted) .flag__text { color: token('text-primary'); }
+.flag__citations, .flag__actions { max-width: 100%; }
 .flag__citations { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 
 /* A flag's buttons sit inside its box at the trailing edge, so the alert and
  * its fix read as one unit. Tighter vertical padding keeps the row about as
  * tall as a plain flag once the button is in it. */
-.flag--has-actions { align-items: center; flex-wrap: wrap; padding-block: 4px; padding-right: 4px; }
+.flag--has-actions { align-items: center; flex-wrap: wrap; padding: token('s-2') token('s-3'); border-radius: token('r-md'); }
 /* The buttons drop under the text only when the text would get too narrow. */
 .flag--has-actions > .flag__body { flex: 1 1 14em; }
 .flag--has-actions > svg { margin-top: 0; }
@@ -1051,4 +1053,27 @@
 @media (max-width: 560px) {
   .settings-section__row:not(.settings-section__row--pair) { grid-template-columns: minmax(0, 1fr); }
   .settings-section__row--action { grid-template-columns: minmax(0, 1fr) auto; }
+}
+
+// Unfiltered empty evidence sections should not push populated registers
+// below multiple unused toolbars. The disclosure retains the setup links.
+.register-empty {
+  margin-bottom: token('s-3');
+  > summary {
+    padding: token('s-3');
+    cursor: pointer;
+    min-height: token('tap-target');
+    .muted { font-size: token('fs-sm'); margin-inline-start: token('s-2'); }
+  }
+}
+.obligations-review-note {
+  display: flex;
+  align-items: flex-start;
+  gap: token('s-2');
+  margin-block: token('s-2') token('s-3');
+  color: token('text-secondary');
+  font-size: token('fs-sm');
+  line-height: 1.45;
+  > .badge { flex-shrink: 0; }
+  > :last-child { min-width: 0; }
 }

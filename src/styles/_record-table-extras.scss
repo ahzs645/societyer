@@ -868,3 +868,41 @@
     padding-inline: token('s-4');
   }
 }
+
+// A folded cell must not leave invisible links or menu buttons in the tab order.
+.record-table__cell--collapsed,
+.record-table__header-cell--collapsed,
+.record-table__footer-cell--collapsed,
+.record-table__group-cell--collapsed {
+  visibility: hidden;
+}
+
+.record-table__toolbar-button.record-table__column-fit {
+  color: token('accent-text');
+  white-space: nowrap;
+}
+
+// Prefer the name and sort state to a repeated field-type icon on tight headers.
+@media (min-width: 761px) {
+  .record-table__header-cell-button {
+    container-type: inline-size;
+    width: 100%;
+  }
+  .record-table__header-cell--numeric .record-table__header-cell-button {
+    justify-content: flex-end;
+  }
+  @container (max-width: 115px) {
+    .record-table__header-cell-icon { display: none; }
+    .record-table__header-cell-label[data-wrap] {
+      display: -webkit-box;
+      overflow-wrap: normal;
+      word-break: normal;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      line-height: 1.15;
+      white-space: normal;
+      text-align: start;
+    }
+  }
+}

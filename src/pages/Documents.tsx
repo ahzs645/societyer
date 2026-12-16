@@ -26,7 +26,7 @@ import { Select } from "../components/Select";
 import { useConfirm } from "../components/Modal";
 import { useToast } from "../components/Toast";
 import type { MenuSection } from "../components/Menu";
-import { Plus, Trash2, Flag as FlagIcon, Upload, Download, FolderOpen, History, BookOpen, ClipboardCheck, MessageSquare, Copy, Layers, FileSearch, Lock, Link2, ExternalLink, Unlink, RefreshCw } from "lucide-react";
+import { Plus, ChevronDown, Trash2, Flag as FlagIcon, Upload, Download, FolderOpen, History, BookOpen, ClipboardCheck, MessageSquare, Copy, Layers, FileSearch, Lock, Link2, ExternalLink, Unlink, RefreshCw } from "lucide-react";
 import { formatDate, formatDateTime, pluralize } from "../lib/format";
 import { DocumentVersionsDrawer } from "../components/DocumentVersions";
 import { useDocumentUpload } from "../hooks/useDocumentUpload";
@@ -608,10 +608,8 @@ type DocumentQueueSet = { recent: QueueDocument[]; actionRequired: QueueDocument
 type QueueId = "action" | "recent" | "progress";
 
 /**
- * Quick access: recent documents, documents needing action, and work in
- * progress. A document needing action is listed there only, not again under
- * Recent. Phones show one card with a tab per queue (needing action first)
- * instead of three stacked cards under a stacked "Quick access" heading.
+ * Lead with the register. Keep the action count in view while the queues are
+ * closed. A document needing action is omitted from Recent.
  */
 function DocumentQueues({ queues }: { queues: DocumentQueueSet }) {
   const isMobile = useIsMobile();
@@ -624,34 +622,40 @@ function DocumentQueues({ queues }: { queues: DocumentQueueSet }) {
     progress: { title: "Work in progress", tab: "In progress", icon: <ClipboardCheck size={14} />, documents: queues.workInProgress, empty: "Nothing awaiting review." },
   };
   const [chosen, setChosen] = useState<QueueId | null>(null);
-  const active: QueueId = chosen ?? (queues.actionRequired.length > 0 ? "action" : "recent");
-
-  if (isMobile) {
-    const list = lists[active];
-    return (
-      <section className="card document-queue-card document-queues-tabs" aria-label="Quick access">
-        <Tabs<QueueId>
-          tabRoles
-          ariaLabel="Quick access"
-          value={active}
-          onChange={setChosen}
-          items={(["action", "recent", "progress"] as const).map((id) => ({ id, label: lists[id].tab, count: lists[id].documents.length || null }))}
-        />
-        <DocumentQueueList key={active} documents={list.documents} empty={list.empty} panelLabel={list.title} />
-      </section>
-    );
-  }
+  const ids: QueueId[] = ["action", "recent", "progress"];
+  const populated = ids.filter((id) => lists[id].documents.length);
+  if (!populated.length) return null;
+  const active = chosen ?? populated[0];
+  const current = lists[active];
 
   return (
-    <>
-      <h2 className="card__title" style={{ marginBottom: 8 }}>Quick access</h2>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: 12, marginBottom: 16 }}>
-        {(["recent", "action", "progress"] as const).map((id) => (
-          <DocumentQueueCard key={id} title={lists[id].title} icon={lists[id].icon} documents={lists[id].documents} empty={lists[id].empty} />
+    <details className="document-quick-access">
+      <summary>
+        <strong>Quick access</strong>
+        {(isMobile ? populated.slice(0, 1) : populated).map((id) => (
+          <Badge key={id} tone={id === "action" ? "warn" : "neutral"}>{lists[id].tab} {lists[id].documents.length}</Badge>
         ))}
-      </div>
-      <div className="hr" style={{ marginBottom: 16 }} />
-    </>
+        <ChevronDown size={16} aria-hidden="true" />
+      </summary>
+      {isMobile ? (
+        <section className="card document-queue-card document-queues-tabs" aria-label="Quick access">
+          <Tabs<QueueId>
+            tabRoles
+            ariaLabel="Quick access"
+            value={active}
+            onChange={setChosen}
+            items={ids.map((id) => ({ id, label: lists[id].tab, count: lists[id].documents.length || null }))}
+          />
+          <DocumentQueueList key={active} documents={current.documents} empty={current.empty} panelLabel={current.title} />
+        </section>
+      ) : (
+        <div className="document-queues-grid">
+          {populated.map((id) => (
+            <DocumentQueueCard key={id} title={lists[id].title} icon={lists[id].icon} documents={lists[id].documents} empty={lists[id].empty} />
+          ))}
+        </div>
+      )}
+    </details>
   );
 }
 
@@ -699,8 +703,10 @@ function DocumentQueueList({ documents, empty, panelLabel }: { documents: QueueD
           </div>
         </Link>
       ))}
-      {documents.length > shown.length && (
-        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setExpanded(true)}>Show {documents.length - shown.length} more</button>
+      {documents.length > 3 && (
+        <button type="button" className="btn btn--ghost btn--sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? "Show less" : `Show ${documents.length - shown.length} more`}
+        </button>
       )}
       {documents.length === 0 && <div className="muted">{empty}</div>}
     </div>

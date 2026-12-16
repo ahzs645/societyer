@@ -104,7 +104,14 @@
 .recon-month-view__account { flex: 1 1 260px; max-width: 420px; min-width: 0; }
 .recon-month-view__year { flex: 0 0 110px; }
 .recon-month-view__balance { margin-left: auto; font-size: token(fs-sm); }
-.recon-month-view__note { margin: token(s-3) 0 0; font-size: token(fs-xs); }
+.recon-month-summary__feed {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: token(s-1) token(s-2);
+  margin: token(s-3) 0 0;
+  .money { font-weight: token(fw-semibold); }
+}
 
 .recon-month-strip {
   display: grid;

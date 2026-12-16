@@ -98,6 +98,7 @@
     "assets": "Actifs",
     "grants": "Subventions",
     "procurementReview": "Revue des appels d'offres",
+    "contractReview": "Examen de contrat",
     "agreements": "Ententes",
     "businessRecords": "Registres d’entreprise",
     "reconciliation": "Rapprochement",
@@ -106,6 +107,7 @@
     "treasurer": "Trésorier",
     "meetingTemplates": "Modèles de réunion",
     "agenda": "Ordres du jour",
+    "siteEvidence": "Pièces justificatives du site",
     "motionLibrary": "Bibliothèque de motions",
     "workflows": "Flux de travail",
     "workflowRuns": "Exécutions de flux",
@@ -116,6 +118,7 @@
     "aiIntake": "Intégration assistée par IA",
     "auditLog": "Journal d'audit",
     "dataExport": "Exportation des données",
+    "agentTools": "Outils des agents",
     "aiAgents": "Agents IA",
     "apiKeys": "Clés API",
     "accounting": "Comptabilité",
@@ -262,6 +265,10 @@
     "viewAllEntities": "Toutes les entités",
     "viewAllEntitiesHint": "Portefeuille du cabinet, toutes entités confondues",
     "noSocieties": "Aucune société disponible pour le moment.",
+    "filterNav": "Filtrer la navigation…",
+    "navMatches_zero": "Aucune page correspondante",
+    "navMatches_one": "1 résultat · Toutes les sections",
+    "navMatches_other": "{{count}} résultats · Toutes les sections",
     "filterEntities": "Filtrer les entités…",
     "noMatchingEntities": "Aucune entité correspondante."
   },
@@ -279,7 +286,7 @@
     "darkThemeHint": "Toujours utiliser le mode sombre.",
     "modulesTitle": "Modules",
     "modulesSubtitle": "Activez seulement les parties réellement utilisées par cette organisation.",
-    "modulesHint": "Désactiver un module masque sa navigation, ses entrées dans la palette de commandes, ses points d'entrée publics et ses routes protégées. Les données existantes restent en place et redeviennent disponibles si vous réactivez le module plus tard.",
+    "modulesHint": "Désactiver un module masque ses pages, ses raccourcis et ses liens publics. Les données existantes sont conservées.",
     "tabWorkspace": "Espace de travail",
     "tabModules": "Modules",
     "tabRuntime": "Exécution",
@@ -313,9 +320,18 @@
     "irreversible": "Irréversible",
     "sharedViews": "Vues partagées de l'espace de travail",
     "demoData": "Données de démonstration",
-    "modulesAccessNote": "Les modules s'appliquent à tout l'espace de travail. L'accès des utilisateurs suit les rôles de l'espace de travail.",
+    "modulesAccessNote": "Ces choix s’appliquent à tout l’espace de travail. Les rôles continuent de gérer les accès.",
     "modulesOwnerOnly": "Seul un propriétaire ou un administrateur peut modifier ces paramètres.",
     "viewUsersAccess": "Voir les utilisateurs et les accès",
+    "searchModules": "Rechercher un module",
+    "clearSearch": "Effacer",
+    "moduleResults": "{{shown}} sur {{total}} modules",
+    "noModuleResults": "Aucun module trouvé. Essayez un autre nom ou une autre page.",
+    "moduleDisabled": "Module désactivé — {{label}}",
+    "moduleDataPreserved": "Les données existantes sont conservées.",
+    "askToEnableModule": "Demandez à un administrateur de l’espace de travail d’activer ce module.",
+    "openModuleSettings": "Paramètres du module",
+    "backToDashboard": "Retour au tableau de bord",
     "moduleIncludes": "Comprend : {{items}}"
   },
   "onDeviceAi": {
@@ -384,6 +400,13 @@
     "wipe": "Effacer"
   },
   "recordTable": {
+    "moreColumns_one": "{{count}} colonne de plus",
+    "moreColumns_other": "{{count}} colonnes de plus",
+    "foldedColumns": "Comprend les colonnes masquées pour cet écran — {{fields}}",
+    "fewerColumns": "Moins de colonnes",
+    "openRecord": "Ouvrir la fiche ({{kind}})",
+    "emptyFields_one": "{{count}} champ vide",
+    "emptyFields_other": "{{count}} champs vides",
     "allRecords": "Tous les enregistrements",
     "saveWorkspaceView": "Enregistrer une vue partagée",
     "workspaceViewMessage": "Tout le monde dans cet espace peut utiliser cette vue, y compris ses filtres et sa recherche.",
@@ -462,7 +485,7 @@
     },
     "donationReceipts": {
       "label": "Reçus de dons",
-      "description": "Émission, annulation et historique des reçus."
+      "description": "Accusés de réception des contributions, préparation et vérification des reçus officiels et historique des reçus."
     },
     "membershipBilling": {
       "label": "Facturation des adhésions",
@@ -470,7 +493,7 @@
     },
     "employees": {
       "label": "Registre des employés",
-      "description": "Dossiers des employés pour les sociétés qui ont une paie ou du personnel."
+      "description": "Dossiers des employés pour les organisations qui ont une paie ou du personnel."
     },
     "bills": {
       "label": "Factures fournisseurs et fournisseurs",

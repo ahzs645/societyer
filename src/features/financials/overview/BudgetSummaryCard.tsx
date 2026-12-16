@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { InfoPopover } from "../../../components/InfoPopover";
 import { Money } from "../../../components/Money";
+import { useIsMobile } from "../../../lib/useIsMobile";
 import { formatDate } from "../../../lib/format";
 import { largestBudgetDifferences } from "../../../../shared/boardReport";
 import type { AccountingBasis } from "../../../../shared/booksReports";
@@ -28,6 +29,7 @@ export function BudgetSummaryCard({ societyId, year, today, basis, currency, fis
   currency: string;
   fiscalYearEnd: string | null | undefined;
 }) {
+  const isMobile = useIsMobile();
   const end = year ? (today < year.end && today >= year.start ? today : year.end) : "";
   const ranges = useMemo(() => (year ? [{ id: RANGE, label: `FY ${year.label} to date`, start: year.start, end }] : []), [year, end]);
   const annual = useMemo(() => (year ? { start: year.start, end: year.end, label: `FY ${year.label}` } : null), [year]);
@@ -87,8 +89,8 @@ export function BudgetSummaryCard({ societyId, year, today, basis, currency, fis
               })}
             </dl>
             {largest.length > 0 && (
-              <>
-                <h3 className="budget-summary__heading">Largest differences</h3>
+              <details className="disclosure" open={!isMobile}>
+                <summary className="budget-summary__heading">Largest differences ({largest.length})</summary>
                 <ul className="budget-summary__list">
                   {largest.map((row) => (
                     <li key={row.id} className="budget-summary__row">
@@ -100,7 +102,7 @@ export function BudgetSummaryCard({ societyId, year, today, basis, currency, fis
                     </li>
                   ))}
                 </ul>
-              </>
+              </details>
             )}
             <div className="owed-card__foot">
               <Link to="/app/financials/budgets">Budgets</Link>

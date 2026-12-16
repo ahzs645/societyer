@@ -293,7 +293,15 @@ test("business records preserve linked notices and director consent history afte
   await runRowAction(recordRows(page).filter({ hasText: "Given" }), "Revise record");
   await date(page, page, "Received on", "2026-02-03");
   await page.getByRole("button", { name: "Save record" }).click();
-  await expect(page.getByText("2026-02-03", { exact: true })).toBeVisible();
+  // On the phone, the decision stays visible and the receipt date is in
+  // the same record's supporting details.
+  const current = recordRows(page).filter({ hasText: "Given" });
+  const details = current.locator(".business-record-summary summary");
+  if (page.viewportSize()!.width <= 760) {
+    await expect(details).toContainText("Record details");
+    await details.click();
+  }
+  await expect(current.getByText("2026-02-03", { exact: true })).toBeVisible();
   await page.reload();
   // The Checkbox draws its own box over the native input: click the label.
   await page.getByText("Show previous versions", { exact: true }).click();

@@ -56,9 +56,9 @@ export function AgreementsPage() {
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState("");
   const [converting, setConverting] = useState(false);
-  const [quick, setQuick] = useState<QuickFilter>(() => (["active", "expiring", "review", "warnings"].includes(params.get("filter") ?? "") ? (params.get("filter") as QuickFilter) : "all"));
+  const filter = params.get("filter");
+  const quick = filter === "active" || filter === "expiring" || filter === "review" || filter === "warnings" ? filter : "all";
   const setQuickFilter = (value: QuickFilter) => {
-    setQuick(value);
     const next = new URLSearchParams(params);
     if (value === "all") next.delete("filter");
     else next.set("filter", value);
@@ -86,23 +86,21 @@ export function AgreementsPage() {
     signing: row.signing ? (row.signing.status === "warning" ? "Check signing authority" : row.signing.status === "ok" ? "Satisfied" : row.signing.status === "no_tiers" ? "No tiers on record" : "No value") : "",
   })), [agreements]);
 
-  const filtered = useMemo(() => records.filter((row) => {
-    if (quick === "active" && !["active", "negotiating"].includes(row.effectiveStatus)) return false;
-    if (quick === "expiring" && !row.expiringSoon) return false;
-    if (quick === "review" && row.reviewStatus !== "NeedsReview") return false;
-    if (quick === "warnings" && !row.signingWarning) return false;
-    return true;
-  }), [records, quick]);
+  // Each tile counts the same records it shows when selected.
+  const groups = useMemo(() => ({
+    all: records,
+    active: records.filter((row) => row.effectiveStatus === "active"),
+    expiring: records.filter((row) => row.expiringSoon),
+    warnings: records.filter((row) => row.signingWarning),
+    review: records.filter((row) => row.reviewStatus === "NeedsReview"),
+  }), [records]);
 
   if (society === undefined) return <PageLoading />;
   if (society === null) return <SeedPrompt />;
 
-  const all = records;
-  const active = all.filter((row) => row.effectiveStatus === "active");
-  const expiring = all.filter((row) => row.expiringSoon);
+  const { all, active, expiring, warnings, review: needsReview } = groups;
+  const filtered = groups[quick];
   const overdue = all.reduce((sum, row) => sum + (row.overdueObligations ?? 0), 0);
-  const warnings = all.filter((row) => row.signingWarning);
-  const needsReview = all.filter((row) => row.reviewStatus === "NeedsReview");
 
   const save = async (form: AgreementFormValue) => {
     setSaving(true);
@@ -140,7 +138,7 @@ export function AgreementsPage() {
         if (!result.created) break;
       }
       toast.success(`${created} draft agreement${created === 1 ? "" : "s"} created`, `From ${sources} source file${sources === 1 ? "" : "s"}; ${resolved} system gap${resolved === 1 ? "" : "s"} resolved. Filter by "Needs review" to go through them.`);
-      setQuick("review");
+      setQuickFilter("review");
     } catch (error) {
       toast.error("Could not convert the gaps", error instanceof Error ? error.message : "Please try again.");
     } finally {

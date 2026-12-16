@@ -2573,7 +2573,7 @@ export const RECORD_TABLE_OBJECTS: SeedObject[] = [
         },
       },
       { name: "term", label: "Term", fieldType: FIELD_TYPES.TEXT, icon: "CalendarClock", isReadOnly: true },
-      { name: "valueCents", label: "Value", fieldType: FIELD_TYPES.CURRENCY, icon: "DollarSign", isReadOnly: true },
+      { name: "valueCents", label: "Value", fieldType: FIELD_TYPES.CURRENCY, icon: "DollarSign", isReadOnly: true, config: { isCents: true, currencyField: "currency" } },
       { name: "renewalDue", label: "Renewal due", fieldType: FIELD_TYPES.DATE, icon: "CalendarClock", isReadOnly: true },
       { name: "signing", label: "Signing authority", fieldType: FIELD_TYPES.TEXT, icon: "ShieldAlert", isReadOnly: true },
       {

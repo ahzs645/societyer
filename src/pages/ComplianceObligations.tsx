@@ -527,7 +527,7 @@ export function ComplianceObligationsPage() {
         title="Compliance obligations"
         icon={<ClipboardList size={16} />}
         iconColor="green"
-        subtitle={`Nominal dates computed from draft rule packs for ${jurisdictionCopy.entityLabel} workspaces.`}
+        info={<p>These nominal dates come from the active rule packs for {jurisdictionCopy.entityLabel} workspaces. Check the calendar before relying on a date.</p>}
         actions={
           <>
             <button type="button" className="btn-action" onClick={exportFindings} disabled={!obligationRecords.length}>
@@ -540,12 +540,13 @@ export function ComplianceObligationsPage() {
         }
       />
 
-      <p className="muted" role="status">
+      <div className="obligations-review-note" role="status">
+        {sharedRuleStatus && <Badge tone={ruleStatusTone(sharedRuleStatus)}>{sharedRuleStatus === "draft" ? "Draft rules" : ruleStatusLabel(sharedRuleStatus)}</Badge>}
         <ExpandableText lines={6} phoneLines={2} label="the review note">
           These calculated dates require review of statutory holidays, the applicable location, filing-office closures and submission-channel rules.
           A rule-pack or workflow review does not establish the final legal deadline. Filing completion is recorded separately from its timeliness.
         </ExpandableText>
-      </p>
+      </div>
 
       <div className="stat-grid" style={{ marginBottom: 16 }}>
         <StatTile label="Active packs" value={packs.length} />
@@ -564,13 +565,7 @@ export function ComplianceObligationsPage() {
 
 
       <section className="card">
-        <div className="card__head">
-          <div>
-            <h2 className="card__title">Obligation results</h2>
-            <span className="card__subtitle">Nominal dates and sources; legal calendar review is separate.</span>
-          </div>
-          {sharedRuleStatus && <Badge tone={ruleStatusTone(sharedRuleStatus)}>{sharedRuleStatus === "draft" ? "Draft rules" : ruleStatusLabel(sharedRuleStatus)}</Badge>}
-        </div>
+        <h2 className="sr-only">Obligation results</h2>
         <RecordListTable<ObligationRecord>
           variant="card"
           table={OBLIGATIONS}
@@ -632,15 +627,23 @@ export function ComplianceObligationsPage() {
             return undefined;
           }}
           renderPhoneCard={(row, { field, selecting }) => {
+            const citations = selecting ? [] : row.ruleFinding?.citations.slice(0, 2) ?? [];
             return (
-              <RecordTablePhoneCard
-                title={row.obligation.title}
-                wrapTitle
-                badge={field("status")}
-                meta={[formatDate(row.obligation.dueDate), `Nominal · ${relative(row.obligation.dueDate)}`]}
-                detail={[[REQUIREMENT_BASIS_LABEL[row.basis], row.contextSummary].filter(Boolean).join(" · "), row.obligation.authority.displayCitation]}
-                selecting={selecting}
-              />
+              <div className="obligation-phone-card">
+                <RecordTablePhoneCard
+                  title={row.obligation.title}
+                  wrapTitle
+                  badge={field("status")}
+                  meta={[formatDate(row.obligation.dueDate), `Nominal · ${relative(row.obligation.dueDate)}`]}
+                  detail={[[REQUIREMENT_BASIS_LABEL[row.basis], row.contextSummary].filter(Boolean).join(" · "), !citations.length && row.obligation.authority.displayCitation]}
+                  selecting={selecting}
+                />
+                {citations.length > 0 && (
+                  <div className="obligation-phone-card__sources">
+                    {citations.map((source) => <CitationBadge key={source.sourceId} reference={source} />)}
+                  </div>
+                )}
+              </div>
             );
           }}
           renderRowActions={(record) => {

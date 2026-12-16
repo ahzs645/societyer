@@ -36,7 +36,7 @@ export function DashboardPhoneLayout({
   attention: ReactNode;
   disclosures: Partial<Record<DashboardModuleId, DashboardDisclosure>>;
 }) {
-  const lead = LEAD_MODULES.filter((id) => modules.includes(id));
+  const lead = modules.filter((id) => LEAD_MODULES.includes(id));
   const showAttention = modules.some((id) => ATTENTION_MODULES.has(id));
   const rest = modules.filter((id) => !LEAD_MODULES.includes(id) && !ATTENTION_MODULES.has(id));
   return (

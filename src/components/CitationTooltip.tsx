@@ -1,27 +1,9 @@
-/**
- * CitationTooltip
- * ---------------
- * Hover/focus popover that surfaces a regulatory citation — the rule's
- * source label, the exact quoted text of the section, a caveat where one
- * applies, and a deep link out to the authoritative source (BC Laws,
- * justice.gc.ca, CRA, etc.).
- *
- * Designed to live next to compliance UI like <Flag>, where the surface
- * copy summarises an issue ("No PIPA privacy policy on file.") and the
- * citation chip lets the user jump from "what is wrong" to "here is the
- * rule that says so."
- *
- * Why not reuse <Tooltip>?
- *   The shared <Tooltip> uses `pointer-events: none` so content is read-only
- *   — you can't click a link inside it. This component uses a portal
- *   popover with a close timer, matching the hoverable "Cite" pattern from
- *   the nutrition webapp at /Users/ahmadjalil/Downloads/home-project/webapp.
- */
-
+/** Citation previews stay local. Only the explicit source links leave the app. */
 import {
   forwardRef,
-  KeyboardEvent as ReactKeyboardEvent,
-  ReactNode,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
   useEffect,
   useId,
   useLayoutEffect,
@@ -29,9 +11,12 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { BookMarked, Check, Copy, ExternalLink } from "lucide-react";
+import { BookMarked, Check, Copy, ExternalLink, X } from "lucide-react";
 import { citationHighlightUrl, formatCitationLabel, safePublisherUrl, type CitationReference } from "@ahzs645/legalkit/citations";
 import { CitationDetails, CitationSourceLink } from "@ahzs645/legalkit/citation-react";
+import { floatingLayerProps, swallowFollowingClick } from "../lib/floatingLayer";
+import { useFloatingLayerStack } from "../lib/overlayStack";
+import { useDialogFocus } from "../lib/useDialogFocus";
 import {
   copyTextToClipboard,
   getRegulatoryCitation,
@@ -46,6 +31,7 @@ const HIDE_DELAY_MS = 250;
 interface PopoverPosition {
   top: number;
   left: number;
+  maxHeight: number;
   bridge?: HoverBridge;
 }
 
@@ -63,6 +49,7 @@ function clamp(value: number, min: number, max: number) {
 function computePosition(
   anchorRect: DOMRect,
   popoverRect: DOMRect,
+  pinned: boolean,
 ): PopoverPosition {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -70,20 +57,22 @@ function computePosition(
     VIEWPORT_MARGIN,
     vw - popoverRect.width - VIEWPORT_MARGIN,
   );
-  const maxTop = Math.max(
-    VIEWPORT_MARGIN,
-    vh - popoverRect.height - VIEWPORT_MARGIN,
-  );
+  // Hover must never cover the badge and intercept its first click. After
+  // activation, allow the panel to use the full height of a short screen.
+  const available = Math.max(anchorRect.top, vh - anchorRect.bottom) - TOOLTIP_GAP - VIEWPORT_MARGIN;
+  const maxHeight = Math.min(vh - 2 * VIEWPORT_MARGIN, pinned ? vh : available);
+  const height = Math.min(popoverRect.height, maxHeight);
+  const maxTop = Math.max(VIEWPORT_MARGIN, vh - height - VIEWPORT_MARGIN);
 
   const centeredLeft =
     anchorRect.left + anchorRect.width / 2 - popoverRect.width / 2;
   const left = clamp(centeredLeft, VIEWPORT_MARGIN, maxLeft);
 
-  const aboveTop = anchorRect.top - popoverRect.height - TOOLTIP_GAP;
+  const aboveTop = anchorRect.top - height - TOOLTIP_GAP;
   const belowTop = anchorRect.bottom + TOOLTIP_GAP;
   const fitsAbove = aboveTop >= VIEWPORT_MARGIN;
   const fitsBelow =
-    belowTop + popoverRect.height <= vh - VIEWPORT_MARGIN;
+    belowTop + height <= vh - VIEWPORT_MARGIN;
   const hasMoreRoomAbove = anchorRect.top > vh - anchorRect.bottom;
   const preferredTop =
     fitsAbove || (!fitsBelow && hasMoreRoomAbove) ? aboveTop : belowTop;
@@ -91,9 +80,9 @@ function computePosition(
 
   // Build an invisible "bridge" rectangle between the trigger and the
   // popover so the popover stays open while the cursor crosses the gap.
-  const popoverBottom = top + popoverRect.height;
+  const popoverBottom = top + height;
   let bridge: HoverBridge | undefined;
-  if (popoverBottom <= anchorRect.top || anchorRect.bottom <= top) {
+  if (!pinned && (popoverBottom <= anchorRect.top || anchorRect.bottom <= top)) {
     const gapTop =
       popoverBottom <= anchorRect.top ? popoverBottom : anchorRect.bottom;
     const gapBottom =
@@ -116,7 +105,7 @@ function computePosition(
     };
   }
 
-  return { top, left, bridge };
+  return { top, left, bridge, maxHeight };
 }
 
 type CitationInput =
@@ -132,18 +121,19 @@ type CitationBadgeProps = CitationInput & {
   className?: string;
 };
 
-/**
- * Inline badge that reveals a citation popover on hover / focus.
- */
+/** Hover previews the source. Activation keeps it open and moves focus inside. */
 export function CitationBadge(props: CitationBadgeProps) {
   const legacyCitation = props.citation ?? getRegulatoryCitation(props.citationId);
   const citation = props.reference ?? (legacyCitation && toCitationReference(legacyCitation));
-  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"preview" | "pinned" | null>(null);
   const [position, setPosition] = useState<PopoverPosition | null>(null);
   const anchorRef = useRef<HTMLButtonElement>(null);
-  const popoverRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const popoverId = useId();
+  const open = mode !== null && Boolean(citation);
+  const pinned = open && mode === "pinned";
+  const { isTop, panel } = useFloatingLayerStack(open);
+  const popoverRef = useDialogFocus<HTMLDivElement>(pinned, () => setMode(null));
 
   const clearCloseTimer = () => {
     if (closeTimerRef.current) {
@@ -152,42 +142,57 @@ export function CitationBadge(props: CitationBadgeProps) {
     }
   };
 
-  const show = () => {
+  const preview = (event: ReactPointerEvent) => {
+    if (event.pointerType !== "mouse" || pinned || document.querySelector(".citation-popover[data-pinned]")) return;
     clearCloseTimer();
-    if (!open) setPosition(null);
-    setOpen(true);
+    setMode("preview");
   };
 
   const scheduleHide = () => {
     clearCloseTimer();
-    closeTimerRef.current = setTimeout(() => setOpen(false), HIDE_DELAY_MS);
+    if (!pinned) {
+      closeTimerRef.current = setTimeout(() => setMode((current) => current === "preview" ? null : current), HIDE_DELAY_MS);
+    }
   };
 
   useEffect(() => clearCloseTimer, []);
 
   useLayoutEffect(() => {
     if (!open) return;
-
+    const anchor = anchorRef.current;
+    const popover = popoverRef.current;
+    if (!anchor || !popover) return;
     const update = () => {
-      if (!anchorRef.current || !popoverRef.current) return;
-      setPosition(
-        computePosition(
-          anchorRef.current.getBoundingClientRect(),
-          popoverRef.current.getBoundingClientRect(),
-        ),
-      );
+      setPosition(computePosition(anchor.getBoundingClientRect(), popover.getBoundingClientRect(), pinned));
+    };
+    const outside = (event: PointerEvent) => {
+      if (!(event.target instanceof Node) || anchor.contains(event.target) || popover.contains(event.target)) return;
+      if (pinned && isTop()) swallowFollowingClick({ onlyBackdrops: true });
+      setMode(null);
+    };
+    const escape = (event: KeyboardEvent) => {
+      // A preview has no focus of its own. Dismiss it before a parent drawer.
+      if (event.key !== "Escape" || !isTop()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setMode(null);
     };
 
-    const frameId = requestAnimationFrame(update);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(popover);
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);
-
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", escape, true);
     return () => {
-      cancelAnimationFrame(frameId);
+      observer.disconnect();
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update, true);
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", escape, true);
     };
-  }, [open, citation?.sourceId]);
+  }, [open, pinned, isTop, popoverRef]);
 
   if (!citation) {
     // Unknown id — fail soft with a subtle marker so pages don't break.
@@ -206,13 +211,6 @@ export function CitationBadge(props: CitationBadgeProps) {
     ? formatCitationLabel({ instrument: citation.instrument, provision: citation.provision })
     : formatCitationLabel(citation));
 
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === "Escape") {
-      clearCloseTimer();
-      setOpen(false);
-    }
-  };
-
   const classes = ["citation-badge"];
   if (props.iconOnly) classes.push("citation-badge--icon-only");
   if (props.className) classes.push(props.className);
@@ -223,20 +221,22 @@ export function CitationBadge(props: CitationBadgeProps) {
         type="button"
         ref={anchorRef}
         className={classes.join(" ")}
-        aria-describedby={open ? popoverId : undefined}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? popoverId : undefined}
         aria-label={
           props.iconOnly ? `Citation: ${citation.label ?? citation.instrument}` : undefined
         }
-        onMouseEnter={show}
-        onMouseLeave={scheduleHide}
-        onFocus={show}
-        onBlur={scheduleHide}
-        onClick={() => {
-          const href = citationHighlightUrl(citation);
-          if (href) window.open(href, "_blank", "noopener,noreferrer");
-          else show();
+        onPointerEnter={preview}
+        onPointerLeave={scheduleHide}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          clearCloseTimer();
+          // Safari does not focus a button on tap. Remember the return target.
+          event.currentTarget.focus({ preventScroll: true });
+          setMode(pinned ? null : "pinned");
         }}
-        onKeyDown={onKeyDown}
       >
         <BookMarked size={11} aria-hidden="true" />
         {!props.iconOnly && <span>{label}</span>}
@@ -248,8 +248,11 @@ export function CitationBadge(props: CitationBadgeProps) {
             ref={popoverRef}
             citation={citation}
             position={position}
-            onMouseEnter={show}
-            onMouseLeave={scheduleHide}
+            pinned={pinned}
+            zIndex={panel?.zIndex}
+            onPointerEnter={preview}
+            onPointerLeave={scheduleHide}
+            onClose={() => setMode(null)}
           />,
           document.body,
         )}
@@ -261,13 +264,16 @@ interface CitationPopoverProps {
   id: string;
   citation: CitationReference;
   position: PopoverPosition | null;
-  onMouseEnter: () => void;
-  onMouseLeave: () => void;
+  pinned: boolean;
+  zIndex: CSSProperties["zIndex"];
+  onPointerEnter: (event: ReactPointerEvent) => void;
+  onPointerLeave: () => void;
+  onClose: () => void;
 }
 
 const CitationPopover = forwardRef<HTMLDivElement, CitationPopoverProps>(
   function CitationPopover(
-    { id, citation, position, onMouseEnter, onMouseLeave },
+    { id, citation, position, pinned, zIndex, onPointerEnter, onPointerLeave, onClose },
     ref,
   ) {
     const highlightUrl = citationHighlightUrl(citation);
@@ -297,9 +303,10 @@ const CitationPopover = forwardRef<HTMLDivElement, CitationPopoverProps>(
           <div
             aria-hidden="true"
             className="citation-popover__bridge"
-            onMouseEnter={onMouseEnter}
-            onMouseLeave={onMouseLeave}
+            onPointerEnter={onPointerEnter}
+            onPointerLeave={onPointerLeave}
             style={{
+              zIndex,
               top: position.bridge.top,
               left: position.bridge.left,
               width: position.bridge.width,
@@ -310,16 +317,27 @@ const CitationPopover = forwardRef<HTMLDivElement, CitationPopoverProps>(
         <div
           id={id}
           ref={ref}
-          role="tooltip"
+          {...floatingLayerProps}
+          role="dialog"
+          aria-label={`Citation: ${formatCitationLabel(citation)}`}
+          tabIndex={-1}
           className="citation-popover"
-          onMouseEnter={onMouseEnter}
-          onMouseLeave={onMouseLeave}
+          data-pinned={pinned || undefined}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+          onPointerEnter={onPointerEnter}
+          onPointerLeave={onPointerLeave}
           style={{
+            zIndex,
             top: position?.top ?? 0,
             left: position?.left ?? 0,
+            maxHeight: position?.maxHeight,
             visibility: position ? "visible" : "hidden",
           }}
         >
+          <button type="button" className="citation-popover__close" aria-label="Close citation" onClick={onClose}>
+            <X size={16} aria-hidden="true" />
+          </button>
           <CitationDetails
             citation={citation}
             summaryLabel="Rule summary."

@@ -48,6 +48,7 @@ import { RecordTableExportDialog } from "./RecordTableExportDialog";
 import { getViewGroupBy } from "../utils/groupRecords";
 import { RecordTableAskFilterButton } from "./RecordTableAskFilterButton";
 import { RecordTableViewOptionsSheet } from "./RecordTableViewOptionsSheet";
+import { FoldedColumnsNote, RecordTableColumnFit } from "./RecordTableColumnFit";
 import { RecordTableDisplayOptions } from "./RecordTableDisplayOptions";
 
 /**
@@ -875,6 +876,9 @@ export function RecordTableToolbar({
         </div>
         )}
 
+        {!isMobile && !listActive && viewType === "table" && currentView?.isSystem && (
+          <RecordTableColumnFit key={currentView._id} />
+        )}
         {onOpenFilter && <RecordTableAskFilterButton />}
         {onOpenFilter && filterButton}
 
@@ -1042,6 +1046,7 @@ export function RecordTableToolbar({
                 <span className="record-table__menu-label record-table__menu-label--icon">
                   <Columns size={12} /> Columns
                 </span>
+                <FoldedColumnsNote className="record-table__menu-hint" />
               {columns.map((col) => (
                 <label key={col.viewFieldId} className="record-table__menu-checkbox">
                   <input
