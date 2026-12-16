@@ -82,10 +82,12 @@ test("corporation MVP flow renders obligations, share register, registration, an
   await navigate("/app/organization-details");
   await expect(page.getByRole("heading", { name: "Organization profile" })).toBeVisible();
   await expect(page.getByRole("tab", { name: /^Registrations/ })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByText("Canada federal - CBCA").first()).toBeVisible();
-  await expect(page.getByText("Ontario - OBCA").first()).toBeVisible();
   const registrations = page.getByRole("tabpanel", { name: "Registrations", exact: true });
-  await expect(registrations.getByText("ON-BROWSER-001", { exact: true })).toBeVisible();
+  const home = registrations.getByRole("region", { name: "Corporations Canada", exact: true });
+  const ontario = registrations.getByRole("region", { name: "Ontario — OBCA", exact: true });
+  await expect(home.getByText("777777-1", { exact: true })).toBeVisible();
+  await expect(ontario.getByText("Canada (federal) — CBCA", { exact: true })).toBeVisible();
+  await expect(ontario.getByText("ON-BROWSER-001", { exact: true })).toBeVisible();
 
   await navigate("/app/compliance-obligations");
   await expect(page.getByRole("heading", { name: "Compliance obligations" })).toBeVisible();

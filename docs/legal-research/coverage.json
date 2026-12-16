@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "reviewedOn": "2026-10-11",
   "briefPath": "docs/legal-research/brief.md",
-  "briefSha256": "fecd7062ac6adfdf86f02a3330d8432d7d38651b8b24c8c1d00e77c924347927",
+  "briefSha256": "478d542dd4ffc9e0eb9cc43a7d5bc1291b8476a03ae54d474adc5bc2f189bcef",
   "counts": {
     "SOC": 16,
     "BCC": 17,
@@ -656,10 +656,16 @@
       "anchor": "bcc-9",
       "authorityMode": "Paraphrase; source currency and retrieval limitations in answer and report source register",
       "sourceIds": [
-        "BC-BCA-QUORUM"
+        "BC-BCA-QUORUM",
+        "BC-BCA-TABLE1-ARTICLES",
+        "BC-BCA-INDEMNITY",
+        "BC-BCA-ELECTRONIC-MEETINGS"
       ],
       "sourceUrls": [
-        "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/02057_00_multi#section140"
+        "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/02057_00_multi#section140",
+        "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/65_2004#section42",
+        "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/02057_00_multi#section159",
+        "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/02057_00_multi#section174"
       ],
       "implementation": {
         "level": "core_rules_and_workflows",
@@ -750,10 +756,12 @@
       "anchor": "bcc-13",
       "authorityMode": "Paraphrase; source currency and retrieval limitations in answer and report source register",
       "sourceIds": [
-        "BC-BCA-DIRECTOR-CHANGES"
+        "BC-BCA-DIRECTOR-CHANGES",
+        "BC-BCA-DIRECTOR-REMOVAL"
       ],
       "sourceUrls": [
-        "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/02057_00_multi#section127"
+        "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/02057_00_multi#section127",
+        "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/02057_00_multi#section128"
       ],
       "implementation": {
         "level": "core_rules_and_workflows",
