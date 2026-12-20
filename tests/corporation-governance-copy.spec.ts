@@ -308,14 +308,14 @@ test("a CBCA corporation sees corporate profile, communications, workflow, resea
   await visit("/app/elections", "Elections");
   await expect(page.getByTestId("election-voter-source")).toContainText("Shareholders holding voting shares on the share register: 1");
   // Corporate elections weight ballots by shares and verify proxies/representatives.
-  await expect(page.getByText("Shareholder elections with verified representation and share-weighted ballots.", { exact: true })).toBeVisible();
+  await expectCorporateGuidance(page, "Elections", "Shareholder elections with verified representation and share-weighted ballots.");
 
   await visit("/app/point-in-time-register", "Point-in-time register");
   // Each register is a card titled by its role, with its count beside the title.
   await expect(page.getByRole("heading", { name: "Shareholders", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Members", exact: true })).toHaveCount(0);
   await visit("/app/minute-book", "Minute book");
-  await expect(page.getByText("Your corporation's legal records and the evidence behind them.", { exact: true })).toBeVisible();
+  await expectCorporateGuidance(page, "Minute book", "Your corporation's legal records and the evidence behind them.");
 
   // Item 9: stored record-table labels are worded for the entity at render time.
   await visit("/app/role-holders?tab=records", "Corporation people");
