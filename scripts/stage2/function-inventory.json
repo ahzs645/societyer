@@ -25128,7 +25128,7 @@
     "surface": "convex",
     "name": "paperless:recordConnectionTest",
     "kind": "mutation",
-    "access": "authenticated",
+    "access": "service",
     "source": "convex/paperless.ts",
     "idArguments": [
       {
@@ -63063,15 +63063,6 @@
     "idArguments": []
   },
   {
-    "key": "portable:recycleBin:expireLocal",
-    "surface": "portable",
-    "name": "recycleBin:expireLocal",
-    "kind": "mutation",
-    "access": "authenticated",
-    "source": "shared/functions/registry.ts",
-    "idArguments": []
-  },
-  {
     "key": "portable:recycleBin:hold",
     "surface": "portable",
     "name": "recycleBin:hold",
@@ -63129,6 +63120,15 @@
     "key": "portable:recycleBin:restore",
     "surface": "portable",
     "name": "recycleBin:restore",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:recycleBin:sweep",
+    "surface": "portable",
+    "name": "recycleBin:sweep",
     "kind": "mutation",
     "access": "authenticated",
     "source": "shared/functions/registry.ts",

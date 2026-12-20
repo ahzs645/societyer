@@ -812,7 +812,7 @@ const RECOVERY_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "recycleBin:restore", handler: binFns.restore }),
   definePortableMutation({ name: "recycleBin:purge", handler: binFns.purge }),
   definePortableMutation({ name: "recycleBin:hold", handler: binFns.hold }),
-  definePortableMutation({ name: "recycleBin:expireLocal", handler: binFns.expireLocal }),
+  definePortableMutation({ name: "recycleBin:sweep", handler: binFns.expireLocal }),
 ];
 
 export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [

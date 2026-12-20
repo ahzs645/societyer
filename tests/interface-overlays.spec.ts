@@ -163,11 +163,11 @@ test("an outside tap closes an anchored select inside a modal but keeps the moda
 
 test("closing a confirm by Esc or Cancel returns focus to the control that opened it", async ({ page }) => {
   await page.goto("/demo/app/filings");
-  const row = recordRows(page).filter({ has: page.locator('button[aria-label="Delete filing"]') }).first();
+  const row = recordRows(page).filter({ has: page.locator('button[aria-label="Move filing to Recycle Bin"]') }).first();
   // A table wider than its frame runs the delete from the pinned "Row
   // actions" menu, which hands focus back to that button.
-  const del = await rowActionsArePinned(row) ? pinnedRowActions(row) : row.getByRole("button", { name: "Delete filing" });
-  await runRowAction(row, "Delete filing");
+  const del = await rowActionsArePinned(row) ? pinnedRowActions(row) : row.getByRole("button", { name: "Move filing to Recycle Bin" });
+  await runRowAction(row, "Move filing to Recycle Bin");
   const confirm = page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Cancel" }) }).last();
   await expect(confirm).toBeVisible();
   // An extra Enter must not confirm deletion.
@@ -176,7 +176,7 @@ test("closing a confirm by Esc or Cancel returns focus to the control that opene
   await expect(confirm).toBeHidden();
   await expect(del).toBeFocused();
 
-  await runRowAction(row, "Delete filing");
+  await runRowAction(row, "Move filing to Recycle Bin");
   await expect(confirm).toBeVisible();
   await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(confirm).toBeHidden();

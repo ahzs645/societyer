@@ -130,14 +130,14 @@ test("live governance motion template creates, edits and deletes with confirmati
   await page.reload();
   const edited = page.locator(".motion-library__template").filter({ hasText: `${title} edited` });
   await expect(edited).toHaveCount(1);
-  await edited.getByRole("button", { name: `Delete ${title} edited`, exact: true }).click();
-  let confirmation = page.getByRole("dialog", { name: "Delete motion template?" });
+  await edited.getByRole("button", { name: `Move ${title} edited to Recycle Bin`, exact: true }).click();
+  let confirmation = page.getByRole("dialog", { name: "Move motion template to Recycle Bin?" });
   await assertLiveFits(page);
   await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(edited).toHaveCount(1);
-  await edited.getByRole("button", { name: `Delete ${title} edited`, exact: true }).click();
-  confirmation = page.getByRole("dialog", { name: "Delete motion template?" });
-  await confirmation.getByRole("button", { name: "Delete", exact: true }).click();
+  await edited.getByRole("button", { name: `Move ${title} edited to Recycle Bin`, exact: true }).click();
+  confirmation = page.getByRole("dialog", { name: "Move motion template to Recycle Bin?" });
+  await confirmation.getByRole("button", { name: "Move to Recycle Bin", exact: true }).click();
   await expect(edited).toHaveCount(0);
 });
 
@@ -176,7 +176,7 @@ for (const role of ["Owner", "Admin", "Director", "Member", "Viewer"]) {
       await page.locator(".record-table__identifier-button, .record-cards__item .record-phone-card").filter({ visible: true }).first().click();
       await page.waitForURL(/\/app\/goals\/[^/?]+/);
       await page.getByRole("button", { name: "More actions", exact: true }).click();
-      const deleteGoal = page.getByRole("menuitem", { name: "Delete goal", exact: true });
+      const deleteGoal = page.getByRole("menuitem", { name: "Move to Recycle Bin", exact: true });
       if (["Owner", "Admin"].includes(role)) {
         await expect(deleteGoal).toBeEnabled();
         await page.keyboard.press("Escape");

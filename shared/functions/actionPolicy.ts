@@ -70,7 +70,7 @@ const METADATA_TABLE_DOMAINS: Readonly<Record<string, string>> = {
 const HANDLER_POLICIES = new Set([
   // Workspace membership plus per-record checks in the shared recovery handlers.
   "recycleBin:move", "recycleBin:preview", "recycleBin:list", "recycleBin:policy", "recycleBin:configure", "recycleBin:restore",
-  "recycleBin:purge", "recycleBin:hold", "recycleBin:expireLocal",
+  "recycleBin:purge", "recycleBin:hold", "recycleBin:sweep",
   "offlineMeetings:applyCommand", "offlineMeetings:prepareFileUpload", "offlineMeetings:commitFile",
   "offlineMeetings:authorizedSnapshot", "offlineMeetings:syncIdentity", "offlineMeetings:downloads", "offlineMeetings:fileForDownload",
   "apiPlatform:createToken", "apiPlatform:verifyToken", "apiPlatform:resourceTenantStatus", "apiPlatform:listWebhookSubscriptionsForEvent", "apiPlatform:upsertWebhookSubscription", "apiPlatform:setWebhookSubscriptionStatus", "apiPlatform:createWebhookDelivery", "apiPlatform:updateWebhookDelivery", "apiPlatform:upsertIntegrationSyncState", "apiPlatform:bootstrapUserIdentity", "apiPlatform:migrateUserToClerk",

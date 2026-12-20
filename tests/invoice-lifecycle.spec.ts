@@ -75,7 +75,7 @@ test("correct an unsent unposted invoice in place and retain its previous PDF", 
   expect(corrected.paymentMethods[0].name).toBe("Current synthetic EFT");
   expect(corrected.paymentInstructions).toBe("Current synthetic receiving instructions");
   await drawer.getByRole("button", { name: `More actions for Invoice ${issued.number}`, exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Delete draft", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Move to Recycle Bin", exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("same-number-invoice-correction.png"), fullPage: true });
   expect(errors).toEqual([]);
 });

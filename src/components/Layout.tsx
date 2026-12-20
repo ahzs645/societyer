@@ -738,7 +738,7 @@ export function Layout() {
   const pinnedRouteSet = useMemo(() => new Set(pinnedRoutes), [pinnedRoutes]);
   const pinnedNav = useMemo(() => getPinnedNav(pinnedRoutes), [pinnedRoutes]);
   const { can, role } = usePermissions();
-  const expireLocal = useMutation(api.recycleBin.expireLocal);
+  const expireLocal = useMutation(api.recycleBin.sweep);
   useEffect(() => {
     if (isLocalDataRuntime() && society && role === "Owner") {
       void expireLocal({societyId: society._id}).catch(error => console.warn("Local recovery sweep failed", error));
