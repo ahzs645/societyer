@@ -1,3 +1,4 @@
+import { useRegisterDraft } from "@/features/governance/useRegisterDraft";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "convex/react";
@@ -69,7 +70,8 @@ export function CommitteeStructureCard({ committee, canWrite, societyId }: { com
   const updateCommittee = usePermissionedMutation(api.committees.update, canWrite);
   const undoable = useUndoableAction();
   const toast = useToast();
-  const [form, setForm] = useState<StructureForm | null>(null);
+  const editor = useRegisterDraft<StructureForm>("committee structure");
+  const { selected: form, setSelected: setForm, saving, setSaving } = editor;
   const [error, setError] = useState<string | null>(null);
   const kindLabel = COMMITTEE_KIND_OPTIONS.find((option) => option.value === committee.kind)?.label;
   const parentLabel = committee.parentBody === "committee"
@@ -89,7 +91,7 @@ export function CommitteeStructureCard({ committee, canWrite, societyId }: { com
 
   const openEditor = (structure?: { rule: CadenceRule }) => {
     setError(null);
-    setForm({
+    void editor.begin({
       kind: committee.kind ?? "",
       parentBody: committee.parentBody ?? "",
       parentCommitteeId: committee.parentCommitteeId ?? "",
@@ -102,7 +104,7 @@ export function CommitteeStructureCard({ committee, canWrite, societyId }: { com
   };
 
   const save = async () => {
-    if (!form) return;
+    if (!form || !canWrite || saving) return;
     setError(null);
     const quorumRule = quorumRuleFromDraft(form.quorum);
     const quorumProblems = quorumRuleProblems(quorumRule);
@@ -115,6 +117,7 @@ export function CommitteeStructureCard({ committee, canWrite, societyId }: { com
       setError(`Mandate version ${missingStart + 1} needs an effective-from date.`);
       return;
     }
+    setSaving(true);
     try {
       const nextQuorum = quorumRule ? cleanQuorumRule(quorumRule) : null;
       if (JSON.stringify(nextQuorum) !== JSON.stringify(committee.quorumRule ? cleanQuorumRule(committee.quorumRule) : null)) {
@@ -141,9 +144,11 @@ export function CommitteeStructureCard({ committee, canWrite, societyId }: { com
         }),
       });
       toast.success("Committee structure saved");
-      setForm(null);
+      editor.finish();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -210,13 +215,18 @@ export function CommitteeStructureCard({ committee, canWrite, societyId }: { com
 
       <Drawer
         open={Boolean(form)}
-        onClose={() => setForm(null)}
+        onClose={editor.cancel}
         title={`Structure: ${committee.name}`}
         size="wide"
-        footer={<><button type="button" className="btn" onClick={() => setForm(null)}>Cancel</button><button type="button" className="btn btn--accent" onClick={save} disabled={!canWrite}>Save</button></>}
+        footer={
+          <>
+            <button type="button" className="btn" onClick={editor.cancel} disabled={saving}>Cancel</button>
+            <button type="button" className="btn btn--accent" onClick={save} disabled={!canWrite || saving}>{saving ? "Saving…" : "Save"}</button>
+          </>
+        }
       >
         {form && (
-          <div className="col" style={{ gap: 14 }}>
+          <fieldset className="col" disabled={saving || !canWrite} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, gap: "var(--s-3)" }}>
             {error && <div className="banner banner--danger" role="alert">{error}</div>}
             <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
               <Field label="Kind">
@@ -231,9 +241,9 @@ export function CommitteeStructureCard({ committee, canWrite, societyId }: { com
                 </Field>
               )}
             </div>
-            <label className="row" style={{ gap: 6 }}>
+            <label className="check-row">
               <input type="checkbox" checked={form.hasRule} onChange={(event) => setForm({ ...form, hasRule: event.target.checked })} />
-              Use a structured cadence (needed for record-gap tracking)
+              <span className="check-row__body">Use a structured cadence for record-gap tracking</span>
             </label>
             {form.hasRule ? (
               <CadenceRuleFields value={form.rule} onChange={(rule) => setForm({ ...form, rule })} frequencies={["monthly", "quarterly", "per_year_count", "calendar_year", "ad_hoc"]} idPrefix="committee-cadence" />
@@ -242,7 +252,7 @@ export function CommitteeStructureCard({ committee, canWrite, societyId }: { com
                 <input className="input" value={form.cadenceLabel} onChange={(event) => setForm({ ...form, cadenceLabel: event.target.value })} placeholder="e.g. Ad-hoc" />
               </Field>
             )}
-            <fieldset className="coverage-period" style={{ margin: 0 }}>
+            <fieldset className="coverage-period" style={{ margin: 0, minWidth: 0, padding: "var(--s-3)", border: "1px solid var(--border)", borderRadius: "var(--r-card)" }}>
               <legend style={{ fontSize: 13, fontWeight: 600 }}>Quorum</legend>
               <p className="muted" style={{ margin: "0 0 8px", fontSize: 12 }}>
                 The quorum this committee's meetings are checked against, as its terms of reference state it. Leave it unset to use the committee rule in the bylaw rules.
@@ -291,7 +301,7 @@ export function CommitteeStructureCard({ committee, canWrite, societyId }: { com
                 </fieldset>
               ))}
             </div>
-          </div>
+          </fieldset>
         )}
       </Drawer>
     </div>

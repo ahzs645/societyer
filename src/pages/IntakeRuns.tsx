@@ -425,7 +425,7 @@ export function IntakeRunsPage() {
     <div className="page intake-page">
       <PageHeader
         title="AI intake"
-        subtitle="Turn a folder of records into reviewed native records."
+        description="Turn a folder of records into reviewed native records."
         info={<p>Choose a folder of minutes, agendas and records. The intake reads, sorts and extracts them, and every extracted value keeps a locator back to its source for review.</p>}
         actions={<>
           <Link className="btn-action" to="/app/imports" title="Import sessions" aria-label="Import sessions"><FileSearch size={12} /> Import sessions</Link>

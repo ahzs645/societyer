@@ -106,6 +106,8 @@ import { useKeyboardInsetTracking } from "../lib/useVisualViewportBottomInset";
 import { backdropDismissProps } from "../lib/floatingLayer";
 import { UserPicker } from "./UserPicker";
 import { RouteAccessGate } from "./RouteAccessGate";
+import { InterfaceModeProvider } from "../hooks/useInterfaceMode";
+import { InterfaceModePicker } from "./InterfaceModePicker";
 import { InspectorHost, InspectorProvider } from "./InspectorPanel";
 import { MenuRow, MenuSectionLabel, Pill, TintedIconTile } from "./ui";
 import { isModuleEnabled, type ModuleKey } from "../lib/modules";
@@ -579,7 +581,13 @@ export function Layout() {
     const frame = window.requestAnimationFrame(() => {
       const nav = sidebarRef.current?.querySelector<HTMLElement>(".sidebar__nav");
       const row = nav?.querySelector<HTMLElement>('.sidebar__tree [aria-current="page"]');
-      if (!nav || !row) return;
+      if (!nav) return;
+      // A bottom-bar destination may have no tree row. Reopen at the
+      // shortcuts instead of keeping the previous page's scroll position.
+      if (!row) {
+        nav.scrollTop = 0;
+        return;
+      }
       const navTop = nav.getBoundingClientRect().top;
       const toContent = (el: Element) => el.getBoundingClientRect().top - navTop + nav.scrollTop;
       const pinnedHeight = nav.querySelector<HTMLElement>(".sidebar__drawer-search")?.offsetHeight ?? 0;
@@ -1294,6 +1302,7 @@ export function Layout() {
   );
 
   return (
+    <InterfaceModeProvider>
     <InspectorProvider>
       <CommandPaletteSafe />
       <DraftMinutesPicker />
@@ -1410,9 +1419,15 @@ export function Layout() {
                   </button>
                 </Tooltip>
               )}
-              {/* On mobile the drawer closes via the scrim, a left-swipe, or
-                * Escape, so this collapse toggle is redundant — dropping it also
-                * unclutters the cramped top bar. */}
+              {/* When expanded over the keyboard the sheet has almost no
+                * exposed backdrop. Keep a visible, reachable way out. */}
+              {isNavSheet && (
+                <button type="button" className="sidebar__icon-btn"
+                  aria-label={t("sidebar.closeNavigation")}
+                  onClick={() => setMobileSidebarOpen(false)}>
+                  <X size={18} aria-hidden="true" />
+                </button>
+              )}
               {!isMobileNav && (
                 <Tooltip content={<>{t("sidebar.collapse")} {t("sidebar.sidebar")} <ShortcutHint id="toggleSidebar" tone="inverse" /></>} placement="bottom">
                   <button
@@ -1426,7 +1441,7 @@ export function Layout() {
               )}
             </div>
           </div>
-          {/* Phones show the area choice as scope chips under the nav filter. */}
+          {/* Phones place the area switcher under the navigation filter. */}
           {!isRail && !isMobileNav && (
             <SidebarAreaSwitcher area={navArea} labels={navAreaLabels} onChange={(area) => {
               if (navFilter) updateNavFilter("");
@@ -1502,10 +1517,8 @@ export function Layout() {
               </>
             ) : (
             <>
-            <div className="sidebar__drawer-search">
-              {navFilterField}
-              {isMobileNav && !navFilterQuery && <SidebarAreaSwitcher area={navArea} labels={navAreaLabels} onChange={switchNavArea} />}
-            </div>
+            <div className="sidebar__drawer-search">{navFilterField}</div>
+            {isMobileNav && !navFilterQuery && <SidebarAreaSwitcher area={navArea} labels={navAreaLabels} onChange={switchNavArea} />}
             <div role="status" className={navFilterQuery ? "sidebar__filter-status" : "sr-only"}>
               {navFilterQuery && t("sidebar.navMatches", { count: matchCount })}
             </div>
@@ -1517,7 +1530,7 @@ export function Layout() {
               {/* iOS-style list editing: view mode keeps rows clean; Edit
                 * reveals the reorder/unpin (and browse pin) controls. Mobile
                 * only — desktop manages favorites via drag + context menu. */}
-              {isMobileNav && favoritesOrder.length > 0 && (
+              {isMobileNav && (
                 <button
                   type="button"
                   className="sidebar__section-edit"
@@ -1532,7 +1545,7 @@ export function Layout() {
               onClick={() => setPinnedCommandIds((ids) => ids.filter((id) => !unavailableCommandIds.includes(id)))}>
               Remove {unavailableCommandIds.length} unavailable favorite{unavailableCommandIds.length === 1 ? "" : "s"}
             </button>}
-            {/* Phones browse Favorites as a two-column grid of tiles; Edit
+            {/* Phones browse Favorites as a grid of tiles; Edit
               * mode returns to the list so the reorder controls have room.
               * Desktop: `display: contents`, the rows sit in the nav as before. */}
             <div
@@ -1748,7 +1761,9 @@ export function Layout() {
             </>
             )}
           </nav>
+          {!isRail && <InterfaceModePicker rail={false} />}
           <div className="sidebar__identity">
+            {isRail && <InterfaceModePicker rail />}
             <UserPickerSafe compact={isRail} />
             {isRail ? <SidebarThemeCycleButton /> : <SidebarThemeToggle />}
             {isRail && (
@@ -2097,8 +2112,7 @@ export function Layout() {
               onClick={() => window.dispatchEvent(new Event("kbar:open"))}
               aria-label={t("common.search")}
             >
-              <Search size={16} />
-              <span>{t("common.search")}</span>
+              <Search size={18} aria-hidden="true" />
             </button>
             <SetupPill variant="topbar" />
             {canSeeFinance && <HideAmountsToggle variant="topbar" />}
@@ -2145,7 +2159,7 @@ export function Layout() {
              * drawer. Pinned *commands* are actions, not destinations, so they're
              * excluded from the nav bar. */}
             {/* While the More sheet/drawer is open, More is the active tab. */}
-            <BottomNavIndicator activeKey={mobileSidebarOpen ? "more" : loc.pathname} />
+            <BottomNavIndicator activeKey={mobileSidebarOpen ? "more" : loc.pathname} pins={[...bottomBarRoutes].join("|")} />
             {orderedPinnedNav.slice(0, 4).map((item) => {
               const Icon = item.icon;
               return (
@@ -2181,5 +2195,6 @@ export function Layout() {
         )}
       </div>
     </InspectorProvider>
+    </InterfaceModeProvider>
   );
 }

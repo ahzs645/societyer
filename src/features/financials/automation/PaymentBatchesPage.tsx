@@ -151,7 +151,7 @@ export function PaymentBatchesPage() {
         title="Payment batches"
         icon={<Send size={16} />}
         iconColor="green"
-        subtitle="Pay approved bills and reimbursements together, after approval."
+        description="Pay approved bills and reimbursements together, after approval."
         info={
           <p>
             A batch pays several approved bills and reimbursements at once. Pay by a bank file (CPA-005 or a spreadsheet) that
@@ -238,9 +238,7 @@ export function PaymentBatchesPage() {
         />
       )}
       {data && editing && (
-        <Drawer open onClose={() => setEditing(null)} title={editBatch ? `Edit ${editBatch.number}` : "New payment batch"} size="wide" className="batch-editor">
-          <BatchEditor key={editing} societyId={society._id} data={data} batch={editBatch} onClose={() => setEditing(null)} onSaved={(id) => setParam({ batch: id, tab: null })} />
-        </Drawer>
+        <BatchEditor key={editing} societyId={society._id} data={data} batch={editBatch} onClose={() => setEditing(null)} onSaved={(id) => setParam({ batch: id, tab: null })} />
       )}
       {data && side === "payees" && (
         <Drawer open onClose={() => setSide(null)} title="Payees" className="batch-side">

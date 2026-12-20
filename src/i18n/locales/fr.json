@@ -1,4 +1,13 @@
 {
+  "interfaceMode": {
+    "label": "Affichage de l’interface",
+    "simple": "Simple",
+    "advanced": "Avancé",
+    "switchSimple": "Passer à la vue simple",
+    "switchAdvanced": "Passer à la vue avancée",
+    "about": "À propos des vues",
+    "help": "La vue simple garde les actions courantes à portée de main. Les boutons d’information donnent accès aux détails. La vue avancée affiche plus d’outils et de conseils. Ce choix s’applique à toute l’application dans ce navigateur."
+  },
   "common": {
     "loading": "Chargement…",
     "save": "Enregistrer",
@@ -335,6 +344,7 @@
     "moduleIncludes": "Comprend : {{items}}"
   },
   "onDeviceAi": {
+    "modelOptions": "Paramètres du modèle",
     "title": "IA sur l'appareil",
     "subtitle": "Utiliser un serveur de modèles sur cet ordinateur pour les ébauches de procès-verbaux, l'assistant et l'accueil IA.",
     "statusDemo": "Non disponible dans la démo",

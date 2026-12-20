@@ -284,7 +284,7 @@ export function OutboxPage() {
         title="Outbox"
         icon={<Inbox size={16} />}
         iconColor="orange"
-        subtitle="Emails to send by hand when no email provider is set up."
+        description="Emails to send by hand when no email provider is set up."
         info={
           <p>Review the content, attach documents, send it from your own inbox, then mark it sent here.</p>
         }

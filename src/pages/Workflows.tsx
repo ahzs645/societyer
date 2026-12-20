@@ -257,7 +257,7 @@ export function WorkflowsPage() {
         title="Workflows"
         icon={<WorkflowIcon size={16} />}
         iconColor="orange"
-        subtitle={`Automations like ${annualMeeting} prep reminders and filing alerts.`}
+        description={`Automations like ${annualMeeting} prep reminders and filing alerts.`}
         info={<p>Set up automations — like {annualMeeting} prep reminders or filing deadline alerts — and control when they run.</p>}
         actions={
           <>

@@ -1,7 +1,10 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { MotionTagField, withMotionTag } from "@/features/motions/MotionTagField";
+import { useRegisterDraft } from "@/features/governance/useRegisterDraft";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "convex/react";
-import { BookOpen, CalendarPlus, ClipboardCheck, Gavel, Layers, Pencil, Tag as TagIcon, X } from "lucide-react";
+import { BookOpen, CalendarPlus, ClipboardCheck, Gavel, Layers, Pencil, Plus, Tag as TagIcon, X } from "lucide-react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../convex/_generated/dataModel";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
@@ -114,7 +117,7 @@ export function MotionsPage() {
         title="Motions"
         icon={<Gavel size={16} />}
         iconColor="orange"
-        subtitle="Motions with their meetings and outcomes."
+        description="Motions with their meetings and outcomes."
         info={
           <p>Motions that exist only inside minutes text appear here once they are extracted or reviewed.</p>
         }
@@ -157,9 +160,11 @@ function MotionsTableTab() {
   const [filterOpen, setFilterOpen] = useState(false);
   const isMobile = useIsMobile();
   const [tagDraft, setTagDraft] = useState<Record<string, string>>({});
-  const [labelsRowId, setLabelsRowId] = useState<string | null>(null);
-  const [editing, setEditing] = useState<any | null>(null);
-  const [form, setForm] = useState<MotionForm | null>(null);
+  const [savingTags, setSavingTags] = useState<Record<string, boolean>>({});
+  const labelEditorDraft = useRegisterDraft<{ id: Id<"motions">; tags: string[]; tagDraft: string }>("motion labels");
+  const labels = labelEditorDraft.selected;
+  const editor = useRegisterDraft<MotionForm & { _id: string; resolutionTypeLabel?: string }>("motion edits");
+  const { selected: form, setSelected: setForm, saving, setSaving } = editor;
 
   const motions = useQuery(api.motions.list, society ? { societyId: society._id } : "skip");
   const meetings = useQuery(api.meetings.list, society ? { societyId: society._id } : "skip");
@@ -220,37 +225,33 @@ function MotionsTableTab() {
   if (society === undefined) return <PageLoading />;
   if (society === null) return <SeedPrompt />;
 
-  const addTag = async (row: any) => {
-    if (!canWrite) return;
-    const value = (tagDraft[String(row._id)] ?? "").trim().toLowerCase();
-    if (!value) return;
-    const next = Array.from(new Set([...(row.tags ?? []).map((t: string) => String(t)), value]));
-    setTagDraft({ ...tagDraft, [String(row._id)]: "" });
+  const updateInlineLabels = async (row: { _id: Id<"motions">; tags: string[] }, remove?: string) => {
+    const id = row._id;
+    if (!canWrite || savingTags[id]) return;
+    const value = (tagDraft[id] ?? "").trim().toLowerCase();
+    if (!remove && !value) return;
+    const tags = remove ? row.tags.filter(tag => tag !== remove) : withMotionTag(row.tags, value);
+    setSavingTags(prev => ({ ...prev, [id]: true }));
     try {
-      await setTags({ motionId: row._id, tags: next });
-      // The default view hides routine motions; say so instead of letting
-      // the row silently disappear (G-28).
-      if (ROUTINE_MOTION_TAGS.includes(value)) {
-        toast.info("Labelled as routine", "Routine motions are hidden in the default Motions view. Switch to the All motions view to see it.");
+      await setTags({ motionId: id, tags });
+      if (!remove) {
+        setTagDraft(prev => ({ ...prev, [id]: "" }));
+        if (ROUTINE_MOTION_TAGS.includes(value)) {
+          toast.info("Labelled as routine", "Find this motion in the All motions view.");
+        }
       }
-    } catch (err: any) {
-      toast.error(err?.message ?? "Could not update labels");
-    }
-  };
-  const removeTag = async (row: any, tag: string) => {
-    if (!canWrite) return;
-    const next = (row.tags ?? []).map((t: string) => String(t)).filter((t: string) => t !== tag);
-    try {
-      await setTags({ motionId: row._id, tags: next });
-    } catch (err: any) {
-      toast.error(err?.message ?? "Could not update labels");
+    } catch (error) {
+      toast.error("Labels not saved", error instanceof Error ? error.message : "Please try again.");
+    } finally {
+      setSavingTags(prev => ({ ...prev, [id]: false }));
     }
   };
 
   const openEdit = (row: any) => {
     if (!canWrite) return;
-    setEditing(row);
-    setForm({
+    void editor.begin({
+      _id: row._id,
+      resolutionTypeLabel: row.resolutionTypeLabel,
       title: row.title ?? "",
       text: row.text ?? "",
       status: row.status ?? "Draft",
@@ -264,22 +265,18 @@ function MotionsTableTab() {
       outcomeOverrideNote: row.outcomeOverrideNote ?? "",
     });
   };
-  const closeEdit = () => {
-    setEditing(null);
-    setForm(null);
-  };
   const saveEdit = async () => {
-    if (!canWrite) return;
-    if (!editing || !form) return;
+    if (!canWrite || saving || !form || !form.text.trim()) return;
     const num = (v: string) => (v.trim() === "" ? undefined : Number(v));
-    const issues = motionFormIssues(form, editing.resolutionTypeLabel);
+    const issues = motionFormIssues(form, form.resolutionTypeLabel);
     if (issues.length) {
       toast.error(issues[0]);
       return;
     }
+    setSaving(true);
     try {
       await update({
-        motionId: editing._id as Id<"motions">,
+        motionId: form._id as Id<"motions">,
         patch: {
           title: form.title.trim() || undefined,
           text: form.text.trim(),
@@ -295,58 +292,83 @@ function MotionsTableTab() {
         },
       });
       toast.success("Motion updated");
-      closeEdit();
+      editor.finish();
     } catch (err: any) {
       toast.error(err?.message ?? "Could not update motion");
+    } finally {
+      setSaving(false);
     }
   };
 
-  const formIssues = form ? motionFormIssues(form, editing?.resolutionTypeLabel) : [];
+  const formIssues = form ? motionFormIssues(form, form.resolutionTypeLabel) : [];
   const overrideAvailable = form ? (OUTCOME_OVERRIDE_DECIDED_BY as readonly string[]).includes(form.decidedBy) : false;
   const tallyConflict = form ? motionOutcomeConsistencyIssues({
     outcome: form.outcome || undefined,
     votesFor: form.votesFor.trim() === "" ? undefined : Number(form.votesFor),
     votesAgainst: form.votesAgainst.trim() === "" ? undefined : Number(form.votesAgainst),
-    resolutionTypeLabel: editing?.resolutionTypeLabel,
+    resolutionTypeLabel: form.resolutionTypeLabel,
   }).length > 0 : false;
 
-  const labelEditor = (row: any) => (
-    <div
-      className="row"
-      style={{ gap: 4, flexWrap: "wrap", alignItems: "center" }}
-      onClick={(e) => e.stopPropagation()}
-    >
-      {(row.tags ?? []).map((tag: string) => (
-        <Badge key={tag} tone="neutral">
-          <span className="row" style={{ gap: 2, alignItems: "center" }}>
-            <TagIcon size={10} /> {motionTagLabel(tag)}
-            <button
-              className="btn btn--ghost btn--icon"
-              style={{ padding: 0, height: 14 }}
-              aria-label={`Remove label ${motionTagLabel(tag)}`}
-              onClick={() => removeTag(row, tag)}
-            disabled={!canWrite}
-           >
-              <X size={10} />
-            </button>
-          </span>
-        </Badge>
-      ))}
-      <input
-        className="input input--compact"
-        style={{ width: 90, height: 24 }}
-        value={tagDraft[String(row._id)] ?? ""}
-        onChange={(e) => setTagDraft({ ...tagDraft, [String(row._id)]: e.target.value })}
-        onKeyDown={(e) => { if (e.key === "Enter") addTag(row); }}
-        placeholder="+ label"
-        aria-label="Add label"
-        enterKeyHint="done"
-        title="Type a label and press Enter"
-        disabled={!canWrite}
-      />
-    </div>
-  );
-  const labelsRow = labelsRowId ? records.find((row: any) => String(row._id) === labelsRowId) : undefined;
+  const labelEditor = (row: { _id: Id<"motions">; tags: string[] }) => {
+    const draft = tagDraft[row._id] ?? "";
+    return (
+      <div className="motion-tag-field motion-tag-field--inline" onClick={event => event.stopPropagation()}>
+        {row.tags.map(tag => (
+          <div key={tag} className="motion-tag-field__label">
+            <Badge tone="neutral">{motionTagLabel(tag)}</Badge>
+            {canWrite && (
+              <button type="button" className="btn btn--ghost btn--icon" aria-label={`Remove label ${motionTagLabel(tag)}`}
+                onClick={() => void updateInlineLabels(row, tag)} disabled={savingTags[row._id]}>
+                <X size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        ))}
+        {canWrite && (
+          <div className="motion-tag-field__add">
+            <input
+              className="input"
+              value={draft}
+              onChange={event => setTagDraft({ ...tagDraft, [row._id]: event.target.value })}
+              onKeyDown={event => {
+                if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                event.stopPropagation();
+                void updateInlineLabels(row);
+              }}
+              placeholder="Add label"
+              aria-label="Add label"
+              enterKeyHint="done"
+              title="Type a label and press Enter"
+              readOnly={savingTags[row._id]}
+            />
+            {draft.trim() && (
+              <button type="button" className="btn btn--icon" aria-label="Add label" disabled={savingTags[row._id]}
+                onClick={() => void updateInlineLabels(row)}>
+                <Plus size={15} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+  const saveLabels = async () => {
+    if (!labels || !canWrite || labelEditorDraft.saving) return;
+    labelEditorDraft.setSaving(true);
+    const tags = withMotionTag(labels.tags, labels.tagDraft);
+    try {
+      await setTags({ motionId: labels.id, tags });
+      if (tags.some(tag => ROUTINE_MOTION_TAGS.includes(tag) && !labelEditorDraft.original?.tags.includes(tag))) {
+        toast.info("Labelled as routine", "Find this motion in the All motions view.");
+      }
+      labelEditorDraft.finish();
+    } catch (error) {
+      toast.error("Labels not saved", error instanceof Error ? error.message : "Please try again.");
+    } finally {
+      labelEditorDraft.setSaving(false);
+    }
+  };
 
   return (
     <>
@@ -391,7 +413,7 @@ function MotionsTableTab() {
                   </Link>
                 );
               }
-              if (field.name === "tags") return labelEditor(row);
+              if (field.name === "tags") return labelEditor({ _id: row._id as Id<"motions">, tags: row.tags ?? [] });
               return undefined;
             }}
             renderPhoneCard={(row, helpers) => (
@@ -426,7 +448,10 @@ function MotionsTableTab() {
                 {isMobile && (
                   <button
                     className="btn btn--ghost btn--sm"
-                    onClick={(e) => { e.stopPropagation(); setLabelsRowId(String(row._id)); }}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void labelEditorDraft.begin({ id: row._id as Id<"motions">, tags: row.tags ?? [], tagDraft: "" });
+                    }}
                   >
                     <TagIcon size={12} /> Labels
                   </button>
@@ -439,28 +464,44 @@ function MotionsTableTab() {
         <PageLoading />
       )}
 
-      <Drawer open={!!labelsRow} onClose={() => setLabelsRowId(null)} title="Labels">
-        {labelsRow ? labelEditor(labelsRow) : null}
+      <Drawer
+        open={!!labels}
+        onClose={labelEditorDraft.cancel}
+        title="Labels"
+        footer={canWrite && (
+          <>
+            <button type="button" className="btn" onClick={labelEditorDraft.cancel} disabled={labelEditorDraft.saving}>Cancel</button>
+            <button type="button" className="btn btn--accent" onClick={saveLabels} {...recordSaveShortcut}
+              disabled={!labelEditorDraft.dirty || labelEditorDraft.saving}>{labelEditorDraft.saving ? "Saving…" : "Save"}</button>
+          </>
+        )}
+      >
+        {labels && (canWrite ? (
+          <fieldset className="motion-form" disabled={labelEditorDraft.saving}>
+            <MotionTagField kind="label" value={labels} display={motionTagLabel}
+              onChange={changes => labelEditorDraft.setSelected({ ...labels, ...changes })} />
+          </fieldset>
+        ) : labels.tags.map(motionTagLabel).join(", ") || "No labels")}
       </Drawer>
 
       <Drawer
-        open={!!editing}
-        onClose={closeEdit}
+        open={!!form}
+        onClose={editor.cancel}
         title="Edit motion"
         footer={
           <>
-            <button className="btn" onClick={closeEdit}>Cancel</button>
-            <button className="btn btn--accent" onClick={saveEdit} disabled={!canWrite || (!form?.text.trim()) || formIssues.length > 0}>
-              Save
+            <button className="btn" onClick={editor.cancel} disabled={saving}>Cancel</button>
+            <button className="btn btn--accent" onClick={saveEdit} disabled={!canWrite || saving || !form?.text.trim() || formIssues.length > 0}>
+              {saving ? "Saving…" : "Save"}
             </button>
           </>
         }
       >
         {form && (
-          <div>
-            {editing?._id && (
+          <fieldset className="motion-form" disabled={!canWrite || saving}>
+            {form._id && (
               <div style={{ marginBottom: 8 }}>
-                <UnsupportedDetailsBadge table="motions" id={String(editing._id)} />
+                <UnsupportedDetailsBadge table="motions" id={String(form._id)} />
               </div>
             )}
             <Field label="Title (optional)">
@@ -474,7 +515,7 @@ function MotionsTableTab() {
                 onChange={(e) => setForm({ ...form, text: e.target.value })}
               />
             </Field>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Status">
                 <Select
                   value={form.status}
@@ -491,7 +532,7 @@ function MotionsTableTab() {
                 />
               </Field>
             </div>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Moved by">
                 <input className="input" value={form.movedBy} onChange={(e) => setForm({ ...form, movedBy: e.target.value })} />
               </Field>
@@ -533,7 +574,7 @@ function MotionsTableTab() {
                 {formIssues.map((issue) => <p key={issue} className="field__error" style={{ margin: "4px 0" }}>{issue}</p>)}
               </div>
             )}
-          </div>
+          </fieldset>
         )}
       </Drawer>
     </>

@@ -128,7 +128,7 @@ function Invitations() {
               </span>
               <button
                 type="button"
-                className="btn btn--sm btn--primary"
+                className="btn btn--sm btn--accent"
                 disabled={busy !== null}
                 onClick={async () => {
                   setBusy(invitation.id);

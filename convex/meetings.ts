@@ -172,7 +172,9 @@ export const update = authorizedMutation("meetings:update", mutation)({
 // "Turn notes into minutes": switches the meeting to formal minutes and seeds
 // the minutes discussion with its working notes. Needs minutes:write too.
 export const startMinutesFromNotes = authorizedMutation("meetings:startMinutesFromNotes", mutation)({
-  args: { id: v.id("meetings") },
+  args: { id: v.id("meetings"), selection: v.optional(v.object({
+    includeDiscussion: v.boolean(), decisions: v.array(v.string()), actionIds: v.array(v.string()), expected: v.string(),
+  })) },
   returns: v.any(),
   handler: async (ctx, args) => startMinutesFromNotesPortable(await toPortableMutationCtx(ctx), args),
 });

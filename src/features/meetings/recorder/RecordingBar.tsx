@@ -1,3 +1,4 @@
+import { Pause, Play } from "lucide-react";
 /**
  * The floating recording bar: visible on every page while a meeting is being
  * recorded, so the person can keep working elsewhere in the app. However the
@@ -24,7 +25,7 @@ import {
   formatElapsed,
   recordingFileName,
   recordingSaved,
-  stopMeetingRecording,
+  stopMeetingRecording, toggleRecordingPause,
   useMeetingRecorder,
 } from "./meetingRecorder";
 import { dropStash, listStashes, readStash, STASH_LIVE_MS, type StashMeta } from "./recordingStash";
@@ -111,12 +112,15 @@ export function RecordingBar() {
         <>
           <span className="recording-bar__dot" aria-hidden="true" />
           <span className="recording-bar__label">
-            <span className="recording-bar__status">Recording</span>
-            <Link to={`/app/meetings/${id}?tab=notes`} className="recording-bar__title">{recorder.meetingTitle}</Link>
+            <span className="recording-bar__status">{recorder.paused ? "Paused" : "Recording"}</span>
+            <Link to={`/app/meetings/${id}?tab=capture&view=notes`} className="recording-bar__title">{recorder.meetingTitle}</Link>
           </span>
           <LevelMeter level={recorder.level} />
           <span className="recording-bar__time" aria-live="off">{formatElapsed(recorder.elapsed)}</span>
           {recorder.sharedAudio && <span className="recording-bar__chip" title="Recording your microphone and the shared audio">+ shared audio</span>}
+          <button type="button" className="recording-bar__icon" onClick={toggleRecordingPause} aria-label={recorder.paused ? "Resume recording" : "Pause recording"} title={recorder.paused ? "Resume recording" : "Pause recording"}>
+            {recorder.paused ? <Play size={15} /> : <Pause size={15} />}
+          </button>
           <button type="button" className="recording-bar__stop" onClick={() => { void stopMeetingRecording().catch(() => undefined); }} aria-label="Stop recording">
             <Square size={12} aria-hidden="true" /> Stop
           </button>

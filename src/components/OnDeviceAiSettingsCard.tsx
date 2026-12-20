@@ -1,3 +1,4 @@
+import { useInterfaceMode } from "../hooks/useInterfaceMode";
 /**
  * Settings → On-device AI. Chooses the model server this computer uses for
  * minutes drafts, the assistant and AI intake in the local and desktop
@@ -94,6 +95,7 @@ export function OnDeviceAiSettingsCard() {
   const desktop = Boolean(getDesktopBridge());
   const cardRef = useRef<HTMLDivElement>(null);
   const [searchParams] = useSearchParams();
+  const advanced = useInterfaceMode() === "advanced";
   const [form, setForm] = useState<Form>(() => formFrom(device.config));
   const [dirty, setDirty] = useState(false);
   const [apiKey, setApiKey] = useState("");
@@ -217,28 +219,33 @@ export function OnDeviceAiSettingsCard() {
           label={t("onDeviceAi.enable", "Use an on-device model")}
           hint={t("onDeviceAi.enableHint", "Server workspaces use the workspace AI provider instead.")}
         />
-        <ModelServerFields
-          form={form}
-          models={models}
-          desktop={desktop}
-          addressError={form.enabled ? addressProblem : undefined}
-          disabled={disabled}
-          onPreset={choosePreset}
-          onChange={change}
-        />
-        {!cliKind && <ApiKeyField value={apiKey} onChange={setApiKey} required={keyRequired} stored={device.keyStored} desktop={desktop} disabled={disabled} />}
-        <FeatureToggles features={form.features} disabled={disabled} onChange={(features) => change({ features })} />
-        <AssistantToolToggles
-          value={form.assistantTools}
-          disabled={disabled || !form.features.assistant}
-          onChange={(assistantTools) => change({ assistantTools })}
-          cliKind={cliKind}
-        />
-        <ChunkSizeField value={form.minutesChunkChars} disabled={disabled} onChange={(minutesChunkChars) => change({ minutesChunkChars })} />
-        {result && <ConnectionNotice result={result} showCorsHint={!desktop} />}
-        {form.features.assistant && form.assistantTools.lookUpRecords && (
-          <ToolSupportNotice probe={toolProbe} support={cliKind ? "supported" : dirty ? "unknown" : toolSupport} model={form.model} cliKind={cliKind} />
-        )}
+        <details className="disclosure" open={advanced || form.enabled || dirty || !!apiKey || searchParams.get("section") === "on-device-ai"}>
+          <summary>{t("onDeviceAi.modelOptions", "Model settings")}</summary>
+          <div className="col" style={{ gap: 16, marginTop: 12 }}>
+            <ModelServerFields
+              form={form}
+              models={models}
+              desktop={desktop}
+              addressError={form.enabled ? addressProblem : undefined}
+              disabled={disabled}
+              onPreset={choosePreset}
+              onChange={change}
+            />
+            {!cliKind && <ApiKeyField value={apiKey} onChange={setApiKey} required={keyRequired} stored={device.keyStored} desktop={desktop} disabled={disabled} />}
+            <FeatureToggles features={form.features} disabled={disabled} onChange={(features) => change({ features })} />
+            <AssistantToolToggles
+              value={form.assistantTools}
+              disabled={disabled || !form.features.assistant}
+              onChange={(assistantTools) => change({ assistantTools })}
+              cliKind={cliKind}
+            />
+            <ChunkSizeField value={form.minutesChunkChars} disabled={disabled} onChange={(minutesChunkChars) => change({ minutesChunkChars })} />
+            {result && <ConnectionNotice result={result} showCorsHint={!desktop} />}
+            {form.features.assistant && form.assistantTools.lookUpRecords && (
+              <ToolSupportNotice probe={toolProbe} support={cliKind ? "supported" : dirty ? "unknown" : toolSupport} model={form.model} cliKind={cliKind} />
+            )}
+          </div>
+        </details>
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <button type="button" className="btn btn--accent" disabled={disabled || !dirty && !apiKey.trim()} onClick={() => void save()}>
             {saving ? t("onDeviceAi.saving", "Saving…") : t("onDeviceAi.save", "Save")}

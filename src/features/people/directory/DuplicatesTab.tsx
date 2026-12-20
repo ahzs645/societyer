@@ -1,3 +1,4 @@
+import { ContextHelp } from "@/components/ContextHelp";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useMutation } from "convex/react";
@@ -20,7 +21,7 @@ export type DuplicateSuggestion = {
 };
 type SuggestionRecord = { _id: string; suggestion: DuplicateSuggestion; pair: string; reasonText: string; sharedMeetings: number };
 
-/** One group from peopleDirectory:duplicates: profiles sharing a normalized name and date of birth. */
+/** Shared normalized name and birth date, including groups without a recorded date. */
 export type SameNameGroup = Array<{ id: string; fullName: string; dob?: string }>;
 type SameNameRecord = { _id: string; group: SameNameGroup; names: string; dob: string | null };
 
@@ -129,8 +130,10 @@ export function DuplicatesTab({
         <div className="card__head">
           <h2 className="card__title">Possible duplicates</h2>
           <span className="card__subtitle">
-            Spelling variants, nicknames, a first name only, or one name inside another. Check the sources before merging; profiles
-            listed at the same meeting are probably different people.
+            Check the sources before merging. Profiles at the same meeting may be different people.{" "}
+            <ContextHelp label="How matches are suggested">
+              Suggestions include spelling variants, nicknames, partial names and names that overlap.
+            </ContextHelp>
           </span>
         </div>
         <RecordListTable<SuggestionRecord>
@@ -172,7 +175,12 @@ export function DuplicatesTab({
       <section className="card">
         <div className="card__head">
           <h2 className="card__title">Same name and date of birth</h2>
-          <span className="card__subtitle">These people share a normalized name and date of birth.</span>
+          <span className="card__subtitle">
+            {sameNameRecords.some((group) => !group.dob) && "Also includes groups with no recorded birth dates. "}
+            <ContextHelp label="How names are matched">
+              Name matching ignores capitalization, accents and punctuation.
+            </ContextHelp>
+          </span>
         </div>
         <RecordListTable<SameNameRecord>
           variant="card"

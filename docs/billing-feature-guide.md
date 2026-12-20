@@ -2,9 +2,11 @@
 
 The Invoices page combines the item/service catalog, price lists, customers, reusable designs, quotes, statements, repairs and delivery schedules. A saved invoice preserves its document, item and rate snapshots so later catalog or template edits do not rewrite an issued document.
 
+In [Simple view](interface-views.md), open **More views** for additional sections. On a phone, tap the current section. Advanced view puts all sections in the tab row.
+
 ## Documents and branding
 
-Invoices → Setup → Templates contains twelve starting designs, including six ddcnorth designs using the supplied brand kit and six organization-neutral designs. Every design can preview invoices, receipts, quotes, customer statements, work orders and financial reports. The gallery thumbnails are rendered PDFs; sample records are synthetic and do not create transactions.
+Invoices → More views → Templates contains twelve starting designs, including six ddcnorth designs using the supplied brand kit and six organization-neutral designs. Every design can preview invoices, receipts, quotes, customer statements, work orders and financial reports. The gallery thumbnails are rendered PDFs; sample records are synthetic and do not create transactions.
 
 The shared designer supports custom paper dimensions, margins, independent logo dimensions, named bundled fonts, element typography, address formats and coordinates, page/background artwork, rich header/footer bands, section order, column order/widths/labels, tax summaries, payment links and QR codes, a payment stub, signature images and receiver signatures. Document-specific fields provide bank details, terms, inventory batch/serial tables, annexures and bounded passive PDF/image attachments. Rich HTML, links and artwork are validated; imported HTML cannot execute scripts. Size limits give actionable errors before saving an oversized record.
 
@@ -44,6 +46,6 @@ Posted ledger and bank sources are loaded through bounded pages. Large general l
 
 ## Automatic delivery
 
-Invoices → Automation configures recurring invoice delivery, unpaid reminders and saved report delivery. Sender settings and schedules start disabled. Hosted execution runs on cron while browsers are closed; local execution needs a connected native transport and runs while the app is open. See [billing-automatic-delivery.md](billing-automatic-delivery.md) for provider configuration, durable snapshots, retries, time zones, idempotency and the distinction between provider acceptance and recipient delivery.
+Invoices → More views → Automation configures recurring invoice delivery, unpaid reminders and saved report delivery. Sender settings and schedules start disabled. Hosted execution runs on cron while browsers are closed; local execution needs a connected native transport and runs while the app is open. See [billing-automatic-delivery.md](billing-automatic-delivery.md) for provider configuration, durable snapshots, retries, time zones, idempotency and the distinction between provider acceptance and recipient delivery.
 
 The supplied Zoho archive establishes a finite set of captured controls, not a complete inventory of the live Zoho product. [zoho-completion-checklist.md](zoho-completion-checklist.md) records implementation and verification of the agreed gaps.

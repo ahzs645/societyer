@@ -95,6 +95,9 @@ for (const from of ["agenda", "notes"]) {
     const agendaId = await first.mutation(api.agendas.syncForMeeting, {
       societyId: ids.societyId, meetingId, items: [{ title: "Preparation" }],
     });
+    assert.equal(await first.query(api.minutes.getByMeeting, { meetingId }), null, "a notes agenda must not start minutes");
+    await assert.rejects(() => first.mutation(api.agendas.startMinutesFromAgenda, { agendaId }), /Choose formal minutes/);
+    await first.mutation(api.meetings.update, { id: meetingId, patch: { recordKind: "minutes" } });
     await first.mutation(api.agendas.startMinutesFromAgenda, { agendaId });
   } else {
     await first.mutation(api.meetings.startMinutesFromNotes, { id: meetingId });

@@ -1,3 +1,4 @@
+import { BillingPanelTitle } from "./BillingPanelTitle";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Plus } from "lucide-react";
@@ -43,7 +44,7 @@ export function PriceListsPanel({ workspace, societyId, canWrite }: { workspace:
     finally { setBusy(false); }
   };
   return <div className="card invoice-card">
-    <div className="card__head"><div><h2 className="card__title">Price lists</h2><span className="card__subtitle">Customer rates, effective dates and quantity tiers in each list’s currency.</span></div><button className="btn btn--sm btn--accent" disabled={!canWrite || !pricing} onClick={() => open()}><Plus size={14} /> New price list</button></div>
+    <div className="card__head"><div><BillingPanelTitle title="Price lists" description="Customer rates, effective dates and quantity tiers in each list’s currency." /></div><button className="btn btn--sm btn--accent" disabled={!canWrite || !pricing} onClick={() => open()}><Plus size={14} /> New price list</button></div>
     <div className="invoice-commerce-grid">{(workspace.priceLists ?? []).map(list => { const profile = pricing?.profiles.find(row => row.priceListId === list._id); return <div className="invoice-template-card" key={list._id}><h3>{list.name}</h3><p className="muted">{list.currency} · {list.entries.length} rates · {profile?.tiers.length ?? 0} quantity tiers{list.active ? "" : " · Inactive"}</p>{(profile?.validFrom || profile?.validTo) && <p>Effective {profile.validFrom || "any date"} through {profile.validTo || "any date"}</p>}
       {list.entries.slice(0,3).map(entry => <p key={entry.catalogItemId}>{workspace.catalog.find(item => item._id === entry.catalogItemId)?.name ?? "Archived item"} · <Money cents={entry.unitPriceCents} currency={list.currency} /></p>)}
       <button className="btn btn--sm" disabled={!canWrite || !pricing} onClick={() => open(list)}>Edit price list</button></div>; })}

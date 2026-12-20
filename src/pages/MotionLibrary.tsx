@@ -1,3 +1,6 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { MotionTagField, withMotionTag } from "@/features/motions/MotionTagField";
+import { useRegisterDraft } from "@/features/governance/useRegisterDraft";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
@@ -7,7 +10,7 @@ import { usePermissions } from "../hooks/usePermissions";
 import { useConfirm } from "../components/Modal";
 import { useSociety } from "../hooks/useSociety";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { BookOpen, Pencil, Plus, Sparkles, Tag, Trash2, X } from "lucide-react";
+import { BookOpen, Pencil, Sparkles, Trash2 } from "lucide-react";
 import { useToast } from "../components/Toast";
 import { Drawer, Field } from "../components/ui";
 import { Select } from "../components/Select";
@@ -19,6 +22,8 @@ type FormState = {
   title: string;
   body: string;
   tags: string[];
+  tagDraft: string;
+  editingId?: Id<"motionTemplates">;
   requiresSpecialResolution: boolean;
   notes: string;
 };
@@ -27,6 +32,7 @@ const EMPTY_FORM: FormState = {
   title: "",
   body: "",
   tags: [],
+  tagDraft: "",
   requiresSpecialResolution: false,
   notes: "",
 };
@@ -44,29 +50,22 @@ export function MotionLibraryPage({ embedded = false }: { embedded?: boolean } =
   const confirm = useConfirm();
   const { loaded, can } = usePermissions();
   const canManage = loaded && can("motions:write");
-  const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
-  const [editingId, setEditingId] = useState<Id<"motionTemplates"> | null>(
-    null,
-  );
+  const editor = useRegisterDraft<FormState>("motion template");
+  const { begin, setSelected: setForm, saving, setSaving, cancel } = editor;
+  const form = editor.selected ?? EMPTY_FORM;
+  const { editingId } = form;
   const [filter, setFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
-  const [tagDraft, setTagDraft] = useState("");
-  // The editor opens in a drawer: from the header "+" (?intent=add) or a row's edit button.
-  const [creating, setCreating] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   useEffect(() => {
     if (searchParams.get("intent") !== "add") return;
-    setEditingId(null);
-    setForm(EMPTY_FORM);
-    setTagDraft("");
-    setCreating(true);
+    void begin(EMPTY_FORM);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete("intent");
       return next;
     }, { replace: true });
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, begin]);
 
   const templates = useQuery(
     api.motionTemplates.list,
@@ -93,26 +92,28 @@ export function MotionLibraryPage({ embedded = false }: { embedded?: boolean } =
       return;
     }
     setSaving(true);
+    const values = {
+      title: form.title.trim(), body: form.body.trim(), tags: withMotionTag(form.tags, form.tagDraft),
+      requiresSpecialResolution: form.requiresSpecialResolution, notes: form.notes,
+    };
     try {
       if (editingId) {
-        await update({ templateId: editingId, ...form, title: form.title.trim(), body: form.body.trim() });
+        await update({ templateId: editingId, ...values });
         toast.success("Template updated");
       } else {
-        await create({ societyId: society._id, ...form, title: form.title.trim(), body: form.body.trim() });
+        await create({ societyId: society._id, ...values });
         toast.success("Template added");
       }
-      setForm(EMPTY_FORM);
-      setEditingId(null);
-      setCreating(false);
+      editor.finish();
     } catch (error) {
       toast.error("Template could not be saved", error instanceof Error ? error.message : "Please try again.");
     } finally { setSaving(false); }
   };
 
   const edit = (t: any) => {
-    setEditingId(t._id);
-    setTagDraft("");
-    setForm({
+    void begin({
+      editingId: t._id,
+      tagDraft: "",
       title: t.title,
       body: t.body,
       tags: templateTags(t),
@@ -120,24 +121,6 @@ export function MotionLibraryPage({ embedded = false }: { embedded?: boolean } =
       notes: t.notes ?? "",
     });
   };
-
-  const closeEditor = () => {
-    setForm(EMPTY_FORM);
-    setEditingId(null);
-    setCreating(false);
-  };
-  const addFormTag = (raw: string) => {
-    const value = raw.trim().toLowerCase();
-    if (!value) return;
-    setForm((f) => (f.tags.includes(value) ? f : { ...f, tags: [...f.tags, value] }));
-    setTagDraft("");
-  };
-
-  const removeFormTag = (tag: string) => {
-    setForm((f) => ({ ...f, tags: f.tags.filter((t) => t !== tag) }));
-  };
-
-
 
   const filtered = (templates ?? []).filter((t: any) => {
     const tags = templateTags(t);
@@ -159,7 +142,7 @@ export function MotionLibraryPage({ embedded = false }: { embedded?: boolean } =
           title="Motion library"
           icon={<BookOpen size={16} />}
           iconColor="purple"
-          subtitle="Reusable motion templates for agenda building."
+          description="Reusable motion templates for agenda building."
           actions={
             (templates?.length ?? 0) === 0 && (
               <button
@@ -178,80 +161,47 @@ export function MotionLibraryPage({ embedded = false }: { embedded?: boolean } =
       )}
 
       <Drawer
-        open={creating || editingId !== null}
-        onClose={closeEditor}
+        open={!!editor.selected}
+        onClose={cancel}
         title={editingId ? "Edit template" : "New template"}
+        footer={
+          <>
+            <button type="button" className="btn" onClick={cancel} disabled={saving}>Cancel</button>
+            <button type="button" className="btn btn--accent" onClick={save} {...recordSaveShortcut}
+              disabled={!canManage || saving || !form.title.trim() || !form.body.trim()}>
+              {saving ? "Saving…" : editingId ? "Save changes" : "Add template"}
+            </button>
+          </>
+        }
       >
-        <fieldset className="motion-library__form" disabled={!canManage || saving} style={{ border: 0, margin: 0, minWidth: 0 }}>
-          <Field label="Title">
+        <fieldset className="motion-form" disabled={!canManage || saving}>
+          <Field label="Title" required>
             <input
               className="input"
               placeholder="Approve minutes of previous meeting"
               value={form.title}
               onChange={(e) =>
-                setForm((f) => ({ ...f, title: e.target.value }))
+                setForm({ ...form, title: e.target.value })
               }
             />
           </Field>
-          <Field label="Motion text">
+          <Field label="Motion text" required>
             <MarkdownEditor
               placeholder="BE IT RESOLVED THAT..."
               rows={5}
+              readOnly={!canManage || saving}
               value={form.body}
               onChange={(markdown) =>
-                setForm((f) => ({ ...f, body: markdown }))
+                setForm({ ...form, body: markdown })
               }
             />
           </Field>
-          <Field label="Tags">
-            <div className="row" style={{ gap: 4, flexWrap: "wrap", alignItems: "center" }}>
-              {form.tags.map((tag) => (
-                <span key={tag} className="pill pill--sm">
-                  <span className="row" style={{ gap: 2, alignItems: "center" }}>
-                    <Tag size={10} /> {tag}
-                    <button
-                      className="btn btn--ghost btn--icon"
-                      style={{ padding: 0, height: 14 }}
-                      aria-label={`Remove tag ${tag}`}
-                      onClick={() => removeFormTag(tag)}
-                    >
-                      <X size={10} />
-                    </button>
-                  </span>
-                </span>
-              ))}
-              <input
-                className="input input--compact"
-                style={{ width: 120, height: 28 }}
-                value={tagDraft}
-                onChange={(e) => setTagDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addFormTag(tagDraft);
-                  }
-                }}
-                list="motion-library-tag-suggestions"
-                placeholder="+ tag"
-                aria-label="Add tag"
-                enterKeyHint="done"
-                title="Type a tag and press Enter"
-              />
-              <datalist id="motion-library-tag-suggestions">
-                {allTags.map((tag) => (
-                  <option key={tag} value={tag} />
-                ))}
-              </datalist>
-            </div>
-          </Field>
+          <MotionTagField kind="tag" value={form} onChange={changes => setForm({ ...form, ...changes })} suggestions={allTags} />
           <div className="motion-library__checkbox">
             <Checkbox
               checked={form.requiresSpecialResolution}
               onChange={(checked) =>
-                setForm((f) => ({
-                  ...f,
-                  requiresSpecialResolution: checked,
-                }))
+                setForm({ ...form, requiresSpecialResolution: checked })
               }
               label="Special resolution"
             />
@@ -262,18 +212,10 @@ export function MotionLibraryPage({ embedded = false }: { embedded?: boolean } =
               placeholder="Filing deadline, threshold, or source note"
               value={form.notes}
               onChange={(e) =>
-                setForm((f) => ({ ...f, notes: e.target.value }))
+                setForm({ ...form, notes: e.target.value })
               }
             />
           </Field>
-          <div className="motion-library__actions">
-            <button className="btn btn--accent" onClick={save} disabled={!canManage || saving || !form.title.trim() || !form.body.trim()}>
-              <Plus size={14} /> {saving ? "Saving…" : editingId ? "Save changes" : "Add template"}
-            </button>
-            <button className="btn btn--ghost" onClick={closeEditor}>
-              <X size={14} /> Cancel
-            </button>
-          </div>
         </fieldset>
       </Drawer>
 

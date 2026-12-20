@@ -1,3 +1,4 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
@@ -6,7 +7,7 @@ import type { Doc } from "../../convex/_generated/dataModel";
 import { useSociety } from "../hooks/useSociety";
 import { usePermissions } from "../hooks/usePermissions";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Badge, Drawer, Field } from "../components/ui";
+import { Badge, Field } from "../components/ui";
 import { Progress } from "../components/primitives";
 import { Select } from "../components/Select";
 import { DatePicker } from "../components/DatePicker";
@@ -159,24 +160,34 @@ export function GoalsPage() {
   if (society === undefined) return <PageLoading />;
   if (society === null) return <SeedPrompt />;
 
+  const newForm = (): GoalForm => ({
+    title: "",
+    category: "Strategic",
+    status: "NotStarted",
+    startDate: todayDateOnly(),
+    targetDate: new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10),
+    progressPercent: 0,
+    milestones: [],
+    keyResults: [],
+  });
   const openNew = () => {
     if (!canWrite) return;
-    setForm({
-      title: "",
-      category: "Strategic",
-      status: "NotStarted",
-      startDate: todayDateOnly(),
-      targetDate: new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10),
-      progressPercent: 0,
-      milestones: [],
-      keyResults: [],
-    });
+    setForm(newForm());
     setOpen(true);
   };
-  const save = async () => {
+  const persist = async () => {
     if (!canWrite || !form) return;
     await create({ societyId: society._id, ...form });
+  };
+  const save = async () => {
+    await persist();
     setOpen(false);
+  };
+  const saveAndAdd = async () => {
+    await persist();
+    const next = newForm();
+    setForm(next);
+    return next;
   };
 
   // The board moves a card to another status column; inline edits arrive the same way.
@@ -231,7 +242,7 @@ export function GoalsPage() {
         title="Goals"
         icon={<Target size={16} />}
         iconColor="red"
-        subtitle="Goals tracked with milestones and key results."
+        description="Goals tracked with milestones and key results."
         actions={
           <button className="btn-action btn-action--primary" onClick={openNew} disabled={!canWrite}>
             <Plus size={12} /> New goal
@@ -259,22 +270,21 @@ export function GoalsPage() {
         }
       />
 
-      <Drawer
+      <RecordFormDrawer
         open={open && canWrite}
         onClose={() => setOpen(false)}
         title="New goal"
-        footer={
-          <>
-            <button className="btn" onClick={() => setOpen(false)}>Cancel</button>
-            <button className="btn btn--accent" onClick={save} disabled={!canWrite}>Create</button>
-          </>
-        }
+        draft={form}
+        onSave={save}
+        disabled={!canWrite || !form?.title.trim()}
+        saveLabel="Create"
+        onSaveAndAdd={saveAndAdd}
       >
         {form && (
           <div>
-            <Field label="Title"><input className="input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
+            <Field label="Title" required><input className="input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
             <Field label="Description"><MarkdownEditor rows={4} value={form.description ?? ""} onChange={(markdown) => setForm({ ...form, description: markdown })} /></Field>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Category">
                 <Select
                   value={form.category}
@@ -290,7 +300,7 @@ export function GoalsPage() {
                 />
               </Field>
             </div>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Start">
                 <DatePicker value={form.startDate} onChange={(v) => setForm({ ...form, startDate: v })} />
               </Field>
@@ -310,7 +320,7 @@ export function GoalsPage() {
             <Field label="Owner"><input className="input" value={form.ownerName ?? ""} onChange={(e) => setForm({ ...form, ownerName: e.target.value })} /></Field>
           </div>
         )}
-      </Drawer>
+      </RecordFormDrawer>
     </div>
   );
 }

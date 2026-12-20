@@ -14,7 +14,7 @@
 // The camera button only helps where there is a camera: touch screens.
 .receipt-upload__camera { display: none; align-self: flex-start; }
 @media (pointer: coarse) {
-  .receipt-upload__camera { display: inline-flex; min-height: 44px; }
+  .receipt-upload__camera { display: inline-flex; }
 }
 
 .receipt-reading {
@@ -95,9 +95,9 @@
   .receipt-reading__actions .btn,
   .receipt-capture__row .btn,
   .receipt-capture__address .btn,
-  .receipt-capture__section > .btn { min-height: 44px; }
+  .receipt-capture__section > .btn { min-height: token('control-h-action'); }
   .receipt-reading__grid .receipt-reading__field input.input,
-  .receipt-capture__section .receipt-capture__row input.input { min-height: 44px; }
+  .receipt-capture__section .receipt-capture__row input.input { min-height: token('control-h-action'); }
 }
 
 /* ------------------------------------------------------ Email and reading */
@@ -122,7 +122,7 @@
   align-items: center;
   gap: token(s-2);
   min-width: 0;
-  > .btn { min-block-size: 44px; }
+  > .btn { min-block-size: token('control-h-action'); }
   > code {
     flex: 1 1 220px;
     min-width: 0;

@@ -188,7 +188,7 @@ export function PersonReviewPage() {
     <div className="page">
       <PageHeader
         title="People and source history"
-        subtitle="Match names in meetings and rosters to contact profiles."
+        description="Match names in meetings and rosters to contact profiles."
         info={
           <>
             <p>Contact profiles connect meeting attendance, notes, roles and affiliations found in source records.</p>

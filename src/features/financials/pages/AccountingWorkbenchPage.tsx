@@ -1,3 +1,4 @@
+import { ContextHelp } from "@/components/ContextHelp";
 import { FinancialVersionCard } from "../../../components/FinancialVersionCard";
 import { AccountingStatementsCard } from "../components/AccountingStatementsCard";
 import { humanise } from "../registers/registerModel";
@@ -545,7 +546,7 @@ export function AccountingWorkbenchPage() {
         title="Accounting"
         icon={<Landmark size={16} />}
         iconColor="green"
-        subtitle="Ledger setup, journal posting, reconciliation and audit exports."
+        description="Ledger setup, journal posting, reconciliation and audit exports."
         info={
           <>
             <p>
@@ -643,13 +644,19 @@ export function AccountingWorkbenchPage() {
         <section className="card" id="reconciliation">
           <div className="card__head">
             <h2 className="card__title">Reconciliation</h2>
-            <span className="card__subtitle">Statements are reconciled against the bank lines and the books in one place.</span>
+            <span className="card__subtitle">
+              <ContextHelp label="About reconciliation">
+                Compare bank and card statements with the books. Each report lists outstanding cheques and deposits in transit.
+              </ContextHelp>
+            </span>
             <Link className="btn-action books-card-link" to="/app/reconciliation"><Scale size={12} aria-hidden="true" /> Open Reconciliation</Link>
           </div>
-          {(ledgerRuns ?? []).length > 0 ? (
+          {ledgerRuns === undefined ? (
+            <div className="muted accounting-empty" role="status">Loading earlier reconciliations…</div>
+          ) : ledgerRuns.length > 0 ? (
             <div className="accounting-list" aria-label="Earlier ledger reconciliations">
-              <div className="muted accounting-note">Earlier ledger reconciliations, kept for reference.</div>
-              {(ledgerRuns ?? []).map((runRow) => (
+              <div className="muted accounting-note">Earlier ledger reconciliations</div>
+              {ledgerRuns.map((runRow) => (
                 <div className="accounting-row" key={runRow._id}>
                   <div>
                     <strong>{runRow.accountLabel}</strong>
@@ -664,7 +671,7 @@ export function AccountingWorkbenchPage() {
             </div>
           ) : (
             <div className="muted accounting-empty">
-              Reconcile each bank or card statement on Reconciliation. It lists outstanding cheques and deposits in transit, and keeps a report with each completed statement.
+              No earlier ledger reconciliations.
             </div>
           )}
         </section>
@@ -672,7 +679,6 @@ export function AccountingWorkbenchPage() {
         <section className="card">
           <div className="card__head">
             <h2 className="card__title">Exports</h2>
-            <span className="card__subtitle">Excel workbooks or CSV files for board and auditor packages.</span>
           </div>
           <div className="accounting-export-format" role="group" aria-label="Export format">
             <span className="accounting-export-format__label" aria-hidden="true">Format</span>
@@ -695,8 +701,8 @@ export function AccountingWorkbenchPage() {
           {exportError && !exporting && <Banner tone="danger">The export could not be prepared: {exportError}</Banner>}
           <div className="muted accounting-note">
             {exportFormat === "xlsx"
-              ? "Excel files keep amounts as currency and dates as dates. The board and auditor ZIP always contains CSV files and attachment references."
-              : "Exports are generated from the internal journal shape and include attachment references."}
+              ? "Excel preserves currency and date formats. The board and auditor ZIP always includes CSV files and attachment references."
+              : "CSV exports include attachment references."}
           </div>
         </section>
       </div>
@@ -706,7 +712,7 @@ export function AccountingWorkbenchPage() {
       <section className="card">
         <div className="card__head">
           <h2 className="card__title">Trial balance</h2>
-          <span className="card__subtitle">Posted journal-line totals by chart account. Select an amount to see the entries behind it.</span>
+          <span className="card__subtitle">Select a total to see posted entries.</span>
           <Link className="btn-action books-card-link" to="/app/financials/reports/operations">Monthly reports</Link>
         </div>
         <div className="card__body">
@@ -717,7 +723,7 @@ export function AccountingWorkbenchPage() {
       <section className="card">
         <div className="card__head">
           <h2 className="card__title">Journal entries</h2>
-          <span className="card__subtitle">Recent posted and draft ledger entries.</span>
+          <span className="card__subtitle">Recent drafts and posted entries.</span>
           <Link className="btn-action books-card-link" to="/app/financials/journal-entries">All journal entries</Link>
         </div>
         <RecentJournalTable
@@ -730,7 +736,12 @@ export function AccountingWorkbenchPage() {
         <section className="card">
           <div className="card__head">
             <h2 className="card__title">Fund balances (ledger)</h2>
-            <span className="card__subtitle">Posted journal lines tagged to each restricted fund. Restricted bank accounts and restricted grants are counted differently and can differ; the Financials overview shows all three.</span>
+            <span className="card__subtitle">
+              Posted entries by fund. Grant and bank balances may differ.{" "}
+              <ContextHelp label="How to compare restricted balances">
+                The ledger uses entries tagged to each fund. Compare these totals with restricted grants and bank accounts on the Financials overview.
+              </ContextHelp>
+            </span>
           </div>
           <div className="accounting-list">
             {(restrictedBalances ?? []).map((row: any) => (

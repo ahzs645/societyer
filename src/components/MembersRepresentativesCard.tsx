@@ -279,7 +279,7 @@ function OrganizationMemberDrawer({ societyId, form, setForm, seats }: { society
       }}>{busy ? "Saving…" : "Save"}</button>
     </>}>
       <Field label="Organization" required error={nameProblem ?? undefined}><input className="input" value={form.organizationName} onChange={(e) => setForm({ ...form, organizationName: e.target.value })} /></Field>
-      <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+      <div className="row mobile-pair" style={{ gap: 12, flexWrap: "wrap" }}>
         <Field label="Membership class"><input className="input" value={form.membershipClass} onChange={(e) => setForm({ ...form, membershipClass: e.target.value })} /></Field>
         <Field label="Status"><Select value={form.status} onChange={(v) => setForm({ ...form, status: v })} options={["Active", "NeedsReview", "Inactive", "Resigned", "Removed"].map((s) => ({ value: s, label: s === "NeedsReview" ? "Needs review" : s }))} /></Field>
       </div>

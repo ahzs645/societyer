@@ -1,3 +1,5 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { useDirtyCloseGuard } from "@/hooks/useDirtyCloseGuard";
 import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useDeploymentCapabilities } from "../components/DeploymentCapabilities";
@@ -62,6 +64,42 @@ import { GrantFundingCardLazy } from "../features/grants/insights/lazy";
 const GRANT_TABS = ["applications", "pipeline", "ledger", "reports"] as const;
 type GrantTab = (typeof GRANT_TABS)[number];
 
+// All three register editors share a draft lifecycle. Keep the original
+// snapshot until the user saves or explicitly discards changes.
+function useGrantDrawer(what: string) {
+  const toast = useToast();
+  const [draft, update] = useState<any | null>(null);
+  const [initial, setInitial] = useState("");
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [saving, setSaving] = useState(false);
+  const close = useDirtyCloseGuard(!!draft && JSON.stringify(draft) !== initial, () => update(null), what);
+  const cancel = () => { if (!saving) void close(); };
+  const begin = (value: any) => {
+    setInitial(JSON.stringify(value));
+    setErrors({});
+    update(value);
+  };
+  const save = async (validation: FieldErrors, commit: () => Promise<unknown>, message: string) => {
+    if (saving || !draft) return;
+    setErrors(validation);
+    if (hasErrors(validation)) {
+      toast.error("Check the highlighted fields", Object.values(validation)[0]);
+      return;
+    }
+    setSaving(true);
+    try {
+      await commit();
+      toast.success(message);
+      update(null);
+    } catch (error: any) {
+      toast.error("Could not save " + what, error?.data?.message ?? error?.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return { draft, update, errors, begin, cancel, save, saving };
+}
+
 export function GrantsPage() {
   const { loaded, can } = usePermissions();
   const canWrite = loaded && can("grants:write");
@@ -79,12 +117,12 @@ export function GrantsPage() {
   const [selectedGrant, setSelectedGrant] = useState<any | null>(null);
   const [removingGrant, setRemovingGrant] = useState<any | null>(null);
   const [showArchived, setShowArchived] = useState(false);
-  const [grantErrors, setGrantErrors] = useState<FieldErrors>({});
-  const [txnErrors, setTxnErrors] = useState<FieldErrors>({});
-  const [reportErrors, setReportErrors] = useState<FieldErrors>({});
-  const [grantDraft, setGrantDraft] = useState<any | null>(null);
-  const [reportDraft, setReportDraft] = useState<any | null>(null);
-  const [txnDraft, setTxnDraft] = useState<any | null>(null);
+  const grantForm = useGrantDrawer("grant");
+  const txnForm = useGrantDrawer("ledger entry");
+  const reportForm = useGrantDrawer("grant report");
+  const { draft: grantDraft, update: setGrantDraft, errors: grantErrors } = grantForm;
+  const { draft: txnDraft, update: setTxnDraft, errors: txnErrors } = txnForm;
+  const { draft: reportDraft, update: setReportDraft, errors: reportErrors } = reportForm;
   const [loadLowerSections, setLoadLowerSections] = useState(false);
   const [loadSupportData, setLoadSupportData] = useState(false);
   const [applicationsViewId, setApplicationsViewId] = useState<Id<"views"> | undefined>(undefined);
@@ -262,7 +300,7 @@ export function GrantsPage() {
         title="Grants"
         icon={<BadgeDollarSign size={16} />}
         iconColor="green"
-        subtitle="Grant pipeline, public intake, reporting deadlines, and restricted-fund ledger tracking."
+        description="Grant pipeline, public intake, reporting deadlines, and restricted-fund ledger tracking."
         actions={
           <>
             <DocumentFileInput
@@ -301,7 +339,7 @@ export function GrantsPage() {
                   label: "Ledger entry",
                   icon: <FileText size={14} />,
                   onSelect: () =>
-                    setTxnDraft({
+                    txnForm.begin({
                       societyId: society._id,
                       grantId: grants?.length === 1 ? grants[0]._id : "",
                       date: todayDateOnly(),
@@ -315,7 +353,7 @@ export function GrantsPage() {
                   label: "New report",
                   icon: <FileText size={14} />,
                   onSelect: () =>
-                    setReportDraft({
+                    reportForm.begin({
                       societyId: society._id,
                       grantId: grants?.length === 1 ? grants[0]._id : "",
                       title: "",
@@ -327,7 +365,7 @@ export function GrantsPage() {
             />
             <button
               className="btn-action btn-action--primary"
-              onClick={() => setGrantDraft(newGrantDraft(society._id))} disabled={!canWrite}
+              onClick={() => grantForm.begin(newGrantDraft(society._id))} disabled={!canWrite}
             >
               <Plus size={12} /> New grant
             </button>
@@ -583,7 +621,7 @@ export function GrantsPage() {
             }}
             renderRowActions={(row) => (
               <>
-                <button className="btn btn--ghost btn--sm" onClick={() => setTxnDraft({ ...row, id: row._id, amountDollars: centsToDollarInput(row.amountCents) })} disabled={!canWrite}>
+                <button className="btn btn--ghost btn--sm" onClick={() => txnForm.begin({ ...row, id: row._id, amountDollars: centsToDollarInput(row.amountCents) })} disabled={!canWrite}>
                   Edit
                 </button>
                 <button
@@ -647,7 +685,7 @@ export function GrantsPage() {
             }}
             renderRowActions={(row) => (
               <>
-                <button className="btn btn--ghost btn--sm" onClick={() => setReportDraft({ ...row, id: row._id, spendingToDateDollars: centsToDollarInput(row.spendingToDateCents) })} disabled={!canWrite}>
+                <button className="btn btn--ghost btn--sm" onClick={() => reportForm.begin({ ...row, id: row._id, spendingToDateDollars: centsToDollarInput(row.spendingToDateCents) })} disabled={!canWrite}>
                   Edit
                 </button>
                 <button
@@ -801,31 +839,22 @@ export function GrantsPage() {
 
       <Drawer
         open={!!grantDraft}
-        onClose={() => { setGrantDraft(null); setGrantErrors({}); }}
+        onClose={grantForm.cancel}
         title="New grant"
         footer={
           <>
-            <button className="btn" onClick={() => setGrantDraft(null)}>Cancel</button>
+            <button type="button" className="btn" disabled={grantForm.saving} onClick={grantForm.cancel}>Cancel</button>
             <button
+              type="button"
               className="btn btn--accent"
-              onClick={async () => {
+              {...recordSaveShortcut}
+              disabled={!canWrite || grantForm.saving}
+              onClick={() => {
                 const payload = buildGrantPayload(grantDraft, society._id, actingUserId);
-                const errors = validateGrantInput(payload);
-                setGrantErrors(errors);
-                if (hasErrors(errors)) {
-                  toast.error("Check the highlighted fields", Object.values(errors)[0]);
-                  return;
-                }
-                try {
-                  await upsertGrant(payload);
-                  toast.success("Grant saved");
-                  setGrantDraft(null);
-                } catch (error: any) {
-                  toast.error("Could not save grant", error?.data?.message ?? error?.message);
-                }
+                void grantForm.save(validateGrantInput(payload), () => upsertGrant(payload), "Grant saved");
               }}
             >
-              Save
+              {grantForm.saving ? "Saving…" : "Save"}
             </button>
           </>
         }
@@ -847,28 +876,22 @@ export function GrantsPage() {
 
       <Drawer
         open={!!txnDraft}
-        onClose={() => { setTxnDraft(null); setTxnErrors({}); }}
+        onClose={txnForm.cancel}
         title={txnDraft?.id ? "Edit ledger entry" : "New ledger entry"}
         footer={
           <>
-            <button className="btn" onClick={() => { setTxnDraft(null); setTxnErrors({}); }}>Cancel</button>
+            <button type="button" className="btn" disabled={txnForm.saving} onClick={txnForm.cancel}>Cancel</button>
             <button
+              type="button"
               className="btn btn--accent"
-              onClick={async () => {
+              {...recordSaveShortcut}
+              disabled={!canWrite || txnForm.saving}
+              onClick={() => {
                 const payload = buildTransactionPayload(txnDraft, society._id, actingUserId);
-                const errors = validateGrantTransactionInput(payload);
-                setTxnErrors(errors);
-                if (hasErrors(errors)) return;
-                try {
-                  await upsertTransaction(payload);
-                  toast.success("Ledger entry saved");
-                  setTxnDraft(null);
-                } catch (error: any) {
-                  toast.error("Could not save ledger entry", error?.data?.message ?? error?.message);
-                }
+                void txnForm.save(validateGrantTransactionInput(payload), () => upsertTransaction(payload), "Ledger entry saved");
               }}
             >
-              Save
+              {txnForm.saving ? "Saving…" : "Save"}
             </button>
           </>
         }
@@ -879,7 +902,7 @@ export function GrantsPage() {
               <Select placeholder="Choose a grant" value={txnDraft.grantId ?? ""} onChange={(value) => setTxnDraft({ ...txnDraft, grantId: value })}
                 options={(grants ?? []).map((grant) => ({ value: grant._id, label: grant.title }))} />
             </Field>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Date" required error={txnErrors.date}><DatePicker value={txnDraft.date ?? ""} onChange={(value) => setTxnDraft({ ...txnDraft, date: value })} /></Field>
               <Field label="Direction">
                 <Select value={txnDraft.direction} onChange={(value) => setTxnDraft({ ...txnDraft, direction: value })}
@@ -904,28 +927,22 @@ export function GrantsPage() {
 
       <Drawer
         open={!!reportDraft}
-        onClose={() => { setReportDraft(null); setReportErrors({}); }}
+        onClose={reportForm.cancel}
         title={reportDraft?.id ? "Edit report" : "New report"}
         footer={
           <>
-            <button className="btn" onClick={() => { setReportDraft(null); setReportErrors({}); }}>Cancel</button>
+            <button type="button" className="btn" disabled={reportForm.saving} onClick={reportForm.cancel}>Cancel</button>
             <button
+              type="button"
               className="btn btn--accent"
-              onClick={async () => {
+              {...recordSaveShortcut}
+              disabled={!canWrite || reportForm.saving}
+              onClick={() => {
                 const payload = buildReportPayload(reportDraft, society._id, actingUserId);
-                const errors = validateGrantReportInput(payload);
-                setReportErrors(errors);
-                if (hasErrors(errors)) return;
-                try {
-                  await upsertReport(payload);
-                  toast.success("Grant report saved");
-                  setReportDraft(null);
-                } catch (error: any) {
-                  toast.error("Could not save report", error?.data?.message ?? error?.message);
-                }
+                void reportForm.save(validateGrantReportInput(payload), () => upsertReport(payload), "Grant report saved");
               }}
             >
-              Save
+              {reportForm.saving ? "Saving…" : "Save"}
             </button>
           </>
         }
@@ -937,7 +954,7 @@ export function GrantsPage() {
                 options={(grants ?? []).map((grant) => ({ value: grant._id, label: grant.title }))} />
             </Field>
             <Field label="Title" required error={reportErrors.title}><input className="input" value={reportDraft.title} onChange={(e) => setReportDraft({ ...reportDraft, title: e.target.value })} /></Field>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Status">
                 <Select value={reportDraft.status} onChange={(value) => setReportDraft({ ...reportDraft, status: value })}
                   options={[

@@ -124,6 +124,13 @@
 
 /* ------------------------------------------------ quick scopes */
 
+.task-controls {
+  @include flex-center;
+  flex-wrap: wrap;
+  gap: token('s-2');
+  margin-bottom: token('s-3');
+}
+.task-controls > .segmented { align-self: center; }
 .task-scope-bar {
   @include flex-center;
   gap: 8px;
@@ -144,14 +151,14 @@
 /* Desktop: "By Status" in place of a separate label keeps the chips and the
  * picker on one line; the select's aria-label carries the full name. */
 @media (min-width: 761px) {
-  .task-scope-bar__group > span:first-child {
+  .task-controls .task-scope-bar__group > span:first-child {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .task-scope-bar__group .select-trigger__label::before {
+  .task-controls .task-scope-bar__group .select-trigger__label::before {
     content: "By ";
     color: token('text-tertiary');
   }
@@ -159,8 +166,8 @@
 .task-scope-chip {
   @include inline-flex-center;
   gap: 5px;
-  height: 26px;
-  padding: 0 9px;
+  height: token('control-h-action');
+  padding-inline: token('s-3');
   border: 1px solid token('border');
   border-radius: token('r-pill');
   background: token('bg-panel');
@@ -186,6 +193,7 @@
 
 .task-list {
   @include flex-column;
+  container-type: inline-size;
   border: 1px solid token('border');
   border-radius: token('r-md');
   background: token('bg-panel');
@@ -197,7 +205,7 @@
   @include flex-center;
   gap: 4px;
   padding: 0 8px 0 4px;
-  height: 36px;
+  min-height: calc(#{token('control-h-action')} + #{token('s-1')});
   background: token('bg-subtle');
   position: sticky;
   top: 0;
@@ -208,7 +216,7 @@
   gap: 8px;
   flex: 1;
   min-width: 0;
-  height: 30px;
+  height: token('control-h-action');
   padding: 0 6px;
   border: 0;
   border-radius: token('r-sm');
@@ -246,11 +254,6 @@
 .task-row:focus-visible { box-shadow: inset 2px 0 0 token('accent'); background: token('bg-hover-alpha'); }
 .task-row.is-selected { background: token('accent-soft'); }
 .task-list:not(:has(.task-row__select)) .task-row { grid-template-columns: 24px minmax(200px, 1fr) minmax(0, 200px) 26px 96px 24px 26px; }
-/* A narrow list (inspector open, small laptop) gives the title the room. */
-.task-list { container-type: inline-size; }
-@container (max-width: 640px) {
-  .task-row__link { display: none; }
-}
 .task-row__select { display: inline-flex; opacity: 0; transition: opacity token('motion-fade-fast') token('ease-fade'); }
 .task-row__select input { margin: 0; cursor: pointer; }
 .task-row:hover .task-row__select,
@@ -287,9 +290,9 @@
   text-align: left;
 }
 .task-quick-add:hover { color: token('text-primary'); background: token('bg-hover-alpha'); }
-.task-quick-add--row { height: 36px; padding: 0 12px 0 44px; border-top: 1px solid token('border'); }
+.task-quick-add--row { min-height: token('control-h-action'); padding: 0 token('s-3') 0 44px; border-top: 1px solid token('border'); }
 .task-group__rows > .task-quick-add--row:first-child { border-top-color: transparent; }
-.task-quick-add--card { height: 32px; padding: 0 8px; border-radius: token('r-sm'); }
+.task-quick-add--card { min-height: token('control-h-action'); padding-inline: token('s-2'); border-radius: token('r-sm'); }
 .task-quick-add-form--row { padding: 6px 12px 6px 44px; border-top: 1px solid token('border'); }
 .task-quick-add-form--card {
   @include flex-column;
@@ -437,8 +440,8 @@
 .task-checklist__items { list-style: none; margin: 0; padding: 0; @include flex-column; }
 .task-checklist__item {
   @include flex-center;
-  gap: 8px;
-  min-height: 32px;
+  gap: token('s-2');
+  min-height: token('control-h-action');
   padding: 0 4px;
   border-radius: token('r-sm');
 }
@@ -506,7 +509,7 @@
   @include flex-center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 44px;
+  min-height: token('tap-target');
   padding: 0 12px;
   border: 0;
   background: token('bg-panel');
@@ -521,6 +524,18 @@
 .task-view-sheet__view.is-active { background: token('accent-soft'); }
 .task-view-sheet__view.is-active svg { color: token('accent'); flex-shrink: 0; }
 .task-view-sheet__view:focus-visible { outline: 2px solid token('border-focus'); outline-offset: -2px; }
+
+// With an inspector open, release the linked record's column for the title.
+// Preserve the priority, due-date and owner columns in both permission states.
+@media (min-width: 761px) {
+  @container (max-width: 640px) {
+    .task-row { grid-template-columns: 20px 24px minmax(0, 1fr) 26px 96px 24px 26px; }
+    .task-list:not(:has(.task-row__select)) .task-row {
+      grid-template-columns: 24px minmax(0, 1fr) 26px 96px 24px 26px;
+    }
+    .task-row__link { display: none; }
+  }
+}
 
 /* ------------------------------------------------ phones */
 
@@ -550,13 +565,12 @@
   .task-row__title-text { white-space: normal; overflow-wrap: anywhere; }
   .task-row__more { grid-area: more; opacity: 1; }
   .task-row__owner { grid-area: owner; }
-  /* Details line on a fixed grid — priority, due date, then the linked
-   * record in whatever is left — so priority and date sit at the same x on
-   * every row however wide (or absent) the link chip is. */
+  /* Keep the start of each date aligned. A date including the year can
+   * take extra room from the linked record, which truncates first. */
   .task-row__meta {
     grid-area: meta;
     display: grid;
-    grid-template-columns: 24px 80px minmax(0, 1fr);
+    grid-template-columns: 24px minmax(80px, max-content) minmax(0, 1fr);
     align-items: center;
     column-gap: 8px;
     min-width: 0;
@@ -577,24 +591,27 @@
 
 /* ------------------------------------------------ touch */
 
-/* Coarse pointers: chips, the group toggle and Group-by select take the
- * touch scale (_control-density.scss). The status circle, row menu and
- * group "+" keep their 24px visual size and grow an invisible 40px touch
- * halo instead, so rows don't get taller. */
-@media (pointer: coarse) {
-  .task-scope-chip { padding: 0 12px; }
-  .task-group__head { height: 44px; }
-  .task-icon-button { position: relative; }
-  .task-icon-button::after {
-    content: "";
-    position: absolute;
-    inset: -10px;
+/* Visual icons stay inside their grid tracks, while the hit areas grow. */
+@media (pointer: coarse), (max-width: 760px) {
+  .task-icon-button,
+  .task-due-button {
+    position: relative;
+    @include tap-area;
   }
-  .task-due-button { min-height: 32px; position: relative; }
-  /* 32px tall visually, 44px to the finger. */
-  .task-due-button::after {
-    content: "";
-    position: absolute;
-    inset: -6px 0;
-  }
+}
+
+/* Keep the status/priority and date pairs together even in the narrow inspector. */
+.task-form__schedule {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  @media (max-width: 359px) { grid-template-columns: minmax(0, 1fr); }
+  gap: token('s-3');
+}
+.task-form__schedule .date-trigger-wrap {
+  width: 100%;
+  min-width: 0;
+}
+.task-form__schedule > .field,
+.task-form .task-repeat > .field {
+  margin-bottom: 0;
 }

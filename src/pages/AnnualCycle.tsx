@@ -1,3 +1,4 @@
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
 import { CitationBadge } from "../components/CitationTooltip";
 import { calendarDateKey } from "../lib/calendarDates";
 import { useMemo, useState } from "react";
@@ -91,6 +92,8 @@ export function AnnualCyclePage() {
   const society = useSociety();
   const [year, setYear] = useState(new Date().getFullYear());
   const isMobile = useIsMobile();
+  const mode = useInterfaceMode();
+  const compactSummary = isMobile || mode === "simple";
   const data = useQuery(api.annualCycle.summary, society ? { societyId: society._id, year } : "skip");
 
   const years = useMemo(() => {
@@ -130,10 +133,10 @@ export function AnnualCyclePage() {
         title="Annual cycle"
         icon={<ListChecks size={16} />}
         iconColor="orange"
-        subtitle={`This year's ${entity.annualMeeting}, filings and records in one checklist.`}
-        info={<p>A guided compliance view that pulls {entity.isSociety ? "AGM" : "the annual meeting"}, filings, financials, records, and ongoing governance into one workflow.</p>}
+        description={`This year's ${entity.annualMeeting}, filings and records in one checklist.`}
         actions={
           <Select
+            aria-label="Annual cycle year"
             value={String(year)}
             onChange={(value) => setYear(Number(value))}
             options={years.map((option) => ({ value: String(option), label: String(option) }))}
@@ -142,9 +145,7 @@ export function AnnualCyclePage() {
       />
 
       <section className="onboarding-flow annual-cycle-hero" aria-labelledby="annual-cycle-title">
-        {isMobile ? (
-          /* Phones: phase and progress in one line; the facts the desktop shows
-             as stat tiles fold into a single wrap-around line under the bar. */
+        {compactSummary ? (
           <div className="onboarding-flow__story">
             <div>
               <span className="onboarding-flow__eyebrow">Current phase</span>
@@ -175,7 +176,7 @@ export function AnnualCyclePage() {
           <span style={{ width: `${progress}%` }} />
         </div>
 
-        {isMobile && <CycleFacts variant="line" entity={entity} counts={counts} dueDate={data.annualReportDueDate} filed={filed} overdue={reportOverdue} />}
+        {compactSummary && <CycleFacts variant="line" entity={entity} counts={counts} dueDate={data.annualReportDueDate} filed={filed} overdue={reportOverdue} />}
 
         <div className="onboarding-flow__next">
           <div>
@@ -185,6 +186,8 @@ export function AnnualCyclePage() {
             {isMobile && nextItem?.dueDate && (
               <span>Due {formatDate(nextItem.dueDate)} · {relative(nextItem.dueDate)}</span>
             )}
+            {/* The phone phase list leaves out the next step, so keep its evidence accessible here. */}
+            {isMobile && nextItem && <StepEvidence item={nextItem} />}
           </div>
           {nextItem && (
             <Link to={appPath(nextItem.to)} className="btn-action btn-action--primary">
@@ -194,7 +197,7 @@ export function AnnualCyclePage() {
         </div>
       </section>
 
-      {!isMobile && <CycleFacts variant="tiles" entity={entity} counts={counts} dueDate={data.annualReportDueDate} filed={filed} overdue={reportOverdue} />}
+      {!compactSummary && <CycleFacts variant="tiles" entity={entity} counts={counts} dueDate={data.annualReportDueDate} filed={filed} overdue={reportOverdue} />}
 
       {isMobile ? (
         <MobileCycle phases={visiblePhases} itemsByPhase={phases} attentionItems={attentionItems} nextItemId={nextItem?.id} />
@@ -240,7 +243,7 @@ export function AnnualCyclePage() {
 
 type CycleCounts = { completed: number; total: number; blocked: number; attention: number; votingMembers: number; activeDirectors: number };
 
-/** The cycle's headline numbers: stat tiles on desktop, one wrapping line on phones. */
+/** Use the same cycle facts in the compact summary and the full tiles. */
 function CycleFacts({
   variant,
   entity,
@@ -309,7 +312,7 @@ function PhaseGrid({ phases, itemsByPhase }: { phases: Phase[]; itemsByPhase: Pa
             </div>
             {/* Steps that need work stay full cards; ready and upcoming steps
                 are one-line rows that open to the same detail. */}
-            <div className="card__body col" style={{ gap: 6 }}>
+            <div className="card__body col" style={{ gap: "var(--s-2)" }}>
               {items.map((item) => needsWork(item)
                 ? <CycleCard key={item.id} item={item} />
                 : <CycleRow key={item.id} item={item} />)}
@@ -457,8 +460,21 @@ function CycleRow({ item }: { item: CycleItem }) {
   );
 }
 
+function StepEvidence({ item }: { item: CycleItem }) {
+  if (!item.sourceIds?.length && !item.evidence.length) return null;
+  return (
+    <details className="disclosure annual-cycle-evidence">
+      <summary>
+        {item.evidence.length > 0 ? `Evidence (${item.evidence.length})` : `Sources (${item.sourceIds?.length ?? 0})`}
+      </summary>
+      <div className="col" style={{ gap: 6, marginTop: 6 }}>
+        <StepSources item={item} />
+      </div>
+    </details>
+  );
+}
+
 function CycleCard({ item }: { item: CycleItem }) {
-  const sourceCount = (item.sourceIds?.length ?? 0) + item.evidence.length;
   return (
     <div
       className="annual-cycle-card"
@@ -493,16 +509,7 @@ function CycleCard({ item }: { item: CycleItem }) {
             <Link to={appPath(item.to)} className="btn-action">
               {item.actionLabel} <ArrowRight size={12} />
             </Link>
-            {sourceCount > 0 && (
-              <details className="disclosure annual-cycle-evidence">
-                <summary>
-                  {item.evidence.length > 0 ? `Evidence (${item.evidence.length})` : `Sources (${item.sourceIds?.length ?? 0})`}
-                </summary>
-                <div className="col" style={{ gap: 6, marginTop: 6 }}>
-                  <StepSources item={item} />
-                </div>
-              </details>
-            )}
+            <StepEvidence item={item} />
           </div>
         </div>
       </div>

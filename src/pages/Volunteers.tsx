@@ -123,7 +123,7 @@ export function VolunteersPage() {
         title="Volunteers & screening"
         icon={<HandHeart size={16} />}
         iconColor="pink"
-        subtitle="Intake, assignments and screening checks."
+        description="Intake, assignments and screening checks."
         info={<p>Public and {organizationVocabulary(society).isSociety ? "member" : "internal"} intake, volunteer assignments, BC Criminal Record Review Program screening records, and annual readiness tracking.</p>}
         actions={
           <CreateMenu
@@ -435,7 +435,7 @@ export function VolunteersPage() {
                 ]}
               />
             </Field>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="First name"><input className="input" value={volunteerDraft.firstName} onChange={(e) => setVolunteerDraft({ ...volunteerDraft, firstName: e.target.value })} /></Field>
               <Field label="Last name"><input className="input" value={volunteerDraft.lastName} onChange={(e) => setVolunteerDraft({ ...volunteerDraft, lastName: e.target.value })} /></Field>
             </div>
@@ -487,7 +487,7 @@ export function VolunteersPage() {
                 <DatePicker value={volunteerDraft.orientationCompletedAtISO ?? ""} onChange={(value) => setVolunteerDraft({ ...volunteerDraft, orientationCompletedAtISO: value })} />
               </Field>
             </div>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Applied"><DatePicker value={volunteerDraft.applicationReceivedAtISO ?? ""} onChange={(value) => setVolunteerDraft({ ...volunteerDraft, applicationReceivedAtISO: value })} /></Field>
               <Field label="Renewal due"><DatePicker value={volunteerDraft.renewalDueAtISO ?? ""} onChange={(value) => setVolunteerDraft({ ...volunteerDraft, renewalDueAtISO: value })} /></Field>
             </div>
@@ -596,7 +596,7 @@ export function VolunteersPage() {
                 <input className="input" value={screeningDraft.portalUrl ?? ""} onChange={(e) => setScreeningDraft({ ...screeningDraft, portalUrl: e.target.value })} />
               </Field>
             </div>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Requested"><DatePicker value={screeningDraft.requestedAtISO ?? ""} onChange={(value) => setScreeningDraft({ ...screeningDraft, requestedAtISO: value })} /></Field>
               <Field label="Completed"><DatePicker value={screeningDraft.completedAtISO ?? ""} onChange={(value) => setScreeningDraft({ ...screeningDraft, completedAtISO: value })} /></Field>
             </div>

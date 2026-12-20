@@ -58,13 +58,13 @@ $sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
   @include inline-flex-center;
   gap: 6px;
   width: 100%;
-  height: 30px;
+  height: token('control-h-action');
   padding: 0 8px;
   border: 1px solid token('border');
   border-radius: token('r-md');
   background: token('bg-base');
   color: token('text-primary');
-  font-size: token('fs-md');
+  font-size: token('fs-sm');
   text-align: left;
   transition: border-color token('motion-fade-fast') token('ease-fade'), box-shadow token('motion-fade-fast') token('ease-fade'), background token('motion-fade-fast') token('ease-fade');
 }
@@ -82,7 +82,6 @@ $sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
   border-style: dashed;
 }
 .select-trigger--sm {
-  height: 24px;
   padding: 0 6px;
   font-size: token('fs-sm');
   gap: 4px;
@@ -111,6 +110,8 @@ $sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+// Ellipsis cannot apply to a flex container's anonymous text item.
+.select-trigger__label:not(:has(> *)) { display: block; }
 .select-trigger__placeholder { color: token('text-placeholder'); }
 .select-trigger__icon {
   color: token('text-tertiary');
@@ -643,7 +644,8 @@ body.modal-resizing {
 .modal__head {
   @include flex-center;
   gap: 8px;
-  padding: 12px 14px;
+  padding: token('s-2') token('s-4');
+  flex: none;
   border-bottom: 1px solid token('border');
 }
 .modal__title {
@@ -657,17 +659,9 @@ body.modal-resizing {
 .modal__head > button {
   flex-shrink: 0;
 }
-// Touch: the close button is a full 40px target, like the drawer's (_forms.scss).
-@media (pointer: coarse) {
-  .modal__head .btn.btn--icon.modal__close {
-    width: token('control-h-lg');
-    min-width: token('control-h-lg');
-    height: token('control-h-lg');
-    min-height: token('control-h-lg');
-  }
-}
 .modal__body {
-  padding: 14px;
+  padding: token('s-4');
+  min-height: 0;
   overflow-y: auto;
   color: token('text-primary');
   font-size: token('fs-md');
@@ -718,11 +712,20 @@ body.modal-resizing {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
-  padding: 10px 14px;
+  padding: token('s-2') token('s-4');
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
   border-top: 1px solid token('border');
   background: token('bg-app');
   border-bottom-left-radius: token('r-card');
   border-bottom-right-radius: token('r-card');
+}
+
+@media (max-width: 760px) {
+  .modal__head, .modal__body, .modal__foot {
+    padding-inline: token('s-3');
+  }
 }
 
 /* Phone: dialogs become edge-to-edge bottom sheets — grabber, top-rounded
@@ -761,19 +764,21 @@ body.modal-resizing {
   }
 
   .modal__body:last-child {
-    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+    padding-bottom: calc(#{token('s-4')} + env(safe-area-inset-bottom));
   }
 
   .modal__foot {
     flex-wrap: wrap;
     justify-content: stretch;
-    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    padding-bottom: calc(#{token('s-2')} + env(safe-area-inset-bottom));
     border-radius: 0;
   }
 
   .modal__foot > * {
-    flex: 1 1 140px;
-    min-height: 40px;
+    flex: 1 1 auto;
+  }
+  .modal__foot > :is(.btn--icon, .btn-action--icon) {
+    flex: none;
   }
 }
 

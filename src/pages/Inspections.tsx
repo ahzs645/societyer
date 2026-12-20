@@ -1,3 +1,4 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "convex/react";
@@ -7,7 +8,7 @@ import { api } from "@/lib/convexApi";
 import { useSociety } from "../hooks/useSociety";
 import { capitalize, organizationVocabulary } from "../lib/organizationVocabulary";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Badge, Drawer, Field } from "../components/ui";
+import { Badge, Field } from "../components/ui";
 import { Select } from "../components/Select";
 import { DatePicker } from "../components/DatePicker";
 import { Plus, Eye, Trash2 } from "lucide-react";
@@ -109,7 +110,7 @@ export function InspectionsPage() {
         title="Records inspections"
         icon={<Eye size={16} />}
         iconColor="gray"
-        subtitle="Who inspected official records and what fees were charged."
+        description="Who inspected official records and what fees were charged."
         info={<>{legalCopyForOrganization(society).recordsInspectionGuidance.map((text) => <p key={text}>{text}</p>)}</>}
         actions={
           <button className="btn-action btn-action--primary" onClick={openNew} disabled={!canWrite}>
@@ -177,16 +178,12 @@ export function InspectionsPage() {
         </RecordTableScope>
       ) : null}
 
-      <Drawer
+      <RecordFormDrawer
         open={open && canWrite}
         onClose={() => setOpen(false)}
         title="Log records inspection"
-        footer={
-          <>
-            <button className="btn" onClick={() => setOpen(false)}>Cancel</button>
-            <button className="btn btn--accent" onClick={save} disabled={!canWrite}>Save</button>
-          </>
-        }
+        draft={form}
+        onSave={save} disabled={!canWrite}
       >
         {form && (
           <div>
@@ -228,7 +225,7 @@ export function InspectionsPage() {
             <Field label="Notes"><MarkdownEditor rows={4} value={form.notes ?? ""} onChange={(markdown) => setForm({ ...form, notes: markdown })} /></Field>
           </div>
         )}
-      </Drawer>
+      </RecordFormDrawer>
     </div>
   );
 }

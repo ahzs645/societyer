@@ -152,7 +152,7 @@ export function ChartOfAccountsPage() {
         title="Chart of accounts"
         icon={<ListTree size={16} />}
         iconColor="green"
-        subtitle="Every ledger account, its normal balance and what it holds today."
+        description="Every ledger account, its normal balance and what it holds today."
         info={
           <>
             <p>

@@ -1,3 +1,7 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { MinutesTransferFields, minutesSelection } from "./MinutesTransferFields";
+import type { NotesTransfer } from "../../../../shared/meetingNoteActions";
+import { TRANSCRIPT_READ_PERMISSION } from "../../../../shared/minutesPrivacy";
 import { useCurrentUserId } from "../../../hooks/useCurrentUser";
 import { meetingDraftIdentityKey } from "../lib/meetingDraftStore";
 import { MeetingDraftRecovery, MeetingDraftScopeContext, useMeetingDraftScope } from "../useMeetingDraft";
@@ -131,6 +135,9 @@ function EditMeetingDrawerEditor({
     const value = typeof next === "function" ? next(form.controller.getSnapshot()?.value ?? null) : next;
     if (value) form.controller.change(value); else form.controller.discard();
   };
+  const [transfer, setTransfer] = useState<NotesTransfer | null>(null);
+  const promoting = draft?.recordKind === "minutes" && meetingRecordKind(meeting) !== "minutes";
+  const selection = promoting ? transfer ?? minutesSelection(meeting.workingNotes, meeting.notesDraft?.decisions, meeting.noteActionItems) : undefined;
   const [saving, setSaving] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
 
@@ -144,6 +151,7 @@ function EditMeetingDrawerEditor({
     ]);
     form.controller.begin(next, baseline);
     setShowErrors(false);
+    setTransfer(null);
     // Only re-seed when the drawer opens or a different meeting is shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, meeting?._id]);
@@ -220,7 +228,7 @@ function EditMeetingDrawerEditor({
       let acceptedBaseline = saved?.expected ?? submitted.payload.baseline;
       if (!form.controller.checkpoint(submitted, acceptedBaseline)) return;
       if (seedMinutesFromNotes) {
-        await startMinutesFromNotes({ id: meeting._id });
+        await startMinutesFromNotes({ id: meeting._id, selection });
         acceptedBaseline = { ...acceptedBaseline, recordKind: "minutes" };
       }
       const closed = form.controller.complete(submitted, acceptedBaseline);
@@ -239,12 +247,12 @@ function EditMeetingDrawerEditor({
   return (
     <Drawer
       open={open && !!draft}
-      onClose={() => { void guardedClose(); }}
+      onClose={() => { if (!saving) void guardedClose(); }}
       title="Edit meeting"
       footer={
         <>
-          <button className="btn" type="button" onClick={() => { void guardedClose(); }}>Cancel</button>
-          <button className="btn btn--accent" type="button" onClick={() => { void save(); }} disabled={!canWrite || saving || (showErrors && issues.length > 0)} data-testid="edit-meeting-save">
+          <button className="btn" type="button" onClick={() => { void guardedClose(); }} disabled={saving}>Cancel</button>
+          <button className="btn btn--accent" type="button" onClick={() => { void save(); }} disabled={!canWrite || saving || (showErrors && issues.length > 0)} {...(!promoting ? recordSaveShortcut : {})} data-testid="edit-meeting-save">
             {saving ? "Saving…" : "Save meeting"}
           </button>
         </>
@@ -298,7 +306,7 @@ function EditMeetingDrawerEditor({
           <Field label="Title" required error={showErrors ? titleIssue : undefined} hint={meeting.sourceTitle && meeting.sourceTitle !== draft.title ? `As imported: ${meeting.sourceTitle}` : undefined}>
             <input className="input" value={draft.title} onChange={(event) => patchDraft({ title: event.target.value })} aria-label="Meeting title" />
           </Field>
-          <Field label="Body" error={showErrors ? bodyIssue : undefined} hint="Board, a special meeting, AGM/SGM, a committee, or another organization's meeting you attended.">
+          <Field label="Body" error={showErrors ? bodyIssue : undefined}>
             <Select value={draft.body} onChange={(body) => patchDraft({ body })} options={bodyOptions} searchable aria-label="Meeting body" />
           </Field>
           {draft.body === "external" && (
@@ -361,19 +369,24 @@ function EditMeetingDrawerEditor({
             <Field label="Status">
               <Select value={draft.status} onChange={(status) => patchDraft({ status })} options={statusOptions} aria-label="Meeting status" />
             </Field>
-            <Field label="Quorum required" error={showErrors ? quorumIssue : undefined}>
+            {draft.body !== "working" && <Field label="Quorum required" error={showErrors ? quorumIssue : undefined}>
               <input className="input" type="number" min={0} value={draft.quorumRequired} onChange={(event) => patchDraft({ quorumRequired: event.target.value })} />
-            </Field>
+            </Field>}
           </div>
           <MeetingRecordKindPicker
             value={draft.recordKind}
             onChange={(recordKind) => patchDraft({ recordKind })}
-            disabled={!canWrite}
-            hint={draft.recordKind !== "minutes" && hasStartedMinutesDraft(minutes)
+            disabled={!canStartMinutes || !!minutes?.approvedAt}
+            hint={minutes?.approvedAt ? "Approved minutes stay attached to the formal meeting." : draft.recordKind !== "minutes" && hasStartedMinutesDraft(minutes)
               ? "The minutes already started stay saved and return if you switch back to formal minutes."
-              : "Change it any time. Notes can become minutes later."}
+              : undefined}
           />
-          <Field label="Preparation notes" hint="For organisers. Not part of the meeting notes or minutes.">
+          {selection && !minutes?.approvedAt && (
+            <MinutesTransferFields meetingId={meeting._id} review={selection} setReview={setTransfer}
+              notes={meeting.workingNotes} decisions={meeting.notesDraft?.decisions} actionItems={meeting.noteActionItems}
+              discussion={minutes?.discussion} canReadTranscript={can(TRANSCRIPT_READ_PERMISSION)} />
+          )}
+          <Field label="Preparation notes" hint="For organisers. Excluded from notes and minutes.">
             <MarkdownEditor rows={3} value={draft.notes} onChange={(notes) => patchDraft({ notes })} />
           </Field>
           {showErrors && issues.length > 0 && (

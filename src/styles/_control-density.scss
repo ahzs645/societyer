@@ -2,20 +2,8 @@
 @use "mixins" as *;
 
 // ============================================================
-// Control density on touch (coarse pointers).
-//
-// One phone height scale, two visual sizes:
-//   --control-h-touch-icon  32px  icon-only buttons, row actions
-//   --control-h-touch       36px  text buttons, tabs, segments, selects
-// and one tap size, --tap-target (44px), reached with an invisible ::after
-// hit area (`tap-area` mixin) instead of a taller box. Desktop (fine
-// pointer) is untouched: everything here sits inside `pointer: coarse`.
-//
-// Neighbouring controls keep >= 8px between their visual boxes (or use a
-// one-axis hit area) so a hit area never reaches into the next control.
-// Loaded late (just before foundations) so it settles sizes set anywhere
-// above; the old per-area 40/44/48px touch floors were removed in favour
-// of this file.
+// A standard action is 40px tall on touch devices with 2px more hit
+// area above and below. Joined choices extend only in the block direction.
 // ============================================================
 
 // Controls that take the 44px hit area. Kept as one list so the positioned
@@ -28,6 +16,8 @@ $tap-both: (
   ".record-table__icon-button",
   ".record-table__header-menu-trigger",
   ".record-table__group-toggle",
+  ".record-table__search-clear",
+  ".money-status-filter__chip > button",
   ".record-table__chip-more",
   ".record-table__chip-clear",
   ".record-table__icon-btn",
@@ -35,6 +25,7 @@ $tap-both: (
   ".notif-bell",
   ".setup-pill--topbar",
   ".mobile-topbar__search",
+  ".mobile-topbar .hide-amounts-toggle",
   ".sidebar__icon-btn",
   ".task-scope-chip",
   ".task-group__toggle",
@@ -65,13 +56,16 @@ $tap-both: (
 // Packed side by side with no gap: grow the hit area vertically only.
 $tap-block: (
   ".segmented__btn",
+  ".sidebar-area__btn",
+  ".record-table__menu-segmented button",
+  ".tab",
   ".record-table__segmented button",
   ".record-table__aggregate-trigger",
   ".sortable-th__btn",
   ".invoice-table__link"
 );
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 760px) {
   // ---------------------------------------------------------- hit areas
   :where(#{$tap-both}, #{$tap-block}) {
     position: relative;
@@ -82,27 +76,9 @@ $tap-block: (
   #{$tap-block} {
     @include tap-area(block);
   }
+}
 
-  // ------------------------------------------------------------ buttons
-  // Text buttons: 36px (was a 40px min-height on .btn, .btn-action and
-  // .btn--sm). Icon buttons: 32px square.
-  .btn,
-  .btn--sm,
-  .btn-action {
-    min-height: token('control-h-touch');
-  }
-  .btn--sm,
-  .btn-action {
-    height: token('control-h-touch');
-  }
-  .btn.btn--icon:not(.btn--lg),
-  .btn-action.btn-action--icon {
-    width: token('control-h-touch-icon');
-    min-width: token('control-h-touch-icon');
-    height: token('control-h-touch-icon');
-    min-height: token('control-h-touch-icon');
-  }
-
+@media (pointer: coarse) {
   // Row actions (RecordTable, finance tables): 32px icons inside a 44px row,
   // 8px apart so neighbouring hit areas stay out of each other's box.
   .record-table__row-actions {
@@ -128,59 +104,8 @@ $tap-block: (
     min-width: token('control-h-touch-icon');
   }
 
-  // ------------------------------------------------------ form controls
-  // 36px visual; phones keep the 16px text (see _mobile-input-zoom).
-  .select-trigger,
-  .select-trigger--sm,
-  input.input:not([type="checkbox"]):not([type="radio"]),
-  select.input {
-    min-height: token('control-h-touch');
-  }
-
-  // ------------------------------------------------ segments and tabs
-  // Segmented controls scroll sideways on phones, and a scroll box clips
-  // anything outside it. The pill is drawn inside 4px of transparent
-  // padding (background clipped to the content box, outline as its border)
-  // so each 30px segment's 44px hit area fits inside the box; the negative
-  // margin keeps the layout at the 36px pill.
-  .segmented {
-    padding: 5px;
-    margin-block: -4px;
-    gap: 3px;
-    border: 0;
-    background: linear-gradient(token('bg-muted'), token('bg-muted')) content-box;
-    outline: 1px solid token('border');
-    outline-offset: -5px;
-    align-items: center;
-  }
-  .segmented > * {
-    margin-block: 2px;
-  }
-  .segmented > :first-child { margin-inline-start: 2px; }
-  .segmented > :last-child { margin-inline-end: 2px; }
-  .segmented__btn,
-  .segmented--compact .segmented__btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: calc(#{token('control-h-touch')} - 6px);
-    min-width: token('control-h-touch-icon');
-    padding-block: 0;
-  }
-
-  // Tab strips: 36px tabs; the strip keeps 4px above and below for the hit
-  // area (the strip scrolls sideways, which clips its box).
-  .tab,
-  .tabs .tab {
-    height: token('control-h-touch');
-    padding-block: 0;
-    @include tap-area(block);
-  }
-  :where(.tab) {
-    position: relative;
-  }
   .settings-shell__tab {
-    height: token('control-h-touch');
+    height: token('control-h-action');
   }
   // Scrolling chip rows (task scopes) keep room for the hit areas too.
   .task-scope-bar__chips {
@@ -189,30 +114,6 @@ $tap-block: (
   }
 
   // ----------------------------------------------------- RecordTable
-  .record-table__toolbar .record-table__toolbar-button,
-  .record-table__toolbar .record-table__view-button {
-    min-height: token('control-h-touch');
-    height: token('control-h-touch');
-  }
-  // The picker's button sits inside its 1px-inset pill: the pill, not the
-  // button, is the 36px field height, like the search beside it. (Phones
-  // drop the pill and size the button itself, below.)
-  @media (min-width: 561px) {
-    .record-table__toolbar .record-table__view-switcher:first-child > .record-table__view-button {
-      min-height: calc(#{token('control-h-touch')} - 4px);
-      height: calc(#{token('control-h-touch')} - 4px);
-    }
-  }
-  .record-table__toolbar .record-table__toolbar-button {
-    min-width: token('control-h-touch');
-    justify-content: center;
-  }
-  // The search pill is the 36px field height (tablets too, where it was a
-  // 28px pill around a 22px input); the input fills it, so the whole pill
-  // takes the tap.
-  .record-table__search {
-    height: token('control-h-touch');
-  }
   .record-table__search-input {
     align-self: stretch;
   }
@@ -221,16 +122,6 @@ $tap-block: (
     width: token('control-h-touch-icon');
     height: token('control-h-touch-icon');
     min-height: 0;
-  }
-  .record-table__segmented {
-    height: auto;
-    button {
-      min-width: token('control-h-touch-icon');
-      width: auto;
-      min-height: calc(#{token('control-h-touch')} - 6px);
-      height: auto;
-      padding: 0 8px;
-    }
   }
   // The header label has no box of its own (and clips its overflow for the
   // ellipsis), so it simply fills the 44px header cell.
@@ -259,15 +150,6 @@ $tap-block: (
   }
 
   // ------------------------------------------- shell: top bar, banner
-  .mobile-topbar__search {
-    height: token('control-h-touch');
-  }
-  .mobile-topbar .notif-bell,
-  .setup-pill--topbar,
-  .app-shell.is-mobile .sidebar__brand-actions .sidebar__icon-btn {
-    width: token('control-h-touch-icon');
-    height: token('control-h-touch-icon');
-  }
   .demo-banner .btn {
     min-height: token('control-h-touch-icon');
     height: token('control-h-touch-icon');
@@ -302,19 +184,12 @@ $tap-block: (
   .record-table__identifier-button {
     min-height: calc(#{token('row-h-comfortable')} - 1px);
   }
-  // Phone page-header actions keep 8px between their 32px boxes.
-  .page__header[data-actions-fit] > .page__actions {
-    gap: token('s-2');
-  }
   a.chip,
   button.chip {
     min-height: token('control-h-touch-icon');
   }
 
   // ---------------------------------------------------- page controls
-  .task-scope-chip { height: token('control-h-touch'); }
-  .task-group__toggle { height: token('control-h-touch'); }
-  .task-scope-bar__group .select-trigger { min-height: token('control-h-touch'); }
   .finance-chip,
   .insights__chip,
   .chart-legend__item,
@@ -417,14 +292,22 @@ $tap-block: (
   }
 }
 
+// Let PageHeader wrap the entire group before it starts hiding choices.
+// A genuinely wide group may still scroll once it has its own row.
+.page__actions .segmented {
+  align-self: center;
+  flex-shrink: 0;
+}
+.page__header:is([data-actions-fit="inline"], [data-actions-fit="compact"]) .page__actions > .segmented {
+  max-width: none;
+}
+
 // ============================================================
 // Phone toolbars (<= 560px; tablet and desktop unchanged).
 //
-// RecordTable: one row — the view picker (name, count in a chip), then two
-// icon buttons: Filter and "View options" (a bottom sheet with view type,
-// sort, group, density, fields, export, Search and "Select records"); while
-// selecting, "Done" replaces "View options". The search field and
-// unsaved-view controls get their own line only while in use.
+// RecordTable: saved view or status, Search, Filter and View options.
+// The default view folds down to a bookmark beside an inline search.
+// Only named views and page-specific tools need another row for search.
 // ============================================================
 .record-table__toolbar-dirty {
   display: contents;
@@ -464,7 +347,7 @@ $tap-block: (
     }
   }
 
-  // View picker: the pill is the button itself (no padded wrapper), 36px.
+  // The view picker uses the button itself as its outer edge.
   .record-table__toolbar-left > .record-table__view-switcher {
     min-width: 0;
     max-width: 100%;
@@ -475,13 +358,13 @@ $tap-block: (
   .record-table__toolbar .record-table__view-button {
     max-width: 100%;
     min-width: 0;
-    height: token('control-h-touch');
+    height: token('control-h-action');
     padding: 0 10px 0 12px;
     gap: 6px;
     border: 1px solid token('border-color-medium');
     background: token('bg-secondary');
     // The page header already shows the section icon.
-    > svg:first-child:not(:last-child) {
+    > svg:first-child:not(:last-child):not(.lucide-bookmark) {
       display: none;
     }
     > svg {
@@ -523,17 +406,88 @@ $tap-block: (
     }
   }
 
-  // Icon buttons: Filter and View options.
+  .record-table__toolbar--compact-view {
+    > .record-table__toolbar-left {
+      flex: none;
+      margin-right: auto;
+      &:not(:has(.record-table__view-button)) { display: none; }
+    }
+    .record-table__view-button {
+      width: token(control-h-action);
+      padding: 0;
+      border-radius: token(r-md);
+      background: transparent;
+      > .record-table__view-edited {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+      }
+    }
+    // StatusQuickFilter supplies a picker and an optional summary filter.
+    // Let the chip have its own line only while the filter applies.
+    > .record-table__quick-filters:has(> .money-status-filter__picker) { display: contents; }
+    .money-status-filter__picker { flex: 1 1 0; min-width: 0; }
+    .money-status-filter__chip {
+      order: 2;
+      flex-basis: 100%;
+      justify-content: space-between;
+    }
+  }
+  .record-table__toolbar--inline-search > .record-table__toolbar-center {
+    flex: 1 1 0;
+    order: 0;
+  }
+  .record-table__search {
+    padding-right: 0;
+    > svg { width: 14px; height: 14px; }
+  }
+  .record-table__search-clear {
+    flex: none;
+    width: token(control-h-action);
+    height: token(control-h-action);
+    justify-content: center;
+  }
+  .record-table__toolbar-dirty > .record-table__toolbar-button {
+    flex: 1 0 auto;
+    > svg { display: none; }
+  }
+  .record-table__toolbar .money-status-filter__picker {
+    gap: token(s-1);
+    width: auto;
+    max-width: 100%;
+    background: token(bg-secondary);
+    font-weight: token(fw-medium);
+    .select-trigger__label > span:first-child {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      line-height: 1.15;
+    }
+    .record-table__view-count { font-weight: token(fw-regular); }
+  }
+  .record-table__quick-filters:has(> .money-status-filter__picker) {
+    flex-wrap: wrap;
+    gap: token(s-2);
+  }
+  .record-table__quick-filters .money-status-filter__chip {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    > button { flex: none; width: 32px; height: 32px; }
+  }
+
+  // Icon buttons: Search, Filter and View options.
   .record-table__toolbar-right > .record-table__toolbar-button,
   .record-table__toolbar-right > .record-table__view-switcher > .record-table__toolbar-button {
     position: relative;
     flex: none;
-    width: token('control-h-touch-icon');
-    min-width: token('control-h-touch-icon');
-    height: token('control-h-touch-icon');
-    min-height: token('control-h-touch-icon');
+    width: token('control-h-action');
+    min-width: token('control-h-action');
+    height: token('control-h-action');
+    min-height: token('control-h-action');
     padding: 0;
     gap: 0;
+    justify-content: center;
+    border-radius: token('r-md');
     border-color: token('border-color-light');
     > span {
       display: none;
@@ -546,7 +500,8 @@ $tap-block: (
   .record-table__toolbar-badge {
     position: absolute;
     top: -5px;
-    right: -5px;
+    // A negative overhang here widens WebKit's scroll area on the last tool.
+    right: -1px;
     min-width: 16px;
     height: 16px;
     padding: 0 4px;
@@ -732,11 +687,7 @@ $tap-block: (
   flex-wrap: wrap;
 }
 
-// The narrowest phones (320px): the icon buttons sit 4px apart so the view
-// name keeps some room, and their hit areas shrink sideways to match (44px
-// tall, 36px wide) so none reaches into its neighbour. The count chip goes;
-// the view's records are right below. A 360px phone has room for the usual
-// 8px gap and 40px-plus hit areas, so it keeps them.
+// Make room for the view name on narrow phones without shrinking the icons.
 @media (max-width: 359px) {
   .record-table__toolbar {
     column-gap: token('s-1');
@@ -744,32 +695,24 @@ $tap-block: (
   .record-table__toolbar-left {
     margin-right: token('s-1');
   }
-  .record-table__toolbar-right > .record-table__toolbar-button::after,
-  .record-table__toolbar-right > .record-table__view-switcher > .record-table__toolbar-button::after {
-    width: calc(100% + 4px);
-  }
   .record-table__toolbar .record-table__view-count {
     display: none;
   }
+  .record-table__toolbar .money-status-filter__picker {
+    padding-inline: token(s-1);
+    font-size: token(fs-xs);
+  }
+  .record-table__toolbar--inline-search .record-table__search {
+    padding-left: token(s-2);
+    > svg { display: none; }
+  }
 }
 
-// ============================================================
-// Desktop page headers: the page's actions use the default 32px button
-// height (the primary "New …" action was a 28px compact button). Every
-// action in the row matches it so header rows are one height on every
-// page. Phones and touch tablets size them above.
-// ============================================================
-@media (min-width: 761px) and (pointer: fine) {
-  .page__header .page__actions :is(.btn, .btn-action):not(.btn--lg),
-  .settings-shell__actions :is(.btn, .btn-action):not(.btn--lg) {
-    height: token('control-h-md');
-  }
-  .page__header .page__actions :is(.btn--icon, .btn-action--icon):not(.btn--lg),
-  .settings-shell__actions :is(.btn--icon, .btn-action--icon):not(.btn--lg) {
-    width: token('control-h-md');
-  }
-  .page__header .page__actions .select-trigger--sm {
-    height: token('control-h-md');
+// Compact row controls inherit their available height from the table.
+.record-table__row-actions {
+  --control-h-action: #{token('control-h-sm')};
+  @media (pointer: coarse), (max-width: 760px) {
+    --control-h-action: #{token('control-h-touch-icon')};
   }
 }
 
@@ -826,6 +769,21 @@ $tap-block: (
   }
 }
 
+// The same view density applies to short lists, windowed lists and their
+// placeholders. Change the space around the content, keeping text sizes
+// and a full touch target even for a single-line row.
+.record-cards,
+.record-table__loading--cards {
+  --record-card-gap: #{token('s-2')};
+  --record-card-padding: 10px;
+  --record-card-height: 60px;
+  &[data-density="compact"] {
+    --record-card-gap: #{token('s-1')};
+    --record-card-padding: 6px;
+    --record-card-height: #{token('tap-target')};
+  }
+}
+
 // RecordTable card body (phones, e.g. Assets): the table's row model drawn
 // as cards, with group headers between them.
 .record-cards {
@@ -834,7 +792,7 @@ $tap-block: (
   // track sizes to the min-content of nowrap card titles and the cards run
   // off a 320px screen.
   grid-template-columns: minmax(0, 1fr);
-  gap: token('s-2');
+  gap: var(--record-card-gap);
   padding-top: token('s-1');
 }
 // Windowed (long lists): Virtuoso measures each slot, so the gap is padding
@@ -847,7 +805,7 @@ $tap-block: (
 }
 .record-cards__slot {
   min-width: 0;
-  padding-bottom: token('s-2');
+  padding-bottom: var(--record-card-gap);
   > .record-cards__group {
     margin-top: token('s-2');
   }
@@ -920,6 +878,10 @@ $tap-block: (
     accent-color: token('accent');
   }
 }
+.record-cards__select:has(> input:focus-visible) {
+  outline: token('focus-ring-width') solid token('focus-ring-color');
+  outline-offset: token('focus-ring-offset');
+}
 .record-cards__item.is-selected .record-phone-card {
   border-color: token('accent');
   background: token('accent-soft');
@@ -936,8 +898,8 @@ $tap-block: (
   column-gap: token('s-2');
   row-gap: 2px;
   width: 100%;
-  min-height: 60px;
-  padding: 10px token('s-2') 10px token('s-3');
+  min-height: var(--record-card-height, 60px);
+  padding: var(--record-card-padding, 10px) token('s-2') var(--record-card-padding, 10px) token('s-3');
   border: 1px solid token('border');
   border-radius: token('r-card');
   background: token('bg-panel');
@@ -1015,11 +977,18 @@ $tap-block: (
   position: relative;
   min-width: 0;
   &.has-actions > .record-phone-card {
-    padding-right: 48px;
+    // Two gaps surround the badge. Their sum gives an unbadged row
+    // a single normal gutter before the actions.
+    column-gap: token('s-1');
+    padding-right: token('tap-target');
     > .record-phone-card__chevron {
       display: none;
     }
   }
+}
+// Use the badge column for text when the row has no badge.
+:where(.record-phone-card:not(:has(> .record-phone-card__badge))) {
+  > .record-phone-card__title, > .record-phone-card__meta { grid-column: 1 / 3; }
 }
 // Allow two lines for names before truncation. Dates and other secondary
 // facts can use the space under the status badge on phone-sized cards.
@@ -1050,11 +1019,11 @@ $tap-block: (
   top: 50%;
   // Far enough in that the button's 44px tap area (::after) stays inside the
   // card: at 2px it stuck out and gave card lists a sideways scroll.
-  right: 8px;
+  right: token('s-1');
   transform: translateY(-50%);
   > .record-phone-card__actions-button {
-    width: token('tap-target');
-    height: token('tap-target');
+    width: token('control-h-action');
+    height: token('control-h-action');
     color: token('text-tertiary');
   }
 }
@@ -1097,7 +1066,7 @@ $tap-block: (
 
 // Loading, card mode: card-shaped placeholders instead of table rows.
 .record-table__loading--cards {
-  gap: token('s-2');
+  gap: var(--record-card-gap);
   padding-top: token('s-1');
 }
 .record-table__loading-card {
@@ -1105,8 +1074,8 @@ $tap-block: (
   flex-direction: column;
   justify-content: center;
   gap: 8px;
-  min-height: 60px;
-  padding: 10px token('s-3');
+  min-height: var(--record-card-height);
+  padding: var(--record-card-padding) token('s-3');
   border: 1px solid token('border');
   border-radius: token('r-card');
   background: token('bg-panel');
@@ -1221,7 +1190,6 @@ $tap-block: (
     line-height: 28px;
   }
   .record-side-panel__footer .record-side-panel__open {
-    min-height: token('tap-target');
     kbd { display: none; }
   }
 }

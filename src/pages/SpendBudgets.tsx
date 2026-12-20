@@ -190,7 +190,7 @@ export function SpendBudgetsPage() {
         title="Spend budgets"
         icon={<Gauge size={16} />}
         iconColor="green"
-        subtitle="Spending limits for committees and people, reset each cycle."
+        description="Spending limits for committees and people, reset each cycle."
         info={
           <>
             <p>

@@ -1,3 +1,5 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { useDirtyCloseGuard } from "../hooks/useDirtyCloseGuard";
 import { AssetDepreciation } from "../features/financials/automation/AssetDepreciation";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { lazy, Suspense, type ComponentProps, useEffect, useMemo, useState } from "react";
@@ -91,6 +93,19 @@ const AssetWorkbookImport = lazy(() => import("../features/assets/AssetWorkbookI
 /** Seeded asset views this page offers; older workspaces are topped up. */
 const ASSET_SEEDED_VIEWS = ["Needs attention", "Disposed"] as const;
 
+function useAssetEditForm(onClose: () => void) {
+  const [initial, setInitial] = useState<AssetFormValue | null>(null);
+  const [form, setForm] = useState<AssetFormValue | null>(null);
+  const begin = (record: AssetFormValue) => {
+    setInitial(record);
+    setForm(record);
+  };
+  const dirty = Boolean(initial && form &&
+    (Object.keys(initial) as (keyof AssetFormValue)[]).some(key => form[key] !== initial[key]));
+  const discard = useDirtyCloseGuard(dirty, onClose, "asset edits");
+  return { form, setForm, begin, discard };
+}
+
 export function AssetsPage() {
   const confirm = useConfirm();
   const { canWrite, canExport } = useFinancePermissions();
@@ -123,7 +138,8 @@ export function AssetsPage() {
   const [receiptLinkAsset, setReceiptLinkAsset] = useState<any>(null);
   const [receiptLinkForm, setReceiptLinkForm] = useState({ receiptDocumentId: "", financialTransactionId: "", receiptLineLabel: "", receiptLineIndex: "", quantity: "", unitOfMeasure: "each", unitCost: "", totalCost: "", sourceText: "", notes: "", createInventoryItem: true });
   const formData = useAssetFormData(society?._id);
-  const [form, setForm] = useState<AssetFormValue | null>(null);
+  const { form, setForm, begin, discard } = useAssetEditForm(() => setDrawer(null));
+  const cancelEdit = () => { if (!saving) void discard(); };
   const [csvInput, setCsvInput] = useState("");
   const [verificationTitle, setVerificationTitle] = useState(`Physical inventory ${todayDate()}`);
 
@@ -158,7 +174,7 @@ export function AssetsPage() {
 
   const openEdit = (row: any) => {
     setEditingId(row._id);
-    setForm(formFromAsset(row) as AssetFormValue);
+    begin(formFromAsset(row) as AssetFormValue);
     setDrawer("edit");
   };
 
@@ -384,7 +400,7 @@ export function AssetsPage() {
     <div className="page">
       <PageHeader
         title="Assets"
-        subtitle="Equipment, custody, maintenance and labels."
+        description="Equipment, custody, maintenance and labels."
         info={<p>The asset register with QR labels, custody, grant restrictions, maintenance, insurance, finance, physical verification and disposal evidence.</p>}
         actions={
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
@@ -467,7 +483,7 @@ export function AssetsPage() {
 
       <Drawer
         open={drawer === "edit"}
-        onClose={() => setDrawer(null)}
+        onClose={cancelEdit}
         title="Edit asset"
         size="wide"
         footer={
@@ -476,15 +492,15 @@ export function AssetsPage() {
               className="btn btn--ghost btn--sm"
               style={{ marginRight: "auto" }}
               disabled={!canWrite || (saving)}
-              onClick={() => {
+              onClick={async () => {
                 const row = rows.find((r) => r._id === editingId);
-                if (row) openReceiptLineLink(row);
+                if (row && await discard()) openReceiptLineLink(row);
               }}
             >
               <Link2 size={12} /> Link receipt item
             </button>
-            <button className="btn" onClick={() => setDrawer(null)} disabled={saving}>Cancel</button>
-            <button className="btn btn--accent" onClick={save} disabled={!canWrite || (saving)}>{saving ? "Saving…" : "Save asset"}</button>
+            <button className="btn" onClick={cancelEdit} disabled={saving}>Cancel</button>
+            <button className="btn btn--accent" {...recordSaveShortcut} onClick={save} disabled={!canWrite || (saving)}>{saving ? "Saving…" : "Save asset"}</button>
           </>
         }
       >
@@ -500,7 +516,7 @@ export function AssetsPage() {
 
       <Drawer
         open={drawer === "stock"}
-        onClose={() => setDrawer(null)}
+        onClose={() => { if (!saving) setDrawer(null); }}
         title={stockAsset ? `Add stock: ${stockAsset.name}` : "Add consumable stock"}
         footer={
           <>
@@ -535,7 +551,7 @@ export function AssetsPage() {
 
       <Drawer
         open={drawer === "receiptLine"}
-        onClose={() => setDrawer(null)}
+        onClose={() => { if (!saving) setDrawer(null); }}
         title={receiptLinkAsset ? `Link receipt item: ${receiptLinkAsset.name}` : "Link receipt item"}
         size="wide"
         footer={
@@ -554,12 +570,12 @@ export function AssetsPage() {
       </Drawer>
 
       {drawer === "workbook" && society && <Suspense fallback={<p role="status">Loading inventory import preview…</p>}>
-        <AssetWorkbookImport societyId={society._id} assets={assets ?? []} onClose={() => setDrawer(null)} />
+        <AssetWorkbookImport societyId={society._id} assets={assets ?? []} onClose={() => { if (!saving) setDrawer(null); }} />
       </Suspense>}
 
       <Drawer
         open={drawer === "import"}
-        onClose={() => setDrawer(null)}
+        onClose={() => { if (!saving) setDrawer(null); }}
         title="Import assets from CSV"
         size="wide"
         footer={
@@ -576,7 +592,7 @@ export function AssetsPage() {
 
       <Drawer
         open={drawer === "verify"}
-        onClose={() => setDrawer(null)}
+        onClose={() => { if (!saving) setDrawer(null); }}
         title="Start physical inventory"
         footer={
           <>
@@ -627,7 +643,7 @@ export function AssetDetailPage() {
   // view, where you're editing a row without leaving the list.
   const [editing, setEditing] = useState(false);
   const [tab, setTab] = useUrlTab<DetailTab>(DETAIL_TABS, "overview");
-  const [form, setForm] = useState<AssetFormValue | null>(null);
+  const { form, setForm, begin, discard } = useAssetEditForm(() => setEditing(false));
   const [eventForm, setEventForm] = useState<any>({ eventType: "checkout", toCustodianType: "member", toCustodianName: "", responsiblePersonName: "", location: "", condition: "Good", expectedReturnDate: "", acceptanceSignature: "", notes: "" });
   const [maintenanceForm, setMaintenanceForm] = useState<any>({ title: "Asset maintenance", kind: "maintenance", dueDate: todayDate(), createTask: true, notes: "" });
   const [disposalForm, setDisposalForm] = useState<any>({ disposedAt: todayDate(), disposalMethod: "sold", disposalReason: "", disposalValue: "", notes: "" });
@@ -668,7 +684,7 @@ export function AssetDetailPage() {
   const resourceLinks = Array.isArray(asset.resourceLinks) ? asset.resourceLinks : [];
 
   const openEdit = () => {
-    setForm(formFromAsset(asset) as AssetFormValue);
+    begin(formFromAsset(asset) as AssetFormValue);
     setEditing(true);
   };
 
@@ -752,7 +768,7 @@ export function AssetDetailPage() {
         actions={
           editing ? (
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-              <button className="btn-action" onClick={() => setEditing(false)} disabled={saving}><ArrowLeft size={12} /> Cancel</button>
+              <button className="btn-action" onClick={() => void discard()} disabled={saving}><ArrowLeft size={12} /> Cancel</button>
               <button className="btn-action btn-action--primary" onClick={saveEdit} disabled={!canWrite || (saving)}><Pencil size={12} /> {saving ? "Saving…" : "Save"}</button>
             </div>
           ) : (
@@ -772,7 +788,7 @@ export function AssetDetailPage() {
       />
 
       {editing ? (
-        <section className="panel asset-edit-panel">
+        <section className="card asset-edit-panel">
           {form && (
             <AssetFormFields
               value={form}
@@ -803,32 +819,32 @@ export function AssetDetailPage() {
 
         {activeTab === "overview" && (
           <>
-          <section className="panel">
-            <div className="panel__head"><h2 className="card__title">Details</h2>{!asset.imageUrl && <StatusBadge status={asset.status} />}</div>
-            <div style={asset.imageUrl ? { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: 16, alignItems: "start" } : undefined}>
-            {asset.imageUrl ? (
-              <figure className="asset-hero" style={{ margin: 0 }}>
-                <img src={asset.imageUrl} alt={`Photo of ${asset.name}`} />
-                <span className="asset-hero__status"><StatusBadge status={asset.status} /></span>
-              </figure>
-            ) : null}
-            <dl className="record-kv">
-              <div><dt>Category</dt><dd>{asset.category}</dd></div>
-              {asset.serialNumber && <div><dt>Serial</dt><dd className="mono">{asset.serialNumber}</dd></div>}
-              <div><dt>Condition</dt><dd>{asset.condition}</dd></div>
-              {asset.category === "Consumable" && <div><dt>Quantity on hand</dt><dd>{formatQuantity(asset.quantityOnHand, asset.quantityUnit)}</dd></div>}
-              <div><dt>Location</dt><dd>{asset.location || "—"}</dd></div>
-              <div><dt>Responsible person</dt><dd>{asset.responsiblePersonName || "—"}</dd></div>
-              <div><dt>Custodian</dt><dd>{asset.custodianName || "—"}</dd></div>
-            </dl>
+          <section className="card asset-info">
+            <div className="card__head"><h2 className="card__title">Details</h2>{!asset.imageUrl && <StatusBadge status={asset.status} />}</div>
+            <div className="card__body asset-info__details">
+              {asset.imageUrl ? (
+                <figure className="asset-hero">
+                  <img src={asset.imageUrl} alt={`Photo of ${asset.name}`} />
+                  <span className="asset-hero__status"><StatusBadge status={asset.status} /></span>
+                </figure>
+              ) : null}
+              <dl className="record-kv">
+                <div><dt>Category</dt><dd>{asset.category}</dd></div>
+                {asset.serialNumber && <div><dt>Serial</dt><dd className="mono">{asset.serialNumber}</dd></div>}
+                <div><dt>Condition</dt><dd>{asset.condition}</dd></div>
+                {asset.category === "Consumable" && <div><dt>Quantity on hand</dt><dd>{formatQuantity(asset.quantityOnHand, asset.quantityUnit)}</dd></div>}
+                <div><dt>Location</dt><dd>{asset.location || "—"}</dd></div>
+                <div><dt>Responsible person</dt><dd>{asset.responsiblePersonName || "—"}</dd></div>
+                <div><dt>Custodian</dt><dd>{asset.custodianName || "—"}</dd></div>
+              </dl>
             </div>
           </section>
-          <section className="panel">
-            <div className="panel__head">
+          <section className="card asset-info">
+            <div className="card__head">
               <h2 className="card__title">Purchase &amp; accounting</h2>
               <Link className="btn btn--ghost btn--sm" to="/app/financials?tab=transactions"><Link2 size={12} /> Transactions</Link>
             </div>
-            <dl className="record-kv">
+            <dl className="card__body record-kv">
               <div><dt>Supplier</dt><dd>{asset.supplier || "—"}</dd></div>
               <div><dt>Purchase date</dt><dd>{formatDate(asset.purchaseDate)}</dd></div>
               <div><dt>Purchase value</dt><dd>{money(asset.purchaseValueCents, asset.currency)}</dd></div>
@@ -842,9 +858,9 @@ export function AssetDetailPage() {
 
         {activeTab === "maintenance" && (
           <>
-            <section className="panel">
-              <div className="panel__head"><h2 className="card__title">Maintenance and warranty</h2><Wrench size={16} /></div>
-              <dl className="record-kv">
+            <section className="card asset-info">
+              <div className="card__head"><h2 className="card__title">Maintenance and warranty</h2><Wrench size={16} /></div>
+              <dl className="card__body record-kv">
                 <div><dt>Warranty expires</dt><dd>{asset.warrantyExpiresAt ? <DueDate date={asset.warrantyExpiresAt} /> : "—"}</dd></div>
                 <div><dt>Next maintenance</dt><dd>{asset.nextMaintenanceDate ? <DueDate date={asset.nextMaintenanceDate} /> : "—"}</dd></div>
                 <div><dt>Next verification</dt><dd>{asset.nextVerificationDate ? <DueDate date={asset.nextVerificationDate} /> : "—"}</dd></div>
@@ -870,14 +886,14 @@ export function AssetDetailPage() {
               ) : null}
               emptyState={<RecordTableEmpty title="No maintenance scheduled" description="Use Schedule maintenance to add a service, calibration or inspection." />}
             />
-            <section className="panel">
-              <div className="panel__head"><h2 className="card__title">Documentation &amp; resources</h2><FileText size={16} /></div>
+            <section className="card asset-info">
+              <div className="card__head"><h2 className="card__title">Documentation &amp; resources</h2><FileText size={16} /></div>
               {linkedDocuments.length === 0 && resourceLinks.length === 0 ? (
-                <p className="muted" style={{ margin: 0 }}>
+                <p className="card__body muted" style={{ margin: 0 }}>
                   No manuals, warranty documents, or resource links yet. Use <strong>Edit</strong> to attach a document or add a link.
                 </p>
               ) : (
-                <dl className="record-kv">
+                <dl className="card__body record-kv">
                   <div>
                     <dt>Documents</dt>
                     <dd>
@@ -929,9 +945,9 @@ export function AssetDetailPage() {
         )}
 
         {activeTab === "compliance" && (
-          <section className="panel">
-            <div className="panel__head"><h2 className="card__title">Grant and compliance</h2></div>
-            <dl className="record-kv">
+          <section className="card asset-info">
+            <div className="card__head"><h2 className="card__title">Grant and compliance</h2></div>
+            <dl className="card__body record-kv">
               <div><dt>Funding source</dt><dd>{asset.fundingSource || "—"}</dd></div>
               <div><dt>Grant restrictions</dt><dd>{asset.grantRestrictions || "—"}</dd></div>
               <div><dt>Retention until</dt><dd>{formatDate(asset.retentionUntil)}</dd></div>
@@ -942,29 +958,31 @@ export function AssetDetailPage() {
         )}
 
         {activeTab === "label" && (
-          <section className="panel">
-            <div className="panel__head"><h2 className="card__title">QR label</h2><QrCode size={16} /></div>
-            <Field label="Label type">
-              <StyledSelect
-                value={labelType}
-                onChange={(value) => setLabelType(value)}
-                options={ASSET_LABEL_TYPES.map((type) => ({ value: type.value, label: type.label }))}
-              />
-            </Field>
-            <AssetQrLabel assetTag={asset.assetTag} name={asset.name} url={assetUrl(asset._id)} labelType={labelType} />
-            <div><button className="btn btn--sm" onClick={() => window.print()} disabled={!canExport}>Print label</button></div>
+          <section className="card asset-info">
+            <div className="card__head"><h2 className="card__title">QR label</h2><QrCode size={16} /></div>
+            <div className="card__body col">
+              <Field label="Label type">
+                <StyledSelect
+                  value={labelType}
+                  onChange={(value) => setLabelType(value)}
+                  options={ASSET_LABEL_TYPES.map((type) => ({ value: type.value, label: type.label }))}
+                />
+              </Field>
+              <AssetQrLabel assetTag={asset.assetTag} name={asset.name} url={assetUrl(asset._id)} labelType={labelType} />
+              <div><button className="btn btn--sm" onClick={() => window.print()} disabled={!canExport}>Print label</button></div>
+            </div>
           </section>
         )}
       </div>
       )}
 
-      <Drawer open={drawer === "custody"} onClose={() => setDrawer(null)} title="Record custody event" footer={<><button className="btn" onClick={() => setDrawer(null)} disabled={saving}>Cancel</button><button className="btn btn--accent" onClick={saveEvent} disabled={!canWrite || (saving)}>{saving ? "Saving…" : "Record"}</button></>}>
+      <Drawer open={drawer === "custody"} onClose={() => { if (!saving) setDrawer(null); }} title="Record custody event" footer={<><button className="btn" onClick={() => setDrawer(null)} disabled={saving}>Cancel</button><button className="btn btn--accent" onClick={saveEvent} disabled={!canWrite || (saving)}>{saving ? "Saving…" : "Record"}</button></>}>
         <CustodyForm form={eventForm} setForm={setEventForm} errors={formErrors} />
       </Drawer>
-      <Drawer open={drawer === "maintenance"} onClose={() => setDrawer(null)} title="Schedule maintenance" footer={<><button className="btn" onClick={() => setDrawer(null)} disabled={saving}>Cancel</button><button className="btn btn--accent" onClick={saveMaintenance} disabled={!canWrite || (saving)}>{saving ? "Saving…" : "Schedule"}</button></>}>
+      <Drawer open={drawer === "maintenance"} onClose={() => { if (!saving) setDrawer(null); }} title="Schedule maintenance" footer={<><button className="btn" onClick={() => setDrawer(null)} disabled={saving}>Cancel</button><button className="btn btn--accent" onClick={saveMaintenance} disabled={!canWrite || (saving)}>{saving ? "Saving…" : "Schedule"}</button></>}>
         <MaintenanceForm form={maintenanceForm} setForm={setMaintenanceForm} errors={formErrors} />
       </Drawer>
-      <Drawer open={drawer === "disposal"} onClose={() => setDrawer(null)} title="Dispose asset" footer={<><button className="btn" onClick={() => setDrawer(null)} disabled={saving}>Cancel</button><button className="btn btn--danger" onClick={saveDisposal} disabled={!canWrite || (saving)}>{saving ? "Disposing…" : "Dispose"}</button></>}>
+      <Drawer open={drawer === "disposal"} onClose={() => { if (!saving) setDrawer(null); }} title="Dispose asset" footer={<><button className="btn" onClick={() => setDrawer(null)} disabled={saving}>Cancel</button><button className="btn btn--danger" onClick={saveDisposal} disabled={!canWrite || (saving)}>{saving ? "Disposing…" : "Dispose"}</button></>}>
         <DisposalForm form={disposalForm} setForm={setDisposalForm} errors={formErrors} />
       </Drawer>
     </div>

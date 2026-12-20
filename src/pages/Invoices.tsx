@@ -1,3 +1,6 @@
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
+import { useIsMobile } from "../lib/useIsMobile";
+import { ContextHelp } from "@/components/ContextHelp";
 import { Select } from "../components/Select";
 import { InvoiceTemplatesPanel } from "../features/invoicing/InvoiceTemplatesPanel";
 import { PriceListsPanel } from "../features/invoicing/PriceListsPanel";
@@ -55,17 +58,35 @@ const INVOICE_VIEW_PATHS: Partial<Record<InvoiceTab, string>> = {
 };
 const TABS: InvoiceTab[] = ["all", "drafts", "outstanding", "overdue", "paid", "needs_action", "recurring", "customers", "catalog", "templates", "price_lists", "repairs", "quotes", "statements", "automation"];
 const LIST_TABS = new Set<InvoiceTab>(["all", "drafts", "outstanding", "overdue", "paid", "needs_action"]);
-const SECTIONS = [
-  { id: "invoices", label: "Invoices", tabs: ["all", "drafts", "outstanding", "overdue", "paid", "needs_action"] },
-  { id: "recurring", label: "Recurring", tabs: ["recurring"] },
-  { id: "quotes", label: "Quotes", tabs: ["quotes"] },
-  { id: "customers", label: "Customers", tabs: ["customers", "statements"] },
-  { id: "items", label: "Items & pricing", tabs: ["catalog", "price_lists"] },
-  { id: "repairs", label: "Repairs", tabs: ["repairs"] },
-  { id: "setup", label: "Setup", tabs: ["templates", "automation"] },
-] as const satisfies readonly { id: string; label: string; tabs: readonly InvoiceTab[] }[];
-type InvoiceSection = (typeof SECTIONS)[number]["id"];
-const sectionForTab = (tab: InvoiceTab) => SECTIONS.find((section) => (section.tabs as readonly InvoiceTab[]).includes(tab)) ?? SECTIONS[0];
+type BillingView = { id: InvoiceTab; label: string; count?: number; primary?: boolean };
+
+/** Both presentations read the same route. Status filters belong to the invoice list. */
+function BillingNavigation({ current, views, onChange }: {
+  current: InvoiceTab;
+  views: BillingView[];
+  onChange: (view: InvoiceTab) => void;
+}) {
+  const mode = useInterfaceMode();
+  const phone = useIsMobile();
+  if (mode === "advanced") {
+    return <Tabs<InvoiceTab> value={current} onChange={onChange} tabRoles ariaLabel="Invoice sections" items={views} />;
+  }
+  const options = views.filter(view => phone || (!view.primary && view.id !== current)).map(view => ({
+    value: view.id, label: view.label, hint: view.count?.toLocaleString(),
+  }));
+  if (phone) {
+    const label = options.find(option => option.value === current)?.label;
+    return <Select<InvoiceTab> aria-label={`Invoice sections, ${label ?? "Invoices"}`} value={current} onChange={onChange} options={options} className="billing-navigation-picker" />;
+  }
+  return (
+    <nav aria-label="Billing" className="billing-navigation">
+      <Tabs<InvoiceTab> value={current} onChange={onChange} tabRoles ariaLabel="Invoice sections"
+        items={views.filter(view => view.primary || view.id === current)} />
+      <Select<InvoiceTab> aria-label="More views" triggerLabel="More views" value="" onChange={onChange}
+        options={options} menuMinWidth={210} />
+    </nav>
+  );
+}
 
 function rowsForTab(rows: InvoiceRow[], tab: InvoiceTab): InvoiceRow[] {
   switch (tab) {
@@ -94,6 +115,7 @@ const EMPTY: Record<string, { title: string; description: string }> = {
  * the catalog.
  */
 export function InvoicesPage() {
+  const phone = useIsMobile();
   const society = useSociety();
   const { canWrite, canExport, canManageIntegration } = useFinancePermissions();
   const initialWorkspace = useQuery(api.invoices.workspace, society ? { societyId: society._id } : "skip") as InvoiceWorkspace | undefined;
@@ -369,43 +391,28 @@ export function InvoicesPage() {
       }
     : null;
   const duesCount = workspace?.duesCandidates.filter((c) => !c.existingInvoiceId).length ?? 0;
-  const section = sectionForTab(tab);
-  const sectionTabs = (
-    <Tabs<InvoiceSection>
-      value={section.id}
-      onChange={(next) => setTab(SECTIONS.find((item) => item.id === next)!.tabs[0])}
-      tabRoles
-      ariaLabel="Invoice sections"
-      items={[
-        { id: "invoices", label: "Invoices", count: counts?.all ?? null },
-        { id: "recurring", label: "Recurring", count: counts?.recurring ?? null },
-        { id: "quotes", label: "Quotes" },
-        { id: "customers", label: "Customers", count: counts?.customers ?? null },
-        { id: "items", label: "Items & pricing", count: counts?.catalog ?? null },
-        { id: "repairs", label: "Repairs", count: counts?.repairs ?? null },
-        { id: "setup", label: "Setup" },
-      ]}
-    />
-  );
-  const allViews: { id: InvoiceTab; label: string; count?: number | null }[] = [
+  const invoiceList = LIST_TABS.has(tab);
+  const billingViews: BillingView[] = [
+    { id: "all", label: "Invoices", count: counts?.all, primary: true },
+    { id: "recurring", label: "Recurring", count: counts?.recurring, primary: true },
+    { id: "quotes", label: "Quotes", primary: true },
+    { id: "customers", label: "Customers", count: counts?.customers, primary: true },
+    { id: "statements", label: "Statements" },
+    { id: "catalog", label: "Items & services", count: counts?.catalog },
+    { id: "price_lists", label: "Price lists", count: counts?.price_lists },
+    { id: "repairs", label: "Repairs", count: counts?.repairs },
+    { id: "templates", label: "Templates", count: counts?.templates },
+    { id: "automation", label: "Automation" },
+  ];
+  const statusViews: { id: InvoiceTab; label: string; count?: number | null }[] = [
     { id: "all", label: "All", count: counts?.all ?? null },
     { id: "drafts", label: "Drafts", count: counts?.drafts ?? null },
     { id: "outstanding", label: "Outstanding", count: counts?.outstanding ?? null },
     { id: "overdue", label: "Overdue", count: counts?.overdue ?? null },
     { id: "paid", label: "Paid", count: counts?.paid ?? null },
     { id: "needs_action", label: "Needs action", count: counts?.needs_action ?? null },
-    { id: "recurring", label: "Recurring", count: counts?.recurring ?? null },
-    { id: "customers", label: "All customers", count: counts?.customers ?? null },
-    { id: "statements", label: "Statements" },
-    { id: "catalog", label: "Items & services", count: counts?.catalog ?? null },
-    { id: "price_lists", label: "Price lists", count: counts?.price_lists ?? null },
-    { id: "templates", label: "Templates", count: counts?.templates ?? null },
-    { id: "automation", label: "Automation" },
   ];
   const currencyChoices = [...new Set([queriedWorkspace?.ledger.workspaceCurrency ?? "CAD", ...(queriedWorkspace?.invoices ?? []).map((row) => row.currency), ...(currencyFilter ? [currencyFilter] : [])])];
-  const views = allViews.filter((view) => (section.tabs as readonly InvoiceTab[]).includes(view.id));
-  // The list's states are a choice in the table's toolbar; other sections keep their sub-section tabs.
-  const invoiceTabs = views.length > 1 && section.id !== "invoices" ? <Tabs<InvoiceTab> value={tab} onChange={(next) => setTab(next)} tabRoles ariaLabel={`${section.label} views`} items={views} /> : null;
 
   return (
     <div className="page invoices-page">
@@ -413,7 +420,7 @@ export function InvoicesPage() {
         title="Invoices"
         icon={<ReceiptText size={16} />}
         iconColor="green"
-        subtitle={societyLike ? "Bill dues, program fees, space rentals and sponsorships, and track what's owed." : "Bill customers, record payments and track what's owed."}
+        description={societyLike ? "Bill dues, program fees, space rentals and sponsorships, and track what's owed." : "Bill customers, record payments and track what's owed."}
         info={
           <p>
             Invoices are numbered in order and never reuse a number. Status follows the payments you record and the due date in your
@@ -440,7 +447,7 @@ export function InvoicesPage() {
         }
       />
 
-      {section.id === "invoices" && <StatStrip className="invoice-stats" ariaLabel="Invoice summary">
+      {invoiceList && <StatStrip className="invoice-stats" ariaLabel="Invoice summary">
         <StatTile
           label="Outstanding"
           value={<Money currency={currency} cents={summary?.outstandingCents ?? null} variant="hero" />}
@@ -460,7 +467,7 @@ export function InvoicesPage() {
           actionLabel="Show overdue invoices"
         />
         <StatTile
-          label="Net received, 30 days"
+          label={phone ? "Net receipts, 30d" : "Net received, 30 days"}
           value={<Money currency={currency} cents={summary?.paidLast30Cents ?? null} variant="hero" />}
           sub={summary ? pluralize(summary.paidLast30Count, "invoice") : undefined}
           onClick={() => { const on = !(tab === "all" && recentOnly); setTab("all"); setRecentOnly(on); }}
@@ -477,7 +484,7 @@ export function InvoicesPage() {
         />
       </StatStrip>}
 
-      {section.id === "invoices" && workspace && workspace.ledger.foreignCurrency.count > 0 && (
+      {invoiceList && workspace && workspace.ledger.foreignCurrency.count > 0 && (
         <Banner tone="warn" className="invoice-banner" title={`${pluralize(workspace.ledger.foreignCurrency.count, "invoice")} in ${workspace.ledger.foreignCurrency.currencies.join(", ")}`}>
           The books are kept in {workspace.ledger.workspaceCurrency}. Set an explicit invoice exchange rate and settlement rate to post foreign invoices and their exchange differences.{" "}
           {/* The list shows one currency at a time, so each action switches to the foreign currency it names. */}
@@ -488,15 +495,16 @@ export function InvoicesPage() {
           ))}
         </Banner>
       )}
-      {section.id === "invoices" && workspace && workspace.ledger.readyCount > 0 && (
+      {invoiceList && workspace && workspace.ledger.readyCount > 0 && (
         <Banner tone="info" className="invoice-banner" title={`${pluralize(workspace.ledger.readyCount, "invoice")} not in the books yet`}>
-          Finalized invoices from before the books were connected, or recorded while their accounts weren't mapped, can be posted now.{" "}
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setPostExistingOpen(true)}>Post existing invoices</button>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setPostExistingOpen(true)}>Post existing invoices</button>{" "}
+          <ContextHelp label="Why these invoices need posting">
+            These invoices were finalized before the books were connected or their accounts were mapped.
+          </ContextHelp>
         </Banner>
       )}
 
-      {sectionTabs}
-      {invoiceTabs && <div className="invoice-subtabs">{invoiceTabs}</div>}
+      <BillingNavigation current={invoiceList ? "all" : tab} views={billingViews} onChange={setTab} />
 
       {collections.loading && <p className="muted" role="status">Loading complete template, pricing and repair lists…</p>}
       {collections.error && <Banner tone="warn" title="Complete invoice lists could not load">{collections.error} <button className="btn btn--sm" onClick={collections.retry}>Retry loading lists</button></Banner>}
@@ -560,7 +568,7 @@ export function InvoicesPage() {
                 label="Invoice status"
                 value={tab}
                 onChange={(next) => setTab(next, true)}
-                items={views}
+                items={statusViews}
               />
             }
             rows={rows}

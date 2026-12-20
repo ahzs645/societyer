@@ -1,6 +1,13 @@
+import { lastMeetingSync } from "../offline/meetingReviewStatus";
+import { meetingPreparationEnabled } from "../offline/config";
+import { MinutesPost } from "../features/meetings/components/MinutesPost";
+import { MeetingBrief, MeetingStages } from "../features/meetings/components/MeetingStages";
+import "../features/meetings/workspace.css";
+import { COPY_LABELS, copyAudience, scrubCopy, withheldSections, type CopyAudience } from "../features/meetings/lib/minutesAudience";
+import { meetingChildCrumbs } from "../features/meetings/lib/meetingCrumbs";
 import { ScheduleNextMeetingModal } from "../features/meetings/components/ScheduleNextMeetingModal";
 import { MeetingRecordingsCard } from "../features/meetings/recordings/MeetingRecordingsCard";
-import { isWorkingMeeting } from "../../shared/meetingBody";
+import { sameMeetingBody, isWorkingMeeting } from "../../shared/meetingBody";
 import { transcriptText } from "../../shared/transcriptModel";
 import { meetingAgendaSnapshot, meetingExpectedFields, type MeetingExpectedFields } from "../../shared/meetingConcurrency";
 import { TranscriptWorkspace } from "../features/meetings/transcript/TranscriptWorkspace";
@@ -28,7 +35,7 @@ import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { MeetingSourcesCard } from "../features/meetings/components/MeetingSourcesCard";
 import { isLocalDataRuntime } from "../lib/staticRuntime";
 import { minutesDraftBlocker, minutesDraftTranscript, withoutTemplateSeededSections } from "../../shared/minutesDraftInput";
-import { TRANSCRIPT_READ_PERMISSION, TRANSCRIPT_WITHHELD_IN_CAMERA, inCameraAgendaTopics, transcriptTextWithoutInCamera, transcriptWithoutInCamera } from "../../shared/minutesPrivacy";
+import { TRANSCRIPT_READ_PERMISSION, TRANSCRIPT_WITHHELD_IN_CAMERA, inCameraAgendaTopics, inCameraFacts, transcriptWithoutInCamera } from "../../shared/minutesPrivacy";
 import { TranscriptAccessNotice, type TranscriptAccess } from "../features/meetings/components/TranscriptAccessNotice";
 import { bylawBaselineForOrganization, quorumRequiresLegalRegisterFor } from "../../shared/bylawBaselines";
 import { useParams, Link, useSearchParams, useNavigate } from "react-router-dom";
@@ -45,13 +52,13 @@ import { useCurrentUserId } from "../hooks/useCurrentUser";
 import { usePermissions } from "../hooks/usePermissions";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { Badge, Banner, Drawer, EmptyState, Field } from "../components/ui";
-import { Tabs } from "../components/primitives";
+import { useInterfaceMode } from "../hooks/useInterfaceMode";
 import { Menu } from "../components/Menu";
 import { useIsMobile } from "../lib/useIsMobile";
 import { formatDate, formatDateTime, toDateTimeLocalValue } from "../lib/format";
 import { useWorkspaceStoragePolicy } from "../hooks/useWorkspaceStoragePolicy";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AudioLines, ArrowLeft, BookMarked, NotebookPen, Calendar, CheckCircle2, ClipboardCheck, Download, ExternalLink, FileDown, FileText, Gavel, Merge, MoreHorizontal, PackageCheck, Pencil, Plus, Printer, RotateCcw, Settings2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, AudioLines, BookMarked, Calendar, CheckCircle2, ClipboardCheck, Download, ExternalLink, FileDown, FileText, Gavel, ListChecks, Merge, MoreHorizontal, Pencil, Plus, Printer, RotateCcw, Settings2, Users } from "lucide-react";
 import { MotionEditor, isAdjournmentMotion, motionPersonDisplayName, type Motion, type MotionEditorHandle } from "../components/MotionEditor";
 import { isPostponedOutcome } from "../lib/motionGovernance";
 import { escapeHtml } from "../lib/html";
@@ -116,7 +123,7 @@ const LOCAL_DRAFT_UNAVAILABLE =
 import { MeetingNotesTab } from "../features/meetings/components/MeetingNotesTab";
 import { MeetingRecordKindPrompt } from "../features/meetings/components/MeetingRecordKindPrompt";
 import { MeetingRecordStepper } from "../features/meetings/components/MeetingRecordStepper";
-import { meetingRecordKind, meetingRecordSteps, resolveMeetingTab, visibleMeetingTabs, type MeetingDetailTabId } from "../../shared/meetingRecordKind";
+import { meetingRecordKind, meetingRecordSteps, resolveMeetingTab, type MeetingDetailTabId } from "../../shared/meetingRecordKind";
 import { MinutesDocumentPreview } from "../features/meetings/components/MinutesDocumentPreview";
 import { SignaturePanel } from "../components/SignaturePanel";
 import { MeetingConflictsCard } from "../features/meetings/components/MeetingConflictsCard";
@@ -164,27 +171,8 @@ function transcriptLengthLabel(transcript: { durationSeconds?: number; segments?
   return minutes >= 1 ? `${minutes} min` : "<1 min";
 }
 
-/** "1 topic", "7 topics". */
-function countLabel(count: number, noun: string): string {
-  return `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
-}
-
 type MeetingDetailTab = MeetingDetailTabId;
-type MeetingTabItem = { id: MeetingDetailTab; label: string; count?: number | null; icon?: ReactNode };
-
-/**
- * Phones: tabs with nothing in them ("Motions 0") move after the ones that
- * have content, so the first screen of the strip is useful; they stay
- * reachable so motions and sources can still be added. Export moves to the
- * ⋯ menu unless it is the open tab. Desktop keeps the full order.
- */
-function phoneTabOrder(items: MeetingTabItem[], isPhone: boolean, activeTab: MeetingDetailTab): MeetingTabItem[] {
-  if (!isPhone) return items;
-  const shown = items.filter((item) => item.id !== "export" || activeTab === "export");
-  return [...shown.filter((item) => item.count !== 0), ...shown.filter((item) => item.count === 0)];
-}
-
-export function MeetingDetailPage() {
+export function MeetingDetailPage({ previewOnly = false }: { previewOnly?: boolean } = {}) {
   const { id } = useParams<{ id: string }>();
   // Each meeting owns its draft buffers and pending bootstrap/save promises.
   // Reusing the route component must never send meeting A's draft to meeting B.
@@ -192,10 +180,10 @@ export function MeetingDetailPage() {
   const userId = useCurrentUserId();
   const draftScope = useMeetingDraftScope(id, selected?._id, userId);
   const identity = draftScope ? meetingDraftIdentityKey(draftScope.identity) : `${userId ?? "signed-out"}:${selected?._id ?? "no-workspace"}:${id}`;
-  return <MeetingDraftScopeContext.Provider value={draftScope}><MeetingDetailWorkspace key={identity} /></MeetingDraftScopeContext.Provider>;
+  return <MeetingDraftScopeContext.Provider value={draftScope}><MeetingDetailWorkspace key={identity} previewOnly={previewOnly} /></MeetingDraftScopeContext.Provider>;
 }
 
-function MeetingDetailWorkspace() {
+function MeetingDetailWorkspace({ previewOnly }: { previewOnly: boolean }) {
   const { id } = useParams<{ id: string }>();
   const convexClient = useConvex();
   const society = useSociety();
@@ -280,6 +268,13 @@ function MeetingDetailWorkspace() {
   // Sibling meetings power the "approved at meeting" picker — minutes are
   // typically adopted at a later meeting, so we let the user point at it.
   const allMeetings = useQuery(api.meetings.list, can("meetings:read") && meetingSocietyId ? { societyId: meetingSocietyId as Id<"societies"> } : "skip");
+  const previousId = meetingSocietyId && meeting?.followUpSourceMeetingId;
+  const previousRow = useQuery(api.meetings.get, previousId && can("meetings:read") ? { id: previousId } : "skip");
+  const previous = previousRow && previousRow.societyId === meetingSocietyId && sameMeetingBody(previousRow, meeting)
+    && previousRow.status !== "Cancelled" ? previousRow : null;
+  const previousMinutes = useQuery(api.minutes.getByMeeting, previous && meetingRecordKind(previous) === "minutes" && canMinutesRead ? { meetingId: previous._id } : "skip");
+  const previousTasks = useQuery(api.tasks.byMeeting, previous && can("tasks:read") ? { meetingId: previous._id } : "skip");
+
   // All minutes records: powers the "minutes awaiting adoption" card and the
   // adoption-target picker on motions.
   // Light summaries (approval state, counts, action observations) — not every
@@ -391,27 +386,43 @@ function MeetingDetailWorkspace() {
   const [approvalEdit, setApprovalEdit] = useState<{ approvedAt: string; approvedInMeetingId: string } | null>(null);
   // Modal state for scheduling the next meeting from these minutes. null = closed.
   const [nextMeetingOpen, setNextMeetingOpen] = useState(false);
-  const [minutesExportStyle, setMinutesExportStyle] = useState<MinutesExportStyleId>(readStoredMinutesStyle);
-  const [storedSourceFidelity, setStoredSourceFidelity] = useState(() => readStoredExportBool("sourceFidelity", true));
-  const [sourceFidelityChoice, setSourceFidelityChoice] = useState<Record<string, boolean>>({});
-  const [includeTranscriptInExport, setIncludeTranscriptInExport] = useState(() => readStoredExportBool("includeTranscript", false));
-  const [includeActionItemsInExport, setIncludeActionItemsInExport] = useState(() => readStoredExportBool("includeActionItems", true));
-  const [includeDiscussionSummaryInExport, setIncludeDiscussionSummaryInExport] = useState(() => readStoredExportBool("includeDiscussionSummary", false));
-  const [includeApprovalInExport, setIncludeApprovalInExport] = useState(() => readStoredExportBool("includeApproval", true));
-  const [includeSignaturesInExport, setIncludeSignaturesInExport] = useState(() => readStoredExportBool("includeSignatures", true));
-  const [includePlaceholdersInExport, setIncludePlaceholdersInExport] = useState(() => readStoredExportBool("includePlaceholders", false));
-  // Always default OFF on page load: persisting would risk a user reopening the
-  // tab and silently re-exporting a redacted file thinking it's the full copy.
-  const [publicCopyMode, setPublicCopyMode] = useState(false);
-  // Drive the tab from the `?tab=` URL param so deep links (e.g. the Draft
-  // minutes quick-action) can land users directly on the right tab. The
-  // setter writes back to the URL so the address bar reflects what's shown
-  // and the back button restores the previous tab.
   const [searchParams, setSearchParams] = useSearchParams();
+  const setCopyParam = (key: string, value: string) => setSearchParams(prev => {
+    const params = new URLSearchParams(prev);
+    params.set(key, value);
+    return params;
+  }, { replace: true });
+  const [defaultStyle] = useState(readStoredMinutesStyle);
+  const minutesExportStyle = MINUTES_EXPORT_STYLES.find(style => style.id === searchParams.get("style"))?.id ?? defaultStyle;
+  const audience = minutesExportStyle === "board-public" ? "public" : copyAudience(searchParams.get("audience"), previewOnly);
+  const publicCopyMode = audience !== "internal";
+  const setAudience = (value: CopyAudience) => setCopyParam("audience", value);
+  const setMinutesExportStyle = (value: MinutesExportStyleId) => {
+    if (!previewOnly) localStorage.setItem(MINUTES_EXPORT_PREF_PREFIX + "style", value);
+    setSearchParams(prev => {
+      const params = new URLSearchParams(prev);
+      params.set("style", value);
+      params.set("audience", value === "board-public" ? "public" : audience);
+      return params;
+    }, { replace: true });
+  };
+  const exportFlag = (key: string, fallback: boolean) => [
+    searchParams.has(key) ? searchParams.get(key) === "1" : readStoredExportBool(key, fallback),
+    (value: boolean) => {
+      if (!previewOnly) localStorage.setItem(MINUTES_EXPORT_PREF_PREFIX + key, String(value));
+      setCopyParam(key, value ? "1" : "0");
+    },
+  ] as const;
+  const [includeTranscriptInExport, setIncludeTranscriptInExport] = exportFlag("includeTranscript", false);
+  const [includeActionItemsInExport, setIncludeActionItemsInExport] = exportFlag("includeActionItems", true);
+  const [includeDiscussionSummaryInExport, setIncludeDiscussionSummaryInExport] = exportFlag("includeDiscussionSummary", false);
+  const [includeApprovalInExport, setIncludeApprovalInExport] = exportFlag("includeApproval", true);
+  const [includeSignaturesInExport, setIncludeSignaturesInExport] = exportFlag("includeSignatures", true);
+  const [includePlaceholdersInExport, setIncludePlaceholdersInExport] = exportFlag("includePlaceholders", false);
   // What the meeting keeps decides which tabs exist; `?tab=minutes` on a
   // notes meeting opens Notes (shared/meetingRecordKind.ts).
   const recordKind = meetingRecordKind(meeting);
-  const visibleTabs = visibleMeetingTabs(recordKind);
+  const advanced = useInterfaceMode() === "advanced";
   const activeTab: MeetingDetailTab = resolveMeetingTab(searchParams.get("tab"), recordKind);
   // Notes meetings used to keep the transcript as a view inside Notes: an old
   // `?tab=notes&view=transcript` link (quotes in notes, task back-links) opens
@@ -488,8 +499,6 @@ function MeetingDetailWorkspace() {
   // (or the local edit buffer if the user is mid-edit). Pass `overrideText`
   // to draft from a pasted/inline transcript without it having to be saved as
   // a transcript record first — used by the Minutes-tab empty-state CTA.
-  // Defined above the early returns because the `?intent=draft-minutes`
-  // effect needs to call it.
   const runGenerate = async (overrideText?: string): Promise<boolean> => {
     if (!(canMinutesWrite)) return false;
     if (isLocalDataRuntime() && !localDraft.ready) { toast.info(LOCAL_DRAFT_UNAVAILABLE); return false; }
@@ -635,16 +644,10 @@ function MeetingDetailWorkspace() {
     }
   };
 
-  // Handles the `?intent=draft-minutes` handoff from the DraftMinutesPicker
-  // quick action. Always lands the user on the Minutes tab — never auto-
-  // switches to Sources — because the Minutes tab now has its own draft CTA
-  // (paste, upload, or one-click from a saved transcript). Auto-fire only
-  // when minutes are still a skeleton AND a transcript is already on file;
-  // otherwise the user makes the call from the CTA. Ref-gated so this only
-  // fires once per arrival.
+  // A draft link opens the editor. Processing the transcript requires an explicit click.
   const handledDraftIntentRef = useRef(false);
   useEffect(() => {
-    if (!canMinutesWrite || handledDraftIntentRef.current) return;
+    if (previewOnly || recordKind !== "minutes" || meeting?.status === "Cancelled" || minutes?.approvedAt || !canMinutesWrite || handledDraftIntentRef.current) return;
     if (searchParams.get("intent") !== "draft-minutes") return;
     if (!meeting) return;
     if (transcriptRecord === undefined) return;
@@ -667,42 +670,20 @@ function MeetingDetailWorkspace() {
     }
     const onFile = (transcriptRecord?.text ?? "").trim();
     if (onFile) {
-      void runGenerate();
+      toast.info("A transcript is ready. Choose Draft to generate minutes from it.");
     } else {
       toast.info("Paste a transcript or upload audio below to draft these minutes.");
     }
   }, [canMinutesWrite, meeting?._id, minutes, transcriptRecord, searchParams, setSearchParams]);
 
   useEffect(() => {
-    if (!canMeetingsWrite || !meeting) return;
+    if (previewOnly || !canMeetingsWrite || !meeting) return;
     if (meeting.quorumComputedAtISO && meeting.quorumSourceLabel) return;
     void backfillMeetingQuorum({ id: meeting._id }).catch(() => undefined);
   }, [canMeetingsWrite, backfillMeetingQuorum, meeting?._id, meeting?.quorumComputedAtISO, meeting?.quorumSourceLabel]);
 
   useEffect(() => {
-    window.localStorage.setItem(`${MINUTES_EXPORT_PREF_PREFIX}style`, minutesExportStyle);
-  }, [minutesExportStyle]);
-
-  useEffect(() => {
-    window.localStorage.setItem(`${MINUTES_EXPORT_PREF_PREFIX}sourceFidelity`, String(storedSourceFidelity));
-    window.localStorage.setItem(`${MINUTES_EXPORT_PREF_PREFIX}includeTranscript`, String(includeTranscriptInExport));
-    window.localStorage.setItem(`${MINUTES_EXPORT_PREF_PREFIX}includeActionItems`, String(includeActionItemsInExport));
-    window.localStorage.setItem(`${MINUTES_EXPORT_PREF_PREFIX}includeDiscussionSummary`, String(includeDiscussionSummaryInExport));
-    window.localStorage.setItem(`${MINUTES_EXPORT_PREF_PREFIX}includeApproval`, String(includeApprovalInExport));
-    window.localStorage.setItem(`${MINUTES_EXPORT_PREF_PREFIX}includeSignatures`, String(includeSignaturesInExport));
-    window.localStorage.setItem(`${MINUTES_EXPORT_PREF_PREFIX}includePlaceholders`, String(includePlaceholdersInExport));
-  }, [
-    storedSourceFidelity,
-    includeActionItemsInExport,
-    includeApprovalInExport,
-    includeDiscussionSummaryInExport,
-    includePlaceholdersInExport,
-    includeSignaturesInExport,
-    includeTranscriptInExport,
-  ]);
-
-  useEffect(() => {
-    if (!canMinutesWrite || !minutes) return;
+    if (previewOnly || !canMinutesWrite || !minutes) return;
     if (minutes.quorumComputedAtISO && minutes.quorumSourceLabel && minutes.quorumRequired != null) return;
     void backfillMinutesQuorum({ id: minutes._id }).catch(() => undefined);
   }, [canMinutesWrite, backfillMinutesQuorum, minutes?._id, minutes?.quorumComputedAtISO, minutes?.quorumRequired, minutes?.quorumSourceLabel]);
@@ -758,11 +739,11 @@ function MeetingDetailWorkspace() {
   const inCameraTopics = inCameraAgendaTopics(agendaRecord?.items ?? [], minutes);
   // Until the minutes query answers, counts would read as "none recorded".
   const minutesLoading = minutes === undefined && canMinutesRead;
-  const sourceFidelityInExport = effectiveSourceFidelity(storedSourceFidelity, sourceFidelityChoice[String(meeting._id)], minutes, meeting);
+  const sourceFidelityInExport = effectiveSourceFidelity(readStoredExportBool("sourceFidelity", true), searchParams.has("sourceFidelity") ? searchParams.get("sourceFidelity") === "1" : undefined, minutes, meeting);
   const setSourceFidelityInExport = (value: boolean) => {
-    setSourceFidelityChoice((current) => ({ ...current, [String(meeting._id)]: value }));
+    setCopyParam("sourceFidelity", value ? "1" : "0");
     // Only choices on unreviewed imports change the remembered default.
-    if (!minutesCorrectedForExport(minutes, meeting)) setStoredSourceFidelity(value);
+    if (!previewOnly && !minutesCorrectedForExport(minutes, meeting)) localStorage.setItem(MINUTES_EXPORT_PREF_PREFIX + "sourceFidelity", String(value));
   };
   // Adopted minutes are frozen; their motions are reopened with the minutes.
   const motionsEditable = canMinutesWrite && !(minutes?.approvedAt || (minutes as any)?.adoptedSnapshot);
@@ -811,13 +792,13 @@ function MeetingDetailWorkspace() {
   const minutesByMeetingId = new Map((allMinutes ?? []).map((rec: any) => [String(rec.meetingId), rec]));
   const priorMeetingsWithMinutes = (allMeetings ?? [])
     .filter((m: any) => {
-      if (m._id === meeting._id || m.status === "Cancelled") return false;
+      if (m._id === meeting._id || m.status !== "Held" || meetingRecordKind(m) !== "minutes" || !sameMeetingBody(m, meeting)) return false;
       const ts = new Date(m.scheduledAt).getTime();
       return Number.isFinite(ts) && Number.isFinite(currentMeetingTs) && ts < currentMeetingTs;
     })
     .sort((a: any, b: any) => new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime())
     .map((m: any) => ({ meeting: m, record: minutesByMeetingId.get(String(m._id)) }))
-    .filter(({ record }: any) => record);
+    .filter(({ record }: any) => record?.started);
   const pendingAdoptions: PendingAdoption[] = priorMeetingsWithMinutes
     .filter(({ meeting: m, record }: any) =>
       meetingTypeCategory(m.type) === meetingTypeCategory(meeting.type) && !record.approvedAt,
@@ -1123,48 +1104,27 @@ function MeetingDetailWorkspace() {
 
   const startNextMeeting = () => { if (canMeetingsWrite) setNextMeetingOpen(true); };
 
-  // Section indices to omit from the public copy. A depth=0 (root) section
-  // flagged publicVisible:false cascades to its trailing depth=1 children —
-  // they belong to the same agenda group, so hiding the root hides them too.
-  // A depth=1 section can be hidden on its own without affecting siblings.
-  const computeHiddenSectionIndices = (sections: any[]): Set<number> => {
-    const hidden = new Set<number>();
-    for (let i = 0; i < sections.length; i += 1) {
-      const section = sections[i];
-      if (section?.publicVisible === false) {
-        hidden.add(i);
-        if ((section?.depth ?? 0) === 0) {
-          for (let j = i + 1; j < sections.length && (sections[j]?.depth ?? 0) === 1; j += 1) {
-            hidden.add(j);
-          }
-        }
-      }
-    }
-    return hidden;
-  };
-
-  const minutesRenderPayload = (redact?: (value: string) => string, publicOnly = false, hideSourceDump = false) => {
+  const minutesRenderPayload = (publicOnly: boolean, hiddenIndices: Set<number>) => {
     if (!minutes) return null;
-    const tx = (value?: string | null) => (value && redact ? redact(value) : value);
-    // When publicOnly is set, drop sections the user has flagged as private.
-    // Motions reference their section by index, so we have to remap the
-    // surviving motions' sectionIndex to the new positions; motions assigned
-    // to a removed section are dropped entirely. Unassigned motions pass
-    // through unchanged.
     const rawSections = (minutes.sections ?? []) as any[];
-    const hiddenIndices = publicOnly ? computeHiddenSectionIndices(rawSections) : new Set<number>();
-    // The page hides an untouched "Source notes awaiting agenda mapping" dump;
-    // the minutes export (not the complete source record) hides it too.
-    if (hideSourceDump) rawSections.forEach((section, i) => { if (unchangedSourceDumpSection(section, minutes.sourceMeetingRecord)) hiddenIndices.add(i); });
+    // Motions refer to their original section by position. Reindex only after filtering.
     const sectionIndexRemap = new Map<number, number>();
     let nextSectionIndex = 0;
     rawSections.forEach((_, i) => {
       if (!hiddenIndices.has(i)) sectionIndexRemap.set(i, nextSectionIndex++);
     });
     const visibleSections = rawSections.filter((_, i) => !hiddenIndices.has(i));
-    const visibleMotions = hiddenIndices.size
-      ? displayMotions.filter((m) => m.sectionIndex == null || !hiddenIndices.has(m.sectionIndex))
-      : displayMotions;
+    const withheld = rawSections.filter((_, index) => hiddenIndices.has(index));
+    const hiddenDecisions = new Set(withheld.flatMap(section => section.decisions ?? []).map(value => String(value).trim().toLowerCase()));
+    const hiddenActions = new Set(withheld.flatMap(section => section.actionItems ?? []).map(item => item.text?.trim().toLowerCase()));
+    const unlocated = publicOnly && inCameraFacts(minutes).unlocated;
+    const visibleMotions = unlocated ? [] : displayMotions.filter(m => {
+      if (m.sectionIndex != null && hiddenIndices.has(m.sectionIndex)) return false;
+      return !withheld.some(section =>
+        (section.motionId && section.motionId === m.motionId) ||
+        (section.motionText && section.motionText === m.text) ||
+        (m.sectionTitle && section.title === m.sectionTitle));
+    });
     return {
       heldAt: minutes.heldAt,
       consentItems: minutes.consentItems,
@@ -1173,107 +1133,48 @@ function MeetingDetailWorkspace() {
       attendanceEvents: minutes.attendanceEvents,
       quorumCheckpoints: minutes.quorumCheckpoints,
       futureMeetingSuggestions: minutes.futureMeetingSuggestions,
-      sourceMeetingRecord: redact || publicOnly ? undefined : minutes.sourceMeetingRecord,
-      sourceTransposition: redact || publicOnly ? undefined : minutes.sourceTransposition,
-      linkedTasks: redact || publicOnly ? undefined : linkedTasks,
+      sourceMeetingRecord: publicOnly ? undefined : minutes.sourceMeetingRecord,
+      sourceTransposition: publicOnly ? undefined : minutes.sourceTransposition,
+      linkedTasks: publicOnly ? undefined : linkedTasks,
 
-      chairName: tx(minutes.chairName),
-      secretaryName: tx(minutes.secretaryName),
-      recorderName: tx(minutes.recorderName),
+      chairName: minutes.chairName,
+      secretaryName: minutes.secretaryName,
+      recorderName: minutes.recorderName,
       calledToOrderAt: minutes.calledToOrderAt ?? null,
       adjournedAt: minutes.adjournedAt ?? null,
-      remoteParticipation: redact
-        ? {
-            ...(minutes.remoteParticipation ?? {}),
-            instructions: tx(minutes.remoteParticipation?.instructions),
-          }
-        : minutes.remoteParticipation ?? null,
-      detailedAttendance: (minutes.detailedAttendance ?? []).map((row: any) => ({
-        ...row,
-        name: tx(row.name),
-        roleTitle: tx(row.roleTitle),
-        affiliation: tx(row.affiliation),
-        memberIdentifier: tx(row.memberIdentifier),
-        proxyFor: tx(row.proxyFor),
-        notes: tx(row.notes),
-      })),
-      attendees: redact ? minutes.attendees.map(redact) : minutes.attendees,
-      absent: redact ? minutes.absent.map(redact) : minutes.absent,
+      remoteParticipation: publicOnly ? null : minutes.remoteParticipation ?? null,
+      detailedAttendance: publicOnly ? (minutes.detailedAttendance ?? []).map((row: any) => ({
+        ...row, memberIdentifier: undefined, notes: undefined,
+      })) : minutes.detailedAttendance ?? [],
+      attendees: minutes.attendees,
+      absent: minutes.absent,
       quorumMet: minutes.quorumMet,
       quorumStatus: minutes.quorumStatus,
       quorumRequired: quorumSnapshot.required,
       quorumSourceLabel: quorumSnapshot.label,
-      discussion: publicOnly && (minutes.sourceMeetingRecord || minutes.sourceTransposition) ? "" : tx(minutes.discussion) ?? "",
-      sections: visibleSections.map((section: any) => ({
-        ...section,
-        title: tx(section.title) ?? "",
-        presenter: tx(section.presenter),
-        discussion: tx(section.discussion),
-        motionText: tx(section.motionText),
-        sourceReference: tx(section.sourceReference),
-        decisions: (section.decisions ?? []).map((value: string) => tx(value) ?? ""),
-        actionItems: (section.actionItems ?? []).map((item: any) => ({
-          ...item,
-          text: tx(item.text) ?? "",
-          assignee: tx(item.assignee),
-        })),
-      })),
-      motions: visibleMotions.map((m) => ({
+      discussion: publicOnly && (hiddenIndices.size || minutes.sourceMeetingRecord || minutes.sourceTransposition) ? "" : minutes.discussion ?? "",
+      sections: visibleSections.map(section => ({ ...section, sourceReference: publicOnly ? undefined : section.sourceReference })),
+      motions: visibleMotions.map(m => ({
         ...m,
-        text: tx(m.text) ?? "",
-        movedBy: tx(motionPersonDisplayName(m.movedBy, motionPeople, { memberId: m.movedByMemberId, directorId: m.movedByDirectorId })) ?? undefined,
-        secondedBy: tx(motionPersonDisplayName(m.secondedBy, motionPeople, { memberId: m.secondedByMemberId, directorId: m.secondedByDirectorId })) ?? undefined,
+        movedBy: motionPersonDisplayName(m.movedBy, motionPeople, { memberId: m.movedByMemberId, directorId: m.movedByDirectorId }) ?? undefined,
+        secondedBy: motionPersonDisplayName(m.secondedBy, motionPeople, { memberId: m.secondedByMemberId, directorId: m.secondedByDirectorId }) ?? undefined,
         sectionIndex: hiddenIndices.size && m.sectionIndex != null ? sectionIndexRemap.get(m.sectionIndex) : m.sectionIndex,
       })),
-      decisions: redact ? minutes.decisions.map(redact) : minutes.decisions,
-      actionItems: (minutes.actionItems as any[]).map((a) => ({
-        ...a,
-        text: tx(a.text) ?? "",
-        assignee: tx(a.assignee),
-      })),
+      decisions: unlocated ? [] : minutes.decisions.filter((value: string) => !publicOnly || !hiddenDecisions.has(value.trim().toLowerCase())),
+      actionItems: unlocated ? [] : (minutes.actionItems as any[]).filter(a => !publicOnly || !hiddenActions.has(a.text?.trim().toLowerCase())),
       approvedAt: minutes.approvedAt ?? null,
       sourceReviewStatus: meeting.sourceReviewStatus === "source_reviewed" ? "source_reviewed" : (minutes as any).sourceReviewStatus,
       nextMeetingAt: minutes.nextMeetingAt ?? null,
-      nextMeetings: nextMeetingsForExport((minutes as any).nextMeetings, committees ?? [], tx),
-      nextMeetingLocation: tx(minutes.nextMeetingLocation),
-      nextMeetingNotes: tx(minutes.nextMeetingNotes),
-      sessionSegments: (minutes.sessionSegments ?? []).map((segment: any) => ({
-        ...segment,
-        title: tx(segment.title),
-        notes: tx(segment.notes),
-      })),
-      appendices: (minutes.appendices ?? []).map((row: any) => ({
-        ...row,
-        title: tx(row.title) ?? "",
-        type: tx(row.type),
-        reference: tx(row.reference),
-        notes: tx(row.notes),
-      })),
-      agmDetails: minutes.agmDetails
-        ? {
-            ...minutes.agmDetails,
-            financialStatementsNotes: tx(minutes.agmDetails.financialStatementsNotes),
-            directorElectionNotes: tx(minutes.agmDetails.directorElectionNotes),
-            directorAppointments: (minutes.agmDetails.directorAppointments ?? []).map((row: any) => ({
-              ...row,
-              name: tx(row.name) ?? "",
-              roleTitle: tx(row.roleTitle),
-              affiliation: tx(row.affiliation),
-              notes: tx(row.notes),
-            })),
-            specialResolutionExhibits: (minutes.agmDetails.specialResolutionExhibits ?? []).map((row: any) => ({
-              ...row,
-              title: tx(row.title) ?? "",
-              reference: tx(row.reference),
-              notes: tx(row.notes),
-            })),
-          }
-        : null,
-      actionObservations: redact || publicOnly ? [] : minutes.actionObservations,
-      importedSourceVersions: redact || publicOnly ? [] : minutes.importedSourceVersions,
-      draftTranscript: redact || publicOnly ? null : minutes.draftTranscript ?? null,
-      // A public copy's transcript: only what was recorded outside marked in-camera ranges (decision A2).
-      audienceTranscript: publicOnly && !redact && transcriptRecord ? transcriptTextWithoutInCamera(transcriptRecord, minutes) : null,
+      nextMeetings: nextMeetingsForExport(minutes.nextMeetings, committees ?? []),
+      nextMeetingLocation: minutes.nextMeetingLocation,
+      nextMeetingNotes: minutes.nextMeetingNotes,
+      sessionSegments: minutes.sessionSegments ?? [],
+      appendices: publicOnly ? [] : minutes.appendices ?? [],
+      agmDetails: minutes.agmDetails ?? null,
+      actionObservations: publicOnly ? [] : minutes.actionObservations,
+      importedSourceVersions: publicOnly ? [] : minutes.importedSourceVersions,
+      draftTranscript: publicOnly ? null : minutes.draftTranscript ?? null,
+      audienceTranscript: null,
     };
   };
 
@@ -1307,26 +1208,39 @@ function MeetingDetailWorkspace() {
     motions: displayMotions,
   });
   const minutesRecorded = hasRecordedMeetingMinutes(meeting, minutes, displayMotions);
+  const recipientsLoading = audience === "public" &&
+    ((can("directors:read") && directors === undefined) || (can("members:read") && members === undefined));
 
-  const renderExportBody = (redact?: (value: string) => string, publicOnly = false) => {
-    const restrictedCopy = publicOnly || minutesExportStyle === "board-public";
-    const sourceFidelity = sourceFidelityInExport && !redact && !restrictedCopy;
-    const payload = minutesRenderPayload(redact, restrictedCopy, !sourceFidelity);
-    if (!payload || !hasExportableContent) return "";
-    if (redact || restrictedCopy) for (const field of ["consentItems", "conditionalDecisions", "decisionRequirements", "attendanceEvents", "quorumCheckpoints", "futureMeetingSuggestions"] as const) payload[field] = [];
+  const renderExportBody = () => {
+    const restrictedCopy = publicCopyMode;
+    if (!minutes || !hasExportableContent) return "";
+    const opts = audience === "public" ? redactOpts() : {};
+    const redact = (text: string) => redactText(text, opts);
+    const sourceFidelity = sourceFidelityInExport && !restrictedCopy;
     // Link by native item ID or unique title; source reconstruction can change
     // the section order relative to an older imported agenda.
     const hiddenIndices = restrictedCopy && minutes
-      ? computeHiddenSectionIndices((minutes.sections ?? []) as any[])
+      ? withheldSections(minutes)
       : new Set<number>();
     if (!sourceFidelity && minutes) ((minutes.sections ?? []) as any[]).forEach((section, i) => { if (unchangedSourceDumpSection(section, minutes.sourceMeetingRecord)) hiddenIndices.add(i); });
-    const visibleAgendaTree = hiddenIndices.size
+    const payload = minutesRenderPayload(restrictedCopy, hiddenIndices);
+    if (!payload) return "";
+    if (restrictedCopy) for (const field of ["consentItems", "conditionalDecisions", "decisionRequirements", "attendanceEvents", "quorumCheckpoints", "futureMeetingSuggestions"] as const) payload[field] = [];
+    const visibleAgendaTree = restrictedCopy && inCameraFacts(minutes).unlocated ? [] : hiddenIndices.size
       ? agendaTree.filter(entry => {
         const index = minuteSectionIndexForAgendaEntry(entry, minutes.sections ?? []);
-        return index === null || !hiddenIndices.has(index);
+        return index === null ? !restrictedCopy : !hiddenIndices.has(index);
       })
       : agendaTree;
-    return renderMinutesHtml({
+    const header = {
+      title: meeting.title, type: meeting.type, scheduledAt: meeting.scheduledAt, location: meeting.location ?? null,
+      electronic: !!meeting.electronic, noticeSentAt: meeting.noticeSentAt ?? null, timeZone: meeting.timeZone ?? null,
+      ...minutes.adoptedMeeting,
+      agendaItems: visibleAgendaTree.filter(entry => entry.depth === 0).map(entry => entry.title),
+      agendaItemTree: visibleAgendaTree,
+    };
+    const stamp = `<p><strong>${minutes.approvedAt ? "Approved" : "Draft · Unapproved"} · ${COPY_LABELS[audience]} copy</strong></p>`;
+    return stamp + renderMinutesHtml({
       society: {
         name: society.name,
         incorporationNumber: society.incorporationNumber ?? null,
@@ -1336,34 +1250,23 @@ function MeetingDetailWorkspace() {
         logoUrl: (society as any).logoUrl ?? null,
         letterheadUrl: (society as any).letterheadUrl ?? null,
       },
-      meeting: {
-        title: meeting.title,
-        type: meeting.type,
-        scheduledAt: meeting.scheduledAt,
-        location: meeting.location ?? null,
-        electronic: !!meeting.electronic,
-        noticeSentAt: meeting.noticeSentAt ?? null,
-        agendaItems: visibleAgendaTree.filter((entry) => entry.depth === 0).map((entry) => entry.title),
-        agendaItemTree: visibleAgendaTree,
-        timeZone: (meeting as any).timeZone ?? null,
-        ...(minutes.adoptedMeeting ?? {}),
-      },
-      minutes: payload,
+      meeting: audience === "public" ? scrubCopy(header, redact) : header,
+      minutes: audience === "public" ? scrubCopy(payload, redact) : payload,
       styleId: minutesExportStyle,
       options: {
         sourceFidelity,
         publicOnly: restrictedCopy,
-        publicCopy: !!redact || restrictedCopy,
-        includeTranscript: redact ? false : includeTranscriptInExport,
+        publicCopy: restrictedCopy,
+        includeTranscript: !restrictedCopy && canReadTranscript && includeTranscriptInExport,
         includeActionItems: includeActionItemsInExport,
         includeDiscussionSummary: includeDiscussionSummaryInExport,
         includeApprovalBlock: includeApprovalInExport,
-        includeSignatures: includeSignaturesInExport,
+        includeSignatures: !restrictedCopy && includeSignaturesInExport,
         includePlaceholders: includePlaceholdersInExport,
         // Match the agenda editor's numbering preference so exported headings
         // read the same as the on-screen section list.
         agendaNumberingMode: readStoredAgendaNumberingMode(),
-        ...(minutes.adoptedExportEvidence ?? minutesEvidenceOptions(minutesSignatures ?? [], meetingConflicts ?? [], meetingProxies ?? [], directors ?? [], displayMotions)),
+        ...(restrictedCopy ? {} : minutes.adoptedExportEvidence ?? minutesEvidenceOptions(minutesSignatures ?? [], meetingConflicts ?? [], meetingProxies ?? [], directors ?? [], displayMotions)),
       },
     });
   };
@@ -1372,10 +1275,10 @@ function MeetingDetailWorkspace() {
   // the same redact function, file slug, and dialog title regardless of
   // format. Returns null when there's nothing to export.
   const buildExportArgs = (extension: "docx" | "pdf") => {
-    if (!meeting || !minutes || !society) return null;
+    if (!meeting || !minutes || !society || recipientsLoading || !canMinutesRead || recordKind !== "minutes") return null;
     // F21: a readable file name — date, then the title without a leading date
     // or a source file extension ("2013-05-14-executive-meeting-minutes.docx").
-    const safe = (meeting.title || "meeting")
+    const safe = (publicCopyMode ? "meeting" : meeting.title || "meeting")
       .replace(/\.(?:docx?|pdf|rtf|odt|txt)\b/gi, "")
       .replace(/^\s*\d{4}-\d{2}-\d{2}\s*/, "")
       // "Board meeting — 2026-10-06": the date already leads the file name.
@@ -1384,13 +1287,13 @@ function MeetingDetailWorkspace() {
       .slice(0, 60).replace(/-+$/, "")
       // "…-meeting-minutes" + "-minutes" read as "minutes-minutes".
       .replace(/-?minutes$/, "") || "meeting";
-    const redact = publicCopyMode ? (s: string) => redactText(s, redactOpts()) : undefined;
-    const bodyHtml = renderExportBody(redact, publicCopyMode);
-    const slug = publicCopyMode ? "public-minutes" : "minutes";
-    const titleSuffix = publicCopyMode ? "Public minutes" : "Minutes";
+    const bodyHtml = renderExportBody();
+    if (!bodyHtml) return null;
+    const slug = `${minutes.approvedAt ? "" : "draft-"}${audience}-minutes`;
+    const titleSuffix = `${minutes.approvedAt ? "Approved" : "Draft"} · ${COPY_LABELS[audience]} minutes`;
     return {
       filename: `${meetingCalendarDate(meeting) ?? formatDate(minutes.heldAt, "yyyy-MM-dd")}-${safe}-${slug}.${extension}`,
-      title: `${meeting.title} — ${titleSuffix}`,
+      title: publicCopyMode ? titleSuffix : `${meeting.title} — ${titleSuffix}`,
       bodyHtml,
     };
   };
@@ -1409,12 +1312,7 @@ function MeetingDetailWorkspace() {
       toast.error(err?.message ?? "Word export failed");
       return;
     }
-    toast.success(
-      publicCopyMode ? "Public minutes exported" : "Minutes exported",
-      publicCopyMode
-        ? "Word (.docx) with PII redacted and hidden sections stripped."
-        : "Downloaded as a Word (.docx) document.",
-    );
+    toast.success(`${COPY_LABELS[audience]} copy exported as Word.`);
   };
 
   const exportToPdf = async () => {
@@ -1426,12 +1324,7 @@ function MeetingDetailWorkspace() {
     const args = buildExportArgs("pdf");
     if (!args) return;
     await exportPdfDownload(args);
-    toast.success(
-      publicCopyMode ? "Public PDF exported" : "PDF exported",
-      publicCopyMode
-        ? "PDF with PII redacted and hidden sections stripped."
-        : "Downloaded as a PDF file.",
-    );
+    toast.success(`${COPY_LABELS[audience]} copy exported as PDF.`);
   };
 
   const printMinutes = async () => {
@@ -1447,19 +1340,29 @@ function MeetingDetailWorkspace() {
 
   const openMinutesPreviewPage = () => {
     if (!meeting || !minutes) return;
-    window.open(appRouteHref(`/app/meetings/${meeting._id}/preview`), "_blank", "noopener,noreferrer");
+    const params = new URLSearchParams({ audience, style: minutesExportStyle });
+    for (const [key, flag] of Object.entries({
+      sourceFidelity: sourceFidelityInExport, includeTranscript: includeTranscriptInExport,
+      includeActionItems: includeActionItemsInExport, includeDiscussionSummary: includeDiscussionSummaryInExport,
+      includeApproval: includeApprovalInExport, includeSignatures: includeSignaturesInExport, includePlaceholders: includePlaceholdersInExport,
+    })) params.set(key, flag ? "1" : "0");
+    window.open(appRouteHref(`/app/meetings/${meeting._id}/preview?${params}`), "_blank", "noopener,noreferrer");
   };
 
   /** Names to scrub: every current member + director. Emails/phones/postal codes use the regex rules. */
   const redactOpts = (): RedactOptions => {
     const names: string[] = [];
     (directors ?? []).forEach((d: any) => addRedactionName(names, `${d.firstName} ${d.lastName}`));
-    // Members query isn't loaded on this page by default; use attendees & absent
-    // from the minutes as a fallback signal for which names appear in the text.
+    (members ?? []).forEach((person: any) => addRedactionName(names, person.fullName || [person.firstName, person.lastName].filter(Boolean).join(" ")));
+    for (const motion of displayMotions) {
+      addRedactionName(names, motionPersonDisplayName(motion.movedBy, motionPeople, { memberId: motion.movedByMemberId, directorId: motion.movedByDirectorId }));
+      addRedactionName(names, motionPersonDisplayName(motion.secondedBy, motionPeople, { memberId: motion.secondedByMemberId, directorId: motion.secondedByDirectorId }));
+    }
     if (minutes) {
       addRedactionName(names, minutes.chairName);
       addRedactionName(names, minutes.secretaryName);
       addRedactionName(names, minutes.recorderName);
+      minutes.agmDetails?.directorAppointments?.forEach((row: any) => addRedactionName(names, row.name));
       minutes.attendees.forEach((n: string) => addRedactionName(names, n));
       minutes.absent.forEach((n: string) => addRedactionName(names, n));
       (minutes.detailedAttendance ?? []).forEach((row: any) => {
@@ -1469,6 +1372,7 @@ function MeetingDetailWorkspace() {
       minutes.actionItems.forEach((item: any) => addRedactionName(names, item.assignee));
       (minutes.sections ?? []).forEach((section: any) => {
         addRedactionName(names, section.presenter);
+        section.actionItems?.forEach((item: any) => addRedactionName(names, item.assignee));
         namesFromDiscussion(section.discussion ?? "").forEach((n) => addRedactionName(names, n));
       });
       namesFromDiscussion(minutes.discussion).forEach((n) => addRedactionName(names, n));
@@ -2000,6 +1904,11 @@ function MeetingDetailWorkspace() {
     if (!(canDownload)) return;
     if (!meeting || !society) return;
     const safe = (meeting.title || "meeting").replace(/[^a-z0-9]+/gi, "-").toLowerCase();
+    if (!await confirm({
+      title: "Download internal package?",
+      message: `Includes the agenda, tasks and ${packageMaterials.length} materials with their original files or links. Minutes are separate. Check every attachment before sharing.`,
+      confirmLabel: "Download package",
+    })) return;
     const subject = `${meeting.title} package - ${formatMeetingDate(meeting)}`;
     const materials = packageMaterials.map((material: any, index: number) => {
       const doc = material.document ?? {};
@@ -2068,9 +1977,6 @@ function MeetingDetailWorkspace() {
         note: "When source files were available to this browser, binary attachments are embedded under attachments/files and in email/message.eml. Reference-only records include .txt and .url files.",
       }, null, 2),
     };
-    if (minutes) {
-      files["minutes-preview.html"] = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(meeting.title)} minutes</title></head><body>${renderExportBody()}</body></html>`;
-    }
     const emlAttachments: Array<{ fileName: string; mimeType: string; bytes: Uint8Array }> = [];
     const failedDownloads: string[] = [];
     for (const material of materials) {
@@ -2235,7 +2141,7 @@ function MeetingDetailWorkspace() {
     publicCopyMode,
     sourceFidelityInExport,
     setSourceFidelityInExport,
-    setPublicCopyMode,
+    audience, setAudience,
     minutesExportGaps,
     formalExportBlockers,
     minutesRecorded,
@@ -2286,19 +2192,68 @@ function MeetingDetailWorkspace() {
       })
     : [];
   const duplicateIds = duplicateIndex((allMeetings ?? []) as any[], (committees ?? []) as any[]).get(String(meeting._id)) ?? [];
-  // Phones fold the stat cells into the header's one line (see the subtitle).
   // One transcript workspace, shown on the Transcript tab and inside the Notes view switch.
   const transcriptWorkspace = <TranscriptWorkspace key={meeting._id} societyId={meeting.societyId} meetingId={meeting._id} transcript={workspaceTranscript} plainTextNote={transcriptKeptWithMinutes ? <>Saved as text with the minutes. <Link to={{ search: "?tab=sources" }}>Edit it under Sources</Link>.</> : undefined} minutes={minutes} motions={displayMotions} attendees={speakerAttendees} onDraftMinutes={canMinutesWrite && recordKind === "minutes" ? draftFromTranscriptTab : undefined} draftingMinutes={busy} inCameraMarking={recordKind === "minutes"} />;
-  const phoneMeetingFacts: string[] = !isPhone || minutesLoading ? [] : recordKind === "minutes"
-    ? [
-        `${minutes ? minutesPresentCount(minutes) : meeting.attendeeIds?.length ?? 0} ${meetingNotYetHeld(meeting) ? "expected" : "present"}`,
-        countLabel(visibleAgendaEntries(agendaTree, (minutes?.sections ?? []) as any[], minutes?.sourceMeetingRecord).length, "topic"),
-      ]
-    : [
-        `${minutes ? minutesPresentCount(minutes) : meeting.attendeeIds?.length ?? 0} ${meetingNotYetHeld(meeting) ? "expected" : "present"}`,
-        ...(["None", "Restricted"].includes(notesLabel(meeting)) ? [] : [`${notesLabel(meeting)} of notes`]),
-        ...(!canReadTranscript || ["None", "Restricted"].includes(transcriptLengthLabel(transcriptRecord)) ? [] : [`${transcriptLengthLabel(transcriptRecord)} transcript`]),
-      ];
+  const agendaTopicCount = visibleAgendaEntries(agendaTree, (minutes?.sections ?? []) as any[], minutes?.sourceMeetingRecord).length
+    || (minutes?.sections ?? []).filter((section: any) => !unchangedSourceDumpSection(section, minutes?.sourceMeetingRecord)).length;
+  const expected = meetingNotYetHeld(meeting);
+  const peopleCount = minutesLoading ? "…" : minutes ? minutesPresentCount(minutes) : meeting.attendeeIds?.length ?? 0;
+  const transcriptLabel = transcriptLengthLabel(transcriptRecord, canReadTranscript);
+  const noteLength = recordKind === "notes" ? notesLabel(meeting) : "None";
+
+  const offline = actingUserId && !isLocalDataRuntime() && meetingPreparationEnabled()
+    ? lastMeetingSync(meeting.societyId, actingUserId) : null;
+  const offlineReminder = offline && <Banner tone="info" title="Check offline changes">
+    Last checked {new Date(offline.at).toLocaleString()} in this workspace · {offline.pending} pending · {offline.review} for review.{" "}
+    <Link to="/app/meetings/offline">Review offline preparation</Link>
+  </Banner>;
+  const renderPreview = () => {
+    if (!keepsMinutes || !canMinutesRead) return <p>Formal minutes are unavailable for this meeting.</p>;
+    if (minutesLoading || recipientsLoading) return <PageLoading />;
+    const previewHtml = renderExportBody();
+    // When there's nothing to render, drop the two-column layout so the
+    // empty-state message takes the full width — the export sidebar's
+    // controls aren't actionable until there's content anyway.
+    if (!previewHtml) {
+      return (
+        <div className="minutes-preview-empty-screen">
+          <FileText size={28} aria-hidden="true" />
+          <strong>Nothing to render yet.</strong>
+          <p className="muted">
+            Add agenda items, discussion notes, decisions, motions, or action items
+            on this meeting and they'll appear here in the selected export style
+            ({selectedMinutesExportStyle.label}).
+          </p>
+        </div>
+      );
+    }
+    return (
+      <div className="meeting-export-layout">
+        <div className="col" style={{ gap: 12, minWidth: 0 }}>
+          {offlineReminder}
+          <MeetingSidebarColumn {...sharedSidebarProps} visiblePanels={["export"]} />
+          {audience === "public" && can("settings:write") && canDownload && minutes && (
+            <MinutesPost societyId={meeting.societyId} minutes={minutes} html={previewHtml} layout={selectedMinutesExportStyle.label}
+              date={meetingCalendarDate(meeting) ?? formatDate(minutes.heldAt, "yyyy-MM-dd")} blocked={!!formalExportBlockers.length} users={users} />
+          )}
+        </div>
+        <section className="card minutes-preview minutes-preview--inline">
+          <div className="card__head minutes-preview__toolbar">
+            <h2 className="card__title">{COPY_LABELS[audience]} copy · {selectedMinutesExportStyle.label}</h2>
+            {!previewOnly && <button className="btn-action" onClick={openMinutesPreviewPage} disabled={!minutes}
+              aria-label="Open separate page" title="Open separate page">
+              <ExternalLink aria-hidden="true" /><span>Open separate page</span>
+            </button>}
+          </div>
+          <MinutesDocumentPreview bodyHtml={previewHtml} />
+        </section>
+      </div>
+    );
+  };
+  if (previewOnly) return <div className="page page--wide meeting-detail-page">
+    <PageHeader title="Minutes preview" breadcrumbs={meetingChildCrumbs(meeting, "Minutes preview")} icon={<FileText size={18} />} />
+    {renderPreview()}
+  </div>;
 
   return (
     <div className="page page--wide meeting-detail-page">
@@ -2307,46 +2262,43 @@ function MeetingDetailWorkspace() {
       </Link>
       <PageHeader
         title={meeting.title}
-        subtitle={isPhone ? (
-          // Phones: one line, "Jun 19, 2025 · Held · 4 present · 7 topics", in
-          // place of the body/date/place line, the chip row and the four stat
-          // cells. Motions and materials are counted on their tabs; the time,
-          // place and body are on the Overview tab.
-          <span className="meeting-detail-meta" data-testid="meeting-subtitle">
-            <span className="meeting-detail-meta__date">{formatMeetingDate(meeting, { withTime: false })}</span>
+        subtitle={
+          <span className="meeting-header" data-testid="meeting-subtitle">
+            <span className="meeting-header__when">
+              {!isPhone && <>
+                {meetingCommittee
+                  ? <Link to={`/app/committees/${meetingCommittee._id}`}>{meetingBodyLabel(meeting, committees as any)}</Link>
+                  : meetingBodyLabel(meeting, committees as any)}
+                {" · "}
+              </>}
+              {formatMeetingDate(meeting, isPhone ? { withTime: false } : { dateStyle: "long" })}
+              {!isPhone && (meeting.location ? ` · ${meeting.location}` : meeting.electronic ? " · Online" : "")}
+            </span>
             <Badge tone={meetingStatusTone(meeting.status)}>{meetingStatusLabel(meeting.status)}</Badge>
-            {sourceReviewStatus === "imported_needs_review" && <Badge tone="warn">Review source</Badge>}
-            {phoneMeetingFacts.length > 0 && <span className="meeting-detail-meta__facts">{phoneMeetingFacts.join(" · ")}</span>}
+            {sourceReviewStatus === "imported_needs_review" && <Badge tone="warn">Source review pending</Badge>}
+            {sourceReviewStatus === "source_reviewed" && <Badge tone="success">Source reviewed</Badge>}
             <UnsupportedDetailsBadge table="meetings" id={meeting._id} />
             <SourceProvenanceButton table="meetings" id={meeting._id} />
-          </span>
-        ) : (
-          <>
-            <span className="meeting-detail-subtitle" data-testid="meeting-subtitle">
-              {/* The body names the committee; link it rather than repeating the name. */}
-              {meetingCommittee
-                ? <Link to={`/app/committees/${meetingCommittee._id}`}>{meetingBodyLabel(meeting, committees as any)}</Link>
-                : meetingBodyLabel(meeting, committees as any)}
-              {" · "}{formatMeetingDate(meeting, { dateStyle: "long" })}
-              {meeting.location ? ` · ${meeting.location}` : meeting.electronic ? " · Online" : ""}
+            <span className="meeting-detail-summary">
+              <span><Users aria-hidden="true" />{expected ? "Expected" : "Present"} <b>{peopleCount}</b></span>
+              {keepsMinutes && (advanced || agendaTopicCount > 0) && (
+                <span><ListChecks aria-hidden="true" />Topics <b>{agendaTopicCount}</b></span>
+              )}
+              {isPhone && !["None", "Restricted"].includes(noteLength) && <span><FileText aria-hidden="true" />{noteLength} of notes</span>}
+              {(advanced || transcriptLabel !== "None") && (
+                <span><AudioLines aria-hidden="true" />Transcript <b>{transcriptLabel}</b></span>
+              )}
+              {keepsMinutes && minutes?.approvedAt && (
+                <span><CheckCircle2 aria-hidden="true" />Approved <b>{formatDate(minutes.approvedAt)}</b></span>
+              )}
             </span>
-            {/* Status chips sit with the meeting facts, so the header row keeps room for its actions. */}
-            <span className="meeting-detail-subtitle__status">
-              <Badge tone={meetingStatusTone(meeting.status) as any}>
-                {meetingStatusLabel(meeting.status)}
-              </Badge>
-              {sourceReviewStatus === "imported_needs_review" && <Badge tone="warn">Source review pending</Badge>}
-              {sourceReviewStatus === "source_reviewed" && <Badge tone="success">Source reviewed</Badge>}
-              <UnsupportedDetailsBadge table="meetings" id={meeting._id} />
-              <SourceProvenanceButton table="meetings" id={meeting._id} />
-            </span>
-            {sourceHeaderText && (
+            {advanced && sourceHeaderText && (
               <span className="meeting-detail-subtitle__source" title="The meeting header exactly as written in the source document">
                 As written in source: {sourceHeaderText}
               </span>
             )}
-          </>
-        )}
+          </span>
+        }
         actions={
           <>
             {canMeetingsWrite && (
@@ -2445,13 +2397,13 @@ function MeetingDetailWorkspace() {
                   id: "governance",
                   label: "Governance",
                   items: [
-                    {
+                    ...(isWorkingMeeting(meeting) ? [] : [{
                       id: "notice-sent",
                       label: meeting.noticeSentAt ? "Clear notice sent" : "Mark notice sent",
                       icon: <ClipboardCheck size={12} />,
                       disabled: !canMeetingsWrite,
                       onSelect: toggleNoticeSent,
-                    },
+                    }]),
                     ...(keepsMinutes
                       ? [{
                           id: "record-approval",
@@ -2484,10 +2436,10 @@ function MeetingDetailWorkspace() {
                 },
                 {
                   id: "minutes-export",
-                  label: "Minutes export",
+                  label: `Minutes export · ${COPY_LABELS[audience]} copy`,
                   // Notes and no-write-up meetings have no minutes to export.
                   items: !keepsMinutes ? [] : [
-                    // Phones keep the Export tab out of the strip (phoneTabOrder).
+                    // Shortcut from the compact header.
                     ...(isPhone
                       ? [{ id: "export-tab", label: "Export settings and preview", icon: <Settings2 size={12} />, onSelect: () => setActiveTab("export") }]
                       : []),
@@ -2527,57 +2479,9 @@ function MeetingDetailWorkspace() {
         }
       />
 
-      {!isPhone && <div className="meeting-detail-summary">
-        {recordKind === "minutes" ? (
-          <div>
-            <span>Agenda topics</span>
-            <strong>{visibleAgendaEntries(agendaTree, (minutes?.sections ?? []) as any[], minutes?.sourceMeetingRecord).length}</strong>
-          </div>
-        ) : null}
-        <div>
-          <span>{meetingNotYetHeld(meeting) ? "Expected" : "Present"}</span>
-          <strong>{minutesLoading ? "…" : minutes ? minutesPresentCount(minutes) : meeting.attendeeIds?.length ?? 0}</strong>
-        </div>
-        {recordKind === "minutes" ? (
-          <div>
-            <span>Motions</span>
-            <strong>{minutesLoading ? "…" : businessMotions.length}</strong>
-          </div>
-        ) : (
-          // Notes and no-write-up meetings have no agenda or motions to count.
-          <>
-            <div>
-              <span>Notes</span>
-              <strong>{notesLabel(meeting)}</strong>
-            </div>
-            <div>
-              <span>Transcript</span>
-              <strong>{transcriptLengthLabel(transcriptRecord, canReadTranscript)}</strong>
-            </div>
-          </>
-        )}
-      <div>
-        <span>Materials</span>
-        <strong>{packageMaterials.length}</strong>
-      </div>
-    </div>}
-
-      <Tabs<MeetingDetailTab>
-        tabRoles
-        ariaLabel="Meeting sections"
-        value={activeTab}
-        onChange={setActiveTab}
-        items={phoneTabOrder(([
-          { id: "overview", label: "Overview", icon: <ClipboardCheck size={12} /> },
-          { id: "minutes", label: "Agenda & minutes", icon: <FileText size={12} /> },
-          { id: "notes", label: "Notes", icon: <NotebookPen size={12} /> },
-          { id: "transcript", label: "Transcript", icon: <AudioLines size={12} /> },
-          { id: "motions", label: "Motions", count: businessMotions.length, icon: <Gavel size={12} /> },
-          { id: "package", label: "Materials", count: packageMaterials.length, icon: <PackageCheck size={12} /> },
-          { id: "export", label: "Export", icon: <Settings2 size={12} /> },
-          { id: "sources", label: "Sources", count: linkedSourceCount, icon: <Download size={12} /> },
-        ] satisfies MeetingTabItem[]).filter((item) => visibleTabs.includes(item.id)), isPhone, activeTab)}
-      />
+      <MeetingStages kind={recordKind} tab={activeTab} view={searchParams.get("view") ?? (meeting.notesDraft ? "ai" : "notes")}
+        materialCount={packageMaterials.length} sourceCount={linkedSourceCount} motionCount={businessMotions.length}
+        onSelect={setActiveTab} />
 
       <UnsavedPanelsProvider value={unsavedPanels}>
       <div className="meeting-detail-tabpanel">
@@ -2603,21 +2507,30 @@ function MeetingDetailWorkspace() {
         )}
         {activeTab === "overview" && recordKind === "meeting" && (
           <MeetingRecordKindPrompt
-            meetingId={meeting._id}
+            meetingId={meeting._id} notes={meeting.workingNotes} decisions={meeting.notesDraft?.decisions}
+            discussion={minutes?.discussion} actionItems={meeting.noteActionItems} canReadTranscript={canReadTranscript}
             canWrite={canMeetingsWrite}
             canStartMinutes={canMeetingsWrite && canMinutesWrite}
             onSwitched={setActiveTab}
           />
         )}
-        {(activeTab === "notes" || (activeTab === "transcript" && recordKind === "notes")) && (
+        {activeTab === "overview" && previous && <MeetingBrief prior={previous} minutes={previousMinutes} tasks={previousTasks ?? []} />}
+        {activeTab === "overview" && keepsMinutes && pendingAdoptions.length > 0 && <p className="muted">
+          {pendingAdoptions.length} previous {pendingAdoptions.length === 1 ? "record awaits" : "records await"} approval. <button className="btn-action" onClick={() => setActiveTab("motions")}>Review motions</button>
+        </p>}
+        {(activeTab === "capture" || activeTab === "share" || activeTab === "notes" || (activeTab === "transcript" && recordKind === "notes")) && (
           <MeetingNotesTab
             key={meeting._id}
-            section={activeTab === "transcript" ? "transcript" : "notes"}
-            onSection={(section, view) => setActiveTab(section, view ? { view } : undefined)}
+            section={activeTab === "transcript" ? "transcript" : activeTab === "share" ? "share" : "notes"}
+            formal={keepsMinutes}
+            priorTemplate={meeting.notesTemplate ?? previous?.notesDraft?.template}
+            canExport={canDownload}
+            onSection={(section, view) => setActiveTab(keepsMinutes && section === "notes" ? "capture" : section, view ? { view } : undefined)}
             meetingId={meeting._id}
             workingNotes={meeting.workingNotes}
-            canWrite={canMeetingsWrite}
-            canStartMinutes={canMeetingsWrite && canMinutesWrite}
+            canWrite={canMeetingsWrite && !meeting.workingNotesWithheld && !(keepsMinutes && minutes?.approvedAt)}
+            canStartMinutes={canMeetingsWrite && canMinutesWrite && !meeting.workingNotesWithheld && !minutes?.approvedAt}
+            discussion={minutes?.discussion}
             minutesApproved={Boolean(minutes?.approvedAt)}
             onMinutesStarted={() => setActiveTab("minutes")}
             meeting={meeting as any}
@@ -2632,7 +2545,7 @@ function MeetingDetailWorkspace() {
             phone={isPhone}
             onOpenDetails={() => setActiveTab("overview")}
             transcriptView={transcriptAccess ? (
-              <TranscriptAccessNotice reason={transcriptAccess} onReadMinutes={() => setActiveTab("notes")} />
+              <TranscriptAccessNotice reason={transcriptAccess} label="Read the notes" onReadMinutes={() => setActiveTab("notes")} />
             ) : (
               <>
                 <TeamsSpeakerLinks societyId={meeting.societyId} meetingId={meeting._id} transcript={workspaceTranscript} />
@@ -2644,7 +2557,7 @@ function MeetingDetailWorkspace() {
         {activeTab === "overview" && (
           <>
           <div className="meeting-governance-strip">
-            <div className="meeting-governance-strip__item">
+            {!isWorkingMeeting(meeting) && <div className="meeting-governance-strip__item">
               <div className="meeting-governance-strip__label">Notice of meeting</div>
               <div className="meeting-governance-strip__value">
                 {meeting.noticeSentAt ? (
@@ -2656,7 +2569,7 @@ function MeetingDetailWorkspace() {
               <button className="btn-action" type="button" onClick={toggleNoticeSent} disabled={!canMeetingsWrite}>
                 {meeting.noticeSentAt ? "Clear" : "Mark sent"}
               </button>
-            </div>
+            </div>}
             {recordKind === "minutes" && (
             <div className="meeting-governance-strip__item">
               <div className="meeting-governance-strip__label">Minutes approval</div>
@@ -2707,6 +2620,7 @@ function MeetingDetailWorkspace() {
               </button>
             </div>
           </div>
+          {advanced && keepsMinutes && <MeetingRecordStepper steps={recordSteps} />}
           <div className="meeting-overview-grid">
             <div>
               <MeetingSidebarColumn
@@ -2761,7 +2675,7 @@ function MeetingDetailWorkspace() {
           </>
         )}
 
-        {activeTab === "minutes" && <MeetingRecordStepper steps={recordSteps} />}
+
         {activeTab === "minutes" && !hasStartedMinutesDraft(minutes) && (
           <MinutesDraftEmptyState
             canDraft={canMinutesWrite}
@@ -2946,56 +2860,13 @@ function MeetingDetailWorkspace() {
           />
         )}
 
-        {activeTab === "export" && (() => {
-          // Mirror the toggle so the preview shows exactly what the Export
-          // Word / Export PDF buttons will produce — redacted + section-filtered
-          // when public copy mode is on, full minutes otherwise.
-          const previewHtml = renderExportBody(
-            publicCopyMode ? (s: string) => redactText(s, redactOpts()) : undefined,
-            publicCopyMode,
-          );
-          // When there's nothing to render, drop the two-column layout so the
-          // empty-state message takes the full width — the export sidebar's
-          // controls aren't actionable until there's content anyway.
-          if (!previewHtml) {
-            return (
-              <div className="minutes-preview-empty-screen">
-                <FileText size={28} aria-hidden="true" />
-                <strong>Nothing to render yet.</strong>
-                <p className="muted">
-                  Add agenda items, discussion notes, decisions, motions, or action items
-                  on this meeting and they'll appear here in the selected export style
-                  ({selectedMinutesExportStyle.label}).
-                </p>
-              </div>
-            );
-          }
-          return (
-            <div className="meeting-export-layout">
-              <MeetingSidebarColumn
-                {...sharedSidebarProps}
-                visiblePanels={["export"]}
-              />
-              <div className="minutes-preview minutes-preview--inline">
-                <div className="minutes-preview__toolbar">
-                  <div>
-                    <strong>{selectedMinutesExportStyle.label}</strong>
-                  </div>
-                  <button className="btn-action" onClick={openMinutesPreviewPage} disabled={!minutes}>
-                    <ExternalLink size={12} /> Open separate page
-                  </button>
-                </div>
-                <MinutesDocumentPreview bodyHtml={previewHtml} />
-              </div>
-            </div>
-          );
-        })()}
+        {activeTab === "export" && renderPreview()}
 
         {activeTab === "sources" && (
           <MeetingSidebarColumn
             {...sharedSidebarProps}
             visiblePanels={["sources", "transcript"]}
-            draftFromTranscript={async () => { await runGenerateWithOverwriteGuard(); }}
+            draftFromTranscript={keepsMinutes && motionsEditable ? async () => { await runGenerateWithOverwriteGuard(); } : undefined}
             draftingFromTranscript={busy}
           />
         )}
@@ -3118,6 +2989,7 @@ function MeetingDetailWorkspace() {
       >
         {approvalEdit && (
           <div>
+            {offlineReminder}
             <p className="muted" style={{ marginTop: 0 }}>
               Minutes are usually adopted at the next meeting. Record when these minutes were
               approved and, if you like, which meeting adopted them.

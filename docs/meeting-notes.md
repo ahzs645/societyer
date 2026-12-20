@@ -1,8 +1,9 @@
 # Meeting notes: working meetings, AI notes, action items and recordings
 
-Formal minutes (agenda, motions, quorum, approval) stay as they were. This page
-covers the lighter path for meetings that keep notes (`recordKind: "notes"`),
-including meetings that aren't meetings of a governing body.
+This guide covers meetings that keep notes (`recordKind: "notes"`). In
+[Simple view](interface-views.md), open **Sections** for any tab named in
+this guide. **Capture** opens the notes editor and **Review** opens AI notes
+and actions. In Advanced view, choose **Notes** for both.
 
 ## General / working meetings
 
@@ -340,9 +341,9 @@ recording or transcript**, which opens the Transcript view.
 
 ## Working meetings: duplicates
 
-The Notes tab has no progress steps; the minutes path's steps show on the
-Minutes tab of meetings that keep formal minutes. Several working meetings on
-one day are not flagged as duplicates unless they have the same title.
+In Advanced view, formal meetings show record progress on Overview.
+Several working meetings on one day are flagged as possible duplicates only
+if they have the same title.
 
 ## Meetings page: Timeline
 

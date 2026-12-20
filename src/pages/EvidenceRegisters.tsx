@@ -1,3 +1,5 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
+import { Segmented } from "../components/primitives";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, Navigate } from "react-router-dom";
@@ -21,7 +23,7 @@ import {
   evidenceReviewStatusTone,
   normalizeEvidenceReviewStatus,
 } from "../../shared/documentReviewStatus";
-import { StatTile } from "../components/StatTile";
+import { StatStrip, StatTile } from "../components/StatTile";
 import { Money } from "../components/Money";
 import { formatDate } from "../lib/format";
 import type { MenuSection } from "../components/Menu";
@@ -511,11 +513,12 @@ export function GovernanceRegistersPage() {
         }
       />
 
-      <Drawer
+      <RecordFormDrawer
         open={Boolean(addForm)}
         onClose={() => setAddForm(null)}
         title="Add register record"
-        footer={<><button className="btn" onClick={() => setAddForm(null)}>Cancel</button><button className="btn btn--accent" disabled={!canEdit} onClick={saveManual}>Add record</button></>}
+        draft={addForm}
+        onSave={saveManual} disabled={!canEdit} saveLabel="Add record"
       >
         {addForm && (
           <div>
@@ -556,13 +559,13 @@ export function GovernanceRegistersPage() {
             <Field label="Notes"><input className="input" value={addForm.notes ?? ""} onChange={(e) => setAddForm({ ...addForm, notes: e.target.value })} /></Field>
           </div>
         )}
-      </Drawer>
-      <div className="stat-grid" style={{ marginBottom: 16 }}>
+      </RecordFormDrawer>
+      <StatStrip className="stat-strip--fit" ariaLabel="Governance register summary">
         <Stat label="Role assignments" value={data?.restrictedResources?.includes("directors") ? "Restricted" : roles.length} />
         <Stat label="Role changes" value={data?.restrictedResources?.includes("directors") ? "Restricted" : changes.length} />
         <Stat label="Signing authorities" value={signing.length} />
         <Stat label="Restricted sources" value={countRestricted([...roles, ...changes, ...signing])} tone="warn" />
-      </div>
+      </StatStrip>
       <Register
         title="People and director timeline"
         definition={ROLE_ASSIGNMENTS}
@@ -631,17 +634,17 @@ export function MeetingEvidencePage() {
         title="Meeting evidence"
         icon={<ClipboardCheck size={16} />}
         iconColor="orange"
-        subtitle="Attendance, quorum and motions from minutes."
+        description="Attendance, quorum and motions from minutes."
         info={<p>Attendance, quorum evidence, and source-backed motions extracted from minutes.</p>}
         actions={<Link className="btn-action" to="/app/imports" aria-label="Review imports"><FileSearch size={12} /> <span className="evidence-action-label">Review imports</span></Link>}
       />
       <ImportCandidatesNotice noun="meeting evidence" kinds={["meetingAttendance", "motionEvidence", "motion", "meetingMinutes"]} emptyRegister={!attendance.length && !motions.length} />
-      <div className="stat-grid" style={{ marginBottom: 16 }}>
+      <StatStrip className="stat-strip--fit" ariaLabel="Meeting evidence summary">
         <Stat label="Attendance rows" value={data?.restrictedResources?.includes("meetings") ? "Restricted" : attendance.length} />
         <Stat label="Motion evidence" value={data?.restrictedResources?.includes("motions") ? "Restricted" : motions.length} />
         <Stat label="Needs review" value={[...attendance, ...motions].filter((row: any) => row.status !== "Verified").length} tone="warn" />
         <Stat label="Sources" value={uniqueSources([...attendance, ...motions]).length} />
-      </div>
+      </StatStrip>
       <Register
         title="Attendance"
         definition={ATTENDANCE}
@@ -706,12 +709,12 @@ export function FinanceImportsRegisters() {
         <p className="muted">Imported budget snapshots, financial statements, treasurer reports and transaction candidates awaiting verification.</p>
         <Link className="btn btn--ghost btn--sm" to="/app/imports"><FileSearch size={12} aria-hidden="true" /> Review imports</Link>
       </div>
-      <div className="stat-grid" style={{ marginBottom: 16 }}>
+      <StatStrip className="stat-strip--fit" ariaLabel="Financial imports summary">
         <Stat label="Budgets" value={data?.restrictedResources?.includes("financials") ? "Restricted" : budgets.length} />
         <Stat label="Statements" value={data?.restrictedResources?.includes("financials") ? "Restricted" : statements.length} />
         <Stat label="Treasurer reports" value={data?.restrictedResources?.includes("financials") ? "Restricted" : reports.length} />
         <Stat label="Transactions" value={data?.restrictedResources?.includes("financials") ? "Restricted" : transactions.length} tone={transactions.length ? "warn" : undefined} />
-      </div>
+      </StatStrip>
       <Register
         title="Budget snapshots"
         definition={BUDGET_SNAPSHOTS}
@@ -811,16 +814,16 @@ export function RecordsArchivePage() {
         title="Records archive"
         icon={<Archive size={16} />}
         iconColor="gray"
-        subtitle="Archive custody, accessions and source provenance."
+        description="Archive custody, accessions and source provenance."
         info={<p>Archive custody, accessions, source provenance, and restricted-source handling.</p>}
         actions={<Link className="btn-action" to="/app/imports" aria-label="Review imports"><FileSearch size={12} /> <span className="evidence-action-label">Review imports</span></Link>}
       />
-      <div className="stat-grid" style={{ marginBottom: 16 }}>
+      <StatStrip className="stat-strip--fit" ariaLabel="Records archive summary">
         <Stat label="Accessions" value={accessions.length} />
         <Stat label="Evidence links" value={evidence.length} />
         <Stat label="Restricted" value={evidence.filter((row: any) => row.accessLevel === "restricted").length} tone="warn" />
         <Stat label="Linked targets" value={evidence.filter((row: any) => row.targetId).length} />
-      </div>
+      </StatStrip>
       <Register
         title="Archive custody and accessions"
         definition={ACCESSIONS}
@@ -835,17 +838,17 @@ export function RecordsArchivePage() {
         definition={SOURCE_EVIDENCE}
         tableId="records-archive-source-evidence"
         restricted={data?.restrictedResources?.includes("documents")}
-        /* Status chips filter this register only, so they sit inside its
-           card (and only once there is evidence to filter). */
         toolbar={evidence.length > 0 ? (
-          <div className="documents-facets__row evidence-status-filter" role="group" aria-label="Evidence status">
-            <button type="button" className={`chip${statusFilter === "all" ? " is-active" : ""}`} aria-pressed={statusFilter === "all"} onClick={() => setStatusFilter("all")}>All <span className="chip__count">{evidence.length}</span></button>
-            {statusCounts.map(([status, count]) => (
-              <button key={status} type="button" className={`chip${statusFilter === status ? " is-active" : ""}`} aria-pressed={statusFilter === status} onClick={() => setStatusFilter(status)}>
-                {evidenceReviewStatusLabel(status)} <span className="chip__count">{count}</span>
-              </button>
-            ))}
-          </div>
+          <Segmented
+            aria-label="Evidence status"
+            className="evidence-status-filter"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            items={[
+              { id: "all", label: "All", count: evidence.length },
+              ...statusCounts.map(([status, count]) => ({ id: status, label: evidenceReviewStatusLabel(status), count })),
+            ]}
+          />
         ) : null}
         rows={evidenceShown}
         loading={data === undefined}
@@ -948,7 +951,7 @@ function Register({
   // keep its controls, and an access restriction must stay explicit.
   if (!loading && !restricted && !toolbar && rows.length === 0) {
     return (
-      <details className="card register-empty">
+      <details className="card disclosure register-empty">
         <summary>
           <span className="card__title">{title}</span>
           <span className="muted">No records</span>

@@ -38,6 +38,27 @@ copy; reviewers will ask for the shared one.
 The type scale is `fs-xs` 13px, `fs-sm` 14px, `fs-md` 15px, `fs-lg` 18px, `fs-xl`
 24px, `fs-xxl` 28px.
 
+## Actions and sections
+
+Use `Button` for actions and `card__head` with `card__title` for section
+headings. Wrap header actions as a group when space runs out. Keep help
+text close to its control and leave safety warnings visible in both views.
+
+Standard actions, single-line inputs, selects and the outer edges of toolbar
+controls share `control-h-action`. This gives 32px on desktop and 40px on
+touch devices or screens up to 760px wide. Standard buttons extend their
+touch area to 44px with `tap-area`. Leave at least 4px between adjacent
+buttons. Icon buttons are square. The small variant reduces horizontal
+padding. Dense row actions keep a compact icon with a larger touch area.
+Give icon-only actions a stable accessible name.
+
+Use `Segmented` for mutually exclusive choices within a page, such as Table
+and Timeline. Keep those choices together, ahead of the page actions. The
+selected choice has an accent outline and exposes `aria-pressed`. Arrow
+keys, Home and End move focus. Space or Enter applies the choice. Use
+`Tabs` to navigate between sections. Keep mobile tab and toggle labels
+readable by scrolling longer rows horizontally.
+
 ## Money
 
 `src/lib/money.ts` formats integer cents: `formatMoney(cents, { currency,
@@ -139,6 +160,21 @@ blank one keeping the date (and the vendor, account or claimant).
 wrapped in `ChartCard`, with `ChartLegend` and `ChartTooltip`. Charts are plain
 SVG, colour themselves from the `--dv-*` tokens, offer a "View as table" twin,
 support keyboard reading and skip the draw-in under reduced motion.
+
+## Interface views
+
+Keep one source of truth for the selected record, section and filters in
+[Simple and Advanced views](interface-views.md). Use `useInterfaceMode()`
+for presentation. A view preference must never grant access, change the
+record type or reset a draft.
+
+- Put optional introductions in `PageHeader.description`. Simple view combines
+  this text with `info` in one popover. Use `subtitle` for record details.
+- Use `ContextHelp` for short explanations near a control. Give the button
+  a meaningful label. Keep required input formats, warnings, consent,
+  permission limits and the effects of irreversible actions visible.
+- Keep longer procedures in the feature guide. Provide a direct way to reach
+  secondary actions from Simple view.
 
 ## Feedback and guidance
 

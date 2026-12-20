@@ -62,15 +62,6 @@
 .cheque-form__more legend { padding: 0 token(s-1); font-size: token(fs-sm); color: token(text-secondary); }
 .cheque-form__bill { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: token(s-2); align-items: center; }
 .cheque-form__bill-name { min-width: 0; overflow-wrap: anywhere; }
-.cheque-form__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: token(s-2);
-  padding-top: token(s-2);
-  border-top: 1px solid token(border);
-}
 .cheque-form__total { margin-right: auto; font-size: token(fs-sm); color: token(text-secondary); }
 
 /* Transaction panel: the cheque a withdrawal cleared or looks like. */
@@ -91,14 +82,13 @@
 
 @media (max-width: 640px) {
   .cheque-signers { grid-template-columns: minmax(0, 1fr); }
-  .cheque-form__actions .btn { flex: 1 1 0; min-height: 44px; justify-content: center; }
   .cheque-form__total { flex-basis: 100%; }
 }
 @media (pointer: coarse) {
   .cheque-gaps summary { min-block-size: 44px; }
   .cheque-notice .btn,
   .cheque-notice .link-button,
-  .txn-cheque .btn { min-height: 44px; }
+  .txn-cheque .btn { min-height: token('control-h-action'); }
 }
 
 /* Printing the register: only the register prints. */
@@ -156,7 +146,7 @@
   .remittance-advice__head > :last-child { grid-column: 1 / -1; justify-self: start; }
 }
 @media (pointer: coarse) {
-  .remittance-advice__actions .btn { min-height: 44px; }
+  .remittance-advice__actions .btn { min-height: token('control-h-action'); }
 }
 
 .pad-panel .claim-drawer__hero { justify-content: flex-start; gap: token(s-2); align-items: baseline; }

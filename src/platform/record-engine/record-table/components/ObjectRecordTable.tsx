@@ -219,7 +219,7 @@ export function ObjectRecordTable({
         onOpenFilter={() => setFilterOpen((open) => !open)}
         actions={toolbarActions}
         quickFilters={quickFilters}
-        compactTools={Boolean(quickFilters)}
+        compactTools={quickFilters ? true : undefined}
         collapsibleSearch={Boolean(quickFilters)}
       />
       <RecordTableFilterPopover open={filterOpen} onClose={() => setFilterOpen(false)} />

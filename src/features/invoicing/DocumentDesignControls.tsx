@@ -1,3 +1,5 @@
+import { InfoPopover } from "@/components/InfoPopover";
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Field } from "../../components/ui";
@@ -20,8 +22,16 @@ export const DESIGN_SECTIONS = [
 ] as const;
 
 export function DesignSection({ id, title, hint, children }: { id: string; title: string; hint?: string; children: ReactNode }) {
+  const simple = useInterfaceMode() === "simple";
+  // Keep units, width rules and supported address tokens beside their inputs.
+  const optionalHint = simple && !["page", "geometry", "columns", "addresses"].includes(id);
   return <section id={`document-design-${id}`} className="document-designer__section" aria-label={title}>
-    <h3>{title}</h3>{hint && <p className="muted">{hint}</p>}<div className="form-stack">{children}</div>
+    <h3>
+      {title}{" "}
+      {optionalHint && hint && <InfoPopover label={`About ${title}`}>{hint}</InfoPopover>}
+    </h3>
+    {!optionalHint && hint && <p className="muted">{hint}</p>}
+    <div className="form-stack">{children}</div>
   </section>;
 }
 

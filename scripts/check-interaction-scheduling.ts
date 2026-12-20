@@ -45,7 +45,7 @@ const local = await db.transaction(() => seed(db, 'https://portable-fixture.test
 const rt = new PortableRuntime({ db, capabilities: makeCapabilities({}), principalProvider: portableTestPrincipal }).registerAll(PORTABLE_FUNCTIONS);
 const createDef: any = PORTABLE_FUNCTIONS.find(def => def.name === 'meetings:create');
 const sourceMotionFingerprint = await followUpMotionFingerprint(followUpMotionSelection(sourceMotions, [0]));
-const argsFor = (f: typeof fixture, requestId: string) => ({ societyId: f.societyId, title: 'Follow-up synthetic meeting', type: 'Board', scheduledAt: '2026-11-28T12:00:00Z', electronic: false, status: 'Scheduled', attendeeIds: [], agendaJson: JSON.stringify([{ title: 'Minutes approval', type: 'motion', motionText: 'Approve previous minutes', adoptsMinutesId: f.minutesId }]), followUp: { requestId, sourceMeetingId: f.meetingId, sourceMinutesId: f.minutesId, motionIndexes: [0], sourceMotionFingerprint } });
+const argsFor = (f: typeof fixture, requestId: string) => ({ societyId: f.societyId, title: 'Follow-up synthetic meeting', type: 'Board', scheduledAt: '2026-11-28T12:00:00Z', electronic: false, status: 'Scheduled', attendeeIds: [], agendaJson: JSON.stringify([{ title: 'Agenda approval', type: 'motion', motionText: 'Approve this agenda' }]), followUp: { requestId, sourceMeetingId: f.meetingId, sourceMinutesId: f.minutesId, motionIndexes: [0], sourceMotionFingerprint } });
 for (const [label, f, count, schedule, fail] of [
   ['Convex', fixture, () => t.run(ctx => counts(ctx.db)), (args: any) => owner.mutation(api.meetings.create, args), (args: any) => owner.run(async ctx => createPortable(injectCarryFailure(await toPortableMutationCtx(ctx)), args))],
   ['local', local, () => counts(db), (args: any) => rt.runMutation('meetings:create', args), async (args: any) => {
@@ -55,6 +55,10 @@ for (const [label, f, count, schedule, fail] of [
 ] as const) {
   const args = argsFor(f, 'interaction-replay-key-000001');
   const before = await count();
+  // The source snapshot is already approved. It can supply deferred business,
+  // but a stale form must not ask for another adoption of the same minutes.
+  await assert.rejects(() => schedule({ ...args, agendaJson: JSON.stringify([{ title: 'Minutes approval', type: 'motion', motionText: 'Approve previous minutes', adoptsMinutesId: f.minutesId }]) }), /Review the previous meeting/);
+  assert.deepEqual(await count(), before);
   await assert.rejects(() => fail(args), /Injected carry-forward/);
   assert.deepEqual(await count(), before, `${label}: failure rolls back the entire meeting/minutes/agenda/motion graph`);
   const id = await schedule(args);
@@ -124,7 +128,9 @@ for (const [label, f, run, schedule] of [
 ] as const) {
   const native = await run(sourceDb => seedNativeSource(sourceDb, f.societyId));
   const sourceMotionFingerprint = await followUpMotionFingerprint(followUpMotionSelection(native.display, [0]));
-  const args = { ...argsFor(native, 'interaction-native-key-000007'), followUp: {
+  const args = { ...argsFor(native, 'interaction-native-key-000007'),
+    agendaJson: JSON.stringify([{ title: 'Minutes approval', type: 'motion', motionText: 'Approve previous minutes', adoptsMinutesId: native.minutesId }]),
+    followUp: {
     requestId: 'interaction-native-key-000007', sourceMeetingId: native.meetingId,
     sourceMinutesId: native.minutesId, motionIndexes: [0], sourceMotionFingerprint,
   } };

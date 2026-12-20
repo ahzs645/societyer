@@ -1,3 +1,4 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { statedReportingYear } from "../../shared/agmEvidence";
 import { isModuleEnabled } from "../lib/modules";
 import { serverActionErrorMessage, serverActionsUnavailable, serverConnectionMessage } from "../lib/serverConnection";
@@ -297,7 +298,7 @@ export function FilingsPage() {
         title="Filings"
         icon={<ClipboardList size={16} />}
         iconColor="orange"
-        subtitle={jurisdictionCopy.filingsSubtitle}
+        description={jurisdictionCopy.filingsSubtitle}
         info={
           <p>
             Annual jurisdiction filings are also tracked in <Link to="/app/annual-filings">Annual filings</Link> and{" "}
@@ -420,9 +421,12 @@ export function FilingsPage() {
         </div>
       )}
 
-      <Drawer
-        open={open} onClose={() => setOpen(false)} title="Add filing"
-        footer={<><button className="btn" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn--accent" onClick={save} disabled={!canWrite || saving}>{saving ? "Saving…" : "Save"}</button></>}
+      <RecordFormDrawer
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Add filing"
+        draft={form}
+        onSave={save} pending={saving} disabled={!canWrite}
       >
         {form && (
           <div>
@@ -478,7 +482,7 @@ export function FilingsPage() {
             <Field label="Notes"><MarkdownEditor rows={4} value={form.notes ?? ""} onChange={(markdown) => setForm({ ...form, notes: markdown })} /></Field>
           </div>
         )}
-      </Drawer>
+      </RecordFormDrawer>
 
       <Drawer
         open={!!viewFiled}

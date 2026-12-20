@@ -1,3 +1,4 @@
+import { FinanceFormDrawer } from "../components/FinanceFormDrawer";
 import { useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -108,7 +109,13 @@ export function ChequeForm({ societyId, data, onClose, onSaved }: { societyId: s
   }
 
   return (
-    <form className="cheque-form" onSubmit={submit} aria-label="New cheque">
+    <FinanceFormDrawer
+      title="New cheque" className="cheque-form-drawer"
+      draft={{ bankAccountId, number, date, pays, billIds, claimId, payoutId, accountId, payeeName, vendorId, amount, memo, signers }}
+      summary={amountCents > 0 ? <span className="cheque-form__total">Cheque for <Money cents={amountCents} /></span> : null}
+      formClassName="cheque-form" onClose={onClose} onSubmit={submit}
+      busy={busy} disabled={!canWrite} submitLabel="Record cheque"
+    >
       <div className="cheque-form__grid">
         <Field label="Bank account" error={show("bank")}>
           <Select value={bankAccountId} onChange={(value) => { setBankAccountId(value); if (!numberTouched) setNumber(bankAccounts.find((row) => row._id === value)?.nextNumber ?? ""); }} options={bankAccounts.map((row) => ({ value: row._id, label: row.name }))} placeholder="Choose account" />
@@ -195,11 +202,6 @@ export function ChequeForm({ societyId, data, onClose, onSaved }: { societyId: s
         ))}
       </div>
 
-      <div className="cheque-form__actions">
-        <span className="cheque-form__total">{amountCents > 0 ? <>Cheque for <Money cents={amountCents} /></> : null}</span>
-        <button type="button" className="btn" onClick={onClose}>Cancel</button>
-        <button type="submit" className="btn btn--accent" disabled={busy || !canWrite}>Record cheque</button>
-      </div>
-    </form>
+    </FinanceFormDrawer>
   );
 }

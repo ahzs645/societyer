@@ -1,3 +1,4 @@
+import { useInterfaceMode } from "../hooks/useInterfaceMode";
 import { Sparkles } from "lucide-react";
 import { InfoPopover } from "../components/InfoPopover";
 import { ReactNode, useState, createElement, useLayoutEffect, useRef } from "react";
@@ -12,7 +13,7 @@ import { getRuntimeMode } from "../lib/runtimeMode";
 import { useTranslation } from "react-i18next";
 import { translateNavLabel } from "../i18n/navLabels";
 import { useDocumentTitle } from "../lib/documentTitle";
-import { mobileCardMediaQuery } from "../lib/breakpoints";
+import { useIsMobile } from "../lib/useIsMobile";
 import { PageSkeleton, type PageSkeletonVariant } from "../components/PageSkeleton";
 import { Breadcrumbs, useRouteBreadcrumbs, type Crumb } from "../components/Breadcrumbs";
 
@@ -85,6 +86,7 @@ export function SeedPrompt() {
 export function PageHeader({
   title,
   subtitle,
+  description,
   icon,
   iconColor,
   routeKey,
@@ -102,7 +104,10 @@ export function PageHeader({
    */
   breadcrumbs?: Crumb[] | false;
   title: ReactNode;
+  /** Record facts and statuses stay visible in both modes. */
   subtitle?: ReactNode;
+  /** Optional guidance lives in About in Simple view and on narrow screens. */
+  description?: ReactNode;
   /** Background that would otherwise be a paragraph under the header; shown from an ⓘ beside the title. */
   info?: ReactNode;
   /** Fallback icon when the registry has no entry for this route. */
@@ -142,51 +147,53 @@ export function PageHeader({
     organization?.name,
   );
 
+  const phone = useIsMobile();
+  const foldGuidance = useInterfaceMode() === "simple" || phone;
+  const help = foldGuidance && description ? <><p>{description}</p>{info}</> : info;
   const resolvedIcon = identity
     ? createElement(identity.icon, { size: 16 })
     : icon;
   const headerRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
-  usePhoneHeaderActionsFit(headerRef, actionsRef, Boolean(actions));
+  usePhoneHeaderActionsFit(headerRef, actionsRef, phone && Boolean(actions));
   const resolvedTone: IconTone = identity?.color ?? iconColor ?? "blue";
   // Detail pages (a path below a registered list route) get a derived trail;
   // an explicit routeKey marks a page as its own destination.
   const derivedCrumbs = useRouteBreadcrumbs(location.pathname, displayTitle, organization);
   const crumbs = breadcrumbs === false ? null : breadcrumbs ?? (routeKey ? null : derivedCrumbs);
 
+  // A real parent link can take the icon's place on phones. Keep its label
+  // accessible and leave custom leading controls and eyebrows alone.
+  const compactBack = !leading && !eyebrow && crumbs?.slice(0, -1).some(crumb => crumb.to);
+  const heading = (
+    <h1 className="page__title">
+      {resolvedIcon && (
+        <TintedIconTile tone={resolvedTone} size="md" className="page__icon">
+          {resolvedIcon}
+        </TintedIconTile>
+      )}
+      <span className="page__title-text">{displayTitle}</span>
+    </h1>
+  );
+
   return (
-    <div className={`page__header${crumbs ? " page__header--with-crumbs" : ""}`} ref={headerRef}>
+    <div className={`page__header${crumbs ? " page__header--with-crumbs" : ""}${compactBack ? " page__header--compact-back" : ""}`} ref={headerRef}>
       <div className="page__header-main">
         {leading && <div className="page__leading">{leading}</div>}
         <div className="page__intro">
           {crumbs && crumbs.length > 0 && <Breadcrumbs items={crumbs} />}
           {eyebrow && <p className="page__eyebrow">{eyebrow}</p>}
-          {info || status ? (
+          {help || status ? (
             // The ⓘ and any status sit beside the heading, not inside it, so
             // the heading's accessible name stays the page title.
             <div className="page__title-row">
-              <h1 className="page__title">
-              {resolvedIcon && (
-                <TintedIconTile tone={resolvedTone} size="md" className="page__icon">
-                  {resolvedIcon}
-                </TintedIconTile>
-              )}
-              <span className="page__title-text">{displayTitle}</span>
-            </h1>
-              {info && <InfoPopover label={`About ${typeof displayTitle === "string" ? displayTitle : "this page"}`}>{info}</InfoPopover>}
+              {heading}
+              {help && <InfoPopover label={`About ${typeof displayTitle === "string" ? displayTitle : "this page"}`}>{help}</InfoPopover>}
               {status && <span className="page__status">{status}</span>}
             </div>
-          ) : (
-            <h1 className="page__title">
-            {resolvedIcon && (
-              <TintedIconTile tone={resolvedTone} size="md" className="page__icon">
-                {resolvedIcon}
-              </TintedIconTile>
-            )}
-            <span className="page__title-text">{displayTitle}</span>
-          </h1>
-          )}
+          ) : heading}
           {subtitle && <p className="page__subtitle">{subtitle}</p>}
+          {!foldGuidance && description && <p className="page__subtitle page__subtitle--description">{description}</p>}
         </div>
       </div>
       {actions && <div className="page__actions" ref={actionsRef}>{actions}</div>}
@@ -194,8 +201,6 @@ export function PageHeader({
   );
 }
 
-/** Room the title keeps beside inline actions (icon tile + a short name). */
-const PHONE_HEADER_MIN_TITLE = 140;
 /**
  * Width the title row needs so its longest word never breaks mid-word
  * ("Communica-tions"): icon tile + gap + longest word (+ the ⓘ beside it).
@@ -215,7 +220,7 @@ function titleWordRoom(header: HTMLElement): number {
   const icon = header.querySelector<HTMLElement>(".page__icon");
   const gap = title ? parseFloat(getComputedStyle(title).columnGap) || 0 : 0;
   const info = header.querySelector<HTMLElement>(".page__title-row > .info-popover__trigger, .page__title-row > * > .info-popover__trigger");
-  return Math.ceil(longest + (icon ? icon.offsetWidth + gap : 0) + (info ? info.offsetWidth + 6 : 0)) + 2;
+  return Math.ceil(longest + (icon?.offsetWidth ? icon.offsetWidth + gap : 0) + (info ? info.offsetWidth + 6 : 0)) + 2;
 }
 
 /** Try full labels first, then shorten create and task controls. If the
@@ -225,20 +230,14 @@ function titleWordRoom(header: HTMLElement): number {
 function usePhoneHeaderActionsFit(
   headerRef: React.RefObject<HTMLDivElement | null>,
   actionsRef: React.RefObject<HTMLDivElement | null>,
-  hasActions: boolean,
+  enabled: boolean,
 ) {
   useLayoutEffect(() => {
     const header = headerRef.current;
     const actions = actionsRef.current;
-    if (!header || !actions || !hasActions) return;
-    const media = window.matchMedia(mobileCardMediaQuery);
+    if (!header || !actions || !enabled) return;
     let lastWidth = -1;
     const measure = (force = false) => {
-      if (!media.matches) {
-        delete header.dataset.actionsFit;
-        lastWidth = -1;
-        return;
-      }
       const style = getComputedStyle(header);
       const width = header.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       if (!force && width === lastWidth) return;
@@ -247,7 +246,11 @@ function usePhoneHeaderActionsFit(
       // breaks mid-word) and, for long titles, about two lines beside the
       // actions. Otherwise the actions compact or wrap under the title.
       const titleText = header.querySelector<HTMLElement>(".page__title-text");
-      let titleRoom = Math.max(PHONE_HEADER_MIN_TITLE, titleWordRoom(header));
+      let titleRoom = titleWordRoom(header);
+      const back = header.querySelector<HTMLElement>(".page__header--compact-back .breadcrumbs__back");
+      if (back) titleRoom += back.offsetWidth;
+      const status = header.querySelector<HTMLElement>(".page__status");
+      if (status) titleRoom += status.offsetWidth + 2;
       // A detail page with a Back arrow before its title reads like an app bar:
       // the arrow and the actions frame the title, which wraps between them and
       // keeps most of the row, so the actions drop their words before they
@@ -259,10 +262,10 @@ function usePhoneHeaderActionsFit(
       } else if (titleText) {
         const previous = titleText.style.whiteSpace;
         titleText.style.whiteSpace = "nowrap";
-        const natural = titleText.getBoundingClientRect().width;
+        const natural = titleText.scrollWidth;
         titleText.style.whiteSpace = previous;
-        const icon = header.querySelector<HTMLElement>(".page__icon")?.getBoundingClientRect().width ?? 0;
-        titleRoom = Math.max(titleRoom, Math.min(natural, natural / 2 + 24) + icon + 8);
+        const prefix = back?.offsetWidth ?? (header.querySelector<HTMLElement>(".page__icon")?.offsetWidth ?? 0) + 8;
+        titleRoom = Math.max(titleRoom, Math.min(natural, natural / 2 + 24) + prefix);
       }
       // Right-aligned controls can spill left of a shrinking flex box.
       // Measure the entire group and check the actual title lines as well.
@@ -292,15 +295,13 @@ function usePhoneHeaderActionsFit(
     // Buttons appear/disappear or relabel, and record titles arrive, as data loads.
     const mutations = new MutationObserver(() => measure(true));
     mutations.observe(header, { childList: true, subtree: true, characterData: true });
-    const onMedia = () => measure(true);
-    media.addEventListener("change", onMedia);
-    document.fonts?.addEventListener("loadingdone", onMedia);
+    const onFonts = () => measure(true);
+    document.fonts?.addEventListener("loadingdone", onFonts);
     return () => {
-      document.fonts?.removeEventListener("loadingdone", onMedia);
+      document.fonts?.removeEventListener("loadingdone", onFonts);
       resize?.disconnect();
       mutations.disconnect();
-      media.removeEventListener("change", onMedia);
       delete header.dataset.actionsFit;
     };
-  }, [headerRef, actionsRef, hasActions]);
+  }, [headerRef, actionsRef, enabled]);
 }

@@ -49,8 +49,11 @@ export function RecordTablePager({ page }: { page: RecordTablePage }) {
   const turn = (pageIndex: number) => {
     // A focused cell would stay behind on the page left; let it go.
     handle.set({ pageIndex, focusedCell: null, rangeAnchor: null });
-    // The list is the pager's previous sibling (see RecordTable).
-    window.requestAnimationFrame(() => revealListTop(navRef.current?.previousElementSibling ?? null));
+    // A phone list can put its loading / results summary before the pager.
+    window.requestAnimationFrame(() => {
+      const previous = navRef.current?.previousElementSibling ?? null;
+      revealListTop(previous?.matches(".record-cards__footer") ? previous.previousElementSibling : previous);
+    });
   };
   const hasPrevious = page.index > 0;
   const hasNext = page.index < page.count - 1;

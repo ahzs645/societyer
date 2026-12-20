@@ -1,3 +1,6 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { useDirtyCloseGuard } from "@/hooks/useDirtyCloseGuard";
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
 import { Segmented } from "../components/primitives";
 import { InsuranceDialogAction } from "../features/insurance/InsuranceDialogAction";
 import { EvidenceRowsEditor, type EvidenceColumn } from "../components/EvidenceRowsEditor";
@@ -5,7 +8,7 @@ import { InsuranceOperationsCard } from "../components/InsuranceOperationsCard";
 import { currentRenewalPolicies } from "../../shared/insuranceOperations";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { useSociety } from "../hooks/useSociety";
@@ -38,7 +41,7 @@ import { policyCellBadges, coverageCodes, insuranceAmount, insuranceTermTextFiel
 import { usePermissions } from "@/hooks/usePermissions";
 import { InsuranceRenewalImport } from "../components/InsuranceRenewalImport";
 import { MoreActionsMenu } from "../components/MoreActionsMenu";
-import { StatTile } from "../components/StatTile";
+import { StatStrip, StatTile } from "../components/StatTile";
 
 const KINDS = ["DirectorsOfficers", "GeneralLiability", "PropertyCasualty", "CyberLiability", "ProfessionalLiability", "Other"];
 const STATUSES = ["NeedsReview", "Active", "Lapsed", "Cancelled"];
@@ -57,13 +60,20 @@ export function InsurancePage() {
   const confirm = useConfirm();
   const toast = useToast();
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [open, setOpen] = useState(false);
+  const advanced = useInterfaceMode() === "advanced";
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [drawerMode, setDrawerMode] = useState<"view" | "edit" | "new">("view");
   const [form, setForm] = useState<any>(null);
+  const [initialForm, setInitialForm] = useState("");
+  const [saving, setSaving] = useState(false);
+  const close = useDirtyCloseGuard(
+    !!form && JSON.stringify(form) !== initialForm,
+    () => { setForm(null); setErrors({}); },
+    "policy changes",
+  );
+  const requestClose = () => { if (!saving) void close(); };
   const [editView, setEditView] = useState("Policy");
   const editorRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const problem = editorRef.current?.querySelector<HTMLElement>(".field__error");
     if (!problem || !hasErrors(errors)) return;
     const view = problem.closest<HTMLElement>("[data-edit-view]")?.dataset.editView;
@@ -95,11 +105,16 @@ export function InsurancePage() {
   if (society === undefined) return <PageLoading />;
   if (society === null) return <SeedPrompt />;
 
-  const openNew = () => {
+  const openForm = (draft: any, id: string | null) => {
     setEditView("Policy");
-    setEditingId(null);
-    setDrawerMode("new");
-    setForm({
+    setErrors({});
+    setEditingId(id);
+    setInitialForm(JSON.stringify(draft));
+    setForm(draft);
+  };
+
+  const openNew = () => {
+    openForm({
       kind: "DirectorsOfficers",
       insurer: "",
       broker: "",
@@ -137,8 +152,7 @@ export function InsurancePage() {
       sensitivity: "",
       riskFlagsInput: "",
       notes: "",
-    });
-    setOpen(true);
+    }, null);
   };
 
   const formFromPolicy = (row: any) => ({
@@ -173,15 +187,10 @@ export function InsurancePage() {
     notes: row.notes ?? "",
   });
 
-  const openEdit = (row: any) => {
-    setEditView("Policy");
-    setEditingId(row._id);
-    setDrawerMode("edit");
-    setForm(formFromPolicy(row));
-    setOpen(true);
-  };
+  const openEdit = (row: any) => openForm(formFromPolicy(row), row._id);
 
   const save = async () => {
+    if (!form || !canWrite || saving) return;
     const payload = normalizePolicyDraft(form);
     const validation = validateInsurancePolicyInput(payload);
     setErrors(validation);
@@ -189,6 +198,7 @@ export function InsurancePage() {
       toast.error("Check the highlighted fields", Object.values(validation)[0]);
       return;
     }
+    setSaving(true);
     try {
       if (editingId) {
         const original = rows.find(row => row._id === editingId);
@@ -199,9 +209,11 @@ export function InsurancePage() {
         await create({ societyId: society._id, ...payload });
         toast.success("Policy added");
       }
-      setOpen(false);
+      setForm(null);
     } catch (error: any) {
       toast.error("Could not save policy", error?.data?.message ?? error?.message);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -228,7 +240,7 @@ export function InsurancePage() {
         title="Insurance"
         icon={<Shield size={16} />}
         iconColor="green"
-        subtitle="Policy records, renewal dates, source references, and restricted import flags."
+        description="Policy records, renewal dates, source references, and restricted import flags."
         actions={
           <div className="insurance-toolbar">
             <label className="insurance-toolbar__desktop"><input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} /> Include archived</label>
@@ -245,12 +257,12 @@ export function InsurancePage() {
         }
       />
 
-      <div className="stat-grid">
+      <StatStrip className="stat-strip--fit" ariaLabel="Insurance summary">
         <StatTile label="Policies" value={summary.total} sub="records in register" />
         <StatTile label="Active" value={summary.active} sub="currently marked active" />
         <StatTile label="Renewal due" value={summary.renewalDue} sub="within 60 days or late" tone={summary.renewalDue > 0 ? "warn" : undefined} />
         <StatTile label="Restricted" value={summary.restricted} sub="restricted-risk flagged" tone={summary.restricted > 0 ? "danger" : undefined} />
-      </div>
+      </StatStrip>
 
       {showMetadataWarning ? (
         <RecordTableMetadataEmpty societyId={society?._id} objectLabel="insurance policy" />
@@ -307,37 +319,21 @@ export function InsurancePage() {
       ) : null}
 
       <Drawer
-        open={open}
-        onClose={() => { setOpen(false); setErrors({}); }}
-        title={drawerMode === "new" ? "New policy" : drawerMode === "edit" ? "Edit policy" : policyDrawerTitle(form)}
+        open={!!form}
+        onClose={requestClose}
+        title={editingId ? "Edit policy" : "New policy"}
         size="wide"
-        footer={
-          drawerMode === "view"
-            ? (
-              <>
-                <button className="btn" onClick={() => setOpen(false)}>Close</button>
-                <button className="btn btn--accent" onClick={() => setDrawerMode("edit")} disabled={!canWrite}>
-                  <Pencil size={12} /> Edit policy
-                </button>
-              </>
-            )
-            : (
-              <>
-                <button className="btn" onClick={() => (editingId ? setDrawerMode("view") : setOpen(false))}>Cancel</button>
-                <button className="btn btn--accent" onClick={save} disabled={!canWrite}>Save</button>
-              </>
-            )
-        }
+        footer={<>
+          <button type="button" className="btn" onClick={requestClose} disabled={saving}>Cancel</button>
+          <button type="button" className="btn btn--accent" {...recordSaveShortcut} onClick={save} disabled={!canWrite || saving}>{saving ? "Saving…" : "Save"}</button>
+        </>}
       >
         {form && (
-          drawerMode === "view" ? (
-            <PolicyStructuredDetails row={normalizePolicyDraft(form)} />
-          ) : (
           <div className="insurance-edit" ref={editorRef}>
             <Segmented aria-label="Policy editor views" className="insurance-segments" value={editView} onChange={setEditView} items={["Policy","Coverage","Costs","Evidence"].map(id => ({id, label:id}))} />
             <section data-edit-view="Policy" hidden={editView !== "Policy"}>
-            <div className="row" style={{ gap: 12 }}>
-              <Field label="Kind" hint="D&O = Directors & Officers liability" required error={errors.kind}>
+            <div className="row mobile-pair">
+              <Field label="Kind" hint={advanced ? "D&O = Directors & Officers liability" : undefined} required error={errors.kind}>
                 <Select value={form.kind} onChange={(value) => setForm({ ...form, kind: value })}
                   options={KINDS.map((k) => ({ value: k, label: kindLabel(k) }))} />
               </Field>
@@ -348,31 +344,33 @@ export function InsurancePage() {
             </div>
             <Field label="Insurer" required error={errors.insurer}><input className="input" value={form.insurer} onChange={(e) => setForm({ ...form, insurer: e.target.value })} /></Field>
             <Field label="Policy number" required error={errors.policyNumber}><input className="input" value={form.policyNumber} onChange={(e) => setForm({ ...form, policyNumber: e.target.value })} /></Field>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair">
               <Field label="Start" required error={errors.startDate}><DatePicker value={form.startDate} onChange={(value) => setForm({ ...form, startDate: value })} /></Field>
               <Field label="End" error={errors.endDate}><DatePicker value={form.endDate ?? ""} onChange={(value) => setForm({ ...form, endDate: value })} /></Field>
               <Field label="Renewal" required error={errors.renewalDate}><DatePicker value={form.renewalDate} onChange={(value) => setForm({ ...form, renewalDate: value })} /></Field>
             </div>
             </section>
-            <section data-edit-view="Policy" hidden={editView !== "Policy"}><h3>Insured organization and policy term</h3>
+            <details className="form-details" data-edit-view="Policy" hidden={editView !== "Policy"}
+              open={advanced || !!editingId || insuranceTermTextFields.some(([key]) => !!errors[key])}>
+            <summary>Insured organization and policy term</summary>
             <Field label="Broker"><input className="input" value={form.broker} onChange={(e) => setForm({ ...form, broker: e.target.value })} /></Field>
             {insuranceTermTextFields.map(([key, label]) => <Field label={label} key={key} error={errors[key]}><input className="input" value={form[key] ?? ""} onChange={e => setForm({ ...form, [key]: e.target.value })} /></Field>)}
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row">
               <Field label="Policy series key" hint="An identifier you choose to link this policy to its future renewals, e.g. the insurer's account number"><input className="input" value={form.policySeriesKey ?? ""} onChange={(e) => setForm({ ...form, policySeriesKey: e.target.value })} /></Field>
               <Field label="Policy term"><input className="input" value={form.policyTermLabel ?? ""} onChange={(e) => setForm({ ...form, policyTermLabel: e.target.value })} /></Field>
               <Field label="Version type" hint="e.g. New, Renewal, or Amendment"><input className="input" value={form.versionType ?? ""} onChange={(e) => setForm({ ...form, versionType: e.target.value })} /></Field>
             </div>
             <Field label="Renewal of policy number"><input className="input" value={form.renewalOfPolicyNumber ?? ""} onChange={(e) => setForm({ ...form, renewalOfPolicyNumber: e.target.value })} /></Field>
-            </section>
+            </details>
             <section data-edit-view="Costs" hidden={editView !== "Costs"}><h3>Premium, fees and rating</h3>
             <Field label="Gross receipts used for rating" hint="Dollars" error={errors.grossReceiptsCents}><input className="input" type="number" min="0" step="0.01" value={form.grossReceiptsDollars ?? ""} onChange={e => setForm({ ...form, grossReceiptsDollars: e.target.value })} /></Field>
             <Field label="Minimum retained premium (%)" error={errors.minimumRetainedPremiumPercent}><input className="input" type="number" min="0" max="100" step="any" value={form.minimumRetainedPremiumPercent ?? ""} onChange={e => setForm({ ...form, minimumRetainedPremiumPercent: e.target.value })} /></Field>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair">
               <Field label="Coverage" hint="Dollars, only when explicit" error={errors.coverageCents}><input className="input" type="number" inputMode="decimal" min="0" step="0.01" value={form.coverageDollars} onChange={(e) => setForm({ ...form, coverageDollars: e.target.value })} /></Field>
               <Field label="Premium" hint="Dollars, only when explicit" error={errors.premiumCents}><input className="input" type="number" inputMode="decimal" min="0" step="0.01" value={form.premiumDollars ?? ""} onChange={(e) => setForm({ ...form, premiumDollars: e.target.value })} /></Field>
               <Field label="Deductible" hint="Dollars" error={errors.deductibleCents}><input className="input" type="number" inputMode="decimal" min="0" step="0.01" value={form.deductibleDollars ?? ""} onChange={(e) => setForm({ ...form, deductibleDollars: e.target.value })} /></Field>
             </div>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair">
               <Field label="Policy fee" hint="Dollars, from invoice" error={errors.policyFeeCents}><input className="input" type="number" min="0" step="0.01" value={form.policyFeeDollars ?? ""} onChange={(e) => setForm({ ...form, policyFeeDollars: e.target.value })} /></Field>
               <Field label="Total invoiced cost" hint="Dollars, including documented fees/taxes" error={errors.totalCostCents}><input className="input" type="number" min="0" step="0.01" value={form.totalCostDollars ?? ""} onChange={(e) => setForm({ ...form, totalCostDollars: e.target.value })} /></Field>
             </div>
@@ -401,7 +399,7 @@ export function InsurancePage() {
             <section data-edit-view="Evidence" hidden={editView !== "Evidence"}><h3>Sources and notes</h3>
             {docs && <Field label="Source documents"><select multiple className="input" value={form.sourceDocumentIds ?? []} onChange={e => setForm({ ...form, sourceDocumentIds: Array.from(e.target.selectedOptions, o => o.value) })}>{docs.map((doc: any) => <option key={doc._id} value={doc._id}>{doc.title}</option>)}</select></Field>}
             <Field label="Source external IDs" hint="Comma-separated Paperless or external IDs"><input className="input" value={form.sourceExternalIdsInput ?? ""} onChange={(e) => setForm({ ...form, sourceExternalIdsInput: e.target.value })} /></Field>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair">
               <Field label="Sensitivity">
                 <Select value={form.sensitivity ?? ""} onChange={(value) => setForm({ ...form, sensitivity: value })}
                   options={[
@@ -423,7 +421,6 @@ export function InsurancePage() {
             <Field label="Notes"><MarkdownEditor rows={4} value={form.notes ?? ""} onChange={(markdown) => setForm({ ...form, notes: markdown })} /></Field>
             </section>
           </div>
-          )
         )}
       </Drawer>
     </div>
@@ -456,7 +453,7 @@ export function InsurancePolicyDetailPage() {
 
   return (
     <div className="page insurance-policy-page">
-      <Link to="/app/insurance" className="row muted" style={{ marginBottom: 12, fontSize: "var(--fs-sm)" }}>
+      <Link to="/app/insurance" className="row muted" style={{ marginBottom: "var(--s-3)", fontSize: "var(--fs-sm)" }}>
         <ArrowLeft size={12} /> Insurance policies
       </Link>
       <PageHeader
@@ -608,11 +605,6 @@ function InsuranceInsightCards({ policy }: { policy: any }) {
       )}
     </div>
   );
-}
-
-function policyDrawerTitle(form: any) {
-  if (!form) return "Insurance policy";
-  return [kindLabel(form.kind), form.policyNumber].filter(Boolean).join(" · ") || "Insurance policy";
 }
 
 /** hideIdentity: the policy page header already shows insurer, policy number and status. */

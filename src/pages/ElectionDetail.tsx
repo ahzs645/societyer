@@ -486,11 +486,11 @@ export function ElectionDetailPage() {
                     <Field label="New ballot question"><input className="input" value={questionDraft.title} onChange={(event) => setQuestionDraft({ ...questionDraft, title: event.target.value })} /></Field>
                     <Field label="Ballot options" hint="One candidate or choice per line."><textarea className="input" rows={4} value={questionDraft.options} onChange={(event) => setQuestionDraft({ ...questionDraft, options: event.target.value })} /></Field>
                     <Field label={reviewDraft?.votingMethod === "cumulative" ? "Seats to fill (cumulative multiplier)" : "Maximum selections"}><input className="input" type="number" min={1} step={1} value={questionDraft.maxSelections} onChange={(event) => setQuestionDraft({ ...questionDraft, maxSelections: Number(event.target.value) })} /></Field>
-                    <div className="row">
+                    <div className="row" style={{ gap: "var(--s-2)" }}>
                       <button className="btn" onClick={saveQuestion} disabled={!questionDraft.title.trim() || !questionDraft.options.trim()}><Plus size={12} /> {savingQuestion ? "Adding…" : "Add ballot question"}</button>
                       <button className="btn btn--accent" onClick={openElection} disabled={electionBundle.questions.length === 0}><Users size={12} /> {openingElection ? "Opening…" : "Lock voter list and open"}</button>
                     </div>
-                    <p className="muted">Finish the questions and accepted nominations before opening. The ballot and the list of who can vote are locked when voting opens.</p>
+                    <p className="muted" style={{ margin: 0 }}>Finish the questions and accepted nominations before opening. The ballot and the list of who can vote are locked when voting opens.</p>
                   </fieldset>
                 )}
 
@@ -775,7 +775,7 @@ export function ElectionDetailPage() {
               <h2 className="card__title">Administration</h2>
             </div>
             <div className="card__body election-detail__stack">
-              <div className="row">
+              <div className="row" style={{ rowGap: 0 }}>
                 <Field label="Nominations open">
                   <DateTimeInput
                     clock={12}

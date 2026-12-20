@@ -316,7 +316,7 @@
 .calendar-view__head > .calendar-view__nav,
 .calendar-view__head > .calendar-view__jump,
 .calendar-view__head > .record-table__segmented { flex-shrink: 0; white-space: nowrap; }
-/* The shared segmented control sizes icon buttons (24px); these are words. */
+/* Calendar choices use text in place of icons. */
 .calendar-view__head > .record-table__segmented button { width: auto; padding: 0 8px; font-size: token('fs-sm'); }
 .calendar-view__title { min-width: 0; overflow-wrap: anywhere; }
 .calendar-view__scroll { min-width: 0; max-width: 100%; overflow-x: auto; }

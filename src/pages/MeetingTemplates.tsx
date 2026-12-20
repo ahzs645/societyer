@@ -338,7 +338,7 @@ export function MeetingTemplatesPage() {
         title="Meeting templates"
         icon={<BookOpen size={16} />}
         iconColor="orange"
-        subtitle="Reusable agenda patterns for new meetings."
+        description="Reusable agenda patterns for new meetings."
         actions={
           <CreateMenu
             label="New template"
@@ -499,10 +499,7 @@ export function MeetingTemplatesPage() {
       >
         {scheduleDraft && (
           <div>
-            <p className="muted" style={{ marginTop: 0 }}>
-              Creates a new meeting and seeds its agenda from this template. You can refine
-              everything on the meeting afterwards.
-            </p>
+            <p className="muted" style={{ marginTop: 0 }}>You can edit the new agenda without changing this template.</p>
             <Field label="Meeting title">
               <input
                 className="input"
@@ -664,7 +661,7 @@ export function MeetingTemplateBuilderPage() {
         title={isNew ? "New meeting template" : "Edit meeting template"}
         icon={<BookOpen size={16} />}
         iconColor="orange"
-        subtitle="Build the agenda sections, nesting, roles, and recurring motions."
+        description="Build the agenda sections, nesting, roles, and recurring motions."
         actions={
           <div className="row" style={{ gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
             <Link className="btn-action" to="/app/meeting-templates">

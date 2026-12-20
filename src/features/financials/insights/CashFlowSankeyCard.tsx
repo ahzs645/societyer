@@ -1,3 +1,4 @@
+import { Segmented } from "@/components/primitives";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { X } from "lucide-react";
@@ -71,25 +72,15 @@ export function CashFlowSankeyCard({ societyId, range, data }: { societyId: stri
       height={300}
       actions={
         <>
-        <ReportPdfDownload societyId={societyId} report={report} filename={`cash-flow-diagram-${range.start}-${range.end}`} disabled={loading || !canExport} label="Diagram PDF" />
-        {canSplit && !loading && !empty ? (
-          <div className="segmented segmented--compact" role="group" aria-label="Funds">
-            {[
-              { id: true, label: "By fund" },
-              { id: false, label: "Combined" },
-            ].map((option) => (
-              <button
-                key={option.label}
-                type="button"
-                className={`segmented__btn${splitFunds === option.id ? " is-active" : ""}`}
-                aria-pressed={splitFunds === option.id}
-                onClick={() => setSplitFunds(option.id)}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        ) : undefined}
+          <ReportPdfDownload societyId={societyId} report={report} filename={`cash-flow-diagram-${range.start}-${range.end}`} disabled={loading || !canExport} label="Diagram PDF" />
+          {canSplit && !loading && !empty && (
+            <Segmented
+              aria-label="Funds"
+              value={splitFunds ? "fund" : "combined"}
+              onChange={next => setSplitFunds(next === "fund")}
+              items={[{ id: "fund", label: "By fund" }, { id: "combined", label: "Combined" }]}
+            />
+          )}
         </>
       }
       table={sankeyTable(model, data.currency)}

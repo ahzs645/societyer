@@ -99,7 +99,6 @@
   gap: token('s-4');
   align-items: start;
 }
-.motion-library__form,
 .motion-library__templates-body {
   display: grid;
   gap: token('s-3');
@@ -111,23 +110,10 @@
 .motion-library .textarea {
   width: 100%;
 }
-.motion-library__form-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: token('s-3');
-  align-items: end;
-}
 .motion-library__checkbox {
   @include flex-center;
-  min-height: 30px;
-  padding-bottom: 1px;
-  white-space: nowrap;
-}
-.motion-library__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: token('s-2');
-  align-items: center;
+  min-height: token('control-h-action');
+  margin-bottom: token('s-3');
 }
 .motion-library__templates-head {
   justify-content: space-between;
@@ -211,7 +197,6 @@
   }
 }
 @media (max-width: 640px) {
-  .motion-library__form-row,
   .motion-library__toolbar,
   .motion-library__template {
     grid-template-columns: minmax(0, 1fr);
@@ -233,7 +218,7 @@
 .agm-workflow__step-actions .btn-action {
   max-width: 100%;
   height: auto;
-  min-height: 30px;
+  min-height: token('control-h-action');
   white-space: normal;
   overflow-wrap: anywhere;
 }

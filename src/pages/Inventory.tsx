@@ -631,7 +631,7 @@ export function InventoryPage() {
     <div className="page">
       <PageHeader
         title="Inventory"
-        subtitle="Supplies, consumables, locations and stock movements."
+        description="Supplies, consumables, locations and stock movements."
         info={<p>Supplies, consumables and grant-funded equipment, with bins and locations, physical counts and a movement history that can import from OpenBoxes.</p>}
         routeKey="/app/inventory"
         actions={

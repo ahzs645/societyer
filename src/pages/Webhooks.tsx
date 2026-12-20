@@ -257,7 +257,7 @@ export function WebhooksPage() {
         title="Webhooks"
         icon={<Webhook size={16} />}
         iconColor="gray"
-        subtitle="Send signed event notifications to other systems."
+        description="Send signed event notifications to other systems."
         info={
           <p>
             Send signed event notifications to external systems (n8n, Zapier, your own service). Each delivery is signed

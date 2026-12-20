@@ -1,3 +1,4 @@
+import { ContextHelp } from "@/components/ContextHelp";
 import { Link } from "react-router-dom";
 import { useMutation } from "convex/react";
 import { History, Undo2 } from "lucide-react";
@@ -81,7 +82,11 @@ export function MergeHistoryTab({
     <section className="card">
       <div className="card__head">
         <h2 className="card__title">Merge history</h2>
-        <span className="card__subtitle">Undoing a merge restores the separate profile and moves its links back.</span>
+        <span className="card__subtitle">
+          <ContextHelp label="Undoing a profile merge">
+            Undo restores the separate profile and returns its links, except those changed since the merge.
+          </ContextHelp>
+        </span>
       </div>
       <RecordListTable<DirectoryMergeRow>
         variant="card"

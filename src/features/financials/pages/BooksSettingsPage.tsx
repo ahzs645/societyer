@@ -135,7 +135,7 @@ export function BooksSettingsPage() {
     <div className="page page--wide books-settings">
       <PageHeader
         title="Books settings"
-        subtitle="Where the books start, the basis reports use, and the date the books are locked through."
+        description="Where the books start, the basis reports use, and the date the books are locked through."
       />
       <BooksNav />
 

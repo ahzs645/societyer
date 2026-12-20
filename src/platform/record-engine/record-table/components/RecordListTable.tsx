@@ -182,7 +182,7 @@ export function RecordListTable<T extends { _id: string }>({
     hideTitle: !(showTitle ?? !card),
     actions: toolbarActions,
     quickFilters,
-    compactTools: Boolean(quickFilters),
+    compactTools: quickFilters ? true : undefined,
     collapsibleSearch: Boolean(quickFilters),
     onOpenFilter: () => setFilterOpen((open) => !open),
   };

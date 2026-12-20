@@ -117,7 +117,7 @@ export function PayoutsPage() {
         title="Payouts"
         icon={<HandCoins size={16} />}
         iconColor="green"
-        subtitle="What other apps say you owe people, checked against what left the bank."
+        description="What other apps say you owe people, checked against what left the bank."
         info={
           <p>
             Bring in what's owed from the app that tracks it (OTE manager, or any app that exports a spreadsheet). Societyer suggests which bank payments paid which items; confirm the right ones and the rest show up as problems to look at. Nothing here changes your bank lines, bills or books.

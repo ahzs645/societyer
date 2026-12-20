@@ -8,9 +8,10 @@ import "./financeWorkflow.css";
  * The shared date picker inside a workflow form that reads its values with
  * FormData: the chosen date travels in a hidden input named `name`.
  */
-export function FormDateField({ name, defaultValue, min, max, required = false, readOnly = false }: {
+export function FormDateField({ name, defaultValue, min, max, onChange, required = false, readOnly = false }: {
   name: string;
   defaultValue?: string;
+  onChange?: (value: string) => void;
   min?: string;
   max?: string;
   required?: boolean;
@@ -18,7 +19,7 @@ export function FormDateField({ name, defaultValue, min, max, required = false, 
 }) {
   const [value, setValue] = useState(defaultValue ?? "");
   return <>
-    <DatePicker value={value} onChange={setValue} min={min} max={max} disabled={readOnly} clearable={!required} />
+    <DatePicker value={value} onChange={(date) => { setValue(date); onChange?.(date); }} min={min} max={max} disabled={readOnly} clearable={!required} />
     <input type="hidden" name={name} value={value} />
   </>;
 }

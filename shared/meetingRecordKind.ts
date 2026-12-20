@@ -38,13 +38,13 @@ export function defaultRecordKindForType(type: string | null | undefined): Meeti
   return value === "board" || value === "agm" || value === "sgm" ? "minutes" : "notes";
 }
 
-export const MEETING_DETAIL_TABS = ["overview", "minutes", "notes", "transcript", "motions", "package", "export", "sources"] as const;
+export const MEETING_DETAIL_TABS = ["overview", "minutes", "notes", "transcript", "motions", "package", "export", "sources", "capture", "share"] as const;
 export type MeetingDetailTabId = (typeof MEETING_DETAIL_TABS)[number];
 
 const TABS_BY_KIND: Record<MeetingRecordKind, readonly MeetingDetailTabId[]> = {
-  minutes: ["overview", "minutes", "transcript", "motions", "package", "export", "sources"],
+  minutes: ["overview", "capture", "minutes", "transcript", "motions", "package", "export", "sources"],
   // Notes and Transcript share one surface (quote into the notes from the transcript); MeetingNotesTab draws both.
-  notes: ["overview", "notes", "transcript", "package", "sources"],
+  notes: ["overview", "notes", "transcript", "package", "sources", "share"],
   meeting: ["overview", "transcript", "package", "sources"],
 };
 
@@ -62,6 +62,7 @@ export function visibleMeetingTabs(kind: MeetingRecordKind): readonly MeetingDet
  */
 export function resolveMeetingTab(requested: string | null | undefined, kind: MeetingRecordKind): MeetingDetailTabId {
   const visible = visibleMeetingTabs(kind);
+  if (requested === "capture") return kind === "meeting" ? "transcript" : kind === "notes" ? "notes" : "capture";
   if (requested === "minutes" && kind === "notes") return "notes";
   if (requested === "notes" && kind === "minutes") return "minutes";
   // A notes meeting opens on its notes, the way a notepad does.

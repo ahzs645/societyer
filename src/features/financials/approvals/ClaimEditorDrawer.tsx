@@ -1,3 +1,5 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { useDirtyCloseGuard } from "@/hooks/useDirtyCloseGuard";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { useNavigate } from "react-router-dom";
@@ -118,11 +120,21 @@ export function ClaimEditorDrawer({
   const [duplicatePrompt, setDuplicatePrompt] = useState(false);
   const [duplicateAcknowledged, setDuplicateAcknowledged] = useState(false);
   const open = Boolean(draft);
+  const [initial, setInitial] = useState(draft);
+  const close = useDirtyCloseGuard(
+    !!draft && (JSON.stringify(draft) !== JSON.stringify(initial) || !!exceptionReason),
+    onClose,
+    "claim changes",
+  );
+  const requestClose = () => { if (!busy) void close(); };
   useEffect(() => {
+    setInitial(draft);
     setExceptionReason("");
     setSubmitTried(false);
     setDuplicatePrompt(false);
     setDuplicateAcknowledged(false);
+    // Only reset the snapshot when another claim opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, draft?.id]);
 
   const set = (patch: Partial<ClaimEditorDraft>) => {
@@ -172,9 +184,10 @@ export function ClaimEditorDrawer({
 
   // A new claim typed in by hand (not from a receipt or history) can be
   // followed by the next: same claimant, type, date and currency, the rest blank.
+  const canSave = !busy && !!draft?.title.trim() && !!draft.claimantName.trim();
   const canAddAnother = Boolean(draft && !draft.id && !draft.receiptInboxItemId && !draft.historyEntryId);
   const save = async (duplicateOk = duplicateAcknowledged, another = false) => {
-    if (!draft) return;
+    if (!draft || !canSave) return;
     if (moneyError || (draft.amountDollars && !isMileage && sourceAmount === undefined) || (draft.receiptInboxItemId && (!sourceAmount || !incurredAtISO)) || (draft.conversion && !isMileage && !conversionPreview)) {
       toast.error(moneyError ?? "Enter a positive expense amount and its incurred date.");
       return;
@@ -230,7 +243,9 @@ export function ClaimEditorDrawer({
         submitting && issues.length ? (exceptionReason.trim() ? "Approvers will see your exception request." : "Approvers will see that it misses the claim policy.") : another ? "Enter the next one." : undefined,
       );
       if (another) {
-        onChange(nextClaimDraft(draft));
+        const next = nextClaimDraft(draft);
+        setInitial(next);
+        onChange(next);
         setSubmitTried(false);
         setDuplicatePrompt(false);
         setDuplicateAcknowledged(false);
@@ -246,19 +261,19 @@ export function ClaimEditorDrawer({
     }
   };
 
-  useSaveAndAddShortcut({ enabled: open && canAddAnother && !busy, scope: ".claim-editor", onSaveAndAdd: () => void save(duplicateAcknowledged, true) });
+  useSaveAndAddShortcut({ enabled: open && canAddAnother && canSave, scope: ".claim-editor", onSaveAndAdd: () => void save(duplicateAcknowledged, true) });
 
   return (
     <Drawer
       open={open}
-      onClose={onClose}
+      onClose={requestClose}
       title={draft?.id ? "Edit expense report" : draft?.receiptInboxItemId ? "New reimbursement claim" : "New expense report"}
       className="claim-editor"
       footer={
         <>
-          <button className="btn" type="button" onClick={onClose}>Cancel</button>
-          {canAddAnother && <SaveAndAddButton onClick={() => void save(duplicateAcknowledged, true)} disabled={busy || !draft?.title || !draft?.claimantName} title={submitting ? "Submit this claim, then start the next" : "Save this claim, then start the next"} />}
-          <button className="btn btn--accent" type="button" disabled={busy || !draft?.title || !draft?.claimantName} onClick={() => void save()}>
+          <button className="btn" type="button" onClick={requestClose} disabled={busy}>Cancel</button>
+          {canAddAnother && <SaveAndAddButton onClick={() => void save(duplicateAcknowledged, true)} disabled={!canSave} title={submitting ? "Submit this claim, then start the next" : "Save this claim, then start the next"} />}
+          <button className="btn btn--accent" type="button" {...(draft?.status === "Draft" ? recordSaveShortcut : {})} disabled={!canSave} onClick={() => void save()}>
             {submitting ? "Submit" : "Save"}
           </button>
         </>
@@ -275,11 +290,11 @@ export function ClaimEditorDrawer({
           </Field>}
           {draft.receiptInboxItemId && <DocumentPreviewByIdButton documentId={draft.receiptDocumentId} label="Preview receipt" />}
           {draft.historyEntryId && <p className="muted">Enter the unpaid amount after checking refunds and any repayments.</p>}
-          <Field label="Claim title">
+          <Field label="Claim title" required>
             <input className="input" value={draft.title} onChange={(e) => set({ title: e.target.value })} />
           </Field>
           <div className="claim-editor__grid">
-            <Field label="Claimant">
+            <Field label="Claimant" required>
               <input className="input" value={draft.claimantName} onChange={(e) => set({ claimantName: e.target.value })} />
             </Field>
             <Field label="Linked user">
@@ -293,7 +308,7 @@ export function ClaimEditorDrawer({
               />
             </Field>
           </div>
-          <div className="claim-editor__grid">
+          <div className="claim-editor__grid mobile-pair">
             {!itemized && <Field label="Category">
               <Select value={draft.category} onChange={(category) => set({ category })} options={categories.map((value) => ({ value, label: value }))} />
             </Field>}
@@ -313,7 +328,7 @@ export function ClaimEditorDrawer({
               />
             </>
           ) : (
-            <div className="claim-editor__grid">
+            <div className="claim-editor__grid mobile-pair">
               {!itemized && <Field label="Amount">
                 <input className="input" inputMode="decimal" value={draft.amountDollars} onChange={(e) => set({ amountDollars: e.target.value })} />
               </Field>}
@@ -417,8 +432,8 @@ export function ClaimEditorDrawer({
           {duplicate && !duplicateAcknowledged && (
             <DuplicateNotice
               duplicate={duplicate}
-              onView={() => {
-                onClose();
+              onView={async () => {
+                if (busy || !(await close())) return;
                 navigate(`/app/approvals?claim=${encodeURIComponent(duplicate._id)}`);
               }}
               onContinue={duplicatePrompt ? () => { setDuplicateAcknowledged(true); setDuplicatePrompt(false); void save(true); } : undefined}

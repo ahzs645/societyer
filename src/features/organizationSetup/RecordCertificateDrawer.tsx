@@ -1,3 +1,4 @@
+import { useDirtyCloseGuard } from "../../hooks/useDirtyCloseGuard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -126,6 +127,12 @@ export function RecordCertificateDrawer({
   const showChoices = !documentId || changingCertificate;
 
   const numberLabel = corporation ? "Corporation number" : "Society number";
+  const dirty = documentId !== (society.certificateEvidenceDocumentId ?? "") ||
+    number !== (society.incorporationNumber ?? "") || date !== (society.certificateDate ?? "") ||
+    reference !== (society.certificateReference ?? "");
+  const discard = useDirtyCloseGuard(dirty, onClose, "certificate details");
+  const cancel = () => { if (!(saving || uploading)) void discard(); };
+
   const save = async () => {
     if (saving || uploading || changingCertificate) return;
     const next: Record<string, string> = {};
@@ -147,12 +154,12 @@ export function RecordCertificateDrawer({
   return (
     <Drawer
       open={open}
-      onClose={onClose}
+      onClose={cancel}
       title="Record your certificate"
       className="setup-sheet"
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn" disabled={saving || uploading} onClick={cancel}>Cancel</button>
           <button type="button" className="btn btn--accent" disabled={saving || uploading || changingCertificate} onClick={save}>
             {saving ? "Saving…" : "Record certificate"}
           </button>

@@ -454,7 +454,7 @@ export function ImportSessionsPage() {
         title="Import sessions"
         icon={<FileJson size={16} />}
         iconColor="purple"
-        subtitle="Review staged records, then apply them session by session."
+        description="Review staged records, then apply them session by session."
         info={<p>Every import stages its records here. Review them in one queue, highest priority first, then apply approved records into the app from each session.</p>}
         actions={
           <>
@@ -1183,7 +1183,7 @@ function renderPayloadEditor(form: any, onChange: (form: any) => void) {
           <Field label="Position"><input className="input" value={payload.position ?? ""} onChange={(event) => set({ position: event.target.value })} /></Field>
           <Field label="Committee or board"><input className="input" value={payload.committeeName ?? ""} onChange={(event) => set({ committeeName: event.target.value })} /></Field>
         </div>
-        <div className="row" style={{ gap: 12 }}>
+        <div className="row mobile-pair" style={{ gap: 12 }}>
           <Field label="Start"><input className="input" value={payload.startDate ?? ""} onChange={(event) => set({ startDate: event.target.value })} /></Field>
           <Field label="End"><input className="input" value={payload.endDate ?? ""} onChange={(event) => set({ endDate: event.target.value })} /></Field>
         </div>
@@ -1201,7 +1201,7 @@ function renderPayloadEditor(form: any, onChange: (form: any) => void) {
         </div>
         <Field label="Meeting title"><input className="input" value={payload.meetingTitle ?? ""} onChange={(event) => set({ meetingTitle: event.target.value })} /></Field>
         <Field label="Motion text"><MarkdownEditor rows={5} value={payload.motionText ?? ""} onChange={(markdown) => set({ motionText: markdown })} /></Field>
-        <div className="row" style={{ gap: 12 }}>
+        <div className="row mobile-pair" style={{ gap: 12 }}>
           <Field label="Moved by"><input className="input" value={payload.movedByName ?? ""} onChange={(event) => set({ movedByName: event.target.value })} /></Field>
           <Field label="Seconded by"><input className="input" value={payload.secondedByName ?? ""} onChange={(event) => set({ secondedByName: event.target.value })} /></Field>
         </div>
@@ -1298,15 +1298,15 @@ function renderPayloadEditor(form: any, onChange: (form: any) => void) {
           <Field label="Requested cents"><input className="input" type="number" value={payload.amountRequestedCents ?? ""} onChange={(event) => set({ amountRequestedCents: numericInput(event.target.value) })} /></Field>
           <Field label="Awarded cents"><input className="input" type="number" value={payload.amountAwardedCents ?? ""} onChange={(event) => set({ amountAwardedCents: numericInput(event.target.value) })} /></Field>
         </div>
-        <div className="row" style={{ gap: 12 }}>
+        <div className="row mobile-pair" style={{ gap: 12 }}>
           <Field label="Application due"><DatePicker value={payload.applicationDueDate ?? ""} onChange={(value) => set({ applicationDueDate: value })} /></Field>
           <Field label="Submitted"><DatePicker value={payload.submittedAtISO ?? ""} onChange={(value) => set({ submittedAtISO: value })} /></Field>
         </div>
-        <div className="row" style={{ gap: 12 }}>
+        <div className="row mobile-pair" style={{ gap: 12 }}>
           <Field label="Decision"><DatePicker value={payload.decisionAtISO ?? ""} onChange={(value) => set({ decisionAtISO: value })} /></Field>
           <Field label="Next report"><DatePicker value={payload.nextReportDueAtISO ?? ""} onChange={(value) => set({ nextReportDueAtISO: value })} /></Field>
         </div>
-        <div className="row" style={{ gap: 12 }}>
+        <div className="row mobile-pair" style={{ gap: 12 }}>
           <Field label="Start"><DatePicker value={payload.startDate ?? ""} onChange={(value) => set({ startDate: value })} /></Field>
           <Field label="End"><DatePicker value={payload.endDate ?? ""} onChange={(value) => set({ endDate: value })} /></Field>
         </div>

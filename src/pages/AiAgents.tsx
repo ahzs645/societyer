@@ -386,13 +386,11 @@ export function AiAgentsPage() {
         title="AI agents"
         icon={<Bot size={16} />}
         iconColor="purple"
-        description={
-          <span className="settings-shell__description-row">
-            Assistants with fixed scopes and audit logging.
-            <InfoPopover label="About AI agents">
-              <p>Bounded workspace tools with fixed scopes, allowed actions, tool planning, and audit logging.</p>
-            </InfoPopover>
-          </span>
+        description="Assistants with fixed scopes and audit logging."
+        info={
+          <InfoPopover label="About AI agents">
+            <p>Bounded workspace tools with fixed scopes, allowed actions, tool planning, and audit logging.</p>
+          </InfoPopover>
         }
         tabs={[
           { id: "chat", label: "Chat", icon: <MessageSquare size={14} /> },

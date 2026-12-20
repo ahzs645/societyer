@@ -1,3 +1,4 @@
+import { ContextHelp } from "@/components/ContextHelp";
 import { DocumentPreviewButton } from "../../../components/DocumentFilePreview";
 import { usePermissions } from "@/hooks/usePermissions";
 import { Link } from "react-router-dom";
@@ -93,7 +94,7 @@ export function MeetingPackageHub({
           <div>
             <h2 className="card__title">Meeting materials</h2>
             <p className="card__subtitle">
-              Documents for this meeting's board package, grouped by agenda topic, plus review status and distribution.
+              Internal packages may include original files, tasks and join details. Export minutes separately.
             </p>
           </div>
           <div className="row" style={{ gap: 6, flexWrap: "wrap", marginLeft: "auto" }}>
@@ -140,14 +141,10 @@ export function MeetingPackageHub({
         <div className="card__body meeting-package-body">
           <div className="meeting-package-materials">
             <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
-              <div>
-                <strong>Agenda materials</strong>
-                <div className="muted" style={{ fontSize: "var(--fs-sm)", marginTop: 2 }}>
-                  {packageMaterials.length
-                    ? `${packageMaterials.length} linked material${packageMaterials.length === 1 ? "" : "s"}`
-                    : "No materials linked yet."}
-                </div>
-              </div>
+              <strong>Agenda materials{packageMaterials.length > 0 && ` · ${packageMaterials.length}`}</strong>
+              <ContextHelp label="How meeting materials work">
+                Link documents to agenda topics and check access before distributing the package.
+              </ContextHelp>
             </div>
 
             {topicsWithMaterials.map((topic, topicIndex) => (
@@ -222,7 +219,6 @@ export function MeetingPackageHub({
                 <FileText size={14} />
                 <div>
                   <strong>No materials linked yet.</strong>
-                  <p>Add only the documents needed for this meeting. Agenda topics stay collapsed until you need to map materials.</p>
                 </div>
               </div>
             )}
@@ -249,9 +245,6 @@ export function MeetingPackageHub({
                   <ShieldCheck size={13} style={{ verticalAlign: -2, marginRight: 4 }} />
                   Review status
                 </strong>
-                <div className="muted" style={{ fontSize: "var(--fs-sm)", marginTop: 2 }}>
-                  Imported source data and board-package readiness before distribution.
-                </div>
               </div>
               {/* Per-review status chips live on the drawer rows below — only the
                   blockers count (shown nowhere else) belongs up here. */}

@@ -1,3 +1,4 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { LegalGovernanceGuidance } from "../components/LegalGovernanceGuidance";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { useState } from "react";
@@ -8,7 +9,7 @@ import { useSociety } from "../hooks/useSociety";
 import { organizationVocabulary } from "../lib/organizationVocabulary";
 import { InfoPopover } from "../components/InfoPopover";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Drawer, Field } from "../components/ui";
+import { Field } from "../components/ui";
 import { Select } from "../components/Select";
 import { DatePicker } from "../components/DatePicker";
 import { useToast } from "../components/Toast";
@@ -93,7 +94,7 @@ export function AuditorsPage() {
         title="Auditor appointments"
         icon={<Calculator size={16} />}
         iconColor="green"
-        subtitle={`Who audits or reviews the ${vocab.organizationNoun}'s financial statements.`}
+        description={`Who audits or reviews the ${vocab.organizationNoun}'s financial statements.`}
         info={<p>Record the engagement type and actual appointment authority. An audit, review engagement and compilation engagement have different purposes. Confirm any statutory audit requirement or valid waiver before treating an engagement as sufficient.</p>}
         actions={
           <button className="btn-action btn-action--primary" disabled={!canWrite} onClick={openNew}>
@@ -160,11 +161,13 @@ export function AuditorsPage() {
 
       <StakeholderPortalSection societyId={society._id} />
 
-      <Drawer
+      <RecordFormDrawer
         open={open && canWrite}
         onClose={() => setOpen(false)}
         title="New auditor appointment"
-        footer={<><button className="btn" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn--accent" disabled={!canWrite} onClick={save}>Save</button></>}
+        draft={form}
+        onSave={save} disabled={!canWrite}
+        allowShortcut={false}
       >
         {form && (
           <div>
@@ -199,7 +202,7 @@ export function AuditorsPage() {
             </label>
           </div>
         )}
-      </Drawer>
+      </RecordFormDrawer>
     </div>
   );
 }

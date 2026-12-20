@@ -36,17 +36,6 @@
   }
 }
 
-/* A one-line shell description with an ⓘ after it. */
-.settings-shell__description-row {
-  display: inline;
-}
-.settings-shell__description-row > .info-popover__trigger {
-  height: 20px;
-  width: 20px;
-  margin-left: 4px;
-  vertical-align: middle;
-}
-
 /* Phones: five tabs (AI agents) don't fit with icons; keep labels only so
  * the row reads whole, and it still scrolls when it can't fit. */
 @media (max-width: 480px) {
@@ -122,7 +111,18 @@
   gap: token('s-3');
 }
 .integration-card {
+  display: flex;
   color: token('text-primary');
+  text-align: left;
+  cursor: pointer;
+
+  > .card__body { flex: 1; min-width: 0; }
+  .card__body > .integration-card__facts {
+    display: flex;
+    margin-top: auto;
+    flex-wrap: wrap;
+    gap: token('s-1');
+  }
 }
 .integration-disclosure {
   border-top: 1px solid token('border');
@@ -136,6 +136,7 @@
   > section { margin-bottom: token('s-3'); }
 }
 .integration-details {
+  gap: token('s-4');
   min-width: 0;
   overflow-wrap: anywhere;
   .integration-disclosure { margin-top: 0; }
@@ -155,7 +156,7 @@
 .integration-card__head {
   align-items: flex-start;
   display: flex;
-  gap: 8px;
+  gap: token('s-2');
   min-width: 0;
 }
 .integration-card__icon {
@@ -265,6 +266,12 @@
 }
 
 /* ---------- Calendar sync ---------- */
+.calendar-sync__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: token('s-3');
+  > * { min-width: 0; }
+}
 .calendar-sync__file-button {
   cursor: pointer;
   position: relative;
@@ -282,6 +289,20 @@
 }
 
 /* ---------- Settings ---------- */
+.workspace-settings .settings-shell__content {
+  > .card,
+  > .settings-pair {
+    margin-bottom: token('s-4');
+    &:last-child { margin-bottom: 0; }
+  }
+}
+.settings-module__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: token('s-2');
+  .check-row { flex: 1; min-width: 0; }
+}
 /* System / Light / Dark on one row instead of wrapping "Dark" to a second. */
 @media (min-width: 761px) {
   .settings-appearance .radio-group--horizontal {
@@ -313,21 +334,19 @@
 /* ---------- Evidence registers ---------- */
 @media (max-width: 760px) {
   /* "+" and "Review imports" both took title-row space; icons only here. */
-  .evidence-action-label {
-    display: none;
+  .page__actions .btn-action:has(> .evidence-action-label) {
+    width: token('control-h-action');
+    padding-inline: 0;
+    justify-content: center;
+    .evidence-action-label { display: none; }
+    > svg { width: 16px; height: 16px; }
   }
-  /* Status chips: one horizontally scrollable row instead of wrapping. */
-  .documents-facets__row.evidence-status-filter {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .evidence-status-filter::-webkit-scrollbar {
-    display: none;
-  }
-  .evidence-status-filter > .chip {
-    flex: none;
-  }
+}
+.evidence-status-filter {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
 }
 @media (max-width: 560px) {
   /* Match the full-bleed cards around it instead of sitting in its own gutter. */
@@ -408,7 +427,20 @@
 .app-setup__title-row {
   align-items: center;
   display: flex;
-  gap: 4px;
+  gap: token('s-1');
+}
+.app-setup__options {
+  .app-setup__server-row {
+    flex-wrap: wrap;
+    .input { flex: 1 1 200px; }
+  }
+  .app-setup__actions .btn {
+    max-width: 100%;
+    white-space: normal;
+    min-height: token('control-h-action');
+    height: auto;
+    padding-block: token('s-1');
+  }
 }
 .app-setup__link {
   color: token('accent');
@@ -470,11 +502,26 @@
   margin-bottom: token('s-2');
 }
 .transparency-presets .transparency-builder__presets {
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
 }
 .transparency-presets .transparency-builder__preset {
   align-content: start;
   background: token('bg-panel');
+}
+.transparency-presets__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: token('s-2');
+
+  .transparency-builder__preset.btn-action {
+    display: inline-flex;
+    max-width: 100%;
+    min-height: token('control-h-action');
+    padding: 0 token('s-3');
+    white-space: normal;
+    height: auto;
+    font-size: token('fs-sm');
+  }
 }
 
 /* ---------- Public intake forms ---------- */

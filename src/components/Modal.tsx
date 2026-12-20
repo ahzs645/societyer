@@ -1,3 +1,4 @@
+import { dialogFormEvents } from "../lib/dialogForm";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import {
   createContext,
@@ -135,6 +136,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         ref={dialogRef}
+        {...dialogFormEvents}
         tabIndex={-1}
         style={{
           maxWidth,
@@ -150,7 +152,7 @@ export function Modal({
         <div className="modal__head">
           <h2 className="modal__title" id={titleId}>{title}</h2>
           {headerActions}
-          <button className="btn btn--ghost btn--icon modal__close" onClick={onClose} aria-label={i18n.t("common.close", "Close")}>
+          <button type="button" className="btn btn--ghost btn--icon modal__close" onClick={onClose} aria-label={i18n.t("common.close", "Close")}>
             <X />
           </button>
         </div>
@@ -167,6 +169,7 @@ export function Modal({
 type ConfirmOptions = {
   title: string;
   message?: ReactNode;
+  initialFocus?: "cancel" | "confirm";
   confirmLabel?: string;
   cancelLabel?: string;
   tone?: "default" | "danger" | "warn";
@@ -189,6 +192,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const focusCancel = (state?.initialFocus ?? (state?.tone === "danger" ? "cancel" : "confirm")) === "cancel";
+
   const close = (result: boolean) => {
     const s = stateRef.current;
     if (!s) return;
@@ -207,7 +212,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           size="sm"
           footer={
             <>
-              <button className="btn" onClick={() => close(false)}>
+              <button type="button" className="btn" onClick={() => close(false)} data-autofocus={focusCancel ? "" : undefined}>
                 {state.cancelLabel ?? i18n.t("common.cancel", "Cancel")}
               </button>
               <button
@@ -219,8 +224,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                       : "btn--accent"
                 }`}
                 onClick={() => close(true)}
-                // The dialog opens on its action, not on the header Close button.
-                data-autofocus=""
+                data-autofocus={focusCancel ? undefined : ""}
               >
                 {state.confirmLabel ?? i18n.t("common.confirm", "Confirm")}
               </button>

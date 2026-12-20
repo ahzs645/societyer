@@ -63,7 +63,7 @@ export function ResearchLibraryPage() {
   const filteredView = Boolean(area || search.trim());
 
   return <div className="page">
-    <PageHeader title="Research library" icon={<BookOpen size={16} />} subtitle="Source evidence, form references, and questions to confirm."
+    <PageHeader title="Research library" icon={<BookOpen size={16} />} description="Source evidence, form references, and questions to confirm."
       info={<>
         <p>Research checked October 3, 2026 (Vancouver). These records describe the supplied review; they do not establish that a form is accepted, a connection has been tested, or a legal rule has been approved for your entity.</p>
         <p>Official forms, preparation worksheets, application drafts, executed originals, and certified registry outputs have different purposes. Follow each entry’s filing, retention, and reuse requirements. Ontario’s full governance review and several provider setup questions remain open.</p>

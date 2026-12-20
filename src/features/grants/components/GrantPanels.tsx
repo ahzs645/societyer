@@ -1,10 +1,7 @@
+import { Tabs } from "@/components/primitives";
 import { useEffect, useState, type ReactNode } from "react";
 import { ExternalLink, ListChecks, Plus, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { Badge, Field, InspectorNote } from "../../../components/ui";
-import { Select } from "../../../components/Select";
-import { DatePicker } from "../../../components/DatePicker";
-import { MarkdownEditor } from "../../../components/MarkdownEditor";
 import { StructuredAddressFields } from "../../../components/StructuredAddressFields";
 import { formatDate, money } from "../../../lib/format";
 import {
@@ -33,10 +30,7 @@ import {
   EMP5616_FORM_URL,
   GCOS_EED_ADD_URL,
   GCOS_EED_MANAGE_URL,
-  EditSection,
-  GrantEditorPageLayout,
   GrantEditWorkbench,
-  SourceExternalIdsField,
   emptySourceExternalIdRow,
   parseExternalIdRows,
   parseExternalIdInput,
@@ -105,7 +99,6 @@ import {
   fundLineStyle,
   flagChipStyle,
   contactRowStyle,
-  GrantRequirementsEditor,
 } from "./GrantPanels.internal";
 import type {
   SourceExternalIdRow,
@@ -195,144 +188,8 @@ export function GrantReadPanel({
 }
 
 
-export function GrantEditorForm({
-  grantDraft,
-  setGrantDraft,
-  committees,
-  users,
-  accounts,
-  documents,
-  reports,
-  accountById,
-  layout = "drawer",
-  errors,
-}: {
-  grantDraft: any;
-  setGrantDraft: (draft: any) => void;
-  committees: any[];
-  users: any[];
-  accounts: any[];
-  documents: any[];
-  reports: any[];
-  accountById: Map<string, any>;
-  layout?: "drawer" | "page";
-  /** Field-keyed validation messages (see shared/recordValidation.ts). */
-  errors?: Record<string, string>;
-}) {
-  if (layout === "page") {
-    return (
-      <GrantEditorPageLayout
-        grantDraft={grantDraft}
-        setGrantDraft={setGrantDraft}
-        committees={committees}
-        users={users}
-        accounts={accounts}
-        documents={documents}
-        reports={reports}
-        accountById={accountById}
-        errors={errors}
-      />
-    );
-  }
-  return (
-    <div>
-      <InspectorNote title="Public intake">
-        Turn on public applications only when the opportunity is actually open. Submitted requests will land in the intake queue above.
-      </InspectorNote>
-      <GrantDossierStack
-        grant={grantDraft}
-        documents={documents}
-        reports={reports}
-      />
-      <Field label="Title" required error={errors?.title}><input className="input" value={grantDraft.title} onChange={(e) => setGrantDraft({ ...grantDraft, title: e.target.value })} /></Field>
-      <div className="row" style={{ gap: 12 }}>
-        <Field label="Funder" required error={errors?.funder}><input className="input" value={grantDraft.funder} onChange={(e) => setGrantDraft({ ...grantDraft, funder: e.target.value })} /></Field>
-        <Field label="Program"><input className="input" value={grantDraft.program ?? ""} onChange={(e) => setGrantDraft({ ...grantDraft, program: e.target.value })} /></Field>
-      </div>
-      <div className="row" style={{ gap: 12 }}>
-        <Field label="Opportunity type">
-          <Select value={grantDraft.opportunityType ?? ""} onChange={(value) => setGrantDraft({ ...grantDraft, opportunityType: value })}
-            options={[{ value: "", label: "Unspecified" }, { value: "Government", label: "Government" }, { value: "Foundation", label: "Foundation" }, { value: "Corporate", label: "Corporate" }, { value: "Internal", label: "Internal" }, { value: "Other", label: "Other" }]} />
-        </Field>
-        <Field label="Priority">
-          <Select value={grantDraft.priority ?? ""} onChange={(value) => setGrantDraft({ ...grantDraft, priority: value })}
-            options={[{ value: "", label: "Unspecified" }, { value: "High", label: "High" }, { value: "Medium", label: "Medium" }, { value: "Low", label: "Low" }]} />
-        </Field>
-      </div>
-      <div className="row" style={{ gap: 12 }}>
-        <Field label="Fit score" hint="0 to 100" error={errors?.fitScore}><input className="input" type="number" inputMode="numeric" min="0" max="100" step="1" value={grantDraft.fitScore ?? ""} onChange={(e) => setGrantDraft({ ...grantDraft, fitScore: e.target.value })} /></Field>
-        <Field label="Opportunity URL"><input className="input" type="url" value={grantDraft.opportunityUrl ?? ""} onChange={(e) => setGrantDraft({ ...grantDraft, opportunityUrl: e.target.value })} /></Field>
-      </div>
-      <Field label="Next action"><input className="input" value={grantDraft.nextAction ?? ""} onChange={(e) => setGrantDraft({ ...grantDraft, nextAction: e.target.value })} /></Field>
-      <div className="row" style={{ gap: 12 }}>
-        <Field label="Status">
-          <Select value={grantDraft.status} onChange={(value) => setGrantDraft({ ...grantDraft, status: value })}
-            options={[{ value: "Prospecting", label: "Prospecting" }, { value: "Drafting", label: "Drafting" }, { value: "Submitted", label: "Submitted" }, { value: "Awarded", label: "Awarded" }, { value: "Declined", label: "Declined" }, { value: "Active", label: "Active" }, { value: "Closed", label: "Closed" }]} />
-        </Field>
-        <Field label="Committee">
-          <Select value={grantDraft.committeeId ?? ""} onChange={(value) => setGrantDraft({ ...grantDraft, committeeId: value })}
-            options={[{ value: "", label: "None" }, ...committees.map((committee) => ({ value: committee._id, label: committee.name }))]} />
-        </Field>
-      </div>
-      <div className="row" style={{ gap: 12 }}>
-        <Field label="Requested" hint="Dollars" error={errors?.amountRequestedCents}><input className="input" type="number" inputMode="decimal" min="0" step="0.01" value={grantDraft.amountRequestedDollars ?? ""} onChange={(e) => setGrantDraft({ ...grantDraft, amountRequestedDollars: e.target.value })} /></Field>
-        <Field label="Awarded" hint="Dollars" error={errors?.amountAwardedCents}><input className="input" type="number" inputMode="decimal" min="0" step="0.01" value={grantDraft.amountAwardedDollars ?? ""} onChange={(e) => setGrantDraft({ ...grantDraft, amountAwardedDollars: e.target.value })} /></Field>
-      </div>
-      <Field label="Restricted purpose"><MarkdownEditor rows={4} value={grantDraft.restrictedPurpose ?? ""} onChange={(markdown) => setGrantDraft({ ...grantDraft, restrictedPurpose: markdown })} /></Field>
-      <GrantRequirementsEditor
-        draft={grantDraft}
-        documents={documents}
-        onChange={setGrantDraft}
-      />
-      <label className="checkbox"><input type="checkbox" checked={!!grantDraft.allowPublicApplications} onChange={(e) => setGrantDraft({ ...grantDraft, allowPublicApplications: e.target.checked })} /> Accept public applications</label>
-      <Field label="Public description"><MarkdownEditor rows={4} value={grantDraft.publicDescription ?? ""} onChange={(markdown) => setGrantDraft({ ...grantDraft, publicDescription: markdown })} /></Field>
-      <Field label="Application instructions"><MarkdownEditor rows={4} value={grantDraft.applicationInstructions ?? ""} onChange={(markdown) => setGrantDraft({ ...grantDraft, applicationInstructions: markdown })} /></Field>
-      <div className="row" style={{ gap: 12 }}>
-        <Field label="Application due"><DatePicker value={grantDraft.applicationDueDate ?? ""} onChange={(value) => setGrantDraft({ ...grantDraft, applicationDueDate: value })} /></Field>
-        <Field label="Next report"><DatePicker value={grantDraft.nextReportDueAtISO ?? ""} onChange={(value) => setGrantDraft({ ...grantDraft, nextReportDueAtISO: value })} /></Field>
-      </div>
-      <div className="row" style={{ gap: 12 }}>
-        <Field label="Start"><DatePicker value={grantDraft.startDate ?? ""} onChange={(value) => setGrantDraft({ ...grantDraft, startDate: value })} /></Field>
-        <Field label="End" error={errors?.endDate}><DatePicker value={grantDraft.endDate ?? ""} onChange={(value) => setGrantDraft({ ...grantDraft, endDate: value })} /></Field>
-      </div>
-      <Field label="Board owner">
-        <Select value={grantDraft.boardOwnerUserId ?? ""} onChange={(value) => setGrantDraft({ ...grantDraft, boardOwnerUserId: value })}
-          options={[{ value: "", label: "None" }, ...users.map((user) => ({ value: user._id, label: user.displayName }))]} />
-      </Field>
-      <Field label="Linked financial account">
-        <Select value={grantDraft.linkedFinancialAccountId ?? ""} onChange={(value) => setGrantDraft({ ...grantDraft, linkedFinancialAccountId: value })}
-          options={[{ value: "", label: "None" }, ...accounts.map((account) => ({ value: account._id, label: account.name }))]} />
-      </Field>
-      {grantDraft.linkedFinancialAccountId && (
-        <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
-          Current linked balance: {money(accountById.get(String(grantDraft.linkedFinancialAccountId))?.balanceCents ?? 0)}
-        </div>
-      )}
-      <SourceExternalIdsField
-        value={grantDraft.sourceExternalIdsInput ?? ""}
-        onChange={(sourceExternalIdsInput) => setGrantDraft({ ...grantDraft, sourceExternalIdsInput })}
-      />
-      <div className="row" style={{ gap: 12 }}>
-        <Field label="Confidence">
-          <Select value={grantDraft.confidence ?? ""} onChange={(value) => setGrantDraft({ ...grantDraft, confidence: value })}
-            options={[{ value: "", label: "Unspecified" }, { value: "High", label: "High" }, { value: "Medium", label: "Medium" }, { value: "Review", label: "Review" }]} />
-        </Field>
-        <Field label="Sensitivity">
-          <Select value={grantDraft.sensitivity ?? ""} onChange={(value) => setGrantDraft({ ...grantDraft, sensitivity: value })}
-            options={[{ value: "", label: "Standard" }, { value: "restricted", label: "Restricted" }]} />
-        </Field>
-      </div>
-      <Field label="Risk flags" hint="Comma-separated review markers.">
-        <input className="input" value={grantDraft.riskFlagsInput ?? ""} onChange={(e) => setGrantDraft({ ...grantDraft, riskFlagsInput: e.target.value })} />
-      </Field>
-      <Field label="Source notes">
-        <MarkdownEditor rows={3} value={grantDraft.sourceNotes ?? ""} onChange={(markdown) => setGrantDraft({ ...grantDraft, sourceNotes: markdown })} />
-      </Field>
-      <Field label="Notes"><MarkdownEditor rows={4} value={grantDraft.notes ?? ""} onChange={(markdown) => setGrantDraft({ ...grantDraft, notes: markdown })} /></Field>
-    </div>
-  );
-}
-
+// Creation and editing use the same fields, validation and section order.
+export { GrantEditorPageLayout as GrantEditorForm } from "./GrantPanels.internal";
 
 export function GrantDossierStack({
   grant,
@@ -473,21 +330,13 @@ export function GrantDossierStack({
 
     return (
       <div className="grant-dossier-tabs">
-        <div className="tabs grant-dossier-tabs__nav" role="tablist" aria-label="Grant sections">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.id}
-              className={activeTab === tab.id ? "tab is-active" : "tab"}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              <span className="tab__label">{tab.label}</span>
-              {tab.count ? <Badge tone="neutral">{tab.count}</Badge> : null}
-            </button>
-          ))}
-        </div>
+        <Tabs<GrantDossierTabId>
+          tabRoles
+          ariaLabel="Grant sections"
+          value={activeTab}
+          onChange={setActiveTab}
+          items={tabs.map(tab => ({ ...tab, count: tab.count || undefined }))}
+        />
         <div className="grant-dossier-stack">{renderTab()}</div>
       </div>
     );

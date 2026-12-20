@@ -1,3 +1,5 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { ContextHelp } from "@/components/ContextHelp";
 import { noticeWindowLabel } from "../features/meetings/lib/noticeWindow";
 import { MeetingsTimeline } from "../features/meetings/MeetingsTimeline";
 import { Segmented } from "../components/primitives";
@@ -33,7 +35,7 @@ import {
 import { Tooltip } from "../components/Tooltip";
 import { useToast } from "../components/Toast";
 import { useUndoableAction } from "../hooks/useUndoableAction";
-import { Plus, NotebookPen, Calendar, AlertTriangle, CheckCircle2, Copy, Monitor, Pencil, RotateCcw, Tag, Trash2, ExternalLink, Merge } from "lucide-react";
+import { Plus, NotebookPen, FileInput, Table2, ChartGantt, Calendar, AlertTriangle, CheckCircle2, Copy, Monitor, Pencil, RotateCcw, Tag, Trash2, ExternalLink, Merge } from "lucide-react";
 import type { ToneVariant } from "../components/ui";
 import { type MenuSection } from "../components/Menu";
 import { Modal, useConfirm } from "../components/Modal";
@@ -150,7 +152,9 @@ export function MeetingsPage() {
   const conflictCount = form ? meetingScheduleConflicts(meetings, form.scheduledAt, null).length : 0;
   const hasUnacknowledgedConflict = !!form && conflictCount > 0 && !form.conflictAcknowledged;
   const formDirty = !!form && JSON.stringify(form) !== formInitial;
-  const closeCreate = useDirtyCloseGuard(formDirty, () => setOpen(false), "meeting");
+  const [creating, setCreating] = useState(false);
+  const discardCreate = useDirtyCloseGuard(formDirty, () => setOpen(false), "meeting");
+  const closeCreate = () => { if (!creating) void discardCreate(); };
 
   const conflicts = useMemo(() => computeConflicts(meetings ?? []), [meetings]);
   const summaryByMeeting = useMemo(() => {
@@ -317,7 +321,7 @@ export function MeetingsPage() {
   if (society === undefined) return <div className="page meetings-page">Loading…</div>;
   if (society === null) return <SeedPrompt />;
   const save = async () => {
-    if (!form) return;
+    if (!form || !canManage || creating) return;
     const title = normalizedMeetingTitle(form.title) || suggestedMeetingTitle(form, data.committees);
     if (!title) {
       toast.error("Enter a meeting title.");
@@ -343,19 +347,26 @@ export function MeetingsPage() {
     }
     const past = isPastMeeting(form.scheduledAt);
     const { conflictAcknowledged: _conflictAcknowledged, recordKindPicked: _recordKindPicked, committeeId, ...payload } = form;
-    const meetingId = await create({
-      societyId: society._id,
-      ...payload,
-      status: statusForNewMeeting(form.scheduledAt, payload.status),
-      title,
-      committeeId: (committeeId || undefined) as any,
-      meetingTemplateId: form.meetingTemplateId || undefined,
-      quorumRequired: numberOrUndefined(form.quorumRequired),
-    });
-    setFormInitial(JSON.stringify(form));
-    setOpen(false);
-    toast.success(past ? "Held meeting recorded" : "Meeting scheduled", title);
-    if (meetingId) navigate(`/app/meetings/${meetingId}`);
+    setCreating(true);
+    try {
+      const meetingId = await create({
+        societyId: society._id,
+        ...payload,
+        status: statusForNewMeeting(form.scheduledAt, payload.status),
+        title,
+        committeeId: (committeeId || undefined) as any,
+        meetingTemplateId: form.meetingTemplateId || undefined,
+        quorumRequired: numberOrUndefined(form.quorumRequired),
+      });
+      setFormInitial(JSON.stringify(form));
+      setOpen(false);
+      toast.success(past ? "Held meeting recorded" : "Meeting scheduled", title);
+      if (meetingId) navigate(`/app/meetings/${meetingId}`);
+    } catch (error) {
+      toast.error("Meeting not saved", error instanceof Error ? error.message : "Please try again.");
+    } finally {
+      setCreating(false);
+    }
   };
 
   const recentLocations = data.recentLocations;
@@ -366,22 +377,31 @@ export function MeetingsPage() {
         title="Meetings"
         icon={<Calendar size={16} />}
         iconColor="orange"
-        subtitle={organizationVocabulary(society).isCorporation
-          ? "Board meetings, committee meetings, and shareholder meetings (annual and special)."
-          : "Board meetings, committee meetings, and general meetings (AGM/SGM)."}
+        description={organizationVocabulary(society).isCorporation
+          ? "Working sessions, committee and board meetings, and annual or special shareholder meetings."
+          : "Working sessions, committee and board meetings, and general meetings (AGM/SGM)."}
         actions={
           <>
-          {!isLocalDataRuntime() && canManage && can("settings:write") && can("minutes:write") && <TeamsMeetingImport societyId={society._id} />}
-          {meetingPreparationEnabled() && getAuthMode() !== "none" && !isLocalDataRuntime() && <Link className="btn-action" to="/app/meetings/offline">Offline preparation</Link>}
           <Segmented<MeetingsLayout>
             aria-label="Meetings layout"
             className="meetings-layout-toggle"
             value={layout}
             onChange={chooseLayout}
-            items={[{ id: "table", label: "Table" }, { id: "timeline", label: "Timeline" }]}
+            items={[
+              { id: "table", label: "Table", icon: <Table2 size={14} /> },
+              { id: "timeline", label: "Timeline", icon: <ChartGantt size={14} /> },
+            ]}
           />
+          {!isLocalDataRuntime() && canManage && can("settings:write") && can("minutes:write") && <TeamsMeetingImport societyId={society._id} />}
+          {meetingPreparationEnabled() && getAuthMode() !== "none" && !isLocalDataRuntime() && <Link className="btn-action" to="/app/meetings/offline">Offline preparation</Link>}
+          {canManage && can("settings:write") && (
+            <Link className="btn-action meetings-page__import" to="/app/intake" title="Import meeting records" aria-label="Import">
+              <FileInput aria-hidden="true" /><span>Import</span>
+            </Link>
+          )}
           <button
             className="btn-action meetings-page__new-notes"
+            aria-label="Meeting notes"
             type="button"
             onClick={() => openNew({ type: WORKING_MEETING_TYPE, recordKind: "notes" })}
             disabled={!canManage}
@@ -434,7 +454,7 @@ export function MeetingsPage() {
         <div className="card meetings-duplicates" data-testid="duplicate-groups">
           <div className="card__head">
             <h2 className="card__title"><Copy size={14} style={{ verticalAlign: -2, marginRight: 6 }} />Same-day duplicates</h2>
-            <span className="card__subtitle">Meetings of one body on one day — usually draft/approved or .doc/.pdf copies of one meeting</span>
+            <span className="card__subtitle"><ContextHelp label="Why these meetings were grouped">These records share a body and date. Check for draft and approved copies before merging.</ContextHelp></span>
           </div>
           <div className="card__body">
             <ul className="merge-preview__list">
@@ -477,6 +497,7 @@ export function MeetingsPage() {
             meetings={(meetings ?? []) as any}
             committees={committeeRows}
             canRecord={canManage}
+            minutesApproved={(meetingId) => Boolean(summaryByMeeting.get(meetingId)?.approvedAt)}
             minutesStarted={(meetingId) => Boolean(summaryByMeeting.get(meetingId)?.started)}
           />
         ) : showMetadataWarning ? (
@@ -569,7 +590,8 @@ export function MeetingsPage() {
                   if (kind === "meeting") return <span className="muted">No write-up</span>;
                   if (summary?.approvedAt) return <Badge tone="success">Approved</Badge>;
                   if (summary?.started) return <Badge tone="info">Draft</Badge>;
-                  if (record.status === "Held" || record.status === "HeldMinutesMissing") return <Badge tone="warn">{record.status === "HeldMinutesMissing" ? "Minutes missing" : "Needs minutes"}</Badge>;
+                  if (record.status === "HeldMinutesMissing") return <Badge tone="warn">Missing</Badge>;
+                  if (record.status === "Held") return <Badge tone="warn">Needed</Badge>;
                   return <span className="muted">—</span>;
                 }
                 // Only formal minutes record motions.
@@ -656,30 +678,33 @@ export function MeetingsPage() {
         ) : null}
 
       <Drawer
-        open={open} onClose={() => { void closeCreate(); }} title={meetingCreateLabels(form?.scheduledAt ?? "").title}
+        open={open} onClose={closeCreate} title={meetingCreateLabels(form?.scheduledAt ?? "").title}
         footer={
           <>
             <MeetingConflictFooterNote count={hasUnacknowledgedConflict ? conflictCount : 0} />
-            <button className="btn" type="button" onClick={() => { void closeCreate(); }}>Cancel</button>
+            <button className="btn" type="button" onClick={closeCreate} disabled={creating}>Cancel</button>
             <button
               className="btn btn--accent"
               type="button"
               onClick={save}
-              disabled={!canManage || hasUnacknowledgedConflict}
+              {...recordSaveShortcut}
+              disabled={!canManage || creating || hasUnacknowledgedConflict}
               aria-describedby={hasUnacknowledgedConflict ? MEETING_CONFLICT_NOTE_ID : undefined}
             >
-              {meetingCreateLabels(form?.scheduledAt ?? "").action}
+              {creating ? meetingCreateLabels(form?.scheduledAt ?? "").busy : meetingCreateLabels(form?.scheduledAt ?? "").action}
             </button>
           </>
         }
       >
         {form && (
-          <MeetingFormFields
-            value={form}
-            onChange={(patch) => setForm((prev) => (prev ? { ...prev, ...patch } : prev))}
-            data={data}
-            editingId={null}
-          />
+          <fieldset disabled={creating} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+            <MeetingFormFields
+              value={form}
+              onChange={(patch) => setForm((prev) => (prev ? { ...prev, ...patch } : prev))}
+              data={data}
+              editingId={null}
+            />
+          </fieldset>
         )}
       </Drawer>
 

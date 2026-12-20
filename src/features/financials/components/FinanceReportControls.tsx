@@ -1,3 +1,4 @@
+import { Segmented } from "@/components/primitives";
 import type { ReactNode } from "react";
 import type { FundFilter } from "../lib/ledgerReports";
 
@@ -20,19 +21,7 @@ export function FundFilterChips({
     ...funds.map((fund) => ({ id: String(fund._id) as FundFilter, label: fund.name })),
   ];
   return (
-    <div className="finance-chips" role="group" aria-label="Filter by fund">
-      {options.map((option) => (
-        <button
-          key={option.id}
-          type="button"
-          className={`finance-chip${value === option.id ? " is-active" : ""}`}
-          aria-pressed={value === option.id}
-          onClick={() => onChange(option.id)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
+    <Segmented<FundFilter> className="finance-chips" aria-label="Filter by fund" value={value} onChange={onChange} items={options} />
   );
 }
 

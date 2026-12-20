@@ -24,7 +24,8 @@ export type RecorderState = {
   meetingId?: string;
   meetingTitle?: string;
   startedAt?: number;
-  /** Seconds recorded so far, excluding nothing (there is no pause). */
+  paused?: boolean;
+  /** Seconds of audio, excluding time on pause. */
   elapsed: number;
   /** 0..1, the louder of the two inputs. */
   level: number;
@@ -43,7 +44,7 @@ export type RecorderState = {
   recovered?: boolean;
 };
 
-const IDLE: RecorderState = { phase: "idle", elapsed: 0, level: 0, sharedAudio: false };
+const IDLE: RecorderState = { phase: "idle", paused: false, elapsed: 0, level: 0, sharedAudio: false };
 let state: RecorderState = IDLE;
 const listeners = new Set<() => void>();
 
@@ -117,6 +118,7 @@ function onVisibility() {
 }
 
 type Session = {
+  clock: { pausedAt: number | null; skipped: number };
   recorder: MediaRecorder;
   streams: MediaStream[];
   context: AudioContext;
@@ -188,6 +190,8 @@ export async function startMeetingRecording(input: { meetingId: string; meetingT
   }
   const chunks: Blob[] = [];
   const startedAt = Date.now();
+  const clock = { pausedAt: null as number | null, skipped: 0 };
+  const elapsed = () => Math.max(0, Math.floor(((clock.pausedAt ?? Date.now()) - startedAt - clock.skipped) / 1000));
   const stash: StashMeta = {
     id: `${input.meetingId}:${startedAt}`,
     meetingId: input.meetingId,
@@ -203,7 +207,7 @@ export async function startMeetingRecording(input: { meetingId: string; meetingT
     if (!event.data.size) return;
     chunks.push(event.data);
     const now = Date.now();
-    void stashChunk({ ...stash, updatedAt: now, elapsed: Math.floor((now - startedAt) / 1000) }, seq++, event.data);
+    void stashChunk({ ...stash, updatedAt: now, elapsed: elapsed() }, seq++, event.data);
   };
   // A recorder error keeps what was recorded: stop and hand the file on.
   recorder.onerror = () => {
@@ -231,11 +235,11 @@ export async function startMeetingRecording(input: { meetingId: string; meetingT
       for (const value of buffer) peak = Math.max(peak, Math.abs(value - 128) / 128);
       level = Math.max(level, peak);
     }
-    set({ elapsed: Math.floor((Date.now() - startedAt) / 1000), level });
+    set({ elapsed: elapsed(), level: clock.pausedAt === null ? level : 0 });
   }, 200);
   // A chunk every few seconds, each written to the stash: a crash loses only the last few seconds.
   recorder.start(5_000);
-  session = { recorder, streams, context, chunks, timer, extension, mimeType: stash.mimeType };
+  session = { clock, recorder, streams, context, chunks, timer, extension, mimeType: stash.mimeType };
   document.addEventListener("visibilitychange", onVisibility);
   void holdWakeLock();
   set({ phase: "recording", startedAt, sharedAudio: streams.length > 1, notice, stashId: stash.id });
@@ -247,6 +251,23 @@ function endSession(current: Session) {
   void current.context.close().catch(() => undefined);
   document.removeEventListener("visibilitychange", onVisibility);
   releaseWakeLock();
+}
+
+/** Keep the original stream and recovery timeline while pausing the encoder. */
+export function toggleRecordingPause() {
+  if (!session || state.phase !== "recording") return;
+  const { recorder, clock } = session;
+  if (recorder.state === "recording") {
+    recorder.requestData();
+    recorder.pause();
+    clock.pausedAt = Date.now();
+    set({ paused: true, level: 0 });
+  } else if (recorder.state === "paused" && clock.pausedAt !== null) {
+    recorder.resume();
+    clock.skipped += Date.now() - clock.pausedAt;
+    clock.pausedAt = null;
+    set({ paused: false });
+  }
 }
 
 /** Stops and returns the recorded file (also kept in the state until taken). */

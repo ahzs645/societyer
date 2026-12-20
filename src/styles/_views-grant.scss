@@ -53,14 +53,6 @@
   padding-right: 2px;
 }
 
-.grant-edit-aside__label {
-  font-size: token('fs-xxs');
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: token('text-tertiary');
-}
-
 .grant-edit-workbench {
   display: grid;
   gap: token('s-3');
@@ -93,8 +85,8 @@
 
 .grant-edit-workbench__links a {
   @include inline-flex-center;
-  min-height: 28px;
-  padding: 4px 8px;
+  min-height: token(control-h-action);
+  padding: token(s-1) token(s-2);
   border: 1px solid token('border');
   border-radius: token('r-sm');
   background: token('bg-base');
@@ -251,32 +243,28 @@
 
 .grant-dossier-stack {
   display: grid;
-  gap: 12px;
-  margin: 0 0 16px;
+  gap: token(s-3);
+  margin: 0 0 token(s-4);
   min-width: 0;
 }
 
 .grant-dossier-stack--compact {
-  gap: 10px;
+  gap: token(s-2);
 }
 
 .grant-dossier-stack--compact section {
-  padding: 10px;
+  padding: token(s-3);
 }
 
 .grant-dossier-tabs {
   min-width: 0;
 }
 
-.grant-dossier-tabs__nav {
+.grant-dossier-tabs > .tabs {
   margin-bottom: token('s-3');
   position: sticky;
   top: 0;
   z-index: 2;
-}
-
-.grant-dossier-tabs__nav .tab {
-  background: transparent;
 }
 
 .grant-project-timeline {
@@ -494,7 +482,7 @@
 .grant-requirement-evidence__summary {
   @include flex-between;
   gap: 8px;
-  min-height: 34px;
+  min-height: token(control-h-action);
   min-width: 0;
   border: 1px solid token('border');
   border-radius: token('r-sm');
@@ -673,40 +661,21 @@
   font-size: token('fs-xs');
 }
 
-.segmented-control {
-  @include inline-flex-center;
-  padding: 2px;
-  border: 1px solid token('border');
-  border-radius: token('r-sm');
-  background: token('bg-muted');
+.grant-source-library__head,
+.grant-source-library__head .card__title,
+.grant-source-library__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: token('s-2');
 }
 
-.segmented-control__item {
-  @include inline-flex-center;
-  gap: 5px;
-  min-height: 26px;
-  padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: calc(token('r-sm') - 2px);
-  background: transparent;
-  color: token('text-secondary');
-  font: inherit;
-  font-size: token('fs-sm');
-  cursor: pointer;
-  transition: background token('anim-fast') token('anim-ease'), color token('anim-fast') token('anim-ease'), border-color token('anim-fast') token('anim-ease');
+.grant-source-library__head {
+  justify-content: space-between;
+  margin-bottom: token('s-3');
+  .muted { font-size: token('fs-sm'); font-weight: normal; }
 }
-
-.segmented-control__item:hover:not(.is-active) {
-  color: token('text-primary');
-  background: token('bg-hover-alpha');
-}
-
-.segmented-control__item.is-active {
-  color: token('text-primary');
-  background: token('bg-panel');
-  border-color: token('border-strong');
-  box-shadow: token('shadow-sm');
-}
+.grant-source-library__actions > .segmented { align-self: center; }
 
 .grant-edit-grid--2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -736,14 +705,7 @@
 }
 
 @media (max-width: 760px) {
-  .grant-dossier-tabs__nav {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-  }
-
-  .grant-dossier-tabs__nav .tab {
-    flex: 0 0 auto;
-  }
+  .grant-edit-section { padding: token(s-3); }
 
   .grant-edit-grid--2,
   .grant-edit-grid--3,
@@ -755,6 +717,21 @@
   .pdf-layout {
     grid-template-columns: 1fr;
   }
+}
+
+// The drawer can stay narrow beside a desktop register. Size field rows
+// against its available width, and let the drawer provide the outer frame.
+.grant-edit-layout--drawer {
+  grid-template-columns: minmax(0, 1fr);
+  .grant-edit-section { padding: 0; border: 0; background: transparent; }
+  .grant-edit-section + .grant-edit-section {
+    border-top: 1px solid token(border);
+    padding-top: token(s-4);
+  }
+  .grant-edit-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  }
+  .grant-edit-section__body .field { margin-bottom: 0; }
 }
 
 /* Budget line editor rows (OrganizationHistory). On phones the 4-column grid

@@ -272,7 +272,7 @@
 .receipt-inbox__list { display: flex; flex-direction: column; gap: token(s-2); margin: token(s-3) 0 0; padding: 0; list-style: none; }
 // Linked and discarded receipts load a page at a time; "Show more" sits under the last page.
 .receipt-inbox__more-row { display: flex; justify-content: center; padding: token(s-2) 0; }
-.receipt-inbox__more-row .btn-action { min-height: 44px; }
+
 .receipt-inbox__more { margin: token(s-2) 0 0; font-size: var(--fs-sm); }
 .receipt-inbox__item {
   display: grid;
@@ -359,21 +359,25 @@
 .spend-budgets-card { margin-top: token(s-3); }
 // "Spent this cycle" in the shared record table: the figures over a progress bar.
 .spend-budgets-table__spend { min-width: 0; }
-.spend-budgets-table__spend .progress { margin: 4px 0 0; }
+.spend-budgets-table__spend .progress { margin: token(s-1) 0 0; }
 .spend-budgets-table__figures { display: flex; align-items: baseline; gap: 0 token(s-1); font-size: token(fs-sm); white-space: nowrap; strong { margin-left: auto; } }
 
-.spend-budget-drawer__people { display: flex; flex-wrap: wrap; align-items: center; gap: token(s-1); }
+.spend-budget-drawer__people { display: flex; flex-wrap: wrap; align-items: center; gap: token(s-2); }
 .spend-budget-drawer__person {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  min-height: token(control-h-action);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  gap: token(s-1);
+  > .btn { flex: none; }
   padding: 0 0 0 token(s-2);
   border: 1px solid token(border);
   border-radius: token(r-pill);
   font-size: token(fs-sm);
 }
 
-.spend-budget-detail__hero { display: flex; align-items: center; justify-content: space-between; gap: token(s-2); margin-bottom: token(s-2); }
+.spend-budget-detail__hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: token(s-2); margin-bottom: token(s-2); }
 .spend-budget-detail__window { margin: token(s-2) 0 token(s-3); font-size: token(fs-sm); }
 .spend-budget-detail__over { color: token(danger); }
 .spend-budget-detail__claims {

@@ -4,13 +4,8 @@ import { Modal } from "../../components/Modal";
 import { TaskScopeBar, taskScopeLabel } from "./TaskScopeBar";
 import { TASK_GROUP_OPTIONS, type TaskGroupBy, type TaskScope } from "./taskModel";
 
-/**
- * Phones: the Tasks page's register switch (Current / History), scopes and
- * "Group by" fold into one compact summary button — "Current · All · Status"
- * — that opens a sheet holding those controls, so the list starts near the
- * top of the screen instead of under four rows of controls. The sheet also
- * lists the saved views, so one sheet answers "which tasks am I looking at".
- */
+/** Simple view and phones share the same task controls in a dialog.
+ * Phones also list saved views here for easier access. */
 export type TaskSavedViewChoice = {
   views: { id: string; name: string }[];
   currentId: string | null;

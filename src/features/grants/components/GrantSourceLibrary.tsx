@@ -1,3 +1,4 @@
+import { Segmented } from "@/components/primitives";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
@@ -75,31 +76,21 @@ export function GrantSourceLibrarySection({
   return (
     <>
       <section className="grant-source-library" aria-labelledby="grant-source-library-title">
-        <div className="section-title" style={{ marginBottom: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Globe2 size={14} />
-            <h2 id="grant-source-library-title" style={{ fontSize: 16, margin: 0 }}>
-              Source library
-            </h2>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <span className="muted">{sourceLibrary === undefined ? "Loading sources..." : `${sourceRows.length} sources`}</span>
-            <div className="segmented-control" aria-label="Source library view">
-              <button
-                className={viewMode === "cards" ? "segmented-control__item is-active" : "segmented-control__item"}
-                onClick={() => setViewMode("cards")}
-                type="button"
-              >
-                <LayoutGrid size={12} /> Cards
-              </button>
-              <button
-                className={viewMode === "table" ? "segmented-control__item is-active" : "segmented-control__item"}
-                onClick={() => setViewMode("table")}
-                type="button"
-              >
-                <Table2 size={12} /> Table
-              </button>
-            </div>
+        <div className="grant-source-library__head">
+          <h2 id="grant-source-library-title" className="card__title">
+            <Globe2 size={14} aria-hidden="true" /> Source library
+            <span className="muted">{sourceLibrary === undefined ? "Loading sources…" : `${sourceRows.length} sources`}</span>
+          </h2>
+          <div className="grant-source-library__actions">
+            <Segmented<"cards" | "table">
+              aria-label="Source library view"
+              value={viewMode}
+              onChange={setViewMode}
+              items={[
+                { id: "cards", label: "Cards", icon: <LayoutGrid size={14} aria-hidden="true" /> },
+                { id: "table", label: "Table", icon: <Table2 size={14} aria-hidden="true" /> },
+              ]}
+            />
             <button
               className="btn btn--ghost btn--sm"
               onClick={() =>

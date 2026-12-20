@@ -140,7 +140,7 @@ export function VendorT4aSection({ societyId, vendor, canWrite }: { societyId: s
             </Field>
           </div>
           {draft.recipientType === "individual" ? (
-            <div className="register-field-row">
+            <div className="register-field-row mobile-pair">
               <Field label="Given name" hint="As on the person's SIN record."><input className="input" value={draft.givenName} maxLength={60} onChange={(event) => setDraft({ ...draft, givenName: event.target.value })} disabled={busy} /></Field>
               <Field label="Surname"><input className="input" value={draft.surname} maxLength={60} onChange={(event) => setDraft({ ...draft, surname: event.target.value })} disabled={busy} /></Field>
             </div>

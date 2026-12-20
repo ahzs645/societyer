@@ -219,7 +219,7 @@ export function BylawRulesPage() {
         title={docs.isSociety ? "Bylaw rules" : docs.bcCompany ? "Governance rules" : `${docs.bylawsTitle.replace(/s$/, "")} rules`}
         icon={<Scale size={16} />}
         iconColor="purple"
-        subtitle="Rules derived from the operative bylaws or articles."
+        description="Rules derived from the operative bylaws or articles."
         info={<p>Configure rules derived from the operative bylaws or articles. Draft baselines require review; workspace roles do not establish legal voting rights.</p>}
         actions={
           <>

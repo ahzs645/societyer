@@ -23,7 +23,7 @@
 
 .agreement-form__row {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 2fr) minmax(10rem, 1fr) auto;
   gap: 6px;
   align-items: center;
 }
@@ -100,14 +100,13 @@
 }
 
 @media (max-width: 760px) {
-  .agreement-form__row,
-  .agreement-form__row--3,
-  .agreement-form__row--4 {
+  .agreement-form__row {
     grid-template-columns: minmax(0, 1fr) auto;
+    gap: token(s-2);
 
-    > :not(:first-child):not(:last-child) {
-      grid-column: 1 / -1;
-    }
+    // Put Remove beside the last control, even when an error follows.
+    > :not(.btn):not(:has(+ .btn)) { grid-column: 1 / -1; }
+    > .btn { grid-column: 2; }
   }
 
   .agreement-detail__rows {

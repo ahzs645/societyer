@@ -51,8 +51,7 @@
   position: relative;
 }
 
-// The picker's pill is the search field's height (28px: 1px border, 1px
-// inset, 24px button) so the toolbar's leading controls line up.
+// The picker has a 1px border and 1px inset on each side.
 .record-table__view-switcher:first-child {
   background: token('bg-secondary');
   border: 1px solid token('border-color-medium');
@@ -64,7 +63,8 @@
 .record-table__toolbar-button {
   @include inline-flex-center;
   gap: 6px;
-  height: 24px;
+  height: token('control-h-action');
+  justify-content: center;
   padding: 0 8px;
   font-size: token('fs-sm');
   color: token('text-primary');
@@ -79,6 +79,9 @@
   }
 }
 
+:where(.record-table__view-switcher:first-child) > .record-table__view-button {
+  height: calc(#{token('control-h-action')} - 4px);
+}
 .record-table__view-button {
   border-radius: token('r-pill');
   font-weight: token('fw-medium');
@@ -211,7 +214,7 @@
 .record-table__search {
   @include inline-flex-center;
   gap: 4px;
-  height: 28px;
+  height: token('control-h-action');
   padding: 0 10px;
   border: 1px solid token('border-color-medium');
   border-radius: token('r-pill');
@@ -338,37 +341,6 @@
 
 .record-table__menu--wide {
   min-width: 240px;
-}
-
-.record-table__segmented {
-  @include inline-flex-center;
-  height: 28px;
-  padding: 2px;
-  border: 1px solid token('border-color-medium');
-  border-radius: token('r-sm');
-  background: token('bg-secondary');
-
-  button {
-    @include inline-flex-center;
-    justify-content: center;
-    width: 24px;
-    height: 22px;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: token('text-tertiary');
-    cursor: pointer;
-
-    &:hover {
-      color: token('text-primary');
-      background: token('bg-transparent-light');
-    }
-
-    &.is-active {
-      color: token('accent');
-      background: token('accent-soft');
-    }
-  }
 }
 
 .record-table__menu-section {
@@ -506,7 +478,16 @@
 
   .record-table__chip {
     flex: none;
-    max-width: none;
+    // Never make the user scroll across a long value to reach its ×.
+    max-width: 100%;
+    min-height: token(control-h-touch);
+  }
+  .record-table__chip-label { align-self: stretch; }
+  .record-table__chip-clear { min-height: token(control-h-touch); }
+  &:has(> .record-table__chip:only-child) {
+    padding-right: 0;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 }
 
@@ -2139,7 +2120,7 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
  * the primary footer action opens the full record page. */
 .record-side-panel .drawer__head {
   min-height: 64px;
-  padding: 10px 12px;
+  padding: token(s-3);
 }
 
 .record-side-panel__identity {
@@ -2172,9 +2153,12 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
 
   strong,
   small {
+    display: -webkit-box;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
   }
 
   strong {
@@ -2185,7 +2169,7 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
 
   small {
     color: token('text-tertiary');
-    font-size: 11px;
+    font-size: token(fs-xs);
   }
 }
 
@@ -2195,43 +2179,13 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
 }
 
 .record-side-panel__tabs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-height: 38px;
-  padding: 0 10px;
-  overflow-x: auto;
-  border-bottom: 1px solid token('border');
+  margin: token(s-3);
 
-  button {
-    display: inline-flex;
-    align-items: center;
-    flex: 0 0 auto;
-    gap: 5px;
-    align-self: stretch;
-    padding: 0 9px;
-    color: token('text-secondary');
-    background: transparent;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    cursor: pointer;
-    font: inherit;
-    font-size: 12px;
-
-    &:hover {
-      color: token('text-primary');
-      background: token('bg-hover');
-    }
-
-    &.is-active {
-      color: token('text-primary');
-      border-bottom-color: token('text-primary');
-    }
-  }
+  .tabs { margin: 0; }
 }
 
 .record-side-panel__widget {
-  margin: 12px;
+  margin: token(s-3);
   overflow: hidden;
   background: token('bg-panel');
   border: 1px solid token('border');
@@ -2239,9 +2193,9 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
 
   h3 {
     margin: 0;
-    padding: 10px 12px;
+    padding: token(s-3);
     color: token('text-primary');
-    font-size: 12px;
+    font-size: token(fs-sm);
     font-weight: 600;
     border-bottom: 1px solid token('border');
   }
@@ -2265,11 +2219,11 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
 
 .record-side-panel__field {
   display: grid;
-  grid-template-columns: 20px minmax(88px, 118px) minmax(0, 1fr) 22px;
+  grid-template-columns: 20px minmax(88px, 118px) minmax(0, 1fr) 24px;
   align-items: center;
-  min-height: 36px;
-  gap: 8px;
-  padding: 5px 12px;
+  min-height: token(row-h-compact);
+  gap: token(s-2);
+  padding: 5px token(s-3);
   border-bottom: 1px solid token('border-color-light');
   font-size: 12px;
 
@@ -2298,9 +2252,8 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
 
 .record-side-panel__field-label {
   overflow: hidden;
-  color: token('text-secondary');
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: token(text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .record-side-panel__field-value {
@@ -2309,9 +2262,9 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
   min-width: 0;
   min-height: 24px;
   overflow: hidden;
-  color: token('text-primary');
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: token(text-primary);
+  overflow-wrap: anywhere;
+  white-space: normal;
 
   &:focus-visible {
     border-radius: 4px;
@@ -2320,12 +2273,18 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
   }
 }
 
-/* Inline (mobile) edit mode: the editor replaces the display value in the
- * same grid slot, so it cannot drift when the keyboard pans the viewport. */
+/* An inline editor gets the whole row on a phone, including the space
+ * normally taken by the label. The field name stays above it. */
+.record-side-panel__field--editing {
+  .record-side-panel__field-label { grid-column: 2 / -1; }
+}
 .record-side-panel__field-value--editing {
+  grid-column: 1 / -1;
   overflow: visible;
+  padding-bottom: token(s-1);
 
   .record-cell__input {
+    min-height: token(control-h-action);
     height: auto;
   }
 
@@ -2338,8 +2297,8 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   color: token('text-tertiary');
   background: token('bg-panel');
@@ -2380,19 +2339,37 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
 }
 
 .record-side-panel__footer {
-  justify-content: space-between !important;
-  padding: 8px 10px !important;
+  container: preview-footer / inline-size;
+  justify-content: space-between;
+  align-items: center;
+  padding: token(s-3);
 }
 
-.record-side-panel__options,
-.record-side-panel__open {
-  min-height: 28px;
-  font-size: 12px;
+.record-side-panel__footer > .record-panel__nav {
+  flex: none;
+  margin-inline-end: auto;
+}
+
+.record-side-panel__footer > .record-side-panel__open,
+.record-side-panel__footer > .record-side-panel__options {
+  min-height: token(control-h-action);
+}
+
+@container preview-footer (max-width: 460px) {
+  .record-side-panel__open kbd { display: none; }
+
+  .record-panel__nav ~ .record-side-panel__options {
+    width: token(control-h-action);
+    padding: 0;
+
+    > span { display: none; }
+  }
+}
+@container preview-footer (max-width: 365px) {
+  .record-panel__nav .record-panel__position { display: none; }
 }
 
 .record-side-panel__open {
-  margin-left: auto;
-
   kbd {
     margin-left: 6px;
     color: currentColor;
@@ -2402,26 +2379,30 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
   }
 }
 
-@media (max-width: 760px) {
-  .record-side-panel__widget {
-    margin: 10px;
-  }
-
+@media (pointer: coarse), (max-width: 760px) {
   .record-side-panel__field {
-    grid-template-columns: 18px minmax(80px, 105px) minmax(0, 1fr) 22px;
-    padding-inline: 10px;
+    grid-template-columns: 16px minmax(68px, 33%) minmax(0, 1fr) token(control-h-touch-icon);
+    min-height: token(tap-target);
+    padding-inline: token(s-2);
   }
 
   .record-side-panel__field-edit {
+    @include tap-area;
+    position: relative;
+    width: token(control-h-touch-icon);
+    height: token(control-h-touch-icon);
     opacity: 1;
   }
+}
 
+@media (max-width: 760px) {
   .record-side-panel__footer > * {
     flex: 0 0 auto;
   }
 
-  .record-side-panel__open {
-    min-width: 120px;
+  .record-side-panel__footer > .record-side-panel__open {
+    flex-shrink: 1;
+    padding-inline: token(s-2);
   }
 }
 
@@ -2924,6 +2905,19 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
  * and each cell's content is bounded to its column (`--rt-col-size`), since
  * an auto-layout column can't be narrower than its widest content. */
 @media (max-width: 760px) {
+  // Leave the pinned identifier icon in place when scrolling. The other
+  // narrow columns need the width for labels, sort direction and filters.
+  [data-phone-fit] .record-table__header-cell:not(:first-child) .record-table__header-cell-icon {
+    display: none;
+  }
+
+  // A compact touch row is already at the minimum tap size. Roomier
+  // views should still change row height when selected on a phone.
+  .record-table--compact .record-table__cell { height: token('tap-target'); }
+  .record-table--comfortable .record-table__cell {
+    height: calc(#{token('tap-target')} + #{token('s-2')});
+  }
+
   // Let the final field reach the pinned menu without an empty spacer.
   [data-phone-fit][data-row-actions='pinned'] {
     .record-table__fill-head,
@@ -3083,9 +3077,6 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
   .record-table__aggregate-menu button {
     min-height: 40px;
   }
-  .record-table__menu-segmented > button {
-    min-height: 36px;
-  }
   .record-table__header-filter .record-table__value-option {
     min-height: 40px;
   }
@@ -3150,10 +3141,19 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
 }
 .record-table__pager-page { color: token('text-tertiary'); white-space: nowrap; }
 @media (max-width: 560px) {
-  // Phones: the range on its own line, the controls spread under it.
-  .record-table__pager-range { flex: 1 1 100%; text-align: center; }
-  .record-table__pager-controls { flex: 1 1 100%; justify-content: space-between; }
-  .record-table__pager-controls .btn { min-height: 40px; min-width: 44px; }
+  // The nav and buttons carry the full names for assistive technology.
+  // Let long counts wrap the controls as a unit, never squeeze the arrows.
+  .record-table__pager { padding: token('s-1') 0; font-size: token('fs-xs'); }
+  .record-table__pager-noun, .record-table__pager-label { display: none; }
+  .record-table__pager-controls {
+    margin-inline-start: auto;
+    .btn {
+      width: token('tap-target');
+      min-height: token('control-h-action');
+      padding-inline: 0;
+      justify-content: center;
+    }
+  }
 }
 
 /* Rows per page, under the Continuous / Pages choice in the view options. */
@@ -3335,41 +3335,6 @@ $chip-tones: ("blue", "green", "red", "amber", "purple", "teal", "gray", "pink",
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 6px;
   > * { min-width: 0; }
-}
-/* A small segmented control in table menus: a sort direction, Only these /
- * All but these, Any / Yes / No. */
-.record-table__menu-segmented {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  background: token('bg-subtle');
-  border-radius: token('r-sm');
-
-  > button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    flex: 1 1 0;
-    min-height: 24px;
-    padding: 0 8px;
-    font: inherit;
-    font-size: 12px;
-    font-weight: 500;
-    white-space: nowrap;
-    color: token('text-secondary');
-    background: transparent;
-    border: 0;
-    border-radius: 4px;
-    cursor: pointer;
-    &:hover { color: token('text-primary'); }
-    &[aria-pressed='true'] {
-      color: token('accent');
-      background: token('bg-panel');
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
-    }
-  }
 }
 .record-table__header-filter-count {
   flex: none;

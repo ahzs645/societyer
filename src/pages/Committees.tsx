@@ -1,3 +1,6 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { useRegisterDraft } from "@/features/governance/useRegisterDraft";
+import { useInterfaceMode } from "../hooks/useInterfaceMode";
 import { useMemo, useState } from "react";
 import { COMMITTEE_KIND_OPTIONS } from "../features/committees/CommitteeStructureCard";
 import { useNavigate } from "react-router-dom";
@@ -69,9 +72,9 @@ export function CommitteesPage() {
   ) as Doc<"goals">[] | undefined;
   const create = usePermissionedMutation(api.committees.create, canWrite);
   const toast = useToast();
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<CommitteeForm | null>(null);
-  const [saving, setSaving] = useState(false);
+  const editor = useRegisterDraft<CommitteeForm>("committee details");
+  const { selected: form, setSelected: setForm, saving, setSaving, cancel } = editor;
+  const advanced = useInterfaceMode() === "advanced";
   const [nameError, setNameError] = useState<string | null>(null);
   const [currentViewId, setCurrentViewId] = useState<Doc<"views">["_id"] | undefined>();
   const [filterOpen, setFilterOpen] = useState(false);
@@ -98,9 +101,8 @@ export function CommitteesPage() {
 
   const openNew = () => {
     if (!canWrite) return;
-    setForm({ name: "", description: "", cadence: "Monthly", color: COLORS[0] });
+    void editor.begin({ name: "", description: "", cadence: "Monthly", color: COLORS[0] });
     setNameError(null);
-    setOpen(true);
   };
 
   const save = async () => {
@@ -118,7 +120,7 @@ export function CommitteesPage() {
     setSaving(true);
     try {
       const id = await create({ societyId: society._id, ...form, name });
-      setOpen(false);
+      editor.finish();
       toast.success("Committee created", "Set its quorum, cadence and terms of reference under Body, cadence and mandate.");
       if (id) navigate(`/app/committees/${id}`);
     } catch (error) {
@@ -134,7 +136,7 @@ export function CommitteesPage() {
         title="Committees"
         icon={<UsersIcon size={16} />}
         iconColor="pink"
-        subtitle="Standing and ad-hoc committees."
+        description="Standing and ad-hoc committees."
         info={<p>Standing and ad-hoc committees — each with its own cadence, roster, tasks, and goals. "Build rosters" reads roster sheets in Documents and proposes committee members for review.</p>}
         actions={
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
@@ -226,13 +228,13 @@ export function CommitteesPage() {
       ) : null}
 
       <Drawer
-        open={open}
-        onClose={() => setOpen(false)}
+        open={!!form}
+        onClose={cancel}
         title="New committee"
         footer={
           <>
-            <button className="btn" onClick={() => setOpen(false)}>Cancel</button>
-            <button className="btn btn--accent" disabled={!canWrite || saving} onClick={save}>{saving ? "Creating…" : "Create"}</button>
+            <button className="btn" onClick={cancel} disabled={saving}>Cancel</button>
+            <button className="btn btn--accent" {...recordSaveShortcut} disabled={!canWrite || saving} onClick={save}>{saving ? "Creating…" : "Create"}</button>
           </>
         }
       >
@@ -240,7 +242,7 @@ export function CommitteesPage() {
           <div>
             <Field label="Name" required error={nameError ?? undefined}>
               <input
-                disabled={!canWrite}
+                disabled={!canWrite || saving}
                 className="input"
                 value={form.name}
                 onChange={(event) => { setForm({ ...form, name: event.target.value }); setNameError(null); }}
@@ -248,23 +250,15 @@ export function CommitteesPage() {
             </Field>
             <Field label="Mission">
               <input
-                disabled={!canWrite}
+                disabled={!canWrite || saving}
                 className="input"
                 value={form.mission ?? ""}
                 onChange={(event) => setForm({ ...form, mission: event.target.value })}
               />
             </Field>
-            <Field label="Description">
-              <MarkdownEditor
-                readOnly={!canWrite}
-                rows={4}
-                value={form.description}
-                onChange={(markdown) => setForm({ ...form, description: markdown })}
-              />
-            </Field>
             <Field label="Kind">
               <Select
-                disabled={!canWrite}
+                disabled={!canWrite || saving}
                 value={form.kind ?? ""}
                 onChange={(value) => setForm({ ...form, kind: value || undefined })}
                 options={COMMITTEE_KIND_OPTIONS}
@@ -274,29 +268,40 @@ export function CommitteesPage() {
             </Field>
             <Field label="Cadence">
               <Select
-                disabled={!canWrite}
+                disabled={!canWrite || saving}
                 value={form.cadence}
                 onChange={(value) => setForm({ ...form, cadence: value })}
                 options={CADENCES.map((cadence) => ({ value: cadence, label: cadence }))}
               />
             </Field>
-            <Field label="Cadence notes">
-              <input
-                disabled={!canWrite}
-                className="input"
-                placeholder="e.g. 2nd Tuesday of each month at 6:30pm"
-                value={form.cadenceNotes ?? ""}
-                onChange={(event) => setForm({ ...form, cadenceNotes: event.target.value })}
-              />
-            </Field>
-            <Field label="Color">
-              <ColorPicker
-                disabled={!canWrite}
-                value={form.color}
-                onChange={(color) => setForm({ ...form, color })}
-                palette={COLORS}
-              />
-            </Field>
+            <details className="form-details" open={advanced}>
+              <summary>Description, cadence notes and color</summary>
+              <Field label="Description">
+                <MarkdownEditor
+                  readOnly={!canWrite || saving}
+                  rows={4}
+                  value={form.description}
+                  onChange={(markdown) => setForm({ ...form, description: markdown })}
+                />
+              </Field>
+              <Field label="Cadence notes">
+                <input
+                  disabled={!canWrite || saving}
+                  className="input"
+                  placeholder="e.g. 2nd Tuesday of each month at 6:30pm"
+                  value={form.cadenceNotes ?? ""}
+                  onChange={(event) => setForm({ ...form, cadenceNotes: event.target.value })}
+                />
+              </Field>
+              <Field label="Color">
+                <ColorPicker
+                  disabled={!canWrite || saving}
+                  value={form.color}
+                  onChange={(color) => setForm({ ...form, color })}
+                  palette={COLORS}
+                />
+              </Field>
+            </details>
           </div>
         )}
       </Drawer>

@@ -9,7 +9,7 @@ import { useUrlTab } from "../hooks/useUrlTab";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { Badge, Drawer, Field, InspectorNote } from "../components/ui";
 import { Checkbox } from "../components/Controls";
-import { Tabs } from "../components/primitives";
+import { Segmented } from "../components/primitives";
 import { PersonPicker, useDirectoryPeople } from "../components/PersonPicker";
 import { CombinedPeopleView, type BoardRecord } from "../features/people/CombinedPeopleView";
 import { eligibilityScopeFor, roleHolderEligibility, sharedOfficeWarnings } from "../../shared/registerValidation";
@@ -340,7 +340,7 @@ export function RoleHoldersPage() {
         title={corporationWorkspace ? "Corporation people" : "Role-holder register"}
         icon={<UsersRound size={16} />}
         iconColor="blue"
-        subtitle={corporationWorkspace ? "Directors, officers, shareholders and controllers." : "Every governance role, with full history."}
+        description={corporationWorkspace ? "Directors, officers, shareholders and controllers." : "Every governance role, with full history."}
         info={
           <>
             {corporationWorkspace && <p>By person groups roles linked to the same profile. Open a name to see terms and appointments. Use By record to edit individual entries, review changes, or export the register.</p>}
@@ -366,10 +366,16 @@ export function RoleHoldersPage() {
         }
       />
 
-      {corporationWorkspace && <Tabs value={view} onChange={setView} ariaLabel="Corporation people view" items={[
-        { id: "combined", label: "By person" },
-        { id: "records", label: "By record" },
-      ]} />}
+      {corporationWorkspace && (
+        <div style={{ marginBottom: "var(--s-4)" }}>
+          <Segmented
+            value={view}
+            onChange={setView}
+            aria-label="Corporation people view"
+            items={[{ id: "combined", label: "By person" }, { id: "records", label: "By record" }]}
+          />
+        </div>
+      )}
       {!can("settings:read") && <p className="muted">Controller records require additional workspace access and are omitted from this view. The visible register is not a complete controller register.</p>}
       {combined ? (
         <CombinedPeopleView
@@ -556,7 +562,7 @@ export function RoleHoldersPage() {
               <OptionSelect label="Role type" setName="representativeTypes" value={draft.roleType ?? ""} onChange={(value) => setDraft({ ...draft, roleType: value })} />
               <OptionSelect label="Status" setName="roleHolderStatuses" value={draft.status ?? ""} onChange={(value) => setDraft({ ...draft, status: value })} />
             </div>
-            <div className="grid two">
+            <div className="grid two mobile-pair">
               <Field label="First name"><input className="input" value={draft.firstName ?? ""} onChange={(e) => setDraft({ ...draft, firstName: e.target.value })} /></Field>
               <Field label="Last name"><input className="input" value={draft.lastName ?? ""} onChange={(e) => setDraft({ ...draft, lastName: e.target.value })} /></Field>
             </div>
@@ -580,7 +586,7 @@ export function RoleHoldersPage() {
               </Field>
               <Field label="Stated pronouns (override gender)"><input className="input" placeholder="e.g. they/them, xe/xir" value={draft.pronouns ?? ""} onChange={(e) => setDraft({ ...draft, pronouns: e.target.value })} /></Field>
             </div>
-            <div className="grid two">
+            <div className="grid two mobile-pair">
               <Field label="Start date"><DatePicker value={draft.startDate ?? ""} onChange={(value) => setDraft({ ...draft, startDate: value })} /></Field>
               <Field label="End date"><DatePicker value={draft.endDate ?? ""} onChange={(value) => setDraft({ ...draft, endDate: value })} /></Field>
             </div>
@@ -1286,7 +1292,7 @@ export function RightsLedgerPage() {
         title={corporationWorkspace ? "Share register" : "Membership classes"}
         icon={<Scale size={16} />}
         iconColor="purple"
-        subtitle={corporationWorkspace ? "Share classes, holdings and transfers." : "Membership classes, holdings and transfers."}
+        description={corporationWorkspace ? "Share classes, holdings and transfers." : "Membership classes, holdings and transfers."}
         info={
           <p>
             {corporationWorkspace
@@ -1890,7 +1896,7 @@ export function TemplateEnginePage() {
         title="Template engine"
         icon={<BookTemplate size={16} />}
         iconColor="green"
-        subtitle="Templates, precedents and the drafts made from them."
+        description="Templates, precedents and the drafts made from them."
         info={
           <p>
             Templates, precedents (reusable document bundles) and the package runs, drafts and signers generated from
@@ -2211,7 +2217,7 @@ export function FormationMaintenancePage() {
         title="Formation and maintenance"
         icon={<Landmark size={16} />}
         iconColor="orange"
-        subtitle="Formation paperwork and annual upkeep."
+        description="Formation paperwork and annual upkeep."
         info={
           <>
             <p>

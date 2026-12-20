@@ -1,3 +1,4 @@
+import { FinanceFormDrawer } from "../components/FinanceFormDrawer";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "convex/react";
@@ -9,7 +10,7 @@ import { useSociety } from "@/hooks/useSociety";
 import { isLocalDataRuntime } from "@/lib/staticRuntime";
 import { useConfirm } from "@/components/Modal";
 import { useToast } from "@/components/Toast";
-import { Badge, Drawer, EmptyState, InspectorNote, type ToneVariant } from "@/components/ui";
+import { Badge, EmptyState, InspectorNote, type ToneVariant } from "@/components/ui";
 import { RecordPanel } from "@/platform/record-engine";
 import { StatusQuickFilter } from "../components/StatusQuickFilter";
 import { Money } from "@/components/Money";
@@ -100,7 +101,7 @@ export function RecurringSchedulesPage() {
       title="Recurring schedules"
       icon={<Repeat size={16} />}
       iconColor="green"
-      subtitle="Entries, bills and reimbursements made on a schedule."
+      description="Entries, bills and reimbursements made on a schedule."
       actions={canWrite && <button className="btn-action btn-action--primary" disabled={!data} onClick={() => setEditing("new")}><Plus size={12} aria-hidden="true" /> New schedule</button>}
     />
     <BooksNav />
@@ -134,11 +135,9 @@ export function RecurringSchedulesPage() {
       emptyState={<EmptyState icon={<Repeat size={20} />} title={tab === "all" ? "No schedules yet" : `No ${TAB_LABEL[tab].toLowerCase()} schedules`} description="Repeat a journal entry, a bill, a reimbursement or a prepaid spread weekly, every two weeks, monthly, every 3 months or yearly." action={canWrite && tab !== "ended" ? <button type="button" className="btn btn--sm btn--accent" onClick={() => setEditing("new")}><Plus size={12} aria-hidden="true" /> New schedule</button> : undefined} />}
     />
     {open && !editorKey && <SchedulePanel row={open} currency={data?.currency ?? "CAD"} canWrite={canWrite} onClose={() => setParam({ schedule: null })} onEdit={() => setEditing(open._id)} />}
-    {data && editorKey && <Drawer open onClose={closeEditor} title={editSchedule ? `Edit ${editSchedule.name}` : "New recurring schedule"} size="wide" className="schedule-editor">
-      <ScheduleEditor key={editorKey} societyId={society._id} currency={data.currency} data={data}
+    {data && editorKey && <ScheduleEditor key={editorKey} societyId={society._id} currency={data.currency} data={data}
         initialKind={editorKey === "new-reimbursement" ? "reimbursement" : "journal"}
-        schedule={editSchedule} onClose={closeEditor} />
-    </Drawer>}
+        schedule={editSchedule} onClose={closeEditor} />}
   </div>;
 }
 
@@ -266,8 +265,12 @@ function ScheduleEditor({ societyId, currency, data, schedule, initialKind, onCl
     try { preview = spreadCents(readCents(total), count); } catch { /* Incomplete amount. */ }
   }
   const accounts = data.accounts.filter((account) => account.currency === currency);
-  return <div className="finance-workflow">
-    <form className="finance-workflow__stack" onSubmit={(event) => {
+  return <FinanceFormDrawer
+    title={schedule ? `Edit ${schedule.name}` : "New recurring schedule"}
+    wide className="schedule-editor" formClassName="finance-workflow"
+    draft={{ kind, claimant, end, from, to, total, count, lines }}
+    onClose={onClose} submitLabel="Save schedule" busy={busy} disabled={!canWrite}
+    onSubmit={(event) => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       const value = (name: string) => String(fields.get(name) ?? "");
@@ -302,6 +305,7 @@ function ScheduleEditor({ societyId, currency, data, schedule, initialKind, onCl
         onClose();
       });
     }}>
+    <div className="finance-workflow__stack">
       <div className="finance-workflow__grid">
         <label>Schedule name<input name="name" required maxLength={120} defaultValue={schedule?.name} /></label>
         <label>Schedule type<select value={kind} disabled={Boolean(schedule)} onChange={(event) => {
@@ -372,11 +376,7 @@ function ScheduleEditor({ societyId, currency, data, schedule, initialKind, onCl
         })}
         {lines.length < 50 && <div className="finance-workflow__actions"><button className="btn" type="button" onClick={() => setLines((current) => [...current, blankLine(Math.max(...current.map((line) => line.key)) + 1)])}>Add line</button></div>}
       </>}
-      <div className="finance-workflow__actions">
-        <button className="btn btn--accent" disabled={busy}>Save schedule</button>
-        <button className="btn" type="button" disabled={busy} onClick={onClose}>Cancel</button>
-      </div>
       {feedback}
-    </form>
-  </div>;
+    </div>
+  </FinanceFormDrawer>;
 }

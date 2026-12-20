@@ -21,7 +21,7 @@
 @use "layout-workbench"; // workbench, page column, inspector panel, bottom nav
 
 // Page chrome (split from the former monolithic _chrome.scss — original order).
-@use "chrome-controls"; // action buttons, pills, icon tiles, view bar, filter chips
+@use "chrome-controls"; // pills, icon tiles, view bar, filter chips
 @use "chrome-buttons-cards"; // popovers, buttons, badges, chips, cards, settings shell
 @use "chrome-stat"; // stat grid, accounting lines
 @use "chrome-society"; // society onboarding/create, address fields, doc tables
@@ -202,4 +202,7 @@
 @use "payroll-self-service"; // payroll self-service: run statements, T4 employee copies, pay page access, the employee pay page
 @use "record-panel"; // the shared record side panel (RecordPanel): header, sections, footer with previous / next
 @use "hide-amounts"; // Hide amounts: masks money on screen for screen sharing, the eye switch and its indicator
+@use "meeting-layout";
 @use "foundations";
+
+@use "field-spacing";

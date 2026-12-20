@@ -172,7 +172,7 @@ export function CommitmentFormFields({
       <Field label="Requirement" required hint="What the contract, policy, grant, or agreement requires the organization to do.">
         <MarkdownEditor rows={4} value={value.requirement} onChange={(markdown) => onChange({ requirement: markdown })} />
       </Field>
-      <div className="row" style={{ gap: 12 }}>
+      <div className="row mobile-pair" style={{ gap: 12 }}>
         <Field label="Category">
           <Select value={value.category} onChange={(v) => onChange({ category: v })} options={COMMITMENT_CATEGORIES.map((c) => ({ value: c, label: c }))} />
         </Field>
@@ -180,7 +180,7 @@ export function CommitmentFormFields({
           <Select value={value.status} onChange={(v) => onChange({ status: v })} options={COMMITMENT_STATUSES.map((s) => ({ value: s, label: s }))} />
         </Field>
       </div>
-      <div className="row" style={{ gap: 12 }}>
+      <div className="row mobile-pair" style={{ gap: 12 }}>
         <Field label="Source review">
           <Select value={value.reviewStatus} onChange={(v) => onChange({ reviewStatus: v })} options={COMMITMENT_REVIEW_STATUSES.map((s) => ({ value: s, label: reviewStatusLabel(s) }))} />
         </Field>

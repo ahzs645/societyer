@@ -280,7 +280,7 @@ export function DividendsPage() {
         title="Dividend declarations"
         icon={<Coins size={16} />}
         iconColor="yellow"
-        subtitle="Declared dividends by share class."
+        description="Declared dividends by share class."
         info={<p>Each declaration records the class, record date, payment date, per-share amount and who is entitled at the record date. A declaration stays a draft until the directors' solvency confirmation is recorded.</p>}
         actions={
           <button className="btn-action btn-action--primary" onClick={openNew} disabled={!canWrite}>

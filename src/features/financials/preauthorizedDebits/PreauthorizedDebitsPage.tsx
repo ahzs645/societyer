@@ -7,7 +7,7 @@ import { useSociety } from "@/hooks/useSociety";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { usePermissionedMutation } from "@/hooks/usePermissionedMutation";
 import { FIELD_TYPES, RecordListTable, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
-import { Drawer, EmptyState } from "@/components/ui";
+import { EmptyState } from "@/components/ui";
 import { Tabs } from "@/components/primitives";
 import { MoreActionsMenu } from "@/components/MoreActionsMenu";
 import { Money } from "@/components/Money";
@@ -162,7 +162,7 @@ export function PreauthorizedDebitsPage() {
         title="Pre-authorized debits"
         icon={<ShieldAlert size={16} />}
         iconColor="orange"
-        subtitle="Vendors allowed to take money from your bank account, and debits to check against what they agreed."
+        description="Vendors allowed to take money from your bank account, and debits to check against what they agreed."
         info={
           <p>
             Record each pre-authorized debit agreement on its vendor: the account it draws on, the most it may take each time,
@@ -297,7 +297,6 @@ export function PreauthorizedDebitsPage() {
         <AgreementPanel agreement={openAgreement} data={data} canWrite={canWrite} onClose={() => setParam({ agreement: null })} onEdit={() => setEditing(openAgreement._id)} />
       )}
       {data && editing && (
-        <Drawer open onClose={() => { setEditing(null); setParam({ new: null }); }} title={editAgreement ? `Change ${editAgreement.vendorName}'s agreement` : "New pre-authorized debit agreement"} className="pad-form-drawer">
           <AgreementForm
             societyId={society._id}
             data={data}
@@ -306,7 +305,6 @@ export function PreauthorizedDebitsPage() {
             onClose={() => { setEditing(null); setParam({ new: null }); }}
             onSaved={(id) => { setEditing(null); setParam({ new: null, tab: "agreements", agreement: id }, false); }}
           />
-        </Drawer>
       )}
     </div>
   );

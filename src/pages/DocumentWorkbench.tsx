@@ -1,3 +1,4 @@
+import { ContextHelp } from "@/components/ContextHelp";
 import { DocumentPreviewButton } from "../components/DocumentFilePreview";
 import {PersonRecordLinks} from "../components/PersonRecordLinks";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -59,7 +60,6 @@ import {
   Link2,
   Lock,
   MessageSquare,
-  PenLine,
   Save,
   ShieldCheck,
   Trash2,
@@ -240,7 +240,7 @@ function DocumentWorkbench({ id }: { id: string | undefined }) {
 
   return (
     <div className="page document-workbench-page">
-      <Link to="/app/documents" className="row muted" style={{ marginBottom: 12, fontSize: "var(--fs-sm)" }}>
+      <Link to="/app/documents" className="row muted" style={{ marginBottom: "var(--s-3)", fontSize: "var(--fs-sm)" }}>
         <ArrowLeft size={12} /> Documents
       </Link>
 
@@ -248,6 +248,7 @@ function DocumentWorkbench({ id }: { id: string | undefined }) {
         title={document.title}
         icon={<FileText size={16} />}
         iconColor="gray"
+        info={<p>Use document signatures for board package acknowledgements, approvals and reimbursement receipts.</p>}
         subtitle={`${documentCategoryLabel(document.category)} · ${document.externalReference ? "linked source document" : fileName ?? "metadata record"}${provenance?.sourceSystem ? ` · from ${sourceSystemLabel(provenance.sourceSystem)}` : ""}`}
         actions={
           <>
@@ -271,7 +272,7 @@ function DocumentWorkbench({ id }: { id: string | undefined }) {
       {permissions.loaded && !canEdit && <p className="muted">Your role can read this document. Document editing permission is required to change review status or comments.</p>}
 
       <div className="document-workbench-layout">
-        <div className="col" style={{ gap: 16, minWidth: 0 }}>
+        <div className="col">
           {document.externalReference ? (
             <ExternalDocumentDetails document={document} canEdit={canEdit} />
           ) : !downloadAvailable && !extractedTextOf(document.content) ? (
@@ -309,7 +310,9 @@ function DocumentWorkbench({ id }: { id: string | undefined }) {
                 <MessageSquare size={14} style={{ verticalAlign: -2, marginRight: 6 }} />
                 Page comments
               </h2>
-              <span className="card__subtitle">Document-level or page-specific notes</span>
+              <span className="card__subtitle">
+                <ContextHelp label="Comment scope">Leave Page blank to comment on the whole document.</ContextHelp>
+              </span>
             </div>
             <div className="card__body col" style={{ gap: 12 }}>
               <div className="structured-minutes-editor__grid">
@@ -393,7 +396,7 @@ function DocumentWorkbench({ id }: { id: string | undefined }) {
           </div>
         </div>
 
-        <div className="col" style={{ gap: 16 }}>
+        <div className="col">
           <div className="card">
             <div className="card__head"><h2 className="card__title">Review status</h2></div>
             <div className="card__body">
@@ -406,7 +409,7 @@ function DocumentWorkbench({ id }: { id: string | undefined }) {
                   onChange={(status) => { void changeReviewStatus(status); }}
                 />
               ) : (
-                <div className="row document-status-buttons" style={{ gap: 6, flexWrap: "wrap" }} role="group" aria-label="Review status">
+                <div className="document-status-buttons" role="group" aria-label="Review status">
                   {DOCUMENT_REVIEW_STATUSES.map((status) => (
                     <button
                       key={status}
@@ -451,19 +454,6 @@ function DocumentWorkbench({ id }: { id: string | undefined }) {
               <Detail label="File">{document.externalReference ? "linked · latest source file" : latest ? `v${latest.version}` : savedOriginal ? "saved original" : document.url ? "external link" : fileName ? "legacy file" : "metadata only"}</Detail>
             </div>
           </div>
-          <div className="card">
-            <div className="card__head">
-              <h2 className="card__title">
-                <PenLine size={14} style={{ verticalAlign: -2, marginRight: 6 }} />
-                Signature flow
-              </h2>
-            </div>
-            <div className="card__body">
-              <p className="muted" style={{ marginTop: 0, fontSize: "var(--fs-sm)" }}>
-                Use this for board package acknowledgements, approval sign-off, or reimbursement receipt certification.
-              </p>
-            </div>
-          </div>
           <SignaturePanel
             societyId={society._id}
             entityType="document"
@@ -485,7 +475,7 @@ function DocumentWorkbench({ id }: { id: string | undefined }) {
 function InCameraDocumentNotice({ document }: { document: { category?: string; meetingId?: string; createdAtISO?: string } }) {
   return (
     <div className="page document-workbench-page">
-      <Link to="/app/documents" className="row muted" style={{ marginBottom: 12, fontSize: "var(--fs-sm)" }}>
+      <Link to="/app/documents" className="row muted" style={{ marginBottom: "var(--s-3)", fontSize: "var(--fs-sm)" }}>
         <ArrowLeft size={12} /> Documents
       </Link>
       <PageHeader
@@ -544,7 +534,6 @@ function SourceDetailsCard({ document, provenance, savedOriginal, latest }: {
     <div className="card document-source-card">
       <div className="card__head">
         <h2 className="card__title"><Link2 size={14} /> Source and content</h2>
-        <span className="card__subtitle">Where this record came from and what was read from it</span>
       </div>
       <div className="card__body col" style={{ gap: 12 }}>
         <dl className="document-facts">
@@ -657,6 +646,10 @@ function DocumentVersionsPanel({ documentId, canEdit }: { documentId: string; ca
           {duplicates.length > 1 ? `${duplicates.length} copies of this file` : "No duplicate copies"}
           {" · "}
           {versions.length > 1 ? `${versions.length} versions` : "no other versions found"}
+          {" "}
+          <ContextHelp label="How copies and versions are found">
+            Societyer compares file contents, source IDs and file names.
+          </ContextHelp>
         </span>
       </div>
       <div className="card__body col" style={{ gap: 12 }}>
@@ -730,9 +723,6 @@ function DocumentVersionsPanel({ documentId, canEdit }: { documentId: string; ca
               </button>
             )}
           </section>
-        )}
-        {duplicates.length <= 1 && versions.length <= 1 && (
-          <p className="muted" style={{ margin: 0 }}>No other copies or versions of this record were found by file contents, source id or file name.</p>
         )}
       </div>
     </div>

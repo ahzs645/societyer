@@ -151,7 +151,7 @@ export function YearEndClosePage() {
     <div className="page page--wide year-end-close">
       <PageHeader
         title="Year-end close"
-        subtitle="Close the year into net assets, review the accountant's adjustments, and hand the books over."
+        description="Close the year into net assets, review the accountant's adjustments, and hand the books over."
         info={
           <>
             <p>The closing entry moves the year's income and expenses into net assets, keeping restricted funds separate. Reports leave it out, so they still show the year's activity.</p>
@@ -483,7 +483,7 @@ function AdjustmentsSection({ societyId, fiscalYear, range }: { societyId: strin
         )}
       </div>
       <div className="card__body">
-        <p className="muted">An adjustment reaches the books only after someone other than the person who proposed it approves it, and it is then posted.</p>
+        <p className="muted">A second person must approve each adjustment before it can be posted to the books.</p>
         {rows === undefined ? (
           <SkeletonRows rows={3} columns={3} />
         ) : visible.length === 0 ? (
@@ -844,7 +844,7 @@ function ChangesSection({ societyId, range }: { societyId: string; range: { star
         <Segmented value={scope} onChange={setScope} items={[{ id: "year", label: "This year" }, { id: "all", label: "Every year" }]} aria-label="Which changes" />
       </div>
       <div className="card__body">
-        <p className="muted">Every change to an entry dated in a period that was already closed, locked or reported, with who made it and why. Corrections should be reversing entries, not edits.</p>
+        <p className="muted">Changes to closed, locked or reported periods show who changed what and why. Use reversing entries for corrections.</p>
         {report === undefined ? (
           <SkeletonRows rows={3} columns={2} />
         ) : rows.length === 0 ? (

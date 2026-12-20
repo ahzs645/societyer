@@ -178,6 +178,7 @@ export const meetingExtensionFields = {
   special: v.optional(v.boolean()),
   // What the meeting keeps (shared/meetingRecordKind.ts). Absent = "minutes".
   recordKind: v.optional(meetingRecordKindValidator),
+  notesTemplate: v.optional(v.string()),
   // The secretary's informal notes (the Notes tab). Separate from `notes`,
   // which holds preparation notes and import provenance remarks.
   workingNotes: v.optional(v.string()),

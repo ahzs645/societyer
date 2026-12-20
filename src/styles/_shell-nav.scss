@@ -97,48 +97,15 @@
 /* Workspace area switcher (All · Governance · Finance) under the brand. */
 .sidebar-area {
   display: flex;
-  gap: 2px;
+  flex-shrink: 0;
   width: calc(#{token('sidebar-w')} - 2 * #{token('s-2')});
   margin: 0 token('s-2') token('s-2');
-  padding: 2px;
-  flex-shrink: 0;
-  border-radius: token('r-md');
-  background: token('bg-hover-alpha');
-}
-.app-shell.is-mobile .sidebar-area {
-  width: auto;
 }
 .sidebar-area__btn {
   flex: 1 1 auto;
   min-width: 0;
-  height: 26px;
-  padding: 0 token('s-1');
-  border: 0;
-  border-radius: token('r-sm');
-  background: transparent;
-  color: token('text-tertiary');
-  font: inherit;
+  padding-inline: token('s-1');
   font-size: token('fs-xs');
-  font-weight: 500;
-  cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition: background-color token('motion-fade-fast') token('ease-fade'), color token('motion-fade-fast') token('ease-fade');
-
-  &:hover {
-    color: token('text-primary');
-  }
-  &.is-active {
-    background: token('bg-panel');
-    color: token('text-primary');
-    box-shadow: token('elevation-1');
-  }
-}
-@media (pointer: coarse) {
-  .sidebar-area__btn {
-    height: 40px;
-  }
 }
 /* Rail: the area button leads the tools, tinted while an area narrows the nav. */
 .sidebar-rail__area.is-finance,
@@ -862,8 +829,7 @@
   outline: none;
 }
 
-/* Phone/tablet drawer: workspace switcher and its one action share a row
- * (the stacked layout left the AI button orphaned on a line of its own). */
+/* Keep the workspace switcher and sheet actions in one row. */
 .app-shell.is-mobile .sidebar__brand {
   flex-direction: row;
   align-items: center;
@@ -871,16 +837,11 @@
 .app-shell.is-mobile .sidebar__workspace {
   flex: 1 1 auto;
   min-width: 0;
+  min-height: token('tap-target');
 }
-@media (pointer: coarse) {
-  .app-shell.is-mobile .sidebar__brand-actions .sidebar__icon-btn {
-    width: token('control-h-touch-icon');
-    height: token('control-h-touch-icon');
-  }
-  .app-shell.is-mobile .sidebar__brand-actions .sidebar__icon-btn svg {
-    width: 18px;
-    height: 18px;
-  }
+.app-shell.is-mobile .sidebar__brand-actions .sidebar__icon-btn svg {
+  width: 18px;
+  height: 18px;
 }
 
 /* Phones: the role switch is a 32px button with a 44px hit area (reaching
@@ -928,19 +889,15 @@
   display: contents;
 }
 
-/* The nav filter leads the drawer and stays pinned while the list scrolls.
- * It bleeds to the nav's edges so rows scroll out of sight under it. */
-/* Sticky offsets count from inside the nav's padding, so it sticks at
- * -padding to sit flush with the nav's top edge. */
+/* Only the filter stays pinned while browsing, leaving more space for
+ * destinations. Match the nav gutter so links scroll behind the filter. */
 .app-shell.is-mobile .sidebar__drawer-search {
   position: sticky;
-  top: calc(-1 * #{token('s-3')});
+  top: 0;
   z-index: 2;
-  @include flex-column;
-  gap: token('s-2');
   flex-shrink: 0;
-  margin: calc(-1 * #{token('s-3')}) calc(-1 * #{token('s-5')}) 0;
-  padding: token('s-3') token('s-5') token('s-2');
+  margin-inline: calc(-1 * #{token('s-3')});
+  padding: token('s-1') token('s-3');
   background: token('bg-app');
 }
 /* A short fade under the pinned filter instead of a hard edge. */
@@ -967,40 +924,21 @@
   height: token('tap-target');
 }
 .app-shell.is-mobile .sidebar__nav {
-  scroll-padding-top: calc(#{token('tap-target')} + #{token('s-5')});
+  scroll-padding-top: calc(#{token('tap-target')} + #{token('s-3')});
 }
 
-/* The area choice (All · Governance · Finance) narrows the list below, so on
- * phones it reads as quiet scope chips under the filter rather than a heavy
- * segmented control above everything. Typing searches every area, so the
- * chips step aside while there is a query. */
-.app-shell.is-mobile .sidebar__drawer-search .sidebar-area {
+.app-shell.is-mobile .sidebar-area {
   width: auto;
   margin: 0;
-  padding: 0;
-  gap: token('s-2');
-  background: transparent;
 }
-.app-shell.is-mobile .sidebar__drawer-search .sidebar-area__btn {
-  position: relative;
-  @include tap-area(block);
-  flex: 0 0 auto;
-  height: 30px;
-  padding: 0 token('s-3');
-  border: 1px solid token('border-color-light');
-  border-radius: token('r-pill');
-  color: token('text-secondary');
+.app-shell.is-mobile .sidebar-area__btn {
   font-size: token('fs-sm');
-
-  &.is-active {
-    border-color: transparent;
-    background: token('bg-selected-alpha');
-    color: token('text-primary');
-    box-shadow: none;
-  }
 }
 
-/* The first heading under the pinned filter doesn't need its own top gap. */
+/* The nav gap already separates each heading from its links. */
+.app-shell.is-mobile .sidebar__nav .sidebar__section {
+  padding: token('s-2') token('s-2') token('s-1');
+}
 .app-shell.is-mobile .sidebar__nav > .sidebar__section--favorites,
 .app-shell.is-mobile .sidebar__filter-status + .sidebar__tree > [role="group"]:first-child > .sidebar__section {
   padding-top: 0;
@@ -1036,9 +974,9 @@
   position: relative;
   flex-direction: column;
   justify-content: flex-start;
-  min-height: 64px;
+  min-height: 56px;
   height: 100%;
-  padding: token('s-2') 0 token('s-1');
+  padding: token('s-1') 0;
   gap: token('s-1');
   border-radius: token('r-md');
   font-size: token('fs-tiny');
@@ -1131,7 +1069,8 @@
  * (slots share it by label length, see _layout-workbench). */
 @media (max-width: 360px) {
   .bottom-nav {
-    padding-inline: max(#{token('s-1')}, env(safe-area-inset-left, 0px));
+    padding-left: max(#{token('s-1')}, env(safe-area-inset-left, 0px));
+    padding-right: max(#{token('s-1')}, env(safe-area-inset-right, 0px));
   }
   .bottom-nav__item {
     margin-inline: 0;

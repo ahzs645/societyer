@@ -147,7 +147,7 @@ export function PaperlessPage() {
         title="Paperless-ngx"
         icon={<Database size={16} />}
         iconColor="gray"
-        subtitle="Connect this workspace's Paperless-ngx archive for OCR and tagging."
+        description="Connect this workspace's Paperless-ngx archive for OCR and tagging."
         info={
           <p>
             Paperless is optional and set up per workspace. Once connected, documents can be sent to Paperless and

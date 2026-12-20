@@ -139,7 +139,7 @@ export function ChangeLogPage() {
         title="Change log"
         icon={<History size={16} />}
         iconColor="blue"
-        subtitle="Every change to the books: who made it, when, why, and what it was before and after."
+        description="Every change to the books: who made it, when, why, and what it was before and after."
         actions={canExport ? (
           <button type="button" className="btn-action" disabled={exporting !== null || !first} onClick={() => void exportAll()}>
             <Download size={12} aria-hidden="true" />

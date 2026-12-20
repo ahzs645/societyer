@@ -210,7 +210,7 @@ export function BillsPage() {
         title="Bills"
         icon={<ReceiptText size={16} />}
         iconColor="green"
-        subtitle="Bills from vendors: approve them, track what's owed and record payments."
+        description="Bills from vendors: approve them, track what's owed and record payments."
         info={
           <p>
             Enter each vendor bill (or upload the PDF and check the details read from it), send it for approval under your

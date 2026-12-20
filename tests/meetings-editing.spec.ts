@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 
+// Exercise direct tab navigation in Advanced, including after reload.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("societyer:interface-mode", "advanced"));
+});
+
 // WP-G: native editing of transposed meetings — edit meeting (body, date-only
 // with local time text, venue), the attendance grid ("not a person"
 // corrections, directory links) and motion person pickers. Synthetic data only.

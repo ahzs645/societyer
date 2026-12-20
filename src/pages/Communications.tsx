@@ -449,7 +449,7 @@ export function CommunicationsPage() {
         title="Communications"
         icon={<Mail size={16} />}
         iconColor="orange"
-        subtitle={vocab.isSociety ? "Notices, campaigns and member contact preferences." : vocab.isCorporation ? "Notices, campaigns and shareholder and contact preferences." : "Notices, campaigns and contact preferences."}
+        description={vocab.isSociety ? "Notices, campaigns and member contact preferences." : vocab.isCorporation ? "Notices, campaigns and shareholder and contact preferences." : "Notices, campaigns and contact preferences."}
         info={<p>Templated notices, campaign history, {vocab.isSociety ? "member contact" : "contact"} preferences and proof-of-notice delivery logs.</p>}
         actions={
           <>
@@ -537,15 +537,16 @@ export function CommunicationsPage() {
         </p>
       )}
 
-      <div className="comms-sections" style={{ margin: "0 0 12px", maxWidth: "100%" }}>
+      <div className="comms-sections" style={{ marginBottom: "var(--s-4)", maxWidth: "100%" }}>
         <Segmented<CommsSection>
+          aria-label="Communications sections"
           value={section}
           onChange={setSection}
           items={[
-            { id: "templates", label: `Templates (${templateRecords.length})` },
-            { id: "segments", label: `Segments (${segmentRecords.length})` },
-            { id: "campaigns", label: `Campaigns (${campaignRecords.length})` },
-            { id: "deliveries", label: `Deliveries (${deliveryRecords.length})` },
+            { id: "templates", label: "Templates", count: templateRecords.length },
+            { id: "segments", label: "Segments", count: segmentRecords.length },
+            { id: "campaigns", label: "Campaigns", count: campaignRecords.length },
+            { id: "deliveries", label: "Deliveries", count: deliveryRecords.length },
             { id: "preferences", label: "Preferences" },
           ]}
         />
@@ -808,7 +809,7 @@ export function CommunicationsPage() {
           <div>
             <Field label="Name"><input className="input" value={templateDraft.name} onChange={(e) => setTemplateDraft({ ...templateDraft, name: e.target.value })} /></Field>
             <Field label="Slug"><input className="input" value={templateDraft.slug} onChange={(e) => setTemplateDraft({ ...templateDraft, slug: e.target.value })} /></Field>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Kind">
                 <Select value={templateDraft.kind} onChange={(value) => setTemplateDraft({ ...templateDraft, kind: value })}
                   options={[
@@ -1042,7 +1043,7 @@ export function CommunicationsPage() {
                 options={[{ value: "", label: "No template" }, ...templateOptions.map((option) => ({ value: option.value, label: option.label }))]}
               />
             </Field>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Audience">
                 <Select
                   value={sendDraft.audiencePreset}

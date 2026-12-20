@@ -169,7 +169,7 @@ export function PostIncorporationChecklistPage() {
         title="Post-incorporation checklist"
         icon={<ListChecks size={16} />}
         iconColor="green"
-        subtitle="What to do after incorporating, step by step."
+        description="What to do after incorporating, step by step."
         info={
           <>
             <p>Prepare, organize and maintain your entity, with separate records for drafts, execution and official registry evidence.</p>

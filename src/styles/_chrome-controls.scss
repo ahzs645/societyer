@@ -13,57 +13,6 @@
   border: 0;
 }
 
-/* Compact action button: the dense tier of the button system documented at
- * the top of _chrome-buttons-cards.scss. Same radius, border, hover wash,
- * focus ring and disabled treatment as `.btn--sm`, at the same 28px height. */
-.btn-action {
-  @include inline-flex-center;
-  gap: 4px;
-  height: token('control-h-sm');
-  padding: 0 10px;
-  border-radius: token('r-md');
-  font-size: token('fs-sm');
-  line-height: 1;
-  font-weight: token('fw-medium');
-  color: token('text-secondary');
-  border: 1px solid token('border');
-  /* A visible surface + border so these read as buttons, not labels —
-   * flat transparent chips kept being missed as clickable. */
-  background: token('bg-base');
-  white-space: nowrap;
-  transition:
-    background token('motion-fade-fast') token('ease-fade'),
-    color token('motion-fade-fast') token('ease-fade');
-}
-.btn-action:hover {
-  background-image: linear-gradient(token('bg-hover-alpha'), token('bg-hover-alpha'));
-  color: token('text-primary');
-}
-.btn-action:active {
-  background-image: linear-gradient(token('bg-active-alpha'), token('bg-active-alpha'));
-}
-.btn-action svg { width: 13px; height: 13px; }
-.btn-action--icon { padding: 0; width: token('control-h-sm'); justify-content: center; }
-.btn-action--primary {
-  background: token('bg-base');
-  border-color: token('border-strong');
-  color: token('text-primary');
-  font-weight: 600;
-}
-
-/* Semantic tints — used by vote/outcome actions in MotionEditor */
-.btn-action--success {
-  color: token('success');
-  border-color: color-mix(in srgb, token('success') 40%, transparent);
-}
-.btn-action--danger {
-  color: token('danger');
-  border-color: color-mix(in srgb, token('danger') 40%, transparent);
-}
-.btn-action--warn {
-  color: token('warn');
-}
-
 /* Shared pills + icon tiles */
 .pill {
   @include inline-flex-center;
@@ -150,7 +99,7 @@
 }
 
 // The page's main action, in the page header, is the one filled button. Dense
-// rows and card heads keep the quieter `.btn-action--primary` above.
+// rows and card heads use the quieter `.btn-action--primary` style.
 .page__actions .btn-action--primary {
   background: token('accent');
   border-color: token('accent');

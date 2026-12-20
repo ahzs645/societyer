@@ -25,7 +25,8 @@ import { Menu } from "../../../../components/Menu";
 import { InsideInspectorContext, useInspectorPanel } from "../../../../components/InspectorPanel";
 import { Tooltip } from "../../../../components/Tooltip";
 import { sameEntity, type EntityRef } from "../../../../components/HoverCard/entityRefs";
-import { getDialogFocusables, useDialogFocus } from "../../../../lib/useDialogFocus";
+import { useToast } from "../../../../components/Toast";
+import { useDialogFocus } from "../../../../lib/useDialogFocus";
 
 /** Cards a panel can hold at once, the table record included. */
 export const MAX_PANEL_STACK_DEPTH = 5;
@@ -186,6 +187,7 @@ export type StackCardSummary = { key: string; title: string; kindLabel: string }
 export function RecordPanelShell({
   className,
   onEscape,
+  onOpen,
   header,
   actions,
   stackBar,
@@ -199,6 +201,8 @@ export function RecordPanelShell({
   className?: string;
   /** Esc and the inspector's own close gesture close the visible card. */
   onEscape: () => void;
+  /** Open the full record from this panel with ⌘Enter or Ctrl+Enter. */
+  onOpen?: () => void;
   header: ReactNode;
   actions: ReactNode;
   stackBar?: ReactNode;
@@ -211,7 +215,7 @@ export function RecordPanelShell({
   const inspector = useInspectorPanel();
   const panelId = useId();
   const titleId = `record-panel-title-${panelId.replace(/:/g, "")}`;
-  const dialogRef = useDialogFocus<HTMLDivElement>(true, onEscape);
+  const dialogRef = useDialogFocus<HTMLDivElement>(true, onEscape, ".record-side-panel__title");
 
   const onEscapeRef = useRef(onEscape);
   onEscapeRef.current = onEscape;
@@ -237,7 +241,7 @@ export function RecordPanelShell({
     const active = document.activeElement;
     if (active && root.contains(active)) return;
     if (active && active !== document.body && active !== opened.element) return;
-    (getDialogFocusables(root)[0] ?? root).focus({ preventScroll: true });
+    (root.querySelector<HTMLElement>(".record-side-panel__title") ?? root).focus({ preventScroll: true });
   }, [columnOpen, dialogRef]);
 
   // Moving between cards keeps keyboard focus inside the panel.
@@ -267,6 +271,15 @@ export function RecordPanelShell({
       aria-labelledby={titleId}
       ref={dialogRef}
       tabIndex={-1}
+      onKeyDown={(event) => {
+        if (!onOpen || event.defaultPrevented || event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+        const target = event.target;
+        // Portalled editors bubble through React even outside this dialog.
+        if (!(target instanceof Element) || target.closest('[role="dialog"]') !== event.currentTarget) return;
+        if (target.closest('form, input, textarea, select, [contenteditable], [role="menu"], [role="listbox"], [data-record-cell-editor-anchor]')) return;
+        event.preventDefault();
+        onOpen();
+      }}
       data-stack-depth={peekCount + 1}
     >
       {peeks > 0 && (
@@ -276,13 +289,13 @@ export function RecordPanelShell({
           ))}
         </div>
       )}
-      <div className="record-panel-stack__card" key={cardKey}>
+      <div className="record-panel-stack__card">
         {stackBar}
         <div className="drawer__head inspector-panel__head record-side-panel__head">
-          <div id={titleId} className="record-side-panel__title">{header}</div>
+          <div id={titleId} className="record-side-panel__title" tabIndex={-1}>{header}</div>
           <div className="record-side-panel__actions">{actions}</div>
         </div>
-        <div className="drawer__body inspector-panel__body record-side-panel__body">{children}</div>
+        <div className="drawer__body inspector-panel__body record-side-panel__body" key={cardKey}>{children}</div>
         {footer && <div className="drawer__footer inspector-panel__footer record-side-panel__footer">{footer}</div>}
       </div>
     </div>
@@ -313,6 +326,16 @@ export function RecordPanelOptionsMenu({
   onCloseCard: () => void;
   onCloseAll: () => void;
 }) {
+  const toast = useToast();
+  const copy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.info(`Copy ${label.toLowerCase()}`, value);
+    }
+  };
+
   return (
     <Menu
       align="left"
@@ -325,14 +348,14 @@ export function RecordPanelOptionsMenu({
               id: "copy-link",
               label: "Copy link",
               icon: <Link2 size={14} />,
-              onSelect: () => void navigator.clipboard?.writeText(window.location.href),
+              onSelect: () => void copy(window.location.href, "Link"),
             },
             ...(recordId
               ? [{
                   id: "copy-id",
                   label: "Copy record ID",
                   icon: <Clipboard size={14} />,
-                  onSelect: () => void navigator.clipboard?.writeText(recordId),
+                  onSelect: () => void copy(recordId, "Record ID"),
                 }]
               : []),
             ...(canCloseCard
@@ -348,8 +371,8 @@ export function RecordPanelOptionsMenu({
         },
       ]}
       trigger={
-        <button type="button" className="btn record-side-panel__options">
-          <MoreHorizontal size={14} /> Options
+        <button type="button" className="btn record-side-panel__options" aria-label="Options">
+          <MoreHorizontal size={14} aria-hidden="true" /> <span>Options</span>
         </button>
       }
     />
@@ -399,7 +422,7 @@ export function RecordPanelActionBar({
 
 /**
  * Back button, breadcrumb of the stacked cards, and previous/next arrows.
- * On phones only the back button and the position show.
+ * On phones the back button names the previous card in place of breadcrumbs.
  */
 export function RecordPanelStackBar({
   cards,
@@ -417,7 +440,7 @@ export function RecordPanelStackBar({
       {previous ? (
         <button
           type="button"
-          className="record-panel-stack__back"
+          className="btn record-panel-stack__back"
           onClick={() => onGoTo(active - 1)}
           aria-label={`Back to ${previous.title}`}
         >

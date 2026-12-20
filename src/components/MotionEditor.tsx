@@ -1364,7 +1364,7 @@ function MotionRow({
           <Field label="Details">
             <MarkdownEditor ref={detailsRef} rows={4} value={motion.text} onChange={(markdown) => onPatch({ text: markdown })} />
           </Field>
-          <div className="row" style={{ gap: 12 }}>
+          <div className="row mobile-pair" style={{ gap: 12 }}>
             <Field label="Moved by">
               <MotionPersonField
                 role="movedBy"

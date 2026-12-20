@@ -59,7 +59,7 @@ export function CorporateCardsPage() {
         title="Credit cards"
         icon={<CreditCard size={16} />}
         iconColor="green"
-        subtitle="Cards held in the organization's name, their statements and missing receipts."
+        description="Cards held in the organization's name, their statements and missing receipts."
         info={
           <p>
             Keep the cardholder, limit and agreement for each card, then reconcile every monthly statement against the card lines in the bank feed.

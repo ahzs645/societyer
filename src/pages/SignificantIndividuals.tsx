@@ -399,7 +399,7 @@ export function SignificantIndividualsPage() {
         title="Significant individuals"
         icon={<ShieldCheck size={16} />}
         iconColor="green"
-        subtitle="Significant individuals (controllers) and the steps taken to identify them."
+        description="Significant individuals (controllers) and the steps taken to identify them."
         info={
           bcCompany
             ? <p>The transparency register as of a chosen date, with the reasonable steps taken. A BC private company keeps it under Part 4.1 of the Business Corporations Act. Only directors and authorized inspecting officials may inspect it.</p>

@@ -87,6 +87,7 @@ export function RecordTableCardList({
   rowMenuSections?: RecordTableCardActionsValue["rowMenuSections"];
 }) {
   const model = useRecordTableRowModel();
+  const density = useRecordTableState((s) => s.density);
   const handle = useRecordTableStoreHandle();
   const hasRecords = useRecordTableState((s) => s.records.length > 0);
   const virtualize = model.items.length > VIRTUALIZE_CARDS_ABOVE;
@@ -148,7 +149,7 @@ export function RecordTableCardList({
   if (virtualize) {
     return (
       <>
-      <div ref={anchorRef} className="record-cards record-cards--virtual" role="list" aria-label={label}>
+      <div ref={anchorRef} className="record-cards record-cards--virtual" data-density={density} role="list" aria-label={label}>
         {/* Wait for the scroll container so the first frame is windowed against it. */}
         {scrollParent !== undefined && (
           <Virtuoso
@@ -169,9 +170,9 @@ export function RecordTableCardList({
 
   return (
     <>
-      <div ref={anchorRef} className="record-cards" role="list" aria-label={label}>
+      <div ref={anchorRef} className="record-cards" data-density={density} role="list" aria-label={label}>
         {model.items.map((item) => renderItem(item))}
-        <div ref={endRef} aria-hidden="true" />
+        {onEndReached && <div ref={endRef} aria-hidden="true" />}
       </div>
       {after}
     </>

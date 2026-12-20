@@ -256,7 +256,7 @@ function TaskRow({
         // changes; a real checkbox with a full-height tap area.
         <label
           className="task-menu-anchor task-row__select-touch"
-          style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 24, minHeight: 32 }}
+          style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 24, minHeight: "var(--control-h-action)" }}
           onClick={(event) => event.stopPropagation()}
         >
           <input

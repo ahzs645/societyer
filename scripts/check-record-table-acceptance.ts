@@ -173,8 +173,18 @@ assert.doesNotMatch(
 );
 assert.match(
   recordTableSidePanelSource,
-  /RecordTableFloatingCellEditor[\s\S]*onUpdate\?\.\(\{ recordId, fieldName: field\.name, value: nextValue \}\)/,
-  "the preview sidebar reuses the table's field-type editor and update path",
+  /<RecordTableFloatingCellEditor\b[\s\S]*?onCommit=\{commitEdit\}/,
+  "the preview sidebar uses the table's floating editor on desktop",
+);
+assert.match(
+  recordTableSidePanelSource,
+  /<FieldInput\b[\s\S]*?onCommit=\{commitEdit\}/,
+  "the phone editor commits through the same handler",
+);
+assert.match(
+  recordTableSidePanelSource,
+  /const save = useRecordTableUpdate\(\)[\s\S]*const commitEdit =[\s\S]*await save\(\{ recordId, fieldName: field\.name, value: nextValue \}, \{ fieldLabel: field\.label, commit: onUpdate \}\)/,
+  "the preview sidebar shares the table's pending and error handling and saves through the owning page",
 );
 assert.match(
   meetingsSource,

@@ -1,3 +1,5 @@
+import { requirePermissionPortable } from "./permissions";
+import { meetingRecordKind } from "../meetingRecordKind";
 import { publicDocumentAccessPredicate } from "./documents";
 /**
  * PORTABLE FUNCTIONS: the transparency domain
@@ -47,6 +49,7 @@ export async function upsertPublicationPortable(
     title: string;
     summary?: string;
     category: string;
+    minutesCopy?: { minutesId: string; revision: number; approvedAt: string; layout: string; text: string };
     documentId?: string;
     url?: string;
     publishedAtISO?: string;
@@ -65,7 +68,30 @@ export async function upsertPublicationPortable(
     required: "Director",
   });
   if (!String(args.title ?? "").trim()) throw new Error("A publication needs a title.");
-  if (args.id) await getOwned(ctx, "publications", args.id, args.societyId);
+  const previous = args.id ? await getOwned(ctx, "publications", args.id, args.societyId) : undefined;
+  const copy = previous?.minutesCopy ?? args.minutesCopy;
+  if (args.minutesCopy && (args.id || args.status !== "Draft" || args.reviewStatus !== "Draft")) {
+    throw new Error("Create a separate draft for each public copy.");
+  }
+  if (copy) {
+    await requirePermissionPortable(ctx, args.societyId, "settings:write");
+    if (args.documentId || args.url || args.category !== "Minutes") throw new Error("A reviewed minutes copy cannot be combined with another source.");
+    if (!copy.text.trim() || new TextEncoder().encode(copy.text).length > 400000) throw new Error("Use the downloadable copy for this record.");
+    if (!previous || args.status === "Published") {
+      await requirePermissionPortable(ctx, args.societyId, "minutes:read");
+      await requirePermissionPortable(ctx, args.societyId, "exports:download");
+      const source = await getOwned(ctx, "minutes", copy.minutesId, args.societyId);
+      const meeting = await getOwned(ctx, "meetings", source.meetingId, args.societyId);
+      if (!source.approvedAt || !source.adoptedSnapshot || source.approvedAt !== copy.approvedAt ||
+        (source.adoptedRevision ?? 1) !== copy.revision || meetingRecordKind({ recordKind: meeting.recordKind }) !== "minutes") {
+        throw new Error("The approved minutes changed. Prepare a new copy from the meeting.");
+      }
+    }
+    if (args.status === "Published") {
+      args.approvedByUserId = await principalUserId(ctx, args.societyId);
+      args.approvedAtISO = new Date().toISOString();
+    }
+  }
   if (args.documentId) {
     await getOwned(ctx, "documents", args.documentId, args.societyId);
   }
@@ -176,8 +202,11 @@ export async function publicCenterPortable(
         const downloadUrl = document
           ? await publicDocumentDownloadUrl(ctx, document)
           : undefined;
+        // The public reader gets only the reviewed text, never workspace links or reviewer IDs.
+        const { minutesCopy, approvedByUserId, ...publicFields } = publication;
         return {
-          ...publication,
+          ...publicFields,
+          ...(minutesCopy ? { minutesText: minutesCopy.text, minutesRevision: minutesCopy.revision } : {}),
           documentTitle: document?.title,
           fileName: document?.fileName,
           downloadUrl,

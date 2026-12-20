@@ -1,3 +1,4 @@
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
 import { ActionRegisterCard } from "../components/ActionRegisterCard";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -113,8 +114,10 @@ export function TasksPage() {
   const toast = useToast();
   const undoable = useUndoableAction();
   const isMobile = useIsMobile();
-  // Phones fold the register switch, scopes and grouping into one summary button.
+  // Simple view and phones share the register, scopes and grouping dialog.
   const isPhone = useIsBottomSheet();
+  const mode = useInterfaceMode();
+  const compactTaskView = isPhone || mode === "simple";
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedGoalId = searchParams.get("goalId") ?? "";
   const requestedCommitteeId = searchParams.get("committeeId") ?? "";
@@ -696,11 +699,11 @@ export function TasksPage() {
 
   const showMetadataWarning = !tableData.loading && !tableData.objectMetadata;
   const registerSwitch = (
-    <div className="segmented" role="tablist" aria-label="Task register" style={{ maxWidth: "100%" }}>
-      <button type="button" role="tab" aria-selected={register === "current"} className={`segmented__btn${register === "current" ? " is-active" : ""}`} style={{ display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => changeRegister("current")}>
+    <div className="segmented" role="tablist" aria-label="Task register">
+      <button type="button" role="tab" aria-selected={register === "current"} className={`segmented__btn${register === "current" ? " is-active" : ""}`} onClick={() => changeRegister("current")}>
         <ListTodo size={12} /> Current ({registerCounts.current})
       </button>
-      <button type="button" role="tab" aria-selected={register === "historical"} className={`segmented__btn${register === "historical" ? " is-active" : ""}`} style={{ display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => changeRegister("historical")}>
+      <button type="button" role="tab" aria-selected={register === "historical"} className={`segmented__btn${register === "historical" ? " is-active" : ""}`} onClick={() => changeRegister("historical")}>
         <History size={12} /> History ({registerCounts.historical})
       </button>
     </div>
@@ -711,13 +714,13 @@ export function TasksPage() {
         title="Tasks"
         icon={<ListTodo size={16} />}
         iconColor="turquoise"
-        subtitle="Work items for your board and staff."
+        description="Work items for your board and staff."
         info={
-          <p>Dates set by law or regulation belong in Deadlines; promises made to funders or partners belong in Commitments.</p>
+          <p>Track legal and regulatory dates in Deadlines. Track promises to funders or partners in Commitments.</p>
         }
         actions={
           <>
-            {isPhone && (
+            {compactTaskView && (
               <TaskViewSummaryButton
                 registerSwitch={registerSwitch}
                 register={register}
@@ -727,7 +730,7 @@ export function TasksPage() {
                 groupBy={groupBy}
                 onGroupBy={setGroupBy}
                 showGrouping={layout === "list" || layout === "timeline"}
-                savedViews={objectMetadata ? {
+                savedViews={isPhone && objectMetadata ? {
                   views: tableData.views.map((view) => ({ id: String(view._id), name: view.name })),
                   currentId: String(currentViewId ?? tableData.views[0]?._id ?? "") || null,
                   onPick: (viewId) => {
@@ -747,28 +750,28 @@ export function TasksPage() {
         }
       />
 
-      {!isPhone && (
-      <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: "wrap", alignItems: "center" }}>
-      {registerSwitch}
-      {register === "current" && (
-        <TaskScopeBar
-          scope={scope}
-          onScope={setScope}
-          counts={scopeCounts}
-          groupBy={groupBy}
-          onGroupBy={setGroupBy}
-          showGrouping={layout === "list" || layout === "timeline"}
-        />
-      )}
-      </div>
+      {!compactTaskView && (
+        <div className="task-controls">
+          {registerSwitch}
+          {register === "current" && (
+            <TaskScopeBar
+              scope={scope}
+              onScope={setScope}
+              counts={scopeCounts}
+              groupBy={groupBy}
+              onGroupBy={setGroupBy}
+              showGrouping={layout === "list" || layout === "timeline"}
+            />
+          )}
+        </div>
       )}
       {register === "historical" && (
-        <div className="card" style={{ marginBottom: 12 }}>
+        <div className="card" style={{ marginBottom: "var(--s-3)" }}>
           <div className="card__body col" style={{ gap: 8 }}>
             <p className="muted" style={{ margin: 0, display: "flex", alignItems: "center", gap: 6 }}>
-              Action lines from past minutes — not counted as open work.
+              Past minutes · Excluded from open tasks
               <InfoPopover label="About historical actions">
-                <p>They show what a meeting asked for; whether each was done, and whether it is still owed, is unknown. Convert one to a current task when it is still relevant.</p>
+                <p>These records show what the meeting requested. Check whether the work is still due before converting it to a current task.</p>
               </InfoPopover>
             </p>
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
@@ -1189,7 +1192,7 @@ function TaskPhoneCard({
     >
       {selecting && (
         <label
-          style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 32, marginBottom: 4 }}
+          style={{ display: "flex", alignItems: "center", gap: "var(--s-2)", minHeight: "var(--control-h-action)", marginBottom: "var(--s-1)" }}
           onClick={(event) => event.stopPropagation()}
         >
           <input type="checkbox" checked={selected} onChange={toggle} aria-label={`Select ${task.title}`} style={{ width: 20, height: 20, margin: 0 }} />

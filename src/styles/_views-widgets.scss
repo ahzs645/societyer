@@ -55,8 +55,9 @@
   flex: 0 0 auto;
   white-space: nowrap;
   scroll-snap-align: start;
-  padding: 7px 12px;
-  font-size: token('fs-md');
+  padding: 0 12px;
+  min-height: token('control-h-action');
+  font-size: token('fs-sm');
   font-weight: 500;
   color: token('text-secondary');
   cursor: pointer;
@@ -132,8 +133,7 @@
 
   .tab {
     flex: 0 0 auto;
-    padding: 6px 10px;
-    min-height: 34px;
+    padding-inline: 10px;
     font-size: var(--fs-sm);
     white-space: nowrap;
     scroll-snap-align: start;
@@ -378,54 +378,91 @@
   }
 }
 
-/* Segmented control */
-.segmented {
+// Mutually exclusive choices share one outline. Each option has the same
+// visible height as a neighbouring action, including in header toolbars.
+.segmented,
+.record-table__segmented,
+.record-table__menu-segmented {
   display: inline-flex;
+  align-items: stretch;
+  min-width: 0;
+  max-width: 100%;
+  gap: 0;
+}
+
+.segmented {
   align-self: flex-start;
-  background: token('bg-muted');
-  border: 1px solid token('border');
-  border-radius: token('r-pill');
-  padding: 3px;
-  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  &::-webkit-scrollbar { display: none; }
 }
-.segmented__btn {
-  padding: 5px 12px;
+
+.segmented__btn,
+.sidebar-area__btn,
+.record-table__segmented > button,
+.record-table__menu-segmented > button {
+  @include inline-flex-center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  position: relative;
+  min-height: token('control-h-action');
+  padding: 0 10px;
   font-size: token('fs-sm');
+  font-weight: token('fw-medium');
+  line-height: 1.2;
+  white-space: nowrap;
+  background: token('bg-base');
   color: token('text-secondary');
-  border: 1px solid transparent;
-  border-radius: token('r-pill');
-  font-weight: 500;
-  transition: background token('anim-fast') token('anim-ease'), color token('anim-fast') token('anim-ease'), border-color token('anim-fast') token('anim-ease');
-}
-// Communications' five sections wrap on phones rather than run off the edge.
-@media (max-width: 760px) {
-  .comms-sections .segmented {
-    display: flex;
-    flex-wrap: wrap;
-    border-radius: 14px;
+  border: 1px solid token('border');
+  border-radius: 0;
+  cursor: pointer;
+  transition: color token('motion-fade-fast') token('ease-fade'), background token('motion-fade-fast') token('ease-fade');
+
+  &:not(:first-child) { margin-inline-start: -1px; }
+  &:first-child {
+    border-start-start-radius: token('r-md');
+    border-end-start-radius: token('r-md');
   }
-  .comms-sections .segmented__btn { flex: 1 1 auto; padding-inline: 6px; }
+  &:last-child {
+    border-start-end-radius: token('r-md');
+    border-end-end-radius: token('r-md');
+  }
+  &:hover:not(:disabled) { background: token('bg-hover'); color: token('text-primary'); }
+  &.is-active, &[aria-pressed='true'] {
+    z-index: 1;
+    border-color: color-mix(in srgb, token('accent') 40%, token('border'));
+    color: token('accent');
+    background: token('accent-soft');
+  }
+  &:focus-visible { outline-offset: -3px; z-index: 2; }
+  &:disabled { cursor: not-allowed; opacity: token('opacity-disabled'); }
+  > svg { flex: none; }
 }
-.segmented__btn:hover:not(.is-active) {
-  background: token('bg-hover-alpha');
-  color: token('text-primary');
+
+.segmented__icon { display: inline-flex; }
+.record-table__segmented > button {
+  min-width: token('control-h-action');
+  padding: 0;
 }
-.segmented--compact {
-  padding: 2px;
-  gap: 2px;
-  border-radius: token('r-sm');
-}
+.record-table__menu-segmented { display: flex; }
+.record-table__menu-segmented > button,
 .segmented--compact .segmented__btn {
-  min-height: 22px;
-  padding: 2px 7px;
-  border-radius: calc(token('r-sm') - 1px);
+  padding-inline: token('s-2');
   font-size: token('fs-xs');
 }
-.segmented__btn.is-active {
-  background: token('bg-panel');
-  border-color: token('border-strong');
-  color: token('text-primary');
-  box-shadow: token('shadow-sm');
+.record-table__menu-segmented > button { flex: 1 1 0; }
+@media (pointer: coarse), (max-width: 760px) {
+  // Leave the extended hit area inside the scroll port.
+  .segmented {
+    padding-block: 2px;
+    margin-block: -2px;
+  }
+  .segmented__btn,
+  .record-table__segmented > button {
+    min-width: token('tap-target');
+  }
 }
 // A segment with a count (Segmented `count`): the label, then the count in
 // quieter tabular figures, then any badge ("12 new").
@@ -538,9 +575,7 @@
  * sideways instead of wrapping into a stack of rows. A page-level tab strip
  * runs edge to edge rather than sitting in an inset box. */
 @media (max-width: 760px) {
-  .tabs,
-  .segmented,
-  .segmented-control {
+  .tabs {
     flex-wrap: nowrap;
     max-width: 100%;
     overflow-x: auto;
@@ -549,9 +584,7 @@
     -webkit-overflow-scrolling: touch;
     &::-webkit-scrollbar { display: none; }
   }
-  .tab,
-  .segmented__btn,
-  .segmented-control__item {
+  .tab {
     flex: none;
     white-space: nowrap;
   }
@@ -567,7 +600,7 @@
   .tabs .tab {
     border: 0;
     border-radius: 0;
-    padding: 9px 10px;
+    padding: 0 10px;
     box-shadow: none;
   }
   .tabs .tab:hover { background: transparent; }

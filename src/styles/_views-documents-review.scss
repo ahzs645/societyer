@@ -13,11 +13,12 @@
   align-items: center;
   gap: 6px;
 }
-.documents-facets .chip {
+.documents-facets .chip,
+.documents-facets-compact .chip {
   cursor: pointer;
   height: auto;
-  min-height: 28px;
-  padding: 3px 10px;
+  min-height: token('control-h-action');
+  padding: token('s-1') token('s-3');
 }
 .documents-facets .chip:hover {
   border-color: token('border-strong');
@@ -101,7 +102,7 @@
 }
 .document-queue-link {
   gap: 4px;
-  padding: 10px;
+  padding: token('s-3');
   border: 1px solid token('border');
   border-radius: token('r-md');
   min-width: 0;
@@ -369,8 +370,18 @@
   flex-basis: 100%;
   font-style: italic;
 }
-.document-status-buttons .btn {
-  white-space: nowrap;
+.document-status-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+  gap: token('s-2');
+}
+.document-workbench-layout > .col {
+  gap: token('s-4');
+  min-width: 0;
+}
+.documents-facets-compact { max-width: 520px; }
+@media (max-width: 760px) {
+  .document-workbench-layout > .col { gap: token('s-3'); }
 }
 
 /* "N candidates awaiting review" on register pages (D-19). */
@@ -495,10 +506,6 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-.import-queue-row__actions .btn--icon {
-  width: 32px;
-  height: 32px;
 }
 .import-queue-row__approve:not(:disabled):hover {
   color: token('green-11');

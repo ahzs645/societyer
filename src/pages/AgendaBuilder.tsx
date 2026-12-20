@@ -1,9 +1,11 @@
+import { ContextHelp } from "@/components/ContextHelp";
+import { meetingRecordKind } from "../../shared/meetingRecordKind";
 import { formatMeetingDate } from "../../shared/meetingDates";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
-import type { Id } from "../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { usePermissions } from "../hooks/usePermissions";
 import { useSociety } from "../hooks/useSociety";
@@ -13,6 +15,7 @@ import { ArrowDown, ArrowUp, ClipboardList, ExternalLink, IndentDecrease, Indent
 import { useToast } from "../components/Toast";
 import { MarkdownEditor } from "../components/MarkdownEditor";
 import { formatDate } from "../lib/format";
+import { Checkbox } from "../components/Controls";
 import { Select } from "../components/Select";
 import { Badge, EmptyState } from "../components/ui";
 import { Tooltip } from "../components/Tooltip";
@@ -240,7 +243,7 @@ export function AgendaBuilderPage() {
       status: draftStatus,
       items,
     });
-    if (items.length > 0) {
+    if (items.length > 0 && meetingRecordKind(meetingById.get(selected.agenda.meetingId)) === "minutes") {
       const result = await startMinutesFromAgenda({ agendaId: selected.agenda._id });
       toast.success(result.reused ? "Agenda saved; meeting minutes record is ready" : "Agenda saved; minutes record created");
       return;
@@ -257,8 +260,8 @@ export function AgendaBuilderPage() {
         title="Agenda builder"
         icon={<ClipboardList size={16} />}
         iconColor="orange"
-        subtitle="Draft agendas against meeting records."
-        info={<p>Saving an agenda with items creates or updates the matching minutes record.</p>}
+        description="Draft agendas against meeting records."
+        info={<p>Formal meetings use the saved agenda to prepare their minutes.</p>}
         actions={<CreateMenu items={[{ id: "agenda", label: "New agenda", onSelect: () => setCreateOpen((open) => !open), disabled: !canWrite }]} />}
       />
 
@@ -272,43 +275,54 @@ export function AgendaBuilderPage() {
             </button>
           )}
         </div>
-        <div className="card__body row" style={{ gap: 8, flexWrap: "wrap" }}>
-          <Select value={newMeetingId} onChange={value => setNewMeetingId(value)} options={[{
-  value: "",
-  label: "Select meeting…"
-}, ...(meetings ?? []).map((m: any) => ({
-  value: m._id,
-  label: [m.title, "—", formatDate(m.scheduledAt)].join(" ")
-}))]} className="input" style={{
-  flex: "1 1 220px",
-  minWidth: 0
-}} disabled={!canWrite} />
+        <div className="card__body agenda-create">
+          <Select
+            aria-label="Meeting"
+            value={newMeetingId}
+            onChange={setNewMeetingId}
+            options={[
+              { value: "", label: "Select meeting…" },
+              ...(meetings ?? []).map((meeting: Doc<"meetings">) => ({
+                value: meeting._id,
+                label: [meeting.title, "—", formatDate(meeting.scheduledAt)].join(" "),
+              })),
+            ]}
+            className="input"
+            disabled={!canWrite}
+          />
           <input
             className="input"
+            aria-label="Agenda title"
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             placeholder="Agenda title"
-            style={{ flex: "1 1 220px", minWidth: 0 }} disabled={!canWrite} />
-          <button className="btn btn--accent" onClick={handleCreate} disabled={!canWrite}>
+            disabled={!canWrite}
+          />
+          <button type="button" className="btn btn--accent" onClick={handleCreate} disabled={!canWrite}>
             <Plus size={14} /> Create
           </button>
         </div>
-        <div className="card__body row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center", borderTop: "1px solid var(--border)" }}>
-          <span className="muted" style={{ flex: "0 0 auto" }}>Or scaffold from a meeting template:</span>
-          <Select value={applyTemplateId} onChange={value => setApplyTemplateId(value)} options={[{
-  value: "",
-  label: "Select meeting template…"
-}, ...(meetingTemplates ?? []).map((t: any) => ({
-  value: t._id,
-  label: t.name
-}))]} className="input" style={{ flex: "1 1 220px", minWidth: 0 }} disabled={!canApplyTemplate} />
-          <label className="row muted" style={{ gap: 4, flex: "0 0 auto", alignItems: "center" }}>
-            <input type="checkbox" checked={replaceExisting} onChange={(e) => setReplaceExisting(e.target.checked)} disabled={!canApplyTemplate} />
-            Replace existing items
-          </label>
-          <button className="btn" onClick={handleApplyTemplate} disabled={!canApplyTemplate || (!newMeetingId || !applyTemplateId)}>
-            <ClipboardList size={14} /> Apply to meeting
-          </button>
+        <div className="card__body agenda-template">
+          <span className="muted">Meeting template</span>
+          <Select
+            aria-label="Meeting template"
+            value={applyTemplateId}
+            onChange={setApplyTemplateId}
+            options={[
+              { value: "", label: "Select meeting template…" },
+              ...(meetingTemplates ?? []).map((template: Doc<"meetingTemplates">) => ({ value: template._id, label: template.name })),
+            ]}
+            className="input"
+            disabled={!canApplyTemplate}
+          />
+          <div className="agenda-template__actions">
+            <Checkbox label="Replace existing items" checked={replaceExisting} onChange={setReplaceExisting} disabled={!canApplyTemplate} />
+            <button type="button" className="btn" aria-label="Apply to meeting" onClick={handleApplyTemplate}
+              disabled={!canApplyTemplate || !newMeetingId || !applyTemplateId}>
+              <ClipboardList size={14} aria-hidden="true" />
+              <span>Apply<span className="agenda-template__target"> to meeting</span></span>
+            </button>
+          </div>
         </div>
       </div>
       )}
@@ -361,7 +375,7 @@ export function AgendaBuilderPage() {
   value: status,
   label: status
 }))]} className="input" />
-              <Link className="btn" to={`/app/meetings/${selected.agenda.meetingId}?tab=minutes`}>
+              <Link className="btn" to={`/app/meetings/${selected.agenda.meetingId}?tab=${meetingRecordKind(meetingById.get(selected.agenda.meetingId)) === "minutes" ? "minutes" : "overview"}`}>
                 <ExternalLink size={12} /> Open meeting
               </Link>
               <button className="btn btn--accent" onClick={saveSelectedAgenda} disabled={!canWrite}>
@@ -410,7 +424,7 @@ export function AgendaBuilderPage() {
                 <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
                   <strong>Unfinished business</strong>
                   <span className="muted" style={{ fontSize: "var(--fs-sm)" }}>
-                    Tabled &amp; deferred motions you can carry onto this agenda
+                    <ContextHelp label="About unfinished business">Add tabled or deferred motions to this agenda.</ContextHelp>
                   </span>
                 </div>
                 <div className="col" style={{ gap: 6, marginTop: 8 }}>
@@ -444,7 +458,7 @@ export function AgendaBuilderPage() {
 
             <div className="col" style={{ gap: 8 }}>
               {draftItems.length === 0 && (
-                <div className="muted">Add items above to start building this agenda.</div>
+                <div className="muted">No agenda items yet.</div>
               )}
               {draftItems.map((item, i) => (
                 <div

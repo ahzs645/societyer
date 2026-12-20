@@ -1,3 +1,4 @@
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
 import { isPreparingIncorporation } from "../../shared/organizationDomain";
 import { meetingTypeDisplay } from "../../shared/meetingBody";
 import { JURISDICTION_WORKSPACE_CONFIGS } from "../../shared/jurisdictionWorkspace";
@@ -69,6 +70,8 @@ export function Dashboard() {
   const dashboardLayout = useDashboardLayout(currentUserId, society?._id);
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const isMobile = useIsMobile();
+  const mode = useInterfaceMode();
+  const [expandedActivity, setExpandedActivity] = useState(false);
   const data = useQuery(api.dashboard.summary, society ? { societyId: society._id } : "skip");
   const activity = useQuery(api.activity.list, society && can("audit:read") ? { societyId: society._id, limit: 10 } : "skip");
   // Corporations keep directors, officers and shareholders in the role-holder
@@ -225,6 +228,10 @@ export function Dashboard() {
     }
   };
 
+  // Phone cards already open on demand.
+  const recentActivity = activity ?? [];
+  const compactActivity = mode === "simple" && !isMobile && recentActivity.length > 3;
+  const visibleActivity = compactActivity && !expandedActivity ? recentActivity.slice(0, 3) : recentActivity;
   const moduleContent: Partial<Record<DashboardModuleId, ReactNode>> = {
     setup: showSetupSummary && setupProgress ? (
       <SetupSummaryCard progress={setupProgress} organizationName={society.name} onHide={() => hideModule("setup")} />
@@ -513,9 +520,20 @@ export function Dashboard() {
       <div className="card">
         <div className="card__head">
           <h2 className="card__title"><Activity size={14} style={{ display: "inline-block", marginRight: 4, verticalAlign: -2 }} />Activity</h2>
+          {compactActivity && (
+            <button
+              type="button"
+              className="btn-action"
+              style={{ marginLeft: "auto" }}
+              aria-expanded={expandedActivity}
+              onClick={() => setExpandedActivity(value => !value)}
+            >
+              {expandedActivity ? "Show less" : "Show " + (recentActivity.length - visibleActivity.length) + " more"}
+            </button>
+          )}
         </div>
         <div className="card__body col" style={{ gap: 0 }}>
-          {(activity ?? []).map((a: any) => (
+          {visibleActivity.map((a: any) => (
             <div className="activity-item" key={a._id}>
               <span className="activity-item__avatar">
                 {a.actor.split(" ").map((p: string) => p[0]).join("").slice(0, 2).toUpperCase()}
@@ -526,7 +544,7 @@ export function Dashboard() {
               </div>
             </div>
           ))}
-          {(!activity || activity.length === 0) && <div className="muted">No activity yet.</div>}
+          {activity?.length === 0 && <div className="muted">No activity yet.</div>}
         </div>
       </div>
     ) : null,

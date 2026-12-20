@@ -1,5 +1,7 @@
+import { useDirtyCloseGuard } from "@/hooks/useDirtyCloseGuard";
+import { Segmented } from "@/components/primitives";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -41,18 +43,24 @@ export function QuickEntryDrawer({ open, onClose, societyId, today, canWrite }: 
   const accounts = useQuery(api.financialHub.accounts, open ? { societyId } : "skip") as LedgerAccount[] | undefined;
   const upsertJournalEntry = useMutation(api.accounting.upsertJournalEntry);
   const toast = useToast();
+  const navigate = useNavigate();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   // Cash and bank ledger accounts only: other asset accounts (receivables, prepaid, capital assets) don't belong here.
   const cashAccounts = (accounts ?? []).filter((account) => account.subtype === "cash");
-  const current: Draft = draft ?? { type: "expense", date: today, amountDollars: "", category: EXPENSE_CATEGORIES[0].value, description: "", cashAccountId: cashAccounts[0]?._id ?? "" };
+  const initial: Draft = { type: "expense", date: today, amountDollars: "", category: EXPENSE_CATEGORIES[0].value, description: "", cashAccountId: cashAccounts[0]?._id ?? "" };
+  const current = draft ?? initial;
   const update = (patch: Partial<Draft>) => setDraft({ ...current, ...patch });
   const close = () => {
     setDraft(null);
     onClose();
   };
 
+  const discard = useDirtyCloseGuard(!!draft && JSON.stringify(draft) !== JSON.stringify(initial), close, "journal entry");
+  const requestClose = () => { if (!busy) void discard(); };
+
   const save = async () => {
+    if (!canWrite || busy) return;
     const amountCents = dollarInputToCents(current.amountDollars);
     if (!amountCents || amountCents <= 0) {
       toast.warn("Enter an amount greater than zero.");
@@ -96,11 +104,11 @@ export function QuickEntryDrawer({ open, onClose, societyId, today, canWrite }: 
   return (
     <Drawer
       open={open}
-      onClose={close}
+      onClose={requestClose}
       title="Quick entry"
       footer={
         <>
-          <button className="btn" type="button" onClick={close}>Cancel</button>
+          <button className="btn" type="button" disabled={busy} onClick={requestClose}>Cancel</button>
           <button className="btn btn--accent" type="button" disabled={!canWrite || busy || accounts === undefined} onClick={() => void save()}>Record</button>
         </>
       }
@@ -108,29 +116,36 @@ export function QuickEntryDrawer({ open, onClose, societyId, today, canWrite }: 
       {open && (
         <div className="col" style={{ gap: 12 }}>
           <p className="muted">
-            Record money in or out without picking debits and credits: this posts a balanced entry to your books. For an entry with
-            more than two lines, use <Link to="/app/financials/journal-entries?intent=new-journal" onClick={close}>a journal entry</Link>.
+            This posts a balanced entry to your books. For more than two lines, use{" "}
+            <Link to="/app/financials/journal-entries?intent=new-journal" onClick={async (event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              if (!busy && await discard()) navigate("/app/financials/journal-entries?intent=new-journal");
+            }}>a journal entry</Link>.
           </p>
           <Field label="Type">
-            <Select
+            <Segmented<Draft["type"]>
+              aria-label="Entry type"
               value={current.type}
-              onChange={(value) => update({ type: value === "income" ? "income" : "expense", category: value === "income" ? INCOME_CATEGORIES[0].value : EXPENSE_CATEGORIES[0].value })}
-              options={[
-                { value: "expense", label: "Money out (expense)" },
-                { value: "income", label: "Money in (income)" },
+              onChange={(type) => {
+                if (type !== current.type) update({ type, category: type === "income" ? INCOME_CATEGORIES[0].value : EXPENSE_CATEGORIES[0].value });
+              }}
+              items={[
+                { id: "expense", label: "Money out", title: "Expense" },
+                { id: "income", label: "Money in", title: "Income" },
               ]}
             />
           </Field>
           <Field label="Date">
             <DatePicker value={current.date} onChange={(value) => update({ date: value })} />
           </Field>
-          <Field label="Amount">
+          <Field label="Amount" required>
             <input className="input" type="number" inputMode="decimal" min="0" step="0.01" value={current.amountDollars} onChange={(event) => update({ amountDollars: event.target.value })} placeholder="0.00" />
           </Field>
           <Field label="Category">
             <Select value={current.category} onChange={(value) => update({ category: value })} options={current.type === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES} />
           </Field>
-          <Field label="Cash or bank account">
+          <Field label="Cash or bank account" required>
             <Select
               value={current.cashAccountId}
               onChange={(value) => update({ cashAccountId: value })}

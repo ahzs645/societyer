@@ -153,12 +153,9 @@
   max-width: 100%;
 }
 @media (max-width: 760px) {
+  .card > summary { padding-inline: token('s-3'); }
   .card__head {
-    align-items: flex-start;
-    flex-wrap: wrap;
-    /* Tighter chrome on phones so each card title isn't wasting a third of
-     * the viewport. Matches the compacted body padding below. */
-    padding: token('s-3');
+    padding-inline: token('s-3');
     gap: token('s-2');
   }
   .card__body {

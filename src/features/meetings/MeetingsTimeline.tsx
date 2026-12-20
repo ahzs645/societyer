@@ -9,7 +9,7 @@ import { Mic, NotebookPen, Sparkles, Video } from "lucide-react";
 import { meetingBodyLabel } from "../../../shared/meetingBodyPicker";
 import { meetingRecordKind } from "../../../shared/meetingRecordKind";
 import { groupMeetingsByDay } from "../../../shared/meetingTimeline";
-import { startMeetingRecording, recordingSupported, sharedAudioSupported, useMeetingRecorder } from "./recorder/meetingRecorder";
+import { recordingSupported, useMeetingRecorder } from "./recorder/meetingRecorder";
 
 type Row = {
   _id: string;
@@ -38,12 +38,13 @@ export function MeetingsTimeline({
   meetings,
   committees,
   canRecord,
-  minutesStarted,
+  minutesStarted, minutesApproved,
 }: {
   meetings: readonly Row[];
   committees: ReadonlyArray<{ _id: string; name: string }>;
   canRecord: boolean;
   /** Meetings whose minutes have content. */
+  minutesApproved: (meetingId: string) => boolean;
   minutesStarted: (meetingId: string) => boolean;
 }) {
   const navigate = useNavigate();
@@ -53,14 +54,8 @@ export function MeetingsTimeline({
   const { groups, hasEarlier, laterCount } = useMemo(() => groupMeetingsByDay(live, new Date(), { pastDays }), [live, pastDays]);
   const recordingNow = recorder.phase === "recording" || recorder.phase === "starting";
 
-  const joinAndRecord = async (row: Row) => {
-    if (row.remoteUrl) window.open(row.remoteUrl, "_blank", "noopener,noreferrer");
-    try {
-      await startMeetingRecording({ meetingId: row._id, meetingTitle: row.title, sharedAudio: sharedAudioSupported() });
-    } catch {
-      /* The recording bar shows why. */
-    }
-    navigate(`/app/meetings/${row._id}?tab=notes&view=notes`);
+  const joinAndRecord = (row: Row) => {
+    navigate(`/app/meetings/${row._id}?tab=capture&view=notes&intent=record`);
   };
 
   if (!groups.length) {
@@ -91,13 +86,16 @@ export function MeetingsTimeline({
                     <span className="meetings-timeline__meta">
                       {meetingBodyLabel(row as any, committees as any)}
                       {" · "}
-                      {kind === "notes" ? "Notes" : kind === "minutes" ? (minutesStarted(row._id) ? "Minutes started" : "Minutes") : "No write-up"}
+                      {kind === "notes" ? "Notes" : kind === "minutes" ? (minutesApproved(row._id) ? "Approved minutes" : minutesStarted(row._id) ? "Draft minutes" : "Minutes not started") : "No write-up"}
                       {row.hasNotesDraft ? <span className="meetings-timeline__chip"><Sparkles size={10} aria-hidden="true" /> AI notes</span> : null}
                       {open > 0 && <span className="meetings-timeline__chip">{open} open action{open === 1 ? "" : "s"}</span>}
                     </span>
                   </span>
                   <span className="meetings-timeline__actions">
-                    {upcomingOrToday && row.remoteUrl && canRecord && recordingSupported() && !recordingNow && (
+                    {upcomingOrToday && row.remoteUrl && /^https?:\/\//i.test(row.remoteUrl) && (
+                      <a href={row.remoteUrl} className="btn-action" target="_blank" rel="noopener noreferrer">Join</a>
+                    )}
+                    {kind !== "meeting" && upcomingOrToday && row.remoteUrl && canRecord && recordingSupported() && !recordingNow && (
                       <button type="button" className="btn-action" onClick={() => { void joinAndRecord(row); }}>
                         <Video size={12} aria-hidden="true" /> Join & record
                       </button>

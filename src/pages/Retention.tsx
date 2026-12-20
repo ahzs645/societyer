@@ -72,7 +72,7 @@ export function RetentionPage() {
         title="Records retention"
         icon={<Archive size={16} />}
         iconColor="gray"
-        subtitle="Documents past their retention period, due for review."
+        description="Documents past their retention period, due for review."
         info={
           <p>Defaults: 10 years for most records, 7 years for financial records (CRA), and indefinitely for the {organizationVocabulary(society).governingDocuments}. Review before purging.</p>
         }

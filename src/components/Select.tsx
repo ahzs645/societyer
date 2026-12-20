@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { usePickerPosition } from "../lib/usePickerPosition";
 import { createPortal } from "react-dom";
-import { ChevronDown, Check, Search } from "lucide-react";
+import { ChevronDown, Check, Search, Square, SquareCheck } from "lucide-react";
 import { MenuRow } from "./ui";
 import { Tag, type TagColor } from "./Tag";
 import { SheetHeader } from "./SheetHeader";
@@ -34,6 +35,8 @@ export type SelectOption<T extends string = string> = {
 
 type SelectProps<T extends string> = {
   value: T | "";
+  /** Keep the list open after a toggle. onChange receives the toggled key. */
+  multiple?: { values: readonly T[]; rows?: number };
   onChange: (value: T) => void;
   options: SelectOption<T>[];
   placeholder?: string;
@@ -42,7 +45,7 @@ type SelectProps<T extends string> = {
   disabled?: boolean;
   /**
    * Show a search field over the options. Defaults on for tagged options,
-   * and for phone sheets of more than SHEET_SEARCH_MIN_ITEMS options; pass
+   * and for lists of more than SHEET_SEARCH_MIN_ITEMS options; pass
    * `false` to opt out.
    */
   searchable?: boolean;
@@ -88,6 +91,7 @@ type SelectProps<T extends string> = {
 
 export function Select<T extends string>({
   value,
+  multiple,
   onChange,
   options,
   placeholder: placeholderProp,
@@ -120,7 +124,6 @@ export function Select<T extends string>({
   const generatedId = useId();
   const controlId = id ?? generatedId;
   const sheetTitleId = `${generatedId}-sheet-title`;
-  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const [isPhone, setIsPhone] = useState(
     () => typeof window !== "undefined" && window.matchMedia(bottomSheetMediaQuery).matches,
   );
@@ -130,7 +133,7 @@ export function Select<T extends string>({
   // Phones use a bottom sheet for long, searchable or described option lists;
   // a short list (Yes / No, a few statuses) stays an anchored popover.
   const isBottomSheet = isPhone && (
-    described
+    Boolean(multiple) || described
     || Boolean(searchable ?? options.some((o) => o.color))
     || options.length + (clearable ? 1 : 0) > SHEET_MIN_ITEMS
   );
@@ -146,7 +149,7 @@ export function Select<T extends string>({
   useSheetDrag(menuRef, { enabled: open && isBottomSheet, onDismiss: dismiss });
   const layer = useFloatingLayerStack(open);
   // The sheet is titled with the field it was opened from.
-  const resolvedSheetTitle = useSheetTitle(open && isBottomSheet, () => ({
+  const resolvedSheetTitle = useSheetTitle(open, () => ({
     explicit: sheetTitle,
     trigger: triggerRef.current,
     ariaLabel,
@@ -166,11 +169,10 @@ export function Select<T extends string>({
 
   const selected = options.find((o) => o.value === value);
 
-  // Any option with a `color` becomes a tagged menu — we default
-  // `searchable` on in that case so large enums stay usable. A long list on
-  // a phone sheet (provinces, categories) gets a search field too.
-  const anyTagged = useMemo(() => options.some((o) => o.color), [options]);
-  const renderedSearchable = searchable ?? (anyTagged || (isBottomSheet && options.length > SHEET_SEARCH_MIN_ITEMS));
+  // Large lists are searchable at any width. The field stays unfocused
+  // when a sheet opens so the keyboard won't hide the available choices.
+  const renderedSearchable = searchable ?? (options.length > SHEET_SEARCH_MIN_ITEMS || options.some(o => o.color));
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const filtered = useMemo(
     () => (renderedSearchable ? searchOptions(options, query) : options),
@@ -180,11 +182,15 @@ export function Select<T extends string>({
   const visibleItems: (SelectOption<T> | { value: ""; label: string; _clear: true })[] = useMemo(() => {
     // The clear row only earns its place when there is something to clear,
     // and it is noise in a filtered result list.
-    if (clearable && value && !query.trim()) {
+    if (!multiple && clearable && value && !query.trim()) {
       return [{ value: "" as const, label: clearLabel, _clear: true }, ...filtered];
     }
     return filtered;
-  }, [clearable, clearLabel, filtered, query, value]);
+  }, [multiple, clearable, clearLabel, filtered, query, value]);
+
+  const enabled = useMemo(() => visibleItems.flatMap((item, index) =>
+    "disabled" in item && item.disabled ? [] : [index]), [visibleItems]);
+  const activeId = enabled.includes(activeIdx) ? `${controlId}-option-${activeIdx}` : undefined;
 
   useEffect(() => {
     const media = window.matchMedia(bottomSheetMediaQuery);
@@ -194,80 +200,21 @@ export function Select<T extends string>({
     return () => media.removeEventListener("change", update);
   }, []);
 
-  useLayoutEffect(() => {
-    if (!open) return;
-    if (isBottomSheet) {
-      setPos(null);
-      return;
-    }
-    if (triggerless && anchorRect) {
-      setPos({ top: anchorRect.bottom + 4, left: anchorRect.left, width: anchorRect.width });
-      return;
-    }
-    if (!triggerRef.current) return;
-    const r = triggerRef.current.getBoundingClientRect();
-    setPos({ top: r.bottom + 4, left: r.left, width: r.width });
-  }, [open, triggerless, anchorRect, isBottomSheet]);
-
-  // Once the portal has rendered we know its real height. Flip it above the
-  // anchor when needed and clamp it inside the viewport, matching Researcher's
-  // cell pickers on narrow screens and low table/sidebar rows.
-  useLayoutEffect(() => {
-    if (isBottomSheet || !open || !pos || !menuRef.current) return;
-    const anchor = triggerless && anchorRect
-      ? anchorRect
-      : triggerRef.current?.getBoundingClientRect();
-    if (!anchor) return;
-    const menuRect = menuRef.current.getBoundingClientRect();
-    const below = anchor.bottom + 4;
-    const top = below + menuRect.height <= window.innerHeight - 8
-      ? below
-      : Math.max(8, anchor.top - menuRect.height - 4);
-    const left = Math.min(
-      Math.max(8, anchor.left),
-      Math.max(8, window.innerWidth - menuRect.width - 8),
-    );
-    if (Math.abs(top - pos.top) > 0.5 || Math.abs(left - pos.left) > 0.5) {
-      setPos((current) => current ? { ...current, top, left } : current);
-    }
-  }, [open, pos?.width, triggerless, anchorRect, visibleItems.length, query, isBottomSheet]);
+  const position = usePickerPosition({
+    open: open && !isBottomSheet, trigger: triggerRef, panel: menuRef,
+    anchor: triggerless ? anchorRect : undefined, menuMinWidth: menuMinWidth ?? 0,
+    onAnchorLost: () => setOpen(false),
+  });
 
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
       const t = e.target as Node;
-      if (triggerRef.current?.contains(t)) return;
+      if (!layer.isTop() || triggerRef.current?.contains(t)) return;
       if (menuRef.current?.contains(t)) return;
       setOpen(false);
       // One tap closes one layer: not also the dialog behind the menu.
       swallowFollowingClick({ onlyBackdrops: true });
-    };
-    // Keep an anchored menu attached during page scrolling. A trigger click
-    // can follow a browser scroll in the same frame; dismissing that delayed
-    // scroll event makes a newly opened menu disappear before it is usable.
-    // Menu-list scrolling must not move or dismiss the portal.
-    const onScroll = (e: Event) => {
-      // A bottom sheet is viewport-pinned — it can't drift from its anchor,
-      // and the keyboard opening pans/resizes the page, which must not
-      // dismiss it.
-      if (isBottomSheet) return;
-      if (e.target instanceof Node && menuRef.current?.contains(e.target)) return;
-      if (triggerless) { setOpen(false); return; }
-      const anchor = triggerRef.current?.getBoundingClientRect();
-      if (!anchor || anchor.bottom <= 0 || anchor.top >= window.innerHeight) { setOpen(false); return; }
-      const menu = menuRef.current?.getBoundingClientRect();
-      const height = menu?.height ?? 0;
-      const below = anchor.bottom + 4;
-      const top = below + height <= window.innerHeight - 8 ? below : Math.max(8, anchor.top - height - 4);
-      const left = Math.min(Math.max(8, anchor.left), Math.max(8, window.innerWidth - (menu?.width ?? anchor.width) - 8));
-      setPos({ top, left, width: anchor.width });
-    };
-    // A keyboard opening for a field in the popover only changes the height
-    // (Android resizes the window for it); that must not close the popover.
-    const openedWidth = window.innerWidth;
-    const onResize = () => {
-      if (isBottomSheet || window.innerWidth === openedWidth) return;
-      setOpen(false);
     };
     // Capture phase: the open menu owns Esc, so the drawer or dialog it sits
     // in never sees it, wherever focus is. A layer stacked above it (a
@@ -287,39 +234,28 @@ export function Select<T extends string>({
       }
     };
     document.addEventListener("mousedown", onDoc);
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", onResize);
     document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("mousedown", onDoc);
-      window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", onResize);
       document.removeEventListener("keydown", onKey, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- layer.isTop is stable
-  }, [open, isBottomSheet, triggerless]);
+  }, [open, triggerless, layer.isTop]);
 
-  // A layout effect: the list has focus by the time it is painted, so a key
-  // pressed the moment it appears (Esc, Tab, an arrow) reaches the list and
-  // not the trigger behind it. The timer covers a list that mounts late.
+  // Track the index rather than the options array. Toggling a check box can
+  // rerender the form with a new array and should leave the cursor in place.
+  const selectedIndex = multiple || query.trim() ? undefined : enabled.find(i => visibleItems[i].value === value);
+  const initialIndex = selectedIndex ?? enabled[0] ?? -1;
   useLayoutEffect(() => {
-    if (!open) {
-      setQuery("");
-      return;
-    }
-    const currentIdx = visibleItems.findIndex((o) => o.value === value);
-    setActiveIdx(currentIdx >= 0 ? currentIdx : 0);
-    if (renderedSearchable && !isBottomSheet) return;
-    // A sheet is a dialog around the listbox; focus goes to the list itself.
-    const focusList = () => {
-      const menu = menuRef.current;
-      const list = isBottomSheet ? listRef.current : menu;
-      if (menu && list && !menu.contains(document.activeElement)) list.focus({ preventScroll: true });
-    };
-    focusList();
-    const timer = window.setTimeout(focusList, 0);
-    return () => window.clearTimeout(timer);
-  }, [open, value, visibleItems, renderedSearchable, isBottomSheet]);
+    if (!open) setQuery("");
+    else setActiveIdx(initialIndex);
+  }, [open, initialIndex, query]);
+
+  useLayoutEffect(() => {
+    if (!open || menuRef.current?.contains(document.activeElement)) return;
+    const target = !isBottomSheet && renderedSearchable ? searchRef.current : listRef.current;
+    target?.focus({ preventScroll: true });
+  }, [open, renderedSearchable, isBottomSheet]);
 
   // Keep the keyboard-focused option visible as the user moves through the menu.
   useEffect(() => {
@@ -334,27 +270,39 @@ export function Select<T extends string>({
     const active = item.getBoundingClientRect();
     if (active.top < bounds.top) list.scrollTop -= bounds.top - active.top;
     else if (active.bottom > bounds.bottom) list.scrollTop += active.bottom - bounds.bottom;
-  }, [activeIdx, open]);
+  }, [activeIdx, open, query, position?.maxHeight]);
 
   const commit = (idx: number) => {
     const item = visibleItems[idx];
     if (!item || (!("_clear" in item) && item.disabled)) return;
     onChange(item.value as T);
+    if (multiple) {
+      setActiveIdx(idx);
+      if (document.activeElement !== searchRef.current) {
+        listRef.current?.focus({ preventScroll: true });
+      }
+      return;
+    }
     setOpen(false);
     triggerRef.current?.focus({ preventScroll: true });
   };
 
   const onTriggerKey = (e: React.KeyboardEvent) => {
     if (disabled) return;
-    if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
+    if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
+      e.stopPropagation();
       setOpen(true);
     }
   };
 
   const onMenuKey = (e: React.KeyboardEvent) => {
-    if (e.defaultPrevented) return;
-    if (["ArrowDown", "ArrowUp", "Enter", "Home", "End", "Escape", "Tab"].includes(e.key)) e.stopPropagation();
+    if (e.defaultPrevented || e.nativeEvent.isComposing || !layer.isTop()) return;
+    const typing = e.target === searchRef.current;
+    const choose = e.key === "Enter" || (e.key === " " && !typing && e.target === listRef.current);
+    if (e.target !== listRef.current && !typing) return;
+    if (typing && query && (e.key === "Home" || e.key === "End")) return;
+    if (choose || ["ArrowDown", "ArrowUp", "Home", "End", "Escape", "Tab"].includes(e.key)) e.stopPropagation();
     if (e.key === "Escape") {
       e.preventDefault();
       setOpen(false);
@@ -363,21 +311,22 @@ export function Select<T extends string>({
       e.preventDefault();
       setOpen(false);
       focusAdjacentTo(triggerRef.current, e.shiftKey);
-    } else if (e.key === "ArrowDown") {
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      setActiveIdx((i) => Math.min(i + 1, visibleItems.length - 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActiveIdx((i) => Math.max(i - 1, 0));
-    } else if (e.key === "Enter") {
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActiveIdx(i => enabled[enabled.indexOf(i) + step] ?? i);
+    } else if (choose) {
       e.preventDefault();
       commit(activeIdx);
-    } else if (e.key === "Home") {
+    } else if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
-      setActiveIdx(0);
-    } else if (e.key === "End") {
+      setActiveIdx(enabled[e.key === "Home" ? 0 : enabled.length - 1] ?? -1);
+    } else if (!typing && e.target === listRef.current && searchRef.current &&
+        e.key.length === 1 && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
-      setActiveIdx(visibleItems.length - 1);
+      e.stopPropagation();
+      searchRef.current.focus({ preventScroll: true });
+      setQuery(e.key);
     }
   };
 
@@ -385,18 +334,15 @@ export function Select<T extends string>({
     <div className="menu__search">
       <Search size={12} />
       <input
-        // Auto-focusing in sheet mode pops the keyboard over
-        // the sheet before the user has seen a single option.
-        // Researcher shows options first; search is a tap away.
-        autoFocus={!isBottomSheet}
+        ref={searchRef}
+        aria-label={`Search ${resolvedSheetTitle}`}
+        aria-autocomplete="list"
+        aria-controls={`${controlId}-menu`}
+        aria-activedescendant={activeId}
         className="menu__search-input"
         value={query}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          setActiveIdx(0);
-        }}
+        onChange={(e) => setQuery(e.target.value)}
         placeholder="Search…"
-        onKeyDown={onMenuKey}
       />
     </div>
   ) : null;
@@ -446,7 +392,7 @@ export function Select<T extends string>({
           <ChevronDown size={size === "sm" ? 12 : 14} className="select-trigger__chev" />
         </button>
       )}
-      {open && (isBottomSheet || pos)
+      {open
         ? createPortal(
             <>
               {isBottomSheet && (
@@ -455,28 +401,17 @@ export function Select<T extends string>({
               <div
                 ref={menuRef}
                 data-floating-layer=""
-                id={isBottomSheet ? `${controlId}-sheet` : `${controlId}-menu`}
+                id={isBottomSheet ? `${controlId}-sheet` : undefined}
                 className={`menu${isBottomSheet ? " menu--sheet" : ""}${described ? " menu--described" : ""}`}
-                // Phones: a titled dialog holding the search field and the
-                // listbox. Desktop: the anchored popover is the listbox.
-                role={isBottomSheet ? "dialog" : "listbox"}
+                role={isBottomSheet ? "dialog" : undefined}
                 aria-modal={isBottomSheet || undefined}
                 aria-labelledby={isBottomSheet ? sheetTitleId : undefined}
-                tabIndex={-1}
                 onKeyDown={onMenuKey}
-                style={
-                  isBottomSheet
-                    ? { ...layer.panel, ...keyboardSheetStyle(keyboardFrame) }
-                    : !pos
-                      ? layer.panel
-                      : {
-                          ...layer.panel,
-                          top: pos.top,
-                          left: pos.left,
-                          minWidth: Math.max(menuMinWidth ?? 0, pos.width),
-                          ...(described ? { width: Math.max(menuMinWidth ?? 0, pos.width, 280) } : null),
-                        }
-                }
+                style={{
+                  ...layer.panel, ...position,
+                  ...(isBottomSheet ? keyboardSheetStyle(keyboardFrame)
+                    : described ? { width: Math.max(menuMinWidth ?? 0, 280) } : null),
+                }}
               >
                 {isBottomSheet ? (
                   <SheetHeader id={sheetTitleId} title={resolvedSheetTitle} onClose={dismiss}>
@@ -486,14 +421,21 @@ export function Select<T extends string>({
                 <div
                   ref={listRef}
                   className="menu__list"
-                  {...(isBottomSheet
-                    ? { role: "listbox", id: `${controlId}-menu`, "aria-labelledby": sheetTitleId, tabIndex: -1 }
-                    : null)}
+                  role="listbox"
+                  aria-multiselectable={multiple ? true : undefined}
+                  style={!isBottomSheet && multiple?.rows
+                    ? { maxHeight: `calc(var(--control-h-action) * ${multiple.rows})` }
+                    : undefined}
+                  id={`${controlId}-menu`}
+                  aria-label={isBottomSheet ? undefined : resolvedSheetTitle}
+                  aria-labelledby={isBottomSheet ? sheetTitleId : undefined}
+                  aria-activedescendant={activeId}
+                  tabIndex={-1}
                 >
-                  {visibleItems.length === 0 && <div className="menu__empty">No results</div>}
+                  {visibleItems.length === 0 && <div className="menu__empty" role="status">No results</div>}
                   {visibleItems.map((o, i) => {
                     const isActive = i === activeIdx;
-                    const isSelected = o.value === value;
+                    const isSelected = multiple ? multiple.values.includes(o.value as T) : o.value === value;
                     const isClear = "_clear" in o;
                     const hasColor = !isClear && "color" in o && o.color;
                     // A "clear" row is plain muted text (see
@@ -507,21 +449,29 @@ export function Select<T extends string>({
                     return (
                       <MenuRow
                         key={`${o.value}-${i}`}
+                        id={`${controlId}-option-${i}`}
                         role="option"
                         ariaSelected={isSelected}
-                        icon={!isClear && !hasColor ? o.icon : undefined}
+                        icon={multiple
+                          ? isSelected ? <SquareCheck className="menu__item-check" /> : <Square />
+                          : !isClear && !hasColor ? o.icon : undefined}
                         label={label}
                         hint={!isClear && !hasColor ? o.hint : undefined}
-                        right={isSelected ? <Check size={12} className="menu__item-check" /> : undefined}
+                        right={!multiple && isSelected ? <Check size={12} className="menu__item-check" /> : undefined}
                         active={isActive}
                         disabled={!isClear && o.disabled}
                         subtle={isClear}
-                        onMouseEnter={() => setActiveIdx(i)}
+                        onMouseEnter={() => { if (isClear || !o.disabled) setActiveIdx(i); }}
                         onClick={() => commit(i)}
                       />
                     );
                   })}
                 </div>
+                {multiple && (
+                  <button type="button" className="btn" style={{ flexShrink: 0, marginTop: 4 }} onClick={dismiss}>
+                    Done ({multiple.values.length})
+                  </button>
+                )}
               </div>
             </>,
             document.body,

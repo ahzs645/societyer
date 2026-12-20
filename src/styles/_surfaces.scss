@@ -65,6 +65,8 @@
 // useKeyboardInsetTracking) the stack follows the top of what is visible.
 // Desktop keeps its bottom-right stack beside an open inspector column.
 @mixin toast-stack-at-top {
+  // Leave the sheet's Close button reachable, including after a quick reopen.
+  right: calc(max(16px, env(safe-area-inset-right, 0px)) + #{token('tap-target')});
   top: max(
     calc(env(safe-area-inset-top, 0px) + #{token('s-2')}),
     calc(100% - var(--keyboard-inset, 0px) - var(--visible-height, 100%) + #{token('s-2')})

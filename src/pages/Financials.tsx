@@ -1,3 +1,4 @@
+import { ContextHelp } from "@/components/ContextHelp";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -637,7 +638,7 @@ export function FinancialsPage() {
         title={VIEW_TITLES[tab]}
         icon={<PiggyBank size={16} />}
         iconColor="green"
-        subtitle={
+        description={
           tab === "transactions" ? "Every bank and card line: review it, give it a category and match it to a receipt, bill or invoice."
           : tab === "imported" ? "Statements, budgets and bookkeeping data brought in from files and other programs."
           : tab === "subscriptions" ? "Charges that repeat, found in your bank lines."
@@ -836,13 +837,19 @@ export function FinancialsPage() {
               <div className="finance-import__stack">
                 <section className="card settings-section finance-import__stack">
                   <h2 className="settings-section__title">Import a bank statement</h2>
-                  <p className="muted">Review transactions from an OFX, QFX, QBO or CSV download before adding them to an account.</p>
+                  <p className="muted">
+                    OFX, QFX, QBO or CSV.{" "}
+                    <ContextHelp label="How statement import works">Review transactions before adding them to an account.</ContextHelp>
+                  </p>
                   <button type="button" className="btn btn--accent" onClick={() => setStatementImportOpen(true)}><FileUp size={14} aria-hidden="true" /> Import statement</button>
                 </section>
                 {canManageIntegration && (
                   <section className="card settings-section finance-import__stack">
                     <h2 className="settings-section__title">Import books</h2>
-                    <p className="muted">Bring in accounts, opening balances or journal history from QuickBooks Online, Xero or Wave.</p>
+                    <p className="muted">
+                      QuickBooks Online, Xero or Wave.{" "}
+                      <ContextHelp label="What you can import">Import accounts, opening balances or journal history.</ContextHelp>
+                    </p>
                     <Link className="btn" to="/app/financials/chart-of-accounts?intent=import-books">Open books import</Link>
                   </section>
                 )}
@@ -1142,7 +1149,7 @@ export function FinancialsPage() {
                 placeholder="e.g. Google"
               />
             </Field>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Category">
                 <input
                   className="input"

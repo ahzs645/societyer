@@ -77,7 +77,7 @@ export function NotificationsPage() {
         title="Notifications"
         icon={<Bell size={16} />}
         iconColor="orange"
-        subtitle="Alerts about deadlines, filings, meetings, finance and approvals."
+        description="Alerts about deadlines, filings, meetings, finance and approvals."
         info={<>
           <p>In-app alerts for compliance deadlines, filings, budget and balance thresholds, claims waiting for approval, AI-drafted minutes and workflow progress.</p>
           {isLocalDataRuntime()

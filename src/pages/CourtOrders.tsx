@@ -1,3 +1,4 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { LegalGovernanceGuidance } from "../components/LegalGovernanceGuidance";
 import { useEffect, useState } from "react";
 import { useQuery } from "convex/react";
@@ -8,7 +9,7 @@ import { api } from "@/lib/convexApi";
 import { useSociety } from "../hooks/useSociety";
 import { organizationVocabulary } from "../lib/organizationVocabulary";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Drawer, Field } from "../components/ui";
+import { Field } from "../components/ui";
 import { Select } from "../components/Select";
 import { DatePicker } from "../components/DatePicker";
 import { Plus, Gavel, Trash2 } from "lucide-react";
@@ -87,7 +88,7 @@ export function CourtOrdersPage() {
         title="Court orders"
         icon={<Gavel size={16} />}
         iconColor="red"
-        subtitle={`Orders affecting the ${vocab.organizationNoun}, with the actual terms and supporting record.`}
+        description={`Orders affecting the ${vocab.organizationNoun}, with the actual terms and supporting record.`}
         actions={
           <button className="btn-action btn-action--primary" onClick={openNew} disabled={!canWrite}>
             <Plus size={12} /> Record order
@@ -156,11 +157,13 @@ export function CourtOrdersPage() {
         </div>
       )}
 
-      <Drawer
+      <RecordFormDrawer
         open={open && canWrite}
         onClose={() => setOpen(false)}
         title="Record court order"
-        footer={<><button className="btn" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn--accent" onClick={save} disabled={!canWrite}>Save</button></>}
+        draft={form}
+        onSave={save} disabled={!canWrite}
+        allowShortcut={false}
       >
         {form && (
           <div>
@@ -181,7 +184,7 @@ export function CourtOrdersPage() {
             </Field>
           </div>
         )}
-      </Drawer>
+      </RecordFormDrawer>
     </div>
   );
 }

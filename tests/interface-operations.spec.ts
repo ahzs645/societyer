@@ -47,6 +47,7 @@ for (const width of [320, 390, 768, 1440]) {
     await input(page, "Insurer").fill("Operations audit insurer with a deliberately long descriptive name");
     await fits(page);
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.getByRole("button", { name: "Discard", exact: true }).click();
 
     await visit(page, "financials/year-end");
     await page.getByRole("button", { name: "Restricted funds", exact: true }).click();
@@ -142,11 +143,12 @@ test("insurance policy save opens the corresponding detail without losing entere
   await page.getByRole("button", { name: "New policy", exact: true }).click();
   await input(page, "Insurer").fill("Operations Audit Mutual");
   await input(page, "Policy number").fill("OPS-AUDIT-001");
+  await page.getByRole("button", { name: "Costs", exact: true }).click();
   await input(page, "Coverage").fill("100000");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByText("Operations Audit Mutual", { exact: true }).first().click();
-  await page.locator(".inspector-panel").getByRole("button", { name: /^Open/ }).click();
+  await page.locator(".record-side-panel").getByRole("button", { name: /^Open/ }).click();
   await expect(page).toHaveURL(/insurance\//);
   await expect(page.getByText("OPS-AUDIT-001", { exact: false }).filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByText("$100,000", { exact: true }).first()).toBeVisible();

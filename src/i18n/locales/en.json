@@ -1,4 +1,13 @@
 {
+  "interfaceMode": {
+    "label": "Interface view",
+    "simple": "Simple",
+    "advanced": "Advanced",
+    "switchSimple": "Switch to Simple view",
+    "switchAdvanced": "Switch to Advanced view",
+    "about": "About interface views",
+    "help": "Simple keeps common actions visible and puts optional details under the info buttons. Advanced shows more tools and guidance. This choice applies across the app in this browser."
+  },
   "common": {
     "loading": "Loading…",
     "save": "Save",
@@ -335,6 +344,7 @@
     "moduleIncludes": "Includes: {{items}}"
   },
   "onDeviceAi": {
+    "modelOptions": "Model settings",
     "title": "On-device AI",
     "subtitle": "Use a model server on this computer for minutes drafts, the assistant and AI intake.",
     "statusDemo": "Not available in the demo",

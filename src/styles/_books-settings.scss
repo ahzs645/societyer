@@ -34,7 +34,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: token('s-2');
-  .btn { min-height: 44px; }
+  .btn { min-height: token('control-h-action'); }
 }
 .books-settings__label {
   display: flex;

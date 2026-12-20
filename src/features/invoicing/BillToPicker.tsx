@@ -167,7 +167,7 @@ export function BillToPicker({ value, onChange, members, organizations, showMemb
         aria-autocomplete="list"
         aria-activedescendant={open && options[active] ? `${listId}-${active}` : undefined}
         aria-label="Bill to"
-        placeholder={showMembers ? "Search members and customers, or type a name" : "Search customers, or type a name"}
+        placeholder={showMembers ? "Member or customer name" : "Customer name"}
         value={query}
         disabled={disabled || creating}
         onChange={(e) => { setQuery(e.target.value); setOpen(true); setActive(0); }}

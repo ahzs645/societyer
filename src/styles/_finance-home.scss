@@ -113,7 +113,7 @@
   display: inline-flex;
   align-items: center;
   gap: token(s-1);
-  min-height: 44px;
+  min-height: token(control-h-action);
   font-size: token(fs-sm);
 }
 
@@ -202,8 +202,8 @@
 
   .txn-notice__close {
     flex: none;
-    min-width: 36px;
-    min-height: 36px;
+    min-width: token(control-h-action);
+    min-height: token(control-h-action);
   }
 }
 
@@ -229,17 +229,8 @@
   gap: token(s-1) token(s-3);
 }
 
-// The review choice matches the toolbar's 28px controls on desktop.
 @media (min-width: 561px) {
-  .txn-quick-filters__review.segmented {
-    padding: 2px;
-    gap: 2px;
-  }
-  .txn-quick-filters__review .segmented__btn {
-    min-height: 22px;
-    padding: 1px 10px;
-    white-space: nowrap;
-  }
+  .txn-quick-filters__review .segmented__btn { white-space: nowrap; }
   // Beside an open panel on a small laptop the row is narrow: the choice scrolls rather than breaking "Reviewed".
   .record-table__quick-filters {
     overflow-x: auto;
@@ -323,16 +314,17 @@
       flex: 1 1 auto;
       overflow: visible;
     }
+    // The queue count needs more space than the short “All” label.
     .segmented__btn {
-      flex: 1 1 0;
+      flex: 1 1 auto;
       justify-content: center;
-      min-width: 0;
+      min-width: token(tap-target);
       padding-inline: 6px;
     }
   }
   .financials-tabs__aside {
     margin-top: token(s-2);
-    .rules-bar--compact .rules-bar__text { flex: 1 1 auto; min-width: 0; }
+    .rules-bar--compact .rules-bar__text { flex: 1 1 auto; min-width: 0; white-space: normal; }
   }
 }
 

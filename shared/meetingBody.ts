@@ -172,7 +172,7 @@ export function isFilenameOrGenericMeetingTitle(title: unknown): boolean {
   return false;
 }
 
-const BODY_TITLE: Record<string, string> = { board: "Board", agm: "Annual general", sgm: "Special general" };
+const BODY_TITLE: Record<string, string> = { working: "Working", board: "Board", agm: "Annual general", sgm: "Special general" };
 
 /** "<Body> meeting — <date>" title used to replace file-name titles. */
 export function cleanMeetingTitle(args: { bodyKey: string; committeeName?: string | null; special?: boolean; date: string; external?: string | null }): string {
@@ -200,4 +200,16 @@ export function stripTablePipes(title: unknown): string {
     .replace(/\s*\|\s*(?:\|\s*)*/g, " — ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+type BodyIdentity = { type?: string; committeeId?: unknown; hostBody?: string; externalOrganization?: string };
+
+/** An AGM and SGM can adopt each other's minutes. Committees and external hosts stay separate. */
+export function sameMeetingBody(a: BodyIdentity, b: BodyIdentity) {
+  const key = (m: BodyIdentity) => {
+    const type = String(m.type ?? "").toLowerCase();
+    return JSON.stringify([["agm", "sgm"].includes(type) ? "general" : type, m.committeeId ?? "",
+      m.hostBody ?? "own", m.externalOrganization?.trim().toLowerCase() ?? ""]);
+  };
+  return key(a) === key(b);
 }

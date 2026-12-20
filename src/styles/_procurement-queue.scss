@@ -37,22 +37,6 @@
 }
 .procurement-queue__row .segmented__btn { white-space: nowrap; }
 
-// Mouse and trackpad: the row is the search field's height (28px), as the
-// view pickers of other lists are. Touch keeps the segmented control's touch
-// scale (_control-density.scss).
-@media (pointer: fine) {
-  .procurement-queue__row {
-    gap: 2px;
-    padding: 1px;
-    > .segmented__btn {
-      display: inline-flex;
-      align-items: center;
-      height: 24px;
-      padding: 0 10px;
-    }
-  }
-}
-
 .procurement-queue__fresh {
   padding: 0 6px;
   border-radius: token('r-pill');

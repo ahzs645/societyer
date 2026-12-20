@@ -139,16 +139,20 @@ export function useDialogFocus<T extends HTMLElement>(
         onCloseRef.current();
       } else if (event.key === "Tab") {
         const focusable = getDialogFocusables(ref.current);
+        const resizer = ref.current.closest(".inspector")?.querySelector<HTMLElement>(":scope > .inspector__resizer");
+        if (resizer?.getClientRects().length && ref.current.parentElement?.matches(".inspector__portal")) {
+          focusable.unshift(resizer);
+        }
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
         const active = document.activeElement;
         if (!first) {
           event.preventDefault();
           ref.current.focus({ preventScroll: true });
-        } else if (event.shiftKey && (active === first || !ref.current.contains(active))) {
+        } else if (event.shiftKey && (active === first || (!ref.current.contains(active) && active !== resizer))) {
           event.preventDefault();
           last.focus({ preventScroll: true });
-        } else if (!event.shiftKey && (active === last || !ref.current.contains(active))) {
+        } else if (!event.shiftKey && (active === last || (!ref.current.contains(active) && active !== resizer))) {
           event.preventDefault();
           first.focus({ preventScroll: true });
         }

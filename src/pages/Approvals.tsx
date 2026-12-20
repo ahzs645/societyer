@@ -367,7 +367,7 @@ export function ApprovalsPage() {
         title="Claims and approvals"
         icon={<ClipboardCheck size={16} />}
         iconColor="green"
-        subtitle="Review, approve and pay expense claims and vendor bills."
+        description="Review, approve and pay expense claims and vendor bills."
         info={
           <p>
             Approval rules decide how many people must approve a claim of a given size and who may approve it.

@@ -101,7 +101,7 @@ export function BankAccountsPage() {
         title="Accounts"
         icon={<Landmark size={16} />}
         iconColor="green"
-        subtitle="Bank accounts, cards and payment balances, and where their transactions come from."
+        description="Bank accounts, cards and payment balances, and where their transactions come from."
         info={
           <p>
             Each account is a ledger account in your chart of accounts. The Wave connection refreshes balances and invoices. Import statements to add bank transactions.

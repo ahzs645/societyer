@@ -1,7 +1,10 @@
+import { useSearchParams } from "react-router-dom";
+import { useEffect } from "react";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { useSociety } from "../hooks/useSociety";
+import { useInterfaceMode } from "../hooks/useInterfaceMode";
 import { usePermissions } from "../hooks/usePermissions";
 import { isLocalDataRuntime } from "../lib/staticRuntime";
 import { appRouteHref, appRouteAbsoluteHref } from "../lib/appRouteHref";
@@ -51,6 +54,7 @@ const PUBLICATION_PRESETS: PublicationPreset[] = [
  * (status=Published requires reviewStatus=Approved).
  */
 export function TransparencyPage() {
+  const simple = useInterfaceMode() === "simple";
   const society = useSociety();
   const { can } = usePermissions();
   const canPublish = can("settings:write");
@@ -75,6 +79,14 @@ export function TransparencyPage() {
   );
   const [settingsDraft, setSettingsDraft] = useState<any | null>(null);
   const [publicationDraft, setPublicationDraft] = useState<any | null>(null);
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const id = params.get("review");
+    if (!id || !canPublish || !publications) return;
+    const post = publications.find(row => row._id === id && row.minutesCopy);
+    if (post) setPublicationDraft({ ...post, id });
+    setParams(previous => { const next = new URLSearchParams(previous); next.delete("review"); return next; }, { replace: true });
+  }, [params, setParams, publications, canPublish]);
   const [currentViewId, setCurrentViewId] = useState<Id<"views"> | undefined>(undefined);
   const [filterOpen, setFilterOpen] = useState(false);
 
@@ -124,7 +136,7 @@ export function TransparencyPage() {
         title="Public transparency"
         icon={<Globe size={16} />}
         iconColor="blue"
-        subtitle={`What the public can see about your ${entity.organizationNoun}.`}
+        description={`What the public can see about your ${entity.organizationNoun}.`}
         info={
           <p>
             Publish board info, {entity.isSociety ? "bylaws" : entity.governingDocuments}, annual reports, {entity.annualMeeting} materials, and contact details without exposing the
@@ -253,14 +265,17 @@ export function TransparencyPage() {
         <div className="transparency-presets__head">
           <h2 className="card__title" id="transparency-presets-heading">Start a draft from a preset</h2>
           <InfoPopover label="About disclosure presets">
-            <p>The board roster is controlled by the page settings; documents publish as reviewed records.</p>
+            <p>Page settings control the board roster. Documents require review before publication.</p>
+            {simple && publicationPresets.map((preset) => (
+              <p key={preset.category}><strong>{preset.title}</strong> · {preset.summary}</p>
+            ))}
           </InfoPopover>
         </div>
-        <div className="transparency-builder__presets">
+        <div className={simple ? "transparency-presets__actions" : "transparency-builder__presets"}>
           {publicationPresets.map((preset) => (
             <button
               type="button"
-              className="transparency-builder__preset"
+              className={simple ? "transparency-builder__preset btn-action" : "transparency-builder__preset"}
               disabled={!canPublish}
               key={preset.category}
               onClick={() =>
@@ -277,8 +292,7 @@ export function TransparencyPage() {
                 })
               }
             >
-              <strong>{preset.title}</strong>
-              <span>{preset.summary}</span>
+              {simple ? preset.title : <><strong>{preset.title}</strong><span>{preset.summary}</span></>}
             </button>
           ))}
         </div>
@@ -303,6 +317,10 @@ export function TransparencyPage() {
               (row: any) => row._id === recordId,
             ) as any;
             if (!existing) return;
+            if (existing.minutesCopy) {
+              setPublicationDraft({ ...existing, id: recordId });
+              throw new Error("Review the entire minutes copy before changing publication status.");
+            }
             const merged = {
               ...existing,
               [fieldName]: value,
@@ -471,7 +489,7 @@ export function TransparencyPage() {
                     toast.error("Add a title before publishing");
                     return;
                   }
-                  if (!publicationDraft.documentId && !publicationDraft.url) {
+                  if (!publicationDraft.minutesCopy && !publicationDraft.documentId && !publicationDraft.url) {
                     toast.error("Attach a document or public URL before publishing");
                     return;
                   }
@@ -520,6 +538,11 @@ export function TransparencyPage() {
         {publicationDraft && (
           <div>
             <Field label="Title"><input className="input" value={publicationDraft.title} onChange={(e) => setPublicationDraft({ ...publicationDraft, title: e.target.value })} /></Field>
+            {publicationDraft.minutesCopy ? <>
+              <p><strong>Public minutes · Revision {publicationDraft.minutesCopy.revision}</strong> · {publicationDraft.minutesCopy.layout}</p>
+              <p>Review the full text below. Preparing a new copy from the meeting keeps this version intact.</p>
+              <div tabIndex={0} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: "40vh", overflow: "auto", lineHeight: 1.6 }}>{publicationDraft.minutesCopy.text}</div>
+            </> : <>
             <Field label="Category">
               <Select
                 value={publicationDraft.category}
@@ -538,6 +561,7 @@ export function TransparencyPage() {
               />
             </Field>
             <Field label="External URL"><input className="input" value={publicationDraft.url ?? ""} onChange={(e) => setPublicationDraft({ ...publicationDraft, url: e.target.value })} /></Field>
+            </>}
             <Field label="Published on"><DatePicker value={publicationDraft.publishedAtISO ?? ""} onChange={(value) => setPublicationDraft({ ...publicationDraft, publishedAtISO: value })} /></Field>
             <Field label="Status">
               <Select

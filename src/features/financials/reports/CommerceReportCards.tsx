@@ -168,10 +168,10 @@ export function SavedReportsCard({
         <h2 className="card__title">Saved reports</h2>
         <div className="commerce-head-actions">
           <Checkbox label="Show archived reports" checked={showArchived} onChange={onShowArchived} />
-          <label className="btn btn--sm bank-csv-import__file">
+          <label className="btn btn--sm commerce-report-import">
             <Upload size={12} aria-hidden="true" /> Import report definition
             <DocumentFileInput
-              className="bank-csv-import__file-input"
+              className="sr-only"
               type="file"
               accept="application/json,.json"
               onChange={(event) => {

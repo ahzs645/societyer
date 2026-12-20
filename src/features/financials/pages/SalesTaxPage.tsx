@@ -25,7 +25,7 @@ export function SalesTaxPage() {
 
   return (
     <div className="page page--wide sales-tax-page">
-      <PageHeader title="Sales tax" subtitle="Review GST/HST, B.C. PST and GST66 worksheets from your books, and record filings." />
+      <PageHeader title="Sales tax" description="Review GST/HST, B.C. PST and GST66 worksheets from your books, and record filings." />
       <BooksNav />
       <div className="sales-tax-tabs">
         <Tabs

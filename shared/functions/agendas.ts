@@ -1,3 +1,4 @@
+import { meetingRecordKind } from "../meetingRecordKind";
 /**
  * PORTABLE FUNCTIONS: the agendas domain
  * (listForMeeting / getForMeeting / get / listForSociety / create /
@@ -384,6 +385,7 @@ export async function syncForMeetingPortable(
     .withIndex("by_agenda", (q) => q.eq("agendaId", agendaId))
     .collect();
   savedItems.sort((a, b) => a.order - b.order);
+  if (meetingRecordKind({ recordKind: meeting.recordKind }) !== "minutes") return agendaId;
   await syncMeetingAndMinutesFromAgenda(ctx, meeting, savedItems, now);
   if (args.initializeMinutes && savedItems.length > 0) {
     // The compare, agenda write and initial minutes/motions all commit together.
@@ -402,6 +404,7 @@ export async function startMinutesFromAgendaPortable(
   await requireSocietyMembership(ctx, candidate.societyId);
   const agenda = await getOwned(ctx, "agendas", agendaId, candidate.societyId);
   const meeting = await getOwned(ctx, "meetings", String(agenda.meetingId), candidate.societyId);
+  if (meetingRecordKind({ recordKind: meeting.recordKind }) !== "minutes") throw new Error("Choose formal minutes for this meeting first.");
   const items = await ctx.db
     .query("agendaItems")
     .withIndex("by_agenda", (q) => q.eq("agendaId", agendaId))

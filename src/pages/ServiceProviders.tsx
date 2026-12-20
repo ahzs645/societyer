@@ -1,3 +1,4 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex/react";
@@ -6,7 +7,7 @@ import { usePermissions } from "../hooks/usePermissions";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { useSociety } from "../hooks/useSociety";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Drawer, Field } from "../components/ui";
+import { Field } from "../components/ui";
 import { Briefcase, Plus } from "lucide-react";
 import { DatePicker } from "../components/DatePicker";
 import { Select } from "../components/Select";
@@ -81,16 +82,17 @@ export function ServiceProvidersPage() {
   if (society === undefined) return <PageLoading />;
   if (society === null) return <SeedPrompt />;
 
+  const newForm = () => ({
+    function: catalog?.[0]?.value ?? "",
+    firmName: "",
+    contactName: "",
+    firmLocation: "",
+    appointedOn: today,
+    removedOn: "",
+  });
   const openNew = () => {
     if (!canWrite) return;
-    setForm({
-      function: catalog?.[0]?.value ?? "",
-      firmName: "",
-      contactName: "",
-      firmLocation: "",
-      appointedOn: today,
-      removedOn: "",
-    });
+    setForm(newForm());
     setOpen(true);
   };
 
@@ -107,7 +109,7 @@ export function ServiceProvidersPage() {
     setOpen(true);
   };
 
-  const save = async () => {
+  const persist = async () => {
     if (!canWrite || !form) return;
     await upsert({
       id: form.id,
@@ -120,7 +122,16 @@ export function ServiceProvidersPage() {
       removedOn: form.removedOn || undefined,
       nowISO: new Date().toISOString(),
     });
+  };
+  const save = async () => {
+    await persist();
     setOpen(false);
+  };
+  const saveAndAdd = async () => {
+    await persist();
+    const next = newForm();
+    setForm(next);
+    return next;
   };
 
   return (
@@ -129,7 +140,7 @@ export function ServiceProvidersPage() {
         title="Service providers"
         icon={<Briefcase size={16} />}
         iconColor="purple"
-        subtitle="Lawyers, accountants, bankers and other advisers, with when each was appointed and removed."
+        description="Lawyers, accountants, bankers and other advisers, with when each was appointed and removed."
         actions={
           <button className="btn-action btn-action--primary" disabled={!canWrite} onClick={openNew}>
             <Plus size={12} /> New provider
@@ -169,20 +180,14 @@ export function ServiceProvidersPage() {
         </div>
       )}
 
-      <Drawer
+      <RecordFormDrawer
         open={open}
         onClose={() => setOpen(false)}
         title={form?.id ? (canWrite ? "Edit service provider" : "Service provider") : "New service provider"}
-        footer={
-          <>
-            <button className="btn" onClick={() => setOpen(false)}>
-              Cancel
-            </button>
-            <button className="btn btn--accent" disabled={!canWrite} onClick={save}>
-              Save
-            </button>
-          </>
-        }
+        draft={form}
+        onSave={canWrite ? save : undefined}
+        disabled={!form?.firmName?.trim() || !form?.function}
+        onSaveAndAdd={canWrite && !form?.id ? saveAndAdd : undefined}
       >
         {form && (
           <div>
@@ -194,7 +199,7 @@ export function ServiceProvidersPage() {
                 options={(catalog ?? []).map((c) => ({ value: c.value, label: c.label }))}
               />
             </Field>
-            <Field label="Firm name">
+            <Field label="Firm name" required>
               <input
                 disabled={!canWrite}
                 className="input"
@@ -218,7 +223,7 @@ export function ServiceProvidersPage() {
                 onChange={(e) => setForm({ ...form, firmLocation: e.target.value })}
               />
             </Field>
-            <div className="row" style={{ display: "flex", gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Appointed on">
                 <DatePicker
                 disabled={!canWrite}
@@ -236,7 +241,7 @@ export function ServiceProvidersPage() {
             </div>
           </div>
         )}
-      </Drawer>
+      </RecordFormDrawer>
     </div>
   );
 }

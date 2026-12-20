@@ -1,3 +1,4 @@
+import { useInterfaceMode } from "../hooks/useInterfaceMode";
 import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
@@ -29,6 +30,7 @@ export function WorkspaceBrandSettings(props: Props) {
 }
 
 function WorkspaceBrandEditor({ organization, canEdit, canReadTemplates }: Props) {
+  const advanced = useInterfaceMode() === "advanced";
   const client = useConvex();
   const save = usePermissionedMutation(api.society.setWorkspaceBrand, canEdit);
   const toast = useToast();
@@ -95,7 +97,7 @@ function WorkspaceBrandEditor({ organization, canEdit, canReadTemplates }: Props
 
   return <section className="card workspace-brand-settings" id="workspace-brandkit" aria-label="Workspace Brandkit">
     <div className="card__head"><div><h2 className="card__title"><Palette size={16} aria-hidden="true" /> Workspace Brandkit</h2>
-      <p className="card__subtitle">Use your organization’s identity across navigation, workspace selection and new document designs.</p></div></div>
+      {advanced && <p className="card__subtitle">Use your organization’s identity across navigation, workspace selection and new document designs.</p>}</div></div>
     <div className="card__body col">
       <div className="workspace-brand-settings__tools">
         <label className={`btn btn--accent workspace-brand-settings__upload${!canEdit || busy ? " is-disabled" : ""}`}>

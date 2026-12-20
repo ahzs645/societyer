@@ -106,7 +106,7 @@ export function VendorPicker({ vendorId, vendors, onChange, onCreate, disabled }
         aria-autocomplete="list"
         aria-activedescendant={open && options[active] ? `${listId}-${active}` : undefined}
         aria-label="Vendor"
-        placeholder="Search vendors, or type a new name"
+        placeholder="Search or add a vendor"
         value={query}
         disabled={disabled || creating}
         onChange={(event) => { setQuery(event.target.value); setOpen(true); setActive(0); }}

@@ -43,6 +43,10 @@ import {
   type StackCardSummary,
 } from "./RecordTableSidePanelStack";
 import { Tooltip } from "../../../../components/Tooltip";
+import { Tabs } from "../../../../components/primitives";
+import { useInterfaceMode } from "../../../../hooks/useInterfaceMode";
+import { RecordPanelSteps } from "../../record-panel/RecordPanelSteps";
+import { useRecordTableUpdate } from "../hooks/useRecordTableUpdate";
 
 type PanelTab = "home" | "timeline" | "notes";
 
@@ -72,6 +76,7 @@ export function RecordTableSidePanel({
   stack: RecordPanelStack;
 }) {
   const { t } = useTranslation();
+  const mode = useInterfaceMode();
   const [tab, setActiveTab] = useState<PanelTab>("home");
   const hasNotes = Boolean(String(record?.notes ?? "").trim());
   const hasTimeline = Boolean(record?.scheduledAt || record?.createdAt || record?._creationTime);
@@ -124,7 +129,8 @@ export function RecordTableSidePanel({
   );
   const openActive = activeEntity ? openEntityPage : onOpenRecord;
   const kind = activeEntity ? ENTITY_KIND_LABEL[activeEntity.kind] : objectMetadata.labelSingular;
-  const openLabel = t("recordTable.openRecord", { kind: kind.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase()) });
+  const noun = kind.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase());
+  const openLabel = t("recordTable.openRecord", { kind: noun });
 
   // Keep meaningful zeroes, unchecked boxes, linked labels and missing
   // required values with the populated fields. Only fold optional blanks.
@@ -152,19 +158,6 @@ export function RecordTableSidePanel({
   useEffect(() => {
     setActiveTab("home");
   }, [recordId]);
-
-  useEffect(() => {
-    if (stack.minimised || !openActive) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key !== "Enter") return;
-      const target = event.target as HTMLElement | null;
-      if (target && /^(input|textarea|select)$/i.test(target.tagName)) return;
-      event.preventDefault();
-      openActive();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [stack.minimised, openActive]);
 
   useStackArrowKeys(!stack.minimised && stack.depth > 1, stack.back, stack.forward);
 
@@ -237,6 +230,7 @@ export function RecordTableSidePanel({
   return (
     <RecordPanelShell
       onEscape={closeVisibleCard}
+      onOpen={openActive}
       header={header}
       cardKey={cards[stack.active]?.key ?? recordId}
       peekCount={stack.active}
@@ -253,12 +247,14 @@ export function RecordTableSidePanel({
       }
       footer={
         <>
+          {!activeEntity && <RecordPanelSteps recordId={recordId} noun={noun} />}
           {optionsMenu}
           {openActive && (
             <button
               type="button"
               className="btn btn--accent record-side-panel__open"
               onClick={openActive}
+              aria-keyshortcuts="Meta+Enter Control+Enter"
             >
               <ExternalLink size={14} />
               <span>{openLabel}</span>
@@ -285,17 +281,19 @@ export function RecordTableSidePanel({
         ) : (
           <>
             {(hasTimeline || hasNotes) && (
-              <nav className="record-side-panel__tabs" aria-label="Record sidebar tabs">
-                <PanelTabButton active={activeTab === "home"} onClick={() => setActiveTab("home")}>
-                  <Home size={15} /> Home
-                </PanelTabButton>
-                {hasTimeline && <PanelTabButton active={activeTab === "timeline"} onClick={() => setActiveTab("timeline")}>
-                  <Clock3 size={15} /> Timeline
-                </PanelTabButton>}
-                {hasNotes && <PanelTabButton active={activeTab === "notes"} onClick={() => setActiveTab("notes")}>
-                  <StickyNote size={15} /> Notes
-                </PanelTabButton>}
-              </nav>
+              <div className="record-side-panel__tabs">
+                <Tabs<PanelTab>
+                  tabRoles
+                  ariaLabel="Record sidebar tabs"
+                  value={activeTab}
+                  onChange={setActiveTab}
+                  items={[
+                    { id: "home", icon: <Home size={15} />, label: "Home" },
+                    ...(hasTimeline ? [{ id: "timeline" as const, icon: <Clock3 size={15} />, label: "Timeline" }] : []),
+                    ...(hasNotes ? [{ id: "notes" as const, icon: <StickyNote size={15} />, label: "Notes" }] : []),
+                  ]}
+                />
+              </div>
             )}
 
             {activeTab === "home" && details}
@@ -305,7 +303,7 @@ export function RecordTableSidePanel({
                 <h3 id="record-side-panel-fields">Fields</h3>
                 <div className="record-side-panel__fields">{primary.map(fieldRow)}</div>
                 {foldEmpty && (
-                  <details key={recordId} className="record-side-panel__empty-fields">
+                  <details key={recordId} open={mode === "advanced"} className="record-side-panel__empty-fields">
                     <summary>{t("recordTable.emptyFields", { count: empty.length })}</summary>
                     <div className="record-side-panel__fields">{empty.map(fieldRow)}</div>
                   </details>
@@ -375,6 +373,9 @@ function SidePanelField({
   onUpdate?: RecordTableContextValue["onUpdate"];
 }) {
   const [isEditing, setIsEditing] = useState(false);
+  const save = useRecordTableUpdate();
+  const editButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
   const valueAnchorRef = useRef<HTMLSpanElement>(null);
   const FieldIcon = resolveFieldIcon(field);
   const isMobile = useIsMobile();
@@ -385,17 +386,26 @@ function SidePanelField({
     [field, record],
   );
 
-  useEffect(() => setIsEditing(false), [recordId, field.name]);
+  useEffect(() => {
+    if (isEditing || !returnFocus.current) return;
+    returnFocus.current = false;
+    // A click on another control can also commit via blur. Leave that focus alone.
+    if (document.activeElement === document.body) editButton.current?.focus({ preventScroll: true });
+  }, [isEditing]);
 
   const startEdit = () => {
     if (canEdit) setIsEditing(true);
   };
 
-  const commitEdit = async (nextValue: unknown) => {
+  const finishEdit = () => {
+    returnFocus.current = true;
     setIsEditing(false);
-    if (!canEdit) return;
-    if (Object.is(nextValue, value)) return;
-    await onUpdate?.({ recordId, fieldName: field.name, value: nextValue });
+  };
+
+  const commitEdit = async (nextValue: unknown) => {
+    finishEdit();
+    if (!canEdit || Object.is(nextValue, value)) return;
+    await save({ recordId, fieldName: field.name, value: nextValue }, { fieldLabel: field.label, commit: onUpdate });
   };
 
   // On phones the floating editor (fixed-position, anchored via
@@ -417,10 +427,9 @@ function SidePanelField({
             value={value}
             field={field}
             onCommit={commitEdit}
-            onCancel={() => setIsEditing(false)}
+            onCancel={finishEdit}
           />
         </span>
-        <span aria-hidden="true" />
       </div>
     );
   }
@@ -454,6 +463,7 @@ function SidePanelField({
         <Tooltip content={`Edit ${field.label}`}>
           <button
             type="button"
+            ref={editButton}
             className="record-side-panel__field-edit"
             aria-label={`Edit ${field.label}`}
             onClick={startEdit}
@@ -470,32 +480,10 @@ function SidePanelField({
           value={value}
           field={field}
           onCommit={commitEdit}
-          onCancel={() => setIsEditing(false)}
+          onCancel={finishEdit}
         />
       ) : null}
     </div>
-  );
-}
-
-function PanelTabButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      className={active ? "is-active" : ""}
-      onClick={onClick}
-    >
-      {children}
-    </button>
   );
 }
 

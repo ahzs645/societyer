@@ -1,3 +1,4 @@
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
 import { useId } from "react";
 import { MEETING_RECORD_KIND_OPTIONS, type MeetingRecordKind } from "../../../../shared/meetingRecordKind";
 
@@ -10,7 +11,7 @@ export function MeetingRecordKindPicker({
   value,
   onChange,
   disabled = false,
-  hint = "Change it any time. Notes can become minutes later.",
+  hint,
 }: {
   value: MeetingRecordKind;
   onChange: (kind: MeetingRecordKind) => void;
@@ -18,17 +19,19 @@ export function MeetingRecordKindPicker({
   hint?: string;
 }) {
   const id = useId();
+  const advanced = useInterfaceMode() === "advanced";
+  const guidance = hint ?? (advanced ? "You can turn notes into minutes later." : undefined);
   const labelId = `${id}-label`;
   const hintId = `${id}-hint`;
   return (
     <div className="record-kind-picker">
       <div className="record-kind-picker__label" id={labelId}>What do you want to keep?</div>
-      <div className="record-kind-picker__hint" id={hintId}>{hint}</div>
+      {guidance && <div className="record-kind-picker__hint" id={hintId}>{guidance}</div>}
       <div
         className="record-kind-picker__options"
         role="radiogroup"
         aria-labelledby={labelId}
-        aria-describedby={hintId}
+        aria-describedby={guidance ? hintId : undefined}
       >
         {MEETING_RECORD_KIND_OPTIONS.map((option) => {
           const selected = option.value === value;

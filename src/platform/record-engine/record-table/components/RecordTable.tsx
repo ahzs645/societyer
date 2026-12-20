@@ -952,7 +952,7 @@ export function RecordTable({
   if (showLoading) {
     if (phoneCard) {
       return (
-        <div className="record-table__loading record-table__loading--cards" aria-busy="true">
+        <div className="record-table__loading record-table__loading--cards" data-density={density} aria-busy="true">
           {Array.from({ length: 5 }).map((_, i) => (
             <div key={i} className="record-table__loading-card">
               <span className="record-table__loading-line record-table__loading-line--title" />

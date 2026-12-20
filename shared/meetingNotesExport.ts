@@ -81,7 +81,6 @@ export function notesRecapText(input: NotesExportInput): string {
     lines.push("Next steps:", ...open.map((item) => `• ${item.text}${item.assignee ? ` (${item.assignee}${item.dueDate ? `, by ${item.dueDate}` : ""})` : item.dueDate ? ` (by ${item.dueDate})` : ""}`), "");
   }
   if (draft?.openQuestions.length) lines.push("Open questions:", ...draft.openQuestions.map((item) => `• ${item}`), "");
-  if (lines.length <= 2 && input.notes?.trim()) lines.push(input.notes.trim(), "");
   return lines.join("\n").trim();
 }
 

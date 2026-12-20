@@ -768,7 +768,7 @@ function renderNumberedAgendaMinutes({
   const lastSection = sections[sections.length - 1]?.section;
   const closingAdjournmentPosition = lastSection && (lastSection.depth ?? 0) === 0 && /^\s*(?:\d+[.)]\s*)?adjourn/i.test(String(lastSection.title ?? "")) ? sections.length - 1 : -1;
   const adjournmentBody = `${adjournmentMotion ? renderSampleMotion(adjournmentMotion) : ""}
-    ${minutes.adjournedAt || options.includePlaceholders ? `<p>The meeting was adjourned at ${eh(minutes.adjournedAt ? formatTime(minutes.adjournedAt) : placeholder("adjournment time", options))}.</p>` : "<p>There being no further business, the meeting was adjourned.</p>"}`;
+    ${minutes.adjournedAt || options.includePlaceholders ? `<p>The meeting was adjourned at ${eh(minutes.adjournedAt ? formatTime(minutes.adjournedAt) : placeholder("adjournment time", options))}.</p>` : ""}`;
   return `
     <h1>${eh(minutesTitleForSampleStyle(society.name, meeting))}</h1>
     <p><strong>Date:</strong> ${eh(date)} · <strong>Time:</strong> ${eh(timeRange)} · <strong>Location:</strong> ${eh(location)}</p>
@@ -812,7 +812,7 @@ function renderNumberedAgendaMinutes({
     ${extraSections.length ? renderMinuteSections(extraSections, options) : ""}
     ${unplacedTopicMotions.length ? `<h2>Other Motions</h2>${unplacedTopicMotions.map(renderSampleMotion).join("")}` : ""}
 
-    ${closingAdjournmentPosition < 0 ? `<h2>Adjournment</h2>${adjournmentBody}` : ""}
+    ${closingAdjournmentPosition < 0 && adjournmentBody.trim() ? `<h2>Adjournment</h2>${adjournmentBody}` : ""}
 
     ${options.includeDiscussionSummary ? renderOptionalSection("Discussion Summary", renderDiscussion(minutes.discussion, options), hasText(minutes.discussion), options) : ""}
     ${renderOptionalSection("Decisions", renderDecisionsList(minutes.decisions, options), minutes.decisions.length > 0, options)}

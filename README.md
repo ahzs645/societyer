@@ -6,6 +6,8 @@ The app distinguishes statutory rules, governing-document choices and recorded e
 
 For corporations it keeps the securities ledger and certificates, share-class rights, redemptions, dividends, the BC transparency register and the record of adopted articles, and generates signable resolutions and minute-book reports. It can also import a YCN Access corporate records database. See the [corporate records guide](docs/corporate-records.md). The Tasks page is described in the [tasks guide](docs/tasks.md), and contributor checks are in [CONTRIBUTING](CONTRIBUTING.md).
 
+[Simple and Advanced views](docs/interface-views.md) explains how to switch views, navigate meetings and find additional tools.
+
 ---
 
 ## Procurement review

@@ -228,7 +228,7 @@ function CommerceReportsWorkspace({ societyId, societyName }: { societyId: strin
     <div className="page page--wide books-reports">
       <PageHeader
         title="Report catalog & designer"
-        subtitle="Build, save and export reports from complete paginated domain records and posted journals."
+        description="Build, save and export reports from complete paginated domain records and posted journals."
         actions={
           <Link className="btn-action" to="/app/financials/reports/balance-sheet">
             Financial statements

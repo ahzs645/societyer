@@ -862,6 +862,9 @@
   .record-list-table--card {
     padding-inline: token('s-3');
   }
+  .card__head + .record-list-table--card > .record-table__toolbar {
+    margin-top: token('s-2');
+  }
 }
 @media (min-width: 761px) {
   .record-list-table--card > :is(.record-table__toolbar, .record-table__chips) {

@@ -1,3 +1,7 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { useDirtyCloseGuard } from "@/hooks/useDirtyCloseGuard";
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
+import { ContextHelp } from "@/components/ContextHelp";
 import { DocumentFileInput, PaperlessLinkButton, type ChoosePaperlessLinks } from "@/features/paperless/PaperlessPickerContext";
 import { DocumentFilePreview } from "../components/DocumentFilePreview";
 import { hasErrors, validateDocumentInput, type FieldErrors } from "../../shared/recordValidation";
@@ -83,17 +87,31 @@ export function DocumentsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<any>(null);
+  const [prefill, setPrefill] = useState({ title: "", category: "Other" });
+  const startDocument = (title = "", category = "Other") => {
+    setPrefill({ title, category });
+    setForm({ title, category, tagText: "", retentionYears: "10" });
+    setFormErrors({});
+    setOpen(true);
+  };
   const [versionsFor, setVersionsFor] = useState<{ id: any; title: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const sourceOpenGuidanceShown = useRef(false);
   const [formErrors, setFormErrors] = useState<FieldErrors>({});
+  const dirty = Boolean(form && (form.title !== prefill.title || form.category !== prefill.category ||
+    form.tagText || form.committeeId || form.retentionYears !== "10" || form._file || form._paperless));
+  const closeForm = () => { setOpen(false); setForm(null); };
+  const discard = useDirtyCloseGuard(dirty, closeForm, "document details");
+  const cancel = () => { if (!busy) void discard(); };
   const documentUpload = useDocumentUpload(society?._id);
   const [currentViewId, setCurrentViewId] = useState<Id<"views"> | undefined>(undefined);
   const [filterOpen, setFilterOpen] = useState(false);
   const categoryParam = searchParams.get("category");
   const isMobile = useIsMobile();
+  const mode = useInterfaceMode();
+  const compactFilters = isMobile || mode === "simple";
   const categoryKey = categoryParam ? documentCategoryGroupKey(categoryParam) : null;
-  const show = (searchParams.get("show") as ShowFilter | null) ?? "all";
+  const show = SHOW_FILTERS.find(([value]) => value === searchParams.get("show"))?.[0] ?? "all";
   const showArchived = searchParams.get("archived") === "1";
   const setParam = (key: string, value: string | null) => {
     const next = new URLSearchParams(searchParams);
@@ -134,7 +152,21 @@ export function DocumentsPage() {
     () => (corporationAudience === undefined ? undefined : { corporation: corporationAudience, bcCompany: bcCompanyAudience }),
     [corporationAudience, bcCompanyAudience],
   );
-  const facets = useMemo(() => documentCategoryFacets(activeRows, categoryAudience), [activeRows, categoryAudience]);
+  const facets = useMemo(() => {
+    const options = documentCategoryFacets(activeRows, categoryAudience);
+    // A link or an archive change can leave the active filter with zero matches.
+    // Keep the selection visible and removable in either view.
+    if (categoryParam && categoryKey && !options.some((facet) => facet.key === categoryKey)) {
+      options.push({
+        key: categoryKey,
+        value: categoryParam,
+        label: documentCategoryLabel(categoryParam, categoryAudience),
+        tone: documentCategoryTone(categoryParam),
+        count: 0,
+      });
+    }
+    return options;
+  }, [activeRows, categoryAudience, categoryKey, categoryParam]);
   const showCounts = useMemo(() => ({
     all: activeRows.length,
     needs_review: activeRows.filter((row) => row.reviewStatus === "needs_review" || row.reviewStatus === "in_review").length,
@@ -156,8 +188,7 @@ export function DocumentsPage() {
   const [params, setParams] = useSearchParams();
   useEffect(() => {
     if (params.get("intent") !== "new" || !canEdit || !society) return;
-    setForm({ title: params.get("title") ?? "", category: params.get("category") ?? "Other", tags: [], retentionYears: 10 });
-    setOpen(true);
+    startDocument(params.get("title") ?? "", params.get("category") ?? "Other");
     setParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete("intent");
@@ -198,9 +229,7 @@ export function DocumentsPage() {
 
   const openNew = () => {
     if (!canEdit) return;
-    setFormErrors({});
-    setForm({ title: "", category: "Other", tags: [], retentionYears: 10 });
-    setOpen(true);
+    startDocument();
   };
 
   const choosePaperless: ChoosePaperlessLinks = ([item]) => {
@@ -213,6 +242,7 @@ export function DocumentsPage() {
     // An attached file names an otherwise untitled document.
     if (!String(payload.title ?? "").trim() && form._file?.name) payload.title = form._file.name;
     const validation = validateDocumentInput(payload);
+    if (form.retentionYears === "") validation.retentionYears = "Enter a retention period in years.";
     setFormErrors(validation);
     if (hasErrors(validation)) return;
     setBusy(true);
@@ -220,7 +250,7 @@ export function DocumentsPage() {
       if (form._paperless) await form._paperless.link(payload);
       else if (form._file) await documentUpload.upload(form._file, payload);
       else await create({ societyId: society._id, ...payload });
-      setOpen(false);
+      closeForm();
       toast.success("Document saved");
     } catch (error: any) {
       toast.error(error?.message ?? "Document save failed");
@@ -323,7 +353,7 @@ export function DocumentsPage() {
         title="Documents"
         icon={<FolderOpen size={16} />}
         iconColor="gray"
-        subtitle="Every record and source file the organization keeps."
+        description="Every record and source file the organization keeps."
         info={
           // The 10-year records default follows the society records rules.
           !organizationVocabulary(society).isSociety
@@ -373,7 +403,7 @@ export function DocumentsPage() {
         }
       />
 
-      {permissions.loaded && !canEdit && <p className="muted">Your role can read accessible documents. Document editing permission is required to create, upload, sync or delete records.</p>}
+      {permissions.loaded && !canEdit && <p className="muted">Read only. Creating, uploading, syncing or deleting documents requires edit permission.</p>}
 
       {reviewQueues && <DocumentQueues queues={reviewQueues} />}
 
@@ -384,7 +414,9 @@ export function DocumentsPage() {
               <h2 className="card__title"><FileSearch size={14} /> Import candidates awaiting review</h2>
               <p className="card__subtitle">
                 {pendingImports.pending.toLocaleString()}{pendingImports.truncated ? "+" : ""} staged record{pendingImports.pending === 1 ? "" : "s"}
-                {pendingDocumentCandidates ? `, ${pendingDocumentCandidates.toLocaleString()} of them document candidates,` : ""} stay metadata-only until a reviewer approves them in one queue across every import session.
+                {pendingDocumentCandidates ? <> ({pendingDocumentCandidates.toLocaleString()} document candidate{pendingDocumentCandidates === 1 ? "" : "s"})</> : null}
+                {" · "}Metadata only until approved.{" "}
+                <ContextHelp label="About import review">Reviewers can approve records from all import sessions in this queue.</ContextHelp>
               </p>
             </div>
             <Link className="btn-action btn-action--primary" to="/app/imports">Open review queue</Link>
@@ -392,7 +424,7 @@ export function DocumentsPage() {
         </div>
       )}
 
-      {browse && isMobile && (
+      {browse && compactFilters && (
         <div className="documents-facets-compact" aria-label="Document filters">
           <Select
             size="sm"
@@ -421,7 +453,7 @@ export function DocumentsPage() {
         </div>
       )}
 
-      {browse && !isMobile && (
+      {browse && !compactFilters && (
         <div className="documents-facets documents-facets--single" aria-label="Document filters">
           <div className="documents-facets__row" role="group" aria-label="Show">
             {SHOW_FILTERS
@@ -502,12 +534,15 @@ export function DocumentsPage() {
       ) : null}
 
       <Drawer
-        open={open} onClose={() => setOpen(false)} title="Add document"
-        footer={<><button className="btn" disabled={busy} onClick={() => setOpen(false)}>Cancel</button><button className="btn btn--accent" disabled={busy || !canEdit} onClick={save}>Save</button></>}
+        open={open} onClose={cancel} title="Add document"
+        footer={<>
+          <button className="btn" disabled={busy} onClick={cancel}>Cancel</button>
+          <button className="btn btn--accent" {...recordSaveShortcut} disabled={busy || !canEdit} onClick={save}>{busy ? "Saving…" : "Save"}</button>
+        </>}
       >
         {form && (
-          <div>
-            <Field label="Title" required error={formErrors.title}><input className="input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
+          <fieldset className="form-stack document-create" disabled={busy || !canEdit}>
+            <Field label="Title" required={!form._file} error={formErrors.title}><input className="input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
             <Field label="Category" error={formErrors.category}>
               <Select
                 value={form.category}
@@ -527,13 +562,17 @@ export function DocumentsPage() {
                   onPaperlessLinks={choosePaperless}
                   onFiles={([file]) => { if (file) setForm({ ...form, _file: file, _paperless: undefined, fileName: file.name }); }}
                 />
-                {form.fileName && <div className="mono muted document-file-name" style={{ fontSize: 11 }}>{form.fileName}</div>}
               </Field>
             ) : (
               <Field label="Attach file" hint="Choose an existing Paperless document when device uploads are unavailable.">
                 <PaperlessLinkButton onPaperlessLinks={choosePaperless} />
-                {form._paperless && <span>{form._paperless.fileName}</span>}
               </Field>
+            )}
+            {form.fileName && (
+              <div className="btn-row document-create__file">
+                <span className="document-file-name">{form.fileName}</span>
+                <button type="button" className="btn" onClick={() => setForm({ ...form, _file: undefined, _paperless: undefined, fileName: undefined })}>Remove attachment</button>
+              </div>
             )}
             <Field label="Committee (optional)">
               <Select
@@ -545,10 +584,10 @@ export function DocumentsPage() {
               />
             </Field>
             <Field label="Tags (comma-separated)">
-              <input className="input" value={(form.tags ?? []).join(", ")} onChange={(e) => setForm({ ...form, tags: e.target.value.split(",").map((t: string) => t.trim()).filter(Boolean) })} />
+              <input className="input" value={form.tagText} onChange={(e) => setForm({ ...form, tagText: e.target.value })} />
             </Field>
-            <Field label="Retention (years)" error={formErrors.retentionYears}><input className="input" type="number" value={form.retentionYears ?? 10} onChange={(e) => setForm({ ...form, retentionYears: Number(e.target.value) })} /></Field>
-          </div>
+            <Field label="Retention (years)" required error={formErrors.retentionYears}><input className="input" type="number" min="0" value={form.retentionYears} onChange={(e) => setForm({ ...form, retentionYears: e.target.value })} /></Field>
+          </fieldset>
         )}
       </Drawer>
 
@@ -717,6 +756,7 @@ function documentPayload(form: any) {
   const {
     _file,
     _paperless,
+    tagText,
     fileName,
     mimeType,
     fileSizeBytes,
@@ -730,7 +770,9 @@ function documentPayload(form: any) {
   void storageId;
   return {
     ...rest,
-    tags: uniqueTags(rest.tags),
+    // Keep delimiters intact while typing. Normalize only the submitted copy.
+    tags: uniqueTags(tagText.split(",")),
+    retentionYears: Number(rest.retentionYears),
   };
 }
 

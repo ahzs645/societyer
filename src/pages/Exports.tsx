@@ -413,7 +413,7 @@ export function ExportsPage() {
         title="Data export"
         icon={<Database size={16} />}
         iconColor="blue"
-        subtitle="Export your records and files, or inspect a backup."
+        description="Export your records and files, or inspect a backup."
         info={<>
           <p>Export this organization's records and saved files, or inspect a backup before restoring it.</p>
           <p>The ZIP includes every accessible record table, embedded source images, uploaded files, saved originals, a file inventory, what to reconnect, and restore instructions.</p>

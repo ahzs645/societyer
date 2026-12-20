@@ -5,6 +5,7 @@
  * card for a bar.
  */
 import { useRef } from "react";
+import { Segmented } from "@/components/primitives";
 import { ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
 import { taskStatusLabel } from "../../../../shared/taskStatus";
 import { TaskStatusIcon } from "../TaskVisuals";
@@ -49,13 +50,13 @@ export function TimelineToolbar({
           <Maximize2 size={12} aria-hidden="true" /> Fit
         </button>
       </div>
-      <div className="record-table__segmented task-timeline__scales" role="group" aria-label="Timeline scale">
-        {TIMELINE_SCALES.map((value) => (
-          <button key={value} type="button" aria-pressed={scale === value} className={scale === value ? "is-active" : ""} onClick={() => onScale(value)}>
-            {TIMELINE_SCALE_LABELS[value]}
-          </button>
-        ))}
-      </div>
+      <Segmented<TimelineScale>
+        className="task-timeline__scales"
+        aria-label="Timeline scale"
+        value={scale}
+        onChange={onScale}
+        items={TIMELINE_SCALES.map((id) => ({ id, label: TIMELINE_SCALE_LABELS[id] }))}
+      />
     </div>
   );
 }

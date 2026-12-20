@@ -118,7 +118,7 @@ export function MeetingNoteActionsCard({
       <div className="card__body meeting-note-actions__body">
         {!items.length && (
           <p className="muted">
-            {canWrite ? "No action items yet. Add one below, or draft the notes with AI to get suggestions." : "No action items."}
+            No action items yet.
           </p>
         )}
         <ul className="meeting-note-actions__list">

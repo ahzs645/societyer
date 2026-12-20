@@ -158,8 +158,15 @@
   max-width: 100%;
 }
 // Controls at the end of a card head (filters, imports, run and export).
+.commerce-report-import {
+  position: relative;
+  cursor: pointer;
+  &:focus-within { @include field-focus-ring; }
+}
 .commerce-head-actions {
   display: flex;
+  min-width: 0;
+  max-width: 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: token('s-2');

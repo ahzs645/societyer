@@ -1,3 +1,4 @@
+import { Segmented } from "@/components/primitives";
 import { useMemo, useState } from "react";
 import { ChartCard, RankedBars, formatRange, type DateRange, type RankedBarRow } from "../../../components/charts";
 import { formatMoney as baseFormatMoney, type MoneyFormatOptions } from "../../../lib/money";
@@ -61,19 +62,7 @@ export function TopFlowsCard({ grouping, txns, range, loading, currency = "CAD",
       empty={!loading && flows.rows.length === 0}
       emptyMessage={`No ${directionWords} in this range.`}
       actions={
-        <div className="segmented segmented--compact" role="group" aria-label={`${copy.title}: direction`}>
-          {DIRECTIONS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`segmented__btn${direction === item.id ? " is-active" : ""}`}
-              aria-pressed={direction === item.id}
-              onClick={() => setDirection(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        <Segmented<FlowDirection> aria-label={`${copy.title}: direction`} value={direction} onChange={setDirection} items={DIRECTIONS} />
       }
       table={{
         caption: `${copy.title}, ${directionWords}, ${formatRange(range.start, range.end)}`,

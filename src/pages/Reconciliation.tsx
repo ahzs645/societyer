@@ -291,7 +291,7 @@ export function ReconciliationPage() {
         title="Bank reconciliation"
         icon={<Scale size={16} />}
         iconColor="green"
-        subtitle="Tick off each statement and compare it with the books."
+        description="Tick off each statement and compare it with the books."
         info={
           <>
             <p>

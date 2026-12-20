@@ -318,6 +318,7 @@
 }
 .grant-money__through {
   @include inline-flex-center;
+  > span:first-child { flex: none; }
   gap: token('s-2');
   color: token('text-secondary');
   font-size: token('fs-sm');

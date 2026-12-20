@@ -171,16 +171,14 @@ export function CustomFieldsPage() {
         title="Custom fields"
         icon={<Sliders size={16} />}
         iconColor="purple"
-        description={
-          <span className="settings-shell__description-row">
-            Extra fields for {organizationVocabulary(society).isCorporation ? "contacts" : "members"}, directors, volunteers and staff.
-            <InfoPopover label="About custom fields">
-              <p>
-                Add extra fields to any person category ({organizationVocabulary(society).isCorporation ? "contacts" : "members"}, directors, volunteers, employees). Saved values appear
-                on each person's detail and can be pulled into PDF mapping.
-              </p>
-            </InfoPopover>
-          </span>
+        description={<>Extra fields for {organizationVocabulary(society).isCorporation ? "contacts" : "members"}, directors, volunteers and staff.</>}
+        info={
+          <InfoPopover label="About custom fields">
+            <p>
+              Add extra fields to any person category ({organizationVocabulary(society).isCorporation ? "contacts" : "members"}, directors, volunteers, employees). Saved values appear
+              on each person's detail and can be pulled into PDF mapping.
+            </p>
+          </InfoPopover>
         }
         tabs={[
           { id: "definitions", label: "Definitions", icon: <Sliders size={14} /> },

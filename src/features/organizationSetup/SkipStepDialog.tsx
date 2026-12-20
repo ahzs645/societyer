@@ -1,3 +1,4 @@
+import { useDirtyCloseGuard } from "../../hooks/useDirtyCloseGuard";
 import { useEffect, useId, useState } from "react";
 import type { SetupStepView } from "../../../shared/organizationSetup/types";
 import { Drawer } from "../../components/ui";
@@ -24,16 +25,22 @@ export function SkipStepDialog({
   const otherId = useId();
   const errorId = useId();
 
+  const stepId = step?.key;
   useEffect(() => {
-    if (!step) return;
+    if (!stepId) return;
     setChoice("");
     setOther("");
     setError(null);
     setSaving(false);
-  }, [step]);
+  }, [stepId]);
 
   const reason = choice === OTHER ? other.trim() : choice;
+  const dirty = Boolean(choice || other);
+  const discard = useDirtyCloseGuard(dirty, onClose, "reason");
+  const cancel = () => { if (!saving) void discard(); };
+
   const save = async () => {
+    if (saving) return;
     if (!reason) {
       setError(choice === OTHER ? "Write a short reason." : "Choose a reason.");
       return;
@@ -50,12 +57,12 @@ export function SkipStepDialog({
   return (
     <Drawer
       open={Boolean(step)}
-      onClose={onClose}
+      onClose={cancel}
       title="Doesn't apply to us"
       className="setup-sheet"
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn" disabled={saving} onClick={cancel}>Cancel</button>
           <button type="button" className="btn btn--accent" disabled={saving} onClick={save}>
             {saving ? "Saving…" : "Save"}
           </button>

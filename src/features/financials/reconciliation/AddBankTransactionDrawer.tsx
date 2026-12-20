@@ -1,3 +1,4 @@
+import { useDirtyCloseGuard } from "@/hooks/useDirtyCloseGuard";
 import { useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link } from "react-router-dom";
@@ -50,6 +51,7 @@ export function AddBankTransactionDrawer({
   const cardWorkspace = useQuery(api.corporateCards.workspace, open && receipt ? { societyId } : "skip") as { cards: CardRow[] } | undefined;
   const toast = useToast();
   const [form, setForm] = useState(() => initialForm(receipt));
+  const [initial, setInitial] = useState(form);
   const [saving, setSaving] = useState(false);
   // Shown under the fields once a save was tried, so a mistake says where it is.
   const [tried, setTried] = useState(false);
@@ -77,10 +79,14 @@ export function AddBankTransactionDrawer({
 
   const close = () => {
     if (savingRef.current) return;
-    setForm(initialForm(receipt));
+    const fresh = initialForm(receipt);
+    setInitial(fresh);
+    setForm(fresh);
     setTried(false);
     onClose();
   };
+  const discard = useDirtyCloseGuard(JSON.stringify(form) !== JSON.stringify(initial), close, "transaction changes");
+  const requestClose = () => { if (!savingRef.current) void discard(); };
   const descriptionError = tried && !form.description.trim() ? "Enter what this line is, as the bank shows it." : undefined;
   const amountError = tried && validation ? validation : undefined;
 
@@ -125,7 +131,9 @@ export function AddBankTransactionDrawer({
     toast.success(expense ? "Expense recorded" : "Transaction added", another ? "Enter the next one." : undefined);
     if (another) {
       setTried(false);
-      setForm((current) => ({ ...initialForm(), date: current.date, accountId: current.accountId, currency: current.currency, direction: current.direction }));
+      const next = { ...initialForm(), date: form.date, accountId: form.accountId, currency: form.currency, direction: form.direction };
+      setInitial(next);
+      setForm(next);
       return;
     }
     close();
@@ -137,12 +145,12 @@ export function AddBankTransactionDrawer({
   return (
     <Drawer
       open={open}
-      onClose={close}
+      onClose={requestClose}
       title={receipt ? "Record company card charge" : expense ? "Record expense" : "Add bank transaction"}
       className="bank-line-form"
       footer={
         <>
-          <button className="btn" type="button" onClick={close} disabled={saving}>Cancel</button>
+          <button className="btn" type="button" onClick={requestClose} disabled={saving}>Cancel</button>
           {canAddAnother && <SaveAndAddButton onClick={() => void saveManualTxn(true)} disabled={saving} title="Add this one, then enter the next" />}
           <button className="btn btn--accent" type="button" onClick={() => void saveManualTxn()} disabled={!canWrite || saving} aria-busy={saving || undefined}>
             {saving ? "Saving…" : expense ? "Record expense" : "Add transaction"}

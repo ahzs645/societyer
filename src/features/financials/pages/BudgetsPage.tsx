@@ -119,7 +119,7 @@ function BudgetsView({ societyId }: { societyId: Id<"societies"> }) {
         title="Budgets"
         icon={<PiggyBank size={16} />}
         iconColor="green"
-        subtitle="Plan each year by account, program, fund or grant, and how it spreads over the months."
+        description="Plan each year by account, program, fund or grant, and how it spreads over the months."
         info={
           <>
             <p>

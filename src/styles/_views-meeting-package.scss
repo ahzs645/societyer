@@ -21,13 +21,32 @@
   height: 0;
 }
 
+.meetings-page__import > svg { display: none; }
+@media (max-width: 760px) {
+  .meetings-layout-toggle .segmented__icon { display: none; }
+  .meetings-page .page__header[data-actions-fit="wrap"] .meetings-layout-toggle {
+    margin-inline-end: auto;
+  }
+}
+@media (max-width: 359px) {
+  .meetings-page .page__header > .page__actions { gap: token('s-1'); }
+  .meetings-page .meetings-layout-toggle .segmented__btn { padding-inline: 6px; }
+  .meetings-page__import {
+    flex: none;
+    width: token('control-h-action');
+    padding: 0;
+    > svg { display: block; }
+    > span { display: none; }
+  }
+}
 /* Keep compact create buttons in the shared header flow so the group can wrap. */
 @media (max-width: 760px) {
   .meetings-page__new,
   .meetings-page__new-notes {
     justify-content: center;
-    width: 32px;
-    height: 32px;
+    flex: none;
+    width: token('control-h-action');
+    height: token('control-h-action');
     padding: 0;
   }
 
@@ -58,17 +77,8 @@
 }
 .minutes-preview {
   @include flex-column;
+  min-width: 0;
   gap: token('s-3');
-}
-.minutes-preview__toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(180px, 220px);
-  gap: token('s-3');
-  align-items: start;
-}
-.minutes-preview__toolbar p {
-  margin: 2px 0 0;
-  font-size: token('fs-sm');
 }
 /* Empty state shown inside the standalone preview pane when there's
  * nothing to render. The inline tab uses .minutes-preview-empty-screen
@@ -145,40 +155,12 @@
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
-.meeting-detail-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: token('s-2');
-  margin-bottom: token('s-3');
-}
 .meeting-detail-location-value {
   display: block;
   max-width: 34ch;
   text-align: right;
   overflow-wrap: anywhere;
   white-space: normal;
-}
-.meeting-detail-summary > div {
-  min-width: 0;
-  padding: token('s-3');
-  border: 1px solid token('border');
-  border-radius: token('r-sm');
-  background: token('bg-panel');
-}
-.meeting-detail-summary span {
-  display: block;
-  margin-bottom: 4px;
-  color: token('text-tertiary');
-  font-size: token('fs-xs');
-  font-weight: 600;
-  text-transform: uppercase;
-}
-.meeting-detail-summary strong {
-  display: block;
-  color: token('text-primary');
-  font-size: token('fs-lg');
-  line-height: 1.2;
-  overflow-wrap: anywhere;
 }
 // Governance status strip (notice sent / minutes approval) at the top of the
 // Overview tab. Two equal cards on desktop; stacks on narrow screens.
@@ -492,7 +474,7 @@ details.meeting-package-drawer[open] > .meeting-package-drawer__summary .meeting
 }
 .meeting-export-layout {
   display: grid;
-  grid-template-columns: minmax(300px, 420px) minmax(0, 1fr);
+  grid-template-columns: clamp(320px, 38%, 420px) minmax(0, 1fr);
   gap: token('s-4');
   align-items: start;
 }
@@ -597,9 +579,6 @@ details.meeting-package-drawer[open] > .meeting-package-drawer__summary .meeting
   max-height: none;
 }
 @media (max-width: 760px) {
-  .meeting-detail-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .meeting-governance-strip {
     grid-template-columns: 1fr;
   }
@@ -613,7 +592,7 @@ details.meeting-package-drawer[open] > .meeting-package-drawer__summary .meeting
   .meeting-package-review-grid,
   .meeting-export-layout,
   .meeting-preview-page__layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .meeting-minutes-agenda-card {
     position: static;
@@ -659,9 +638,10 @@ details.meeting-package-drawer[open] > .meeting-package-drawer__summary .meeting
   .meeting-preview-page__settings {
     position: static;
   }
-  .minutes-preview__toolbar {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
+}
+@media (max-width: 359px) {
+  .meeting-export-layout .minutes-preview-options {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .structured-minutes-editor {

@@ -109,6 +109,9 @@ export const documentTables = {
     societyId: v.id("societies"),
     title: v.string(),
     summary: v.optional(v.string()),
+    minutesCopy: v.optional(v.object({
+      minutesId: v.id("minutes"), revision: v.number(), approvedAt: v.string(), layout: v.string(), text: v.string(),
+    })),
     category: v.string(), // AnnualReport | Bylaws | AGM | Policy | Notice | Resource | Custom
     documentId: v.optional(v.id("documents")),
     url: v.optional(v.string()),

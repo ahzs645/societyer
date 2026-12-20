@@ -202,7 +202,7 @@ export function PointInTimeRegisterPage() {
         title="Point-in-time register"
         icon={<History size={16} />}
         iconColor="blue"
-        subtitle="Who held each role on a chosen date."
+        description="Who held each role on a chosen date."
         info={<p>Rebuilt from role-holder and director term dates — the statutory &ldquo;who were the directors on date X?&rdquo; view. Officers include directors whose position is an officer title such as President or Treasurer.</p>}
       />
 

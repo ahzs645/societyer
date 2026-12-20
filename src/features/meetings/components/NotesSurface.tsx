@@ -1,3 +1,7 @@
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
+import { useMeetingRecordingStore } from "../recordings/workspaceRecordings";
+import { useSociety } from "../../../hooks/useSociety";
+import { useDeviceSpeechToText, useAiDraftAvailability } from "../../../lib/localAi/useDeviceAi";
 /**
  * The pieces of the notes surface (MeetingNotesTab): the sticky bar (which
  * notes, with Record and ••• beside it), the template starter for empty
@@ -118,6 +122,10 @@ export function RecordControl({
   compact?: boolean;
 }) {
   const recorder = useMeetingRecorder();
+  const society = useSociety();
+  const store = useMeetingRecordingStore(society?._id);
+  const speech = useDeviceSpeechToText();
+  const ai = useAiDraftAvailability();
   const toast = useToast();
   if (!canWrite || !recordingSupported()) return null;
   const active = recorder.phase === "recording" || recorder.phase === "starting" || recorder.phase === "stopping";
@@ -155,13 +163,19 @@ export function RecordControl({
     ...(sharedAudioSupported()
       ? [{ id: "shared", label: "Microphone + call audio", hint: "Also record a tab, window or screen you share (tick \"Share audio\")", icon: <MonitorUp size={14} />, onSelect: () => { void start(true); } }]
       : []),
-    ...(joinUrl ? [{ id: "join", label: "Join & record", hint: "Open the meeting link and record with call audio", icon: <Video size={14} />, onSelect: () => { void start(sharedAudioSupported(), joinUrl); } }] : []),
+    ...(joinUrl && /^https?:\/\//i.test(joinUrl) ? [{ id: "join", label: "Join & record", hint: "Open the meeting link and record with call audio", icon: <Video size={14} />, onSelect: () => { void start(sharedAudioSupported(), joinUrl); } }] : []),
   ];
   return (
     <Menu
       align="right"
       described
       sheetTitle="Record this meeting"
+      header={<div className="meeting-preflight">
+        <strong>Get consent before recording</strong>
+        <span>{store ? store.store === "none" ? "Download the audio before closing. This workspace keeps no copy." : "Saved to " + store.label + ". Manage retained files in Recordings." : "Checking recording storage…"}</span>
+        <span>Crash recovery temporarily stores audio on this device.</span>
+        <span>{speech.ready ? "On-device transcription after recording." : ai.server ? "Hosted transcription is a separate step after recording." : "Speech recognition unavailable here. Take notes or import a transcript."}</span>
+      </div>}
       trigger={
         compact ? (
           <button type="button" className="btn-action btn-action--icon notes-record" aria-label="Record" title="Record">
@@ -188,10 +202,10 @@ export function NotesMoreMenu({ exportInput, onOpenDetails }: { exportInput: () 
       toast.error(`Could not ${label}`, error instanceof Error ? error.message : String(error));
     }
   };
-  const markdown = () => notesMeetingMarkdown(exportInput());
+  const markdown = () => notesMeetingMarkdown(exportInput(), { notes: true, aiNotes: true, actions: true, transcript: false });
   const title = () => exportInput().meeting.title;
   const items: MenuItem[] = [
-    { id: "md", label: "Download Markdown", icon: <Download size={14} />, onSelect: run("export", () => triggerBlobDownload(new Blob([markdown()], { type: "text/markdown" }), notesExportFileName(exportInput().meeting, "md"))) },
+    { id: "md", label: "Download Markdown", hint: "Internal notes and actions, without a transcript", icon: <Download size={14} />, onSelect: run("export", () => triggerBlobDownload(new Blob([markdown()], { type: "text/markdown" }), notesExportFileName(exportInput().meeting, "md"))) },
     { id: "print", label: "Print or save as PDF", icon: <Printer size={14} />, onSelect: run("print", () => printPdfDocument({ title: title(), bodyHtml: markdownToHtml(markdown()) })) },
     { id: "copy", label: "Copy recap", hint: "Summary, decisions and who does what, to paste into an email or chat", icon: <Copy size={14} />, onSelect: run("copy", async () => { await navigator.clipboard.writeText(notesRecapText(exportInput())); toast.success("Recap copied."); }) },
     ...(onOpenDetails ? [{ id: "details", label: "Meeting details", hint: "Date, place, attendees, materials", icon: <Info size={14} />, onSelect: onOpenDetails }] : []),
@@ -221,7 +235,7 @@ export function templateHeadings(template: NotesDraftTemplateId): string {
 export function NotesTemplateStarter({ onPick }: { onPick: (template: NotesDraftTemplateId) => void }) {
   return (
     <div className="notes-template-starter" role="group" aria-label="Start from a template">
-      <span className="muted">Start from a template:</span>
+      <span className="muted">Template</span>
       {NOTES_DRAFT_TEMPLATES.map((template) => (
         <button key={template.id} type="button" className="btn-action" title={template.hint} onClick={() => onPick(template.id)}>
           {template.label}
@@ -245,6 +259,7 @@ export function MeetingAskBar({ context }: { context: () => NotesExportInput & {
   // Phones show the suggested questions only while you are asking (see the styles).
   const [open, setOpen] = useState(false);
   const assistant = useAiChatVisibility();
+  const advanced = useInterfaceMode() === "advanced";
   // The workspace's AI assistant is the one way in: with AI agents off, or the
   // assistant hidden by this person, there is nothing to ask, so no bar.
   if (assistant.hidden) return null;
@@ -276,7 +291,7 @@ export function MeetingAskBar({ context }: { context: () => NotesExportInput & {
         </button>
       </div>
       <div className="notes-ask__prompts" aria-label="Suggested questions">
-        {QUICK_PROMPTS.map((prompt) => (
+        {(advanced || open ? QUICK_PROMPTS : QUICK_PROMPTS.slice(0, 2)).map((prompt) => (
           <button key={prompt} type="button" className="notes-ask__chip" onMouseDown={(event) => event.preventDefault()} onClick={() => ask(prompt)}>{prompt}</button>
         ))}
       </div>

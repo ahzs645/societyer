@@ -35,7 +35,7 @@
 }
 @media (pointer: coarse) {
   .recon-start__drop { display: none; }
-  .recon-start__file-actions .btn, .recon-start__file .btn { min-height: 44px; }
+  .recon-start__file-actions .btn, .recon-start__file .btn { min-height: token('control-h-action'); }
 }
 
 /* Two columns on a wide dialog: the PDF stays in view while the fields scroll. */
@@ -189,7 +189,7 @@
 .recon-pdf-compare__tabs { min-width: 0; }
 @media (max-width: 560px) {
   .recon-pdf-compare__figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .recon-pdf-compare__action .btn { width: 100%; justify-content: center; min-height: 44px; }
+  .recon-pdf-compare__action .btn { width: 100%; justify-content: center; min-height: token('control-h-action'); }
   .recon-pdf-compare__added > span:first-child { flex-basis: 100%; }
-  .recon-pdf-compare__added .btn { min-height: 44px; }
+  .recon-pdf-compare__added .btn { min-height: token('control-h-action'); }
 }

@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useState, useRef, useId } from "react";
+import { useEffect, useMemo, useState, useRef, useId } from "react";
+import { usePickerPosition } from "../lib/usePickerPosition";
 import { createPortal } from "react-dom";
 import { CalendarRange, Check, X } from "lucide-react";
 import { DatePicker } from "./DatePicker";
@@ -65,7 +66,6 @@ export function DateRangePicker({
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useDialogFocus<HTMLDivElement>(open, () => setOpen(false), ".date-range-picker__preset.is-selected");
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const [isSheet, setIsSheet] = useState(
     () => typeof window !== "undefined" && window.matchMedia(bottomSheetMediaQuery).matches,
   );
@@ -106,45 +106,22 @@ export function DateRangePicker({
     setCustomEnd(value?.preset && value.preset !== "custom" ? "" : value?.end ?? "");
   }, [open, value]);
 
-  useLayoutEffect(() => {
-    if (!open || isSheet) {
-      setPos(null);
-      return;
-    }
-    const place = () => {
-      const anchor = triggerRef.current?.getBoundingClientRect();
-      const panel = panelRef.current?.getBoundingClientRect();
-      if (!anchor) return;
-      const width = panel?.width ?? 0;
-      const height = panel?.height ?? 0;
-      const below = anchor.bottom + 4;
-      const top = below + height <= window.innerHeight - 8 ? below : Math.max(8, anchor.top - height - 4);
-      const left = Math.min(Math.max(8, anchor.left), Math.max(8, window.innerWidth - width - 8));
-      setPos((current) => (current && Math.abs(current.top - top) < 0.5 && Math.abs(current.left - left) < 0.5 ? current : { top, left }));
-    };
-    place();
-    const frame = window.requestAnimationFrame(place);
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-    };
-  }, [open, isSheet, panelRef]);
+  const position = usePickerPosition({
+    open: open && !isSheet, trigger: triggerRef, panel: panelRef,
+  });
 
   useEffect(() => {
     if (!open) return;
     const onDown = (event: PointerEvent) => {
       // The custom-range calendars portal to <body>; they count as inside.
-      if (!isOutsidePointerEvent(event, panelRef, triggerRef)) return;
+      if (!layer.isTop() || !isOutsidePointerEvent(event, panelRef, triggerRef)) return;
       setOpen(false);
       // One tap closes one layer: not also the dialog behind the panel.
       swallowFollowingClick({ onlyBackdrops: true });
     };
     document.addEventListener("pointerdown", onDown);
     return () => document.removeEventListener("pointerdown", onDown);
-  }, [open, panelRef]);
+  }, [open, panelRef, layer.isTop]);
 
   const choosePreset = (preset: DateRangePresetId) => {
     onChange({ preset });
@@ -200,7 +177,7 @@ export function DateRangePicker({
                 aria-modal={isSheet || undefined}
                 aria-labelledby={headingId}
                 tabIndex={-1}
-                style={{ ...layer.panel, ...(isSheet ? null : pos ? { top: pos.top, left: pos.left } : { top: -9999, left: -9999 }) }}
+                style={{ ...layer.panel, ...position }}
               >
                 {isSheet
                   ? <SheetHeader id={headingId} title={sheetTitle} onClose={dismiss} />

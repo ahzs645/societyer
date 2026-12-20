@@ -68,7 +68,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 2px;
+  gap: token(s-1);
 }
 
 // The thin line between the record's actions and Close.
@@ -95,12 +95,13 @@
   align-items: center;
   justify-content: space-between;
   gap: token(s-2);
+  flex-wrap: wrap;
 }
 
 .record-panel__section-title {
   margin: 0;
-  color: token(text-secondary);
-  font-size: token(fs-xs);
+  color: token(text-primary);
+  font-size: token(fs-sm);
   font-weight: 600;
 }
 
@@ -162,7 +163,9 @@
     padding-left: token(s-3);
   }
 
-  .drawer__footer.record-panel__footer > * {
+  .record-panel .drawer__head > :first-child { min-width: 0; }
+
+  .drawer__footer.record-panel__footer > .record-panel__nav {
     flex: 0 0 auto;
   }
 
@@ -183,21 +186,6 @@
 
   .record-panel__position {
     display: none;
-  }
-}
-
-@media (pointer: coarse) {
-  .record-panel .drawer__head .btn.btn--icon,
-  .record-panel__step.btn.btn--icon {
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
-    min-height: 44px;
-  }
-
-  .record-panel__actions > .btn,
-  .record-panel__actions > a.btn {
-    min-height: 44px;
   }
 }
 

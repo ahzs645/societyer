@@ -1,3 +1,4 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { SourceProvenanceButton } from "../components/SourceProvenanceButton";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { useMemo, useState } from "react";
@@ -7,7 +8,7 @@ import { usePermissions } from "../hooks/usePermissions";
 import { useSociety } from "../hooks/useSociety";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { ImportCandidatesNotice } from "../components/ImportCandidatesNotice";
-import { Badge, Drawer, Field } from "../components/ui";
+import { Badge, Field } from "../components/ui";
 import { DatePicker } from "../components/DatePicker";
 import { Select } from "../components/Select";
 import { Toggle } from "../components/Controls";
@@ -299,7 +300,7 @@ export function PoliciesPage() {
         title="Policy registry"
         icon={<FileText size={16} />}
         iconColor="green"
-        subtitle="Your policies with their documents, review dates and signers."
+        description="Your policies with their documents, review dates and signers."
         actions={
           <button className="btn-action btn-action--primary" disabled={!canWrite} onClick={openNew}>
             <Plus size={12} /> New policy
@@ -412,16 +413,12 @@ export function PoliciesPage() {
         emptyState={<RecordTableEmpty title="No policies yet" />}
       />
 
-      <Drawer
+      <RecordFormDrawer
         open={open && canWrite}
         onClose={() => { setOpen(false); setDraft(null); }}
         title={draft?._id ? "Edit policy" : "New policy"}
-        footer={
-          <>
-            <button className="btn" onClick={() => { setOpen(false); setDraft(null); }}>Cancel</button>
-            <button className="btn btn--accent" disabled={!canWrite} onClick={save}>Save</button>
-          </>
-        }
+        draft={draft}
+        onSave={save} disabled={!canWrite}
       >
         {draft && (
           <>
@@ -430,7 +427,7 @@ export function PoliciesPage() {
               <Field label="Policy number"><input className="input" value={draft.policyNumber ?? ""} onChange={(e) => setDraft({ ...draft, policyNumber: e.target.value })} /></Field>
               <Field label="Owner"><input className="input" value={draft.owner ?? ""} onChange={(e) => setDraft({ ...draft, owner: e.target.value })} /></Field>
             </div>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Effective date"><DatePicker value={draft.effectiveDate ?? ""} onChange={(value) => setDraft({ ...draft, effectiveDate: value })} /></Field>
               <Field label="Review date"><DatePicker value={draft.reviewDate ?? ""} onChange={(value) => setDraft({ ...draft, reviewDate: value })} /></Field>
               <Field label="Ceased date"><DatePicker value={draft.ceasedDate ?? ""} onChange={(value) => setDraft({ ...draft, ceasedDate: value })} /></Field>
@@ -489,7 +486,7 @@ export function PoliciesPage() {
             <Field label="Notes"><MarkdownEditor rows={4} value={draft.notes ?? ""} onChange={(markdown) => setDraft({ ...draft, notes: markdown })} /></Field>
           </>
         )}
-      </Drawer>
+      </RecordFormDrawer>
     </div>
   );
 }

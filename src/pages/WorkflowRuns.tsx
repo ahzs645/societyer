@@ -118,7 +118,7 @@ export function WorkflowRunsPage() {
         title="Workflow runs"
         icon={<History size={16} />}
         iconColor="gray"
-        subtitle="Every time your automations have run."
+        description="Every time your automations have run."
       />
 
       {showMetadataWarning ? (
