@@ -7,16 +7,10 @@
 // ============================================================
 
 // ---------- Filter chips / toggles ----------
-.finance-chips {
-  @include flex-center;
-  flex-wrap: wrap;
-  gap: token('s-1');
-  min-width: 0;
-}
 .finance-chip {
   @include inline-flex-center;
   gap: token('s-1');
-  min-height: 28px;
+  min-height: token('control-h-action');
   padding: 0 token('s-3');
   border: 1px solid token('border');
   border-radius: token('r-pill');

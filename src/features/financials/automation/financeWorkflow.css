@@ -1,6 +1,6 @@
 .finance-workflow {
   display: grid;
-  gap: 0.85rem;
+  gap: var(--s-3);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -11,7 +11,7 @@
 
 .finance-workflow__grid, .finance-workflow__stack {
   display: grid;
-  gap: 0.85rem;
+  gap: var(--s-3);
   min-width: 0;
 }
 
@@ -19,16 +19,21 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
 }
 
+/* Bank file and payment source names need more room in a docked inspector. */
+.batch-editor .finance-workflow__grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+
 .finance-workflow label:not(.check-row) {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--s-1);
   min-width: 0;
 }
 
-.finance-workflow :is(input:not([type=checkbox]), select, textarea) {
+.finance-workflow :is(input:not([type=checkbox]):not([type=radio]), select, textarea) {
   width: 100%;
   min-width: 0;
-  min-height: 2.5rem;
+  min-height: var(--control-h-action);
 }
 
 /* The workflow forms use plain labelled controls; draw them like the app's
@@ -52,13 +57,8 @@
   font-weight: 400;
   transition: border-color var(--motion-fade-fast) var(--ease-fade), box-shadow var(--motion-fade-fast) var(--ease-fade);
 }
-/* The shared date picker's trigger, as tall as the controls beside it. */
-.finance-workflow label .select-trigger { min-height: 2.5rem; }
-@media (pointer: coarse) {
-  .finance-workflow label .select-trigger { min-height: 44px; }
-}
 .finance-workflow textarea {
-  padding-block: 8px;
+  padding-block: var(--s-2);
   line-height: 1.45;
 }
 .finance-workflow select {
@@ -71,6 +71,10 @@
   background-size: 5px 5px, 5px 5px;
   padding-right: 30px;
   cursor: pointer;
+}
+.batch-editor .drawer__body .finance-workflow select:not([multiple]) {
+  padding-right: 30px;
+  text-overflow: ellipsis;
 }
 .finance-workflow :is(input, select, textarea):hover:not(:disabled):not([readonly]) {
   border-color: var(--border-strong);
@@ -92,12 +96,15 @@
 .finance-workflow__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--s-2);
   align-items: center;
 }
 
 .finance-workflow__actions > :is(a, button) {
-  min-height: 2.5rem;
+  height: auto;
+  min-height: var(--control-h-action);
+  max-width: 100%;
+  padding-block: var(--s-1);
   white-space: normal;
   text-align: start;
 }
@@ -108,12 +115,13 @@
 }
 
 .finance-workflow__list > li + li {
-  margin-top: 0.65rem;
+  margin-top: var(--s-3);
 }
 
 .finance-workflow details > summary {
   cursor: pointer;
-  padding-block: 0.5rem;
+  padding-block: var(--s-2);
+  min-height: var(--control-h-action);
 }
 
 .finance-workflow__public {
@@ -126,14 +134,8 @@
   overflow-wrap: anywhere;
 }
 
-@media (pointer: coarse) {
-  .finance-workflow :is(input:not([type=checkbox]), select, textarea, .finance-workflow__actions > a, .finance-workflow__actions > button) {
-    min-height: 44px;
-  }
-}
-
 /* Payment batch panel: each payment, its payee, amount, bank details and actions. */
-.payment-batches-page > .tabs { margin-bottom: var(--s-3); }
+.payment-batches-page > .tabs { margin-bottom: var(--s-4); }
 .batch-items {
   display: flex;
   flex-direction: column;
@@ -144,9 +146,9 @@
 }
 .batch-items__item {
   display: grid;
-  gap: 2px;
+  gap: var(--s-1);
   min-width: 0;
-  padding: var(--s-2) var(--s-3);
+  padding: var(--s-3);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
 }
@@ -198,14 +200,13 @@
   .batch-confirm__fields { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* The batch editor and the Payees and Bank file settings panels are titled by their drawer. */
-.batch-editor .finance-workflow > .card__title,
+/* Payees and Bank file settings are titled by their drawer. */
 .batch-side .finance-workflow > .card__title { display: none; }
 
 /* The page's sections keep their own height instead of sharing the page's. */
-.online-payments-page { align-content: start; }
+.online-payments-page { align-content: start; gap: var(--s-4); }
 
 /* A payment to choose in the new-batch editor: its payee and reference, then the amount, kept whole at the right. */
-.batch-choice { display: flex; align-items: center; gap: 0.5rem; }
+.batch-choice { display: flex; align-items: center; gap: var(--s-2); }
 .batch-choice__title { flex: 1 1 auto; min-width: 0; }
 .batch-choice > .money { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }

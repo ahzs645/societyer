@@ -131,6 +131,10 @@ export function PublicTransparencyPage() {
                   <div className="muted" style={{ marginBottom: 10 }}>
                     {publication.summary ?? publication.documentTitle ?? "Published society record"}
                   </div>
+                  {publication.minutesText && <details>
+                    <summary>Read approved minutes · Revision {publication.minutesRevision}</summary>
+                    <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{publication.minutesText}</div>
+                  </details>}
                   <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                     {publication.downloadUrl && (
                       <a

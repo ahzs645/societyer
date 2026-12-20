@@ -40,23 +40,27 @@ type OptionMultiSelectProps = {
 };
 
 export function OptionMultiSelect({ label, setName, values = [], onChange, rows = 5, hideValues = [] }: OptionMultiSelectProps) {
-  const options = withoutDuplicateLabels(optionChoices(setName, values).filter((option) => !hideValues.includes(option.value) || values.includes(option.value)), values);
+  // Older records can store a display label instead of its code. Show its
+  // checkmark while retaining the original values of untouched choices.
+  const selected = values.map(value => normalizeOptionChoice(setName, value));
+  const visible = optionChoices(setName, selected).filter(option =>
+    selected.includes(option.value) || !hideValues.includes(option.value));
+  const labels = visible.filter(option => selected.includes(option.value)).map(option => option.label);
+  const options = withoutDuplicateLabels(visible, selected).filter(option =>
+    selected.includes(option.value) || !labels.includes(option.label));
   return (
-    <Field label={label}>
-      <select
-        className="input"
-        multiple
-        size={Math.min(Math.max(rows, 3), 8)}
-        value={values}
-        onChange={(event) => onChange(Array.from(event.currentTarget.selectedOptions).map((option) => option.value))}
-        style={{ minHeight: `${Math.min(Math.max(rows, 3), 8) * 32}px` }}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+    <Field label={label} hint={labels.length > 1 ? labels.join(", ") : undefined}>
+      <Select
+        value=""
+        options={options}
+        multiple={{ values: selected, rows: Math.min(Math.max(rows, 3), 8) }}
+        triggerLabel={labels.length > 1 ? `${labels.length} selected` : labels[0]}
+        menuMinWidth={260}
+        searchable={options.length > 6}
+        onChange={value => onChange(selected.includes(value)
+          ? values.filter((_, i) => selected[i] !== value)
+          : [...values, value])}
+      />
     </Field>
   );
 }

@@ -8,7 +8,8 @@ const port = 4181;
 
 export default defineConfig({
   testDir: "tests",
-  testMatch: "meeting-notes.spec.ts",
+  testMatch: ["meeting-notes.spec.ts", "meeting-workspace.spec.ts"],
+  workers: 1,
   timeout: 180_000,
   retries: 0,
   use: {

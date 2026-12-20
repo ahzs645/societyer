@@ -1,3 +1,4 @@
+import { useRegisterDraft } from "@/features/governance/useRegisterDraft";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "convex/react";
@@ -90,8 +91,7 @@ export function PeopleDirectoryPage() {
     api.personHistory.mergeHistory,
     society && canReadHistory ? { societyId: society._id } : "skip",
   ) as DirectoryMergeRow[] | undefined;
-  const [form, setForm] = useState<PersonForm | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const editor = useRegisterDraft<PersonForm & { editingId: string | null }>("person details");
   const [mergePair, setMergePair] = useState<{ people: [MergeCandidate, MergeCandidate]; reasons?: string[] } | null>(null);
   const [mergeFrom, setMergeFrom] = useState<PersonRef | null>(null);
   const [addTo, setAddTo] = useState<PersonRef | null>(null);
@@ -101,8 +101,8 @@ export function PeopleDirectoryPage() {
 
   const openEdit = (person: DirectoryPerson) => {
     if (!canManage || person.editable === false) return;
-    setEditingId(person._id);
-    setForm({
+    void editor.begin({
+      editingId: person._id,
       ...EMPTY_PERSON_FORM,
       fullName: person.fullName ?? "",
       firstName: person.firstName ?? "",
@@ -112,11 +112,6 @@ export function PeopleDirectoryPage() {
       // Address, gender and pronouns start blank: only supplied fields are
       // patched server-side, so blank never clears the stored values.
     });
-  };
-
-  const closeForm = () => {
-    setForm(null);
-    setEditingId(null);
   };
 
   const duplicateCount = (suggestions?.length ?? 0) + (duplicateGroups?.length ?? 0);
@@ -132,7 +127,7 @@ export function PeopleDirectoryPage() {
         title="People directory"
         icon={<Contact size={16} />}
         iconColor="blue"
-        subtitle="Everyone in this workspace. Search before adding someone new."
+        description="Everyone in this workspace. Search before adding someone new."
         info={
           <p>
             Shared legacy records stay reachable through their role links. Governance roles live in{" "}
@@ -141,7 +136,7 @@ export function PeopleDirectoryPage() {
           </p>
         }
         actions={
-          <button className="btn-action btn-action--primary" onClick={() => setForm({ ...EMPTY_PERSON_FORM })} disabled={!canManage}>
+          <button className="btn-action btn-action--primary" onClick={() => void editor.begin({ ...EMPTY_PERSON_FORM, editingId: null })} disabled={!canManage}>
             <Plus size={12} /> New person
           </button>
         }
@@ -196,11 +191,14 @@ export function PeopleDirectoryPage() {
 
       <PersonDrawer
         societyId={society._id}
-        editingId={editingId}
-        form={form}
+        editingId={editor.selected?.editingId ?? null}
+        form={editor.selected}
         canManage={canManage}
-        onChange={setForm}
-        onClose={closeForm}
+        onChange={next => editor.setSelected({ ...next, editingId: editor.selected?.editingId ?? null })}
+        onClose={editor.cancel}
+        onSaved={editor.finish}
+        saving={editor.saving}
+        setSaving={editor.setSaving}
       />
     </div>
   );

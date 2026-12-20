@@ -201,7 +201,7 @@ export function JournalEntriesPage() {
         title="Journal entries"
         icon={<NotebookPen size={16} />}
         iconColor="green"
-        subtitle="Every entry in the books, with the accounts it debits and credits."
+        description="Every entry in the books, with the accounts it debits and credits."
         info={
           <>
             <p>

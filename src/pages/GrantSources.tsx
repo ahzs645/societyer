@@ -42,7 +42,7 @@ export function GrantSourcesPage() {
         title="Grant sources"
         icon={<Globe2 size={16} />}
         iconColor="green"
-        subtitle="Where grant opportunities come from, and the queue to triage them."
+        description="Where grant opportunities come from, and the queue to triage them."
         actions={
           <Link className="btn-action" to="/app/grants">
             <BadgeDollarSign size={12} aria-hidden="true" /> Grant pipeline

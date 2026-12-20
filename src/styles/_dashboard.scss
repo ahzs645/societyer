@@ -281,7 +281,7 @@ a.attention-item__main:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
+  width: token('tap-target');
   align-self: stretch;
 }
 .attention-item__more {
@@ -291,7 +291,7 @@ a.attention-item__main:focus-visible {
   // Lines up with the row's text column (padding + icon + gap).
   margin: calc(-1 * #{token('s-2')}) 0 token('s-2') calc(#{token('s-4')} + 28px + #{token('s-3')});
   padding: 0;
-  min-height: 24px;
+  min-height: token('control-h-action');
   border: 0;
   background: transparent;
   color: token('accent');
@@ -368,6 +368,8 @@ a.attention-item__main:focus-visible {
   justify-items: start;
 }
 .dashboard-dismissed__toggle {
+  min-height: token('control-h-action');
+  position: relative;
   padding: 0;
   border: 0;
   background: transparent;

@@ -1,3 +1,4 @@
+import { Segmented } from "../components/primitives";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -456,7 +457,7 @@ export function PrivacyPage() {
         title="Privacy"
         icon={<Shield size={16} />}
         iconColor="green"
-        subtitle={nonSociety ? "Set up privacy policies, complaints, consent and training." : "Set up privacy policies, complaints, member-data access and training."}
+        description={nonSociety ? "Set up privacy policies, complaints, consent and training." : "Set up privacy policies, complaints, member-data access and training."}
         info={<>
           <p>A practical setup checklist for privacy policies, complaint handling, {nonSociety ? "" : "member-data access, "}consent, and training.</p>
           <p>Determine the applicable law from actual operations and information handling. The checklist records setup evidence; completing it does not certify legal compliance. Policy publication and regulator notifications depend on the applicable profile.</p>
@@ -912,27 +913,15 @@ export function PrivacyPage() {
                 onChange={(event) => setDraftEditor({ ...draftEditor, title: event.target.value })}
               />
             </Field>
-            <div className="segmented privacy-editor__mode" role="tablist" aria-label="Draft view">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={draftViewMode === "edit"}
-                className={`segmented__btn ${draftViewMode === "edit" ? "is-active" : ""}`}
-                disabled={!canWriteDocuments}
-                onClick={() => canWriteDocuments && setDraftViewMode("edit")}
-              >
-                Edit Markdown
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={draftViewMode === "preview"}
-                className={`segmented__btn ${draftViewMode === "preview" ? "is-active" : ""}`}
-                onClick={() => setDraftViewMode("preview")}
-              >
-                Preview
-              </button>
-            </div>
+            {canWriteDocuments && (
+              <Segmented<DraftViewMode>
+                className="privacy-editor__mode"
+                aria-label="Draft view"
+                value={draftViewMode}
+                onChange={setDraftViewMode}
+                items={[{ id: "edit", label: "Edit Markdown" }, { id: "preview", label: "Preview" }]}
+              />
+            )}
             {canWriteDocuments && draftViewMode === "edit" ? (
               <Field label="Markdown draft" hint="Replace bracketed placeholders before adoption.">
                 <MarkdownEditor

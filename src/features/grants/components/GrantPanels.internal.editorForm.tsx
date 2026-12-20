@@ -1,4 +1,5 @@
 // GrantPanels: grant editor page layout, source-external-id editor, and workbench.
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
 import { type ReactNode, useEffect, useState } from "react";
 import { ExternalLink, ListChecks, Plus, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -60,21 +61,68 @@ export function EditSection({
   id,
   title,
   description,
+  optional = false,
   children,
 }: {
   id?: string;
   title: string;
   description?: string;
+  optional?: boolean;
   children: ReactNode;
 }) {
+  const advanced = useInterfaceMode() === "advanced";
+  if (!advanced && optional) {
+    return (
+      <details className="form-details" id={id}>
+        <summary>{title}</summary>
+        <div className="grant-edit-section__body">{children}</div>
+      </details>
+    );
+  }
   return (
     <section className="grant-edit-section" id={id}>
       <header className="grant-edit-section__head">
         <h3 className="grant-edit-section__title">{title}</h3>
-        {description && <p className="grant-edit-section__desc">{description}</p>}
+        {advanced && description && <p className="grant-edit-section__desc">{description}</p>}
       </header>
       <div className="grant-edit-section__body">{children}</div>
     </section>
+  );
+}
+
+type GrantIntakeDraft = {
+  allowPublicApplications?: boolean;
+  publicDescription?: string;
+  applicationInstructions?: string;
+};
+
+/** Keep existing copy visible even if the grant has stopped accepting applications. */
+export function GrantPublicFields({ draft, update }: {
+  draft: GrantIntakeDraft;
+  update: (patch: GrantIntakeDraft) => void;
+}) {
+  const advanced = useInterfaceMode() === "advanced";
+  const [preparing, setPreparing] = useState(Boolean(draft.publicDescription || draft.applicationInstructions));
+  const showCopy = advanced || preparing || draft.allowPublicApplications || draft.publicDescription || draft.applicationInstructions;
+  return (
+    <>
+      <label className="checkbox">
+        <input type="checkbox" checked={!!draft.allowPublicApplications} onChange={(e) => update({ allowPublicApplications: e.target.checked })} /> Accept public applications
+      </label>
+      <p className="muted">Enable only when applications are open. Review submissions in the intake queue.</p>
+      {showCopy ? (
+        <>
+          <Field label="Public description">
+            <MarkdownEditor rows={4} value={draft.publicDescription ?? ""} onChange={(markdown) => update({ publicDescription: markdown })} />
+          </Field>
+          <Field label="Application instructions">
+            <MarkdownEditor rows={4} value={draft.applicationInstructions ?? ""} onChange={(markdown) => update({ applicationInstructions: markdown })} />
+          </Field>
+        </>
+      ) : (
+        <button className="btn btn--sm" type="button" onClick={() => setPreparing(true)}>Prepare application text</button>
+      )}
+    </>
   );
 }
 
@@ -87,6 +135,7 @@ export function GrantEditorPageLayout({
   documents,
   reports,
   accountById,
+  layout = "drawer",
   errors,
 }: {
   grantDraft: any;
@@ -97,14 +146,15 @@ export function GrantEditorPageLayout({
   documents: any[];
   reports: any[];
   accountById: Map<string, any>;
+  layout?: "drawer" | "page";
   errors?: Record<string, string>;
 }) {
   const update = (patch: Record<string, any>) => setGrantDraft({ ...grantDraft, ...patch });
 
   return (
-    <div className="grant-edit-layout">
+    <div className={layout === "drawer" ? "grant-edit-layout grant-edit-layout--drawer" : "grant-edit-layout"}>
       <div className="grant-edit-layout__main">
-        <EditSection id="grant-edit-overview" title="Overview" description="Funder, program, and high-level positioning.">
+        <EditSection id="grant-edit-overview" title="Overview" description="Funder, program and opportunity type.">
           <Field label="Title" required error={errors?.title}>
             <input className="input" value={grantDraft.title} onChange={(e) => update({ title: e.target.value })} />
           </Field>
@@ -134,7 +184,7 @@ export function GrantEditorPageLayout({
           </Field>
         </EditSection>
 
-        <EditSection id="grant-edit-status" title="Status & amounts" description="Pipeline stage, committee, and the money that goes with it.">
+        <EditSection id="grant-edit-status" title="Status & amounts" description="Stage, committee and funding amounts.">
           <div className="grant-edit-grid grant-edit-grid--2">
             <Field label="Status">
               <Select value={grantDraft.status} onChange={(value) => update({ status: value })}
@@ -161,7 +211,7 @@ export function GrantEditorPageLayout({
           </Field>
         </EditSection>
 
-        <EditSection id="grant-edit-readiness" title="Readiness checklist" description="Documents, financials, confirmations, and post-award obligations.">
+        <EditSection optional={layout === "drawer"} id="grant-edit-readiness" title="Readiness checklist" description="Documents, financials, confirmations, and post-award obligations.">
           <GrantRequirementsEditor
             draft={grantDraft}
             documents={documents}
@@ -169,20 +219,12 @@ export function GrantEditorPageLayout({
           />
         </EditSection>
 
-        <EditSection id="grant-edit-public-intake" title="Public intake" description="Only enable when the opportunity is open to outside applicants.">
-          <label className="checkbox">
-            <input type="checkbox" checked={!!grantDraft.allowPublicApplications} onChange={(e) => update({ allowPublicApplications: e.target.checked })} /> Accept public applications
-          </label>
-          <Field label="Public description">
-            <MarkdownEditor rows={4} value={grantDraft.publicDescription ?? ""} onChange={(markdown) => update({ publicDescription: markdown })} />
-          </Field>
-          <Field label="Application instructions">
-            <MarkdownEditor rows={4} value={grantDraft.applicationInstructions ?? ""} onChange={(markdown) => update({ applicationInstructions: markdown })} />
-          </Field>
+        <EditSection id="grant-edit-public-intake" title="Public intake">
+          <GrantPublicFields draft={grantDraft} update={update} />
         </EditSection>
 
         <EditSection id="grant-edit-timeline" title="Timeline & ownership" description="Deadlines, project window, and who's accountable.">
-          <div className="grant-edit-grid grant-edit-grid--4">
+          <div className="grant-edit-grid grant-edit-grid--4 mobile-pair">
             <Field label="Application due">
               <DatePicker value={grantDraft.applicationDueDate ?? ""} onChange={(value) => update({ applicationDueDate: value })} />
             </Field>
@@ -213,7 +255,7 @@ export function GrantEditorPageLayout({
           )}
         </EditSection>
 
-        <EditSection id="grant-edit-provenance" title="Provenance & notes" description="Import IDs, review markers, and free-form notes.">
+        <EditSection optional={layout === "drawer"} id="grant-edit-provenance" title="Provenance & notes" description="Import IDs, review markers, and free-form notes.">
           <SourceExternalIdsField
             value={grantDraft.sourceExternalIdsInput ?? ""}
             onChange={(sourceExternalIdsInput) => update({ sourceExternalIdsInput })}
@@ -240,11 +282,11 @@ export function GrantEditorPageLayout({
         </EditSection>
       </div>
 
-      <aside className="grant-edit-layout__aside">
+      {layout === "page" && <aside className="grant-edit-layout__aside">
         <div className="grant-edit-layout__aside-inner">
           <GrantEditWorkbench grantDraft={grantDraft} documents={documents} reports={reports} />
         </div>
-      </aside>
+      </aside>}
     </div>
   );
 }
@@ -268,8 +310,6 @@ export function GrantEditWorkbench({
 
   return (
     <div className="grant-edit-workbench">
-      <div className="grant-edit-aside__label">Editing workbench</div>
-
       <section className="grant-edit-workbench__panel">
         <div className="grant-edit-workbench__heading">File status</div>
         <div className="grant-edit-workbench__badges">
@@ -348,7 +388,7 @@ export function SourceExternalIdsField({
   };
 
   return (
-    <Field label="Source IDs" hint="Track each provenance ID as source, ID type, and number.">
+    <Field label="Source IDs" hint="Use one row per source record.">
       <div className="source-external-ids-field">
         {visibleRows.map((row, index) => (
           <div className="source-external-ids-field__row" key={`${index}-${rows.length}`}>

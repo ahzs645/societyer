@@ -1,3 +1,4 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { useConfirm } from "../components/Modal";
@@ -7,7 +8,7 @@ import { api } from "@/lib/convexApi";
 import { useSociety } from "../hooks/useSociety";
 import { organizationVocabulary } from "../lib/organizationVocabulary";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Drawer, Field, InspectorNote } from "../components/ui";
+import { Field, InspectorNote } from "../components/ui";
 import { Select } from "../components/Select";
 import { Plus, UserCheck, Trash2 } from "lucide-react";
 import { useBylawRules } from "../hooks/useBylawRules";
@@ -209,11 +210,13 @@ export function ProxiesPage() {
         </div>
       )}
 
-      <Drawer
+      <RecordFormDrawer
         open={open && canWrite}
         onClose={() => setOpen(false)}
         title="New proxy"
-        footer={<><button className="btn" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn--accent" onClick={save} disabled={!canWrite}>Save</button></>}
+        draft={form}
+        onSave={save} disabled={!canWrite}
+        allowShortcut={false}
       >
         {form && (
           <div>
@@ -268,7 +271,7 @@ export function ProxiesPage() {
             <Field label="Signed on"><DatePicker value={form.signedAtISO} onChange={(value) => setForm({ ...form, signedAtISO: value })} /></Field>
           </div>
         )}
-      </Drawer>
+      </RecordFormDrawer>
     </div>
   );
 }

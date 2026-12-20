@@ -77,7 +77,7 @@ export function UsersPage() {
         title="Users & access"
         icon={<UserCog size={16} />}
         iconColor="blue"
-        subtitle={
+        description={
           auth.mode !== "none"
             ? "Manage workspace memberships, roles, and the access policy for each signed-in user."
             : "Workspace memberships and the access each role grants."

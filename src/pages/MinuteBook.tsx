@@ -1,3 +1,5 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
+import { meetingRecordKind } from "../../shared/meetingRecordKind";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { LegalRecordsRequirements } from "../components/LegalRecordsRequirements";
 /* eslint-disable max-lines-per-function */
@@ -9,7 +11,7 @@ import { usePermissions } from "../hooks/usePermissions";
 import { useSociety } from "../hooks/useSociety";
 import { organizationVocabulary } from "../lib/organizationVocabulary";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Badge, Button, Drawer, Field } from "../components/ui";
+import { Badge, Button, Field } from "../components/ui";
 import { Select } from "../components/Select";
 import { DatePicker } from "../components/DatePicker";
 import { OptionSelect } from "../components/OptionSelect";
@@ -41,7 +43,7 @@ import {
   downloadMinuteBookCsv,
   type MinuteBookExportInput,
 } from "../features/meetings/lib/minuteBookExport";
-import { StatTile } from "../components/StatTile";
+import { StatStrip, StatTile } from "../components/StatTile";
 import { MobileFold } from "../components/MobileFold";
 
 export function MinuteBookPage() {
@@ -201,7 +203,7 @@ export function MinuteBookPage() {
         title="Minute book"
         icon={<BookOpen size={16} />}
         iconColor="purple"
-        subtitle={`Your ${organizationVocabulary(society).organizationNoun}'s legal records and the evidence behind them.`}
+        description={`Your ${organizationVocabulary(society).organizationNoun}'s legal records and the evidence behind them.`}
         info={<p>A legal record spine tying documents, meetings, minutes, resolutions, filings, signatures, policies, and workflow packages together.</p>}
         actions={
           <>
@@ -220,12 +222,12 @@ export function MinuteBookPage() {
 
       {detail?.documentCoverageLimited && <p className="muted" role="status">Some supporting documents are unavailable to your role. Document completeness is unknown.</p>}
 
-      <div className="stat-grid" style={{ marginBottom: 16 }}>
+      <StatStrip className="stat-strip--fit" ariaLabel="Minute book summary">
         <StatTile label="Connected records" value={recordBundles.length} />
         <StatTile label="Documents" value={detail?.restrictedResources?.includes("documents") ? "Restricted" : safeCount(detail, "documents")} />
         <StatTile label="Record gaps" value={bundleGapCount} tone={bundleGapCount ? "warn" : undefined} />
         <StatTile label="Open checks" value={openCheckCount} tone={openCheckCount ? "warn" : undefined} />
-      </div>
+      </StatStrip>
 
       <RecordBundlesCard rows={recordBundles} partial={partial} />
       <MobileFold title="Required records and retention" summary="What to keep, who may see it, and for how long">
@@ -343,22 +345,18 @@ export function MinuteBookPage() {
       >
       <div className="grid two minute-book-linked">
         <LinkedList restricted={detail?.restrictedResources?.includes("documents")} title="Canonical documents" rows={safeRows(detail, "documents")} getTitle={(row: any) => row.title} getMeta={(row: any) => row.category} />
-        <LinkedList restricted={detail?.restrictedResources?.includes("meetings")} title="Meetings and minutes" rows={safeRows(detail, "meetings")} getTitle={(row: any) => row.title} getMeta={(row: any) => `${row.type === "AGM" ? organizationVocabulary(society).annualMeetingTitle : row.type} - ${row.scheduledAt ? formatDate(row.scheduledAt) : "unscheduled"}`} />
+        <LinkedList restricted={detail?.restrictedResources?.includes("meetings")} title="Meetings and minutes" rows={safeRows(detail, "meetings")} getTitle={(row: any) => <Link to={meetingRecordLink(row)}>{row.title}</Link>} getMeta={(row: any) => `${row.type === "AGM" ? organizationVocabulary(society).annualMeetingTitle : row.type} - ${row.scheduledAt ? formatDate(row.scheduledAt) : "unscheduled"}`} />
         <LinkedList restricted={detail?.restrictedResources?.includes("filings")} title="Filings" rows={safeRows(detail, "filings")} getTitle={(row: any) => humanize(row.kind)} getMeta={(row: any) => `${humanize(row.status)} - ${row.dueDate ? formatDate(row.dueDate) : "no due date"}`} />
         <LinkedList restricted={detail?.restrictedResources?.some((resource: string) => ["documents", "tasks"].includes(resource))} title="Policies and workflow packages" rows={[...safeRows(detail, "policies"), ...safeRows(detail, "workflowPackages")]} getTitle={(row: any) => row.policyName ?? row.packageName} getMeta={(row: any) => humanize(row.status ?? row.eventType)} />
       </div>
       </MobileFold>
 
-      <Drawer
+      <RecordFormDrawer
         open={open}
         onClose={() => { setOpen(false); setDraft(null); }}
         title={draft?._id ? `${canWrite ? "Edit" : "View"} minute book record` : "New minute book record"}
-        footer={
-          <>
-            <Button onClick={() => { setOpen(false); setDraft(null); }}>Cancel</Button>
-            <Button variant="accent" disabled={!canWrite} onClick={save}>Save</Button>
-          </>
-        }
+        draft={draft}
+        onSave={canWrite ? save : undefined}
       >
         {draft && (
           <fieldset disabled={!canWrite} style={{ border: 0, margin: 0, padding: 0 }}>
@@ -367,7 +365,7 @@ export function MinuteBookPage() {
               <OptionSelect label="Record type" setName="minuteBookRecordTypes" value={draft.recordType ?? ""} onChange={(value) => setDraft({ ...draft, recordType: value })} />
               <OptionSelect label="Status" setName="minuteBookStatuses" value={draft.status ?? ""} onChange={(value) => setDraft({ ...draft, status: value })} />
             </div>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Effective date"><DatePicker value={draft.effectiveDate ?? ""} onChange={(value) => setDraft({ ...draft, effectiveDate: value })} /></Field>
               <Field label="Archived date"><DatePicker value={draft.archivedAtISO ?? ""} onChange={(value) => setDraft({ ...draft, archivedAtISO: value })} /></Field>
             </div>
@@ -403,7 +401,7 @@ export function MinuteBookPage() {
             <Field label="Notes"><MarkdownEditor readOnly={!canWrite} rows={4} value={draft.notes ?? ""} onChange={(markdown) => setDraft({ ...draft, notes: markdown })} /></Field>
           </fieldset>
         )}
-      </Drawer>
+      </RecordFormDrawer>
     </div>
   );
 }
@@ -635,13 +633,22 @@ function RecordSelect({ label, value, rows, onChange, getLabel }: any) {
   );
 }
 
+function meetingRecordLink(meeting: any) {
+  const kind = meetingRecordKind(meeting);
+  return `/app/meetings/${meeting._id}?tab=${kind === "meeting" ? "overview" : kind}`;
+}
+
 function linkSummary(row: any, maps: any, textOnly = false) {
   const document = row.documentIds?.[0] ? maps.documents.get(row.documentIds[0]) : null;
   if (document) return textOnly ? document.title : <Link to={`/app/documents/${document._id}`}>{document.title}</Link>;
-  const meeting = row.meetingId ? maps.meetings.get(row.meetingId) : null;
-  if (meeting) return textOnly ? meeting.title : <Link to={`/app/meetings/${meeting._id}`}>{meeting.title}</Link>;
   const minutes = row.minutesId ? maps.minutes.get(row.minutesId) : null;
-  if (minutes) return textOnly ? minutes.heldAt ?? "Minutes" : <Link to="/app/minutes">{minutes.heldAt ?? "Minutes"}</Link>;
+  const meeting = maps.meetings.get(minutes?.meetingId ?? row.meetingId);
+  if (minutes) {
+    const label = [meeting?.title || minutes.heldAt || "Minutes", minutes.approvedAt ? "Approved" : "Draft",
+      minutes.adoptedRevision && "Revision " + minutes.adoptedRevision].filter(Boolean).join(" · ");
+    return textOnly || !minutes.meetingId ? label : <Link to={`/app/meetings/${minutes.meetingId}?tab=minutes`}>{label}</Link>;
+  }
+  if (meeting) return textOnly ? meeting.title : <Link to={meetingRecordLink(meeting)}>{meeting.title}</Link>;
   const filing = row.filingId ? maps.filings.get(row.filingId) : null;
   if (filing) return textOnly ? filing.kind : <Link to="/app/filings">{filing.kind}</Link>;
   const policy = row.policyId ? maps.policies.get(row.policyId) : null;

@@ -10,6 +10,8 @@
  * callback — this component is presentational. Status/priority constants and
  * the dropdown-data hook live here too so callers never re-declare them.
  */
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
+import { useMediaQuery } from "../../lib/useSheetDrag";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -138,16 +140,20 @@ export function TaskFormFields({
   readOnly?: boolean;
 }) {
   const { committees, goals, users, filings, workflows, documents, commitments, meetings, people } = data;
+  const advanced = useInterfaceMode() === "advanced";
+  const finePointer = useMediaQuery("(pointer: fine)");
+  const hasLinks = Boolean(value.committeeId || value.goalId || value.meetingId || value.filingId ||
+    value.workflowId || value.documentId || value.commitmentId || value.eventId);
   const { can } = usePermissions();
   const agenda = useQuery(api.agendas.getForMeeting, value.meetingId && can("agendas:read") ? { meetingId: value.meetingId as Id<"meetings"> } : "skip") as { items: any[] } | null | undefined;
   // New tasks start in a working status; an existing Unknown/Cancelled task keeps its value selectable.
   const statusOptions = (mode === "create" ? TASK_CREATE_STATUSES : ALL_TASK_STATUSES).map((s) => ({ value: s, label: taskStatusLabel(s) }));
   return (
-    <div className="task-form">
-      <Field label="Title">
+    <div className="task-form form-stack">
+      <Field label="Title" required>
         <input
           className="input"
-          autoFocus={autoFocusTitle}
+          autoFocus={autoFocusTitle && finePointer}
           value={value.title}
           onChange={(e) => onChange({ title: e.target.value })}
         />
@@ -160,7 +166,7 @@ export function TaskFormFields({
           onChange={(markdown) => onChange({ description: markdown })}
         />
       </Field>
-      <div className="row" style={{ gap: 12 }}>
+      <div className="task-form__schedule mobile-pair">
         <Field label="Status">
           <Select
             value={value.status}
@@ -213,7 +219,7 @@ export function TaskFormFields({
         />
       </Field>
       <Field label="Responsible users">
-        <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+        {value.responsibleUserIds.length > 0 && <div className="btn-row">
           {value.responsibleUserIds.map((id, index) => {
             const name = users?.find((user) => String(user._id) === id)?.displayName ?? `Responsible user ${index + 1}`;
             return <button key={id} type="button" className="btn-action" disabled={readOnly}
@@ -222,107 +228,112 @@ export function TaskFormFields({
               {name} ×
             </button>;
           })}
-        </div>
+        </div>}
         <Select value="" placeholder="Add responsible user" aria-label="Add responsible user"
           disabled={readOnly || users === undefined} searchable
           onChange={(id) => { if (id && !value.responsibleUserIds.includes(id)) onChange({ responsibleUserIds: [...value.responsibleUserIds, id] }); }}
           options={(users ?? []).filter((user) => !value.responsibleUserIds.includes(String(user._id))).map((user) => ({ value: String(user._id), label: user.displayName }))}
         />
       </Field>
-      <Field label="Committee (optional)">
-        <Select
-          value={value.committeeId}
-          onChange={(v) => onChange({ committeeId: v })}
-          clearable
-          searchable
-          options={(committees ?? []).map((c: any) => ({ value: c._id, label: c.name }))}
-        />
-      </Field>
-      <Field label="Meeting (optional)">
-        <Select
-          value={value.meetingId}
-          onChange={(v) => onChange({ meetingId: v, agendaItemId: "" })}
-          clearable
-          searchable
-          options={(meetings ?? [])
-            .slice()
-            .sort((a: any, b: any) => String(b.scheduledAt ?? "").localeCompare(String(a.scheduledAt ?? "")))
-            .map((m: any) => ({ value: m._id, label: m.title, hint: m.scheduledAt ? formatDate(m.scheduledAt) : undefined }))}
-        />
-      </Field>
-      {value.meetingId && (
-        <Field label="Agenda item (optional)">
-          <Select
-            value={value.agendaItemId}
-            onChange={(v) => onChange({ agendaItemId: v })}
-            clearable
-            searchable
-            placeholder={agenda === undefined ? "Loading agenda…" : agenda === null || !agenda.items.length ? "This meeting has no agenda items" : "Choose an agenda item"}
-            disabled={!agenda?.items.length}
-            options={(agenda?.items ?? []).map((item: any) => ({ value: item._id, label: `${item.itemNumber ? `${item.itemNumber} ` : ""}${item.title}`, hint: item.type }))}
-          />
-        </Field>
-      )}
-      <Field label="Goal (optional)">
-        <Select
-          value={value.goalId}
-          onChange={(v) => onChange({ goalId: v })}
-          clearable
-          searchable
-          options={(goals ?? []).map((g: any) => ({ value: g._id, label: g.title }))}
-        />
-      </Field>
-      <Field label="Filing (optional)">
-        <Select
-          value={value.filingId}
-          onChange={(v) => onChange({ filingId: v })}
-          clearable
-          searchable
-          options={(filings ?? []).map((f: any) => ({
-            value: f._id,
-            label: `${f.kind}${f.periodLabel ? ` - ${f.periodLabel}` : ""}`,
-          }))}
-        />
-      </Field>
-      <Field label="Workflow (optional)">
-        <Select
-          value={value.workflowId}
-          onChange={(v) => onChange({ workflowId: v })}
-          clearable
-          searchable
-          options={(workflows ?? []).map((w: any) => ({ value: w._id, label: w.name }))}
-        />
-      </Field>
-      <Field label="Document (optional)">
-        <Select
-          value={value.documentId}
-          onChange={(v) => onChange({ documentId: v })}
-          clearable
-          searchable
-          options={(documents ?? []).map((d: any) => ({ value: d._id, label: d.title }))}
-        />
-      </Field>
-      <Field label="Commitment (optional)">
-        <Select
-          value={value.commitmentId}
-          onChange={(v) => onChange({ commitmentId: v })}
-          clearable
-          searchable
-          options={(commitments ?? []).map((c: any) => ({
-            value: c._id,
-            label: c.title,
-            hint: c.nextDueDate ? `Due ${formatDate(c.nextDueDate)}` : c.status,
-          }))}
-        />
-      </Field>
-      <Field label="Event ID (optional)">
-        <input
-          className="input mono"
-          value={value.eventId}
-          onChange={(e) => onChange({ eventId: e.target.value })}
-          placeholder="Completion record ID or linked source key"
-        />
-      </Field>
+      <details className="form-details" open={advanced || hasLinks}>
+        <summary>Linked records</summary>
+        <div className="form-stack">
+          <Field label="Committee (optional)">
+            <Select
+              value={value.committeeId}
+              onChange={(v) => onChange({ committeeId: v })}
+              clearable
+              searchable
+              options={(committees ?? []).map((c: any) => ({ value: c._id, label: c.name }))}
+            />
+          </Field>
+          <Field label="Meeting (optional)">
+            <Select
+              value={value.meetingId}
+              onChange={(v) => onChange({ meetingId: v, agendaItemId: "" })}
+              clearable
+              searchable
+              options={(meetings ?? [])
+                .slice()
+                .sort((a: any, b: any) => String(b.scheduledAt ?? "").localeCompare(String(a.scheduledAt ?? "")))
+                .map((m: any) => ({ value: m._id, label: m.title, hint: m.scheduledAt ? formatDate(m.scheduledAt) : undefined }))}
+            />
+          </Field>
+          {value.meetingId && (
+            <Field label="Agenda item (optional)">
+              <Select
+                value={value.agendaItemId}
+                onChange={(v) => onChange({ agendaItemId: v })}
+                clearable
+                searchable
+                placeholder={agenda === undefined ? "Loading agenda…" : agenda === null || !agenda.items.length ? "This meeting has no agenda items" : "Choose an agenda item"}
+                disabled={!agenda?.items.length}
+                options={(agenda?.items ?? []).map((item: any) => ({ value: item._id, label: `${item.itemNumber ? `${item.itemNumber} ` : ""}${item.title}`, hint: item.type }))}
+              />
+            </Field>
+          )}
+          <Field label="Goal (optional)">
+            <Select
+              value={value.goalId}
+              onChange={(v) => onChange({ goalId: v })}
+              clearable
+              searchable
+              options={(goals ?? []).map((g: any) => ({ value: g._id, label: g.title }))}
+            />
+          </Field>
+          <Field label="Filing (optional)">
+            <Select
+              value={value.filingId}
+              onChange={(v) => onChange({ filingId: v })}
+              clearable
+              searchable
+              options={(filings ?? []).map((f: any) => ({
+                value: f._id,
+                label: `${f.kind}${f.periodLabel ? ` - ${f.periodLabel}` : ""}`,
+              }))}
+            />
+          </Field>
+          <Field label="Workflow (optional)">
+            <Select
+              value={value.workflowId}
+              onChange={(v) => onChange({ workflowId: v })}
+              clearable
+              searchable
+              options={(workflows ?? []).map((w: any) => ({ value: w._id, label: w.name }))}
+            />
+          </Field>
+          <Field label="Document (optional)">
+            <Select
+              value={value.documentId}
+              onChange={(v) => onChange({ documentId: v })}
+              clearable
+              searchable
+              options={(documents ?? []).map((d: any) => ({ value: d._id, label: d.title }))}
+            />
+          </Field>
+          <Field label="Commitment (optional)">
+            <Select
+              value={value.commitmentId}
+              onChange={(v) => onChange({ commitmentId: v })}
+              clearable
+              searchable
+              options={(commitments ?? []).map((c: any) => ({
+                value: c._id,
+                label: c.title,
+                hint: c.nextDueDate ? `Due ${formatDate(c.nextDueDate)}` : c.status,
+              }))}
+            />
+          </Field>
+          <Field label="Event ID (optional)">
+            <input
+              className="input mono"
+              value={value.eventId}
+              onChange={(e) => onChange({ eventId: e.target.value })}
+              placeholder="Completion record ID or linked source key"
+            />
+          </Field>
+        </div>
+      </details>
       {mode === "edit" && (
         <Field label="Completion note">
           <MarkdownEditor

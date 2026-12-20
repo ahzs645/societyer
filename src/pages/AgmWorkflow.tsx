@@ -1,3 +1,4 @@
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
 import { minutesQuorumLabel, recordedMinutesQuorum } from "../../shared/minutesQuorum";
 import { isLocalDataRuntime } from "../lib/staticRuntime";
 import { usePermissions } from "../hooks/usePermissions";
@@ -41,9 +42,9 @@ import { Undo2 } from "lucide-react";
 const STEP_ORDER: { id: Step; label: string; sub: string; icon: any }[] = [
   { id: "notice", label: "Send notice", sub: "14–60 days before meeting (7–60 if bylaws permit)", icon: Send },
   { id: "held", label: "Hold meeting", sub: "Record quorum, attendees, and any electronic participation", icon: UsersIcon },
-  { id: "financialsPresented", label: "Present financial statements", sub: "Board-approved FS + auditor's report if applicable", icon: FileText },
+  { id: "financialsPresented", label: "Present financial statements", sub: "Use the board-approved statements and auditor’s report, if applicable.", icon: FileText },
   { id: "electionsHeld", label: "Hold elections", sub: "If bylaws require elections at AGM", icon: ClipboardCheck },
-  { id: "minutesApproved", label: "Approve minutes", sub: "Usually at next meeting; then circulate to members", icon: Flag },
+  { id: "minutesApproved", label: "Approve minutes", sub: "Usually at the next meeting. Then circulate to members.", icon: Flag },
   { id: "annualReportFiled", label: "File annual report", sub: "Within the configured post-AGM filing window via Societies Online", icon: FileDown },
 ];
 
@@ -130,6 +131,7 @@ type DeliveryRecord = {
 export function AgmWorkflowPage() {
   const { id } = useParams<{ id: string }>();
   const society = useSociety();
+  const advanced = useInterfaceMode() === "advanced";
   const { can } = usePermissions();
   const toast = useToast();
   const canSendNotice = !isLocalDataRuntime() && can("communications:write");
@@ -380,7 +382,7 @@ export function AgmWorkflowPage() {
               tone="info"
             />
           )}
-          <Item label="Meeting electronic"
+          <Item label="Electronic participation"
             value={meeting.electronic ? "Yes — notice must explain how to participate" : "No"}
             tone={meeting.electronic ? "info" : "neutral"}
           />
@@ -403,7 +405,7 @@ export function AgmWorkflowPage() {
               (s.id === "electionsHeld" && meetingElections.some((e: any) => ["Closed", "Tallied"].includes(e.status))) ||
               (s.id === "minutesApproved" && Boolean(minutes?.approvedAt)) ||
               (s.id === "annualReportFiled" && Boolean(annualReport?.filed));
-            const done = doneFromRun || doneFromRecord;
+            const done = doneFromRecord || (s.id !== "minutesApproved" && doneFromRun);
             const active = !done && ((!run && i === 0) || (run != null && i === currentIdx + 1));
             const Icon = s.icon;
             return (
@@ -423,7 +425,7 @@ export function AgmWorkflowPage() {
                     <strong>{s.label}</strong>
                     {active && <Badge tone="accent">Up next</Badge>}
                   </div>
-                  <div className="muted" style={{ fontSize: "var(--fs-sm)", marginTop: 2 }}>{s.sub}</div>
+                  {(!done || advanced) && <div className="muted" style={{ fontSize: "var(--fs-sm)", marginTop: 2 }}>{s.sub}</div>}
                   <div className="row agm-workflow__step-actions" style={{ gap: 6, marginTop: 8, flexWrap: "wrap" }}>
                     {done && doneFromRun && i === currentIdx && !doneFromRecord && (
                       <button className="btn-action" onClick={undoLastStep}>
@@ -528,15 +530,10 @@ export function AgmWorkflowPage() {
                         </div>
                       </div>
                     )}
-                    {!done && s.id === "minutesApproved" && (
-                      <>
-                        <Link to={`/app/meetings/${meeting._id}/preview`} className="btn-action">
-                          <FileText size={12} /> {minutes?.approvedAt ? "View approved minutes" : "Open minutes"}
-                        </Link>
-                        <button className="btn-action" onClick={() => advanceWithReview("minutesApproved", { minutesApprovedAt: new Date().toISOString() }, "Confirm the approved AGM minutes are saved with approval evidence or the approving meeting reference.")}>
-                          <Flag size={12} /> Mark minutes approved
-                        </button>
-                      </>
+                    {s.id === "minutesApproved" && (
+                      <Link to={`/app/meetings/${meeting._id}?tab=${minutes?.approvedAt ? "export" : "minutes"}`} className="btn-action">
+                        <FileText size={12} /> {minutes?.approvedAt ? "View approved minutes" : "Review and record approval"}
+                      </Link>
                     )}
                     {!done && s.id === "annualReportFiled" && (
                       <>

@@ -394,7 +394,7 @@ export function ExpectationsPanel({ societyId, suggestions }: { societyId: strin
               </Field>
             )}
             <CadenceRuleFields value={form.rule} onChange={(rule) => setForm({ ...form, rule })} idPrefix="expectation" />
-            <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+            <div className="row mobile-pair" style={{ gap: 12, flexWrap: "wrap" }}>
               <Field label="Effective from">
                 <input className="input" type="date" value={form.effectiveFrom} onChange={(event) => setForm({ ...form, effectiveFrom: event.target.value })} />
               </Field>

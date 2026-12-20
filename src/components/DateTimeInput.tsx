@@ -1,4 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { usePickerPosition } from "../lib/usePickerPosition";
 import { createPortal } from "react-dom";
 import { Calendar as CalIcon, ChevronLeft, ChevronRight, Clock, X } from "lucide-react";
 import { bottomSheetMediaQuery } from "../lib/breakpoints";
@@ -96,7 +97,6 @@ export function DateTimeInput({
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popRef = useDialogFocus<HTMLDivElement>(open, () => setOpen(false));
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   // Phones render the calendar as a viewport-pinned bottom sheet (same pattern
   // as Select/Menu/DatePicker) instead of an anchor-positioned popover.
   const [isBottomSheet, setIsBottomSheet] = useState(
@@ -134,83 +134,23 @@ export function DateTimeInput({
     if (p.date) setView(new Date(p.date.getFullYear(), p.date.getMonth(), 1));
   }, [value]);
 
-  useLayoutEffect(() => {
-    if (!open) return;
-    if (isBottomSheet) {
-      setPos(null);
-      return;
-    }
-    if (!triggerRef.current) return;
-    const r = triggerRef.current.getBoundingClientRect();
-    setPos({ top: r.bottom + 4, left: r.left });
-  }, [open, isBottomSheet]);
-
-  // Once the portal has rendered we know its real size — flip above the anchor
-  // when it doesn't fit below, and clamp inside the viewport so the popover
-  // never hangs off the right/bottom edge (matches Select's behavior).
-  useLayoutEffect(() => {
-    if (isBottomSheet || !open || !pos || !popRef.current || !triggerRef.current) return;
-    const anchor = triggerRef.current.getBoundingClientRect();
-    const rect = popRef.current.getBoundingClientRect();
-    const below = anchor.bottom + 4;
-    const top =
-      below + rect.height <= window.innerHeight - 8
-        ? below
-        : Math.max(8, anchor.top - rect.height - 4);
-    const left = Math.min(
-      Math.max(8, anchor.left),
-      Math.max(8, window.innerWidth - rect.width - 8),
-    );
-    if (Math.abs(top - pos.top) > 0.5 || Math.abs(left - pos.left) > 0.5) {
-      setPos({ top, left });
-    }
-  }, [open, pos, isBottomSheet, popRef]);
+  const position = usePickerPosition({
+    open: open && !isBottomSheet, trigger: triggerRef, panel: popRef,
+    onAnchorLost: () => setOpen(false),
+  });
 
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
       // The hour and minute menus are portaled: a pick there stays inside.
-      if (!isOutsidePointerEvent(e, triggerRef, popRef)) return;
+      if (!layer.isTop() || !isOutsidePointerEvent(e, triggerRef, popRef)) return;
       setOpen(false);
       // One tap closes one layer: not also the dialog behind the calendar.
       swallowFollowingClick({ onlyBackdrops: true });
     };
-    const onScroll = (e: Event) => {
-      // A bottom sheet is viewport-pinned — it can't drift from its anchor —
-      // and scrolling inside the popover itself must not dismiss it.
-      if (isBottomSheet) return;
-      if (e.target instanceof Node && popRef.current?.contains(e.target)) return;
-      // Browser scrolling to the trigger can finish after the click that
-      // opens this portal. Keep visible calendars anchored instead of
-      // dismissing them before their first date or time choice is usable.
-      const anchor = triggerRef.current?.getBoundingClientRect();
-      if (!anchor || anchor.bottom <= 0 || anchor.top >= window.innerHeight) {
-        setOpen(false);
-        return;
-      }
-      const panel = popRef.current?.getBoundingClientRect();
-      if (!panel) return;
-      const below = anchor.bottom + 4;
-      const top = below + panel.height <= window.innerHeight - 8 ? below : Math.max(8, anchor.top - panel.height - 4);
-      const left = Math.min(Math.max(8, anchor.left), Math.max(8, window.innerWidth - panel.width - 8));
-      setPos({ top, left });
-    };
-    // A keyboard opening for a field in the popover only changes the height
-    // (Android resizes the window for it); that must not close the popover.
-    const openedWidth = window.innerWidth;
-    const onResize = () => {
-      if (isBottomSheet || window.innerWidth === openedWidth) return;
-      setOpen(false);
-    };
     document.addEventListener("mousedown", onDoc);
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", onResize);
-    return () => {
-      document.removeEventListener("mousedown", onDoc);
-      window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", onResize);
-    };
-  }, [open, isBottomSheet, popRef]);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [open, popRef, layer.isTop]);
 
   const cells = useMemo(() => {
     const first = new Date(view.getFullYear(), view.getMonth(), 1);
@@ -322,7 +262,7 @@ export function DateTimeInput({
           </button>
         )}
       </span>
-      {open && (isBottomSheet || pos)
+      {open
         ? createPortal(
             <>
             {isBottomSheet && (
@@ -335,7 +275,7 @@ export function DateTimeInput({
               aria-labelledby={isBottomSheet ? sheetTitleId : undefined}
               aria-modal={isBottomSheet || undefined}
               className={`calendar calendar--with-time${isBottomSheet ? " calendar--sheet" : ""}`}
-              style={isBottomSheet || !pos ? layer.panel : { ...layer.panel, top: pos.top, left: pos.left }}
+              style={{ ...layer.panel, ...position }}
             >
               {isBottomSheet && <SheetHeader id={sheetTitleId} title={resolvedSheetTitle} onClose={dismiss} />}
               <div className="calendar__typed">
@@ -344,7 +284,8 @@ export function DateTimeInput({
                   id={typedInputId}
                   className="input calendar__typed-input"
                   value={typed}
-                  placeholder={TYPED_DATE_HINT}
+                  placeholder="YYYY-MM-DD"
+                  title={TYPED_DATE_HINT}
                   autoComplete="off"
                   aria-invalid={typedError ? true : undefined}
                   aria-describedby={typedError ? `${typedInputId}-error` : undefined}

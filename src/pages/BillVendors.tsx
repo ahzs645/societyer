@@ -70,7 +70,7 @@ export function BillVendorsPage() {
         title="Vendors"
         icon={<Building2 size={16} />}
         iconColor="green"
-        subtitle="Who the organization pays, what's owed to each and what's been paid."
+        description="Who the organization pays, what's owed to each and what's been paid."
         info={<p>Vendors keep the default account and terms new bills start from, and how to pay them. They're shared with the chart of accounts as counterparties.</p>}
         actions={
           <>

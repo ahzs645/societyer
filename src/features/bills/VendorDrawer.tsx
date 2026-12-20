@@ -1,3 +1,5 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { useDirtyCloseGuard } from "@/hooks/useDirtyCloseGuard";
 import { accountChoiceLabel, pickableAccounts } from "../../../shared/accountPicker";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -135,7 +137,16 @@ export function VendorDrawer({
     .flatMap((bill) => bill.payments.map((payment) => ({ ...payment, billId: bill._id, billNumber: bill.billNumber, currency: bill.currency })))
     .sort((a, b) => b.date.localeCompare(a.date));
 
+  const dirty = editing && JSON.stringify(form) !== JSON.stringify(formFor(vendor));
+  const close = useDirtyCloseGuard(dirty, onClose, "vendor changes");
+  const cancel = useDirtyCloseGuard(dirty, () => {
+    if (!vendor) { onClose(); return; }
+    setForm(formFor(vendor));
+    setEditing(false);
+  }, "vendor changes");
+
   const submit = async () => {
+    if (!canWrite || busy || !form.name.trim()) return;
     setBusy(true);
     try {
       await save({
@@ -168,21 +179,21 @@ export function VendorDrawer({
   return (
     <Drawer
       open={open}
-      onClose={onClose}
+      onClose={() => { if (!busy) void close(); }}
       title={vendor ? vendor.name : "New vendor"}
       size="wide"
       footer={
         editing ? (
           <>
             <span className="register-drawer__spacer" />
-            <button type="button" className="btn" onClick={() => (vendor ? setEditing(false) : onClose())}>Cancel</button>
-            {canWrite && <button type="button" className="btn btn--accent" onClick={() => void submit()} disabled={busy || !form.name.trim()}>Save</button>}
+            <button type="button" className="btn" onClick={cancel} disabled={busy}>Cancel</button>
+            {canWrite && <button type="button" className="btn btn--accent" {...recordSaveShortcut} onClick={() => void submit()} disabled={busy || !form.name.trim()}>Save</button>}
           </>
         ) : (
           <>
             <span className="register-drawer__spacer" />
             <button type="button" className="btn" onClick={onClose}>Close</button>
-            {canWrite && <button type="button" className="btn btn--accent" onClick={() => setEditing(true)}><Pencil size={12} aria-hidden="true" /> Edit details</button>}
+            {canWrite && <button type="button" className="btn btn--accent" onClick={() => { setForm(formFor(vendor)); setEditing(true); }}><Pencil size={12} aria-hidden="true" /> Edit details</button>}
           </>
         )
       }

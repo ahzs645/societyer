@@ -212,7 +212,7 @@ export function PayRunDrawer({ open, onClose, societyId, run, runs = [], employe
   function payRunFormBody() {
   return <>
     <InspectorNote title={frozen ? "Finalized calculation" : "Payroll register"}>{frozen ? "Financial fields are frozen. Notes can be updated; corrections use a new calculation linked to this run." : "Enter the dates, gross pay, deductions and net pay from your records. A payroll provider is optional."}</InspectorNote>
-    <FieldRow>{([['periodStart', 'Period start'], ['periodEnd', 'Period end'], ['payDate', 'Pay date']] as const).map(([key, label]) => <Field key={key} label={label} required><DatePicker value={period[key]} onChange={(value) => setPeriod({ ...period, [key]: value })} disabled={!editable} /></Field>)}</FieldRow>
+    <FieldRow mobilePair>{([['periodStart', 'Period start'], ['periodEnd', 'Period end'], ['payDate', 'Pay date']] as const).map(([key, label]) => <Field key={key} label={label} required><DatePicker value={period[key]} onChange={(value) => setPeriod({ ...period, [key]: value })} disabled={!editable} /></Field>)}</FieldRow>
     <FieldRow><Field label="Payroll provider"><input className="input" value={identity.providerName} onChange={(event) => setIdentity({ ...identity, providerName: event.target.value })} disabled={!editable} /></Field><Field label="Provider run ID"><input className="input" value={identity.providerRunId} onChange={(event) => setIdentity({ ...identity, providerRunId: event.target.value })} disabled={!editable} /></Field><Field label="Run type"><Select value={identity.runType} onChange={(runType) => setIdentity({ ...identity, runType })} options={PAY_RUN_TYPES.map((value) => ({ value, label: payRunTypeLabel(value) }))} disabled={!editable} /></Field></FieldRow>
     {!frozen && (identity.providerName.trim() || handles.remittances || handles.slips) ? <FieldRow>
       <Checkbox checked={handles.remittances} onChange={(remittances) => setHandles({ ...handles, remittances })} label={`${identity.providerName.trim() || "The provider"} remitted the source deductions`} hint="No CRA remittance or deadline is created for this run." disabled={!editable} />
@@ -320,7 +320,7 @@ export function RemittanceDrawer({ open, onClose, remittance, defaultPayrollAcco
       {!account && !previousPayment && <Field label="CRA payroll account for this payment" required hint="Use the RP account on the payment confirmation. This saves it on this remittance only.">
         <input className="input" value={form.payrollAccountNumber} onChange={(event) => setForm({ ...form, payrollAccountNumber: event.target.value })} disabled={!canWrite} />
       </Field>}
-      <FieldRow>
+      <FieldRow mobilePair>
         <MoneyField label="Amount paid" value={form.paid} onChange={(paid) => setForm({ ...form, paid })} disabled={!canWrite} />
         <Field label="Paid on"><DatePicker value={form.paidOn} onChange={(paidOn) => setForm({ ...form, paidOn })} disabled={!canWrite} /></Field>
       </FieldRow>
@@ -437,7 +437,7 @@ export function SlipDrawer({
       <InspectorNote title={`Due ${formatDate(slipFilingDeadline(year))}`}>
         Slips and the summary for {year} are due at the end of February {year + 1}, adjusted to the next CRA business day. File them with your payroll provider or the CRA, then mark them filed here.
       </InspectorNote>
-      <FieldRow>
+      <FieldRow mobilePair>
         <Field label="Tax year"><input className="input" inputMode="numeric" value={form.year ?? ""} onChange={(event) => setForm({ ...form, year: event.target.value.replace(/\D/g, "").slice(0, 4) })} disabled={!canWrite} /></Field>
         <Field label="Slip">
           <Select value={form.slipType ?? "T4"} onChange={(slipType) => setForm({ ...form, slipType })} options={SLIP_TYPES.map((value) => ({ value, label: SLIP_TYPE_LABEL[value] }))} disabled={!canWrite} />
@@ -579,7 +579,7 @@ export function RoeDrawer({
       <Field label="Reason">
         <Select value={form.reasonCode ?? "E"} onChange={(reasonCode) => setForm({ ...form, reasonCode })} options={ROE_REASONS.map((reason) => ({ value: reason.value, label: reason.label }))} disabled={!canWrite} />
       </Field>
-      <FieldRow>
+      <FieldRow mobilePair>
         <Field label="Last day paid" required><DatePicker value={form.lastDayPaid ?? ""} onChange={(lastDayPaid) => setForm({ ...form, lastDayPaid })} disabled={!canWrite} /></Field>
         <Field label="Due" hint="Goes on the Deadlines page."><DatePicker value={form.dueDate ?? ""} onChange={(dueDate) => setForm({ ...form, dueDate })} disabled={!canWrite} /></Field>
       </FieldRow>

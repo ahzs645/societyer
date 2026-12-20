@@ -1,0 +1,98 @@
+@use "tokens" as *;
+
+// One space between fields. Plain block forms use the field margin. Grids
+// and vertical stacks own the gap instead. A hint belongs inside its field.
+:where(.drawer__body, .modal__body, .record-panel) .field {
+  margin-block-end: token(s-3);
+}
+
+// Only containers that set a gap, never ordinary fieldsets or form wrappers.
+:is(
+  .form-stack, .form-grid, .grid-drawer__body,
+  .books-register__form, .accounting-form-grid, .accounting-line,
+  .cost-planner__form-grid, .claim-editor__grid, .rule-editor,
+  .asset-form__documentation,
+  .cheque-form, .cheque-form__grid, .cheque-form__more,
+  .structured-address-fields, .structured-address-fields__street-row,
+  .structured-address-fields__region-row, .structured-address-fields__locality-row,
+  .meeting-template-picker,
+  .agreement-form__grid
+),
+:is(.drawer__body, .modal__body) .col:has(> .field) {
+  row-gap: token(s-3);
+  > .field { margin-block-end: 0; }
+}
+
+// Rows in block forms keep the field's own trailing space when they wrap.
+// In a stack the parent's gap already separates the row from what follows.
+:is(.drawer__body, .modal__body) {
+  .row:has(> .field) { row-gap: 0 !important; }
+  :is(.form-stack, .col, .grid-drawer__body) > .row:has(> .field) {
+    row-gap: token(s-3) !important;
+    > .field { margin-block-end: 0; }
+  }
+}
+
+// Older section components set their gap inline, even when fields wrap.
+:is(.drawer__body, .modal__body) .col:has(> .field) { row-gap: token(s-3) !important; }
+.claim-editor__grid:not(:last-child),
+:where(fieldset, .drawer__body, .modal__body) > .structured-address-fields:not(:last-child) {
+  margin-block-end: token(s-3);
+}
+
+// Opt in only adjacent short values. Size against the usable width of the
+// form (including nested cards), with at most two columns and room to stack
+// when text is enlarged. Block rows keep their existing field margins.
+@media (max-width: 760px) {
+  .row.mobile-pair,
+  .register-field-row.mobile-pair,
+  .asset-form.mobile-pair,
+  .insurance-edit .row.mobile-pair,
+  .structured-address-fields__locality-row.mobile-pair,
+  .cost-planner__form-grid.mobile-pair,
+  .claim-editor__grid.mobile-pair,
+  .grid.two.mobile-pair,
+  .task-form__schedule.mobile-pair,
+  .agreement-form__grid.mobile-pair,
+  .grant-edit-layout .grant-edit-grid.mobile-pair,
+  .invoice-builder__row.mobile-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8rem, (100% - #{token(s-3)}) / 2)), 1fr));
+    align-items: start;
+    column-gap: token(s-3);
+    > .field { min-width: 0; }
+    > .asset-form__wide,
+    > .field:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    > .check-row {
+      min-height: token(tap-target);
+      align-self: end;
+      align-items: center;
+      margin-block-end: token(s-3);
+    }
+  }
+
+  // Keep the full date-clear hit area inside the pair's right edge.
+  .mobile-pair .date-trigger__clear { right: 6px; }
+
+  // Native date controls need extra space for their calendar affordance.
+  .cost-planner__form-grid.mobile-pair {
+    > .field:has(.select-trigger) { grid-column: 1 / -1; }
+    @media (max-width: 355px) {
+      > .field:has(input[type="date"]) { grid-column: 1 / -1; }
+    }
+  }
+}
+
+// The standard 480px drawer is a few pixels short of fitting two 220px
+// flex items once the gutter, scrollbar and padding have been deducted.
+@media (min-width: 761px) {
+  :is(.drawer__body, .modal__body) .row.mobile-pair {
+    > .field, > .check-row { flex: 1 1 11rem; }
+    > .check-row {
+      align-items: center;
+      align-self: end;
+      min-height: token(control-h-action);
+      margin-block-end: token(s-3);
+    }
+  }
+}

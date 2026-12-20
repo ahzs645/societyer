@@ -210,7 +210,7 @@ export function ReceiptInboxPage() {
         title="Receipt inbox"
         icon={<Inbox size={16} />}
         iconColor="green"
-        subtitle="Keep receipts with company payments or personal card reimbursements."
+        description="Keep receipts with company payments or personal card reimbursements."
         info={
           <>
             <p>

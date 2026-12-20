@@ -1,3 +1,4 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
@@ -7,7 +8,7 @@ import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { usePermissions } from "../hooks/usePermissions";
 import { useSociety } from "../hooks/useSociety";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Badge, Banner, Drawer, Field } from "../components/ui";
+import { Badge, Banner, Field } from "../components/ui";
 import { dollarInputToCents, formatDate } from "../lib/format";
 import { formatMoney } from "../lib/money";
 import { Money } from "../components/Money";
@@ -180,7 +181,7 @@ export function ReceiptsPage() {
       <PageHeader
         title="Donations and receipts"
         icon={<Receipt size={16} />} iconColor="pink"
-        subtitle="Record contributions, prepare supported official receipts, and retain signed originals."
+        description="Record contributions, prepare supported official receipts, and retain signed originals."
         actions={<button type="button" className="btn-action btn-action--primary" onClick={() => openNew()} disabled={!canWrite || busy}><Plus size={12} /> New donation record</button>}
       />
       <Banner tone={officialReady ? "info" : "warn"} title={officialReady ? "Official receipt preparation available" : "Acknowledgements available"}>
@@ -244,8 +245,15 @@ export function ReceiptsPage() {
       {/* Official receipts depend on this evidence, so it is recorded here, beside them. */}
       <OrganizationRegistrationProfile key={society._id} organization={society} />
 
-      <Drawer open={Boolean(form)} onClose={() => { if (!busy) setForm(null); }} title={form?.documentKind === "official_tax_receipt" ? "Prepare official receipt" : "Record donation acknowledgement"}
-        footer={<><button className="btn" onClick={() => setForm(null)} disabled={busy}>Cancel</button><button className="btn btn--accent" onClick={() => void save()} disabled={!canWrite || busy || (form?.documentKind === "official_tax_receipt" && !officialReady)}>{busy ? "Saving…" : form?.documentKind === "official_tax_receipt" ? "Prepare for signature" : "Record acknowledgement"}</button></>}>
+      <RecordFormDrawer
+        open={Boolean(form)}
+        onClose={() => { if (!busy) setForm(null); }}
+        title={form?.documentKind === "official_tax_receipt" ? "Prepare official receipt" : "Record donation acknowledgement"}
+        draft={form} allowShortcut={false}
+        onSave={save} pending={busy}
+        disabled={!canWrite || (form?.documentKind === "official_tax_receipt" && !officialReady)}
+        saveLabel={form?.documentKind === "official_tax_receipt" ? "Prepare for signature" : "Record acknowledgement"}
+      >
         {form && <div>
           {error && <Banner tone="danger">{error}</Banner>}
           <Field label="Document kind"><Select<ReceiptDocumentKind> value={form.documentKind} disabled={Boolean(form.sourceAcknowledgementId || form.replacesReceiptId)} onChange={documentKind => setForm({ ...form, documentKind, giftEligibilityConfirmed: false })}
@@ -264,10 +272,17 @@ export function ReceiptsPage() {
           <Field label="Gift description"><textarea className="input" rows={3} value={form.description} onChange={event => setForm({ ...form, description: event.target.value })} /></Field>
           {form.replacesReceiptId && <p>This preparation will link to the earlier voided record as its replacement.</p>}
         </div>}
-      </Drawer>
+      </RecordFormDrawer>
 
-      <Drawer open={Boolean(signatureForm)} onClose={() => { if (!busy) setSignatureForm(null); }} title="Record signed issue"
-        footer={<><button className="btn" onClick={() => setSignatureForm(null)} disabled={busy}>Cancel</button><button className="btn btn--accent" onClick={() => void recordSignature()} disabled={!canWrite || busy || !signedProofReady || !signatureForm?.authorityConfirmed || signatureForm?.expectedSignedCopyRevision !== selectedProof?.fingerprint}>{busy ? "Saving…" : "Record signed issue"}</button></>}>
+      <RecordFormDrawer
+        open={Boolean(signatureForm)}
+        onClose={() => { if (!busy) setSignatureForm(null); }}
+        title="Record signed issue"
+        draft={signatureForm} allowShortcut={false}
+        onSave={recordSignature} pending={busy}
+        disabled={!canWrite || !signedProofReady || !signatureForm?.authorityConfirmed || signatureForm?.expectedSignedCopyRevision !== selectedProof?.fingerprint}
+        saveLabel="Record signed issue"
+      >
         {signatureForm && <div>
           {error && <Banner tone="danger">{error}</Banner>}
           <p>Receipt <strong>{signatureForm.receiptNumber}</strong> · {formatMoney(signatureForm.amountCents)} · Printed issue date {formatDate(signatureForm.signedOn)}</p>
@@ -280,7 +295,7 @@ export function ReceiptsPage() {
           <label className="checkbox"><input type="checkbox" disabled={!signedProofReady} checked={signatureForm.authorityConfirmed} onChange={event => setSignatureForm({ ...signatureForm, authorityConfirmed: event.target.checked, expectedSignedCopyRevision: event.target.checked && signedProofReady ? selectedProof!.fingerprint : "" })} /> I checked that the signed copy matches this receipt number, donor, amount and printed issue date, and that the signer was authorized to acknowledge gifts.</label>
           <p>This records your review of the retained signed copy. Societyer does not verify a handwritten signature automatically.</p>
         </div>}
-      </Drawer>
+      </RecordFormDrawer>
     </div>
   );
 }

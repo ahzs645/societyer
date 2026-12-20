@@ -1,3 +1,4 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { formatDate } from "../lib/format";
 import { useConfirm } from "../components/Modal";
 import { useMemo, useState } from "react";
@@ -12,7 +13,7 @@ import { useCurrentUserId } from "../hooks/useCurrentUser";
 import { useBylawRules } from "../hooks/useBylawRules";
 import { InfoPopover } from "../components/InfoPopover";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Badge, Drawer, Field } from "../components/ui";
+import { Badge, Field } from "../components/ui";
 import { MarkdownEditor } from "../components/MarkdownEditor";
 import { DateTimeInput } from "../components/DateTimeInput";
 import { AlertTriangle, Info, Vote, Plus, Users, CheckCircle2, Trash2 } from "lucide-react";
@@ -219,7 +220,7 @@ export function ElectionsPage() {
         title="Elections"
         icon={<Vote size={16} />}
         iconColor="purple"
-        subtitle={vocab.isCorporation ? "Shareholder elections with verified representation and share-weighted ballots." : "Member elections with verified eligibility."}
+        description={vocab.isCorporation ? "Shareholder elections with verified representation and share-weighted ballots." : "Member elections with verified eligibility."}
         info={<p>Voter identity stays in the eligibility ledger; ballots are stored separately. Corporate voting weights come from a frozen, reviewed share register. Unique share weights can make a ballot identifiable.</p>}
         actions={
           canManage ? (
@@ -272,13 +273,13 @@ export function ElectionsPage() {
             <h2 className="card__title">My ballots</h2>
             <span className="card__subtitle">Verified {vocab.voterNoun} view</span>
           </div>
-          <div className="card__body" style={{ display: "grid", gap: 10 }}>
+          <div className="card__body" style={{ display: "grid", gap: "var(--s-3)" }}>
             {myElections.map((row: any) => (
               <Link
                 key={row.eligibility?._id ?? row.election._id}
                 to={`/app/elections/${row.election._id}`}
                 className="panel"
-                style={{ padding: 12, borderRadius: 8 }}
+                style={{ minWidth: 0, padding: "var(--s-3)", borderRadius: "var(--r-md)" }}
               >
                 <div className="row">
                   <strong>{row.election.title}</strong>
@@ -401,20 +402,13 @@ export function ElectionsPage() {
         />
       </div>
 
-      <Drawer
+      <RecordFormDrawer
         open={open}
         onClose={() => { if (!saving) setOpen(false); }}
         title="New election"
-        footer={
-          <>
-            <button className="btn" disabled={saving} onClick={() => setOpen(false)}>
-              Cancel
-            </button>
-            <button className="btn btn--accent" onClick={save} disabled={!canManage || saving || !form?.title.trim() || !form.questionTitle.trim() || !form.optionLabels.some((label) => label.trim())}>
-              {saving ? "Saving…" : "Save"}
-            </button>
-          </>
-        }
+        draft={form}
+        onSave={save} pending={saving}
+        disabled={!canManage || !form?.title.trim() || !form.questionTitle.trim() || !form.optionLabels.some((label) => label.trim())}
       >
         {form && (
           <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
@@ -523,7 +517,7 @@ export function ElectionsPage() {
             </Field>
           </fieldset>
         )}
-      </Drawer>
+      </RecordFormDrawer>
     </div>
   );
 }

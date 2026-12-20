@@ -1,3 +1,6 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
+import { Checkbox } from "@/components/Controls";
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -41,6 +44,9 @@ export function PersonDrawer({
   canManage,
   onChange,
   onClose,
+  onSaved,
+  saving,
+  setSaving,
 }: {
   societyId: string;
   /** The profile being edited, or null for a new person. */
@@ -50,10 +56,12 @@ export function PersonDrawer({
   canManage: boolean;
   onChange: (form: PersonForm) => void;
   onClose: () => void;
+  onSaved: () => void;
+  saving: boolean;
+  setSaving: (value: boolean) => void;
 }) {
   const upsert = useMutation(api.peopleDirectory.upsert);
   const toast = useToast();
-  const [saving, setSaving] = useState(false);
 
   const save = async () => {
     if (!canManage || saving || !form?.fullName.trim()) return;
@@ -72,7 +80,7 @@ export function PersonDrawer({
         pronouns: form.pronouns || undefined,
         nowISO: new Date().toISOString(),
       });
-      onClose();
+      onSaved();
     } catch (error) {
       toast.error("Person could not be saved", error instanceof Error ? error.message : "Please try again.");
     } finally {
@@ -87,27 +95,32 @@ export function PersonDrawer({
       title={editingId ? "Edit person" : "New person"}
       footer={
         <>
-          <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn btn--accent" onClick={() => void save()} disabled={!canManage || saving || !form?.fullName.trim()}>
+          <button className="btn" onClick={onClose} disabled={saving}>Cancel</button>
+          <button className="btn btn--accent" {...recordSaveShortcut} onClick={() => void save()} disabled={!canManage || saving || !form?.fullName.trim()}>
             {saving ? "Saving…" : "Save"}
           </button>
         </>
       }
     >
-      {form && <PersonFormFields form={form} onChange={onChange} />}
+      {form && (
+        <fieldset disabled={!canManage || saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+          <PersonFormFields form={form} onChange={onChange} editing={!!editingId} />
+        </fieldset>
+      )}
     </Drawer>
   );
 }
 
 /** The fields of the New person / Edit person drawer. */
-function PersonFormFields({ form, onChange }: { form: PersonForm; onChange: (form: PersonForm) => void }) {
+function PersonFormFields({ form, onChange, editing }: { form: PersonForm; onChange: (form: PersonForm) => void; editing: boolean }) {
+  const advanced = useInterfaceMode() === "advanced";
   const set = <K extends keyof PersonForm>(key: K, value: PersonForm[K]) => onChange({ ...form, [key]: value });
   return (
     <div>
-      <Field label="Full name">
+      <Field label="Full name" required>
         <input className="input" value={form.fullName} onChange={(e) => set("fullName", e.target.value)} />
       </Field>
-      <div className="row" style={{ gap: 12 }}>
+      <div className="row mobile-pair" style={{ gap: 12 }}>
         <Field label="First name">
           <input className="input" value={form.firstName} onChange={(e) => set("firstName", e.target.value)} />
         </Field>
@@ -118,7 +131,10 @@ function PersonFormFields({ form, onChange }: { form: PersonForm; onChange: (for
       <Field label="Date of birth">
         <DatePicker value={form.dob} onChange={(value) => set("dob", value)} />
       </Field>
-      <div className="row" style={{ gap: 12 }}>
+      <Checkbox checked={form.isIndividual} onChange={(value) => set("isIndividual", value)} label="This is an individual" />
+      <details className="form-details" open={advanced}>
+        <summary>Address and document preferences</summary>
+        {editing && <p className="muted">Leave these fields blank to keep their current values.</p>}
         <Field label="Default address">
           <input className="input" value={form.defaultAddress} onChange={(e) => set("defaultAddress", e.target.value)} />
         </Field>
@@ -142,11 +158,7 @@ function PersonFormFields({ form, onChange }: { form: PersonForm; onChange: (for
             onChange={(e) => set("pronouns", e.target.value)}
           />
         </Field>
-      </div>
-      <label className="checkbox">
-        <input type="checkbox" checked={form.isIndividual} onChange={(e) => set("isIndividual", e.target.checked)} />{" "}
-        This is an individual (not an organization)
-      </label>
+      </details>
     </div>
   );
 }

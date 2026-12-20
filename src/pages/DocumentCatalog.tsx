@@ -254,7 +254,7 @@ export function DocumentCatalogPage() {
         title="Document catalog"
         icon={<FileText size={16} />}
         iconColor="blue"
-        subtitle="Prepare editable drafts from this entity’s template and precedent catalog."
+        description="Prepare editable drafts from this entity’s template and precedent catalog."
         info={<>
           {preparation.allowed && <p>{preparation.message}</p>}
           <p>These are application-authored working drafts. A signature, filing receipt and certified registry document are separate evidence stages. Official government forms and model layouts remain linked originals unless their reuse rights are confirmed.</p>

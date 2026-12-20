@@ -55,24 +55,31 @@ async function checkInfo(page: Page, trigger: Locator, hasTouch: boolean) {
   await expect(info).not.toBeVisible();
 }
 
-async function expectPageGeometry(page: Page, exported: PDFDocument) {
+async function expectPageGeometry(page: Page, exported: PDFDocument, widthBeforeResize?: number) {
   const preview = page.getByTestId("invoice-pdf-preview");
   const first = preview.locator(".pdf-preview__page[data-page='1']");
   const canvas = first.locator("canvas[aria-label='PDF page 1']");
   await expect(canvas).toBeVisible();
   const pdfPage = exported.getPage(0);
   const expectedRatio = pdfPage.getWidth() / pdfPage.getHeight();
-  const geometry = await canvas.evaluate(element => {
-    const canvas = element as HTMLCanvasElement;
-    const box = canvas.getBoundingClientRect();
-    return { width: box.width, height: box.height, pixelsWidth: canvas.width, pixelsHeight: canvas.height };
-  });
-  expect(geometry.width / geometry.height).toBeCloseTo(expectedRatio, 2);
-  expect(geometry.pixelsWidth / geometry.pixelsHeight).toBeCloseTo(expectedRatio, 2);
-  expect(geometry.pixelsWidth).toBeGreaterThan(100);
-  expect(geometry.pixelsHeight).toBeGreaterThan(100);
+  // Resizing replaces the canvas and zeroes the old one. Re-read the live page
+  // until both its display size and the backing pixels match the exported PDF.
+  let width = 0;
+  await expect(async () => {
+    const geometry = await canvas.evaluate(element => {
+      const canvas = element as HTMLCanvasElement;
+      const box = canvas.getBoundingClientRect();
+      return { width: box.width, height: box.height, pixelsWidth: canvas.width, pixelsHeight: canvas.height };
+    });
+    expect(geometry.width / geometry.height).toBeCloseTo(expectedRatio, 2);
+    expect(geometry.pixelsWidth / geometry.pixelsHeight).toBeCloseTo(expectedRatio, 2);
+    expect(geometry.pixelsWidth).toBeGreaterThan(100);
+    expect(geometry.pixelsHeight).toBeGreaterThan(100);
+    if (widthBeforeResize !== undefined) expect(geometry.width).toBeLessThan(widthBeforeResize);
+    width = geometry.width;
+  }).toPass({ timeout: 30_000 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-  return { preview, first, geometry };
+  return { preview, first, width };
 }
 
 test.beforeAll(async () => { await mkdir(artifacts, { recursive: true }); });
@@ -229,7 +236,7 @@ test("actual PDF pages retain export geometry, navigation and zoom on desktop an
   const bytes = new Uint8Array(await readFile(output));
   const pdf = await PDFDocument.load(bytes);
   expect(pdf.getPageCount()).toBeGreaterThan(1);
-  const { preview, first, geometry } = await expectPageGeometry(page, pdf);
+  const { preview, first, width } = await expectPageGeometry(page, pdf);
   await expect(scope.getByRole("textbox", { name: `Page number, of ${pdf.getPageCount()}`, exact: true })).toHaveValue("1");
   await expect(preview.locator(".textLayer").first()).toContainText("Actual PDF customer — Élodie");
   for (const dismiss of await page.locator(".toast").getByRole("button", { name: "Dismiss", exact: true }).all()) {
@@ -240,10 +247,10 @@ test("actual PDF pages retain export geometry, navigation and zoom on desktop an
   await first.screenshot({ path: `${artifacts}/${info.project.name}-actual-pdf-page-1.png`, animations: "disabled" });
   await scope.screenshot({ path: `${artifacts}/${info.project.name}-actual-pdf-preview-only.png`, animations: "disabled" });
   await activate(scope.getByRole("button", { name: "Zoom in", exact: true }), hasTouch);
-  await expect.poll(async () => (await first.boundingBox())!.width).toBeGreaterThan(geometry.width + 10);
+  await expect.poll(async () => (await first.boundingBox())!.width).toBeGreaterThan(width + 10);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await activate(scope.getByRole("button", { name: /fit page/i }), hasTouch);
-  await expect.poll(async () => Math.abs((await first.boundingBox())!.width - geometry.width)).toBeLessThan(2);
+  await expect.poll(async () => Math.abs((await first.boundingBox())!.width - width)).toBeLessThan(2);
   await activate(scope.getByRole("button", { name: "Next page", exact: true }), hasTouch);
   const field = scope.getByRole("textbox", { name: `Page number, of ${pdf.getPageCount()}`, exact: true });
   await expect(field).toHaveValue("2");
@@ -281,8 +288,7 @@ test("actual PDF pages retain export geometry, navigation and zoom on desktop an
   if (hasTouch) {
     await page.setViewportSize({ width: 360, height: 800 });
     await expect.poll(() => scope.getByTestId("invoice-pdf-preview").evaluate(element => element.clientWidth)).toBeLessThan(360);
-    const narrow = await expectPageGeometry(page, pdf);
-    expect(narrow.geometry.width).toBeLessThan(geometry.width);
+    await expectPageGeometry(page, pdf, width);
     await scope.screenshot({ path: `${artifacts}/phone-360-actual-pdf-preview-only.png`, animations: "disabled" });
   }
   await page.goto(`/app/invoices?invoice=${encodeURIComponent(id)}`);

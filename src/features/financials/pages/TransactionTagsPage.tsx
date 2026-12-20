@@ -87,7 +87,7 @@ export function TransactionTagsPage() {
         title="Tags"
         icon={<Tags size={16} />}
         iconColor="green"
-        subtitle="Programs, grants and events to tag transaction lines with."
+        description="Programs, grants and events to tag transaction lines with."
         info={
           <>
             <p>

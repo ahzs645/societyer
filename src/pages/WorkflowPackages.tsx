@@ -216,16 +216,14 @@ export function WorkflowPackagesPage() {
         title="Workflow packages"
         icon={<FileJson size={16} />}
         iconColor="orange"
-        description={
-          <span className="settings-shell__description-row">
-            Legal packages for events, signers and payments.
-            <InfoPopover label="About workflow packages">
-              <p>
-                Legal package metadata for events, effective dates, signer rosters, supporting documents, and payment
-                references — usually managed by an administrator.
-              </p>
-            </InfoPopover>
-          </span>
+        description="Legal packages for events, signers and payments."
+        info={
+          <InfoPopover label="About workflow packages">
+            <p>
+              Legal package metadata for events, effective dates, signer rosters, supporting documents, and payment
+              references — usually managed by an administrator.
+            </p>
+          </InfoPopover>
         }
         tabs={[
           { id: "packages", label: "Packages", icon: <Workflow size={14} /> },

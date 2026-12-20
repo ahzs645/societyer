@@ -206,7 +206,7 @@ export function CalendarSyncPage() {
         title="Calendar sync"
         icon={<CalendarClock size={16} />}
         iconColor="purple"
-        subtitle="Import events from Google, Outlook or any .ics feed for review."
+        description="Import events from Google, Outlook or any .ics feed for review."
         info={
           <p>Imported events land in a reviewable import session as candidate deadlines and source evidence you can apply to governance records.</p>
         }
@@ -235,9 +235,9 @@ export function CalendarSyncPage() {
             {feedAvailable && feedToken ? <Badge tone="success">On</Badge> : <Badge tone="neutral">Off</Badge>}
           </span>
         </div>
-        <div className="card__body col" style={{ gap: 12 }}>
+        <div className="card__body col" style={{ gap: "var(--s-3)" }}>
           {!canManageFeed ? (
-            <p className="muted">Managing outbound calendar subscriptions requires workspace settings write access.</p>
+            <p className="muted" style={{ margin: 0 }}>Managing outbound calendar subscriptions requires workspace settings write access.</p>
           ) : !feedAvailable ? (
             <p className="muted" style={{ margin: 0 }}>Outbound calendar subscriptions require a connected server; import .ics events below.</p>
           ) : feedToken === undefined ? (
@@ -245,9 +245,9 @@ export function CalendarSyncPage() {
           ) : feedToken ? (
             <>
               <Field label="Subscribe URL">
-                <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                <div className="row">
                   <input
-                    className="input mono input--compact"
+                    className="input mono"
                     readOnly
                     aria-label="Subscribe URL"
                     value={feedUrl ?? ""}
@@ -258,7 +258,7 @@ export function CalendarSyncPage() {
                   <a className="btn" href={webcalUrl ?? "#"}><CalendarClock size={12} /> Subscribe</a>
                 </div>
               </Field>
-              <div className="row" style={{ gap: 8 }}>
+              <div className="row">
                 <button className="btn btn--ghost btn--sm" disabled={!canManageFeed || feedBusy} onClick={enableFeed}>
                   <RefreshCw size={12} /> Regenerate link
                 </button>
@@ -282,8 +282,8 @@ export function CalendarSyncPage() {
 
       <div className="card">
         <div className="card__head"><h2 className="card__title">Source</h2></div>
-        <div className="card__body col" style={{ gap: 12 }}>
-          <div className="row" style={{ gap: 12 }}>
+        <div className="card__body col" style={{ gap: "var(--s-3)" }}>
+          <div className="calendar-sync__fields">
             <Field label="Provider">
               <Select
                 value={provider}
@@ -302,7 +302,7 @@ export function CalendarSyncPage() {
           </div>
           <div className="field">
             <div className="field__label">Upload .ics file</div>
-            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <div className="row">
               <label className="btn calendar-sync__file-button">
                 <UploadCloud size={12} /> Choose file
                 <DocumentFileInput
@@ -316,7 +316,7 @@ export function CalendarSyncPage() {
                   }}
                 />
               </label>
-              <span className="muted" style={{ overflowWrap: "anywhere" }}>{fileName || "No file chosen"}</span>
+              <span className="muted" style={{ minWidth: 0, overflowWrap: "anywhere" }}>{fileName || "No file chosen"}</span>
             </div>
           </div>
           <Field label="…or paste .ics content">

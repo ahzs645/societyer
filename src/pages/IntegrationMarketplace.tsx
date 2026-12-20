@@ -1,3 +1,5 @@
+import { useInterfaceMode } from "../hooks/useInterfaceMode";
+import { useDirtyCloseGuard } from "../hooks/useDirtyCloseGuard";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -83,7 +85,12 @@ export function IntegrationMarketplacePage() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [busySlug, setBusySlug] = useState<string | null>(null);
   const [meetingId, setMeetingId] = useState("");
+  const advanced = useInterfaceMode() === "advanced";
   const [healthDraft, setHealthDraft] = useState<Record<string, boolean>>({});
+  const [savedHealth, setSavedHealth] = useState<Record<string, boolean>>({});
+  const healthDirty = Object.keys(healthDraft).some(key => Boolean(healthDraft[key]) !== Boolean(savedHealth[key]));
+  const discard = useDirtyCloseGuard(healthDirty, () => setDetailOpen(false), "checklist changes");
+  const closeDetails = () => { if (!busySlug) void discard(); };
 
   const rows = useMemo(
     () => mergeCatalogWithInstallations(installations ?? []),
@@ -144,6 +151,7 @@ export function IntegrationMarketplacePage() {
         }, null, 2),
         installedByUserId: actingUserId as any,
       });
+      setSavedHealth(healthDraft);
       toast.success("Health checklist updated");
     } catch (error: any) {
       toast.error("Could not update health checklist", error?.message);
@@ -171,7 +179,9 @@ export function IntegrationMarketplacePage() {
 
   const openItem = (item: CatalogItem) => {
     setSelectedSlug(item.slug);
-    setHealthDraft({ ...(parseConfigJson(item.installation?.configJson).secretStatus ?? {}) });
+    const saved = { ...(parseConfigJson(item.installation?.configJson).secretStatus ?? {}) };
+    setHealthDraft(saved);
+    setSavedHealth(saved);
     setDetailOpen(true);
   };
 
@@ -184,16 +194,9 @@ export function IntegrationMarketplacePage() {
       type="button"
       className="card integration-card"
       data-installed={item.installed}
-      style={{
-        textAlign: "left",
-        cursor: "pointer",
-        display: "flex",
-        flexDirection: "column",
-        justifyContent: "space-between",
-      }}
       onClick={() => openItem(item)}
     >
-      <div className="card__body col" style={{ gap: 10 }}>
+      <div className="card__body col">
         <div className="integration-card__head">
           <span className="integration-card__icon" aria-hidden="true">{CATEGORY_ICONS[item.category] ?? <Plug size={14} />}</span>
           <strong className="integration-card__title">{item.name}</strong>
@@ -204,9 +207,7 @@ export function IntegrationMarketplacePage() {
           </span>
         </div>
         <div className="muted integration-card__summary">{item.summary}</div>
-      </div>
-      <div className="card__body integration-card__facts" style={{ paddingTop: 0 }}>
-        <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+        <div className="integration-card__facts">
           <Badge>{item.category}</Badge>
           {/* "Not installed" / "Coming soon" repeat the status badge; only
             * an installed integration has a setup state worth showing. */}
@@ -221,16 +222,14 @@ export function IntegrationMarketplacePage() {
       <SettingsShell
         routeKey="/app/integrations"
         title="Integration marketplace"
-        description={
-          <span className="settings-shell__description-row">
-            Install and configure third-party connectors.
-            <InfoPopover label="About the integration marketplace">
-              <p>
-                Board packs, calendar sync, office documents, CRM bridges, and automation actions. This is a one-time
-                setup step usually done by an administrator.
-              </p>
-            </InfoPopover>
-          </span>
+        description="Install and configure third-party connectors."
+        info={
+          <InfoPopover label="About the integration marketplace">
+            <p>
+              Board packs, calendar sync, office documents, CRM bridges, and automation actions. This is a one-time
+              setup step usually done by an administrator.
+            </p>
+          </InfoPopover>
         }
         tabs={[
           { id: "catalog", label: "Catalog", icon: <Plug size={14} /> },
@@ -253,25 +252,31 @@ export function IntegrationMarketplacePage() {
 
         <Drawer
           open={detailOpen && Boolean(selected)}
-          onClose={() => setDetailOpen(false)}
+          onClose={closeDetails}
           title={selected?.name ?? "Integration"}
           size="wide"
           footer={selected ? (
             <>
-              <Button onClick={() => setDetailOpen(false)}>Close</Button>
-              <Button
-                variant={selected.installed ? "secondary" : "accent"}
-                disabled={!canWriteSettings || busySlug === selected.slug || selected.status === "planned"}
-                onClick={() => install(selected)}
-              >
-                {selected.installed ? <RefreshCw size={12} /> : <Plug size={12} />}
-                {selected.status === "planned" ? "Coming soon" : selected.installed ? "Refresh setup" : "Install"}
-              </Button>
+              <Button disabled={Boolean(busySlug)} onClick={closeDetails}>{healthDirty ? "Cancel" : "Close"}</Button>
+              {selected.installed && selected.requiredSecrets.length ? (
+                <Button variant="accent" disabled={!canWriteSettings || Boolean(busySlug)} onClick={() => saveHealth(selected)}>
+                  <CheckCircle2 size={12} /> Save setup checklist
+                </Button>
+              ) : (
+                <Button
+                  variant={selected.installed ? "secondary" : "accent"}
+                  disabled={!canWriteSettings || Boolean(busySlug) || selected.status === "planned"}
+                  onClick={() => install(selected)}
+                >
+                  {selected.installed ? <RefreshCw size={12} /> : <Plug size={12} />}
+                  {selected.status === "planned" ? "Coming soon" : selected.installed ? "Refresh setup" : "Install"}
+                </Button>
+              )}
             </>
           ) : undefined}
         >
           {selected && (
-            <div key={selected.slug} className="col integration-details" style={{ gap: 14 }}>
+            <div key={selected.slug} className="col integration-details">
               <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                 <Badge>{selected.category}</Badge>
                 <Badge tone={selected.installed ? "success" : selected.status === "planned" ? "warn" : "info"}>
@@ -283,37 +288,30 @@ export function IntegrationMarketplacePage() {
               <p className="muted" style={{ margin: 0 }}>{selected.description}</p>
 
               {selected.slug === "board-pack-workflow" && (
-                <div
-                  className="col"
-                  style={{
-                    gap: 10,
-                    padding: 12,
-                    border: "1px solid var(--border)",
-                    borderRadius: 6,
-                    background: "var(--bg-subtle)",
-                  }}
-                >
-                  <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
-                    <strong>Board-pack quick start</strong>
+                <section className="card">
+                  <div className="card__head">
+                    <h3 className="card__title">Board-pack quick start</h3>
                     <Badge tone="success">Uses existing workflow packages</Badge>
                   </div>
-                  <Field label="Meeting">
-                    <Select
-                      value={meetingId}
-                      onChange={(value) => setMeetingId(value)}
-                      options={[
-                        { value: "", label: "Select meeting" },
-                        ...meetingOptions.map((meeting) => ({
-                          value: meeting._id,
-                          label: `${meeting.title} - ${String(meeting.scheduledAt).slice(0, 10)}`,
-                        })),
-                      ]}
-                    />
-                  </Field>
-                  <Button variant="accent" disabled={!canCreateBoardPack || !meetingId || busySlug === selected.slug} onClick={startBoardPack}>
-                    <PackageCheck size={12} /> Create board pack
-                  </Button>
-                </div>
+                  <div className="card__body col">
+                    <Field label="Meeting">
+                      <Select
+                        value={meetingId}
+                        onChange={(value) => setMeetingId(value)}
+                        options={[
+                          { value: "", label: "Select meeting" },
+                          ...meetingOptions.map((meeting) => ({
+                            value: meeting._id,
+                            label: `${meeting.title} - ${String(meeting.scheduledAt).slice(0, 10)}`,
+                          })),
+                        ]}
+                      />
+                    </Field>
+                    <Button variant="accent" disabled={!canCreateBoardPack || !meetingId || busySlug === selected.slug} onClick={startBoardPack}>
+                      <PackageCheck size={12} /> Create board pack
+                    </Button>
+                  </div>
+                </section>
               )}
 
               <IntegrationDeepLinks item={selected} />
@@ -332,7 +330,7 @@ export function IntegrationMarketplacePage() {
                   <label key={secret} className="row" style={{ gap: 8 }}>
                     <input
                       type="checkbox"
-                      disabled={!canWriteSettings}
+                      disabled={!canWriteSettings || Boolean(busySlug)}
                       checked={Boolean(healthDraft[secret])}
                       onChange={(event) => setHealthDraft({ ...healthDraft, [secret]: event.target.checked })}
                     />
@@ -344,18 +342,21 @@ export function IntegrationMarketplacePage() {
                     <div key={message} className="muted">{message}</div>
                   ))}
                 </div>
-                {selected.installed && selected.requiredSecrets.length > 0 && (
-                  <Button disabled={!canWriteSettings || busySlug === selected.slug} onClick={() => saveHealth(selected)}>
-                    <CheckCircle2 size={12} /> Save setup checklist
+                {selected.installed && selected.requiredSecrets.length > 0 && selected.status !== "planned" && (
+                  <Button disabled={!canWriteSettings || Boolean(busySlug) || healthDirty} onClick={() => install(selected)}>
+                    <RefreshCw size={12} /> Refresh setup
                   </Button>
                 )}
               </div>
 
-              <Section
-                title={selected.status === "planned" ? "Planned actions" : "Available actions"}
-                values={selected.actions.map((action) => action.label + " — " + action.description)}
-              />
-              <Section title="Data it syncs" values={selected.dataMappings} />
+              <details className="form-details" open={advanced}>
+                <summary>Actions and synced data</summary>
+                <Section
+                  title={selected.status === "planned" ? "Planned actions" : "Available actions"}
+                  values={selected.actions.map((action) => action.label + " — " + action.description)}
+                />
+                <Section title="Data it syncs" values={selected.dataMappings} />
+              </details>
               <details className="integration-disclosure">
                 <summary>Permissions and activity log</summary>
                 <Section title="Capabilities" values={selected.capabilities} />

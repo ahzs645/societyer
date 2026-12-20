@@ -124,7 +124,7 @@ export function AddressFields({ draft, setDraft }: DraftProps) {
         <OptionSelect label="Status" setName="addressStatuses" value={draft.status ?? ""} onChange={(value) => setDraft({ ...draft, status: value })} />
       </div>
       <StructuredAddressFields value={draft} onChange={(value) => setDraft({ ...draft, ...value })} />
-      <div className="row" style={{ gap: 12 }}>
+      <div className="row mobile-pair" style={{ gap: 12 }}>
         <Field label="Effective from"><DatePicker value={draft.effectiveFrom ?? ""} onChange={(value) => setDraft({ ...draft, effectiveFrom: value })} /></Field>
         <Field label="Effective to"><DatePicker value={draft.effectiveTo ?? ""} onChange={(value) => setDraft({ ...draft, effectiveTo: value })} /></Field>
       </div>

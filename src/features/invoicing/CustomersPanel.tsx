@@ -1,3 +1,4 @@
+import { BillingPanelTitle } from "./BillingPanelTitle";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { FilePlus2, FileText, HandCoins, Pencil, Plus, Users } from "lucide-react";
@@ -103,8 +104,7 @@ export function CustomersPanel({ currency = "CAD", customers, organizations, soc
     <div className="card invoice-card">
       <div className="card__head">
         <div className="invoice-customers__intro">
-          <h2 className="card__title">Customers</h2>
-          <span className="card__subtitle">Keep customer details up to date and see what each one owes.</span>
+          <BillingPanelTitle title="Customers" description="Keep customer details up to date and see what each one owes." />
         </div>
         <button type="button" className="btn btn--sm btn--accent" disabled={!canWrite} onClick={() => setEditing({ name: "" })}>
           <Plus size={14} aria-hidden="true" /> Add customer

@@ -1,3 +1,4 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { LegalGovernanceGuidance } from "../components/LegalGovernanceGuidance";
 import { useCallback, useEffect, useState, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -8,7 +9,7 @@ import { api } from "@/lib/convexApi";
 import { useSociety } from "../hooks/useSociety";
 import { organizationVocabulary } from "../lib/organizationVocabulary";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Badge, Drawer, Field } from "../components/ui";
+import { Badge, Field } from "../components/ui";
 import { Select } from "../components/Select";
 import { DatePicker } from "../components/DatePicker";
 import { Checkbox } from "../components/Controls";
@@ -122,7 +123,7 @@ export function ConflictsPage() {
         title="Conflicts of interest"
         icon={<AlertTriangle size={16} />}
         iconColor="red"
-        subtitle="Directors’ disclosed interests and the recorded handling of each matter."
+        description="Directors’ disclosed interests and the recorded handling of each matter."
         info={<p>Record the interest, disclosure timing, decision and any applicable exception under the governing Act and the {vocab.governingDocuments}. The checkboxes record what happened; they do not decide whether participation was permitted.</p>}
         actions={
           <button className="btn-action btn-action--primary" onClick={openNew} disabled={!canWrite}>
@@ -186,9 +187,12 @@ export function ConflictsPage() {
         </RecordTableScope>
       ) : null}
 
-      <Drawer
-        open={open && canWrite} onClose={() => setOpen(false)} title="Record disclosure"
-        footer={<><button className="btn" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn--accent" onClick={save} disabled={!canWrite}>Save</button></>}
+      <RecordFormDrawer
+        open={open && canWrite}
+        onClose={() => setOpen(false)}
+        title="Record disclosure"
+        draft={form}
+        onSave={save} disabled={!canWrite}
       >
         {form && directors && (
           <div>
@@ -222,7 +226,7 @@ export function ConflictsPage() {
             <Field label="Participation basis, exception and decision-record reference"><MarkdownEditor rows={4} value={form.notes ?? ""} onChange={(markdown) => setForm({ ...form, notes: markdown })} /></Field>
           </div>
         )}
-      </Drawer>
+      </RecordFormDrawer>
     </div>
   );
 }

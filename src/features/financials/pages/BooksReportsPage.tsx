@@ -71,7 +71,7 @@ function BooksReportsView({ societyId, societyName, today, slug }: { societyId: 
     <div className="page page--wide books-reports">
       <PageHeader
         title="Financial reports"
-        subtitle="Statements, trial balance, budget vs actual, statements by fund, the general ledger and what is owed to and by you."
+        description="Statements, trial balance, budget vs actual, statements by fund, the general ledger and what is owed to and by you."
         actions={<FinanceCreateMenu />}
         info={
           <>

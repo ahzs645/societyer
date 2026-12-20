@@ -1,3 +1,4 @@
+import { FinanceFormDrawer } from "../components/FinanceFormDrawer";
 import { useState } from "react";
 import { api } from "@/lib/convexApi";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
@@ -88,7 +89,13 @@ export function AgreementForm({ societyId, data, agreement, vendorId, onClose, o
   };
 
   return (
-    <form className="cheque-form" onSubmit={submit} aria-label="Pre-authorized debit agreement">
+    <FinanceFormDrawer
+      title={agreement ? `Change ${agreement.vendorName}'s agreement` : "New pre-authorized debit agreement"}
+      formLabel="Pre-authorized debit agreement" className="pad-form-drawer"
+      draft={{ vendor, bankAccountId, max, expected, frequency, startDate, endDate, statementName, documentId, notes }}
+      formClassName="cheque-form" onClose={onClose} onSubmit={submit}
+      busy={busy} disabled={!canWrite} submitLabel={agreement ? (raise ? "Send for approval" : "Save changes") : "Record agreement"}
+    >
       <div className="cheque-form__grid">
         <Field label="Vendor" error={show("vendor")} hint={data.vendors.length ? undefined : "Add the vendor under Vendors first."}>
           <Select value={vendor} onChange={setVendor} searchable placeholder="Choose the vendor" disabled={Boolean(agreement)} options={data.vendors.map((row) => ({ value: row._id, label: row.name }))} />
@@ -123,10 +130,6 @@ export function AgreementForm({ societyId, data, agreement, vendorId, onClose, o
       </Field>
       {!agreement && <p className="muted">A new agreement is approved like a payment, by someone other than you, before its debits count as covered.</p>}
       {raise && <p className="notice notice--info">This gives the vendor more room (a higher limit, more often, longer or another account), so it needs approval again. The current terms stay in force until then.</p>}
-      <div className="cheque-form__actions">
-        <button type="button" className="btn" onClick={onClose}>Cancel</button>
-        <button type="submit" className="btn btn--accent" disabled={busy || !canWrite}>{agreement ? (raise ? "Send for approval" : "Save changes") : "Record agreement"}</button>
-      </div>
-    </form>
+    </FinanceFormDrawer>
   );
 }

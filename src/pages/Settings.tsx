@@ -1,3 +1,6 @@
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
+import { ContextHelp } from "@/components/ContextHelp";
+import { InfoPopover } from "@/components/InfoPopover";
 import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { MeetingRecordingSettingsCard } from "../features/meetings/recordings/MeetingRecordingSettingsCard";
@@ -54,6 +57,7 @@ type SettingsTab = "workspace" | "modules" | "runtime";
 
 export function SettingsPage() {
   const { t } = useTranslation();
+  const advanced = useInterfaceMode() === "advanced";
   const society = useSociety();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
@@ -123,22 +127,22 @@ export function SettingsPage() {
       {
         value: "system" as const,
         label: t("settings.systemTheme"),
-        hint: t("settings.systemThemeHint", {
+        hint: advanced ? t("settings.systemThemeHint", {
           theme: t(`settings.${resolvedTheme}Theme`).toLowerCase(),
-        }),
+        }) : undefined,
       },
       {
         value: "light" as const,
         label: t("settings.lightTheme"),
-        hint: t("settings.lightThemeHint"),
+        hint: advanced ? t("settings.lightThemeHint") : undefined,
       },
       {
         value: "dark" as const,
         label: t("settings.darkTheme"),
-        hint: t("settings.darkThemeHint"),
+        hint: advanced ? t("settings.darkThemeHint") : undefined,
       },
     ],
-    [resolvedTheme, t],
+    [advanced, resolvedTheme, t],
   );
 
   if (society === undefined) return <PageLoading />;
@@ -259,6 +263,8 @@ export function SettingsPage() {
       title: messages[variant].title,
       message: messages[variant].body,
       confirmLabel: "Remove",
+      tone: "danger",
+      initialFocus: "cancel",
     });
     if (!ok) return;
     try {
@@ -308,6 +314,8 @@ export function SettingsPage() {
           ? "Your uploaded dark-mode logo is removed and the light logo is shown in both themes."
           : "The light logo is shown in both themes without being inverted.",
         confirmLabel: society.logoDarkUrl ? "Remove" : "Turn off",
+        tone: society.logoDarkUrl ? "danger" : "default",
+        initialFocus: "cancel",
       });
       if (!ok) return;
       try {
@@ -333,6 +341,8 @@ export function SettingsPage() {
         title: "Remove letterhead?",
         message: "Exports will have no letterhead until you upload a new one.",
         confirmLabel: "Remove",
+        tone: "danger",
+        initialFocus: "cancel",
       });
       if (!ok) return;
       try {
@@ -369,7 +379,7 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="page page--wide">
+    <div className="page page--wide workspace-settings">
       <SettingsShell
         title={t("settings.title")}
         icon={<SettingsIcon size={16} />}
@@ -390,11 +400,13 @@ export function SettingsPage() {
 
       {activeTab === "workspace" && (
       <>
-      <div className="settings-pair" style={{ marginBottom: 16 }}>
+      <div className="settings-pair">
         <div className="card">
           <div className="card__head">
             <h2 className="card__title">{t("settings.languageTitle")}</h2>
-            <span className="card__subtitle">{t("settings.languageSubtitle")}</span>
+            <span className="card__subtitle">
+              <ContextHelp label={t("settings.languageTitle")}>{t("settings.languageSubtitle")}</ContextHelp>
+            </span>
           </div>
           <div className="card__body row" style={{ gap: 8 }}>
             {/* The card heading already says "Language"; the switcher keeps its aria-label. */}
@@ -416,22 +428,22 @@ export function SettingsPage() {
         </div>
       </div>
 
-      <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card">
         <div className="card__head">
           <h2 className="card__title">{t("settings.sidebarTitle", "Sidebar")}</h2>
-          <span className="card__subtitle">{t("settings.sidebarSubtitle", "Choose which sidebar sections show in your workspace.")}</span>
+          {advanced && <span className="card__subtitle">{t("settings.sidebarSubtitle", "Choose which sidebar sections show in your workspace.")}</span>}
         </div>
-        <div className="card__body col" style={{ gap: 12 }}>
+        <div className="card__body col" style={{ gap: "var(--s-3)" }}>
           <Toggle
             checked={!operationsDeskHidden}
             onChange={(checked) => setOperationsDeskHidden(!checked)}
             label={t("sidebar.showOperationsDesk")}
-            hint={t("sidebar.showOperationsDeskHint")}
+            hint={advanced ? t("sidebar.showOperationsDeskHint") : undefined}
           />
           <div className="settings-tips-row">
             <div>
               <div className="settings-tips-row__label">{t("settings.tipsLabel", "In-app tips")}</div>
-              <div className="muted">{t("settings.tipsHint", "Show the feature tips you have dismissed again.")}</div>
+              {advanced && <div className="muted">{t("settings.tipsHint", "Show the feature tips you have dismissed again.")}</div>}
             </div>
             <ResetTipsButton onReset={() => toast.success(t("settings.tipsReset", "Tips will show again"))} />
           </div>
@@ -439,11 +451,13 @@ export function SettingsPage() {
       </div>
 
       <WorkspaceBrandSettings organization={society} canEdit={canEditBranding} canReadTemplates={permissionsLoaded && can("financials:read")} />
-      <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card">
         <div className="card__head">
           <h2 className="card__title">{t("settings.logoTitle", "Organization logo")}</h2>
           <span className="card__subtitle">
-            {t("settings.workspaceLogoFallback", "Uploaded logos provide a fallback when no workspace Brandkit is applied. Configure letterhead below.")}
+            <ContextHelp label={t("settings.logoTitle", "Organization logo")}>
+              {t("settings.workspaceLogoFallback", "Uploaded logos provide a fallback when no workspace Brandkit is applied. Configure letterhead below.")}
+            </ContextHelp>
           </span>
         </div>
         <div className="card__body col" style={{ gap: 16 }}>
@@ -461,7 +475,7 @@ export function SettingsPage() {
               )}
             </div>
             <div className="col" style={{ gap: 6, flex: "1 1 auto", minWidth: 200 }}>
-              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <div className="row">
                 <DocumentFileInput
                   ref={lightLogoInputRef}
                   type="file"
@@ -503,7 +517,7 @@ export function SettingsPage() {
             checked={showDarkLogoSection}
             onChange={(on) => { void toggleDarkLogoSection(on); }}
             label={t("settings.logoDarkToggle", "Customize logo for dark mode")}
-            hint={t("settings.logoDarkHint", "By default, the same logo is used in both themes.")}
+            hint={advanced ? t("settings.logoDarkHint", "By default, the same logo is used in both themes.") : undefined}
           />
 
           {showDarkLogoSection && (
@@ -520,6 +534,8 @@ export function SettingsPage() {
                       title: "Switch to inverted logo?",
                       message: "This will remove your uploaded dark-mode logo and use an inverted version of the light logo instead.",
                       confirmLabel: "Switch",
+                      tone: "danger",
+                      initialFocus: "cancel",
                     });
                     if (!ok) return;
                     await clearDarkLogo({ societyId: society._id });
@@ -559,7 +575,7 @@ export function SettingsPage() {
 
                 {darkLogoMode === "upload" && (
                   <div className="col" style={{ gap: 6, flex: "1 1 auto", minWidth: 200 }}>
-                    <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                    <div className="row">
                       <DocumentFileInput
                         ref={darkLogoInputRef}
                         type="file"
@@ -619,7 +635,7 @@ export function SettingsPage() {
                 )}
               </div>
               <div className="col" style={{ gap: 6, flex: "1 1 auto", minWidth: 200 }}>
-                <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                <div className="row">
                   <DocumentFileInput
                     ref={letterheadInputRef}
                     type="file"
@@ -661,12 +677,12 @@ export function SettingsPage() {
 
       <DesktopDiagnosticsPanel />
 
-      <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card">
         <div className="card__head">
           <h2 className="card__title">{t("settings.aiTitle", "AI assistant")}</h2>
-          <span className="card__subtitle">{t("settings.aiSubtitle", "Show or hide the in-app AI chat features.")}</span>
+          {advanced && <span className="card__subtitle">{t("settings.aiSubtitle", "Show or hide the in-app AI chat features.")}</span>}
         </div>
-        <div className="card__body col" style={{ gap: 12 }}>
+        <div className="card__body col" style={{ gap: "var(--s-3)" }}>
           {!aiModuleEnabled && (
             <div className="muted">
               {t("settings.aiModuleOff", "AI is turned off for this workspace.")}{" "}
@@ -701,7 +717,7 @@ export function SettingsPage() {
       {!isLocalDataRuntime() && society && <AiConnectorsCard key={society._id} societyId={society._id} workspace={society.name} />}
       {/* Owners only, on a hosted workspace: deletion locks it at once and purges it after 30 days. */}
       {society && canDeleteWorkspace && (
-        <div className="card" id="workspace-delete" style={{ marginBottom: 16, borderColor: "var(--danger)" }}>
+        <div className="card" id="workspace-delete" style={{ borderColor: "var(--danger)" }}>
           <div className="card__head">
             <AlertTriangle size={16} style={{ color: "var(--danger)", flexShrink: 0 }} />
             <h2 className="card__title">{t("settings.dangerTitle", "Danger zone")}</h2>
@@ -716,10 +732,10 @@ export function SettingsPage() {
 
       {activeTab === "modules" && (
       <>
-      <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card">
         <div className="card__head">
           <h2 className="card__title">{t("settings.modulesTitle")}</h2>
-          <span className="card__subtitle">{t("settings.modulesSubtitle")}</span>
+          {advanced && <span className="card__subtitle">{t("settings.modulesSubtitle")}</span>}
         </div>
         <div className="card__body col" style={{ gap: 16 }}>
           <div className="muted" style={{ fontSize: "var(--fs-sm)" }}>
@@ -739,12 +755,12 @@ export function SettingsPage() {
         </div>
       </div>
 
-      <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card">
         <div className="card__head">
           <h2 className="card__title">{t("settings.inventoryTitle", "Inventory")}</h2>
-          <span className="card__subtitle">{t("settings.inventorySubtitle")}</span>
+          {advanced && <span className="card__subtitle">{t("settings.inventorySubtitle")}</span>}
         </div>
-        <div className="card__body col" style={{ gap: 12 }}>
+        <div className="card__body col" style={{ gap: "var(--s-3)" }}>
           <Toggle
             checked={inventoryPromptEnabled}
             onChange={toggleConsumablePrompt}
@@ -764,7 +780,7 @@ export function SettingsPage() {
       <MeetingRecordingSettingsCard />
       <ExternalDocumentSourcesSettingsCard />
 
-      <div className="settings-pair" style={{ marginBottom: 16 }}>
+      <div className="settings-pair">
         <IdentitySessionSettingsCard />
 
         <div className="card">
@@ -791,34 +807,27 @@ export function SettingsPage() {
                 <strong>Workspace storage</strong> above.
               </div>
             )}
-            <div className="muted" style={{ fontSize: "var(--fs-sm)" }}>
-              Run <code className="mono">npx convex dev</code> for cloud, or self-host from{" "}
-              <a href="https://github.com/get-convex/convex-backend" target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>
-                get-convex/convex-backend
-              </a>
-              . See <code className="mono">README.md</code>.
-            </div>
           </div>
         </div>
       </div>
 
-      <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card">
         <div className="card__head">
           <h2 className="card__title">{t("settings.notificationsTitle", "Notifications")}</h2>
-          <span className="card__subtitle">{t("settings.notificationsSubtitle")}</span>
+          {advanced && <span className="card__subtitle">{t("settings.notificationsSubtitle")}</span>}
         </div>
-        <div className="card__body col" style={{ gap: 12 }}>
+        <div className="card__body col" style={{ gap: "var(--s-3)" }}>
           <NotificationSettingsRow />
-          <div className="settings-row" style={{ display: "flex", alignItems: "center", gap: 16, justifyContent: "space-between" }}>
+          <div className="settings-row">
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 500 }}>{t("settings.keepClearedFor")}</div>
               <div className="muted" style={{ fontSize: "var(--fs-sm)", marginTop: 2 }}>
-                When you clear a notification it leaves the bell immediately, but stays on the
-                Notifications page under “Dismissed” for this long before it’s permanently deleted.
+                Cleared notifications stay in “Dismissed” for this long before permanent deletion.
               </div>
             </div>
             <div style={{ flexShrink: 0, minWidth: 160 }}>
               <Select
+                aria-label={t("settings.keepClearedFor")}
                 value={retentionDays}
                 onChange={changeRetention}
                 disabled={!canEditSettings || savingRetention}
@@ -836,7 +845,7 @@ export function SettingsPage() {
         </div>
       </div>
 
-      <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card">
         <div className="card__head"><h2 className="card__title">{t("settings.demoTitle", "Demo mode")}</h2></div>
         <div className="card__body col">
           <Toggle
@@ -847,15 +856,12 @@ export function SettingsPage() {
             }}
             label={t("settings.demoToggle", "Show demo banner and allow seeding a fake society")}
           />
-          <div className="muted" style={{ fontSize: "var(--fs-sm)" }}>
-            Append <code className="mono">?demo=1</code> to any URL to force-enable, <code className="mono">?demo=0</code> to disable.
-          </div>
         </div>
       </div>
 
       <div
         className="card"
-        style={{ marginBottom: 16, borderColor: "var(--danger)" }}
+        style={{ borderColor: "var(--danger)" }}
       >
         <div className="card__head">
           <AlertTriangle size={16} style={{ color: "var(--danger)", flexShrink: 0 }} />
@@ -928,6 +934,7 @@ export function SettingsPage() {
                     title: "Wipe all data?",
                     message: "Every table will be dropped. This cannot be undone.",
                     confirmLabel: "Wipe everything",
+                    initialFocus: "cancel",
                     tone: "danger",
                   });
                   if (!ok) return;
@@ -970,6 +977,7 @@ function ModuleSettingsList({ entityKind, settings, disabled, onToggle }: {
 }) {
   const { t } = useTranslation();
   const { hash } = useLocation();
+  const mode = useInterfaceMode();
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const target = useRef<HTMLDivElement>(null);
@@ -988,6 +996,8 @@ function ModuleSettingsList({ entityKind, settings, disabled, onToggle }: {
       return { ...module, label, description, includes, text };
     }), [entityKind, t]);
   const terms = moduleSearchText(query).split(/\s+/).filter(Boolean);
+  // Show the matching description or included pages even in Simple view.
+  const showDescriptions = mode === "advanced" || terms.length > 0;
   const matches = catalog.filter(({ text }) => terms.every((term) => text.includes(term)));
 
   return (
@@ -1038,16 +1048,27 @@ function ModuleSettingsList({ entityKind, settings, disabled, onToggle }: {
                       aria-label={module.label}
                       ref={hash === `#${id}` ? target : undefined}
                     >
-                      <Toggle
-                        checked={!unavailable && settings[module.key]}
-                        onChange={(checked) => onToggle(module.key, checked)}
-                        disabled={Boolean(unavailable) || disabled}
-                        label={module.label}
-                        hint={module.description}
-                      />
-                      <div className="muted settings-module__includes">
-                        {unavailable ?? t("settings.moduleIncludes", { items: module.includes })}
+                      <div className="settings-module__toggle">
+                        <Toggle
+                          checked={!unavailable && settings[module.key]}
+                          onChange={(checked) => onToggle(module.key, checked)}
+                          disabled={Boolean(unavailable) || disabled}
+                          label={module.label}
+                          hint={showDescriptions ? module.description : undefined}
+                        />
+                        {!showDescriptions && (
+                          <InfoPopover label={module.label}>
+                            <p>{module.description}</p>
+                            <p>{t("settings.moduleIncludes", { items: module.includes })}</p>
+                          </InfoPopover>
+                        )}
                       </div>
+                      {unavailable && <div className="muted settings-module__includes">{unavailable}</div>}
+                      {showDescriptions && (
+                        <div className="muted settings-module__includes">
+                          {t("settings.moduleIncludes", { items: module.includes })}
+                        </div>
+                      )}
                     </div>
                   );
                 })}

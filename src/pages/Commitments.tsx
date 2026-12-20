@@ -1,12 +1,14 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
+import { ContextHelp } from "../components/ContextHelp";
 import { usePermissions } from "../hooks/usePermissions";
 import { useSociety } from "../hooks/useSociety";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Badge, Drawer, Field } from "../components/ui";
+import { Badge, Field } from "../components/ui";
 import { MarkdownEditor } from "../components/MarkdownEditor";
 import { DatePicker } from "../components/DatePicker";
 import { Select } from "../components/Select";
@@ -47,7 +49,7 @@ import {
   reviewStatusLabel,
   type CommitmentFormValue,
 } from "../features/commitments/CommitmentFormFields";
-import { StatTile } from "../components/StatTile";
+import { StatStrip, StatTile } from "../components/StatTile";
 
 const EVIDENCE_STATUSES = ["NeedsReview", "Verified", "Rejected"] as const;
 
@@ -253,7 +255,7 @@ export function CommitmentsPage() {
         title="Commitments"
         icon={<ClipboardList size={16} />}
         iconColor="green"
-        subtitle="Promises to funders, partners, vendors and landlords."
+        description="Promises to funders, partners, vendors and landlords."
         info={
           <p>Grant conditions, MOUs and vendor or landlord obligations. Internal work items belong in Tasks; dates set by law or regulation belong in Deadlines.</p>
         }
@@ -264,12 +266,12 @@ export function CommitmentsPage() {
         }
       />
 
-      <div className="stat-grid">
+      <StatStrip className="stat-strip--fit" ariaLabel="Commitment summary">
         <StatTile label="Active" value={activeRows.length} sub="open obligations" />
         <StatTile label="Overdue" value={overdue.length} sub="need attention" />
         <StatTile label="Due in 30 days" value={dueSoon.length} sub="watch list" />
         <StatTile label="Needs review" value={needsReview.length} sub="source or cadence uncertainty" />
-      </div>
+      </StatStrip>
 
       {mostOverdue && (
         <OverdueCommitmentAlert
@@ -382,12 +384,12 @@ export function CommitmentsPage() {
         </RecordTableScope>
       ) : null}
 
-      <div className="card" style={{ marginTop: 16 }}>
+      <div className="card" style={{ marginTop: "var(--s-4)" }}>
         <div className="card__head">
-          <div>
-            <h2 className="card__title">Completion history</h2>
-            <p className="card__subtitle">Past presentations, reports, renewals, and other fulfillment evidence.</p>
-          </div>
+          <h2 className="card__title">Completion history</h2>
+          <span className="card__subtitle">
+            <ContextHelp label="About completion history">Past presentations, reports, renewals, and other fulfillment evidence.</ContextHelp>
+          </span>
         </div>
         <div className="card__body">
           <div className="timeline-vertical">
@@ -419,8 +421,8 @@ export function CommitmentsPage() {
                           toast.success("Completion removed");
                         } catch (error) { toast.error("Could not remove completion record", error instanceof Error ? error.message : "Please try again."); }
                       }}
-                    disabled={!canWrite}
-                   >
+                      disabled={!canWrite}
+                    >
                       <Trash2 size={12} />
                     </button>
                   </div>
@@ -430,7 +432,7 @@ export function CommitmentsPage() {
                   </div>
                   {event.summary && <div className="timeline-vertical__desc">{event.summary}</div>}
                   {event.evidenceNotes && <div className="timeline-vertical__desc">{event.evidenceNotes}</div>}
-                  <div className="tag-list" style={{ marginTop: 6 }}>
+                  {(meeting || event.evidenceDocumentIds?.length > 0) && <div className="tag-list" style={{ marginTop: "var(--s-2)" }}>
                     {meeting && <Link className="badge badge--info" to={`/app/meetings/${meeting._id}`}>{meeting.title}</Link>}
                     {event.evidenceDocumentIds?.map((id: string) => {
                       const doc = documentsById.get(String(id));
@@ -440,7 +442,7 @@ export function CommitmentsPage() {
                         </Link>
                       );
                     })}
-                  </div>
+                  </div>}
                 </div>
               );
             })}
@@ -450,18 +452,13 @@ export function CommitmentsPage() {
         </div>
       </div>
 
-      <Drawer
+      <RecordFormDrawer
         open={!!form}
         onClose={closeForm}
         title={editingId ? "Edit commitment" : "Add commitment"}
-        footer={
-          <>
-            <button className="btn" onClick={closeForm}>Cancel</button>
-            <button className="btn btn--accent" onClick={saveCommitment} disabled={!canWrite || saving || (!form?.title.trim() || !form?.requirement.trim())}>
-              Save
-            </button>
-          </>
-        }
+        draft={form}
+        onSave={saveCommitment} pending={saving}
+        disabled={!canWrite || !form?.title.trim() || !form?.requirement.trim()}
       >
         {form && (
           <fieldset disabled={!canWrite || saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><CommitmentFormFields
@@ -470,20 +467,15 @@ export function CommitmentsPage() {
             data={{ documents }}
           /></fieldset>
         )}
-      </Drawer>
+      </RecordFormDrawer>
 
-      <Drawer
+      <RecordFormDrawer
         open={!!eventForm}
         onClose={() => setEventForm(null)}
         title="Record completion"
-        footer={
-          <>
-            <button className="btn" onClick={() => setEventForm(null)}>Cancel</button>
-            <button className="btn btn--accent" onClick={saveEvent} disabled={!canWrite || saving || (!eventForm?.happenedAtISO)}>
-              Record
-            </button>
-          </>
-        }
+        draft={eventForm}
+        onSave={saveEvent} pending={saving} saveLabel="Record"
+        disabled={!canWrite || !eventForm?.happenedAtISO} allowShortcut={false}
       >
         {eventForm && (
           <fieldset disabled={!canWrite || saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><EventFormFields
@@ -493,7 +485,7 @@ export function CommitmentsPage() {
             meetings={(meetings ?? []) as any[]}
           /></fieldset>
         )}
-      </Drawer>
+      </RecordFormDrawer>
     </div>
   );
 }
@@ -525,7 +517,7 @@ function EventFormFields({
       <Field label="Completion title">
         <input className="input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
       </Field>
-      <div className="row" style={{ gap: 12 }}>
+      <div className="row mobile-pair" style={{ gap: 12 }}>
         <Field label="Happened on">
           <DatePicker
             value={form.happenedAtISO}

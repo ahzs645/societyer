@@ -101,7 +101,7 @@ export function AuditLogPage() {
         title="Audit log"
         icon={<Shield size={16} />}
         iconColor="red"
-        subtitle="Every change, signature and bot run, newest first."
+        description="Every change, signature and bot run, newest first."
         info={<p>Every create, update, signature and bot run is recorded here. Use it for compliance evidence and incident review.</p>}
         actions={
           <button className="btn-action" disabled={exporting !== null} onClick={() => void exportCsv()}>

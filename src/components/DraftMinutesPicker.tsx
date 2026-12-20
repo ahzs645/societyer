@@ -1,3 +1,4 @@
+import { meetingRecordKind } from "../../shared/meetingRecordKind";
 /**
  * Quick-action picker triggered by the "Draft minutes" command. Opens when
  * any caller dispatches the `quickaction:draft-minutes` window event (the
@@ -79,7 +80,7 @@ export function DraftMinutesPicker() {
     if (!meetings || !minutes) return [];
     const now = Date.now();
     return (meetings as any[])
-      .filter((m) => m.scheduledAt)
+      .filter((m) => m.scheduledAt && meetingRecordKind(m) === "minutes" && m.status !== "Cancelled" && !minutesByMeetingId.get(String(m._id))?.approvedAt)
       .sort((a, b) => {
         const ta = new Date(a.scheduledAt).getTime();
         const tb = new Date(b.scheduledAt).getTime();
@@ -89,7 +90,7 @@ export function DraftMinutesPicker() {
         return aPast ? tb - ta : ta - tb;
       })
       .slice(0, 8);
-  }, [meetings, minutes]);
+  }, [meetings, minutes, minutesByMeetingId]);
 
   const now = Date.now();
 
@@ -111,7 +112,7 @@ export function DraftMinutesPicker() {
       {isLoading && <div className="muted">Loading meetings…</div>}
       {!isLoading && candidates.length === 0 && (
         <div className="muted">
-          No meetings yet. Create a meeting first, then come back here to draft its minutes.
+          No formal meetings need a draft. You can open approved minutes from Meetings.
         </div>
       )}
       {!isLoading && candidates.length > 0 && (

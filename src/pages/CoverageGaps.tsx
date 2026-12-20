@@ -1,3 +1,4 @@
+import { Segmented } from "../components/primitives";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "convex/react";
@@ -100,8 +101,8 @@ export function CoverageGapsPage() {
     <div className="page coverage-root">
       <PageHeader
         title="Coverage & gaps"
-        subtitle="Which records should exist and which are missing."
-        info={<p>What records should exist, which are missing, and which source details the app cannot hold yet.</p>}
+        description="Which records should exist and which are missing."
+        info={<p>System gaps show source details the app cannot store yet.</p>}
         actions={<Link className="btn-action" to="/app/intake"><Sparkles size={12} /> AI intake runs</Link>}
       />
       <div ref={tabsRef} className="segmented coverage-tabs" role="tablist" aria-label="Coverage and gaps views">
@@ -151,10 +152,12 @@ export function CoverageGapsPage() {
               Body
               <Select aria-label="Body" value={bodyFilter} onChange={setBodyFilter} options={[{ value: "all", label: "All bodies" }, ...bodies]} />
             </label>
-            <div className="segmented" role="group" aria-label="Granularity">
-              <button type="button" className={`segmented__btn${mode === "years" ? " is-active" : ""}`} aria-pressed={mode === "years"} onClick={() => setMode("years")}>By year</button>
-              <button type="button" className={`segmented__btn${mode === "months" ? " is-active" : ""}`} aria-pressed={mode === "months"} onClick={() => setMode("months")}>By month</button>
-            </div>
+            <Segmented<"years" | "months">
+              aria-label="Granularity"
+              value={mode}
+              onChange={setMode}
+              items={[{ id: "years", label: "By year" }, { id: "months", label: "By month" }]}
+            />
             {mode === "months" && (
               <label className="col" style={{ gap: 4, fontSize: 12 }}>
                 Year

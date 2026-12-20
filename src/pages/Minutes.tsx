@@ -1,3 +1,4 @@
+import { meetingRecordKind } from "../../shared/meetingRecordKind";
 import { useEffect, useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "convex/react";
@@ -45,7 +46,7 @@ export function MinutesPage() {
 
   const byId = useMemo(() => new Map<string, any>((meetings ?? []).map((m: any) => [m._id, m])), [meetings]);
   const records: any[] = useMemo(() => {
-    return (minutes ?? []).map((m: any) => {
+    return (minutes ?? []).filter((row) => meetingRecordKind(byId.get(row.meetingId)) === "minutes").map((m: any) => {
       const meeting = byId.get(m.meetingId);
       // A minutes stub is auto-created for every meeting, so minutes for a
       // meeting that hasn't been held yet aren't "Not met" / "Pending" — they
@@ -62,7 +63,7 @@ export function MinutesPage() {
         totalActions: m.actionItemCount ?? 0,
         quorum: notHeldYet ? "Not held yet" : minutesQuorumLabel(m),
         actions: (m.openActionItemCount ?? 0) > 0 ? "Open" : (m.actionItemCount ?? 0) > 0 ? "Done" : "None",
-        approved: m.approvedAt ? formatDate(m.approvedAt) : notHeldYet ? "—" : "Pending",
+        approved: m.approvedAt ? formatDate(m.approvedAt) : m.started ? "Draft" : "Not started",
       };
     });
   }, [minutes, byId]);
@@ -70,14 +71,12 @@ export function MinutesPage() {
   useEffect(() => {
     if (!society || minutes === undefined || meetings === undefined) return;
     if (params.get("intent") !== "draft") return;
-    const minuteMeetingIds = new Set((minutes ?? []).map((m: any) => String(m.meetingId)));
-    const target = (meetings ?? []).find((meeting: any) => !minuteMeetingIds.has(String(meeting._id))) ?? meetings?.[0];
     setParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete("intent");
       return next;
     }, { replace: true });
-    if (target) navigate(`/app/meetings/${target._id}?tab=minutes&intent=draft-minutes`);
+    window.dispatchEvent(new Event("quickaction:draft-minutes"));
   }, [meetings, minutes, navigate, params, setParams, society]);
 
   if (society === undefined) return <PageLoading />;
@@ -95,7 +94,7 @@ export function MinutesPage() {
         title={recordText(record.meeting)}
         badge={<Badge tone={record.notHeldYet || met === null ? "neutral" : met ? "success" : "danger"}>{quorum}</Badge>}
         meta={[held, approval]}
-        onOpen={() => navigate(`/app/meetings/${recordText(record.meetingId)}`)}
+        onOpen={() => navigate(`/app/meetings/${recordText(record.meetingId)}?tab=minutes`)}
         selecting={selecting}
       />
     );
@@ -107,7 +106,7 @@ export function MinutesPage() {
         title="Minutes"
         icon={<FileText size={16} />}
         iconColor="turquoise"
-        subtitle="All meeting minutes on file."
+        description="All meeting minutes on file."
         info={organizationVocabulary(society).isCorporation
           ? <p>Shareholders can inspect the minutes of shareholder meetings; confirm the rules in the governing Act.</p>
           : <p>Minutes of general meetings (AGM/SGM) are accessible to members.</p>}
@@ -135,7 +134,7 @@ export function MinutesPage() {
           <RecordTableFilterPopover open={filterOpen} onClose={() => setFilterOpen(false)} />
           <RecordTableFilterChips />
           <RecordTable
-            loading={tableData.loading || minutes === undefined}
+            loading={tableData.loading || meetings === undefined || minutes === undefined}
             emptyState={
               <EmptyState
                 icon={<FileText size={18} />}
@@ -153,7 +152,7 @@ export function MinutesPage() {
                 return (
                   <>
                     <RecordChip
-                      to={`/app/meetings/${record.meetingId}`}
+                      to={`/app/meetings/${record.meetingId}?tab=minutes`}
                       preview={{ kind: "meeting", id: String(record.meetingId), name: record.meeting }}
                       onClick={(e) => e.stopPropagation()}
                       label={<strong>{record.meeting}</strong>}
@@ -173,7 +172,7 @@ export function MinutesPage() {
               }
               if (field.name === "approved") {
                 if (record.approvedAt) return <Badge tone="success">{formatDate(record.approvedAt)}</Badge>;
-                return record.notHeldYet ? <span className="muted">—</span> : <Badge tone="warn">Pending</Badge>;
+                return record.started ? <Badge tone="warn">Draft</Badge> : <span className="muted">Not started</span>;
               }
               return undefined;
             }}

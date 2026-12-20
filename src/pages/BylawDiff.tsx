@@ -233,7 +233,7 @@ export function BylawDiffPage() {
         title={amendmentsTitle}
         icon={<GitCompare size={16} />}
         iconColor="purple"
-        subtitle={`Draft, consult, pass and file ${docs.bylawsNoun === "articles" ? "alterations to the articles" : `${docs.bylawAmendmentNoun}s`}.`}
+        description={`Draft, consult, pass and file ${docs.bylawsNoun === "articles" ? "alterations to the articles" : `${docs.bylawAmendmentNoun}s`}.`}
         info={<p>Each draft keeps a full history of edits and lifecycle events.</p>}
         actions={
           <>

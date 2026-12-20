@@ -165,7 +165,7 @@ export function HoldingDrawer({
         <Field label="Institution" required><input className="input" value={form.institution ?? ""} onChange={(event) => setForm({ ...form, institution: event.target.value })} disabled={!canWrite} /></Field>
         <Field label="Account, last 4"><input className="input input--last4" inputMode="numeric" maxLength={4} value={form.accountLast4 ?? ""} onChange={(event) => setForm({ ...form, accountLast4: event.target.value.replace(/\D/g, "").slice(0, 4) })} disabled={!canWrite} /></Field>
       </FieldRow>
-      <FieldRow>
+      <FieldRow mobilePair>
         <MoneyField label="Principal" required value={form.principal ?? ""} onChange={(principal) => setForm({ ...form, principal })} disabled={!canWrite} />
         <Field label="Rate (% a year)"><input className="input" inputMode="decimal" value={form.rate ?? ""} onChange={(event) => setForm({ ...form, rate: event.target.value.replace(/[^\d.]/g, "") })} disabled={!canWrite} /></Field>
         {form.rate && (
@@ -174,14 +174,14 @@ export function HoldingDrawer({
           </Field>
         )}
       </FieldRow>
-      <FieldRow>
+      <FieldRow mobilePair>
         <Field label="Start" required><DatePicker value={form.startDate ?? ""} onChange={(startDate) => setForm({ ...form, startDate })} disabled={!canWrite} /></Field>
         <Field label="Matures" required={hasTerm}><DatePicker value={form.maturityDate ?? ""} onChange={(maturityDate) => setForm({ ...form, maturityDate })} disabled={!canWrite} /></Field>
       </FieldRow>
       {reminders.length > 0 && (
         <p className="register-hint">Reminders on the Deadlines page: {reminders.map((item) => `${formatDate(item.date)} (${item.daysBefore} days before)`).join(" and ")}.</p>
       )}
-      <FieldRow>
+      <FieldRow mobilePair>
         <MoneyField label="Interest paid out" value={form.interestPaid ?? ""} onChange={(interestPaid) => setForm({ ...form, interestPaid })} disabled={!canWrite} hint="So far. Accrued interest is what's earned on top." />
         {form.kind === "investment_account" && <MoneyField label="Market value" value={form.currentValue ?? ""} onChange={(currentValue) => setForm({ ...form, currentValue })} disabled={!canWrite} hint="From the latest statement." />}
       </FieldRow>

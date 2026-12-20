@@ -1,3 +1,6 @@
+import { cleanMeetingTitle, sameMeetingBody } from "../shared/meetingBody";
+import { copyAudience, withheldSections, scrubCopy } from "../src/features/meetings/lib/minutesAudience";
+import { mergeMinutesNotes } from "../shared/meetingNoteActions";
 // What a meeting keeps (meetings.recordKind): pure helpers, create and update
 // in the local runtime, "Turn notes into minutes", and hosted permissions.
 //
@@ -31,10 +34,10 @@ assert.equal(meetingRecordKind({ recordKind: "notes" }), "notes");
 
 assert.deepEqual(
   [...visibleMeetingTabs(meetingRecordKind({}))],
-  ["overview", "minutes", "transcript", "motions", "package", "export", "sources"],
-  "absent kind shows exactly the tabs every meeting had before",
+  ["overview", "capture", "minutes", "transcript", "motions", "package", "export", "sources"],
+  "legacy formal records can capture notes alongside minutes",
 );
-assert.deepEqual([...visibleMeetingTabs("notes")], ["overview", "notes", "transcript", "package", "sources"], "notes meetings show independent Notes and Transcript tabs");
+assert.deepEqual([...visibleMeetingTabs("notes")], ["overview", "notes", "transcript", "package", "sources", "share"], "notes meetings show independent Notes and Transcript tabs");
 assert.deepEqual([...visibleMeetingTabs("meeting")], ["overview", "transcript", "package", "sources"]);
 for (const kind of ["meeting", "minutes"] as const) {
   assert.ok(visibleMeetingTabs(kind).includes("transcript"), `${kind} keeps the Transcript tab`);
@@ -91,7 +94,7 @@ const approvedAt = "2026-02-10";
 const baseMeeting = { societyId, electronic: false, status: "Held", attendeeIds: ["Alex Example"] };
 const baseMinutes = { societyId, heldAt: "2026-01-10T18:00:00.000Z", attendees: ["Alex Example"], absent: [], quorumMet: false, quorumStatus: "not_recorded", decisions: [], actionItems: [], sections: [] };
 const client = new StaticConvexClient({ seed: {
-  societies: [{ _id: societyId, name: "Record kind test", jurisdictionCode: "CA-BC", entityType: "society" }],
+  societies: [{ _id: societyId, name: "Record kind test", publicSlug: "meeting-test", publicTransparencyEnabled: true, jurisdictionCode: "CA-BC", entityType: "society" }],
   meetings: [
     { _id: "m_legacy", ...baseMeeting, type: "Board", title: "Legacy board meeting", scheduledAt: "2026-01-10T18:00:00.000Z" },
     { _id: "m_approved", ...baseMeeting, type: "Committee", title: "Approved committee meeting", scheduledAt: "2026-01-11T18:00:00.000Z", recordKind: "notes", workingNotes: "Late notes.", minutesId: "min_approved" },
@@ -181,9 +184,39 @@ assert.equal(meetingRow(working)?.quorumSourceLabel, "No quorum: working meeting
 console.log("✓ working meetings: picker, body key, notes default, no quorum");
 
 // Notes → minutes on a new meeting: its empty minutes stub takes the notes.
+assert.match(cleanMeetingTitle({ bodyKey: "working", date: "2026-03-15" }), /^Working meeting/);
+assert.equal(sameMeetingBody({ type: "Committee", committeeId: "a" }, { type: "Committee", committeeId: "b" }), false);
+assert.equal(copyAudience(null, true), "public");
+assert.equal(copyAudience("bad", false), "public");
+assert.equal(copyAudience("members", false), "members");
+assert.deepEqual([...withheldSections({ sections: [{ publicVisible: false }, { depth: 1 }, { depth: 0 }] })], [0, 1]);
+assert.equal(withheldSections({ sections: [{ title: "Other" }], sessionSegments: [{ type: "executive_session" }] }).has(0), true);
+assert.deepEqual(scrubCopy({ agenda: [{ title: "Pat Lee" }], approvedAt: "2026-03-15" }, text => text.replace("Pat Lee", "hidden")), { agenda: [{ title: "hidden" }], approvedAt: "2026-03-15" });
+const merged = mergeMinutesNotes({ decisions: ["Keep"], actionItems: [{ text: "Edited by hand", taskId: "t1" }] },
+  ["keep", "New", "NEW"], [{ id: "a", done: false, text: "Old text", taskId: "t1" }, { id: "b", done: false, text: "New", taskId: "t2", transcriptRef: { startSec: 11, endSec: 24 } }]);
+assert.deepEqual(merged.decisions, ["Keep", "New"]);
+assert.deepEqual(merged.actionItems.map(item => item.text), ["Edited by hand", "New"]);
+assert.equal(merged.actionItems[1].transcriptRef.startSec, 11);
+const followUpInput = {
+  ...baseMeeting, type: "Working", status: "Scheduled", scheduledAt: "2026-05-10T18:00:00.000Z",
+  title: "Next call", followUp: { requestId: "working-follow-up-123456", sourceMeetingId: working, motionIndexes: [] },
+};
+const nextId = String(await client.mutation("meetings:create", followUpInput));
+assert.equal(meetingRow(nextId)?.recordKind, "notes");
+assert.equal(meetingRow(nextId)?.followUpSourceMeetingId, working);
+assert.equal(String(await client.mutation("meetings:create", followUpInput)), nextId);
+assert.equal((tables().motions ?? []).some(row => row.meetingId === nextId), false);
 const stub = minutesFor(created.notes);
 assert.equal(stub.length, 1, "meetings:create scaffolds a minutes stub for every kind");
 assert.equal(String(stub[0].discussion ?? ""), "");
+await client.mutation("meetings:saveNotesDraft", {
+  id: created.notes, template: "general", generatedBy: "Test", usedNotes: true, usedTranscript: false,
+  draft: { summary: "Review", decisions: ["Paint the hall"], actionItems: [{ text: "Order paint", atSec: 12 }] },
+});
+await assert.rejects(() => client.mutation("meetings:startMinutesFromNotes", {
+  id: created.notes, selection: { includeDiscussion: true, decisions: [], actionIds: [], expected: "old" },
+}), /changed during review/);
+assert.equal(meetingRow(created.notes)?.recordKind, "notes");
 const fresh = await client.mutation("meetings:startMinutesFromNotes", { id: created.notes }) as { minutesId: string; seeded: boolean; approved: boolean };
 assert.equal(fresh.seeded, true);
 assert.equal(fresh.approved, false);
@@ -192,6 +225,8 @@ assert.equal(meetingRow(created.notes)?.recordKind, "minutes", "the meeting now 
 const freshMinutes = minutesFor(created.notes);
 assert.equal(freshMinutes.length, 1);
 assert.equal(freshMinutes[0].discussion, "Quorum present.\n\n- Paint the hall", "the notes seed the minutes discussion");
+assert.deepEqual(freshMinutes[0].decisions, ["Paint the hall"]);
+assert.equal((freshMinutes[0].actionItems as any[])[0].transcriptRef.startSec, 12);
 assert.equal(freshMinutes[0].approvedAt, undefined);
 assert.equal(meetingRow(created.notes)?.workingNotes, "Quorum present.\n\n- Paint the hall", "the notes stay on file");
 // Running it again does not duplicate the minutes or the notes.
@@ -199,6 +234,36 @@ const again = await client.mutation("meetings:startMinutesFromNotes", { id: crea
 assert.equal(again.seeded, false);
 assert.equal(minutesFor(created.notes).length, 1);
 assert.equal(minutesFor(created.notes)[0].discussion, "Quorum present.\n\n- Paint the hall");
+
+// A draft for publication is tied to this exact approval. Reopening invalidates it.
+const copyApprovedAt = "2026-09-05T19:00:00.000Z";
+await client.mutation("minutes:update", { id: fresh.minutesId, patch: { approvedAt: copyApprovedAt } });
+await assert.rejects(() => client.mutation("meetings:update", {
+  id: created.notes, patch: { recordKind: "notes" },
+}), /Approved minutes must remain/);
+const publication = { societyId, title: "Public copy", category: "Minutes" };
+const postId = await client.mutation("transparency:upsertPublication", {
+  ...publication, status: "Draft", reviewStatus: "Draft",
+  minutesCopy: { minutesId: fresh.minutesId, approvedAt: copyApprovedAt, revision: 1, layout: "Standard", text: "Public text" },
+});
+const publicPage = async () => (await client.query("transparency:publicCenter", { slug: "meeting-test" })) as { publications: any[] };
+assert.equal((await publicPage()).publications.length, 0, "a public draft is private");
+await client.mutation("transparency:upsertPublication", {
+  ...publication, id: postId, status: "Published", reviewStatus: "Approved",
+});
+const [posted] = (await publicPage()).publications;
+assert.equal(posted.minutesText, "Public text");
+assert.equal(posted.minutesRevision, 1);
+assert.equal(posted.minutesCopy, undefined, "no source minutes ID on the public page");
+assert.equal(posted.approvedByUserId, undefined);
+await client.mutation("transparency:upsertPublication", {
+  ...publication, id: postId, status: "Archived", reviewStatus: "Approved",
+});
+assert.equal((await publicPage()).publications.length, 0);
+await client.mutation("minutes:update", { id: fresh.minutesId, patch: { clearApproval: true } });
+await assert.rejects(() => client.mutation("transparency:upsertPublication", {
+  ...publication, id: postId, status: "Published", reviewStatus: "Approved",
+}), /approved minutes changed/);
 
 // No minutes row at all (imported meetings): a fresh draft is created.
 assert.equal(minutesFor("m_bare").length, 0);

@@ -1,3 +1,9 @@
+import { ContextHelp } from "@/components/ContextHelp";
+import { isNotesDraftTemplateId } from "../../../../shared/ai/notesDraft";
+import { RecapPanel } from "./RecapPanel";
+import type { NotesTransfer } from "../../../../shared/meetingNoteActions";
+import { Modal } from "@/components/Modal";
+import { MinutesTransferFields, minutesSelection } from "./MinutesTransferFields";
 /**
  * The Notes and Transcript tabs for a meeting that keeps informal notes
  * (`recordKind: "notes"`): one calm document that autosaves into
@@ -91,11 +97,11 @@ function useAutosavedNotes(meetingId: Id<"meetings">, serverValue: string | unde
 }
 
 export function MeetingNotesTab({
-  meetingId,
+  meetingId, formal = false, canExport, priorTemplate,
   workingNotes,
   canWrite,
   canStartMinutes,
-  minutesApproved,
+  minutesApproved, discussion,
   onMinutesStarted,
   meeting,
   transcriptRow,
@@ -113,7 +119,8 @@ export function MeetingNotesTab({
 }: {
   meetingId: Id<"meetings">;
   /** Which meeting tab is open: Notes, or the Transcript tab. */
-  section: "notes" | "transcript";
+  section: "notes" | "transcript" | "share";
+  formal?: boolean; canExport: boolean; priorTemplate?: string;
   /** Opens the other tab; `view` also picks what the Notes tab shows. */
   onSection: (section: "notes" | "transcript", view?: NotesView) => unknown;
   /** The Transcript view: the transcript workspace, or why it can't be read. */
@@ -137,6 +144,7 @@ export function MeetingNotesTab({
   /** meetings:write and minutes:write: turn the notes into minutes. */
   canStartMinutes: boolean;
   minutesApproved: boolean;
+  discussion?: string;
   onMinutesStarted: () => void;
 }) {
   const confirm = useConfirm();
@@ -146,26 +154,23 @@ export function MeetingNotesTab({
   const [converting, setConverting] = useState(false);
   const tooLong = notes.value.length > MEETING_WORKING_NOTES_MAX_LENGTH;
 
+  const [review, setReview] = useState<NotesTransfer | null>(null);
+  const decisions = meeting.notesDraft?.decisions ?? [];
+  const reviewTransfer = () => setReview(minutesSelection(notes.value, decisions, meeting.noteActionItems));
   const turnIntoMinutes = async () => {
-    if (!canStartMinutes || converting) return;
-    const ok = await confirm({
-      title: "Turn notes into minutes?",
-      message: minutesApproved
-        ? "This meeting will keep formal minutes. Its minutes are already approved, so they stay exactly as they are. Your notes stay on file."
-        : "This meeting will keep formal minutes: agenda, motions, quorum and approval. Your notes are copied into the minutes draft and stay on file.",
-      confirmLabel: "Turn into minutes",
-    });
-    if (!ok) return;
+    if (!canStartMinutes || converting || !review) return;
     setConverting(true);
     try {
       await notes.flush();
-      const result = await startMinutesFromNotes({ id: meetingId });
+      const result = await startMinutesFromNotes({ id: meetingId, selection: review });
       const motions = result?.motionsSeeded
         ? `${result.motionsSeeded} recurring motion${result.motionsSeeded === 1 ? " was" : "s were"} added from the template.`
         : undefined;
       if (result?.approved) toast.info("Approved minutes were left unchanged.");
+      else if (formal) toast.success(result?.seeded ? "Selected notes added to the minutes." : "No new content to add.");
       else if (result?.seeded) toast.success("Minutes draft started from your notes.", motions);
       else toast.success("This meeting now keeps formal minutes.", motions);
+      setReview(null);
       onMinutesStarted();
     } catch (error) {
       toast.error("Could not start the minutes", error instanceof Error ? error.message : String(error));
@@ -182,11 +187,20 @@ export function MeetingNotesTab({
   // While recording you write notes; afterwards the AI notes come first once drafted.
   // Chosen once when the tab opens, so a draft arriving never pulls you away from your notes.
   const [fallbackView] = useState<NotesView>(() => (recordingHere ? "notes" : meeting.notesDraft ? "ai" : "notes"));
-  const notesView: NotesView = isNotesView(requested) ? requested : fallbackView;
+  const notesView: NotesView = formal ? "notes" : isNotesView(requested) ? requested : fallbackView;
+  // Keep the stage in sync with the view chosen on entry, even if an AI draft arrives later.
+  useEffect(() => {
+    if (formal || section !== "notes" || requested) return;
+    setSearchParams(prev => {
+      const params = new URLSearchParams(prev);
+      params.set("view", notesView);
+      return params;
+    }, { replace: true });
+  }, [formal, section, requested, notesView, setSearchParams]);
   const view: NotesView | "transcript" = section === "transcript" ? "transcript" : notesView;
   /** Shows `next` in the Notes tab, leaving the Transcript tab if that's open. */
   const setView = (next: NotesView) => {
-    if (section === "transcript") {
+    if (section !== "notes") {
       void onSection("notes", next);
       return;
     }
@@ -203,7 +217,7 @@ export function MeetingNotesTab({
   useEffect(() => {
     surface.current?.querySelectorAll<HTMLMediaElement>(".notes-surface__view[hidden] audio, .notes-surface__view[hidden] video").forEach((media) => media.pause());
   }, [view]);
-  const [preferredTemplate, setPreferredTemplate] = useState<NotesDraftTemplateId | undefined>();
+  const [preferredTemplate, setPreferredTemplate] = useState<NotesDraftTemplateId | undefined>(isNotesDraftTemplateId(priorTemplate) ? priorTemplate : undefined);
   // "@" in the notes mentions people from the directory (a link to their profile).
   const mentionPeople = useMemo<MentionPerson[]>(
     () => (people ?? []).filter((person) => person.fullName).map((person) => ({ id: String(person._id), name: person.fullName })),
@@ -237,6 +251,7 @@ export function MeetingNotesTab({
     <NotesDocSwitcher
       doc={shownDoc}
       onDoc={setDoc}
+      documentsOnly={formal}
       view={notesView}
       onView={setView}
       mine={myNotes}
@@ -277,13 +292,17 @@ export function MeetingNotesTab({
     />
   );
 
+  if (section === "share") return <RecapPanel input={exportInput()} canExport={canExport} canReadTranscript={canReadTranscript}
+    version={meeting.notesDraft?.generatedAtISO} onReview={() => onSection("notes", "ai")} />;
   return (
     <MentionPeopleContext.Provider value={mentionPeople}>
     <div className="meeting-notes-tab notes-surface" ref={surface}>
+      {searchParams.get("intent") === "record" && !recordingHere && <p className="meeting-record-prompt">Confirm everyone agrees to recording. Open Record and choose Join &amp; record to start the call.</p>}
+      {formal && <p className="muted">Working notes stay separate. Record votes and approvals in Agenda &amp; minutes.</p>}
       <NotesSurfaceBar
         switcher={section === "transcript" ? undefined : switcher}
         record={<RecordControl meetingId={meetingId} meetingTitle={meeting.title} joinUrl={meeting.remoteUrl} canWrite={canWrite} onStarted={() => setView("notes")} compact={phone} />}
-        more={<NotesMoreMenu exportInput={exportInput} onOpenDetails={phone ? onOpenDetails : undefined} />}
+        more={!formal && canExport && <NotesMoreMenu exportInput={exportInput} onOpenDetails={phone ? onOpenDetails : undefined} />}
       />
       <div className="notes-surface__view" hidden={view !== "notes"}>
         {shownDoc === "mine" && myNotes && <MyNotesCard key={myNotes._id} meetingId={meetingId} row={myNotes} onDeleted={() => setDoc("team")} />}
@@ -307,12 +326,14 @@ export function MeetingNotesTab({
             meeting={meeting}
             draft={meeting.notesDraft}
             notes={notesForAi}
+            teamNotes={notes.value}
+            actions={actionItems}
             transcriptRow={transcriptRow}
             hasTranscript={hasTranscript}
             canReadTranscript={canReadTranscript}
             canWrite={canWrite && !converting}
             flushNotes={notes.flush}
-            preferredTemplate={preferredTemplate}
+            preferredTemplate={preferredTemplate ?? (isNotesDraftTemplateId(priorTemplate) ? priorTemplate : undefined)}
             onOpenTranscript={() => { void onSection("transcript"); }}
             onAddToNotes={(markdown) => { notes.onChange(appendMarkdown(notes.value, markdown)); toast.success("Added to the team notes."); }}
           />
@@ -323,13 +344,24 @@ export function MeetingNotesTab({
           <TranscriptQuoteContext.Provider value={quoteInNotes}>{transcriptView}</TranscriptQuoteContext.Provider>
         </div>
       )}
-      {phone ? (
+      {!formal && (phone ? (
         visited.has("actions") && <div className="notes-surface__view" hidden={view !== "actions"}>{actionsCard}</div>
       ) : (
         view !== "transcript" && actionsCard
-      )}
-      {canStartMinutes && view !== "transcript" && <TurnIntoMinutesBar converting={converting} disabled={tooLong} onTurn={() => { void turnIntoMinutes(); }} />}
-      <MeetingAskBar context={() => ({ ...exportInput(), people: meeting.attendeeIds })} />
+      ))}
+      {canStartMinutes && formal && notes.value.trim() && <div className="meeting-notes-tab__actions">
+        <button type="button" className="btn-action" disabled={converting || tooLong} onClick={reviewTransfer}>Review for minutes</button>
+      </div>}
+      {canStartMinutes && !formal && view !== "transcript" && <TurnIntoMinutesBar converting={converting} disabled={tooLong} onTurn={reviewTransfer} />}
+      {review && <Modal open title={formal ? "Add to the minutes draft" : "Turn notes into minutes?"} onClose={() => { if (!converting) setReview(null); }} footer={<>
+        <button type="button" className="btn" disabled={converting} onClick={() => setReview(null)}>Cancel</button>
+        <button type="button" className="btn btn--accent" disabled={converting} onClick={() => void turnIntoMinutes()}>{formal ? "Add selected" : "Turn into minutes"}</button>
+      </>}>
+        {minutesApproved ? <p>Approved minutes stay unchanged.</p> : <MinutesTransferFields meetingId={meetingId} notes={notes.value}
+          decisions={decisions} actionItems={actionItems} discussion={discussion} review={review} setReview={setReview}
+          canReadTranscript={canReadTranscript} />}
+      </Modal>}
+      {!formal && <MeetingAskBar context={() => ({ ...exportInput(), people: meeting.attendeeIds })} />}
     </div>
     </MentionPeopleContext.Provider>
   );
@@ -399,7 +431,7 @@ function NotesDocCard({ notes, canWrite, converting, tooLong, onPickTemplate }: 
             </div>
           </div>
         )}
-        {!canWrite && <p className="muted">You can read these notes. Editing needs meeting edit access.</p>}
+        {!canWrite && <p className="muted">These notes are read-only.</p>}
       </div>
     </section>
   );
@@ -412,7 +444,7 @@ function TurnIntoMinutesBar({ converting, disabled, onTurn }: { converting: bool
         {converting ? "Starting minutes…" : "Turn notes into minutes"}
       </button>
       <span className="meeting-notes-tab__actions-hint">
-        Adds the agenda, motions, quorum and approval. Your notes start the draft; decisions and action items carry over.
+        <ContextHelp label="How notes become minutes">Choose the notes, decisions and actions for a draft. Approval is a separate step.</ContextHelp>
       </span>
     </div>
   );

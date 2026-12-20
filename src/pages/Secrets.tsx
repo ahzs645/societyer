@@ -1,3 +1,4 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { hasErrors, validateAccessCustodyInput, type FieldErrors } from "../../shared/recordValidation";
 import { Link } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
@@ -8,7 +9,7 @@ import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { useSociety } from "../hooks/useSociety";
 import { useCurrentUser, useCurrentUserId } from "../hooks/useCurrentUser";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Drawer, Field } from "../components/ui";
+import { Field } from "../components/ui";
 import { Select } from "../components/Select";
 import { RecordTableMetadataEmpty } from "../components/RecordTableMetadataEmpty";
 import { MarkdownEditor } from "../components/MarkdownEditor";
@@ -39,7 +40,7 @@ import {
   useObjectRecordTableData,
 } from "@/platform/record-engine";
 import type { Id } from "../../convex/_generated/dataModel";
-import { StatTile } from "../components/StatTile";
+import { StatStrip, StatTile } from "../components/StatTile";
 
 const CREDENTIAL_TYPES = ["recovery_key", "registry_key", "api_key", "password", "certificate", "other"];
 const STORAGE_MODES = ["stored_encrypted", "external_reference", "encrypted_elsewhere", "not_stored"];
@@ -239,7 +240,7 @@ export function SecretsPage() {
         title="Access custody"
         icon={<LockKeyhole size={16} />}
         iconColor="red"
-        subtitle="Who holds credentials and recovery keys, and when to rotate."
+        description="Who holds credentials and recovery keys, and when to rotate."
         info={
           <>
             <p>Credential ownership, recovery-key custody, access review and rotation tracking.</p>
@@ -255,12 +256,12 @@ export function SecretsPage() {
         }
       />
 
-      <div className="stat-grid">
+      <StatStrip className="stat-strip--fit" ariaLabel="Credential summary">
         <StatTile label="Records" value={summary.total} sub={summary.total > 0 ? "credential references" : undefined} />
         <StatTile label="Stored values" value={summary.stored} sub={summary.stored > 0 ? "encrypted in Societyer" : undefined} />
         <StatTile label="Needs review" value={summary.needsReview} sub={summary.needsReview > 0 ? "pending owner check" : undefined} tone={summary.needsReview > 0 ? "warn" : undefined} />
         <StatTile label="Rotation due" value={summary.rotationDue} sub={summary.rotationDue > 0 ? "within 30 days or late" : undefined} tone={summary.rotationDue > 0 ? "warn" : undefined} />
-      </div>
+      </StatStrip>
 
       {showMetadataWarning ? (
         <RecordTableMetadataEmpty societyId={society?._id} objectLabel="access-record" />
@@ -355,11 +356,13 @@ export function SecretsPage() {
         </div>
       )}
 
-      <Drawer
+      <RecordFormDrawer
         open={open}
         onClose={() => setOpen(false)}
         title={editingId ? (canWrite ? "Edit access record" : "Access record") : "New access record"}
-        footer={<><button className="btn" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn--accent" disabled={!canWrite} onClick={save}>Save</button></>}
+        draft={form}
+        onSave={canWrite ? save : undefined}
+        allowShortcut={false}
       >
         {form && (
           <div>
@@ -477,14 +480,14 @@ export function SecretsPage() {
             </div>
             <Field label="Account username"><input disabled={!canWrite} className="input" value={form.username ?? ""} onChange={(e) => setForm({ ...form, username: e.target.value })} /></Field>
             <Field label="Access URL"><input disabled={!canWrite} className="input" value={form.accessUrl ?? ""} onChange={(e) => setForm({ ...form, accessUrl: e.target.value })} /></Field>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Last reviewed"><DatePicker disabled={!canWrite} value={form.lastVerifiedAtISO ?? ""} onChange={(value) => setForm({ ...form, lastVerifiedAtISO: value })} /></Field>
               <Field label="Next review"><DatePicker disabled={!canWrite} value={form.rotationDueAtISO ?? ""} onChange={(value) => setForm({ ...form, rotationDueAtISO: value })} /></Field>
             </div>
             <Field label="Notes"><MarkdownEditor readOnly={!canWrite} rows={4} value={form.notes ?? ""} onChange={(markdown) => setForm({ ...form, notes: markdown })} /></Field>
           </div>
         )}
-      </Drawer>
+      </RecordFormDrawer>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { ContextHelp } from "@/components/ContextHelp";
 import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ArrowDown, ArrowLeftRight, ArrowUp, GripVertical, RotateCcw } from "lucide-react";
 import { Drawer } from "../../components/ui";
@@ -106,9 +107,12 @@ export function CustomizeDashboardDrawer({
       }
     >
       <p className="muted dashboard-customize__intro">
-        {phone
-          ? "Use the arrows to reorder cards. Phones combine compliance, record continuity and filings under Needs attention. Column choices apply on larger screens."
-          : "Choose the modules you want, then drag them into place. On a handle, ↑ and ↓ reorder and ← and → switch columns."}
+        {phone ? "Use the arrows to reorder cards." : "Drag cards to reorder or move between columns."}{" "}
+        <ContextHelp label="About dashboard layout">
+          {phone
+            ? "Phones group compliance, record continuity and filings under Needs attention. Column choices apply on larger screens."
+            : "On a drag handle, ↑ and ↓ reorder cards. Use ← and → to switch columns."}
+        </ContextHelp>
       </p>
       {GROUPS.map((group) => {
         const rows = rowsFor(group.placement);

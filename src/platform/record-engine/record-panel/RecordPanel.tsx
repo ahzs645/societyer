@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronUp, Link2, Maximize2, Minimize2, MoreHorizontal } from "lucide-react";
+import { Link2, Maximize2, Minimize2, MoreHorizontal } from "lucide-react";
 import { Drawer } from "../../../components/ui";
 import { Menu, type MenuItem } from "../../../components/Menu";
 import { Tooltip } from "../../../components/Tooltip";
 import { ShortcutHint } from "../../../components/ShortcutHint";
 import { useToast } from "../../../components/Toast";
-import { canStep, registerRecordPanelStepGuard, useRecordPanelNavigation } from "./recordPanelNavigation";
+import { RecordPanelSteps } from "./RecordPanelSteps";
+import { registerRecordPanelStepGuard } from "./recordPanelNavigation";
 
 export type RecordPanelProps = {
   /** The record's id: previous / next come from the table that has it open (recordPanelNavigation). */
@@ -94,7 +95,6 @@ export function RecordPanel({
   children,
 }: RecordPanelProps) {
   const toast = useToast();
-  const navigation = useRecordPanelNavigation(recordId);
   const [expanded, setExpanded] = useState(false);
   const panelRef = useRef<HTMLSpanElement>(null);
   const name = titleText ?? (typeof title === "string" ? title : kind);
@@ -116,7 +116,7 @@ export function RecordPanel({
       const target = event.target instanceof Element ? event.target : null;
       if (!panel || !target || !panel.contains(target)) return;
       // A form in the panel submits with ⌘Enter; let it.
-      if (target.closest("form, textarea, input, [contenteditable='true']")) return;
+      if (target.closest('form, textarea, input, select, [contenteditable], [role="menu"], [role="listbox"]') || target.closest('[role="dialog"]') !== panel) return;
       event.preventDefault();
       setExpanded((value) => !value);
     };
@@ -186,23 +186,7 @@ export function RecordPanel({
 
   const footer = (
     <>
-      {navigation && navigation.position >= 0 && (
-        <span className="record-panel__nav" role="group" aria-label={`Step through the ${noun} list`}>
-          <Tooltip content={<>Previous {noun} <ShortcutHint keys={["↑"]} tone="inverse" /></>}>
-            <button type="button" className="btn btn--icon record-panel__step" aria-label={`Previous ${noun}`} aria-keyshortcuts="ArrowUp K" disabled={!canStep(navigation, -1)} onClick={() => navigation.step(-1)}>
-              <ChevronUp size={14} aria-hidden="true" />
-            </button>
-          </Tooltip>
-          <Tooltip content={<>Next {noun} <ShortcutHint keys={["↓"]} tone="inverse" /></>}>
-            <button type="button" className="btn btn--icon record-panel__step" aria-label={`Next ${noun}`} aria-keyshortcuts="ArrowDown J" disabled={!canStep(navigation, 1)} onClick={() => navigation.step(1)}>
-              <ChevronDown size={14} aria-hidden="true" />
-            </button>
-          </Tooltip>
-          <span className="record-panel__position" aria-live="polite">
-            {navigation.position + 1} of {navigation.count}
-          </span>
-        </span>
-      )}
+      <RecordPanelSteps recordId={recordId} noun={noun} />
       {footerNote ? <span className="record-panel__note" role="status">{footerNote}</span> : null}
       <span className="record-panel__actions">
         {secondaryActions}

@@ -1,7 +1,10 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { useRegisterDraft } from "@/features/governance/useRegisterDraft";
+import { useInterfaceMode } from "../hooks/useInterfaceMode";
 import { MembershipEvidenceCard } from "../components/MembershipEvidenceCard";
 import { MembersRepresentativesCard } from "../components/MembersRepresentativesCard";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { usePermissions } from "../hooks/usePermissions";
@@ -50,6 +53,7 @@ export function MembersPage() {
   const society = useSociety();
   const { loaded, can } = usePermissions();
   const canManage = loaded && can("members:write");
+  const navigate = useNavigate();
   const actingUserId = useCurrentUserId() ?? undefined;
   const members = useQuery(api.members.list, society ? { societyId: society._id } : "skip");
   const create = useMutation(api.members.create);
@@ -61,12 +65,13 @@ export function MembersPage() {
   const prompt = usePrompt();
   const toast = useToast();
   const undoable = useUndoableAction();
-  const [selected, setSelected] = useState<any>(null);
+  const editor = useRegisterDraft<any>("member details");
+  const { selected, setSelected, saving, setSaving, begin } = editor;
+  const advanced = useInterfaceMode() === "advanced";
   // A new record's "Required before saving" note waits until a field has
   // been left or Save was pressed, so an empty form doesn't open in red.
   const [problemsRevealed, setProblemsRevealed] = useState(false);
   const revealProblemsOnLeave = useRevealOnFieldLeave(() => setProblemsRevealed(true));
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [bulkRows, setBulkRows] = useState<any[] | null>(null);
   const [mergeRows, setMergeRows] = useState<any[] | null>(null);
   const [currentViewId, setCurrentViewId] = useState<Id<"views"> | undefined>(undefined);
@@ -152,24 +157,24 @@ export function MembersPage() {
 
   const openNew = () => {
     setProblemsRevealed(false);
-    setSelected({
+    void begin({
       firstName: "", lastName: "", email: "",
       aliases: [],
       membershipClass: "Regular", status: "Active", votingRights: true,
       joinedAt: todayDateOnly(),
     });
-    setDrawerOpen(true);
   };
 
   const selectedProblems = selected ? memberProblems(selected) : [];
   const showSelectedProblems = selectedProblems.length > 0 && (Boolean(selected?._id) || problemsRevealed);
   const save = async () => {
-    if (!selected || !canManage) return;
+    if (!selected || !canManage || saving) return;
     if (selectedProblems.length) {
       setProblemsRevealed(true);
       toast.error("Member not saved", selectedProblems[0]);
       return;
     }
+    setSaving(true);
     try {
       if (selected._id) {
         const { _id, _creationTime, societyId, ...patch } = selected;
@@ -178,9 +183,11 @@ export function MembersPage() {
       } else {
         await create({ societyId: society._id, ...selected, aliases: cleanAliases(selected.aliases) });
       }
-      setDrawerOpen(false);
+      editor.finish();
     } catch (error) {
       toast.error("Member not saved", error instanceof Error ? error.message : String(error));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -194,9 +201,10 @@ export function MembersPage() {
         title="Members"
         icon={<Users size={16} />}
         iconColor="blue"
-        subtitle={members ? `${membersSubtitle(society)} ${activeMemberSummary(records)}` : membersSubtitle(society)}
+        subtitle={members ? activeMemberSummary(records) : undefined}
+        description={membersSubtitle(society)}
         actions={
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <>
             <MoreActionsMenu
               items={[
                 { id: "export", label: "Export CSV", icon: <Download size={14} />, onSelect: exportMembersCsv },
@@ -207,7 +215,7 @@ export function MembersPage() {
             <button className="btn-action btn-action--primary" onClick={openNew} disabled={!canManage}>
               <Plus size={12} /> New member
             </button>
-          </div>
+          </>
         }
       />
 
@@ -222,8 +230,7 @@ export function MembersPage() {
           hydratedView={tableData.hydratedView}
           records={records}
           onRecordClick={(_, record) => {
-            setSelected(record);
-            setDrawerOpen(true);
+            void begin(record);
           }}
           onUpdate={canManage ? async ({ recordId, fieldName, value }) => {
             await update({
@@ -248,7 +255,7 @@ export function MembersPage() {
 
           <RecordTable
             renderCell={({ field, record }) => field.name === "firstName" ? (
-              <button type="button" className="record-table__identifier-button" onClick={() => { setSelected(record); setDrawerOpen(true); }}>
+              <button type="button" className="record-table__identifier-button" onClick={() => { void begin(record); }}>
                 {record.firstName || record.lastName || "Unnamed member"}
               </button>
             ) : field.name === "joinedAt" || field.name === "leftAt" ? (
@@ -343,42 +350,43 @@ export function MembersPage() {
       />
 
       <Drawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
+        open={!!selected}
+        onClose={editor.cancel}
         title={selected?._id ? (canManage ? "Edit member" : "View member") : "Add member"}
         footer={
           <>
             {selected?._id && (
-              <Link className="btn" to={`/app/members/${selected._id}`} style={{ marginRight: "auto" }}>
+              <Link
+                  className="btn"
+                  to={`/app/members/${selected._id}`}
+                  style={{ marginRight: "auto" }}
+                  onClick={async (event) => {
+                    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                    if (saving || editor.dirty) {
+                      event.preventDefault();
+                      if (!saving && await editor.discard()) navigate(`/app/members/${selected._id}`);
+                    }
+                  }}
+                >
                 Open full profile →
               </Link>
             )}
-            <button className="btn" onClick={() => setDrawerOpen(false)}>Cancel</button>
-            <button className="btn btn--accent" onClick={save} disabled={!canManage || showSelectedProblems}>Save</button>
+            <button className="btn" onClick={editor.cancel} disabled={saving}>Cancel</button>
+            <button className="btn btn--accent" {...recordSaveShortcut} onClick={save} disabled={!canManage || saving || showSelectedProblems}>{saving ? "Saving…" : "Save"}</button>
           </>
         }
       >
         {selected && (
-          <fieldset disabled={!canManage} {...revealProblemsOnLeave} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+          <fieldset disabled={!canManage || saving} {...revealProblemsOnLeave} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             {showSelectedProblems && (
               <InspectorNote tone="danger" title="Required before saving">{selectedProblems.join(" ")}</InspectorNote>
             )}
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="First name"><input className="input" value={selected.firstName} onChange={(e) => setSelected({ ...selected, firstName: e.target.value })} /></Field>
               <Field label="Last name"><input className="input" value={selected.lastName} onChange={(e) => setSelected({ ...selected, lastName: e.target.value })} /></Field>
             </div>
-            <Field label="Email"><input className="input" value={selected.email ?? ""} onChange={(e) => setSelected({ ...selected, email: e.target.value })} /></Field>
-            <Field label="Aliases">
-              <input
-                className="input"
-                value={(selected.aliases ?? []).join(", ")}
-                onChange={(e) => setSelected({ ...selected, aliases: e.target.value.split(",") })}
-                placeholder="Alternate names, separated by commas"
-              />
-            </Field>
-            <Field label="Phone"><input className="input" value={selected.phone ?? ""} onChange={(e) => setSelected({ ...selected, phone: e.target.value })} /></Field>
-            <StructuredAddressTextFields value={selected.address ?? ""} onChange={(address) => setSelected({ ...selected, address })} />
-            <div className="row" style={{ gap: 12 }}>
+            <Field label="Email"><input className="input" type="email" autoComplete="off" value={selected.email ?? ""} onChange={(e) => setSelected({ ...selected, email: e.target.value })} /></Field>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Class">
                 <Select
                   value={selected.membershipClass}
@@ -396,13 +404,26 @@ export function MembersPage() {
               <Field label="Joined">
                 <DatePicker value={selected.joinedAt} onChange={(v) => setSelected({ ...selected, joinedAt: v })} />
               </Field>
+              <Checkbox
+                checked={!!selected.votingRights}
+                onChange={(v) => setSelected({ ...selected, votingRights: v })}
+                label="Voting rights"
+              />
             </div>
-            <Checkbox
-              checked={!!selected.votingRights}
-              onChange={(v) => setSelected({ ...selected, votingRights: v })}
-              label="Voting rights"
-            />
-            <Field label="Notes"><MarkdownEditor readOnly={!canManage} rows={4} value={selected.notes ?? ""} onChange={(markdown) => setSelected({ ...selected, notes: markdown })} /></Field>
+            <Field label="Phone"><input className="input" type="tel" autoComplete="off" value={selected.phone ?? ""} onChange={(e) => setSelected({ ...selected, phone: e.target.value })} /></Field>
+            <StructuredAddressTextFields value={selected.address ?? ""} onChange={(address) => setSelected({ ...selected, address })} />
+            <details className="form-details" open={advanced || !!editor.original?.aliases?.length || !!editor.original?.notes}>
+              <summary>Aliases and notes</summary>
+              <Field label="Aliases">
+                <input
+                  className="input"
+                  value={Array.isArray(selected.aliases) ? selected.aliases.join(", ") : selected.aliases ?? ""}
+                  onChange={(e) => setSelected({ ...selected, aliases: e.target.value })}
+                  placeholder="Alternate names, separated by commas"
+                />
+              </Field>
+              <Field label="Notes"><MarkdownEditor readOnly={!canManage || saving} rows={4} value={selected.notes ?? ""} onChange={(markdown) => setSelected({ ...selected, notes: markdown })} /></Field>
+            </details>
             {selected._id && (
               <div style={{ marginTop: 16, paddingTop: 12, borderTop: "1px dashed var(--border)" }}>
                 <CustomFieldsPanel

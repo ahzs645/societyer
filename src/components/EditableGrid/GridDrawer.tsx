@@ -46,7 +46,7 @@ export function GridDrawer({
             {subtitle && <div className="grid-drawer__subtitle">{subtitle}</div>}
           </div>
           <div style={{ flex: 1 }} />
-          <button type="button" className="btn btn--ghost btn--icon" onClick={onClose} aria-label="Close drawer">
+          <button type="button" className="btn btn--ghost btn--icon drawer__close" onClick={onClose} aria-label="Close drawer">
             <X />
           </button>
         </div>

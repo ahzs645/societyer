@@ -129,7 +129,7 @@
   display: inline-flex;
   align-items: center;
   gap: token(s-1);
-  min-height: 36px;
+  min-height: token(control-h-action);
   padding: 0 token(s-1);
   border: 1px solid transparent;
   border-radius: token(r-sm);
@@ -174,9 +174,9 @@
   .rule-row__handle,
   .rule-row__controls { position: relative; z-index: 1; align-self: start; }
   .rule-row__handle { grid-column: 1; }
-  .rule-row__controls { grid-column: 3; min-height: 36px; }
+  .rule-row__controls { grid-column: 3; min-height: token(control-h-action); }
   .rule-row__main { grid-column: 1 / -1; }
-  .rule-row__name { display: flex; align-items: center; min-height: 36px; padding: 0 76px 0 52px; }
+  .rule-row__name { display: flex; align-items: center; min-height: token(control-h-action); padding: 0 76px 0 52px; }
 }
 
 .rule-suggestions__grid {
@@ -192,11 +192,11 @@
   padding: token(s-3);
   border: 1px dashed token(border-strong);
   border-radius: token(r-card);
-  .btn { height: auto; min-height: 30px; margin-top: token(s-2); padding-block: token(s-1); white-space: normal; text-align: left; }
+  .btn { height: auto; min-height: token(control-h-action); margin-top: token(s-2); padding-block: token(s-1); white-space: normal; text-align: left; }
 }
 .rule-suggestion__title { font-weight: token(fw-semibold); }
 .rule-suggestion__meta { color: token(text-secondary); font-size: token(fs-sm); }
-.rule-footnote { margin-top: token(s-4); font-size: token(fs-sm); }
+
 
 /* ------------------------------------------------------------ rule editor */
 
@@ -247,7 +247,7 @@
   display: flex;
   align-items: center;
   gap: token(s-2);
-  min-height: 32px;
+  min-height: token(control-h-action);
   font-size: token(fs-sm);
   cursor: pointer;
 }
@@ -341,6 +341,9 @@
   font-size: token(fs-sm);
 }
 .approvals-policy__rules { font-size: token(fs-xs); }
+@media (max-width: 560px) {
+  .approvals-policy { margin-bottom: token(s-2); }
+}
 .approvals-table__category { display: block; font-size: token(fs-xs); }
 
 .approval-progress {

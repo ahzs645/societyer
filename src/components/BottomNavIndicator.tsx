@@ -7,7 +7,7 @@ import { useLayoutEffect, useRef, useState } from "react";
  * sibling `.bottom-nav__item.is-active` whenever `activeKey` changes or the
  * bar resizes, and fades out when no tab matches the current route.
  */
-export function BottomNavIndicator({ activeKey }: { activeKey: string }) {
+export function BottomNavIndicator({ activeKey, pins }: { activeKey: string; pins: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [box, setBox] = useState<{ left: number; width: number } | null>(null);
   const placed = useRef(false);
@@ -26,8 +26,11 @@ export function BottomNavIndicator({ activeKey }: { activeKey: string }) {
     measure();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(nav);
+    // Fonts, locale and pinned pages can change slot widths without
+    // changing the bar's width or navigating to a different page.
+    nav.querySelectorAll(".bottom-nav__item").forEach(item => observer?.observe(item));
     return () => observer?.disconnect();
-  }, [activeKey]);
+  }, [activeKey, pins]);
 
   // Skip the slide on the very first placement so the pill doesn't fly in
   // from the left edge on page load.

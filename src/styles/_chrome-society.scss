@@ -572,6 +572,7 @@
   display: grid;
   gap: token('s-3');
 }
+.structured-address-fields__locality-row { display: contents; }
 .structured-address-fields__street-row,
 .structured-address-fields__region-row {
   display: grid;
@@ -592,9 +593,11 @@
   .org-details-date-row__actions {
     justify-content: flex-start;
   }
-  .structured-address-fields__street-row,
+  .structured-address-fields__street-row {
+    grid-template-columns: minmax(5rem, 1fr) minmax(0, 2.3fr);
+  }
   .structured-address-fields__region-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(6.5rem, 0.68fr);
   }
 }
 

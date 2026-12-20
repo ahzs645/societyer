@@ -21,7 +21,7 @@ Workspace branding is a separate, permission-checked presentation snapshot (`soc
 
 ## Document templates
 
-Open **Invoices → Setup → Templates → Import Brandkit** and choose a [Brandkit](https://projects.ahmadjalil.com/brandkit/) ZIP or JSON profile. The designer opens the workspace's default template with the imported artwork and colors. Review the preview and save the template to apply it to that reusable design. Inside a template, **Import Brandkit profile** applies the same upload to that design. **Use workspace Brandkit** applies the saved workspace brand, or the default template's brand when no workspace brand is configured, to the design you're editing. The gallery and **New template** use that same precedence for starting designs.
+Open **Invoices → More views → Templates → Import Brandkit** and choose a [Brandkit](https://projects.ahmadjalil.com/brandkit/) ZIP or JSON profile. The designer opens the workspace's default template with the imported artwork and colors. Review the preview and save the template to apply it to that reusable design. Inside a template, **Import Brandkit profile** applies the same upload to that design. **Use workspace Brandkit** applies the saved workspace brand, or the default template's brand when no workspace brand is configured, to the design you're editing. The gallery and **New template** use that same precedence for starting designs.
 
 The ZIP importer uses the portable profile when included. Brandkit packs such as First Form's can supply `brand.json` and the vector artwork listed in `brandkit-pack.json`. The importer reads only those entries and uses the pack's palette to resolve the logo colors. Legal and payment details come from workspace records. Issued invoices retain their saved design.
 

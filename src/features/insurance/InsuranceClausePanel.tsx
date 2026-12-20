@@ -395,7 +395,7 @@ function ClauseWorkspace({
                     {canWrite && (
                       <button
                         type="button"
-                        className="btn btn--ghost insurance-clause__edit"
+                        className="btn btn--ghost btn--icon insurance-clause__edit"
                         aria-label="Edit reviewed clause"
                         title="Edit reviewed clause"
                         disabled={

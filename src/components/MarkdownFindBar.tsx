@@ -132,8 +132,8 @@ export function MarkdownFindBar({ view, initial, readOnly, version, onClose }: {
             placeholder="Replace with"
             aria-label="Replace with"
           />
-          <button type="button" className="btn-action" disabled={!total} onClick={() => replaceNext(view.state, view.dispatch)}>Replace</button>
-          <button type="button" className="btn-action" disabled={!total} onClick={() => replaceAll(view.state, view.dispatch)}>Replace all</button>
+          <button type="button" className="btn-action" disabled={!total} onClick={() => { replaceNext(view.state, view.dispatch); input.current?.focus(); }}>Replace</button>
+          <button type="button" className="btn-action" disabled={!total} onClick={() => { replaceAll(view.state, view.dispatch); input.current?.focus(); }}>Replace all</button>
         </div>
       )}
     </div>

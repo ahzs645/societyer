@@ -9,7 +9,7 @@ import { useSociety } from "@/hooks/useSociety";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { usePermissionedMutation } from "@/hooks/usePermissionedMutation";
 import { FIELD_TYPES, RecordListTable, RecordTablePhoneCard, staticRecordTable } from "@/platform/record-engine";
-import { Drawer, EmptyState } from "@/components/ui";
+import { EmptyState } from "@/components/ui";
 import { MoreActionsMenu } from "@/components/MoreActionsMenu";
 import { Money } from "@/components/Money";
 import { StatusPill } from "@/components/StatusPill";
@@ -176,7 +176,7 @@ export function ChequeRegisterPage() {
         title="Cheques"
         icon={<FileCheck2 size={16} />}
         iconColor="green"
-        subtitle="Every cheque written from your bank accounts, who signed it, and whether it has cleared."
+        description="Every cheque written from your bank accounts, who signed it, and whether it has cleared."
         info={
           <p>
             Cheques are added when a bill, claim or payment run is paid by cheque, or when you enter one by hand. When a bank
@@ -301,9 +301,7 @@ export function ChequeRegisterPage() {
         <ChequePanel cheque={openCheque} data={data} societyId={society._id} canWrite={canWrite} onClose={() => setParam({ cheque: null })} onOpen={(id) => setParam({ cheque: id }, false)} />
       )}
       {data && creating && (
-        <Drawer open onClose={() => setCreating(false)} title="New cheque" className="cheque-form-drawer">
           <ChequeForm societyId={society._id} data={data} onClose={() => setCreating(false)} onSaved={(id) => { setCreating(false); setParam({ cheque: id, status: null }, false); }} />
-        </Drawer>
       )}
       {printing && data && typeof window !== "undefined" && createPortal(
         <div className="cheque-print" aria-hidden="true"><ChequePrint data={data} rows={visible} filterLabel={FILTER_LABEL[filter]} organizationName={society.name} /></div>,

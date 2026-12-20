@@ -192,7 +192,7 @@ export function FilingPreFillPage() {
 
   return <div className="page">
     <PageHeader title="Filing pre-fill" icon={<FileCog size={16} />} iconColor="orange"
-      subtitle="Review a preparation summary before the official filing."
+      description="Review a preparation summary before the official filing."
       info={<>
         <p>Preparing or exporting this summary does not file a return. Complete the official form or portal submission afterwards.</p>
         <p>Registry route: {jurisdiction.registryPortalLabel}. {supportsSocieties

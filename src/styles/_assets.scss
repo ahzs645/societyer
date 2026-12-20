@@ -5,29 +5,23 @@
 .asset-detail {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: token('s-4');
+  min-width: 0;
+  > .tabs { margin-bottom: 0; }
 }
 
-/* Cap static key/value panels for readability so a full-width 2-col grid
- * doesn't fling labels and values to opposite edges. Tables stay full width
- * (they aren't .panel). */
-.asset-detail .panel {
+// Static panels keep related labels and values close even on wide screens.
+.asset-info {
   max-width: 880px;
+  > .card__head { justify-content: space-between; }
+  .record-kv { gap: token('s-3') token('s-4'); }
+  .asset-label { margin: 0; }
 }
-
-/* Consistent title row: heading left, trailing badge/icon aligned right
- * instead of wrapping underneath. */
-.asset-detail .panel__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.asset-detail .panel__head h2 {
-  margin: 0;
+.asset-info__details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: token('s-4');
+  align-items: start;
 }
 
 /* Asset photo: a framed figure with a fixed aspect ratio so portrait and
@@ -35,7 +29,7 @@
  * as a chip on the image rather than floating above it. */
 .asset-hero {
   position: relative;
-  margin: 0 0 14px;
+  margin: 0;
   max-width: 480px;
   border-radius: token('r-card');
   overflow: hidden;
@@ -142,31 +136,15 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.asset-form__section-title {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: 8px;
-  padding-top: 14px;
-  border-top: 1px solid token('border');
-
-  &:first-child {
-    margin-top: 0;
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  strong {
-    font-size: token('fs-sm');
-  }
-
-  span {
-    color: token('text-tertiary');
-    font-size: token('fs-tiny');
-    line-height: 1.4;
-  }
+.asset-form,
+.asset-form .form-grid {
+  min-width: 0;
+  gap: token('s-3');
+  > * { min-width: 0; }
+  > .field { margin-bottom: 0; }
 }
+.asset-form > .form-details { grid-column: 1 / -1; }
+.asset-form .date-trigger-wrap { width: 100%; }
 
 .asset-form__purchase-link {
   grid-column: 1 / -1;
@@ -337,6 +315,7 @@
 
 @media (max-width: 760px) {
 
+  .asset-detail { gap: token('s-3'); }
   .asset-hero {
     aspect-ratio: auto;
     max-width: 100%;
@@ -361,8 +340,15 @@
     border-bottom: 1px solid token('border');
   }
 
+  .record-cards[data-density="compact"] .asset-mobile-card__head {
+    align-items: center;
+    padding: token('s-1') token('s-2') token('s-1') token('s-3');
+  }
+
   .asset-mobile-card__title {
     display: flex;
+    justify-content: center;
+    min-height: token('tap-target');
     min-width: 0;
     padding: 0;
     flex-direction: column;
@@ -424,17 +410,19 @@
 
   .asset-mobile-card__actions {
     display: flex;
-    gap: 6px;
-    padding: 10px 12px;
+    flex-wrap: wrap;
+    gap: token('s-2');
+    padding: token('s-2') token('s-3');
     border-top: 1px solid token('border');
 
     .btn {
-      flex: 1 1 0;
+      flex: 1 1 auto;
+      max-width: 100%;
     }
   }
 
   .form-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   /* Keep the register fields two-up on phones (each label is short) so the

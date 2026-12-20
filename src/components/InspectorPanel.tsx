@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -143,7 +144,9 @@ const INSPECTOR_DEFAULT_WIDTH = 480;
 
 function readStoredInspectorWidth() {
   if (typeof window === "undefined") return null;
-  const raw = window.localStorage.getItem(INSPECTOR_WIDTH_STORAGE_KEY);
+  let raw;
+  try { raw = window.localStorage.getItem(INSPECTOR_WIDTH_STORAGE_KEY); }
+  catch { return null; }
   if (!raw) return null;
   const value = Number(raw);
   if (!Number.isFinite(value)) return null;
@@ -160,6 +163,22 @@ export function InspectorHost({ onOpenChange }: { onOpenChange?: (isOpen: boolea
   // Phones: the inspector is a page sheet; pulling its header down closes it.
   const sheetRef = useRef<HTMLElement>(null);
   const isPhone = useMediaQuery(mobileMediaQuery);
+  const isOverlayInspector = useMediaQuery(mobileSidebarMediaQuery);
+  const [maxWidth, setMaxWidth] = useState(INSPECTOR_MAX_WIDTH);
+  const visibleWidth = Math.min(inspectorWidth, maxWidth);
+  // Leave room for the list beside the inspector, even after moving to a
+  // smaller monitor. Keep the preferred width for the next wide viewport.
+  useLayoutEffect(() => {
+    if (!isOpen || isOverlayInspector) return;
+    const workbench = sheetRef.current?.closest(".workbench__body");
+    if (!workbench) return;
+    const measure = () => setMaxWidth(Math.max(INSPECTOR_MIN_WIDTH,
+      Math.min(INSPECTOR_MAX_WIDTH, workbench.clientWidth - 360)));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(workbench);
+    return () => observer.disconnect();
+  }, [isOpen, isOverlayInspector]);
   useSheetDrag(sheetRef, {
     enabled: isOpen && isPhone,
     onDismiss: () => inspector?.closeActive(),
@@ -168,7 +187,8 @@ export function InspectorHost({ onOpenChange }: { onOpenChange?: (isOpen: boolea
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    window.localStorage.setItem(INSPECTOR_WIDTH_STORAGE_KEY, String(inspectorWidth));
+    try { window.localStorage.setItem(INSPECTOR_WIDTH_STORAGE_KEY, String(inspectorWidth)); }
+    catch { /* The panel still resizes for this session. */ }
   }, [inspectorWidth]);
 
   // Phones and tablets: the inspector (and every drawer in it) keeps its
@@ -179,15 +199,14 @@ export function InspectorHost({ onOpenChange }: { onOpenChange?: (isOpen: boolea
   // Floating page chrome anchored bottom-right (the minimised record dock)
   // reads --inspector-inset to sit beside the column instead of over its
   // footer.
-  const isOverlayInspector = useMediaQuery(mobileSidebarMediaQuery);
   useEffect(() => {
     const root = document.documentElement;
-    if (isOpen && !isOverlayInspector) root.style.setProperty("--inspector-inset", `${inspectorWidth}px`);
+    if (isOpen && !isOverlayInspector) root.style.setProperty("--inspector-inset", `${visibleWidth}px`);
     else root.style.removeProperty("--inspector-inset");
     return () => {
       root.style.removeProperty("--inspector-inset");
     };
-  }, [isOpen, isOverlayInspector, inspectorWidth]);
+  }, [isOpen, isOverlayInspector, visibleWidth]);
 
   useEffect(() => {
     onOpenChange?.(isOpen);
@@ -196,7 +215,7 @@ export function InspectorHost({ onOpenChange }: { onOpenChange?: (isOpen: boolea
   const onResizeStart = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
-    dragStateRef.current = { startX: event.clientX, startWidth: inspectorWidth };
+    dragStateRef.current = { startX: event.clientX, startWidth: visibleWidth };
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
 
@@ -208,7 +227,7 @@ export function InspectorHost({ onOpenChange }: { onOpenChange?: (isOpen: boolea
       const delta = drag.startX - moveEvent.clientX;
       const next = Math.max(
         INSPECTOR_MIN_WIDTH,
-        Math.min(INSPECTOR_MAX_WIDTH, drag.startWidth + delta),
+        Math.min(maxWidth, drag.startWidth + delta),
       );
       setInspectorWidth(next);
     };
@@ -221,7 +240,20 @@ export function InspectorHost({ onOpenChange }: { onOpenChange?: (isOpen: boolea
     };
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
-  }, [inspectorWidth]);
+  }, [maxWidth, visibleWidth]);
+
+  const resizeByKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 80 : 24;
+    const next = event.key === "ArrowLeft" ? visibleWidth + step
+      : event.key === "ArrowRight" ? visibleWidth - step
+      : event.key === "Home" ? INSPECTOR_MIN_WIDTH
+      : event.key === "End" ? maxWidth
+      : event.key === "Enter" ? INSPECTOR_DEFAULT_WIDTH : null;
+    if (next == null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setInspectorWidth(Math.min(maxWidth, Math.max(INSPECTOR_MIN_WIDTH, next)));
+  };
 
   useEffect(() => {
     if (!inspector) return;
@@ -258,7 +290,7 @@ export function InspectorHost({ onOpenChange }: { onOpenChange?: (isOpen: boolea
   return (
     <div
       className={`inspector-host${isOpen ? " is-open" : ""}`}
-      style={isOpen ? ({ "--inspector-width": `${inspectorWidth}px` } as React.CSSProperties) : undefined}
+      style={isOpen ? ({ "--inspector-width": `${visibleWidth}px` } as React.CSSProperties) : undefined}
     >
       {isOpen && (
         <button
@@ -278,7 +310,15 @@ export function InspectorHost({ onOpenChange }: { onOpenChange?: (isOpen: boolea
             role="separator"
             aria-orientation="vertical"
             aria-label="Resize inspector panel"
+            tabIndex={0}
+            aria-valuemin={INSPECTOR_MIN_WIDTH}
+            aria-valuemax={maxWidth}
+            aria-valuenow={visibleWidth}
+            aria-valuetext={`${visibleWidth} pixels`}
+            title="Drag or use the arrow keys to resize. Double-click or press Enter to reset."
             onMouseDown={onResizeStart}
+            onDoubleClick={() => setInspectorWidth(INSPECTOR_DEFAULT_WIDTH)}
+            onKeyDown={resizeByKey}
           />
         )}
         <div className="inspector__header" ref={inspector.setHeaderTarget} />

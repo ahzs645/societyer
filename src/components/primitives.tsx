@@ -2,6 +2,20 @@ import { ReactNode, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent 
 import { useScrollOverflow } from "../hooks/useScrollOverflow";
 import { Pill } from "./ui";
 
+function moveChoiceFocus(event: ReactKeyboardEvent<HTMLDivElement>, selector: string) {
+  const { key, currentTarget } = event;
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(key) || event.altKey || event.ctrlKey || event.metaKey) return;
+  const buttons = Array.from(currentTarget.querySelectorAll<HTMLButtonElement>(`:scope > ${selector}:not(:disabled)`));
+  const current = buttons.indexOf(event.target as HTMLButtonElement);
+  if (current < 0) return;
+  event.preventDefault();
+  const forward = getComputedStyle(currentTarget).direction === "rtl" ? "ArrowLeft" : "ArrowRight";
+  const next = key === "Home" ? 0 : key === "End" ? buttons.length - 1
+    : (current + (key === forward ? 1 : -1) + buttons.length) % buttons.length;
+  buttons[next]?.focus();
+  return next;
+}
+
 export function Tabs<T extends string>({
   value,
   onChange,
@@ -44,16 +58,8 @@ export function Tabs<T extends string>({
   // ARIA tablist pattern: one tab stop (the selected tab) and arrows select.
   const hasSelected = items.some((it) => it.id === value);
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") return;
-    const buttons = Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>(":scope > .tab") ?? []);
-    const current = buttons.indexOf(event.target as HTMLButtonElement);
-    if (current < 0) return;
-    event.preventDefault();
-    const next = event.key === "Home" ? 0
-      : event.key === "End" ? buttons.length - 1
-      : (current + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
-    buttons[next]?.focus();
-    if (tabRoles && items[next]) onChange(items[next].id);
+    const next = moveChoiceFocus(event, ".tab");
+    if (tabRoles && next != null && items[next]) onChange(items[next].id);
   };
   return (
     <div
@@ -97,6 +103,9 @@ export function Progress({ value, tone }: { value: number; tone?: "success" | "w
 export type SegmentedItem<T extends string> = {
   id: T;
   label: string;
+  icon?: ReactNode;
+  title?: string;
+  disabled?: boolean;
   /**
    * How many records the choice holds, after the label in quieter tabular
    * figures with thousands separators, so a queue's states read the same
@@ -132,8 +141,22 @@ export function Segmented<T extends string>({
   /** Names the row as a group ("Views"), for a row that isn't labelled by what's beside it. */
   "aria-label"?: string;
 }) {
+  const choices = useRef<HTMLDivElement>(null);
+  const widthsKey = items.map(item => `${item.label}:${item.count ?? ""}`).join("|");
+  useEffect(() => {
+    const row = choices.current;
+    if (!row || row.scrollWidth <= row.clientWidth) return;
+    const active = row.querySelector<HTMLButtonElement>(":scope > [aria-pressed=true]");
+    if (!active) return;
+    const bounds = row.getBoundingClientRect();
+    const option = active.getBoundingClientRect();
+    if (option.left < bounds.left) row.scrollLeft += option.left - bounds.left;
+    else if (option.right > bounds.right) row.scrollLeft += option.right - bounds.right;
+  }, [value, widthsKey]);
   return (
     <div
+      ref={choices}
+      onKeyDown={event => moveChoiceFocus(event, ".segmented__btn")}
       className={className ? `segmented ${className}` : "segmented"}
       role={ariaLabel ? "group" : undefined}
       aria-label={ariaLabel}
@@ -145,10 +168,13 @@ export function Segmented<T extends string>({
             key={it.id}
             type="button"
             aria-pressed={value === it.id}
+            title={it.title}
+            disabled={it.disabled}
             aria-label={it.ariaLabel}
             className={`segmented__btn${counted ? " segmented__btn--counted" : ""}${value === it.id ? " is-active" : ""}`}
             onClick={() => onChange(it.id)}
           >
+            {it.icon && <span className="segmented__icon" aria-hidden="true">{it.icon}</span>}
             {counted ? (
               <>
                 <span className="segmented__label">{it.label}</span>

@@ -227,7 +227,7 @@ export function EmployeesPage() {
         title="Employees"
         icon={<Users size={16} />}
         iconColor="blue"
-        subtitle="Staff records for payroll and remuneration disclosure."
+        description="Staff records for payroll and remuneration disclosure."
         info={organizationVocabulary(society).societyLaw && !society.isMemberFunded
           ? <p>Societies Act s.36 requires a financial-statement note for all director remuneration and employees or contractors receiving at least $75,000. Employee/contractor names are optional and the regulation permits aggregate reporting. Payroll tax and employment-record retention are separate obligations.</p>
           : <p>The payroll source of truth for T4/T4A slips and employment-standards record retention.</p>}
@@ -343,7 +343,7 @@ export function EmployeesPage() {
               Keep remuneration, exemptions, and work status accurate here so year-end slips and
               disclosure thresholds stay consistent.
             </InspectorNote>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="First name"><input className="input" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} /></Field>
               <Field label="Last name"><input className="input" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></Field>
             </div>
@@ -394,7 +394,7 @@ export function EmployeesPage() {
                 Last day {formatDate(linkedEmployee.endDate)}{linkedEmployee.endReason ? ` · ${employmentEndReasonLabel(linkedEmployee.endReason)}` : ""}. Their payroll records are kept for six years.
               </InspectorNote>
             )}
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Annual salary" hint="Dollars"><input className="input" type="number" inputMode="decimal" min="0" step="0.01" value={form.annualSalaryDollars ?? ""} onChange={(e) => setForm({ ...form, annualSalaryDollars: e.target.value })} /></Field>
               <Field label="Hourly wage" hint="Dollars"><input className="input" type="number" inputMode="decimal" min="0" step="0.01" value={form.hourlyWageDollars ?? ""} onChange={(e) => setForm({ ...form, hourlyWageDollars: e.target.value })} /></Field>
             </div>

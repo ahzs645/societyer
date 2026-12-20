@@ -80,6 +80,8 @@ test("commitment preparation reaches editable tasks and rejects an invalid event
   await page.getByRole("button", { name: "New task", exact: true }).click();
   const createForm = page.getByRole("dialog").last();
   await createForm.getByRole("textbox", { name: "Title", exact: true }).fill("Keep this rejected task draft");
+  const linked = createForm.locator("details").filter({ has: page.locator("summary", { hasText: "Linked records" }) });
+  if (!await linked.evaluate(el => (el as HTMLDetailsElement).open)) await linked.locator("summary").click();
   await createForm.getByLabel("Event ID (optional)", { exact: true }).fill("unknown:unowned-source");
   await createForm.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.getByText("Could not save task", { exact: true })).toBeVisible();

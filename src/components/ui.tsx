@@ -1,3 +1,7 @@
+import { dialogFormEvents } from "../lib/dialogForm";
+import { mobileSidebarMediaQuery } from "../lib/breakpoints";
+import { useInterfaceMode } from "../hooks/useInterfaceMode";
+import { InfoPopover } from "./InfoPopover";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import { useMediaQuery } from "../lib/useSheetDrag";
 import { useKeyboardInsetTracking } from "../lib/useVisualViewportBottomInset";
@@ -236,6 +240,7 @@ export function Button({
 export function SettingsShell({
   title,
   description,
+  info,
   icon,
   iconColor,
   routeKey,
@@ -247,6 +252,7 @@ export function SettingsShell({
 }: {
   title: ReactNode;
   description?: ReactNode;
+  info?: ReactNode;
   /** Fallback icon when the registry has no entry for this route. */
   icon?: ReactNode;
   /** Fallback color when the registry has no entry for this route. */
@@ -259,6 +265,7 @@ export function SettingsShell({
   actions?: ReactNode;
   children: ReactNode;
 }) {
+  const simple = useInterfaceMode() === "simple";
   const location = useLocation();
   const identity = routeKey
     ? getRouteIdentity(routeKey)
@@ -295,15 +302,18 @@ export function SettingsShell({
     <div className="settings-shell">
       <div className="settings-shell__bar">
         <div className="settings-shell__main">
-          <h1 className="settings-shell__title">
+          <div className="settings-shell__title">
             {resolvedIcon && (
               <TintedIconTile tone={resolvedTone} size="md" className="settings-shell__icon">
                 {resolvedIcon}
               </TintedIconTile>
             )}
-            <span className="settings-shell__title-text">{displayTitle}</span>
-          </h1>
-          {description && <div className="settings-shell__description">{description}</div>}
+            <h1 className="settings-shell__title-text" style={{ font: "inherit", margin: 0 }}>{displayTitle}</h1>
+            {info ?? (simple && description && (
+              <InfoPopover label={`About ${typeof displayTitle === "string" ? displayTitle : "this page"}`}>{description}</InfoPopover>
+            ))}
+          </div>
+          {!simple && description && <div className="settings-shell__description">{description}</div>}
         </div>
         {tabs && tabs.length > 0 && (
           <div ref={tabListRef} className="settings-shell__tabs" role="tablist" aria-label="Settings sections" onKeyDown={onTabKeyDown}>
@@ -351,6 +361,7 @@ export function MenuSectionLabel({ children }: { children: ReactNode }) {
 }
 
 export function MenuRow({
+  id,
   icon,
   label,
   hint,
@@ -364,6 +375,7 @@ export function MenuRow({
   onMouseEnter,
   onClick,
 }: {
+  id?: string;
   icon?: ReactNode;
   label: ReactNode;
   hint?: ReactNode;
@@ -386,6 +398,7 @@ export function MenuRow({
   return (
     <button
       type="button"
+      id={id}
       role={role}
       aria-selected={ariaSelected}
       aria-disabled={disabled || undefined}
@@ -647,68 +660,47 @@ export function Drawer({
   // Standalone drawers keep their footer above the on-screen keyboard.
   useKeyboardInsetTracking(open);
 
-  // A layout effect, so the inspector drops `inert` from its panel in the
-  // same commit that portals the drawer into it. A passive effect left the
-  // new drawer inert for a frame: a focus or typing that landed then (a fast
-  // typist, an automated fill) went to the page behind and was lost.
+  // Keep the registration stable as typing changes the close guard. Releasing
+  // and activating it on every keystroke also clears the panel's back history.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const activate = inspector?.activate;
+  const deactivate = inspector?.deactivate;
+  const overlay = useMediaQuery(mobileSidebarMediaQuery);
   useLayoutEffect(() => {
-    if (!open || !inspector) return;
-    inspector.activate(panelId, onClose);
-    return () => inspector.deactivate(panelId);
-  }, [open, onClose, inspector, panelId]);
+    if (!open || !activate || !deactivate) return;
+    activate(panelId, () => closeRef.current());
+    return () => deactivate(panelId);
+  }, [open, activate, deactivate, panelId]);
 
-  if (!open) return null;
-  if (inspector?.portalTarget) {
-    return createPortal(
-      <InsideInspectorContext.Provider value>
-      <div
-        className={`inspector-panel${size === "wide" ? " inspector-panel--wide" : ""}${className ? ` ${className}` : ""}`}
-        role="dialog"
-        aria-labelledby={titleId}
-        ref={dialogRef}
-        tabIndex={-1}
-      >
-        <div className="drawer__head inspector-panel__head">
-          {header ? <div id={titleId}>{header}</div> : <h2 className="drawer__title" id={titleId}>{title}</h2>}
-          <div style={{ flex: 1 }} />
-          {headerActions}
-          <button className="btn btn--ghost btn--icon drawer__close" onClick={onClose} aria-label="Close drawer">
-            <X />
-          </button>
-        </div>
-        <div className={`drawer__body inspector-panel__body${bodyClassName ? ` ${bodyClassName}` : ""}`}>{children}</div>
-        {footer && <div className={`drawer__footer inspector-panel__footer${footerClassName ? ` ${footerClassName}` : ""}`}>{footer}</div>}
+  if (!open || (inspector && !inspector.portalTarget)) return null;
+  const base = inspector ? "inspector-panel" : "drawer";
+  const panel = (
+    <div
+      className={`${base}${size === "wide" ? ` ${base}--wide` : ""}${className ? ` ${className}` : ""}`}
+      role="dialog"
+      aria-modal={!inspector || overlay || undefined}
+      aria-labelledby={titleId}
+      ref={dialogRef}
+      tabIndex={-1}
+      {...dialogFormEvents}
+    >
+      <div className={inspector ? "drawer__head inspector-panel__head" : "drawer__head"}>
+        {header ? <div id={titleId}>{header}</div> : <h2 className="drawer__title" id={titleId}>{title}</h2>}
+        <div style={{ flex: 1 }} />
+        {headerActions}
+        <button type="button" className="btn btn--ghost btn--icon drawer__close" onClick={onClose} aria-label="Close drawer">
+          <X />
+        </button>
       </div>
-      </InsideInspectorContext.Provider>,
-      inspector.portalTarget,
-    );
-  }
-  if (inspector) return null;
-
-  return (
-    <>
-      <div className="drawer-backdrop" onClick={onClose} />
-      <div
-        className={`drawer${size === "wide" ? " drawer--wide" : ""}${className ? ` ${className}` : ""}`}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        ref={dialogRef}
-        tabIndex={-1}
-      >
-        <div className="drawer__head">
-          {header ? <div id={titleId}>{header}</div> : <h2 className="drawer__title" id={titleId}>{title}</h2>}
-          <div style={{ flex: 1 }} />
-          {headerActions}
-          <button className="btn btn--ghost btn--icon drawer__close" onClick={onClose} aria-label="Close drawer">
-            <X />
-          </button>
-        </div>
-        <div className={`drawer__body${bodyClassName ? ` ${bodyClassName}` : ""}`}>{children}</div>
-        {footer && <div className={`drawer__footer${footerClassName ? ` ${footerClassName}` : ""}`}>{footer}</div>}
-      </div>
-    </>
+      <div className={`drawer__body${inspector ? " inspector-panel__body" : ""}${bodyClassName ? ` ${bodyClassName}` : ""}`}>{children}</div>
+      {footer && <div className={`drawer__footer${inspector ? " inspector-panel__footer" : ""}${footerClassName ? ` ${footerClassName}` : ""}`}>{footer}</div>}
+    </div>
   );
+  if (inspector?.portalTarget) {
+    return createPortal(<InsideInspectorContext.Provider value>{panel}</InsideInspectorContext.Provider>, inspector.portalTarget);
+  }
+  return <><div className="drawer-backdrop" onClick={onClose} />{panel}</>;
 }
 
 export function Field({

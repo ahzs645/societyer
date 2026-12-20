@@ -47,7 +47,7 @@ export function InvestmentsPage() {
         title="Investments"
         icon={<TrendingUp size={16} />}
         iconColor="green"
-        subtitle="Reserves held in GICs, term deposits, savings and investment accounts."
+        description="Reserves held in GICs, term deposits, savings and investment accounts."
         info={
           <p>
             Record each holding with its principal, rate and term. Interest accrues day by day on an actual/365 basis, and reminders land on the Deadlines page 30 and 7 days before a holding matures.

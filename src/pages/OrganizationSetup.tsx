@@ -89,13 +89,13 @@ export function OrganizationSetupPage() {
           subtitle={stage}
           actions={<button type="button" className="btn-action" aria-haspopup="dialog" onClick={() => setActGuidanceOpen(true)}>Act guidance</button>}
           info={<>
-            <p>Each step is checked against your records, so it's done when the record exists. Steps that don't apply can be crossed out with a reason, and anything can be put off for later.</p>
+            <p>Steps finish automatically when the records exist. Defer a step or give a reason to skip it.</p>
             <p>Societyer never files anything for you. You file with {registry} yourself, then record it here.</p>
           </>}
         />
         {welcome && (
           <Banner tone="success" title="Your workspace is ready. Here's what to do next." onDismiss={dismissWelcome} className="setup-welcome">
-            Start with the next step below. Steps finish on their own when the records exist, and you can come back any time from Setup in the sidebar.
+            Setup updates from your saved records. You can return any time.
           </Banner>
         )}
         {!progress ? (

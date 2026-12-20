@@ -1,3 +1,4 @@
+import { Tabs } from "@/components/primitives";
 import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -19,7 +20,13 @@ export function CommerceReportEditor({ definition, onChange, societyId }: { soci
   const patchFilter = (patch: Partial<CommerceReportDefinition["filters"]>) => change({ filters: { ...definition.filters, ...patch } });
   const addMetric = () => { let key = `metric${definition.metrics.length + 1}`; while (columns.some((column) => column.key === key)) key += "x"; const metric: CommerceMetric = { key, label: "Calculated metric", expression: numeric[0]?.key ?? "0", type: "number" }; change({ metrics: [...definition.metrics, metric], columns: [...definition.columns, { key, label: metric.label, visible: true, width: 1 }] }); };
   return <div className="commerce-report-editor">
-    <div role="tablist" aria-label="Report designer" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 16 }}>{["filters", "columns", "metrics", "charts", "sections"].map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={`btn btn--sm${tab === value ? " btn--accent" : ""}`} onClick={() => setTab(value)}>{value[0].toUpperCase() + value.slice(1)}</button>)}</div>
+    <Tabs<string>
+      tabRoles
+      ariaLabel="Report designer"
+      value={tab}
+      onChange={setTab}
+      items={["filters", "columns", "metrics", "charts", "sections"].map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) }))}
+    />
     <div role="tabpanel" aria-label={`${tab} designer`}>
       {tab === "filters" && <div className="form-stack"><div style={fieldStyle}>
         <Field label="Report name"><input className="input" value={definition.name} onChange={(event) => change({ name: event.target.value })} /></Field>

@@ -147,7 +147,7 @@ export function CertificateRegisterPage() {
         title="Certificate register"
         icon={<ScrollText size={16} />}
         iconColor="purple"
-        subtitle="Physical share certificates issued, with outstanding shares by class on any date."
+        description="Physical share certificates issued, with outstanding shares by class on any date."
         info={
           <p>
             Each certificate records its holder, class, shares and issue date. Cancel a certificate when it's returned;

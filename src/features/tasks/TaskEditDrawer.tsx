@@ -1,3 +1,4 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
 /** One staged, recoverable task editor for the register and global create action. */
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/convexApi";
@@ -8,12 +9,13 @@ import { newTaskChecklistId, normalizeTaskChecklist, type TaskChecklistItem } fr
 import { Drawer } from "../../components/ui";
 import { Modal, useConfirm } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
+import { useInterfaceMode } from "../../hooks/useInterfaceMode";
 import { useCurrentUserId } from "../../hooks/useCurrentUser";
 import { usePermissionedMutation } from "../../hooks/usePermissionedMutation";
 import { MeetingDraftRecovery, MeetingDraftScopeContext, useMeetingDraftScope } from "../meetings/useMeetingDraft";
 import { useMeetingFormDraft } from "../meetings/useMeetingFormDraft";
 import { meetingDraftIdentityKey } from "../meetings/lib/meetingDraftStore";
-import { useDirtyCloseGuard } from "../meetings/lib/useDirtyCloseGuard";
+import { useDirtyCloseGuard } from "../../hooks/useDirtyCloseGuard";
 import { TaskFormFields, makeTaskFormDefaults, type TaskFormData, type TaskFormInitialValues, type TaskFormValue } from "./TaskFormFields";
 import { TaskChecklist } from "./TaskChecklist";
 import { TaskAttachments } from "./TaskAttachments";
@@ -61,6 +63,7 @@ function isDraft(value: unknown): value is Draft {
     && Array.isArray(row.checklist) && row.checklist.every((item) => item && typeof item.id === "string" && typeof item.title === "string" && typeof item.done === "boolean");
 }
 function TaskEditor({ task, societyId, data, canManage, initialValues, presentation = "drawer", onClose, onCreated, onPromote, onOpenTask }: Props) {
+  const advanced = useInterfaceMode() === "advanced";
   const update = usePermissionedMutation(api.tasks.update, canManage);
   const create = usePermissionedMutation(api.tasks.create, canManage);
   const remove = usePermissionedMutation(api.tasks.remove, canManage);
@@ -154,17 +157,17 @@ function TaskEditor({ task, societyId, data, canManage, initialValues, presentat
   };
 
   const title = task ? (canManage ? "Edit task" : "View task") : "New task";
-  const footer = <>
+  const footer = !canManage ? <button type="button" className="btn" onClick={guardedClose}>Close</button> : <>
     {task && <button type="button" className="btn btn--danger" style={{ marginRight: "auto" }} disabled={!canManage || saving} onClick={() => void deleteTask()}>Delete</button>}
     <button type="button" className="btn" onClick={guardedClose} disabled={saving}>Cancel</button>
-    <button type="button" className="btn btn--accent" onClick={() => void save()} disabled={!canManage || saving || !form?.title.trim()}>
+    <button type="button" className="btn btn--accent" {...recordSaveShortcut} onClick={() => void save()} disabled={!canManage || saving || !form?.title.trim()}>
       {saving ? "Saving…" : task ? "Save" : "Create"}
     </button>
   </>;
   const content = form && <>
     <MeetingDraftRecovery draft={state.recovery} label="task" recordLabel="task" disabled={!canManage || dirty || saving} onRestore={controller.restore}
       recoveryNotice={task ? "A restored draft is tied to the version of this task it was started from. If the task has changed since, saving it will be refused; discard the recovery copy and make your edits on the latest version instead." : undefined} />
-    <p className="muted" role="status">Fields and checklist changes are saved together when you choose {task ? "Save" : "Create"}. Unsaved edits are recoverable here when the draft-saved message is shown.</p>
+    {advanced && canManage && <p className="muted">Choose {task ? "Save" : "Create"} to save the task and its checklist together.</p>}
     {task && <TaskStateBanner task={{ ...task, status: form.status, dueDate: form.dueDate }} canManage={canManage && !saving}
       onReopen={() => patch({ status: "Todo" })}
       onRescheduleToday={() => patch({ dueDate: isoDay(startOfToday()) })} />}

@@ -26,11 +26,11 @@
 .bill-lines__grid { display: flex; flex-direction: column; gap: token(s-2); }
 .bill-lines__row {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(96px, 0.7fr) 32px;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(96px, 0.7fr) token('control-h-action');
   gap: token(s-2);
   align-items: center;
 }
-.bill-lines__row--funds { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(96px, 0.7fr) 32px; }
+.bill-lines__row--funds { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(96px, 0.7fr) token('control-h-action'); }
 // Tags sit under the line's fields, left of the remove column.
 .bill-lines__tags,
 .bill-lines__tax,
@@ -62,7 +62,7 @@
 // each line stacks its fields, with the remove button beside the account.
 @mixin bill-lines-stacked {
   .bill-lines__row,
-  .bill-lines__row--funds { grid-template-columns: minmax(0, 1fr) 32px; }
+  .bill-lines__row--funds { grid-template-columns: minmax(0, 1fr) token('control-h-action'); }
   .bill-lines__row > :nth-child(n + 2):not(.bill-lines__remove-cell) { grid-column: 1; }
   .bill-lines__row > .bill-lines__remove-cell { grid-column: 2; grid-row: 1; }
   .bill-lines__row--head { display: none; }
@@ -196,8 +196,16 @@
 // line when they fit. When they don't, the name keeps the line and the amount
 // and status wrap below it, the amount still at the right, instead of the name
 // being cut to "Harbour J…".
+// WebKit clamps descendants of a line-clamped flex title, cutting off
+// currency decimals or a wrapped status. Limit only the vendor text.
+.record-phone-card__title:has(> .bill-card__head) {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+}
 .bill-card__head {
   display: flex;
+  justify-content: flex-end;
   flex-wrap: wrap;
   align-items: center;
   gap: 2px token(s-2);

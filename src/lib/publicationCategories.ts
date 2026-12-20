@@ -1,5 +1,6 @@
 /** Human labels for transparency publication categories (stored as codes). */
 export const PUBLICATION_CATEGORY_LABELS: Record<string, string> = {
+  Minutes: "Approved minutes",
   AnnualReport: "Annual report",
   Bylaws: "Bylaws",
   AGM: "AGM materials",

@@ -1,3 +1,4 @@
+import { ContextHelp } from "@/components/ContextHelp";
 import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 /**
  * "Recordings and transcripts": the one place to bring a meeting's recording
@@ -139,7 +140,7 @@ function ConnectedMeetingSources({ societyId, meetingId, canDraft, canReadTransc
         if (parsed && canReadTranscript) {
           setTimedOffer({ ...parsed, sourceName: file.name });
           setMessage("Saved. It has timings: open it as the meeting transcript below.");
-        } else setMessage(canDraft ? "Saved and its text imported. Choose Use for minutes on its row to make it the meeting transcript." : "Saved and its text imported.");
+        } else setMessage(canDraft ? "Saved and its text imported. Choose Use as transcript on its row to make it the meeting transcript." : "Saved and its text imported.");
       } else {
         setMessage(whisperX || speech?.configured
           ? "Recording saved. Choose Transcribe on its row to turn it into a transcript."
@@ -259,7 +260,9 @@ function ConnectedMeetingSources({ societyId, meetingId, canDraft, canReadTransc
     </div>
     <div className="card__body meeting-files__body">
       <p className="muted meeting-files__intro">
-        Drop a recording or a transcript file (VTT, SRT, SBV, Whisper JSON or ZIP, TXT) here, up to 500 MB. Files stay in private Microsoft storage; only meeting editors see them.
+        Drop a recording or transcript up to 500 MB.{" "}
+        <ContextHelp label="Supported transcript formats">Transcript formats include VTT, SRT, SBV, Whisper JSON or ZIP, and TXT.</ContextHelp>{" "}
+        Only meeting editors can access files in private Microsoft storage.
         {processorNote && <> {processorNote}</>}
         {processorNote && !whisperX && !speech?.configured && <> <a className="text-link" href={PIPELINE_DOC_URL} target="_blank" rel="noreferrer">How meeting files become minutes</a></>}
       </p>
@@ -303,7 +306,7 @@ const ACTION_LABELS: Record<FileAction, string> = {
   reviewTranscription: "Review",
   useTranscription: "Use transcript",
   readText: "Read",
-  useText: "Use for minutes",
+  useText: "Use as transcript",
   preview: "Preview",
   download: "Download",
   cancelUpload: "Cancel upload",

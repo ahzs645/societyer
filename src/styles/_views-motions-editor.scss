@@ -138,17 +138,46 @@
   margin-left: auto;
 }
 
-.motion-backlog__composer {
-  padding: token('s-4');
-  border: 1px solid token('border');
-  border-radius: token('r-md');
-  background: token('bg-subtle');
+.motion-form {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
 }
 
-.motion-backlog__composer-actions {
+.motion-tag-field {
   display: flex;
   flex-wrap: wrap;
   gap: token('s-2');
+
+  > .btn { max-width: 100%; }
+  > .btn span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}
+
+.motion-tag-field__add {
+  display: flex;
+  gap: token('s-2');
+  flex: 1 0 100%;
+  min-width: 0;
+
+  .input { flex: 1; min-width: 0; }
+}
+
+.motion-tag-field--inline {
+  gap: token('s-1');
+
+  .motion-tag-field__add { flex: 1 0 min(100%, 7rem); gap: token('s-1'); }
+}
+
+.motion-tag-field__label {
+  @include flex-center;
+  min-width: 0;
+
+  .badge {
+    display: inline-block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 .motion-backlog__item p {

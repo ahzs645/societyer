@@ -211,7 +211,7 @@ export function PortfolioPage() {
         title="Portfolio"
         icon={<Layers size={16} />}
         iconColor="purple"
-        subtitle="Every entity you manage and what's due across them."
+        description="Every entity you manage and what's due across them."
       />
 
       {/* Firm summary */}

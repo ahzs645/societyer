@@ -5,7 +5,7 @@
 
 .payouts-page > .stat-grid { margin-bottom: token(s-4); }
 .payouts-page > .card { margin-bottom: token(s-4); }
-.payouts-page > .tabs { margin-bottom: token(s-3); }
+.payouts-page > .tabs { margin-bottom: token(s-4); }
 
 .payout-items { font-size: token(fs-xs); }
 .payout-items--list { margin: token(s-1) 0 0; padding-left: token(s-4); }
@@ -48,12 +48,12 @@
 .payout-match__label { font-size: token(fs-xs); color: token(text-tertiary); text-transform: uppercase; letter-spacing: 0.04em; }
 .payout-match__title { font-weight: token(fw-medium); color: token(text-primary); }
 .payout-match__verdict { display: flex; flex-direction: column; align-items: flex-start; gap: token(s-1); }
-.payout-match__actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: token(s-1); }
+.payout-match__actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: token(s-2); }
 
 @media (max-width: 720px) {
   .payout-match { grid-template-columns: minmax(0, 1fr); gap: token(s-2); }
 }
 
 @media (pointer: coarse) {
-  .payout-preview summary { min-block-size: 44px; align-content: center; }
+  .payout-preview summary { min-block-size: token(tap-target); align-content: center; }
 }

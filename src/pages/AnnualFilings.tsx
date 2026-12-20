@@ -1,3 +1,4 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation } from "convex/react";
@@ -5,7 +6,7 @@ import { api } from "@/lib/convexApi";
 import { useSociety } from "../hooks/useSociety";
 import { usePermissions } from "../hooks/usePermissions";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Drawer, Field } from "../components/ui";
+import { Field } from "../components/ui";
 import { DatePicker } from "../components/DatePicker";
 import { Plus, CalendarCheck, Trash2 } from "lucide-react";
 import { useToast } from "../components/Toast";
@@ -243,7 +244,7 @@ export function AnnualFilingsPage() {
         title="Annual filings"
         icon={<CalendarCheck size={16} />}
         iconColor="green"
-        subtitle="Which annual filings are done, by jurisdiction and year."
+        description="Which annual filings are done, by jurisdiction and year."
         info={
           <>
             <p>
@@ -313,20 +314,12 @@ export function AnnualFilingsPage() {
         )}
       />
 
-      <Drawer
+      <RecordFormDrawer
         open={open}
         onClose={() => setOpen(false)}
         title={form?.id ? "Edit filing" : "Add filing"}
-        footer={
-          <>
-            <button className="btn" onClick={() => setOpen(false)}>
-              Cancel
-            </button>
-            <button className="btn btn--accent" onClick={save} disabled={saving || !canEdit}>
-              {saving ? "Saving…" : "Save"}
-            </button>
-          </>
-        }
+        draft={form}
+        onSave={save} pending={saving} disabled={!canEdit}
       >
         {form && (
           <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
@@ -400,7 +393,7 @@ export function AnnualFilingsPage() {
             </Field>
           </fieldset>
         )}
-      </Drawer>
+      </RecordFormDrawer>
     </div>
   );
 }

@@ -423,6 +423,7 @@ export function AgreementDetailPage() {
 
       {initialForm && (
         <AgreementFormDrawer
+          key={agreement._id}
           open={editing}
           title="Edit agreement"
           societyId={society._id}

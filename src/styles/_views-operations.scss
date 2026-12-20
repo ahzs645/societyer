@@ -162,13 +162,14 @@
 /* Users & access on phones: one role at a time, one row per module. */
 .role-access__picker {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   padding: 0 16px 12px;
   border-bottom: 1px solid token('border-color-light');
 
   /* All five roles fit on a 390px screen without scrolling. */
   .segmented { align-self: stretch; }
-  .segmented__btn { flex: 1 1 0; min-width: 0; min-height: 36px; padding-inline: 4px; }
+  .segmented__btn { flex: 1 0 auto; padding-inline: 4px; font-size: token('fs-xs'); }
 }
 .role-access__holders {
   margin: 0;
@@ -239,7 +240,7 @@
   padding: 12px 16px;
   font-size: token('fs-sm');
 
-  .btn-action { min-height: 36px; }
+  .btn-action { min-height: token('control-h-action'); }
 }
 
 /* "Compare all roles": the role-by-module grid in a sheet. */
@@ -312,7 +313,7 @@
     > .field { margin: 0; }
     > .change-log-filters__toggle, > .change-log-filters__clear { grid-column: 1 / -1; }
   }
-  .change-log-filters__toggle, .change-log__more .btn { min-height: 44px; }
+  .change-log-filters__toggle, .change-log__more .btn { min-height: token('control-h-action'); }
 }
 
 // Finance seats: what a role can and cannot do (invite and edit drawers), and the access review button.
@@ -339,5 +340,5 @@
   gap: token(s-2);
 }
 @media (max-width: 560px) {
-  .books-access > .btn, .users-card__actions .btn { min-height: 44px; }
+  .books-access > .btn, .users-card__actions .btn { min-height: token('control-h-action'); }
 }

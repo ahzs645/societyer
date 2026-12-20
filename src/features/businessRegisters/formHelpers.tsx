@@ -49,9 +49,9 @@ export function MoneyField({
   );
 }
 
-/** Two or three fields side by side on wide drawers, stacked on phones. */
-export function FieldRow({ children }: { children: ReactNode }) {
-  return <div className="register-field-row">{children}</div>;
+/** Only pair short, related fields on phones. */
+export function FieldRow({ children, mobilePair = false }: { children: ReactNode; mobilePair?: boolean }) {
+  return <div className={mobilePair ? "register-field-row mobile-pair" : "register-field-row"}>{children}</div>;
 }
 
 /**

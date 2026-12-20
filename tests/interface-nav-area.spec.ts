@@ -91,3 +91,24 @@ test("the cash-flow Sankey reads by hover, selection and table", async ({ page }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 });
+
+test("the most recent area wins during a pending page transition", async ({ page }) => {
+  await page.goto("/demo/app");
+  await openNavigation(page);
+  const areas = page.getByRole("radiogroup", { name: "Workspace area", exact: true });
+  await expect(areas.getByRole("radio", { name: "All", exact: true })).toBeChecked();
+  // Deliver both choices before the first route has time to finish rendering.
+  await areas.evaluate(group => {
+    const buttons = Array.from(group.querySelectorAll("button"));
+    buttons.find(button => button.textContent === "Finance")!.click();
+    buttons.find(button => button.textContent === "Governance")!.click();
+  });
+  await expect(page).toHaveURL(/\/demo\/app$/);
+  if (page.viewportSize()!.width < 980) {
+    // The route change closes the phone drawer after the URL updates.
+    await expect(page.locator(".app-shell")).not.toHaveClass(/is-mobile-nav-open/);
+    await openNavigation(page);
+  }
+  await expect(areas.getByRole("radio", { name: "Governance", exact: true })).toBeChecked();
+  await expect(page.locator(".sidebar").getByRole("button", { name: "Meetings", exact: true })).toBeVisible();
+});

@@ -30,7 +30,7 @@ export function LibraryPage() {
         title="Library"
         icon={<BookOpen size={16} />}
         iconColor="purple"
-        subtitle="Handbooks, policies, governance documents and meeting packets."
+        description="Handbooks, policies, governance documents and meeting packets."
         actions={<Link className="btn-action" to="/app/documents"><FolderOpen size={12} /> All documents</Link>}
       />
 

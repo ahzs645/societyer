@@ -1,3 +1,4 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { useEffect, useState } from "react";
 import { useQuery } from "convex/react";
 import { useConfirm } from "../components/Modal";
@@ -6,7 +7,7 @@ import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { api } from "@/lib/convexApi";
 import { useSociety } from "../hooks/useSociety";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Drawer, Field, Badge } from "../components/ui";
+import { Field, Badge } from "../components/ui";
 import { Select } from "../components/Select";
 import { Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { formatDate } from "../lib/format";
@@ -87,7 +88,7 @@ export function PipaTrainingPage() {
         title={bcPrivacy ? "PIPA training" : "Privacy training"}
         icon={<ShieldCheck size={16} />}
         iconColor="green"
-        subtitle="Privacy and anti-spam training for directors, staff and volunteers."
+        description="Privacy and anti-spam training for directors, staff and volunteers."
         info={bcPrivacy
           ? <p>Training records for BC's Personal Information Protection Act (PIPA) and Canada's anti-spam law (CASL). Set refresher dates from the roles, risks and organizational policy; annual renewal is an optional practice.</p>
           : <p>Privacy and Canada's anti-spam law (CASL) training records. Confirm the applicable rules and set refresher dates from the roles, risks and organizational policy; annual renewal is an optional practice.</p>}
@@ -174,11 +175,12 @@ export function PipaTrainingPage() {
         </div>
       )}
 
-      <Drawer
+      <RecordFormDrawer
         open={open && canWrite}
         onClose={() => setOpen(false)}
         title="Log training"
-        footer={<><button className="btn" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn--accent" onClick={save} disabled={!canWrite}>Save</button></>}
+        draft={form}
+        onSave={save} disabled={!canWrite}
       >
         {form && (
           <div>
@@ -194,7 +196,7 @@ export function PipaTrainingPage() {
                   options={[{ value: "PIPA", label: "PIPA" }, { value: "CASL", label: "CASL" }, { value: "Privacy-refresh", label: "Privacy-refresh" }]} />
               </Field>
             </div>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Completed"><DatePicker value={form.completedAtISO} onChange={(value) => setForm({ ...form, completedAtISO: value })} /></Field>
               <Field label="Next due"><DatePicker value={form.nextDueAtISO ?? ""} onChange={(value) => setForm({ ...form, nextDueAtISO: value })} /></Field>
             </div>
@@ -202,7 +204,7 @@ export function PipaTrainingPage() {
             <Field label="Notes"><MarkdownEditor rows={4} value={form.notes ?? ""} onChange={(markdown) => setForm({ ...form, notes: markdown })} /></Field>
           </div>
         )}
-      </Drawer>
+      </RecordFormDrawer>
     </div>
   );
 }

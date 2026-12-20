@@ -64,7 +64,7 @@ export function BudgetSummaryCard({ societyId, year, today, basis, currency, fis
           </div>
         ) : report.budgetLineCount === 0 ? (
           <div className="overview-card__empty">
-            <p className="muted">No budget for FY {year?.label}. A budget lets this card show how the year is going against plan.</p>
+            <p className="muted">No budget for FY {year?.label}.</p>
             <Link className="btn btn--sm" to="/app/financials/budgets">Set a budget</Link>
           </div>
         ) : (

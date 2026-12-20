@@ -1,3 +1,4 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { useState } from "react";
 import { useQuery } from "convex/react";
@@ -160,7 +161,7 @@ export function WrittenResolutionsPage() {
         title="Written resolutions"
         icon={<PenLine size={16} />}
         iconColor="purple"
-        subtitle={vocab.isCorporation
+        description={vocab.isCorporation
           ? "Directors' and shareholders' resolutions passed in writing instead of at a meeting."
           : vocab.societyLaw
             ? "Members' resolutions passed in writing instead of at a meeting."
@@ -251,11 +252,14 @@ export function WrittenResolutionsPage() {
         </RecordTableScope>
       ) : null}
 
-      <Drawer
+      <RecordFormDrawer
         open={open && canWrite}
         onClose={() => setOpen(false)}
         title="New written resolution"
-        footer={<><button className="btn" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn--accent" disabled={!canWrite || !preview || !form?.authorityReviewed} onClick={save}>Record circulation</button></>}
+        draft={form}
+        onSave={save} disabled={!canWrite || !preview || !form?.authorityReviewed}
+        saveLabel="Record circulation"
+        allowShortcut={false}
       >
         {form && (
           <div>
@@ -294,7 +298,7 @@ export function WrittenResolutionsPage() {
             <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={form.authorityReviewed} onChange={(e) => setForm({ ...form, authorityReviewed: e.target.checked })} />I reviewed the decision rule, legal electorate and any separate class, conflict or annual waiver requirements.</label>
           </div>
         )}
-      </Drawer>
+      </RecordFormDrawer>
       <Drawer open={!!consent && canWrite} onClose={() => setConsent(null)} title="Record consent evidence" footer={<><button className="btn" onClick={() => setConsent(null)}>Cancel</button><button className="btn btn--accent" disabled={!consent?.electorKey || !consent?.evidence?.trim() || !consent?.signedAtLocal || (consent?.vote !== undefined && !consent?.vote)} onClick={async () => {
         try { await sign({ id: consent.record._id, electorKey: consent.electorKey, consentEvidence: consent.evidence, signedAtISO: actualTimestamp(consent.signedAtLocal), ...(consent.vote ? { vote: consent.vote } : {}) }); setConsent(null); toast.success(consent.vote ? "Vote evidence and its actual time recorded." : "Consent evidence and its actual date recorded."); } catch (error) { toast.error(error instanceof Error ? error.message : "Unable to record consent."); }
       }}>{consent?.vote !== undefined ? "Record vote" : "Record consent"}</button></>}>

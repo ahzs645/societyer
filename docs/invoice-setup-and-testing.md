@@ -13,7 +13,7 @@ Saving a card method or HTTPS payment URL prints receiving information; it does 
 
 ## Branding and custom designs
 
-Open **Invoices → Setup → Templates**, start from the gallery or **New template**, and use the designer's Branding section:
+Open **Invoices → More views → Templates**, start from the gallery or **New template**, and use the designer's Branding section:
 
 - **Import Brandkit** accepts a Brandkit ZIP or JSON profile with the logo and colors. Save the branded template as the default to use that brand in the gallery and on new documents. See [Brandkit imports](brandkit-imports.md) for supported geometry and font mappings.
 - **Upload custom logo** accepts PNG or JPEG files up to 175 KB, with at most 4096 pixels per side and 12 megapixels. The image is embedded in the template and copied to invoices, so it does not require a separate image-hosting service. A custom logo overrides the selected Brandkit logo while retaining the chosen document palette and typography. Remove the custom logo to restore the underlying brand or society logo.

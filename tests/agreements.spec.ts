@@ -96,6 +96,8 @@ test("create, edit, renew and terminate an agreement", async ({ page }) => {
   await drawer.getByLabel("Value", { exact: true }).fill("2400");
   await pickDate(page, "End date", iso(60));
   await drawer.getByLabel("Renewal notice (days)").fill("30");
+  const reporting = drawer.locator("details").filter({ hasText: "Deliverables and reporting" });
+  if (!(await reporting.evaluate(node => node.hasAttribute("open")))) await reporting.locator("summary").click();
   await drawer.getByRole("button", { name: "Add reporting obligation" }).click();
   await drawer.getByLabel("Report 1", { exact: true }).fill("Annual use report to the landlord");
   await drawer.getByRole("button", { name: "Save agreement" }).click();

@@ -170,8 +170,8 @@ test("closing a confirm by Esc or Cancel returns focus to the control that opene
   await runRowAction(row, "Delete filing");
   const confirm = page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Cancel" }) }).last();
   await expect(confirm).toBeVisible();
-  // The confirm opens on its action, not on the header Close button.
-  await expect(confirm.locator(".modal__foot .btn").last()).toBeFocused();
+  // An extra Enter must not confirm deletion.
+  await expect(confirm.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(confirm).toBeHidden();
   await expect(del).toBeFocused();

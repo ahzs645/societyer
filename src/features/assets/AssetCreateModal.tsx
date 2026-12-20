@@ -1,3 +1,5 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { useDirtyCloseGuard } from "../../hooks/useDirtyCloseGuard";
 import { useEffect, useState } from "react";
 import { usePermissions } from "@/hooks/usePermissions";
 import { usePermissionedMutation } from "@/hooks/usePermissionedMutation";
@@ -5,7 +7,7 @@ import { api } from "@/lib/convexApi";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Modal } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
-import { normalizeAssetForm } from "./assetUtils";
+import { nextAssetTag, normalizeAssetForm } from "./assetUtils";
 import {
   AssetFormFields,
   makeAssetFormDefaults,
@@ -39,25 +41,25 @@ function AssetCreateModalForm({
   const toast = useToast();
   const data = useAssetFormData(societyId);
 
-  const [form, setForm] = useState<AssetFormValue>(() =>
+  const [initial, setInitial] = useState<AssetFormValue>(() =>
     makeAssetFormDefaults(initialValues, data.assets),
   );
   const [saving, setSaving] = useState(false);
 
-  // Reset the form whenever the modal is reopened. Recompute the next asset
-  // tag from the latest asset list so it reflects assets created elsewhere in
-  // the meantime. Deps deliberately exclude `initialValues` — most callers
-  // pass a new object each render, which would wipe edits during typing.
+  // This form unmounts on close. Resolve a delayed next tag once, without
+  // replacing text or an explicit tag the user entered while records loaded.
+  const [changes, setChanges] = useState<Partial<AssetFormValue>>({});
+  const form = { ...initial, ...changes };
   useEffect(() => {
-    if (open) {
-      setForm(makeAssetFormDefaults(initialValues, data.assets));
-      setSaving(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, data.assets]);
+    if (!data.assets || initial.assetTag || initialValues?.assetTag != null) return;
+    setInitial(prev => ({ ...prev, assetTag: nextAssetTag(data.assets!) }));
+  }, [data.assets, initial.assetTag, initialValues?.assetTag]);
+  const dirty = (Object.keys(changes) as (keyof AssetFormValue)[]).some(key => changes[key] !== initial[key]);
+  const discard = useDirtyCloseGuard(dirty, onClose, "asset details");
+  const close = () => { if (!saving) void discard(); };
 
   const save = async () => {
-    if (!open || !canCreate) return;
+    if (!open || !canCreate || saving) return;
     const payload = normalizeAssetForm(form);
     if (!payload.assetTag || !payload.name) {
       toast.error("Asset tag and name are required");
@@ -79,15 +81,15 @@ function AssetCreateModalForm({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={close}
       title="New asset"
       size="lg"
       footer={
         <>
-          <button className="btn" onClick={onClose} disabled={saving}>
+          <button className="btn" onClick={close} disabled={saving}>
             Cancel
           </button>
-          <button className="btn btn--accent" onClick={save} disabled={!canCreate || saving}>
+          <button className="btn btn--accent" {...recordSaveShortcut} onClick={save} disabled={!canCreate || saving}>
             {saving ? "Creating…" : "Create"}
           </button>
         </>
@@ -95,7 +97,7 @@ function AssetCreateModalForm({
     >
       <AssetFormFields
         value={form}
-        onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
+        onChange={(patch) => setChanges((prev) => ({ ...prev, ...patch }))}
         data={data}
       />
     </Modal>

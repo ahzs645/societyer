@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { usePickerPosition } from "../lib/usePickerPosition";
 import { createPortal } from "react-dom";
 import { Calendar as CalIcon, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { bottomSheetMediaQuery } from "../lib/breakpoints";
@@ -130,7 +131,6 @@ export function DatePicker({
   const [focusDate, setFocusDate] = useState<Date | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popRef = useDialogFocus<HTMLDivElement>(open, () => setOpen(false), ".calendar__cell.is-active:not(:disabled)");
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   // Phones render the calendar as a viewport-pinned bottom sheet (same pattern
   // as Select/Menu) instead of an anchor-positioned popover.
   const [isBottomSheet, setIsBottomSheet] = useState(
@@ -193,76 +193,24 @@ export function DatePicker({
     if (open && !quick) popRef.current?.querySelector<HTMLElement>(".calendar__cell.is-active:not(:disabled)")?.focus({ preventScroll: true });
   }, [open, focusDate, quick, popRef]);
 
-  useLayoutEffect(() => {
-    if (!open) return;
-    if (isBottomSheet) {
-      setPos(null);
-      return;
-    }
-    if (!triggerRef.current) return;
-    const r = triggerRef.current.getBoundingClientRect();
-    setPos({ top: r.bottom + 4, left: r.left });
-  }, [open, isBottomSheet]);
-
-  // Once the portal has rendered we know its real size — flip above the anchor
-  // when it doesn't fit below, and clamp inside the viewport so the popover
-  // never hangs off the right/bottom edge (matches Select's behavior).
-  useLayoutEffect(() => {
-    if (isBottomSheet || !open || !pos || !popRef.current || !triggerRef.current) return;
-    const anchor = triggerRef.current.getBoundingClientRect();
-    const rect = popRef.current.getBoundingClientRect();
-    const below = anchor.bottom + 4;
-    const top =
-      below + rect.height <= window.innerHeight - 8
-        ? below
-        : Math.max(8, anchor.top - rect.height - 4);
-    const left = Math.min(
-      Math.max(8, anchor.left),
-      Math.max(8, window.innerWidth - rect.width - 8),
-    );
-    if (Math.abs(top - pos.top) > 0.5 || Math.abs(left - pos.left) > 0.5) {
-      setPos({ top, left });
-    }
-  }, [open, pos, quick, isBottomSheet]);
+  const position = usePickerPosition({
+    open: open && !isBottomSheet, trigger: triggerRef, panel: popRef,
+    onAnchorLost: () => setOpen(false),
+  });
 
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
       const t = e.target as Node;
-      if (triggerRef.current?.contains(t)) return;
+      if (!layer.isTop() || triggerRef.current?.contains(t)) return;
       if (popRef.current?.contains(t)) return;
       setOpen(false);
       // One tap closes one layer: not also the dialog behind the calendar.
       swallowFollowingClick({ onlyBackdrops: true });
     };
-    const onScroll = (e: Event) => {
-      // Ignore scrolling inside the calendar and keep visible anchors aligned.
-      if (isBottomSheet) return;
-      if (e.target instanceof Node && popRef.current?.contains(e.target)) return;
-      const anchor = triggerRef.current?.getBoundingClientRect();
-      if (!anchor || anchor.bottom <= 0 || anchor.top >= window.innerHeight) { setOpen(false); return; }
-      const calendar = popRef.current?.getBoundingClientRect();
-      const below = anchor.bottom + 4;
-      const top = below + (calendar?.height ?? 0) <= window.innerHeight - 8 ? below : Math.max(8, anchor.top - (calendar?.height ?? 0) - 4);
-      const left = Math.min(Math.max(8, anchor.left), Math.max(8, window.innerWidth - (calendar?.width ?? 0) - 8));
-      setPos({ top, left });
-    };
-    // A keyboard opening for a field in the popover only changes the height
-    // (Android resizes the window for it); that must not close the popover.
-    const openedWidth = window.innerWidth;
-    const onResize = () => {
-      if (isBottomSheet || window.innerWidth === openedWidth) return;
-      setOpen(false);
-    };
     document.addEventListener("mousedown", onDoc);
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", onResize);
-    return () => {
-      document.removeEventListener("mousedown", onDoc);
-      window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", onResize);
-    };
-  }, [open, isBottomSheet]);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [open, popRef, layer.isTop]);
 
   const cells = useMemo(() => {
     const first = new Date(viewMonth.getFullYear(), viewMonth.getMonth(), 1);
@@ -478,7 +426,7 @@ export function DatePicker({
           </button>
         )}
       </span>
-      {open && (isBottomSheet || pos)
+      {open
         ? createPortal(
             <>
             {isBottomSheet && (
@@ -494,7 +442,7 @@ export function DatePicker({
               aria-modal={isBottomSheet || undefined}
               tabIndex={-1}
               onKeyDown={onPopoverKey}
-              style={isBottomSheet || !pos ? layer.panel : { ...layer.panel, top: pos.top, left: pos.left }}
+              style={{ ...layer.panel, ...position }}
             >
               {isBottomSheet && <SheetHeader id={sheetTitleId} title={resolvedSheetTitle} onClose={dismiss} />}
               <div className="calendar__typed">
@@ -503,7 +451,8 @@ export function DatePicker({
                   id={typedInputId}
                   className="input calendar__typed-input"
                   value={typed}
-                  placeholder={TYPED_DATE_HINT}
+                  placeholder="YYYY-MM-DD"
+                  title={TYPED_DATE_HINT}
                   autoComplete="off"
                   inputMode="text"
                   aria-invalid={typedError ? true : undefined}

@@ -11,11 +11,11 @@ import { EmptyState } from "../../../components/ui";
 export type TranscriptAccess = "permission" | "in_camera";
 
 const DESCRIPTIONS: Record<TranscriptAccess, string> = {
-  permission: "Transcripts are available to people who keep the minutes. Read the minutes for the record.",
-  in_camera: "This meeting had an in-camera session that isn't marked in the recording, so the transcript can't be shown without it. Read the minutes for the record.",
+  permission: "Transcripts are available to people who keep the minutes.",
+  in_camera: "This meeting had an in-camera session that isn't marked in the recording, so the transcript can't be shown without it.",
 };
 
-export function TranscriptAccessNotice({ reason, onReadMinutes }: { reason: TranscriptAccess; onReadMinutes?: () => void }) {
+export function TranscriptAccessNotice({ reason, onReadMinutes, label = "Read the minutes" }: { label?: string; reason: TranscriptAccess; onReadMinutes?: () => void }) {
   return (
     <div role="status">
       <EmptyState
@@ -24,7 +24,7 @@ export function TranscriptAccessNotice({ reason, onReadMinutes }: { reason: Tran
         description={DESCRIPTIONS[reason]}
         action={onReadMinutes ? (
           <button type="button" className="btn btn--sm" onClick={onReadMinutes}>
-            Read the minutes
+            {label}
           </button>
         ) : undefined}
       />

@@ -40,7 +40,7 @@ export function OnlinePaymentsPage() {
       title="Online payments"
       icon={<CreditCard size={16} />}
       iconColor="green"
-      subtitle="Let customers pay invoices by card through Stripe, and match Stripe's payouts to the bank."
+      description="Let customers pay invoices by card through Stripe, and match Stripe's payouts to the bank."
     />
     {local ? <FinancePanel title="Stripe">
       <p>Card payments need a hosted workspace, where the Stripe keys are kept encrypted. There, connect Stripe with its secret key and webhook signing secret: each sent invoice then gets a Pay online link, card payments are recorded on the invoice, and Stripe&apos;s payouts can be matched to bank deposits.</p>

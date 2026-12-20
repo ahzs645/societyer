@@ -1,3 +1,4 @@
+import { BillingPanelTitle } from "./BillingPanelTitle";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Eye, Plus, Wrench } from "lucide-react";
@@ -105,7 +106,7 @@ export function RepairJobsPanel({ workspace, societyId, canWrite, canExport, log
       job,
     })), [jobs, filter]);
   return <div className="card invoice-card">
-    <div className="card__head"><div><h2 className="card__title">Repairs</h2><span className="card__subtitle">Track intake, diagnosis, approval, work, and pickup. Parts and labour become a linked invoice.</span></div><button className="btn btn--sm btn--accent" disabled={!canWrite} onClick={() => open()}><Plus size={14} /> New repair</button></div>
+    <div className="card__head"><div><BillingPanelTitle title="Repairs" description="Track intake, diagnosis, approval, work, and pickup. Parts and labour become a linked invoice." /></div><button className="btn btn--sm btn--accent" disabled={!canWrite} onClick={() => open()}><Plus size={14} /> New repair</button></div>
     {jobs.length > 0 && <RepairWorkloadBoard societyId={societyId} jobs={jobs} onOpenRepair={(id) => { setError(""); setDetailId(id); }} />}
     {jobs.length > 0 && <div className="card__body"><Select aria-label="Repair status filter" value={filter} onChange={setFilter} options={[{ value: "open", label: "Open repairs" }, { value: "all", label: "All repairs" }, ...Object.entries(REPAIR_STATUS_LABEL).map(([value, label]) => ({ value, label }))]} /></div>}
     <RecordListTable<RepairRecord>

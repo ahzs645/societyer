@@ -208,7 +208,7 @@ export function TimelinePage() {
         title="Timeline"
         icon={<GitBranch size={16} />}
         iconColor="purple"
-        subtitle="Past and upcoming events in date order."
+        description="Past and upcoming events in date order."
         info={organizationVocabulary(society).isSociety
           ? <p>Meetings, filings, deadlines, elections, bylaw milestones, commitments, member-fee changes and funding events on one spine.</p>
           : <p>Meetings, filings, deadlines, elections, governing-document milestones, commitments and funding events on one spine.</p>}

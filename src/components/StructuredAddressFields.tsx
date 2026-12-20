@@ -70,19 +70,21 @@ export function StructuredAddressFields({
           />
         </Field>
       </div>
-      <Field label="Unit, suite, floor, apt">
-        <input className="input" value={value.unit ?? ""} onChange={(event) => set({ unit: event.target.value })} />
-      </Field>
-      <Field label="City / town">
-        <input className="input" value={value.city ?? ""} onChange={(event) => set({ city: event.target.value })} />
-      </Field>
+      <div className="structured-address-fields__locality-row mobile-pair">
+        <Field label="Unit, suite, floor, apt">
+          <input className="input" value={value.unit ?? ""} onChange={(event) => set({ unit: event.target.value })} />
+        </Field>
+        <Field label="City / town">
+          <input className="input" value={value.city ?? ""} onChange={(event) => set({ city: event.target.value })} />
+        </Field>
+      </div>
       <div className="structured-address-fields__region-row">
         <Field label={provinceLabel}>
           <Select
             value={provinceState}
             onChange={(next) => set({ provinceState: next })}
             options={[
-              { value: "", label: "Select province/state" },
+              { value: "", label: "Select…" },
               ...(hasCustomProvinceState ? [{ value: provinceState, label: provinceState }] : []),
               ...PROVINCE_STATE_OPTIONS.map((option) => ({ value: option, label: option })),
             ]}

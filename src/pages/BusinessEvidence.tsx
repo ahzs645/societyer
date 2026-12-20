@@ -524,7 +524,7 @@ export function BusinessEvidencePage() {
     <div className="page business-records-page">
       <PageHeader
         title="Business records"
-        subtitle="Registers of business evidence, each record tied to its supporting document."
+        description="Registers of business evidence, each record tied to its supporting document."
         info={
           <p>
             Each register holds particulars the organization has to be able to show, with the document that supports them.

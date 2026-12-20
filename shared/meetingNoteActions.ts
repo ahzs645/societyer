@@ -142,3 +142,40 @@ export function minutesActionItemsFromNotes(items: readonly NoteActionItem[] | u
     ...(item.transcriptRef ? { transcriptRef: item.transcriptRef } : {}),
   }));
 }
+
+export type NotesTransfer = {
+  includeDiscussion: boolean;
+  decisions: string[];
+  actionIds: string[];
+  expected: string;
+};
+
+const normalize = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** Preserve the edited destination, including assignments, task IDs and evidence.
+ * A linked task is the same action even if someone has since renamed it. */
+export function mergeMinutesNotes(
+  existing: { _id?: unknown; decisions?: string[]; actionItems?: any[]; sections?: any[] } | null,
+  decisions: string[], actions: NoteActionItem[],
+) {
+  const prior = existing?.sections ?? [];
+  const known = new Set([...(existing?.decisions ?? []), ...prior.flatMap(s => s.decisions ?? [])].map(normalize));
+  const added = decisions.filter(decision => {
+    const key = normalize(decision);
+    if (!key || known.has(key)) return false;
+    known.add(key);
+    return true;
+  });
+  const current = [...(existing?.actionItems ?? []), ...prior.flatMap(s => s.actionItems ?? [])];
+  const incoming = minutesActionItemsFromNotes(actions).filter(item => {
+    if (current.some(other => item.taskId && other.taskId ? item.taskId === other.taskId :
+      normalize(other.text ?? "") === normalize(item.text))) return false;
+    current.push(item);
+    return true;
+  });
+  return {
+    decisions: [...(existing?.decisions ?? []), ...added],
+    actionItems: [...(existing?.actionItems ?? []), ...incoming],
+    changed: !!(added.length || incoming.length),
+  };
+}

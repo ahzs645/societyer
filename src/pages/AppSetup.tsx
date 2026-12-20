@@ -100,7 +100,7 @@ export function AppSetupPage() {
                 This device is already set up to use{" "}
                 <strong>{existing.mode === "local" ? "local storage on this device" : existing.url}</strong>.
               </span>
-              <div className="row" style={{ gap: 8 }}>
+              <div className="app-setup__actions">
                 <button className="btn btn--sm" type="button" onClick={() => goTo("/app")} disabled={busy}>
                   Open workspace
                 </button>

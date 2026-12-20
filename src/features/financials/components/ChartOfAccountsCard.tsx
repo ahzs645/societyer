@@ -1,3 +1,4 @@
+import { ContextHelp } from "@/components/ContextHelp";
 import { useMemo, useState } from "react";
 import { useMutation } from "convex/react";
 import { ArrowUpLeft, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CornerDownRight, MoreHorizontal } from "lucide-react";
@@ -115,7 +116,11 @@ export function ChartOfAccountsCard({ accounts, canWrite }: { accounts: ChartAcc
       <div className="card__head">
         <div>
           <h2 className="card__title" id="coa-title">Chart of accounts</h2>
-          <span className="card__subtitle">Sub-accounts roll up into their parent on the statements and trial balance.</span>
+          <span className="card__subtitle">
+            <ContextHelp label="How sub-accounts are counted">
+              Statements and the trial balance include sub-accounts in their parent totals.
+            </ContextHelp>
+          </span>
         </div>
         {parentIds.size > 0 && (
           <button type="button" className="btn btn--ghost btn--sm coa-card__expand" onClick={() => setCollapsed(allCollapsed ? new Set() : new Set(parentIds))}>

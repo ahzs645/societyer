@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useRegisterCommand } from "../lib/commands";
 import { NAV_AREAS, type NavAreaChoice } from "../lib/navConfig";
 import { navAreaForPath } from "../lib/navTree";
 import { isTypingTarget } from "../lib/shortcutsRegistry";
-import { isStaticDemoRuntime } from "../lib/staticRuntime";
+import { appBasePath, isStaticDemoRuntime } from "../lib/staticRuntime";
+import { getRuntimeMode } from "../lib/runtimeMode";
 import { useCurrentUserId } from "./useCurrentUser";
 
 /**
@@ -78,22 +79,28 @@ export function navAreaHome(area: NavAreaChoice) {
   return NAV_AREAS.find((entry) => entry.id === area)?.home ?? "/app";
 }
 
+// Router transitions can still be rendering the previous page when a
+// second choice arrives. The address already reflects the latest navigation.
+function currentPageArea() {
+  const path = getRuntimeMode() === "electron-local"
+    ? window.location.hash.slice(1).split(/[?#]/, 1)[0]
+    : window.location.pathname.slice(appBasePath().length);
+  return navAreaForPath(path);
+}
+
 /**
  * Choose an area. When the current page sits outside it, go to the area's
  * home so the sidebar and the page agree.
  */
 export function useSwitchNavArea() {
   const navigate = useNavigate();
-  const location = useLocation();
-  const pathRef = useRef(location.pathname);
-  pathRef.current = location.pathname;
   return useCallback(
     (next: NavAreaChoice) => {
       setNavArea(next);
       if (next === "all") return;
       // Finance opens on its home unless already on a finance page; Governance
       // only leaves a finance page (its home is the shared dashboard).
-      const pageArea = navAreaForPath(pathRef.current);
+      const pageArea = currentPageArea();
       if (next === "finance" ? pageArea !== "finance" : pageArea === "finance") navigate(navAreaHome(next));
     },
     [navigate],
@@ -124,10 +131,10 @@ export function useNavAreaShell() {
     setNavAreaScope(userScope);
   }, [userScope]);
 
-  useEffect(() => {
-    const pageArea = navAreaForPath(location.pathname);
+  useLayoutEffect(() => {
+    const pageArea = currentPageArea();
     if (pageArea && getSnapshot() !== "all" && getSnapshot() !== pageArea) setNavArea(pageArea);
-  }, [location.pathname]);
+  }, [location.pathname, userScope]);
 
   useEffect(() => {
     let pendingSince = 0;

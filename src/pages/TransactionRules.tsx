@@ -1,3 +1,4 @@
+import { ContextHelp } from "@/components/ContextHelp";
 import { useEffect, useMemo, useState, type DragEvent, type KeyboardEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -227,12 +228,12 @@ function TransactionRulesBody() {
         title="Transaction rules"
         icon={<Zap size={16} />}
         iconColor="green"
-        subtitle="Categorize recurring transactions automatically."
+        description="Categorize recurring transactions automatically."
         info={
           <p>
-            Rules run, top to bottom, on every bank CSV import and when you apply them to uncategorized
-            transactions. The first rule that matches wins, so put specific rules above broad ones.
-            Transactions a rule categorized show a bolt next to their category.
+            Rules run on <Link to="/app/financials/transactions">CSV import</Link> and when applied to uncategorized transactions.
+            The first match wins, so put specific rules above broad ones. A bolt marks categories assigned by a rule.
+            Manual changes take precedence.
           </p>
         }
         actions={
@@ -484,7 +485,10 @@ function TransactionRulesBody() {
             <div>
               <h2 className="card__title" id="rule-learned-title">Suggested categories</h2>
               <span className="card__subtitle">
-                When a new line has no rule, Societyer suggests the ledger account you used most for that payee. A suggestion only counts once someone accepts it in the transactions table.
+                Review and accept suggestions in <Link to="/app/financials/transactions">Transactions</Link>.{" "}
+                <ContextHelp label="How categories are suggested">
+                  When no rule matches, Societyer suggests the account you used most for that payee.
+                </ContextHelp>
               </span>
             </div>
             <button type="button" className="btn btn--sm" disabled={!canWrite || shownJob?.status === "running"} onClick={() => void suggest()}>
@@ -495,12 +499,6 @@ function TransactionRulesBody() {
       )}
 
       {workspace && <PayeeNamesSection societyId={society._id} />}
-      {workspace && (
-        <p className="muted rule-footnote">
-          Rules apply to new bank lines on <Link to="/app/financials/transactions">CSV import</Link>. Editing a category by hand
-          always wins over a rule.
-        </p>
-      )}
 
       {editing && workspace && (
         <RuleEditorDrawer

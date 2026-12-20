@@ -243,7 +243,7 @@ export function DesktopSetupPage() {
           icon={<Monitor size={16} />}
           iconColor="blue"
         />
-        <div className="card" style={{ maxWidth: 640, marginLeft: 0, marginRight: "auto" }}>
+        <div className="card" style={{ maxWidth: 640 }}>
           <div className="card__body col" style={{ gap: 12 }}>
             <h2 className="card__title" style={{ margin: 0 }}>You're using the web version</h2>
             <p className="muted" style={{ margin: 0 }}>Nothing to set up here — open this page in Societyer Desktop.</p>
@@ -265,7 +265,7 @@ export function DesktopSetupPage() {
     <div className="page page--wide">
       <PageHeader
         title="Welcome to Societyer Desktop"
-        subtitle="Choose where records live and prepare your local vault."
+        description="Choose where records live and prepare your local vault."
         info={<p>Choose a local or online workspace, prepare your local vault, and connect optional services when needed.</p>}
         icon={<HardDrive size={16} />}
         iconColor="blue"
@@ -283,13 +283,13 @@ export function DesktopSetupPage() {
       <DesktopModePanel />
 
       {statusMessage && (
-        <div className="notice notice--info" style={{ marginBottom: 16 }}>
+        <div className="notice notice--info" style={{ marginBottom: "var(--s-4)" }}>
           {statusMessage}
         </div>
       )}
 
       {workspaceSnapshotOffer && (
-        <div className="notice notice--warning" style={{ marginBottom: 16 }}>
+        <div className="notice notice--warning" style={{ marginBottom: "var(--s-4)" }}>
           <div className="row" style={{ justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
             <div>
               <strong>Records snapshot found</strong>
@@ -300,7 +300,7 @@ export function DesktopSetupPage() {
                 Importing it replaces the records currently stored in this app.
               </div>
             </div>
-            <div className="row" style={{ gap: 8 }}>
+            <div className="row">
               <button className="btn btn--accent" disabled={busy === "import"} onClick={() => void importBundledRecords()}>
                 <Upload size={12} /> {busy === "import" ? "Importing..." : "Import records"}
               </button>
@@ -312,7 +312,7 @@ export function DesktopSetupPage() {
         </div>
       )}
 
-      <div className="settings-pair" style={{ marginBottom: 16 }}>
+      <div className="settings-pair" style={{ marginBottom: "var(--s-4)" }}>
         <div className="card">
           <div className="card__head">
             <div>

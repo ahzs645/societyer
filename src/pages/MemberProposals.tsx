@@ -1,3 +1,4 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { useState } from "react";
 import { useQuery } from "convex/react";
@@ -7,7 +8,7 @@ import { useEligibleVoters } from "../hooks/useEligibleVoters";
 import { useSociety } from "../hooks/useSociety";
 import { organizationVocabulary } from "../lib/organizationVocabulary";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Badge, Drawer, Field } from "../components/ui";
+import { Badge, Field } from "../components/ui";
 import { Plus, Vote, Trash2 } from "lucide-react";
 import { formatDate } from "../lib/format";
 import { useBylawRules } from "../hooks/useBylawRules";
@@ -149,11 +150,12 @@ export function MemberProposalsPage() {
         </RecordTableScope>
       ) : null}
 
-      <Drawer
+      <RecordFormDrawer
         open={open && canWrite}
         onClose={() => setOpen(false)}
         title="New member proposal"
-        footer={<><button className="btn" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn--accent" disabled={!canWrite} onClick={save}>Save</button></>}
+        draft={form}
+        onSave={save} disabled={!canWrite}
       >
         {form && (
           <div>
@@ -168,7 +170,7 @@ export function MemberProposalsPage() {
             <Field label="Eligible voters at submission" hint={voters.label}><input className="input" type="number" value={form.eligibleVotersAtSubmission ?? eligibleVoters} onChange={(e) => setForm({ ...form, eligibleVotersAtSubmission: Number(e.target.value) })} /></Field>
           </div>
         )}
-      </Drawer>
+      </RecordFormDrawer>
     </div>
   );
 }

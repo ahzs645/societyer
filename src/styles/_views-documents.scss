@@ -321,57 +321,13 @@
   color: token('text-secondary');
 }
 .org-history__people-head {
-  align-items: stretch;
-  flex-direction: column;
-  gap: token('s-3');
-  padding-bottom: 0;
-}
-.org-history__people-title-row {
-  display: flex;
-  align-items: flex-start;
   justify-content: space-between;
-  gap: token('s-3');
-  min-width: 0;
-}
-.org-history__inline-tabs {
-  display: flex;
-  align-items: flex-end;
-  gap: token('s-7');
-  overflow-x: auto;
-  margin: 0 calc(token('s-4') * -1) -1px;
-  padding: 0 token('s-4');
-  scrollbar-width: none;
-}
-.org-history__inline-tabs::-webkit-scrollbar {
-  display: none;
-}
-.org-history__inline-tab {
-  position: relative;
-  @include inline-flex-center;
-  gap: token('s-2');
-  min-height: 42px;
-  padding: 0 0 11px;
-  border-bottom: 2px solid transparent;
-  color: token('text-secondary');
-  font-size: token('fs-md');
-  font-weight: 500;
-  letter-spacing: 0;
-  white-space: nowrap;
-}
-.org-history__inline-tab:hover {
-  color: token('text-primary');
-}
-.org-history__inline-tab.is-active {
-  border-bottom-color: token('text-primary');
-  color: token('text-primary');
-}
-.org-history__inline-tab svg {
-  color: currentColor;
-}
-.org-history__inline-tab-count {
-  color: token('text-tertiary');
-  font-size: token('fs-sm');
-  font-variant-numeric: tabular-nums;
+
+  .segmented {
+    align-self: center;
+    max-width: 100%;
+    overflow-x: auto;
+  }
 }
 .org-history__budget-stats {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -460,16 +416,6 @@
   .org-history__budget-group-toggle {
     background: transparent;
   }
-  // Two inline tabs fit once their icons go.
-  .org-history__people-head {
-    flex-wrap: nowrap;
-  }
-  .org-history__inline-tabs {
-    gap: token('s-4');
-    margin-inline: calc(token('s-3') * -1);
-    padding-inline: token('s-3');
-  }
-  .org-history__inline-tab svg { display: none; }
 }
 @media (max-width: 360px) {
   .org-history-page > .tabs .tab {
@@ -539,14 +485,6 @@
   font-weight: 600;
 }
 @media (max-width: 760px) {
-  .org-history__people-title-row {
-    flex-direction: column;
-  }
-
-  .org-history__inline-tabs {
-    gap: token('s-5');
-  }
-
   .org-history__budget-stats {
     grid-template-columns: 1fr 1fr;
   }
@@ -799,7 +737,6 @@ button.org-outline__row {
 @media (max-width: 760px) {
   // View switch and date share the first line; the head-count follows.
   .org-chart-toolbar { gap: token('s-2'); }
-  .org-chart-toolbar .segmented__btn svg { display: none; }
   .org-chart-toolbar__legend { order: 1; flex-basis: 100%; }
   .org-chart-toolbar__asof .date-trigger-wrap,
   .org-chart-toolbar__asof > :nth-child(2) { width: 112px !important; }
@@ -862,13 +799,13 @@ button.org-outline__row {
 .pdf-preview, .docx-preview { display: flex; flex-direction: column; min-width: 0; background: var(--bg-muted); }
 .pdf-preview__nav, .docx-preview__toolbar {
   position: sticky; top: 0; z-index: 2;
-  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px;
-  padding: 6px; background: var(--bg-panel); border-bottom: 1px solid token('border-color-light');
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: token('s-1');
+  padding: token('s-2'); background: token('bg-panel'); border-bottom: 1px solid token('border-color-light');
   font-size: var(--fs-xs);
 }
 .pdf-preview__page-field { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .pdf-preview__page-input {
-  height: 28px; padding: 0 4px; text-align: center; font: inherit; font-variant-numeric: tabular-nums;
+  height: token('control-h-action'); padding: 0 token('s-1'); text-align: center; font: inherit; font-variant-numeric: tabular-nums;
   color: token('text-primary'); background: token('bg-app'); border: 1px solid token('border'); border-radius: token('r-sm');
 }
 .pdf-preview__nav-gap { width: 6px; }
@@ -940,4 +877,19 @@ body > canvas.hiddenCanvasElement { position: absolute; top: 0; left: 0; width: 
   .modal.file-preview-modal { width: 100%; height: calc(100dvh - 24px); max-height: calc(100dvh - 24px); }
   .modal.file-preview-modal.modal--fullscreen { height: 100dvh; max-height: 100dvh; }
   .modal.file-preview-modal .modal__head { gap: 4px; }
+}
+
+.document-create {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.document-create__file {
+  justify-content: space-between;
+  .document-file-name {
+    flex: 1 1 10rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: token('fs-sm');
+  }
 }

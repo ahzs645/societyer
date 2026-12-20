@@ -61,12 +61,14 @@ export function RecordTablePhoneCard({
       {facts.length > 0 && line(facts, "record-phone-card__meta")}
       {details.length > 0 && line(details, "record-phone-card__meta record-phone-card__meta--detail")}
       {badge ? <span className="record-phone-card__badge">{badge}</span> : null}
-      {onOpen && <ChevronRight size={16} aria-hidden="true" className="record-phone-card__chevron" />}
+      {onOpen && !selecting && <ChevronRight size={16} aria-hidden="true" className="record-phone-card__chevron" />}
     </>
   );
   const cardClass = ["record-phone-card", wrapTitle && "record-phone-card--wrap-title", details.length > 0 && "record-phone-card--detail"].filter(Boolean).join(" ");
-  const card = onOpen ? (
-    <button type="button" className={cardClass} onClick={onOpen} tabIndex={selecting ? -1 : undefined}>{body}</button>
+  // The selection overlay owns the tap and keyboard focus. Omit controls
+  // beneath it so the checkbox can use their space on narrow screens.
+  const card = onOpen && !selecting ? (
+    <button type="button" className={cardClass} onClick={onOpen}>{body}</button>
   ) : (
     <div className={cardClass}>{body}</div>
   );
@@ -119,7 +121,7 @@ function RecordTablePhoneCardActions({
     setInlineActionCount(actionsSourceRef.current?.querySelectorAll("button, a[href]").length ?? 0);
   }, [rowActions]);
   const hasMenuItems = (rowMenuSections?.(record) ?? []).some((section) => section.items.length > 0);
-  const hasActions = inlineActionCount > 0 || hasMenuItems;
+  const hasActions = !selecting && (inlineActionCount > 0 || hasMenuItems);
   const className = [
     "record-phone-card-shell",
     variant === "auto" ? "record-phone-card-shell--auto" : "",
@@ -141,7 +143,6 @@ function RecordTablePhoneCardActions({
           <PinnedRowActionsMenu
             recordName={name}
             triggerClassName="record-phone-card__actions-button"
-            disabled={selecting}
             getSections={() =>
               [
                 {

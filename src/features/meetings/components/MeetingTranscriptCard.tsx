@@ -1,3 +1,4 @@
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
 import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 import { usePermissions } from "@/hooks/usePermissions";
 import { Link } from "react-router-dom";
@@ -56,6 +57,7 @@ export function MeetingTranscriptCard({
   // Re-drafting is allowed even when minutes already exist; the parent
   // callback handles the overwrite confirmation when appropriate.
   const { can } = usePermissions();
+  const advanced = useInterfaceMode() === "advanced";
   const canWrite = can("meetings:write");
   const canDraft = can("minutes:write");
   // Drafting runs on the server or the on-device model; audio transcription is server-only for now.
@@ -120,11 +122,7 @@ export function MeetingTranscriptCard({
             <div className="meeting-note__title">Import note</div>
             <p>{importNote}</p>
           </div>
-        ) : (
-          <div className="muted" style={{ fontSize: "var(--fs-sm)" }}>
-            No notes added yet.
-          </div>
-        )}
+        ) : null}
 
         <div className="meeting-notes-actions">
           {transcriptEdit === null ? (
@@ -143,13 +141,15 @@ export function MeetingTranscriptCard({
               >
                 <Upload size={12} /> Import VTT
               </button>
-              <button
-                className="btn-action"
-                disabled={!canWrite || (savingTranscript || pipelineBusy)}
-                onClick={() => audioInputRef.current?.click()}
-              >
-                <Upload size={12} /> {audioFile ? "Change audio" : "Choose audio"}
-              </button>
+              {!audioFile && (remoteAvailable || advanced) && (
+                <button
+                  className="btn-action"
+                  disabled={!canWrite || !remoteAvailable || savingTranscript || pipelineBusy}
+                  onClick={() => audioInputRef.current?.click()}
+                >
+                  <Upload size={12} /> Choose audio
+                </button>
+              )}
               {canDraftFromTranscript && (
                 <button
                   className="btn-action btn-action--primary"
@@ -179,44 +179,37 @@ export function MeetingTranscriptCard({
 
         {meetingId && <DeviceDraftStatus meetingId={meetingId} />}
         {!remoteAvailable && (ai.device ? (
-          <p className="muted" role="status">On-device model: {ai.deviceModel}. To transcribe a recording on this device, open it in the Transcript tab.</p>
+          <p className="muted" role="status">On-device model · {ai.deviceModel}. Open a recording in Transcript to transcribe it.</p>
         ) : (
           <p className="muted" role="status">
-            AI minutes drafting and audio transcription require a connected server. Saved text transcripts remain available.
+            Connect a server to transcribe audio here. You can still save a text transcript.
             {ai.canSetUpDevice && <> <Link to={DEVICE_AI_SETTINGS_HREF}>Set up on-device AI in Settings</Link></>}
           </p>
         ))}
-        <div className="meeting-audio-tools">
-          <div className="muted" style={{ fontSize: "var(--fs-sm)" }}>
-            VTT/audio imports are optional.
-          </div>
+        {audioFile && <div className="meeting-audio-tools">
           <div className="meeting-audio-actions">
-            {audioFile ? (
-              <Badge tone="info">{audioFile.name}</Badge>
-            ) : (
-              <span className="muted" style={{ fontSize: "var(--fs-sm)" }}>No audio selected.</span>
-            )}
-            <button className="btn-action" onClick={() => audioInputRef.current?.click()} disabled={!canWrite}>
-              <Upload size={12} /> {audioFile ? "Change file" : "Choose file"}
+            <Badge tone="info">{audioFile.name}</Badge>
+            <button className="btn-action" onClick={() => audioInputRef.current?.click()} disabled={!canWrite || savingTranscript || pipelineBusy}>
+              <Upload size={12} /> Change audio
             </button>
             <button
               className="btn-action btn-action--primary"
-              disabled={!canWrite || (!remoteAvailable || !audioFile || pipelineBusy)}
+              disabled={!canWrite || !remoteAvailable || pipelineBusy}
               onClick={() => { if (canWrite) onUploadAudioAndRun(false); }}
             >
               <Mic size={12} /> {pipelineBusy ? "Transcribing..." : "Transcribe"}
             </button>
-            {!hasMinutes && (
+            {!hasMinutes && onDraftFromTranscript && (
               <button
                 className="btn-action"
-                disabled={!canDraft || (!remoteAvailable || !audioFile || pipelineBusy)}
+                disabled={!canWrite || !canDraft || !remoteAvailable || pipelineBusy}
                 onClick={() => { if (canWrite && canDraft) onUploadAudioAndRun(true); }}
               >
                 <Sparkles size={12} /> {pipelineBusy ? "Running..." : "Draft minutes"}
               </button>
             )}
           </div>
-        </div>
+        </div>}
       </div>
     </div>
   );

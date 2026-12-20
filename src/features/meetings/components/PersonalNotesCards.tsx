@@ -27,7 +27,7 @@ export function NotesDocSwitcher({
   doc,
   onDoc,
   view,
-  onView,
+  onView, documentsOnly = false,
   mine,
   others,
   hasDraft,
@@ -38,7 +38,7 @@ export function NotesDocSwitcher({
   doc: NotesDocId;
   onDoc: (doc: NotesDocId) => void;
   view: NotesView;
-  onView: (view: NotesView) => void;
+  onView: (view: NotesView) => void; documentsOnly?: boolean;
   mine: PersonalNotes | null | undefined;
   others: readonly PersonalNotes[];
   hasDraft: boolean;
@@ -63,7 +63,7 @@ export function NotesDocSwitcher({
   return (
     <div className="notes-doc-switch">
       <div className="notes-doc-switch__select">
-        <Select aria-label="Which notes" value={view === "notes" ? doc : view} onChange={pick} options={options} />
+        <Select aria-label="Which notes" value={view === "notes" ? doc : view} onChange={pick} options={documentsOnly ? options.filter(item => item.value !== "ai" && item.value !== "actions") : options} />
       </div>
       {!mine && onAddMine && view === "notes" && (
         <button type="button" className="btn-action notes-doc-switch__add" onClick={onAddMine} disabled={adding} title="Private notes only you can see, unless you share them">

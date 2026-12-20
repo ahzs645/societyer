@@ -14,7 +14,7 @@ import { organizationVocabulary } from "../lib/organizationVocabulary";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { ImportCandidatesNotice } from "../components/ImportCandidatesNotice";
 import { Badge, Field } from "../components/ui";
-import { Tabs } from "../components/primitives";
+import { Segmented } from "../components/primitives";
 import { CreateMenu } from "../components/CreateMenu";
 import { MoreActionsMenu } from "../components/MoreActionsMenu";
 import { InfoPopover } from "../components/InfoPopover";
@@ -234,7 +234,7 @@ export function BylawsHistoryPage() {
         title={`${docs.bylawsTitle} history`}
         icon={<BookOpen size={16} />}
         iconColor="purple"
-        subtitle="Every filed amendment, with the diff at each step."
+        description="Every filed amendment, with the diff at each step."
         info={<p>Every filed amendment from incorporation to today — with the diff at each step and the assembled current text.</p>}
         actions={
           <>
@@ -263,14 +263,17 @@ export function BylawsHistoryPage() {
         }
       />
 
-      <Tabs<View>
-        value={view}
-        onChange={setView}
-        items={[
-          { id: "timeline", label: "Timeline" },
-          { id: "current", label: `Current ${docs.bylawsNoun}` },
-        ]}
-      />
+      <div style={{ marginBottom: "var(--s-4)" }}>
+        <Segmented<View>
+          aria-label="Governing document view"
+          value={view}
+          onChange={setView}
+          items={[
+            { id: "timeline", label: "Timeline" },
+            { id: "current", label: `Current ${docs.bylawsNoun}` },
+          ]}
+        />
+      </div>
 
       <ImportCandidatesNotice noun={docs.bylawAmendmentNoun} targets={["bylawAmendments"]} kinds={["bylawAmendment", "bylawRuleSet"]} documentCategory="Bylaws" emptyRegister={filed.length === 0} />
       <div className="stat-grid">

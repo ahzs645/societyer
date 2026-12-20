@@ -320,14 +320,17 @@
   }
 }
 @media (pointer: coarse) {
-  .payroll-calculator :is(.btn, .input, summary),
-  .payroll-calculator__panel :is(.btn, .input, summary),
+  .payroll-calculator summary,
+  .payroll-calculator__panel summary { min-height: token('tap-target'); }
+  .payroll-calculator :is(.btn, .input),
+  .payroll-calculator__panel :is(.btn, .input),
   .payroll-calculator .field input.input:not([type="checkbox"]),
   .payroll-calculator__panel .field input.input:not([type="checkbox"]) {
-    min-height: 44px;
+    min-height: token('control-h-action');
   }
   .payroll-calculator .btn,
   .payroll-calculator__panel .btn {
+    height: auto;
     max-width: 100%;
     white-space: normal;
   }

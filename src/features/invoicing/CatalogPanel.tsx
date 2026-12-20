@@ -1,3 +1,4 @@
+import { BillingPanelTitle } from "./BillingPanelTitle";
 import { taxChoiceLabel } from "../../../shared/invoiceMoney";
 import { useMemo, useState } from "react";
 import { useMutation } from "convex/react";
@@ -74,8 +75,7 @@ export function CatalogPanel({ items, societyId, canWrite, defaultCurrency, asse
     <div className="card invoice-card">
       <div className="card__head">
         <div>
-          <h2 className="card__title">Items &amp; services</h2>
-          <span className="card__subtitle">Set a price once and add it to any invoice, or leave the price open for one-time fees.</span>
+          <BillingPanelTitle title="Items &amp; services" description="Set a price once and add it to any invoice, or leave the price open for one-time fees." />
         </div>
         <button type="button" className="btn btn--sm btn--accent" disabled={!canWrite} onClick={() => setEditing({})}>
           <Plus size={14} aria-hidden="true" /> New item

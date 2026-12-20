@@ -20,7 +20,8 @@ import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
 import { useConfirm } from "../components/Modal";
 import { useWorkspaceStoragePolicy } from "../hooks/useWorkspaceStoragePolicy";
-import { Tabs } from "../components/primitives";
+import { ContextHelp } from "../components/ContextHelp";
+import { Segmented, Tabs } from "../components/primitives";
 import { RecordTableMetadataEmpty } from "../components/RecordTableMetadataEmpty";
 import {
   RecordTable,
@@ -58,7 +59,7 @@ import {
   Users,
 } from "lucide-react";
 import { MarkdownEditor } from "../components/MarkdownEditor";
-import { StatTile } from "../components/StatTile";
+import { StatStrip, StatTile } from "../components/StatTile";
 import { Tooltip } from "../components/Tooltip";
 import { formatDueDate } from "../lib/format";
 
@@ -686,7 +687,7 @@ export function OrganizationHistoryPage() {
         title="Org history"
         icon={<Newspaper size={16} />}
         iconColor="purple"
-        subtitle="A source-backed profile of the organization's history."
+        description="A source-backed profile of the organization's history."
         info={<p>Build an editable organization profile from Paperless, archive, registry and meeting records. Each fact, board term, motion and budget links back to its sources.</p>}
         actions={
           <>
@@ -712,12 +713,12 @@ export function OrganizationHistoryPage() {
         }
       />
 
-      <div className="stat-grid">
+      <StatStrip className="stat-strip--fit" ariaLabel="History summary">
         <StatTile label="Sources" value={String(sources.length)} icon={<Archive size={14} />} sub="documents, links, and external IDs" />
         <StatTile label="Profile facts" value={String(facts.length)} icon={<FileText size={14} />} sub="editable about/profile fields" />
         <StatTile label="Converted records" value={String(boardTerms.length + motions.length + budgets.length)} icon={<BookOpen size={14} />} sub="boards, motions, and budgets" />
         <StatTile label="Needs review" value={String(reviewCount)} icon={<ShieldCheck size={14} />} sub="drafts and low-confidence records" />
-      </div>
+      </StatStrip>
 
       <Tabs<HistorySection>
         value={section}
@@ -812,41 +813,25 @@ export function OrganizationHistoryPage() {
       {section === "people" && (
         <div className="card">
           <div className="card__head org-history__people-head">
-            <div className="org-history__people-title-row">
-              <div>
-                <h2 className="card__title">{peopleSection === "summary" ? "People and service" : "Board service terms"}</h2>
-                <span className="card__subtitle">
+            <div className="row" style={{ gap: "var(--s-2)" }}>
+              <h2 className="card__title">{peopleSection === "summary" ? "People and service" : "Board service terms"}</h2>
+              <div className="card__subtitle">
+                <ContextHelp label="About this history">
                   {peopleSection === "summary"
                     ? "Derived from board terms and motion records"
                     : "Editable service terms with linked source documents"}
-                </span>
+                </ContextHelp>
               </div>
             </div>
-
-            <div className="org-history__inline-tabs" role="tablist" aria-label="People history views">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={peopleSection === "summary"}
-                className={`org-history__inline-tab${peopleSection === "summary" ? " is-active" : ""}`}
-                onClick={() => setPeopleSection("summary")}
-              >
-                <Users size={16} />
-                <span>People and service</span>
-                <span className="org-history__inline-tab-count">{peopleConnections.length}</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={peopleSection === "terms"}
-                className={`org-history__inline-tab${peopleSection === "terms" ? " is-active" : ""}`}
-                onClick={() => setPeopleSection("terms")}
-              >
-                <Landmark size={16} />
-                <span>Board service terms</span>
-                <span className="org-history__inline-tab-count">{boardTerms.length}</span>
-              </button>
-            </div>
+            <Segmented<PeopleSection>
+              aria-label="People history views"
+              value={peopleSection}
+              onChange={setPeopleSection}
+              items={[
+                { id: "summary", label: "People and service", count: peopleConnections.length },
+                { id: "terms", label: "Board service terms", count: boardTerms.length },
+              ]}
+            />
           </div>
           {peopleSection === "summary" ? (
             <RecordListTable<PersonConnectionRecord>
@@ -1261,7 +1246,7 @@ export function OrganizationHistoryPage() {
             <Field label="Motion text" required>
               <MarkdownEditor readOnly={!canWrite} rows={4} value={motionForm.motionText} onChange={(markdown) => setMotionForm({ ...motionForm, motionText: markdown })} />
             </Field>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Outcome" required>
                 <input disabled={!canWrite} className="input" value={motionForm.outcome} onChange={(e) => setMotionForm({ ...motionForm, outcome: e.target.value })} />
               </Field>
@@ -1269,7 +1254,7 @@ export function OrganizationHistoryPage() {
                 <input disabled={!canWrite} className="input" value={motionForm.category} onChange={(e) => setMotionForm({ ...motionForm, category: e.target.value })} />
               </Field>
             </div>
-            <div className="row" style={{ gap: 12 }}>
+            <div className="row mobile-pair" style={{ gap: 12 }}>
               <Field label="Moved by">
                 <input disabled={!canWrite} className="input" value={motionForm.movedByName ?? ""} onChange={(e) => setMotionForm({ ...motionForm, movedByName: e.target.value })} />
               </Field>

@@ -316,7 +316,7 @@
   > svg { flex: none; margin-top: 3px; color: token(violet-11); }
 }
 @media (max-width: 560px) {
-  .import-next__actions > .btn { flex: 1 1 100%; justify-content: center; min-height: 44px; }
+  .import-next__actions > .btn { flex: 1 1 100%; justify-content: center; min-height: token('control-h-action'); }
 }
 
 .import-history {
@@ -343,7 +343,7 @@
 .import-history__job { flex: 1 1 100%; min-width: 0; }
 .import-history__empty { display: flex; align-items: center; gap: token(s-1); margin: token(s-2) 0 0; }
 @media (pointer: coarse) {
-  .import-history__actions .btn { min-height: 44px; }
+  .import-history__actions .btn { min-height: token('control-h-action'); }
 }
 
 .new-ledger-account { display: flex; flex-direction: column; gap: token(s-3); }

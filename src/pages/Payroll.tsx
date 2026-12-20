@@ -222,7 +222,7 @@ export function PayrollPage() {
         title="Payroll"
         icon={<Wallet size={16} />}
         iconColor="green"
-        subtitle="Pay runs, CRA source deductions, year-end slips and records of employment."
+        description="Pay runs, CRA source deductions, year-end slips and records of employment."
         info={
           <>
             <p>

@@ -1063,7 +1063,7 @@
     padding: token('s-3');
     cursor: pointer;
     min-height: token('tap-target');
-    .muted { font-size: token('fs-sm'); margin-inline-start: token('s-2'); }
+    .muted { flex: none; font-size: token('fs-sm'); }
   }
 }
 .obligations-review-note {

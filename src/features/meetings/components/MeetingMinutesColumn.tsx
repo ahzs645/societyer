@@ -1,3 +1,4 @@
+import { ContextHelp } from "@/components/ContextHelp";
 import { type DragEvent as ReactDragEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUp, ChevronDown, ClipboardList, FileText, GripVertical, IndentDecrease, IndentIncrease, ListChecks, Mic, MoreHorizontal, Pencil, Plus, Save, Trash2, Unlink, X } from "lucide-react";
@@ -156,10 +157,11 @@ export function MeetingMinutesColumn(props: MeetingMinutesColumnProps) {
     meetingTaskById,
     renderSectionEditor,
     toggleSection,
-    openAgendaSection,
+    openAgendaSection, topics, currentTopic, focusTopic,
     sectionIndexForAgendaEntry,
   } = useMeetingMinutesColumn(props);
   // A9: agenda item details editor (item number, requested action, time, consent, presenter).
+  const topicPosition = topics.findIndex(topic => topic.index === currentTopic);
   const [agendaDetailsItem, setAgendaDetailsItem] = useState<any | null>(null);
   const agendaRecordById = useMemo(
     () => new Map(((props.agendaItemRecords ?? []) as any[]).map((record) => [String(record._id), record])),
@@ -295,7 +297,7 @@ export function MeetingMinutesColumn(props: MeetingMinutesColumnProps) {
               <div className="meeting-minutes-agenda-editor">
                 {agendaItems.length === 0 && (
                   <div className="muted" style={{ fontSize: "var(--fs-sm)" }}>
-                    No agenda items yet. Click Add item to start.
+                    No agenda items yet.
                   </div>
                 )}
                 {agendaItems.map((item, index) => {
@@ -557,7 +559,10 @@ export function MeetingMinutesColumn(props: MeetingMinutesColumnProps) {
                   </ol>
                 ) : (
                   <div className="muted" style={{ fontSize: "var(--fs-sm)" }}>
-                    Add the meeting agenda here. Imported minutes can use this as an editable reconstruction of the source document's structure.
+                    No agenda items yet.
+                    {minutes?.sourceMeetingRecord && <>{" "}<ContextHelp label="About imported agendas">
+                      Use the original document’s headings to rebuild an editable agenda.
+                    </ContextHelp></>}
                   </div>
                 )}
                 {minutes?.discussion && minutes.discussion !== minutes.sourceMeetingRecord?.structuredBaseline?.details?.discussion && (
@@ -678,6 +683,19 @@ export function MeetingMinutesColumn(props: MeetingMinutesColumnProps) {
                   </div>
                   <div className="card__body">
                     <SourceMinutesContext minutes={minutes} />
+                    {topics.length > 1 && agendaEdit === null && sectionEditIndex === null && (
+                      <nav className="meeting-topics" aria-label="Agenda navigation">
+                        <button type="button" className="btn-action" disabled={topicPosition < 1} onClick={() => focusTopic(topics[topicPosition - 1].index)}>Previous</button>
+                        <select className="input" aria-label="Current agenda topic" value={topicPosition < 0 ? "" : String(currentTopic)}
+                          onChange={event => focusTopic(Number(event.target.value))}>
+                          <option value="" disabled>Choose a topic</option>
+                          {topics.map((topic, index) => <option key={topic.index} value={topic.index}>{index + 1}. {topic.title || "Untitled topic"}</option>)}
+                        </select>
+                        <button type="button" className="btn-action" disabled={topicPosition >= topics.length - 1} onClick={() => focusTopic(topics[topicPosition + 1].index)}>
+                          {topicPosition === -1 ? "First topic" : "Next topic"}
+                        </button>
+                      </nav>
+                    )}
                     {mergedSectionRows.length ? (
                       <div className="meeting-minutes-section-list">
                         {mergedSectionRows.map((row, rowIndex) => {
@@ -720,6 +738,7 @@ export function MeetingMinutesColumn(props: MeetingMinutesColumnProps) {
                             key={`${section.title ?? "section"}-${index}`}
                             id={`meeting-minutes-section-${index}`}
                             data-agenda-item-id={section.agendaItemId}
+                            data-current-topic={currentTopic === index || undefined}
                             className={`meeting-minutes-section-item${agendaPreviewRemovals.has(index) ? " meeting-minutes-section-item--pending-remove" : ""}${isChild ? " meeting-minutes-section-item--child" : ""}${isDragging ? " is-dragging" : ""}${showDropAbove ? " is-drop-above" : ""}${showDropBelow ? " is-drop-below" : ""}${isEditingThis ? " is-editing" : ""}`}
                             open={isEditingThis || (sectionEditIndex == null && openSectionIndexes.has(index))}
                             onToggle={(event) => {
@@ -1088,12 +1107,9 @@ export function MeetingMinutesColumn(props: MeetingMinutesColumnProps) {
                       <div className="meeting-package-empty">
                         <ClipboardList size={14} />
                         <div>
-                          <strong>No per-agenda record is saved yet.</strong>
-                          <p>
-                            {agenda.length
-                              ? "Copy the agenda into minute sections, then add notes, motions, decisions, and actions under each item."
-                              : "Add agenda items first, then copy them into minute sections."}
-                          </p>
+                          <p>{agenda.length
+                            ? "Copy the agenda to start a minutes section for each topic."
+                            : "Add a section or start with the agenda."}</p>
                           {canTransposeSource && (minutes.discussion || minutes.draftTranscript || minutes.sourceExternalId || minutes.sourceExternalIds?.length) && (
                             <button className="btn-action btn-action--primary" disabled={transposingSource || agendaEdit !== null || sectionEditIndex !== null} onClick={() => { void transposeSource(); }}>
                               <ClipboardList size={12} /> {transposingSource ? "Reconstructing source..." : "Reconstruct agenda record from source"}
@@ -1109,11 +1125,9 @@ export function MeetingMinutesColumn(props: MeetingMinutesColumnProps) {
           <div className="card">
             <div className="card__head">
               <h2 className="card__title">Agenda record</h2>
-              <span className="card__subtitle">
-                {agenda.length
-                  ? "Save the agenda to start the minutes record"
-                  : "Add agenda items in the sidebar to start"}
-              </span>
+              {agenda.length > 0 && <span className="card__subtitle">
+                Save the agenda to start the minutes
+              </span>}
               {!agenda.length && (
                 <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
                   <button
@@ -1147,8 +1161,7 @@ export function MeetingMinutesColumn(props: MeetingMinutesColumnProps) {
                 <div className="meeting-package-empty">
                   <ClipboardList size={14} />
                   <div>
-                    <strong>No agenda yet.</strong>
-                    <p>Add agenda items in the Agenda card on the left and save — the minutes record is created automatically with one section per item.</p>
+                    <p>Save the agenda to create one minutes section per topic.</p>
                   </div>
                 </div>
               )}

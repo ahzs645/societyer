@@ -1,6 +1,7 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { useRegisterDraft } from "@/features/governance/useRegisterDraft";
 import { calendarDateKey } from "../lib/calendarDates";
 import { effectiveGoalStatus, goalTone, labelStatus } from "../lib/goalStatus";
-import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "convex/react";
 import { useRecordQuery } from "../hooks/useRecordQuery";
@@ -155,10 +156,10 @@ export function CommitteeDetailPage() {
   const updateTask = usePermissionedMutation(api.tasks.update, canWriteTasks);
   const confirm = useConfirm();
   const toast = useToast();
-  const [memberDrawer, setMemberDrawer] = useState(false);
-  const [memberForm, setMemberForm] = useState<any>(null);
-  const [taskDrawer, setTaskDrawer] = useState(false);
-  const [taskForm, setTaskForm] = useState<any>(null);
+  const memberEditor = useRegisterDraft<any>("committee member details");
+  const { selected: memberForm, setSelected: setMemberForm } = memberEditor;
+  const taskEditor = useRegisterDraft<any>("task details");
+  const { selected: taskForm, setSelected: setTaskForm } = taskEditor;
 
   const recentCommittee = detail?.committee;
   useTrackRecentRecord(
@@ -199,8 +200,7 @@ export function CommitteeDetailPage() {
   const memberDatesValid = memberForm ? isPartialDate(memberForm.joinedAt) && isPartialDate(memberForm.leftAt) && (!memberForm.leftAt || !memberForm.joinedAt || memberForm.leftAt >= memberForm.joinedAt) : false;
 
   const editMember = (m: CommitteeMember) => {
-    setMemberForm({ _id: m._id, name: m.name, email: m.email ?? "", role: m.role, directorId: m.directorId ?? "", personId: m.personId ?? "", representedOrganization: m.representedOrganization ?? "", joinedAt: m.joinedAt ?? "", leftAt: m.leftAt ?? "", reviewStatus: m.reviewStatus ?? "verified", sourceReference: m.sourceReference });
-    setMemberDrawer(true);
+    void memberEditor.begin({ _id: m._id, name: m.name, email: m.email ?? "", role: m.role, directorId: m.directorId ?? "", personId: m.personId ?? "", representedOrganization: m.representedOrganization ?? "", joinedAt: m.joinedAt ?? "", leftAt: m.leftAt ?? "", reviewStatus: m.reviewStatus ?? "verified", sourceReference: m.sourceReference });
   };
   const deleteMember = async (m: CommitteeMember) => {
     if (!canWrite) return;
@@ -237,9 +237,10 @@ export function CommitteeDetailPage() {
   }));
 
   const saveMember = async () => {
-    if (!canWrite || !memberForm) return;
+    if (!canWrite || !memberForm || memberEditor.saving) return;
     if (!memberForm.name.trim()) { toast.error("A committee member needs a name"); return; }
     if (!memberDatesValid) { toast.error("Check the joined and left dates"); return; }
+    memberEditor.setSaving(true);
     try {
       if (memberForm._id) {
         await updateMember({
@@ -270,26 +271,35 @@ export function CommitteeDetailPage() {
           leftAt: memberForm.leftAt || undefined,
         });
       }
-      setMemberDrawer(false);
+      memberEditor.finish();
       toast.success(memberForm._id ? "Member updated" : "Member added", memberForm.name);
     } catch (error) {
       toast.error("Could not save member", error instanceof Error ? error.message : "Please try again.");
+    } finally {
+      memberEditor.setSaving(false);
     }
   };
   const saveTask = async () => {
-    if (!canWriteTasks || !taskForm) return;
-    await createTask({
-      societyId: society._id,
-      title: taskForm.title,
-      description: taskForm.description,
-      status: taskForm.status,
-      priority: taskForm.priority,
-      assignee: taskForm.assignee,
-      dueDate: taskForm.dueDate,
-      committeeId: committee._id,
-      tags: taskForm.tags ?? [],
-    });
-    setTaskDrawer(false);
+    if (!canWriteTasks || !taskForm?.title.trim() || taskEditor.saving) return;
+    taskEditor.setSaving(true);
+    try {
+      await createTask({
+        societyId: society._id,
+        title: taskForm.title.trim(),
+        description: taskForm.description,
+        status: taskForm.status,
+        priority: taskForm.priority,
+        assignee: taskForm.assignee,
+        dueDate: taskForm.dueDate,
+        committeeId: committee._id,
+        tags: taskForm.tags ?? [],
+      });
+      taskEditor.finish();
+    } catch (error) {
+      toast.error("Task not saved", error instanceof Error ? error.message : "Please try again.");
+    } finally {
+      taskEditor.setSaving(false);
+    }
   };
 
   const overviewContent = (
@@ -361,8 +371,7 @@ export function CommitteeDetailPage() {
               <BuildRostersButton societyId={society._id} disabled={!canWrite} createMissingCommittees={false} label="Add from roster sheets…" />
               <button className="btn btn--accent btn--sm" disabled={!canWrite} onClick={() => {
                 if (!canWrite) return;
-                setMemberForm({ name: "", email: "", role: "Member", directorId: "", personId: "", representedOrganization: "", joinedAt: calendarDateKey(new Date()), leftAt: "", reviewStatus: "verified" });
-                setMemberDrawer(true);
+                void memberEditor.begin({ name: "", email: "", role: "Member", directorId: "", personId: "", representedOrganization: "", joinedAt: calendarDateKey(new Date()), leftAt: "", reviewStatus: "verified" });
               }}>
                 <Plus size={12} /> Add member
               </button>
@@ -459,8 +468,7 @@ export function CommitteeDetailPage() {
             <div style={{ marginLeft: "auto" }}>
               <button className="btn btn--accent btn--sm" disabled={!canWriteTasks} onClick={() => {
                 if (!canWriteTasks) return;
-                setTaskForm({ title: "", status: "Todo", priority: "Medium", assignee: "", dueDate: "", tags: [] });
-                setTaskDrawer(true);
+                void taskEditor.begin({ title: "", status: "Todo", priority: "Medium", assignee: "", dueDate: "", tags: [] });
               }}>
                 <Plus size={12} /> Add task
               </button>
@@ -596,13 +604,16 @@ export function CommitteeDetailPage() {
       />
 
       <Drawer
-        open={memberDrawer}
-        onClose={() => setMemberDrawer(false)}
+        open={!!memberForm}
+        onClose={memberEditor.cancel}
         title={memberForm?._id ? "Edit committee member" : "Add committee member"}
         footer={
           <>
-            <button className="btn" onClick={() => setMemberDrawer(false)}>Cancel</button>
-            <button className="btn btn--accent" disabled={!canWrite || !memberForm?.name?.trim() || !memberDatesValid} onClick={saveMember}>{memberForm?._id ? "Save" : "Add"}</button>
+            <button className="btn" disabled={memberEditor.saving} onClick={memberEditor.cancel}>Cancel</button>
+            <button className="btn btn--accent" {...(memberForm?.reviewStatus !== "verified" || !memberForm?._id ? recordSaveShortcut : {})}
+              disabled={!canWrite || memberEditor.saving || !memberForm?.name?.trim() || !memberDatesValid} onClick={saveMember}>
+              {memberEditor.saving ? "Saving…" : memberForm?._id ? "Save" : "Add"}
+            </button>
           </>
         }
       >
@@ -616,11 +627,11 @@ export function CommitteeDetailPage() {
                 onChange={(v) => setMemberForm({ ...memberForm, personId: v, name: v ? people?.find((p) => p._id === v)?.fullName ?? memberForm.name : memberForm.name })}
                 sourceName={memberForm.name || undefined}
                 ariaLabel="Committee member person"
-                disabled={!canWrite}
+                disabled={!canWrite || memberEditor.saving}
               />
             </Field>
             <Field label="Link to existing director (optional)">
-              <Select disabled={!canWrite}
+              <Select disabled={!canWrite || memberEditor.saving}
                 value={memberForm.directorId}
                 onChange={(v) => {
                   const d = (directors ?? []).find((d: any) => d._id === v);
@@ -640,24 +651,24 @@ export function CommitteeDetailPage() {
                 }))}
               />
             </Field>
-            <Field label="Name"><input disabled={!canWrite} className="input" value={memberForm.name} onChange={(e) => setMemberForm({ ...memberForm, name: e.target.value })} /></Field>
-            <Field label="Email"><input disabled={!canWrite} className="input" value={memberForm.email} onChange={(e) => setMemberForm({ ...memberForm, email: e.target.value })} /></Field>
+            <Field label="Name" required><input disabled={!canWrite || memberEditor.saving} className="input" value={memberForm.name} onChange={(e) => setMemberForm({ ...memberForm, name: e.target.value })} /></Field>
+            <Field label="Email"><input disabled={!canWrite || memberEditor.saving} className="input" type="email" value={memberForm.email} onChange={(e) => setMemberForm({ ...memberForm, email: e.target.value })} /></Field>
             <Field label="Role">
-              <Select disabled={!canWrite}
+              <Select disabled={!canWrite || memberEditor.saving}
                 value={memberForm.role}
                 onChange={(v) => setMemberForm({ ...memberForm, role: v })}
                 options={Array.from(new Set(["Chair", "Vice-Chair", "Secretary", "Treasurer", "Member", "Volunteer", "Representative", "Staff", "Observer", memberForm.role].filter(Boolean))).map((r) => ({ value: r, label: r }))}
               />
             </Field>
-            <Field label="Represents organization (optional)"><input disabled={!canWrite} className="input" value={memberForm.representedOrganization} onChange={(e) => setMemberForm({ ...memberForm, representedOrganization: e.target.value })} /></Field>
+            <Field label="Represents organization (optional)"><input disabled={!canWrite || memberEditor.saving} className="input" value={memberForm.representedOrganization} onChange={(e) => setMemberForm({ ...memberForm, representedOrganization: e.target.value })} /></Field>
             <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
-              <Field label="Joined (YYYY, YYYY-MM or YYYY-MM-DD)"><input disabled={!canWrite} className="input" aria-invalid={!isPartialDate(memberForm.joinedAt)} value={memberForm.joinedAt} onChange={(e) => setMemberForm({ ...memberForm, joinedAt: e.target.value })} /></Field>
-              <Field label="Left (if they stepped down)"><input disabled={!canWrite} className="input" aria-invalid={!isPartialDate(memberForm.leftAt)} value={memberForm.leftAt} onChange={(e) => setMemberForm({ ...memberForm, leftAt: e.target.value })} placeholder="e.g. 2021-12" /></Field>
+              <Field label="Joined (YYYY, YYYY-MM or YYYY-MM-DD)"><input disabled={!canWrite || memberEditor.saving} className="input" aria-invalid={!isPartialDate(memberForm.joinedAt)} value={memberForm.joinedAt} onChange={(e) => setMemberForm({ ...memberForm, joinedAt: e.target.value })} /></Field>
+              <Field label="Left (if they stepped down)"><input disabled={!canWrite || memberEditor.saving} className="input" aria-invalid={!isPartialDate(memberForm.leftAt)} value={memberForm.leftAt} onChange={(e) => setMemberForm({ ...memberForm, leftAt: e.target.value })} placeholder="e.g. 2021-12" /></Field>
             </div>
             {!memberDatesValid && <p className="muted" role="alert">Dates must be YYYY, YYYY-MM or YYYY-MM-DD, and the left date cannot be before the joined date.</p>}
             {memberForm._id && (
               <Field label="Review">
-                <Select disabled={!canWrite} value={memberForm.reviewStatus} onChange={(v) => setMemberForm({ ...memberForm, reviewStatus: v })} options={[{ value: "pending", label: "Pending (from a source roster)" }, { value: "verified", label: "Confirmed" }]} />
+                <Select disabled={!canWrite || memberEditor.saving} value={memberForm.reviewStatus} onChange={(v) => setMemberForm({ ...memberForm, reviewStatus: v })} options={[{ value: "pending", label: "Pending (from a source roster)" }, { value: "verified", label: "Confirmed" }]} />
               </Field>
             )}
           </div>
@@ -665,40 +676,40 @@ export function CommitteeDetailPage() {
       </Drawer>
 
       <Drawer
-        open={taskDrawer}
-        onClose={() => setTaskDrawer(false)}
+        open={!!taskForm}
+        onClose={taskEditor.cancel}
         title="New task"
         footer={
           <>
-            <button className="btn" onClick={() => setTaskDrawer(false)}>Cancel</button>
-            <button className="btn btn--accent" disabled={!canWriteTasks} onClick={saveTask}>Create</button>
+            <button className="btn" disabled={taskEditor.saving} onClick={taskEditor.cancel}>Cancel</button>
+            <button className="btn btn--accent" {...recordSaveShortcut} disabled={!canWriteTasks || taskEditor.saving || !taskForm?.title.trim()} onClick={saveTask}>{taskEditor.saving ? "Creating…" : "Create"}</button>
           </>
         }
       >
         {taskForm && (
           <div>
-            <Field label="Title"><input disabled={!canWriteTasks} className="input" value={taskForm.title} onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })} /></Field>
-            <Field label="Description"><MarkdownEditor readOnly={!canWriteTasks} rows={4} value={taskForm.description ?? ""} onChange={(markdown) => setTaskForm({ ...taskForm, description: markdown })} /></Field>
+            <Field label="Title" required><input disabled={!canWriteTasks || taskEditor.saving} className="input" value={taskForm.title} onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })} /></Field>
+            <Field label="Description"><MarkdownEditor readOnly={!canWriteTasks || taskEditor.saving} rows={4} value={taskForm.description ?? ""} onChange={(markdown) => setTaskForm({ ...taskForm, description: markdown })} /></Field>
             <div className="row" style={{ gap: 12 }}>
               <Field label="Status">
-                <Select disabled={!canWriteTasks}
+                <Select disabled={!canWriteTasks || taskEditor.saving}
                   value={taskForm.status}
                   onChange={(v) => setTaskForm({ ...taskForm, status: v })}
                   options={TASK_CREATE_STATUSES.map((s) => ({ value: s, label: taskStatusLabel(s) }))}
                 />
               </Field>
               <Field label="Priority">
-                <Select disabled={!canWriteTasks}
+                <Select disabled={!canWriteTasks || taskEditor.saving}
                   value={taskForm.priority}
                   onChange={(v) => setTaskForm({ ...taskForm, priority: v })}
                   options={["Low", "Medium", "High", "Urgent"].map((p) => ({ value: p, label: p }))}
                 />
               </Field>
               <Field label="Due">
-                <DatePicker disabled={!canWriteTasks} value={taskForm.dueDate ?? ""} onChange={(v) => setTaskForm({ ...taskForm, dueDate: v })} />
+                <DatePicker disabled={!canWriteTasks || taskEditor.saving} value={taskForm.dueDate ?? ""} onChange={(v) => setTaskForm({ ...taskForm, dueDate: v })} />
               </Field>
             </div>
-            <Field label="Assignee"><input disabled={!canWriteTasks} className="input" value={taskForm.assignee ?? ""} onChange={(e) => setTaskForm({ ...taskForm, assignee: e.target.value })} /></Field>
+            <Field label="Assignee"><input disabled={!canWriteTasks || taskEditor.saving} className="input" value={taskForm.assignee ?? ""} onChange={(e) => setTaskForm({ ...taskForm, assignee: e.target.value })} /></Field>
           </div>
         )}
       </Drawer>

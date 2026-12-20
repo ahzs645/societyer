@@ -1,3 +1,4 @@
+import { BillingPanelTitle } from "./BillingPanelTitle";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Eye, FilePlus2, FileText, Plus } from "lucide-react";
@@ -89,7 +90,7 @@ export function QuotesPanel({ workspace, societyId, canWrite, canExport, onOpenI
   const selectedList = draft ? listFor(draft) : undefined;
   const catalog = draft ? workspace.catalog.filter((item) => item.active).map((item) => ({ ...item, unitPriceCents: quantityCatalogRate(item, 1, draft.currency, draft.issueDate, selectedList, pricing ?? { profiles: [], assignments: [] }, workspace.ledger.workspaceCurrency) ?? -1 })).filter((item) => item.unitPriceCents >= 0).map((item) => ({ ...item, openPrice: item.openPrice && !item.unitPriceCents })) : [];
   return <div className="card invoice-card">
-    <div className="card__head"><div><h2 className="card__title">Quotes & estimates</h2><span className="card__subtitle">Publish a revision, record the customer decision, and convert accepted terms to one linked invoice.</span></div><button className="btn btn--accent btn--sm" disabled={!canWrite || !pricing} onClick={() => open()}><Plus size={14} />New quote</button></div>
+    <div className="card__head"><div><BillingPanelTitle title="Quotes & estimates" description="Publish a revision, record the customer decision, and convert accepted terms to one linked invoice." /></div><button className="btn btn--accent btn--sm" disabled={!canWrite || !pricing} onClick={() => open()}><Plus size={14} />New quote</button></div>
     {error && !draft && !detail && <p className="field__error" role="alert">{error}</p>}
     {!(filter === "all" && data?.isDone && data.quotes.length === 0) && <div className="card__body"><Select aria-label="Quote status filter" value={filter} onChange={setFilter} options={[{ value: "all", label: "All quotes" }, ...["draft", "sent", "accepted", "declined", "expired"].map((value) => ({ value, label: quoteStatusLabel(value) }))]} /></div>}
     <RecordListTable<QuoteRecord>

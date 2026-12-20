@@ -1,3 +1,5 @@
+import { Modal } from "@/components/Modal";
+import type { NoteActionItem } from "../../../../shared/meetingNoteActions";
 /**
  * "AI notes" on the Notes tab: the person's notes plus the transcript become
  * a summary, sections shaped by a template, decisions and open questions
@@ -5,7 +7,7 @@
  * card below. The person's own notes are never changed, except when they
  * choose "Add to team notes".
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Bot, CheckCircle2, Copy, NotebookPen, Play, Quote, RefreshCw, Sparkles, Trash2, User } from "lucide-react";
 import { api } from "@/lib/convexApi";
@@ -48,7 +50,7 @@ export type StoredNotesDraft = {
 export function MeetingNotesDraftCard({
   meeting,
   draft,
-  notes,
+  notes, teamNotes, actions,
   transcriptRow,
   hasTranscript,
   canReadTranscript,
@@ -62,6 +64,8 @@ export function MeetingNotesDraftCard({
   draft: StoredNotesDraft | undefined;
   /** The notes as currently typed. */
   notes: string;
+  teamNotes: string;
+  actions: NoteActionItem[];
   transcriptRow: unknown;
   hasTranscript: boolean;
   canReadTranscript: boolean;
@@ -82,14 +86,16 @@ export function MeetingNotesDraftCard({
   const [template, setTemplate] = useState<NotesDraftTemplateId>(
     isNotesDraftTemplateId(draft?.template) ? draft!.template : preferredTemplate ?? "general",
   );
+  const templatePicked = useRef(false);
   useEffect(() => {
-    if (!draft && preferredTemplate) setTemplate(preferredTemplate);
+    if (!draft && preferredTemplate && !templatePicked.current) setTemplate(preferredTemplate);
   }, [draft, preferredTemplate]);
   // Follow the stored draft's template (another tab, or a draft saved after this mounted).
   useEffect(() => {
     if (isNotesDraftTemplateId(draft?.template)) setTemplate(draft.template);
   }, [draft?.template]);
   const [running, setRunning] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   // AI notes made from the transcript are only sent to people who may read it.
   const withheld = !draft && Boolean((meeting as { notesDraftWithheld?: boolean }).notesDraftWithheld);
@@ -142,7 +148,10 @@ export function MeetingNotesDraftCard({
               <Select
                 aria-label="Notes template"
                 value={template}
-                onChange={(value) => setTemplate(isNotesDraftTemplateId(value) ? value : "general")}
+                onChange={(value) => {
+                  templatePicked.current = true;
+                  setTemplate(isNotesDraftTemplateId(value) ? value : "general");
+                }}
                 options={NOTES_DRAFT_TEMPLATES.map((entry) => ({ value: entry.id, label: entry.label, hint: entry.hint }))}
               />
             </div>
@@ -172,15 +181,14 @@ export function MeetingNotesDraftCard({
       <div className="card__body meeting-ai-notes__body">
         {withheld && (
           <p className="muted">
-            This meeting has AI notes. They were made from the transcript, so only people who can read the transcript see them.
+            These AI notes require transcript access.
           </p>
         )}
         {canWrite && !draft && !withheld && (
           <p className="muted meeting-ai-notes__empty">
-            {notesDraftTemplate(template).hint}{" "}
-            {!hasNotes && !(hasTranscript && canReadTranscript)
-              ? "Write some notes or add a transcript to draft from."
-              : canReadTranscript && hasTranscript ? "Drafts from your notes and the transcript." : "Drafts from your notes."}
+            {canReadTranscript && hasTranscript
+              ? hasNotes ? "Uses team notes, shared notes and the transcript." : "Uses the transcript."
+              : hasNotes ? "Uses team and shared notes." : "Add notes to start."}
             {canReadTranscript && !hasTranscript && onOpenTranscript && (
               <>
                 {" "}
@@ -194,7 +202,7 @@ export function MeetingNotesDraftCard({
         {canWrite && !withheld && !draft && !notesDraft.available && (
           <p className="muted meeting-ai-notes__empty">
             <span>
-              No AI is connected here: choose <strong>Use your own AI</strong>, or{" "}
+              No AI connected. Choose <strong>Use your own AI</strong> or{" "}
               <Link to={DEVICE_AI_SETTINGS_HREF}>set up on-device AI</Link>.
             </span>
           </p>
@@ -204,7 +212,7 @@ export function MeetingNotesDraftCard({
           <NotesDraftView
             draft={draft}
             canWrite={canWrite}
-            onAddToNotes={() => onAddToNotes(markdown)}
+            onAddToNotes={() => setReviewOpen(true)}
             onCopy={() => { void copy(); }}
             suggestions={
               <NotesDraftSuggestions
@@ -227,6 +235,8 @@ export function MeetingNotesDraftCard({
             }}
           />
         )}
+        {reviewOpen && draft && canWrite && <ReviewProposals key={draft.generatedAtISO} draft={draft} current={teamNotes}
+          actions={actions} onClose={() => setReviewOpen(false)} onApply={text => { onAddToNotes(text); setReviewOpen(false); }} />}
         {canWrite && <SkillRosterDisclosure meetingId={meeting._id} />}
       </div>
     </section>
@@ -344,4 +354,50 @@ function DraftList({ heading, items }: { heading: string; items: string[] }) {
       </ul>
     </section>
   );
+}
+
+function ReviewProposals({ draft, current, actions, onClose, onApply }: {
+  draft: StoredNotesDraft; current: string; actions: NoteActionItem[]; onClose: () => void; onApply: (markdown: string) => void;
+}) {
+  const location = useLocation();
+  const [excluded, setExcluded] = useState<Set<string>>(() => new Set());
+  const pick = (key: string, text: string, seconds?: number) => <div key={key}>
+    <label><input type="checkbox" checked={!excluded.has(key)} onChange={event => {
+      const next = new Set(excluded);
+      if (event.target.checked) next.delete(key); else next.add(key);
+      setExcluded(next);
+    }} />{text}</label>
+    {seconds != null && <Link target="_blank" rel="noopener" to={{ pathname: location.pathname, search: notesTranscriptSearch(location.search, seconds) }}>
+      Check at {formatClock(seconds)}
+    </Link>}
+  </div>;
+  const chosen = notesDraftMarkdown({
+    summary: excluded.has("summary") ? "" : draft.summary,
+    sections: draft.sections.filter((_, i) => !excluded.has("s" + i)),
+    decisions: draft.decisions.filter((_, i) => !excluded.has("d" + i)),
+    openQuestions: draft.openQuestions.filter((_, i) => !excluded.has("q" + i)),
+    quotes: draft.quotes?.filter((_, i) => !excluded.has("e" + i)),
+    actionItems: actions.filter(item => !excluded.has(item.id)),
+  });
+  return <Modal open size="lg" title="Review proposed additions" onClose={onClose} footer={<>
+    <button type="button" className="btn" onClick={onClose}>Cancel</button>
+    <button type="button" className="btn btn--accent" disabled={!chosen || current.includes(chosen)} onClick={() => onApply(chosen)}>Append selected</button>
+  </>}>
+    <p>Selected text goes below the existing notes. Tasks stay unchanged.</p>
+    <div className="meeting-compare">
+      <div className="meeting-choices"><strong>Current team notes</strong><pre>{current || "No team notes yet"}</pre></div>
+      <div className="meeting-choices"><strong>Proposed text</strong>
+        {draft.summary && pick("summary", draft.summary)}
+        {draft.sections.map((section, i) => pick("s" + i, [section.heading, ...section.points].join(" · ")))}
+        {!!draft.decisions.length && <strong>Decisions</strong>}
+        {draft.decisions.map((text, i) => pick("d" + i, text))}
+        {!!actions.length && <strong>Actions</strong>}
+        {actions.map(item => pick(item.id, [item.text, item.assignee, item.dueDate].filter(Boolean).join(" · "), item.transcriptRef?.startSec))}
+        {!!draft.openQuestions.length && <strong>Open questions</strong>}
+        {draft.openQuestions.map((text, i) => pick("q" + i, text))}
+        {!!draft.quotes?.length && <strong>Transcript evidence</strong>}
+        {draft.quotes?.map((quote,i) => pick("e" + i, quote.text, quote.atSec))}
+      </div>
+    </div>
+  </Modal>;
 }

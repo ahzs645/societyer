@@ -187,7 +187,7 @@ export function RecordTableFilterChips({
     const observer = new ResizeObserver(fit);
     observer.observe(container);
     return () => observer.disconnect();
-  }, [signature, tailWidth]);
+  }, [signature, tailWidth, isPhone, chipsSlot]);
 
   if (chips.length === 0) return null;
 
@@ -234,7 +234,8 @@ export function RecordTableFilterChips({
           +{hiddenCount} more
         </button>
       )}
-      {filterChipCount > 0 && (
+      {/* A single phone filter already has a dedicated remove target. */}
+      {filterChipCount > (isPhone ? 1 : 0) && (
         <button
           type="button"
           className="record-table__chip-clear"
@@ -248,8 +249,8 @@ export function RecordTableFilterChips({
           Clear all
         </button>
       )}
-      {/* Off-screen copy of every chip, measured to decide how many fit. */}
-      <div ref={measureRef} className="record-table__chips-measure" aria-hidden="true">
+      {/* Phones show every chip. A hidden measuring row would add phantom scroll width. */}
+      {!isPhone && <div ref={measureRef} className="record-table__chips-measure" aria-hidden="true">
         {chips.map((chip) => (
           <span key={chip.key} className="record-table__chip">
             <span className="record-table__chip-label">{chip.sort && <ArrowDownUp size={11} />}{chip.label}</span>
@@ -257,7 +258,7 @@ export function RecordTableFilterChips({
             <span className="record-table__chip-remove"><X size={11} /></span>
           </span>
         ))}
-      </div>
+      </div>}
     </div>
   );
   // In the toolbar's own row when it offers one, else under it.

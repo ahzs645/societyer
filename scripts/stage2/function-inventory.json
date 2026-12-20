@@ -34488,6 +34488,12 @@
         "optional": false
       },
       {
+        "path": "minutesCopy.minutesId",
+        "table": "minutes",
+        "array": false,
+        "optional": true
+      },
+      {
         "path": "documentId",
         "table": "documents",
         "array": false,
@@ -65976,6 +65982,12 @@
         "table": "societies",
         "array": false,
         "optional": false
+      },
+      {
+        "path": "minutesCopy.minutesId",
+        "table": "minutes",
+        "array": false,
+        "optional": true
       },
       {
         "path": "documentId",

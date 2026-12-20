@@ -1,0 +1,162 @@
+@use "tokens" as *;
+
+// Keep schedule, status and record facts together, even when the actions wrap.
+.meeting-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: token('s-1') token('s-2');
+  line-height: 1.5;
+  color: token('text-secondary');
+  min-width: 0;
+  .meeting-detail-subtitle__source { flex-basis: 100%; }
+}
+.meeting-detail-summary {
+  display: contents;
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: token('s-1');
+    max-width: 100%;
+    font-variant-numeric: tabular-nums;
+  }
+  svg {
+    width: 14px;
+    height: 14px;
+    flex: none;
+    color: token('text-tertiary');
+  }
+  b { font-weight: token('fw-medium'); color: token('text-primary'); }
+}
+@media (min-width: 761px) {
+  .meeting-detail-page .page__header:has(.meeting-header) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: token('s-1') token('s-3');
+    .page__header-main, .page__intro { display: contents; }
+    .breadcrumbs, .page__subtitle { grid-column: 1 / -1; margin: 0; }
+    .page__actions { grid-area: 2 / 2; }
+    .page__subtitle { max-width: none; }
+  }
+  .meeting-header { column-gap: token('s-3'); }
+}
+@media (max-width: 760px) {
+  .meeting-header {
+    margin-block: token('s-1');
+    font-size: token('fs-xs');
+  }
+}
+
+.meeting-export-layout {
+  .card__head {
+    gap: token('s-2');
+    justify-content: space-between;
+    .card__title { margin: 0; }
+  }
+  .minutes-preview--inline {
+    container: minutes-preview / inline-size;
+    gap: 0;
+    .minutes-docx-preview {
+      border: 0;
+      border-radius: 0 0 token('r-card') token('r-card');
+    }
+  }
+}
+@container minutes-preview (max-width: 480px) {
+  .minutes-preview__toolbar {
+    .card__title { flex: 1; min-width: 0; }
+    .btn-action {
+      flex: none;
+      width: token('control-h-action');
+      padding: 0;
+      span { display: none; }
+    }
+  }
+}
+.meeting-share-fields {
+  display: flex;
+  flex-direction: column;
+  gap: token('s-3');
+  .field { margin-bottom: 0; }
+  .field__label {
+    color: token('text-primary');
+    font-weight: token('fw-medium');
+    font-size: token('fs-sm');
+  }
+  small {
+    color: token('text-secondary');
+    font-size: token('fs-sm');
+    line-height: 1.45;
+    margin: 0;
+  }
+}
+.copy-audience {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: token('s-2');
+  .segmented__btn { flex: 1 1 0; padding-inline: token('s-1'); }
+}
+.meeting-share-options {
+  border-block: 1px solid token('border');
+  > summary {
+    min-height: token('tap-target');
+    font-size: token('fs-sm');
+    font-weight: token('fw-medium');
+    > span {
+      margin-inline-start: auto;
+      font-weight: 400;
+      font-size: token('fs-xs');
+      color: token('text-secondary');
+    }
+    &::after { margin-inline-start: 0; }
+  }
+  .minutes-preview-options { padding-bottom: token('s-3'); }
+}
+.meeting-share-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: token('s-2');
+  .btn {
+    padding-inline: token('s-1');
+    min-width: 0;
+  }
+}
+@media (max-width: 359px) {
+  .meeting-share-actions .btn { gap: token('s-1'); }
+  .meeting-share-actions .btn[aria-label='Download Markdown'] svg { display: none; }
+}
+
+// Keep the title beside Create and the replacement choice beside Apply.
+// The meeting and template pickers need a whole row for long names.
+.agenda-create, .agenda-template, .agenda-template__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: token(s-2);
+  min-width: 0;
+}
+.agenda-create, .agenda-template {
+  > .input { flex: 1 1 220px; min-width: 0; }
+}
+.agenda-template { border-top: 1px solid token(border); }
+.agenda-template__actions {
+  > .check-row { align-items: center; min-height: token(control-h-action); }
+}
+@media (max-width: 760px) {
+  .agenda-create {
+    > .select-trigger { flex-basis: 100%; }
+    > input.input { flex-basis: 9rem; }
+  }
+  .agenda-template {
+    > .muted { display: none; }
+    > .input { flex-basis: 100%; }
+  }
+  .agenda-template__actions {
+    width: 100%;
+    justify-content: space-between;
+    > .check-row { flex: 1 1 9rem; min-height: token(tap-target); }
+  }
+}
+@media (max-width: 420px) {
+  .agenda-template__target { display: none; }
+}

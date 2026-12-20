@@ -198,7 +198,7 @@ export function ComplianceSettingsPage() {
         title="Compliance settings"
         icon={<CalendarClock size={16} />}
         iconColor="orange"
-        subtitle={`Plan the ${entity.annualMeeting} and review deadlines calculated from the governing Act and recorded evidence.`}
+        description={`Plan the ${entity.annualMeeting} and review deadlines calculated from the governing Act and recorded evidence.`}
         actions={
           <button className="btn-action btn-action--primary" onClick={onSave} disabled={saving || !canSaveSettings}>
             {saving ? "Saving…" : saved ? "Saved ✓" : "Save"}

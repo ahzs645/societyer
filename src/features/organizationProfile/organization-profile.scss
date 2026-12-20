@@ -41,6 +41,8 @@
 .org-profile-panel > * { min-width: 0; }
 .org-profile-panel__actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: token('s-2');
 }
@@ -134,6 +136,7 @@
 }
 .org-profile-history__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: token('s-2');
@@ -150,6 +153,7 @@
 
 // Tax accounts: one row per account, its number, status and action.
 .org-tax-rows {
+  container-type: inline-size;
   display: grid;
   margin-bottom: token('s-4');
 }
@@ -172,6 +176,15 @@
   display: inline-flex;
   align-items: center;
   gap: token('s-1');
+}
+// The profile can sit beside a sidebar and a drawer on wide screens.
+@container (max-width: 620px) {
+  .org-tax-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .org-tax-row__label { grid-column: 1 / -1; }
+  .org-tax-row__status { grid-column: 1; }
+  .org-tax-row__action { grid-column: 2; grid-row: 2 / span 2; align-self: center; }
 }
 .org-tax-not-needed {
   margin: 0 0 token('s-4');
@@ -419,17 +432,11 @@
   .org-profile-panel,
   .org-profile-grid,
   .org-profile-stack { gap: token('s-3'); }
-  .org-profile-panel .card__head,
+  .org-profile-panel .card__head { padding-inline: token('s-3'); }
   .org-profile-panel .card__body { padding: token('s-3'); }
   .org-profile-kv { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .org-profile-kv > div + div > dt { margin-top: token('s-2'); }
   .org-profile-todo li { flex-wrap: wrap; }
-  .org-tax-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .org-tax-row__label { grid-column: 1 / -1; }
-  .org-tax-row__status { grid-column: 1; }
-  .org-tax-row__action { grid-column: 2; grid-row: 2 / span 2; align-self: center; }
   .org-portal-access__row { padding: token('s-2'); }
   .registry-import__field { padding: token('s-2'); }
 }

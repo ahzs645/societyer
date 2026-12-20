@@ -430,9 +430,21 @@ details.exports-tables {
   }
 }
 
+.annual-cycle-card__foot,
+.annual-cycle-row__body,
+.annual-cycle-hero .onboarding-flow__next {
+  > .btn-action {
+    max-width: 100%;
+    min-height: token('control-h-action');
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .annual-cycle-phase-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: token('s-4');
 }
 
@@ -610,7 +622,7 @@ details.exports-tables {
     // The single primary action on the page: full width, a full tap target.
     .onboarding-flow__next .btn-action--primary {
       justify-content: center;
-      min-height: 44px;
+      min-height: token('control-h-action');
       font-size: token('fs-sm');
       background: token('accent');
       border-color: token('accent');

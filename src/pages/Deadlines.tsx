@@ -1,3 +1,4 @@
+import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "convex/react";
@@ -6,7 +7,7 @@ import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { usePermissions } from "../hooks/usePermissions";
 import { useSociety } from "../hooks/useSociety";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
-import { Drawer, Field } from "../components/ui";
+import { Field } from "../components/ui";
 import { calendarDate, calendarDateKey } from "../lib/calendarDates";
 import { isPastDue } from "../../shared/dateOnly";
 import { formatDate } from "../lib/format";
@@ -226,7 +227,7 @@ export function DeadlinesPage() {
         title="Deadlines"
         icon={<Calendar size={16} />}
         iconColor="yellow"
-        subtitle={`Dates set by law or regulation: filings, ${organizationVocabulary(society).isSociety ? "AGMs" : "annual meetings"} and renewals.`}
+        description={`Dates set by law or regulation: filings, ${organizationVocabulary(society).isSociety ? "AGMs" : "annual meetings"} and renewals.`}
         info={
           <p>Internal work items belong in Tasks; promises made to funders or partners belong in Commitments.</p>
         }
@@ -245,6 +246,7 @@ export function DeadlinesPage() {
             )}
             {!isPhone && (
               <Segmented<StatusFilter>
+                aria-label="Show deadlines"
                 value={statusFilter}
                 onChange={setStatusFilter}
                 items={STATUS_FILTER_ITEMS}
@@ -420,9 +422,14 @@ export function DeadlinesPage() {
         )
       )}
 
-      <Drawer
-        open={open} onClose={() => { if (!saving) setOpen(false); }} title={editingId ? canEdit ? "Edit deadline" : "View deadline" : "Add deadline"}
-        footer={<><button className="btn" onClick={() => setOpen(false)} disabled={saving}>{editingDerived ? "Close" : "Cancel"}</button>{editingDerived ? <Link className="btn btn--accent" to="/app/payroll/calculator?tab=roe">Open ROE workflow</Link> : <button className="btn btn--accent" onClick={save} disabled={!canEdit || saving || !form?.title?.trim()}>{saving ? "Saving…" : "Save"}</button>}</>}
+      <RecordFormDrawer
+        open={open}
+        onClose={() => { if (!saving) setOpen(false); }}
+        title={editingId ? canEdit ? "Edit deadline" : "View deadline" : "Add deadline"}
+        draft={form}
+        onSave={editingDerived ? undefined : save} pending={saving}
+        disabled={!canEdit || !form?.title?.trim()}
+        alternateAction={editingDerived && <Link className="btn btn--accent" to="/app/payroll/calculator?tab=roe">Open ROE workflow</Link>}
       >
         {form && (
           <fieldset disabled={!canEdit || saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
@@ -473,7 +480,7 @@ export function DeadlinesPage() {
             )}
           </fieldset>
         )}
-      </Drawer>
+      </RecordFormDrawer>
     </div>
   );
 }

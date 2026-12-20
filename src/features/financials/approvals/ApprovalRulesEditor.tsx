@@ -402,7 +402,7 @@ export function ApprovalRulesEditor({ queue, societyId, canWrite }: { queue: App
                           {name}
                           <button
                             type="button"
-                            className="approval-rule__payee-remove"
+                            className="btn btn--icon btn--ghost btn--sm"
                             aria-label={`Remove ${name}`}
                             disabled={!editable}
                             onClick={() => update(draft.key, { payeeNames: draft.payeeNames.filter((item) => item !== name) })}

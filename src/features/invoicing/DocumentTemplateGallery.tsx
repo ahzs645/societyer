@@ -1,3 +1,4 @@
+import { Segmented } from "@/components/primitives";
 import { useMemo, useState } from "react";
 import { Eye, Search } from "lucide-react";
 import { DOCUMENT_TEMPLATE_PRESETS } from "../../../shared/documentTemplatePresets";
@@ -23,7 +24,13 @@ export function DocumentTemplateGallery({ workspace, brand, canWrite, onUse, onP
     [preset.name, preset.description, brand?.name, ...preset.tags].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
   return <section className="document-template-gallery" aria-label="Template gallery">
     <div className="document-template-gallery__head"><div><h3>Choose a starting design</h3><p className="muted">12 ready-made styles. Every design can be customized and used across document types.</p></div><label className="document-template-gallery__search"><Search size={16} aria-hidden="true" /><input className="input" aria-label="Search templates" placeholder="Search designs, styles or branding" value={search} onChange={(event) => setSearch(event.target.value)} /></label></div>
-    <div className="document-template-gallery__filters" role="group" aria-label="Template type">{FILTERS.map((filter) => <button key={filter.value} type="button" className={`btn btn--sm${kind === filter.value ? " btn--accent" : ""}`} aria-pressed={kind === filter.value} onClick={() => setKind(filter.value)}>{filter.label}</button>)}</div>
+    <Segmented<DocumentKind | "all">
+      className="document-template-gallery__filters"
+      aria-label="Template type"
+      value={kind}
+      onChange={setKind}
+      items={FILTERS.map(({ value, label }) => ({ id: value, label }))}
+    />
     <p className="document-template-gallery__count muted" role="status">{matches.length} {matches.length === 1 ? "design" : "designs"} · PDF previews use sample data</p>
     <div className="document-template-gallery__grid">{matches.map((preset) => <article key={preset.id} className="document-template-gallery__card" aria-label={preset.name}>
       <button className="document-template-gallery__thumbnail" type="button" aria-label={`Preview ${preset.name}`} onClick={() => onPreview({ ...preset, kind: preset.recommendedDocumentKind })}>

@@ -1,6 +1,8 @@
+import { summarizeMinutes } from "./minutesSummaries";
+import { isNotesDraftTemplateId } from "../ai/notesDraft";
 import { FOLLOW_UP_RECEIPT_FIELDS, followUpMotionFingerprint, followUpMotionSelection, followUpRequestDigest } from "../followUpScheduling";
-import { isWorkingMeeting } from "../meetingBody";
-import { minutesActionItemsFromNotes } from "../meetingNoteActions";
+import { sameMeetingBody, isWorkingMeeting } from "../meetingBody";
+import { mergeMinutesNotes, type NotesTransfer, type NoteActionItem } from "../meetingNoteActions";
 import { inCameraFacts, isInCameraMotion, IN_CAMERA_ACCESS_PERMISSION } from "../minutesPrivacy";
 import { carryForwardToMeetingPortable } from "./motionBacklog";
 import { bylawBaselineForOrganization } from "../bylawBaselines";
@@ -22,10 +24,10 @@ import type { MeetingDateLike } from "../meetingDates";
 
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { requiredQuorumForMeeting } from "../bodyQuorumPortable";
-import { getOwned, requireOwnedRow, principalUserId, requireSocietyMembership } from "./access";
+import { type OwnedPortableRow, getOwned, requireOwnedRow, principalUserId, requireSocietyMembership } from "./access";
 import { createPortable as createMinutesPortable, resolveMinutesMotions, syncMotionsForMinutes, updatePortable as updateMinutesPortable } from "./minutes";
 import { requirePermissionPortable } from "./permissions";
-import { assertMeetingFieldsUnchanged, meetingFieldValuesMatch, meetingExpectedFields, type MeetingExpectedFields } from "../meetingConcurrency";
+import { canonicalMeetingJson, assertMeetingFieldsUnchanged, meetingFieldValuesMatch, meetingExpectedFields, type MeetingExpectedFields } from "../meetingConcurrency";
 import { meetingForReader } from "./minutesPrivacy";
 import { discussionSeededWithNotes, isMeetingRecordKind, meetingRecordKind, MEETING_WORKING_NOTES_MAX_LENGTH, type MeetingRecordKind } from "../meetingRecordKind";
 
@@ -121,7 +123,8 @@ function quorumSourceLabel(
 /** A13/A18 field checks shared by create and update. */
 export const MEETING_DATE_PRECISIONS = ["date", "datetime"] as const;
 export const MEETING_HOST_BODIES = ["own", "external"] as const;
-function assertMeetingExtension(fields: { scheduledAtPrecision?: string; hostBody?: string; externalOrganization?: string; timeZone?: string; recordKind?: string; workingNotes?: string }) {
+function assertMeetingExtension(fields: { scheduledAtPrecision?: string; hostBody?: string; externalOrganization?: string; timeZone?: string; recordKind?: string; notesTemplate?: string; workingNotes?: string }) {
+  if (fields.notesTemplate !== undefined && !isNotesDraftTemplateId(fields.notesTemplate)) throw new Error("Unknown meeting notes format.");
   if (fields.recordKind !== undefined && !isMeetingRecordKind(fields.recordKind)) {
     throw new Error("A meeting keeps just the meeting, notes, or minutes.");
   }
@@ -311,21 +314,23 @@ async function buildTemplateContext(
   ctx: any,
   societyId: any,
   scheduledAt: string,
-  meetingType?: string,
+  body: Parameters<typeof sameMeetingBody>[0],
 ): Promise<TemplateContextResult> {
   const meetings = await ctx.db
     .query("meetings")
     .withIndex("by_society_date", (q: any) => q.eq("societyId", societyId))
     .order("desc")
     .collect();
-  const previous = pickPreviousMeeting(meetings, scheduledAt, meetingType);
+  const previous = pickPreviousMeeting(meetings.filter((row: any) =>
+    sameMeetingBody(row, body) && meetingRecordKind(row) === "minutes" && row.status === "Held"
+  ), scheduledAt, body.type);
   let previousMinutesId: string | undefined;
   if (previous) {
     const rows = await ctx.db
       .query("minutes")
       .withIndex("by_meeting", (q: any) => q.eq("meetingId", (previous as any)._id))
       .collect();
-    previousMinutesId = rows[0]?._id ? String(rows[0]._id) : undefined;
+    previousMinutesId = rows[0]?._id && !rows[0].approvedAt && summarizeMinutes(rows[0]).started ? String(rows[0]._id) : undefined;
   }
   return {
     context: {
@@ -446,18 +451,24 @@ export async function createPortable(
     sourceTitle?: string;
     special?: boolean;
     recordKind?: MeetingRecordKind;
+    notesTemplate?: string;
     workingNotes?: string;
   },
 ) {
   assertMeetingExtension(args);
   await requireSocietyMembership(ctx, args.societyId);
   const actorUserId = await principalUserId(ctx, args.societyId);
+  const request = args; // Hash the submitted values, before inheriting the source meeting’s record kind.
   if (args.followUp) {
     await requirePermissionPortable(ctx, args.societyId, "meetings:write");
     const followUp = args.followUp;
     if (typeof followUp.requestId !== "string" || !/^[a-zA-Z0-9-]{20,80}$/.test(followUp.requestId)) throw new Error("Invalid follow-up request ID.");
     if (!Array.isArray(followUp.motionIndexes) || followUp.motionIndexes.length > 1000 || followUp.motionIndexes.some((index) => !Number.isSafeInteger(index) || index < 0)) throw new Error("Invalid carried-forward motion selection.");
-    await getOwned(ctx, "meetings", followUp.sourceMeetingId, args.societyId);
+    const origin = await getOwned<OwnedPortableRow & { type: string; recordKind?: string }>(ctx, "meetings", followUp.sourceMeetingId, args.societyId);
+    args = { ...args, recordKind: args.recordKind ?? meetingRecordKind(origin) };
+    if (followUp.motionIndexes.length && (args.recordKind !== "minutes" || meetingRecordKind(origin) !== "minutes" || !sameMeetingBody(origin, args))) {
+      throw new Error("Only formal meetings of the same body can carry forward motions.");
+    }
     if (followUp.sourceMinutesId) {
       await requirePermissionPortable(ctx, args.societyId, "minutes:read");
       const source = await getOwned(ctx, "minutes", followUp.sourceMinutesId, args.societyId);
@@ -475,8 +486,8 @@ export async function createPortable(
     if (previous) {
       // Rows written before the digest receipt kept a JSON copy; compare either form.
       const sameRequest = typeof previous.followUpRequestDigest === "string"
-        ? previous.followUpRequestDigest === await followUpRequestDigest(args)
-        : typeof previous.followUpRequestJson === "string" && meetingFieldValuesMatch(JSON.parse(previous.followUpRequestJson), args);
+        ? previous.followUpRequestDigest === await followUpRequestDigest(request)
+        : typeof previous.followUpRequestJson === "string" && meetingFieldValuesMatch(JSON.parse(previous.followUpRequestJson), request);
       if (previous.followUpActorId !== actorUserId || !sameRequest) {
         throw new Error("This scheduling request was already used with different details. Review the existing meeting before starting another request.");
       }
@@ -525,7 +536,9 @@ export async function createPortable(
   if (template && template.societyId !== args.societyId) {
     throw new Error("Meeting template belongs to a different society.");
   }
-  const templateItems = template ? normalizeTemplateItems(template.items) : [];
+  // A follow-up uses the explicit approval choice, never a second template adoption.
+  const templateItems = template ? normalizeTemplateItems(template.items).filter(item =>
+    !args.followUp || !isPreviousMinutesAdoptionItem(item)) : [];
   // Only formal minutes get motions. Notes and no-write-up meetings keep the
   // template's agenda topics (they group materials) and its snapshot; "Turn
   // notes into minutes" adds the motions from that snapshot later.
@@ -537,7 +550,7 @@ export async function createPortable(
     ctx,
     args.societyId,
     args.scheduledAt,
-    args.type,
+    args,
   );
   const templateMotions = template && keepsMinutes
     ? await buildTemplateMotions(ctx, templateItems, templateContext, args.societyId, previousMinutesId)
@@ -557,7 +570,7 @@ export async function createPortable(
   const meetingId = await ctx.db.insert("meetings", {
     ...meetingArgs,
     ...(followUp ? { followUpRequestId: followUp.requestId, followUpActorId: actorUserId,
-      followUpRequestDigest: await followUpRequestDigest(args), followUpSourceMeetingId: followUp.sourceMeetingId } : {}),
+      followUpRequestDigest: await followUpRequestDigest(request), followUpSourceMeetingId: followUp.sourceMeetingId } : {}),
     sourceReviewedByUserId: args.sourceReviewedByUserId ? actorUserId : undefined,
     packageReviewedByUserId: args.packageReviewedByUserId ? actorUserId : undefined,
     templateSnapshotJson,
@@ -571,7 +584,19 @@ export async function createPortable(
     quorumComputedAtISO:
       args.quorumComputedAtISO ?? snapshot.quorumComputedAtISO,
   });
-  const agendaJsonItems = !templateItems.length ? normalizeAgendaJsonItems(args.agendaJson) : [];
+  const agendaJsonItems = (!templateItems.length || followUp) ? normalizeAgendaJsonItems(args.agendaJson) : [];
+  if (followUp) {
+    for (const item of agendaJsonItems) {
+      if (!item.adoptsMinutesId && !isPreviousMinutesAdoptionItem(item)) continue;
+      const origin = await getOwned<OwnedPortableRow & { type: string; recordKind?: string }>(ctx, "meetings", followUp.sourceMeetingId, args.societyId);
+      const previous = followUp.sourceMinutesId && await getOwned(ctx, "minutes", followUp.sourceMinutesId, args.societyId);
+      if (!keepsMinutes || !previous || item.adoptsMinutesId !== followUp.sourceMinutesId || previous.approvedAt || !summarizeMinutes(previous).started ||
+        meetingRecordKind(origin) !== "minutes" || origin.status !== "Held" || !sameMeetingBody(origin, args) ||
+        !(Date.parse(origin.scheduledAt) < Date.parse(args.scheduledAt))) {
+        throw new Error("Review the previous meeting before scheduling an approval.");
+      }
+    }
+  }
   await Promise.all(agendaJsonItems.flatMap((item) => [
     item.motionTemplateId
       ? getOwned(ctx, "motionTemplates", item.motionTemplateId, args.societyId)
@@ -580,6 +605,15 @@ export async function createPortable(
       ? getOwned(ctx, "minutes", item.adoptsMinutesId, args.societyId)
       : Promise.resolve(),
   ]));
+  const initialAgendaItems = [...templateItems.map((item) => ({
+    title: resolveTemplateText(item.title, templateContext),
+    depth: item.depth,
+    type: item.sectionType ?? inferAgendaSectionType(item.title),
+    details: item.details ? resolveTemplateText(item.details, templateContext) : undefined,
+    presenter: item.presenter || undefined,
+    motionTemplateId: item.motionTemplateId,
+    motionText: item.motionText ? resolveTemplateText(item.motionText, templateContext) : undefined,
+  })), ...agendaJsonItems];
   if (templateItems.length > 0 || args.agendaJson) {
     const agendaId = await ctx.db.insert("agendas", {
       societyId: args.societyId,
@@ -589,17 +623,6 @@ export async function createPortable(
       createdAtISO: new Date().toISOString(),
       updatedAtISO: new Date().toISOString(),
     });
-    const initialAgendaItems = templateItems.length
-      ? templateItems.map((item) => ({
-          title: resolveTemplateText(item.title, templateContext),
-          depth: item.depth,
-          type: item.sectionType ?? inferAgendaSectionType(item.title),
-          details: item.details ? resolveTemplateText(item.details, templateContext) : undefined,
-          presenter: item.presenter || undefined,
-          motionTemplateId: item.motionTemplateId,
-          motionText: item.motionText ? resolveTemplateText(item.motionText, templateContext) : undefined,
-        }))
-      : agendaJsonItems;
     for (let order = 0; order < initialAgendaItems.length; order++) {
       const item = initialAgendaItems[order];
       await ctx.db.insert("agendaItems", {
@@ -623,7 +646,7 @@ export async function createPortable(
   // agenda re-save. `adoptsMinutesId` may be supplied explicitly by the caller
   // or fall back to the resolved previous same-category meeting's minutes.
   const agendaJsonMotions = agendaJsonItems
-    .map((item, index) => ({ item, index }))
+    .map((item, index) => ({ item, index: index + templateItems.length }))
     .filter(({ item }) => String(item.motionText ?? "").trim())
     .map(({ item, index }) => {
       const motion: any = {
@@ -650,7 +673,7 @@ export async function createPortable(
   const quorumRequired = args.quorumRequired ?? snapshot.quorumRequired;
   // Motions are materialized into the table (Phase 4C — not stored on the minutes
   // row); reads resolve from motionIds.
-  const scaffoldedMotions = !keepsMinutes ? [] : templateMotions.length ? templateMotions : agendaJsonMotions;
+  const scaffoldedMotions = !keepsMinutes ? [] : [...templateMotions, ...agendaJsonMotions];
   const minutesId = await ctx.db.insert("minutes", {
     societyId: args.societyId,
     meetingId,
@@ -669,17 +692,15 @@ export async function createPortable(
     quorumComputedAtISO:
       args.quorumComputedAtISO ?? snapshot.quorumComputedAtISO,
     discussion: "",
-    sections: templateItems.length > 0
-      ? templateItems.map((item) => ({
-          title: resolveTemplateText(item.title, templateContext),
-          type: item.sectionType ?? inferAgendaSectionType(item.title),
-          presenter: item.presenter || undefined,
-          discussion: item.details ? resolveTemplateText(item.details, templateContext) : "",
-          decisions: [],
-          actionItems: [],
-          depth: item.depth,
-        }))
-      : [],
+    sections: initialAgendaItems.map(item => ({
+      title: item.title,
+      type: item.type ?? inferAgendaSectionType(item.title),
+      presenter: item.presenter || undefined,
+      discussion: item.details ?? "",
+      decisions: [],
+      actionItems: [],
+      depth: item.depth,
+    })),
     decisions: [],
     actionItems: [],
   });
@@ -733,9 +754,10 @@ export async function applyTemplatePortable(
     ctx,
     meeting.societyId,
     meeting.scheduledAt,
-    meeting.type,
+    { ...meeting, type: meeting.type },
   );
-  const templateMotions = await buildTemplateMotions(
+  const formal = meetingRecordKind({ recordKind: meeting.recordKind }) === "minutes";
+  const templateMotions = !formal ? [] : await buildTemplateMotions(
     ctx,
     templateItems,
     templateContext,
@@ -805,14 +827,14 @@ export async function applyTemplatePortable(
   // Scaffold minutes sections/motions, but never clobber recorded minutes
   // unless the caller explicitly asked to replace.
   let minutesScaffolded = false;
-  if (meeting.minutesId) {
+  if (formal && meeting.minutesId) {
     const minutes = await getOwned(ctx, "minutes", meeting.minutesId, societyId);
     const hasSections = Array.isArray(minutes?.sections) && minutes.sections.length > 0;
     // Read motions from the first-class table (Phase 2C) so this "don't clobber
     // recorded minutes" guard still detects motions once the embedded array is
     // dropped. No-op on data without motionIds (falls back to the embedded array).
     const hasMotions = (await resolveMinutesMotions(ctx, minutes)).length > 0;
-    if (minutes && (replace || (!hasSections && !hasMotions))) {
+    if (minutes && !minutes.approvedAt && !minutes.adoptedSnapshot && (replace || (!hasSections && !hasMotions))) {
       await ctx.db.patch(meeting.minutesId, {
         sections: templateItems.map((item) => ({
           title: resolveTemplateText(item.title, templateContext),
@@ -898,6 +920,7 @@ export async function updatePortable(
       sourceTitle?: string;
       special?: boolean;
       recordKind?: MeetingRecordKind;
+      notesTemplate?: string;
       workingNotes?: string;
     };
   },
@@ -905,6 +928,10 @@ export async function updatePortable(
   const authorizedRow = await requireOwnedRow(ctx, "meetings", id);
   assertMeetingFieldsUnchanged(authorizedRow, expected, "meeting");
   assertMeetingExtension({ ...authorizedRow, ...patch });
+  if (patch.recordKind && patch.recordKind !== "minutes" && meetingRecordKind({ recordKind: authorizedRow.recordKind }) === "minutes") {
+    const records = await ctx.db.query("minutes").withIndex("by_meeting", q => q.eq("meetingId", id)).collect();
+    if (records.some(row => row.approvedAt)) throw new Error("Approved minutes must remain a formal record.");
+  }
   const societyId = String(authorizedRow.societyId);
   await Promise.all([
     patch.committeeId ? getOwned(ctx, "committees", patch.committeeId, societyId) : Promise.resolve(),
@@ -953,21 +980,32 @@ export async function updatePortable(
  * the minutes draft when there is none, the same empty skeleton the meeting
  * page bootstraps. Approved minutes are never touched. No AI runs here.
  */
-export async function startMinutesFromNotesPortable(ctx: PortableMutationCtx, { id }: { id: string }) {
+export async function startMinutesFromNotesPortable(ctx: PortableMutationCtx, { id, selection }: { id: string; selection?: NotesTransfer }) {
   const meeting = await requireOwnedRow(ctx, "meetings", id);
   const societyId = String(meeting.societyId);
   await requirePermissionPortable(ctx, societyId, "minutes:write");
-  const notes = String(meeting.workingNotes ?? "").trim();
+  await requirePermissionPortable(ctx, societyId, "meetings:write");
+  const readable = await meetingForReader(ctx, meeting);
+  const sourceNotes = String(readable.workingNotes ?? "").trim();
+  const actions: NoteActionItem[] = readable.noteActionItems ?? [];
+  const decisions: string[] = readable.notesDraft?.decisions ?? [];
+  if (selection && selection.expected !== canonicalMeetingJson([sourceNotes, decisions, actions])) {
+    throw new Error("The notes changed during review. Review the current version before continuing.");
+  }
+  const notes = selection?.includeDiscussion === false ? "" : sourceNotes;
   const minutesRows = await ctx.db
     .query("minutes")
     .withIndex("by_meeting", (q) => q.eq("meetingId", id))
     .collect();
   // The meeting page shows the first minutes row; seed that one.
   const existing = minutesRows[0];
+  const locked = Boolean(existing?.approvedAt || existing?.adoptedSnapshot || Array.isArray(existing?.motionSnapshots));
+  const merged = mergeMinutesNotes(existing, decisions.filter(value => !selection || selection.decisions.includes(value)),
+    actions.filter(item => !selection || selection.actionIds.includes(item.id)));
   // Recurring motions skipped when the meeting was created as notes: only for
   // a draft that has none yet (never approved or adopted minutes).
   const motionsToSeed =
-    existing?.approvedAt || Array.isArray(existing?.motionSnapshots) || (await resolveMinutesMotions(ctx, existing)).length
+    locked || (await resolveMinutesMotions(ctx, existing)).length
       ? []
       : await deferredScaffoldMotions(ctx, meeting);
   let minutesId: string;
@@ -985,22 +1023,18 @@ export async function startMinutesFromNotesPortable(ctx: PortableMutationCtx, { 
       discussion: notes,
       sections: [],
       motions: [],
-      // The notes draft's decisions and the notes' action items carry over.
-      decisions: Array.isArray(meeting.notesDraft?.decisions) ? meeting.notesDraft.decisions.map(String) : [],
-      actionItems: minutesActionItemsFromNotes(meeting.noteActionItems),
+      decisions: merged.decisions,
+      actionItems: merged.actionItems,
     }));
-    seeded = notes.length > 0 || Boolean(meeting.noteActionItems?.length);
+    seeded = notes.length > 0 || merged.changed;
   } else {
     minutesId = String(existing._id);
-    const discussion = existing.approvedAt ? null : discussionSeededWithNotes(existing.discussion, notes);
-    if (discussion !== null) {
-      await updateMinutesPortable(ctx, { id: minutesId, patch: { discussion } });
-      seeded = true;
-    }
-    // An unapproved draft with no actions yet takes the notes' action items.
-    const noteActions = minutesActionItemsFromNotes(meeting.noteActionItems);
-    if (!existing.approvedAt && noteActions.length && !(Array.isArray(existing.actionItems) && existing.actionItems.length)) {
-      await updateMinutesPortable(ctx, { id: minutesId, patch: { actionItems: noteActions } });
+    const discussion = discussionSeededWithNotes(existing.discussion, notes);
+    if (!locked && (discussion !== null || merged.changed)) {
+      await updateMinutesPortable(ctx, { id: minutesId, patch: {
+        ...(discussion !== null ? { discussion } : {}),
+        ...(merged.changed ? { decisions: merged.decisions, actionItems: merged.actionItems } : {}),
+      } });
       seeded = true;
     }
   }
@@ -1030,7 +1064,7 @@ async function deferredScaffoldMotions(ctx: PortableMutationCtx, meeting: any): 
     items = normalizeTemplateItems([...agendaItems].sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0)));
   }
   if (!items.some((item) => item.motionTemplateId || item.motionText)) return [];
-  const { context, previousMinutesId } = await buildTemplateContext(ctx, meeting.societyId, meeting.scheduledAt, meeting.type);
+  const { context, previousMinutesId } = await buildTemplateContext(ctx, meeting.societyId, meeting.scheduledAt, meeting);
   return buildTemplateMotions(ctx, items, context, String(meeting.societyId), previousMinutesId);
 }
 

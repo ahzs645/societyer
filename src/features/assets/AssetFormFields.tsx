@@ -13,6 +13,8 @@
  */
 import { useState } from "react";
 import { FileText, Link2, Plus, X } from "lucide-react";
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
+import { useMediaQuery } from "../../lib/useSheetDrag";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -158,6 +160,8 @@ export function AssetFormFields({
   autoFocusName?: boolean;
 }) {
   const { documents, transactions } = data;
+  const advanced = useInterfaceMode() === "advanced";
+  const finePointer = useMediaQuery("(pointer: fine)");
   const serviceable = categorySupportsMaintenance(value.category);
   const [activeNotesTab, setActiveNotesTab] = useState<NotesTabId>("notes");
   const receiptDocuments = (documents ?? []).filter(
@@ -185,15 +189,11 @@ export function AssetFormFields({
   };
 
   return (
-    <div className="form-grid">
-      <div className="asset-form__section-title">
-        <strong>Basics</strong>
-        <span>What this item is and how it appears in the register.</span>
-      </div>
-      <Field label="Name" required>
+    <div className="form-grid asset-form mobile-pair">
+      <Field label="Name" className="asset-form__wide" required>
         <input
           className="input"
-          autoFocus={autoFocusName}
+          autoFocus={autoFocusName && finePointer}
           value={value.name}
           onChange={(e) => onChange({ name: e.target.value })}
         />
@@ -212,14 +212,14 @@ export function AssetFormFields({
           options={ASSET_LABEL_TYPES.map((type) => ({ value: type.value, label: type.label }))}
         />
       </Field>
-      <Field label="Category">
+      <Field label="Category" className="asset-form__wide">
         <Select
           value={value.category}
           onChange={(v) => onChange({ category: v })}
           options={ASSET_CATEGORIES.map((c) => ({ value: c, label: c }))}
         />
       </Field>
-      <Field label="Serial number">
+      <Field label="Serial number" className="asset-form__wide">
         <input
           className="input"
           value={value.serialNumber}
@@ -250,274 +250,279 @@ export function AssetFormFields({
         />
       </div>
 
-      <div className="asset-form__section-title">
-        <strong>Location &amp; custody</strong>
-        <span>Where the item is and who is responsible for it.</span>
-      </div>
-      <Field label="Location">
-        <input
-          className="input"
-          value={value.location}
-          onChange={(e) => onChange({ location: e.target.value })}
-        />
-      </Field>
-      <Field label="Custodian type">
-        <Select
-          value={value.custodianType}
-          onChange={(v) => onChange({ custodianType: v })}
-          options={CUSTODIAN_TYPES.map((c) => ({ value: c, label: c }))}
-        />
-      </Field>
-      <Field label="Custodian">
-        <input
-          className="input"
-          value={value.custodianName}
-          onChange={(e) => onChange({ custodianName: e.target.value })}
-        />
-      </Field>
-      <Field label="Responsible person">
-        <input
-          className="input"
-          value={value.responsiblePersonName}
-          onChange={(e) => onChange({ responsiblePersonName: e.target.value })}
-        />
-      </Field>
-      <Field label="Expected return">
-        <DatePicker
-          value={value.expectedReturnDate}
-          onChange={(v) => onChange({ expectedReturnDate: v })}
-        />
-      </Field>
-
-      <div className="asset-form__section-title">
-        <strong>Purchase &amp; accounting</strong>
-        <span>Connect the physical item to the expense and receipt that paid for it.</span>
-      </div>
-      <Field
-        label="Accounting purchase"
-        hint="Choose the matching expense. Empty date, supplier, and amount fields are filled automatically."
-      >
-        <Select
-          value={value.purchaseTransactionId}
-          onChange={(v) => selectPurchaseTransaction(v)}
-          clearable
-          searchable
-          clearLabel="No accounting purchase linked"
-          options={purchaseTransactions.map((txn: any) => ({
-            value: txn._id,
-            label: purchaseTransactionLabel(txn),
-          }))}
-        />
-      </Field>
-      <Field label="Receipt or invoice">
-        <Select
-          value={value.receiptDocumentId}
-          onChange={(v) => onChange({ receiptDocumentId: v })}
-          clearable
-          searchable
-          clearLabel="No receipt linked"
-          options={receiptDocuments.map((doc: any) => ({ value: doc._id, label: doc.title }))}
-        />
-      </Field>
-      {selectedPurchaseTransaction && (
-        <div className="asset-form__purchase-link">
-          <Link2 size={15} />
-          <div>
-            <strong>Linked to accounting</strong>
-            <span>{purchaseTransactionLabel(selectedPurchaseTransaction)}</span>
-          </div>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => selectPurchaseTransaction(value.purchaseTransactionId, true)}>
-            Use purchase details
-          </button>
-        </div>
-      )}
-      <Field label="Supplier">
-        <input
-          className="input"
-          value={value.supplier}
-          onChange={(e) => onChange({ supplier: e.target.value })}
-        />
-      </Field>
-      <Field label="Purchase date">
-        <DatePicker
-          value={value.purchaseDate}
-          onChange={(v) => onChange({ purchaseDate: v })}
-        />
-      </Field>
-      <Field label="Purchase value">
-        <input
-          className="input"
-          inputMode="decimal"
-          value={value.purchaseValue}
-          onChange={(e) => onChange({ purchaseValue: e.target.value })}
-        />
-      </Field>
-      <Field label="Currency">
-        <Select
-          value={value.currency || "CAD"}
-          onChange={(v) => onChange({ currency: v })}
-          options={ASSET_CURRENCIES.map((c) => ({ value: c, label: c }))}
-        />
-      </Field>
-
-      <div className="asset-form__section-title">
-        <strong>Value &amp; inventory</strong>
-        <span>Optional book value, stock count, funding, and capitalization details.</span>
-      </div>
-      {value.category === "Consumable" && (
-        <>
-          <Field label="Quantity on hand" hint="Starting count for this consumable.">
+      <details className="form-details" open={advanced || Boolean(value.location || value.custodianName || value.responsiblePersonName || value.expectedReturnDate)}>
+        <summary>Location &amp; custody</summary>
+        <div className="form-grid">
+          <Field label="Location">
             <input
               className="input"
-              type="number"
+              value={value.location}
+              onChange={(e) => onChange({ location: e.target.value })}
+            />
+          </Field>
+          <Field label="Custodian type">
+            <Select
+              value={value.custodianType}
+              onChange={(v) => onChange({ custodianType: v })}
+              options={CUSTODIAN_TYPES.map((c) => ({ value: c, label: c }))}
+            />
+          </Field>
+          <Field label="Custodian">
+            <input
+              className="input"
+              value={value.custodianName}
+              onChange={(e) => onChange({ custodianName: e.target.value })}
+            />
+          </Field>
+          <Field label="Responsible person">
+            <input
+              className="input"
+              value={value.responsiblePersonName}
+              onChange={(e) => onChange({ responsiblePersonName: e.target.value })}
+            />
+          </Field>
+          <Field label="Expected return">
+            <DatePicker
+              value={value.expectedReturnDate}
+              onChange={(v) => onChange({ expectedReturnDate: v })}
+            />
+          </Field>
+        </div>
+      </details>
+
+      <details className="form-details" open={advanced || Boolean(value.purchaseTransactionId || value.receiptDocumentId || value.supplier || value.purchaseValue || value.purchaseDate)}>
+        <summary>Purchase &amp; accounting</summary>
+        <div className="form-grid">
+          <Field
+            label="Accounting purchase"
+            hint="Choose the matching expense. Empty date, supplier, and amount fields are filled automatically."
+          >
+            <Select
+              value={value.purchaseTransactionId}
+              onChange={(v) => selectPurchaseTransaction(v)}
+              clearable
+              searchable
+              clearLabel="No accounting purchase linked"
+              options={purchaseTransactions.map((txn: any) => ({
+                value: txn._id,
+                label: purchaseTransactionLabel(txn),
+              }))}
+            />
+          </Field>
+          <Field label="Receipt or invoice">
+            <Select
+              value={value.receiptDocumentId}
+              onChange={(v) => onChange({ receiptDocumentId: v })}
+              clearable
+              searchable
+              clearLabel="No receipt linked"
+              options={receiptDocuments.map((doc: any) => ({ value: doc._id, label: doc.title }))}
+            />
+          </Field>
+          {selectedPurchaseTransaction && (
+            <div className="asset-form__purchase-link">
+              <Link2 size={15} />
+              <div>
+                <strong>Linked to accounting</strong>
+                <span>{purchaseTransactionLabel(selectedPurchaseTransaction)}</span>
+              </div>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => selectPurchaseTransaction(value.purchaseTransactionId, true)}>
+                Use purchase details
+              </button>
+            </div>
+          )}
+          <Field label="Supplier">
+            <input
+              className="input"
+              value={value.supplier}
+              onChange={(e) => onChange({ supplier: e.target.value })}
+            />
+          </Field>
+          <Field label="Purchase date">
+            <DatePicker
+              value={value.purchaseDate}
+              onChange={(v) => onChange({ purchaseDate: v })}
+            />
+          </Field>
+          <Field label="Purchase value">
+            <input
+              className="input"
               inputMode="decimal"
-              min="0"
-              step="0.01"
-              value={value.quantityOnHand}
-              onChange={(e) => onChange({ quantityOnHand: e.target.value })}
+              value={value.purchaseValue}
+              onChange={(e) => onChange({ purchaseValue: e.target.value })}
             />
           </Field>
-          <Field label="Unit" hint="e.g. box, each, litre.">
+          <Field label="Currency">
+            <Select
+              value={value.currency || "CAD"}
+              onChange={(v) => onChange({ currency: v })}
+              options={ASSET_CURRENCIES.map((c) => ({ value: c, label: c }))}
+            />
+          </Field>
+        </div>
+      </details>
+
+      <details className="form-details" open={advanced || Boolean(value.category === "Consumable" || value.capitalized || value.fundingSource || value.bookValue || value.retentionUntil)}>
+        <summary>Value &amp; inventory</summary>
+        <div className="form-grid">
+          {value.category === "Consumable" && (
+            <>
+              <Field label="Quantity on hand" hint="Starting count for this consumable.">
+                <input
+                  className="input"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="0.01"
+                  value={value.quantityOnHand}
+                  onChange={(e) => onChange({ quantityOnHand: e.target.value })}
+                />
+              </Field>
+              <Field label="Unit" hint="e.g. box, each, litre.">
+                <input
+                  className="input"
+                  value={value.quantityUnit}
+                  onChange={(e) => onChange({ quantityUnit: e.target.value })}
+                />
+              </Field>
+            </>
+          )}
+          <Field label="Book value">
             <input
               className="input"
-              value={value.quantityUnit}
-              onChange={(e) => onChange({ quantityUnit: e.target.value })}
+              inputMode="decimal"
+              value={value.bookValue}
+              onChange={(e) => onChange({ bookValue: e.target.value })}
             />
           </Field>
-        </>
-      )}
-      <Field label="Book value">
-        <input
-          className="input"
-          inputMode="decimal"
-          value={value.bookValue}
-          onChange={(e) => onChange({ bookValue: e.target.value })}
-        />
-      </Field>
-      <Field label="Capitalized">
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={Boolean(value.capitalized)}
-            onChange={(e) => onChange({ capitalized: e.target.checked })}
-          />{" "}
-          Track as fixed asset
-        </label>
-      </Field>
-      {value.capitalized && (
-        <>
-          <Field label="Depreciation method">
+          <Field label="Capitalized">
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={Boolean(value.capitalized)}
+                onChange={(e) => onChange({ capitalized: e.target.checked })}
+              />{" "}
+              Track as fixed asset
+            </label>
+          </Field>
+          {value.capitalized && (
+            <>
+              <Field label="Depreciation method">
+                <input
+                  className="input"
+                  value={value.depreciationMethod}
+                  onChange={(e) => onChange({ depreciationMethod: e.target.value })}
+                  placeholder="e.g. Straight line"
+                />
+              </Field>
+              <Field label="Useful life months">
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  value={value.usefulLifeMonths}
+                  onChange={(e) => onChange({ usefulLifeMonths: e.target.value })}
+                />
+              </Field>
+            </>
+          )}
+          <Field label="Funding source">
             <input
               className="input"
-              value={value.depreciationMethod}
-              onChange={(e) => onChange({ depreciationMethod: e.target.value })}
-              placeholder="e.g. Straight line"
+              value={value.fundingSource}
+              onChange={(e) => onChange({ fundingSource: e.target.value })}
             />
           </Field>
-          <Field label="Useful life months">
-            <input
-              className="input"
-              inputMode="numeric"
-              value={value.usefulLifeMonths}
-              onChange={(e) => onChange({ usefulLifeMonths: e.target.value })}
-            />
-          </Field>
-        </>
-      )}
-      <Field label="Funding source">
-        <input
-          className="input"
-          value={value.fundingSource}
-          onChange={(e) => onChange({ fundingSource: e.target.value })}
-        />
-      </Field>
-      <Field label="Retention until">
-        <DatePicker
-          value={value.retentionUntil}
-          onChange={(v) => onChange({ retentionUntil: v })}
-        />
-      </Field>
-      <div className="asset-form__section-title">
-        <strong>Lifecycle &amp; records</strong>
-        <span>Maintenance dates, supporting documents, restrictions, and notes.</span>
-      </div>
-      {serviceable ? (
-        <>
-          <Field label="Warranty expires">
+          <Field label="Retention until">
             <DatePicker
-              value={value.warrantyExpiresAt}
-              onChange={(v) => onChange({ warrantyExpiresAt: v })}
+              value={value.retentionUntil}
+              onChange={(v) => onChange({ retentionUntil: v })}
             />
           </Field>
-          <Field label="Next maintenance">
-            <DatePicker
-              value={value.nextMaintenanceDate}
-              onChange={(v) => onChange({ nextMaintenanceDate: v })}
-            />
-          </Field>
-          <Field label="Next verification">
-            <DatePicker
-              value={value.nextVerificationDate}
-              onChange={(v) => onChange({ nextVerificationDate: v })}
-            />
-          </Field>
-        </>
-      ) : (
-        <div style={{ gridColumn: "1 / -1" }} className="muted asset-form__hint">
-          Warranty, maintenance, and verification don't apply to consumables — track shelf life with lot expiry dates instead.
         </div>
-      )}
-      {serviceable && (
-        <div style={{ gridColumn: "1 / -1" }}>
-          <AssetDocumentationFields
-            value={value}
-            onChange={onChange}
-            documents={documents}
-          />
+      </details>
+
+      <details className="form-details" open={advanced || Boolean(value.grantRestrictions || value.disposalRules || value.insuranceNotes || value.notes || value.sourceDocumentIds.length || value.resourceLinks.length || value.warrantyExpiresAt || value.nextMaintenanceDate || value.nextVerificationDate)}>
+        <summary>Lifecycle &amp; records</summary>
+        <div className="form-grid">
+          {serviceable ? (
+            <>
+              <Field label="Warranty expires">
+                <DatePicker
+                  value={value.warrantyExpiresAt}
+                  onChange={(v) => onChange({ warrantyExpiresAt: v })}
+                />
+              </Field>
+              <Field label="Next maintenance">
+                <DatePicker
+                  value={value.nextMaintenanceDate}
+                  onChange={(v) => onChange({ nextMaintenanceDate: v })}
+                />
+              </Field>
+              <Field label="Next verification">
+                <DatePicker
+                  value={value.nextVerificationDate}
+                  onChange={(v) => onChange({ nextVerificationDate: v })}
+                />
+              </Field>
+            </>
+          ) : (
+            <div style={{ gridColumn: "1 / -1" }} className="muted asset-form__hint">
+              Warranty, maintenance, and verification don't apply to consumables — track shelf life with lot expiry dates instead.
+            </div>
+          )}
+          {serviceable && (
+            <div style={{ gridColumn: "1 / -1" }}>
+              <AssetDocumentationFields
+                value={value}
+                onChange={onChange}
+                documents={documents}
+              />
+            </div>
+          )}
+          <div className="asset-form__notes">
+            <Tabs<NotesTabId>
+              value={activeNotesTab}
+              onChange={setActiveNotesTab}
+              items={[
+                { id: "notes", label: "Notes", icon: filledDot(value.notes) },
+                { id: "grant", label: "Grant restrictions", icon: filledDot(value.grantRestrictions) },
+                { id: "insurance", label: "Insurance notes", icon: filledDot(value.insuranceNotes) },
+                { id: "disposal", label: "Disposal rules", icon: filledDot(value.disposalRules) },
+              ]}
+            />
+            <div className="asset-form__notes-panel">
+              {activeNotesTab === "notes" && (
+                <MarkdownEditor
+                  rows={3}
+                  value={value.notes}
+                  onChange={(markdown) => onChange({ notes: markdown })}
+                />
+              )}
+              {activeNotesTab === "grant" && (
+                <MarkdownEditor
+                  rows={3}
+                  value={value.grantRestrictions}
+                  onChange={(markdown) => onChange({ grantRestrictions: markdown })}
+                />
+              )}
+              {activeNotesTab === "insurance" && (
+                <MarkdownEditor
+                  rows={3}
+                  value={value.insuranceNotes}
+                  onChange={(markdown) => onChange({ insuranceNotes: markdown })}
+                />
+              )}
+              {activeNotesTab === "disposal" && (
+                <MarkdownEditor
+                  rows={3}
+                  value={value.disposalRules}
+                  onChange={(markdown) => onChange({ disposalRules: markdown })}
+                />
+              )}
+            </div>
+          </div>
         </div>
-      )}
-      <div className="asset-form__notes">
-        <Tabs<NotesTabId>
-          value={activeNotesTab}
-          onChange={setActiveNotesTab}
-          items={[
-            { id: "notes", label: "Notes", icon: filledDot(value.notes) },
-            { id: "grant", label: "Grant restrictions", icon: filledDot(value.grantRestrictions) },
-            { id: "insurance", label: "Insurance notes", icon: filledDot(value.insuranceNotes) },
-            { id: "disposal", label: "Disposal rules", icon: filledDot(value.disposalRules) },
-          ]}
-        />
-        <div className="asset-form__notes-panel">
-          {activeNotesTab === "notes" && (
-            <MarkdownEditor
-              rows={3}
-              value={value.notes}
-              onChange={(markdown) => onChange({ notes: markdown })}
-            />
-          )}
-          {activeNotesTab === "grant" && (
-            <MarkdownEditor
-              rows={3}
-              value={value.grantRestrictions}
-              onChange={(markdown) => onChange({ grantRestrictions: markdown })}
-            />
-          )}
-          {activeNotesTab === "insurance" && (
-            <MarkdownEditor
-              rows={3}
-              value={value.insuranceNotes}
-              onChange={(markdown) => onChange({ insuranceNotes: markdown })}
-            />
-          )}
-          {activeNotesTab === "disposal" && (
-            <MarkdownEditor
-              rows={3}
-              value={value.disposalRules}
-              onChange={(markdown) => onChange({ disposalRules: markdown })}
-            />
-          )}
-        </div>
-      </div>
+      </details>
     </div>
   );
 }

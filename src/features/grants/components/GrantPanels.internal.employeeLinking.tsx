@@ -256,7 +256,7 @@ export function GrantFundedEmployeesPanel({
                 <div className="muted" style={{ fontSize: 12 }}>
                   Societyer collects EED prep fields here, including birth date and home address. Store SIN only in Access custody, then link the vault record below.
                 </div>
-                <div className="row" style={{ gap: 8 }}>
+                <div className="row mobile-pair" style={{ gap: 8 }}>
                   <Field label="First name"><input className="input" value={employeeDraft.firstName} onChange={(event) => setEmployeeDraft({ ...employeeDraft, firstName: event.target.value })} /></Field>
                   <Field label="Last name"><input className="input" value={employeeDraft.lastName} onChange={(event) => setEmployeeDraft({ ...employeeDraft, lastName: event.target.value })} /></Field>
                 </div>
@@ -342,7 +342,7 @@ export function GrantFundedEmployeesPanel({
                     />
                   </Field>
                 </div>
-                <div className="row" style={{ gap: 8 }}>
+                <div className="row mobile-pair" style={{ gap: 8 }}>
                   <Field label="Start">
                     <DatePicker
                       value={employeeDraft.startDate}
@@ -381,7 +381,7 @@ export function GrantFundedEmployeesPanel({
                     Use calculated end date
                   </button>
                 )}
-                <div className="row" style={{ gap: 8 }}>
+                <div className="row mobile-pair" style={{ gap: 8 }}>
                   <Field label="Hours/week" hint={lockedAssignment.hoursPerWeek ? "From approved GCOS job" : undefined}>
                     <input className="input" readOnly={Boolean(lockedAssignment.hoursPerWeek)} type="number" inputMode="decimal" min="0" step="0.25" value={employeeDraft.hoursPerWeek} onChange={(event) => setEmployeeDraft({ ...employeeDraft, hoursPerWeek: event.target.value })} />
                   </Field>

@@ -49,11 +49,6 @@ const BASIS_OPTIONS: Array<{ value: CostBasis; label: string }> = [
   { value: "allocated", label: "Allocated · covered period" },
 ];
 
-function periodFormTitle(form: PeriodFormState) {
-  if (form.duplicate) return "Duplicate next term";
-  return form.value ? "Edit period" : "New period";
-}
-
 function modalTitle(modal: ModalState) {
   if (modal.kind === "cost") return modal.value ? "Edit planning cost" : "New cost";
   return modal.value ? "Edit staff cost" : "Add staff cost";
@@ -133,7 +128,7 @@ export function CostPlanningWorkspace({ societyId }: { societyId: string }) {
     <div className="page cost-planner">
       <PageHeader
         title="Semester cost planner"
-        subtitle="Plan semester funding, recurring commitments and full employer costs using editable assumptions."
+        description="Plan semester funding, recurring commitments and full employer costs using editable assumptions."
         info={
           <p>
             Compare the cash due in a term with the cost allocated to its covered days. Plans stay live as assumptions
@@ -182,7 +177,6 @@ export function CostPlanningWorkspace({ societyId }: { societyId: string }) {
             />
           )}
           {periodForm && (
-            <Drawer open title={periodFormTitle(periodForm)} onClose={() => setPeriodForm(null)}>
               <PlanningPeriodForm
                 societyId={societyId}
                 today={workspace.today}
@@ -196,7 +190,6 @@ export function CostPlanningWorkspace({ societyId }: { societyId: string }) {
                   toast.success("Planning period saved");
                 }}
               />
-            </Drawer>
           )}
         </div>
       )}

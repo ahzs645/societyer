@@ -1,3 +1,4 @@
+import { useDirtyCloseGuard } from "../../hooks/useDirtyCloseGuard";
 import { useEffect, useState } from "react";
 import { DatePicker } from "../../components/DatePicker";
 import { Drawer, Field } from "../../components/ui";
@@ -29,7 +30,12 @@ export function MarkFiledDrawer({
     setSaving(false);
   }, [open, today]);
 
+  const dirty = submittedOn !== today || Boolean(reference);
+  const discard = useDirtyCloseGuard(dirty, onClose, "filing details");
+  const cancel = () => { if (!saving) void discard(); };
+
   const save = async () => {
+    if (saving) return;
     if (!submittedOn) { setError("Enter the date you filed."); return; }
     if (submittedOn > today) { setError("The filing date can't be in the future."); return; }
     setSaving(true);
@@ -44,12 +50,12 @@ export function MarkFiledDrawer({
   return (
     <Drawer
       open={open}
-      onClose={onClose}
+      onClose={cancel}
       title="I've filed it"
       className="setup-sheet"
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn" disabled={saving} onClick={cancel}>Cancel</button>
           <button type="button" className="btn btn--accent" disabled={saving} onClick={save}>
             {saving ? "Saving…" : "Mark as filed"}
           </button>

@@ -87,6 +87,6 @@
   .sales-tax-lines thead th:first-child { width: 3rem; }
   .sales-tax-lines thead th:last-child { width: 6rem; }
   .sales-tax-lines td.num .money { white-space: normal; }
-  .sales-tax-page .btn, .sales-tax-page .tab, .sales-tax-action-form .btn { min-height: 44px; }
+  .sales-tax-page .btn, .sales-tax-page .tab, .sales-tax-action-form .btn { min-height: token('control-h-action'); }
   .sales-tax-lines .num { white-space: nowrap; }
 }

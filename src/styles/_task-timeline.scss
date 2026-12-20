@@ -15,8 +15,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: token('s-2');
+  margin-bottom: token('s-2');
 }
 .task-timeline__range {
   flex: 1 1 160px;
@@ -26,10 +26,13 @@
   font-weight: token('fw-semibold');
   overflow-wrap: anywhere;
 }
-.task-timeline__nav { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; white-space: nowrap; }
-.task-timeline__scales { flex-shrink: 0; white-space: nowrap; }
-/* The shared segmented control sizes icon buttons; these are words. */
-.task-timeline__scales button { width: auto; padding: 0 8px; font-size: token('fs-sm'); }
+.task-timeline__nav {
+  display: inline-flex;
+  align-items: center;
+  gap: token('s-1');
+  flex-wrap: wrap;
+}
+.task-timeline__scales { align-self: center; max-width: 100%; }
 
 .task-timeline__legend {
   display: flex;

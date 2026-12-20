@@ -469,7 +469,7 @@ export function MembershipPage() {
         title="Membership & billing"
         icon={<CreditCard size={16} />}
         iconColor="turquoise"
-        subtitle="Fee tiers, member-fee history, signup and renewal."
+        description="Fee tiers, member-fee history, signup and renewal."
         info={
           <p>
             Recurring subscriptions run through Stripe; payments and cancellations update after verified webhooks. Payments need a

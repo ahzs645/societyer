@@ -71,13 +71,7 @@
   .recon-books__figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .recon-books__figure--difference { grid-column: 1 / -1; }
   .recon-books__cleared-item { grid-template-columns: minmax(0, 1fr) auto; }
-  .recon-books__cleared-item .btn { grid-column: 1 / -1; justify-self: start; min-height: 44px; }
-}
-
-/* Moving a bank line to the previous or next statement (match panel). */
-.recon-move__actions .btn-action { min-height: 36px; }
-@media (pointer: coarse) {
-  .recon-move__actions .btn-action { min-height: 44px; }
+  .recon-books__cleared-item .btn { grid-column: 1 / -1; justify-self: start; min-height: token('control-h-action'); }
 }
 
 /* Phones: both differences stay in view while the lists scroll. */
@@ -159,7 +153,7 @@
   .recon-report__actions { justify-content: stretch; }
   /* Print, the Excel / CSV menu and the PDF button share the row equally, each 44px tall. */
   .recon-report__actions > * { flex: 1 1 0; min-width: 0; }
-  .recon-report__actions .btn { width: 100%; justify-content: center; min-height: 44px; }
+  .recon-report__actions .btn { width: 100%; justify-content: center; min-height: token('control-h-action'); }
 }
 
 /* Print: while the report is open, print only the report. */
@@ -188,7 +182,7 @@
 .close-readiness__icon { margin-top: 2px; }
 .close-readiness__text { min-width: 0; overflow-wrap: anywhere; }
 .close-readiness__detail { display: block; color: token(text-secondary); font-size: token(fs-sm); }
-.close-readiness__link { display: inline-flex; align-items: center; min-height: 32px; }
+.close-readiness__link { display: inline-flex; align-items: center; min-height: token(control-h-action); }
 @media (pointer: coarse) {
-  .close-readiness__link { min-height: 44px; }
+  .close-readiness__link { min-height: token(tap-target); }
 }

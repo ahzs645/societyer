@@ -16,6 +16,8 @@ import { openDatabase, type Scope } from "../offline/database";
 import { connectMeetingPilot } from "../offline/meetingConnector";
 import { exportMeetingRecovery, newKeys, prepareFile, saveMeetingCommand, type LocalFile } from "../offline/meetingStore";
 import { purgeDownloadedPreparation, reconcileAuthorizedPreparation } from "../offline/meetingPreparation";
+import { rememberMeetingSync } from "../offline/meetingReviewStatus";
+import { useCurrentUserId } from "../hooks/useCurrentUser";
 import { meetingPreparationEnabled } from "../offline/config";
 import { permanentMeetingFailure } from "../offline/meetingRecoveryPolicy";
 import type { Snapshot } from "../../shared/offline/meetingProtocol";
@@ -60,6 +62,7 @@ export function OfflineMeetingPreparationPage() {
 
 function MeetingPreparation() {
   const convex = useConvex();
+  const userId = useCurrentUserId();
   const society = useSociety();
   const { loaded, can, role } = usePermissions();
   const canRead = loaded && ["meetings:read", "minutes:read", "agendas:read", "documents:read"].every(can);
@@ -118,6 +121,10 @@ function MeetingPreparation() {
         const minute = minutes.map(item => JSON.parse(item.body)).find(item => item.meetingId === row.id);
         return { ...row, revision: states.find(item => item.id === row.id)?.revision ?? 0, discussion: minute?.discussion ?? "", approved: Boolean(minute?.approvedAt) };
       }));
+      if (userId && value.authorized) {
+        const reviewCount = log.filter(item => item.state === "quarantined" || item.state === "review").length;
+        rememberMeetingSync(society._id, userId, count?.n ?? 0, reviewCount);
+      }
       setHistory(log); setPending(count?.n ?? 0); setCachedFiles(files.filter(file => value!.authorized || file.origin === "authored"));
       setReplicatedFiles(new Set(value.authorized ? downloads.flatMap(row => (JSON.parse(row.payload) as Snapshot).files.filter(file => file.available).map(file => `${file.uuid}:${file.sha256}:${file.size}`)) : []));
     };
@@ -208,7 +215,7 @@ function MeetingPreparation() {
         void preparation.then(async () => { await purgeDownloadedPreparation(value!.db); if (value!.stop) await value!.stop(); else { await value!.db.disconnect(); await value!.db.close(); } }).catch(() => {});
       }
     };
-  }, [convex, society?._id, canRead]);
+  }, [convex, society?._id, canRead, userId]);
 
   const perform = async (operation: (value: Session) => Promise<void>) => {
     const value = session.current;

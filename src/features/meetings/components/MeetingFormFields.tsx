@@ -1,3 +1,5 @@
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
+import { NOTES_DRAFT_TEMPLATES } from "../../../../shared/ai/notesDraft";
 /**
  * Meeting create/edit form — the fields, the derived scheduling data, and the
  * default-draft factory, extracted from MeetingsPage so the same form can be
@@ -49,6 +51,7 @@ export type MeetingDraft = {
   special?: boolean;
   /** What the meeting keeps. Follows the body's default until picked. */
   recordKind?: MeetingRecordKind;
+  notesTemplate?: string;
   /** Form-only: the user chose `recordKind`, so a body change keeps it. Strip before saving. */
   recordKindPicked?: boolean;
 };
@@ -249,7 +252,7 @@ function templateSummary(template: Doc<"meetingTemplates"> | undefined, recordKi
   }
   return `${topics}${
     motionCount ? `, ${motionCount} recurring motion${motionCount === 1 ? "" : "s"}` : ""
-  }. New meetings receive a snapshot.`;
+  }.`;
 }
 
 export function MeetingFormFields({
@@ -275,6 +278,7 @@ export function MeetingFormFields({
     meetings,
     committees,
   } = data;
+  const advanced = useInterfaceMode() === "advanced";
   const availableTemplates = meetingTemplatesForType(meetingTemplates, value.type);
   const overlaps = meetingScheduleConflicts(meetings, value.scheduledAt, editingId);
   const corporate = organizationVocabulary(useSociety()).isCorporation;
@@ -283,7 +287,7 @@ export function MeetingFormFields({
     <div className="meeting-form">
       {!editingId && (daysUntil(value.scheduledAt) ?? 0) < 0 && (
         <div className="flag" role="status" style={{ marginBottom: 12 }}>
-          <div>This date is before today, so the meeting is recorded as already held (no notice check). Add its minutes and attendance after saving.</div>
+          <div>Past date. This meeting will be marked held without a notice check.</div>
         </div>
       )}
       {isGeneralMeeting(value.type) &&
@@ -302,39 +306,7 @@ export function MeetingFormFields({
           {NOTICE_CALENDAR_REVIEW_CAVEAT}
         </p>
       )}
-      {!editingId && (
-        <div className="meeting-template-picker">
-          <Field label="Template">
-            <Select
-              value={value.meetingTemplateId}
-              onChange={(v) => onChange({ meetingTemplateId: v })}
-              options={[
-                { value: "", label: "Blank meeting" },
-                ...availableTemplates.map((template) => ({
-                  value: String(template._id),
-                  label: `${template.name}${template.isDefault ? " (default)" : ""}`,
-                })),
-              ]}
-            />
-          </Field>
-          {value.meetingTemplateId ? (
-            <p className="meeting-template-picker__summary">
-              <BookMarked size={12} style={{ verticalAlign: -2, marginRight: 4 }} />
-              {templateSummary(
-                availableTemplates.find(
-                  (template) => String(template._id) === value.meetingTemplateId,
-                ),
-                value.recordKind ?? defaultRecordKindForType(value.type),
-              )}
-            </p>
-          ) : (
-            <p className="meeting-template-picker__summary">
-              Start with an empty agenda and add sections from the meeting page.
-            </p>
-          )}
-        </div>
-      )}
-      <Field label="Title" hint={editingId ? undefined : "Leave blank to use the suggested title."}>
+      <Field label="Title" hint={editingId || !advanced ? undefined : "Leave blank to use the suggested title."}>
         <input
           className="input"
           value={value.title}
@@ -343,7 +315,7 @@ export function MeetingFormFields({
         />
       </Field>
       <div className="row" style={{ gap: 12 }}>
-        <Field label="Body" hint="Board, a special meeting, AGM/SGM, a committee, or a general / working meeting.">
+        <Field label="Body" hint={advanced ? "The meeting body sets the starting record type and agenda template." : undefined}>
           <Select
             value={bodyValueForMeeting({ type: value.type, committeeId: value.committeeId || null, special: value.special })}
             searchable
@@ -376,6 +348,40 @@ export function MeetingFormFields({
         value={value.recordKind ?? defaultRecordKindForType(value.type)}
         onChange={(recordKind) => onChange({ recordKind, recordKindPicked: true })}
       />
+      {!editingId && value.recordKind === "notes" && <Field label="Recap format" hint={advanced ? "You can change this format when reviewing AI notes." : undefined}>
+        <Select value={value.notesTemplate ?? "general"} onChange={notesTemplate => onChange({ notesTemplate })}
+          options={NOTES_DRAFT_TEMPLATES.map(item => ({ value: item.id, label: item.label }))} />
+      </Field>}
+      {!editingId && (advanced || availableTemplates.length > 0 || value.meetingTemplateId) && (
+        <div className="meeting-template-picker">
+          <Field label="Agenda template">
+            <Select
+              value={value.meetingTemplateId}
+              onChange={(v) => onChange({ meetingTemplateId: v })}
+              options={[
+                { value: "", label: "Blank meeting" },
+                ...availableTemplates.map((template) => ({
+                  value: String(template._id),
+                  label: `${template.name}${template.isDefault ? " (default)" : ""}`,
+                })),
+              ]}
+            />
+          </Field>
+          {value.meetingTemplateId ? (
+            <p className="meeting-template-picker__summary">
+              <BookMarked size={12} style={{ verticalAlign: -2, marginRight: 4 }} />
+              {templateSummary(
+                availableTemplates.find(
+                  (template) => String(template._id) === value.meetingTemplateId,
+                ),
+                value.recordKind ?? defaultRecordKindForType(value.type),
+              )}
+            </p>
+          ) : advanced && (
+            <p className="meeting-template-picker__summary">You can add topics after saving.</p>
+          )}
+        </div>
+      )}
       {editingId && (
         <Field label="Status">
           <Select
@@ -414,7 +420,7 @@ export function MeetingFormFields({
           onChange={(e) => onChange({ quorumRequired: e.target.value })}
         />
       </Field>}
-      <Field label="Preparation notes" hint="For organisers. Not part of the meeting notes or minutes.">
+      <Field label="Preparation notes" hint="For organisers. Excluded from notes and minutes.">
         <MarkdownEditor
           rows={4}
           value={value.notes ?? ""}

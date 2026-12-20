@@ -77,3 +77,32 @@ test("search keeps the filter reachable, offers only destinations and recovers f
     await expect(page.locator('aside.sidebar[role="dialog"]')).toHaveCount(0);
   }
 });
+
+test("More keeps the filter and close action reachable, then restores the phone tabs", async ({ page, hasTouch }) => {
+  test.skip(page.viewportSize()!.width > 768, "The phone sheet is used at 768px and below");
+  await page.goto("/demo/app");
+  await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+  const bar = page.locator(".bottom-nav");
+  const more = bar.getByRole("button", { name: "More", exact: true });
+  await expect(bar.locator(".bottom-nav__item")).toHaveCount(5);
+  await expect.poll(() => bar.evaluate(nav =>
+    nav.scrollWidth <= nav.clientWidth + 1 && [...nav.querySelectorAll(".bottom-nav__item")].every(item => {
+      const box = item.getBoundingClientRect();
+      return box.width >= 44 && box.height >= 44 && box.left >= 0 && box.right <= innerWidth + 1;
+    })
+  )).toBe(true);
+
+  const { nav, filter, links } = await openNavigation(page);
+  await nav.evaluate(list => { list.scrollTop = list.scrollHeight; });
+  await expect(filter).toBeInViewport({ ratio: 1 });
+  await filter.fill("meetings");
+  await expect(links.first()).toBeVisible();
+  const close = page.getByRole("button", { name: "Close navigation", exact: true });
+  await expect(close).toBeInViewport({ ratio: 1 });
+  if (hasTouch) await close.tap();
+  else await close.click();
+  await expect(more).toBeFocused();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await openNavigation(page);
+  await expect(filter).toHaveValue("");
+});

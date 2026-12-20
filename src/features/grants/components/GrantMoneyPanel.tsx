@@ -1,3 +1,4 @@
+import { ContextHelp } from "@/components/ContextHelp";
 import { useEffect, useMemo, useState } from "react";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { Link } from "react-router-dom";
@@ -281,11 +282,15 @@ function DeferralSection({ overview, societyId, grantId, canWrite, throughDate, 
 
   return (
     <div className="grant-money__deferral">
-      <div className="grant-money__section-head"><h3>Money received ahead of spending</h3></div>
-      <p className="muted">
-        Under the deferral method, restricted grant money stays a liability until it's spent on what the grant is for, then moves to
-        revenue. With revenue when received, the whole grant counts as revenue on arrival.
-      </p>
+      <div className="grant-money__section-head">
+        <h3>Money received ahead of spending</h3>
+        <span className="muted">
+          <ContextHelp label="How grant revenue is recognized">
+            Deferral keeps restricted funds in a liability account until eligible spending releases them to revenue.
+            Revenue when received counts the full grant as revenue on arrival.
+          </ContextHelp>
+        </span>
+      </div>
       <Segmented<Method>
         aria-label="How the grant counts as revenue"
         value={method}
@@ -419,8 +424,10 @@ function GrantBudgetLinesDrawer({ open, onClose, overview, societyId, grantId }:
       footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn btn--accent" disabled={busy} onClick={() => void submit()}>Save budget</button></>}
     >
       <p className="muted">
-        One line for each part of the funder's approved budget. Spending on a line's expense accounts that's tagged with this grant (or
-        its fund) counts against it.
+        Add one line per approved budget item.{" "}
+        <ContextHelp label="How spending counts toward a budget line">
+          Spending on the selected accounts counts against this line when tagged with the grant or its fund.
+        </ContextHelp>
       </p>
       {overview.grant.useOfFunds.length > 0 && (
         <button type="button" className="btn btn--sm" onClick={copyUseOfFunds}>Copy from the grant's use of funds</button>

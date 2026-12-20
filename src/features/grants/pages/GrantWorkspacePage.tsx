@@ -1,6 +1,7 @@
+import { useDirtyCloseGuard } from "@/hooks/useDirtyCloseGuard";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { BadgeDollarSign, Pencil, Save } from "lucide-react";
@@ -36,6 +37,7 @@ function GrantWorkspacePage({ initialEditing = false }: { initialEditing?: boole
   const { loaded, can } = usePermissions();
   const canWrite = loaded && can("grants:write");
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const society = useSociety();
   const actingUserId = useCurrentUserId() ?? undefined;
   const toast = useToast();
@@ -64,6 +66,21 @@ function GrantWorkspacePage({ initialEditing = false }: { initialEditing?: boole
     setGrantDraft((current) => current?.id === grant._id ? current : grantToDraft(grant));
   }, [grant?._id]);
 
+  const finishEditing = () => {
+    setEditing(false);
+    if (initialEditing && id) navigate(`/app/grants/${encodeURIComponent(id)}`, { replace: true });
+  };
+
+  const cancelEditing = useDirtyCloseGuard(
+    !!grant && !!grantDraft && JSON.stringify(grantDraft) !== JSON.stringify(grantToDraft(grant)),
+    () => {
+      if (grant) setGrantDraft(grantToDraft(grant));
+      setErrors({});
+      finishEditing();
+    },
+    "grant changes",
+  );
+
   if (society === undefined) return <div className="page">Loading…</div>;
   if (society === null) return <SeedPrompt />;
   if (grant === undefined) return <div className="page">Loading…</div>;
@@ -81,13 +98,8 @@ function GrantWorkspacePage({ initialEditing = false }: { initialEditing?: boole
     setEditing(true);
   };
 
-  const cancelEditing = () => {
-    setGrantDraft(grantToDraft(grant));
-    setEditing(false);
-  };
-
   const saveGrant = async () => {
-    if (!canWrite || !grantDraft) return;
+    if (saving || !canWrite || !grantDraft) return;
     const payload = buildGrantPayload(grantDraft, society._id, actingUserId);
     const validation = validateGrantInput(payload);
     setErrors(validation);
@@ -99,7 +111,7 @@ function GrantWorkspacePage({ initialEditing = false }: { initialEditing?: boole
     try {
       await upsertGrant(payload);
       toast.success("Grant saved");
-      setEditing(false);
+      finishEditing();
     } catch (error: any) {
       toast.error("Could not save the grant", error?.message ?? "Try again.");
     } finally {
@@ -209,7 +221,7 @@ function GrantWorkspacePage({ initialEditing = false }: { initialEditing?: boole
             <Tooltip content="Edit workspace">
               <button
                 type="button"
-                className="btn-action btn-action--icon grant-workspace__edit"
+                className="btn-action btn-action--icon"
                 onClick={startEditing}
                 disabled={!canWrite}
                 aria-label="Edit workspace"

@@ -1,3 +1,6 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { useRegisterDraft } from "@/features/governance/useRegisterDraft";
+import { useInterfaceMode } from "../hooks/useInterfaceMode";
 import { requiredResidentCanadianDirectors } from "../../shared/legalGovernanceProfiles";
 import { calendarDateKey } from "../lib/calendarDates";
 import { BoardRosterCard } from "../features/people/BoardRosterCard";
@@ -89,13 +92,14 @@ export function DirectorsPage() {
   const remove = useMutation(api.directors.remove);
   const confirm = useConfirm();
   const toast = useToast();
-  const [selected, setSelected] = useState<any>(null);
+  const editor = useRegisterDraft<any>("director details");
+  const { selected, setSelected, saving, setSaving, begin } = editor;
+  const advanced = useInterfaceMode() === "advanced";
   const directorFieldsRef = useRef<HTMLDivElement>(null);
   // A new record's "Required before saving" note waits until a field has
   // been left or Save was pressed, so an empty form doesn't open in red.
   const [problemsRevealed, setProblemsRevealed] = useState(false);
   const revealProblemsOnLeave = useRevealOnFieldLeave(() => setProblemsRevealed(true));
-  const [open, setOpen] = useState(false);
   const [currentViewId, setCurrentViewId] = useState<Id<"views"> | undefined>(undefined);
   const [filterOpen, setFilterOpen] = useState(false);
   // ?intent=consent (dashboard "Review consents") opens the first active
@@ -113,13 +117,12 @@ export function DirectorsPage() {
       toast.info("Every active director's consent basis is verified");
       return;
     }
-    setSelected(missing[0]);
-    setOpen(true);
+    void begin(missing[0]);
     toast.info(
       `${missing.length} active director${missing.length === 1 ? "'s" : "s'"} consent basis not verified`,
       missing.map((director: any) => `${director.firstName ?? ""} ${director.lastName ?? ""}`.trim()).join(", "),
     );
-  }, [directors, consentStates, consentStateById, params, setParams, toast]);
+  }, [directors, consentStates, consentStateById, params, setParams, toast, begin]);
 
   const tableData = useObjectRecordTableData({
     societyId: society?._id,
@@ -207,8 +210,7 @@ export function DirectorsPage() {
   const reviewMissingConsent = () => {
     if (!missingConsent.length) return;
     setProblemsRevealed(false);
-    setSelected(missingConsent[0]);
-    setOpen(true);
+    void begin(missingConsent[0]);
   };
 
   // One draft with a consent form per director with no basis on record, each effective from their term start.
@@ -232,13 +234,12 @@ export function DirectorsPage() {
 
   const openNew = () => {
     setProblemsRevealed(false);
-    setSelected({
+    void begin({
       firstName: "", lastName: "", email: "",
       position: "Director", isBCResident: false, residentCanadianStatus: "unknown",
       termStart: todayDateOnly(),
       consentOnFile: false, status: "Active", aliases: [],
     });
-    setOpen(true);
   };
 
   const selectedProblems = selected ? directorProblems(selected) : [];
@@ -248,7 +249,7 @@ export function DirectorsPage() {
   const positionChangeKind: "correction" | "change" = selected?.positionChangeEvidence?.kind ?? "change";
   const showSelectedProblems = selectedProblems.length > 0 && (Boolean(selected?._id) || problemsRevealed);
   const deleteSelected = async () => {
-    if (!selected?._id || !canManage) return;
+    if (!selected?._id || !canManage || saving) return;
     const name = `${selected.firstName ?? ""} ${selected.lastName ?? ""}`.trim() || "this unnamed director";
     const ok = await confirm({
       title: `Delete ${name}?`,
@@ -257,15 +258,16 @@ export function DirectorsPage() {
       tone: "danger",
     });
     if (!ok) return;
+    setSaving(true);
     try {
       await remove({ id: selected._id });
-      setOpen(false);
+      editor.finish();
       toast.success("Director deleted");
-    } catch (error: any) { toast.error(error.message); }
+    } catch (error: any) { toast.error(error.message); } finally { setSaving(false); }
   };
 
   const save = async () => {
-    if (!selected || !canManage) return;
+    if (!selected || !canManage || saving) return;
     if (selectedProblems.length) {
       setProblemsRevealed(true);
       toast.error("Director not saved", selectedProblems[0]);
@@ -287,26 +289,29 @@ export function DirectorsPage() {
         return;
       }
     }
+    setSaving(true);
     try {
-    if (selected._id) {
-      // Consent on file follows the consent register (set when a consent is
-      // recorded), so the drawer never writes back the copy it opened with.
-      const { _id, _creationTime, societyId, directoryPersonId, entityId, consentOnFile, ...patch } = selected;
-      if (!positionChanged) delete patch.positionChangeEvidence;
-      else if (patch.positionChangeEvidence) {
-        const { kind = "change", effectiveDate, sourceUrl, sourceReference } = patch.positionChangeEvidence;
-        patch.positionChangeEvidence = kind === "correction"
-          ? { kind }
-          : { kind, effectiveDate, ...(sourceUrl?.trim() ? { sourceUrl: sourceUrl.trim(), sourceReference: sourceReference?.trim() || undefined, reviewStatus: "verified" } : {}) };
+      if (selected._id) {
+        // Consent on file follows the consent register (set when a consent is
+        // recorded), so the drawer never writes back the copy it opened with.
+        const { _id, _creationTime, societyId, directoryPersonId, entityId, consentOnFile, ...patch } = selected;
+        if (!positionChanged) delete patch.positionChangeEvidence;
+        else if (patch.positionChangeEvidence) {
+          const { kind = "change", effectiveDate, sourceUrl, sourceReference } = patch.positionChangeEvidence;
+          patch.positionChangeEvidence = kind === "correction"
+            ? { kind }
+            : { kind, effectiveDate, ...(sourceUrl?.trim() ? { sourceUrl: sourceUrl.trim(), sourceReference: sourceReference?.trim() || undefined, reviewStatus: "verified" } : {}) };
+        }
+        patch.aliases = cleanAliases(patch.aliases);
+        await update({ id: _id, patch });
+      } else {
+        await create({ societyId: society._id, ...selected, aliases: cleanAliases(selected.aliases) });
       }
-      patch.aliases = cleanAliases(patch.aliases);
-      await update({ id: _id, patch });
-    } else {
-      await create({ societyId: society._id, ...selected, aliases: cleanAliases(selected.aliases) });
-    }
-    setOpen(false);
+      editor.finish();
     } catch (error: unknown) {
       toast.error("Director not saved", error instanceof Error ? error.message : String(error));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -319,7 +324,7 @@ export function DirectorsPage() {
         title="Directors"
         icon={<UserCog size={16} />}
         iconColor="blue"
-        subtitle="The legal director register."
+        description="The legal director register."
         info={
           <>
             <p>{directorProfile.subtitle}</p>
@@ -407,8 +412,7 @@ export function DirectorsPage() {
             hydratedView={directorsView}
             records={records}
             onRecordClick={(_, record) => {
-              setSelected(record);
-              setOpen(true);
+              void begin(record);
             }}
             onUpdate={canManage ? async ({ recordId, fieldName, value }) => {
               // Consent follows the consent register; it is recorded in the drawer.
@@ -418,8 +422,7 @@ export function DirectorsPage() {
               if (fieldName === "position") {
                 const record = records.find((row) => String(row._id) === String(recordId));
                 if (record && value !== record.position) {
-                  setSelected({ ...record, position: value });
-                  setOpen(true);
+                  void begin({ ...record, position: value }, record);
                   toast.info("Confirm the position change", "Say whether this corrects a mistake or is a real change (with the day it took effect), then save.");
                 }
                 return;
@@ -446,7 +449,7 @@ export function DirectorsPage() {
               selectable={canManage}
               loading={tableData.loading || directors === undefined}
               renderCell={({ field, record }) => field.name === "firstName" ? (
-                <button type="button" className="record-table__identifier-button" onClick={() => { setSelected(record); setOpen(true); }}>
+                <button type="button" className="record-table__identifier-button" onClick={() => { void begin(record); }}>
                   {record.firstName || record.lastName || "Unnamed director"}
                   {directorTermLapsed(record, calendarDateKey(new Date())) ? (
                     <span className="badge badge--warn" style={{ marginLeft: 6 }} title={`Term ended ${record.termEnd}; record a re-election or resignation.`}>Term ended</span>
@@ -496,24 +499,25 @@ export function DirectorsPage() {
       )}
 
       <Drawer
-        open={open}
-        onClose={() => setOpen(false)}
+        open={!!selected}
+        onClose={editor.cancel}
+        headerActions={!advanced && <InfoPopover label="Director register">{directorProfile.directorChangeNote}</InfoPopover>}
         title={selected?._id ? (canManage ? "Edit director" : "View director") : "Add director"}
         footer={
           <>
             {selected?._id && canManage ? (
-              <button className="btn btn--danger" style={{ marginRight: "auto" }} onClick={deleteSelected}>
+              <button className="btn btn--danger" style={{ marginRight: "auto" }} onClick={deleteSelected} disabled={saving}>
                 <Trash2 size={12} /> Delete
               </button>
             ) : null}
-            <button className="btn" onClick={() => setOpen(false)}>Cancel</button>
-            <button className="btn btn--accent" onClick={save} disabled={!canManage || showSelectedProblems}>Save</button>
+            <button className="btn" onClick={editor.cancel} disabled={saving}>Cancel</button>
+            <button className="btn btn--accent" {...recordSaveShortcut} onClick={save} disabled={!canManage || saving || showSelectedProblems}>{saving ? "Saving…" : "Save"}</button>
           </>
         }
       >
         {selected?._id && <SourceProvenanceButton table="directors" id={selected._id} style={{ marginBottom: 8 }} />}
         {selected && (
-          <fieldset disabled={!canManage} {...revealProblemsOnLeave} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+          <fieldset disabled={!canManage || saving} {...revealProblemsOnLeave} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             {showSelectedProblems && (
               <InspectorNote tone="danger" title="Required before saving">
                 {selectedProblems.join(" ")}
@@ -544,24 +548,16 @@ export function DirectorsPage() {
                 This director's term ended {selected.termEnd} but the record is still Active. Record the re-election (new term end) or the date they left office.
               </InspectorNote>
             )}
-            <InspectorNote tone="info" title="Director register">
-              {/* Timing comes from the governing-Act profile: the Societies Act
-                  has no general 15- or 30-day director-change deadline. */}
-              Keep this register current. {directorProfile.directorChangeNote}
-            </InspectorNote>
-            <div className="row" style={{ gap: 12 }} ref={directorFieldsRef}>
+            {advanced && (
+              <InspectorNote tone="info" title="Director register">
+                Keep this register current. {directorProfile.directorChangeNote}
+              </InspectorNote>
+            )}
+            <div className="row mobile-pair" style={{ gap: 12 }} ref={directorFieldsRef}>
               <Field label="First name"><input className="input" value={selected.firstName} onChange={(e) => setSelected({ ...selected, firstName: e.target.value })} /></Field>
               <Field label="Last name"><input className="input" value={selected.lastName} onChange={(e) => setSelected({ ...selected, lastName: e.target.value })} /></Field>
             </div>
-            <Field label="Email"><input className="input" value={selected.email ?? ""} onChange={(e) => setSelected({ ...selected, email: e.target.value })} /></Field>
-            <Field label="Aliases">
-              <input
-                className="input"
-                value={(selected.aliases ?? []).join(", ")}
-                onChange={(e) => setSelected({ ...selected, aliases: e.target.value.split(",") })}
-                placeholder="Alex Smith, A. J. Smith"
-              />
-            </Field>
+            <Field label="Email"><input className="input" type="email" autoComplete="off" value={selected.email ?? ""} onChange={(e) => setSelected({ ...selected, email: e.target.value })} /></Field>
             <Field label="Linked member">
               <Select
                 value={selected.memberId ?? ""}
@@ -575,7 +571,7 @@ export function DirectorsPage() {
                 ]}
               />
             </Field>
-            <Field label="Board position" hint="The title this director holds on the board. Officer appointments are recorded in Role holders.">
+            <Field label="Board position" hint={advanced ? "Officer appointments are recorded in Role holders." : undefined}>
               <Select
                 value={selected.position}
                 onChange={(v) => setSelected({ ...selected, position: v })}
@@ -606,7 +602,7 @@ export function DirectorsPage() {
                 )}
               </>}
             </div>}
-            <div className="row director-drawer__pair">
+            <div className="row director-drawer__pair mobile-pair">
               <Field label="Term start">
                 <DatePicker value={selected.termStart} onChange={(v) => setSelected({ ...selected, termStart: v })} />
               </Field>
@@ -647,7 +643,18 @@ export function DirectorsPage() {
             ) : (
               <p className="muted director-consent__note">Consent to act can be recorded after the director is saved.</p>
             )}
-            <Field label="Notes"><MarkdownEditor readOnly={!canManage} rows={4} value={selected.notes ?? ""} onChange={(markdown) => setSelected({ ...selected, notes: markdown })} /></Field>
+            <details className="form-details" open={advanced || !!editor.original?.aliases?.length || !!editor.original?.notes}>
+              <summary>Aliases and notes</summary>
+              <Field label="Aliases">
+                <input
+                  className="input"
+                  value={Array.isArray(selected.aliases) ? selected.aliases.join(", ") : selected.aliases ?? ""}
+                  onChange={(e) => setSelected({ ...selected, aliases: e.target.value })}
+                  placeholder="Alex Smith, A. J. Smith"
+                />
+              </Field>
+              <Field label="Notes"><MarkdownEditor readOnly={!canManage || saving} rows={4} value={selected.notes ?? ""} onChange={(markdown) => setSelected({ ...selected, notes: markdown })} /></Field>
+            </details>
             {selected._id && (
               <div style={{ marginTop: 16, paddingTop: 12, borderTop: "1px dashed var(--border)" }}>
                 <CustomFieldsPanel

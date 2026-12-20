@@ -1,8 +1,11 @@
+import { Segmented } from "@/components/primitives";
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
+import { COPY_LABELS, type CopyAudience } from "../lib/minutesAudience";
 import { usePermissions } from "@/hooks/usePermissions";
 import { Link } from "react-router-dom";
 import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
-import { Eye, EyeOff, FileDown, FileText, Printer } from "lucide-react";
+import { FileDown, FileText, Printer } from "lucide-react";
 import { Badge, Field } from "../../../components/ui";
 import { Select } from "../../../components/Select";
 import { Checkbox } from "../../../components/Controls";
@@ -58,7 +61,7 @@ export function MeetingSidebarColumn({
   exportToPdf,
   printMinutes,
   publicCopyMode,
-  setPublicCopyMode,
+  audience, setAudience,
   minutesExportGaps,
   formalExportBlockers,
   minutesRecorded,
@@ -115,7 +118,8 @@ export function MeetingSidebarColumn({
   exportToPdf: () => void;
   printMinutes: () => void;
   publicCopyMode: boolean;
-  setPublicCopyMode: (value: boolean) => void;
+  audience: CopyAudience;
+  setAudience: (value: CopyAudience) => void;
   minutesExportGaps: any[];
   formalExportBlockers: string[];
   minutesRecorded: boolean;
@@ -154,6 +158,7 @@ export function MeetingSidebarColumn({
   draftingFromTranscript?: boolean;
 }) {
   const { can } = usePermissions();
+  const advanced = useInterfaceMode() === "advanced";
   const canDownload = can("exports:download");
   const show = (panel: NonNullable<typeof visiblePanels>[number]) => visiblePanels.includes(panel);
   const keepsMinutes = meetingRecordKind(meeting) === "minutes";
@@ -163,6 +168,13 @@ export function MeetingSidebarColumn({
   // defaults; other entities follow their Act, articles/by-laws and registry.
   const societyLaw = organizationVocabulary(society).societyLaw;
   const minutesExportBlocked = formalExportBlockers.length > 0;
+  const selectedOptions = [
+    includeActionItemsInExport,
+    includeDiscussionSummaryInExport,
+    includeApprovalInExport,
+    !publicCopyMode && includeSignaturesInExport,
+    includePlaceholdersInExport,
+  ].filter(Boolean).length;
   const sourceDocumentsAccessible = can("documents:read") && (minutes?.sourceDocumentIds ?? []).every((id: string) => (sourceDocuments ?? []).some((document: any) => document._id === id));
   const agmRun = useQuery(
     api.agm.runForMeeting,
@@ -200,13 +212,13 @@ export function MeetingSidebarColumn({
           )}
 
           {show("export") && (
-            <div className="card">
+            <div className="card meeting-share-panel">
               <div className="card__head">
                 <h2 className="card__title">
                   {exportControlsReadOnly ? "Export readiness" : "Minutes export"}
                 </h2>
               </div>
-              <div className="card__body col" style={{ gap: 12 }}>
+              <div className="card__body meeting-share-fields">
                 {minutes && !minutes.approvedAt && <span className="muted" style={{ fontSize: "var(--fs-sm)" }}>{minutes.sourceMeetingRecord || minutes.sourceTransposition ? "Source record · approval not recorded" : "Draft minutes · approval not recorded"}</span>}
                 {minutesExportBlocked && (
                   <div className="callout callout--warn" role="status">
@@ -221,6 +233,21 @@ export function MeetingSidebarColumn({
                 )}
                 {!exportControlsReadOnly && (
                   <>
+                    <div className="copy-audience">
+                      <span className="field__label">Audience</span>
+                      <Segmented<CopyAudience>
+                        aria-label="Copy audience"
+                        value={audience}
+                        onChange={setAudience}
+                        items={(Object.keys(COPY_LABELS) as CopyAudience[]).map(id => ({
+                          id, label: COPY_LABELS[id], disabled: minutesExportStyle === "board-public" && id !== "public",
+                        }))}
+                      />
+                      <small>{audience === "public" ? "Names and contact details are screened. Review before sharing." :
+                        audience === "members" ? "Includes names. Excludes hidden sections, closed sessions, sources and transcripts." :
+                        "May include restricted discussions. Keep this copy internal."}</small>
+                      {minutesExportStyle === "board-public" && <small>Board Public always uses the public copy.</small>}
+                    </div>
                     <Field label="Style">
                       <Select
                         value={minutesExportStyle}
@@ -228,13 +255,46 @@ export function MeetingSidebarColumn({
                         options={MINUTES_EXPORT_STYLES.map((style) => ({
                           value: style.id,
                           label: style.label,
+                          hint: style.tone,
                         }))}
                       />
                     </Field>
-                    <p className="muted" style={{ margin: 0, fontSize: "var(--fs-sm)" }}>
+                    {advanced && <p className="muted" style={{ margin: 0, fontSize: "var(--fs-sm)" }}>
                       {selectedMinutesExportStyle.tone}
-                    </p>
-                    <div className="minutes-preview-options">
+                    </p>}
+                    <details className="disclosure meeting-share-options" open={advanced}>
+                      <summary>Document options<span>{selectedOptions} selected</span></summary>
+                      <div className="minutes-preview-options" style={{ marginTop: 8 }}>
+                        <Checkbox
+                          checked={includeActionItemsInExport}
+                          onChange={setIncludeActionItemsInExport}
+                          label="Include action items"
+                        />
+                        <Checkbox
+                          checked={includeDiscussionSummaryInExport}
+                          onChange={setIncludeDiscussionSummaryInExport}
+                          label="Include discussion summary"
+                        />
+                        <Checkbox
+                          checked={includeApprovalInExport}
+                          onChange={setIncludeApprovalInExport}
+                          label="Include approval block"
+                        />
+                        {(!publicCopyMode || advanced) && <Checkbox
+                          disabled={publicCopyMode}
+                          checked={!publicCopyMode && includeSignaturesInExport}
+                          onChange={setIncludeSignaturesInExport}
+                          label="Include signature lines"
+                        />}
+                        <Checkbox
+                          checked={includePlaceholdersInExport}
+                          onChange={setIncludePlaceholdersInExport}
+                          label="Show not-recorded placeholders"
+                        />
+                      </div>
+                    </details>
+                    {/* Sensitive inclusions stay visible whenever the audience permits them. */}
+                    {(!publicCopyMode || advanced) && <div className="minutes-preview-options">
                       {(minutes?.sourceMeetingRecord || minutes?.sourceTransposition) && <Checkbox
                         checked={sourceFidelityInExport && !publicCopyMode && minutesExportStyle !== "board-public"}
                         onChange={setSourceFidelityInExport}
@@ -242,64 +302,21 @@ export function MeetingSidebarColumn({
                         label="Complete source record"
                       />}
                       <Checkbox
-                        checked={includeActionItemsInExport}
-                        onChange={setIncludeActionItemsInExport}
-                        label="Include action items"
-                      />
-                      <Checkbox
-                        checked={includeDiscussionSummaryInExport}
-                        onChange={setIncludeDiscussionSummaryInExport}
-                        label="Include discussion summary"
-                      />
-                      <Checkbox
-                        checked={includeApprovalInExport}
-                        onChange={setIncludeApprovalInExport}
-                        label="Include approval block"
-                      />
-                      <Checkbox
-                        checked={includeSignaturesInExport}
-                        onChange={setIncludeSignaturesInExport}
-                        label="Include signature lines"
-                      />
-                      <Checkbox
-                        checked={includePlaceholdersInExport}
-                        onChange={setIncludePlaceholdersInExport}
-                        label="Show not-recorded placeholders"
-                      />
-                      <Checkbox
-                        checked={includeTranscriptInExport}
+                        disabled={publicCopyMode}
+                        checked={!publicCopyMode && includeTranscriptInExport}
                         onChange={setIncludeTranscriptInExport}
                         label="Include transcript"
                       />
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={publicCopyMode}
-                      disabled={!minutes || minutesExportBlocked}
-                      className={`public-copy-toggle${publicCopyMode ? " is-private" : " is-public"}`}
-                      onClick={() => setPublicCopyMode(!publicCopyMode)}
-                      title={publicCopyMode
-                        ? "Word and PDF exports will redact PII and strip sections flagged hidden. Click to switch back to the full minutes."
-                        : "Word and PDF exports include the full minutes. Click to switch to the redacted Public copy."}
-                    >
-                      <span className="public-copy-toggle__icon" aria-hidden>
-                        <Eye size={14} className="public-copy-toggle__eye is-on" />
-                        <EyeOff size={14} className="public-copy-toggle__eye is-off" />
-                      </span>
-                      <span className="public-copy-toggle__text">
-                        {publicCopyMode ? "Exporting Public copy" : "Exporting full minutes"}
-                      </span>
-                    </button>
-                    <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-                      <button className="btn-action btn-action--primary" onClick={exportToWord} disabled={!canDownload || (!minutes || minutesExportBlocked)}>
-                        <FileDown size={12} /> Export Word
+                    </div>}
+                    <div className="meeting-share-actions" role="group" aria-label="Export minutes">
+                      <button type="button" className="btn" aria-label="Export Word" onClick={exportToWord} disabled={!canDownload || !minutes || minutesExportBlocked}>
+                        <FileText aria-hidden="true" /> Word
                       </button>
-                      <button className="btn-action" onClick={exportToPdf} disabled={!canDownload || (!minutes || minutesExportBlocked)}>
-                        <FileDown size={12} /> Download PDF
+                      <button type="button" className="btn" aria-label="Download PDF" onClick={exportToPdf} disabled={!canDownload || !minutes || minutesExportBlocked}>
+                        <FileDown aria-hidden="true" /> PDF
                       </button>
-                      <button className="btn-action" onClick={printMinutes} disabled={!canDownload || (!minutes || minutesExportBlocked)}>
-                        <Printer size={12} /> Print
+                      <button type="button" className="btn" onClick={printMinutes} disabled={!canDownload || !minutes || minutesExportBlocked}>
+                        <Printer aria-hidden="true" /> Print
                       </button>
                     </div>
                   </>
@@ -391,7 +408,7 @@ export function MeetingSidebarColumn({
                 ))}
                 {(sourceDocuments ?? []).length === 0 && minutesSourceExternalIds.length === 0 && (
                   <div className="muted" style={{ fontSize: "var(--fs-sm)" }}>
-                    Link source documents by importing or backfilling the meeting-minute source records.
+                    Import minutes to link their source documents.
                   </div>
                 )}
                 {sourceDocumentsAccessible && (minutes.sourceMeetingRecord?.documents ?? []).map((document: any) => <SourceOriginalDownload key={document.documentId} source={document} />)}
@@ -451,10 +468,6 @@ export function MeetingSidebarColumn({
                 <Check ok={isAgmStepDone(agmRun, "annualReportFiled")}>{societyLaw ? "Annual report filing recorded" : "Annual registry filing recorded"}</Check>
                 <div className="muted" style={{ fontSize: "var(--fs-sm)", marginTop: 8 }}>
                   Notice timing requires a separate review. {NOTICE_CALENDAR_REVIEW_CAVEAT}
-                </div>
-                <div className="muted" style={{ fontSize: "var(--fs-sm)", marginTop: 8 }}>
-                  See the <Link to={`/app/meetings/${meeting._id}/agm`}>AGM workflow</Link> for the authoritative,
-                  step-by-step status of this meeting.
                 </div>
               </div>
             </div>

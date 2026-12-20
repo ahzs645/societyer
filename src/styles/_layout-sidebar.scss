@@ -220,6 +220,9 @@
 }
 /* On touch there's no hover, so Favorites Edit mode reveals every control. */
 .app-shell.is-mobile.is-favorites-editing .sidebar__pin-toggle {
+  width: token('tap-target');
+  height: token('tap-target');
+  padding-right: token('s-3');
   opacity: 1;
   pointer-events: auto;
 }
@@ -247,8 +250,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: token('tap-target');
+  height: token('tap-target');
   padding: 0;
   border: 0;
   border-radius: token('r-xs');
@@ -274,6 +277,9 @@
   gap: token('s-2');
 }
 .sidebar__section-edit {
+  position: relative;
+  min-width: token('tap-target');
+  min-height: token('control-h-touch-icon');
   border: 0;
   padding: 2px 6px;
   border-radius: token('r-xs');
@@ -283,6 +289,7 @@
   font-size: token('fs-xs');
   font-weight: 600;
   cursor: pointer;
+  @include tap-area;
 }
 .sidebar__section-edit:active {
   background: token('bg-hover');
@@ -524,4 +531,21 @@
   padding: 0;
   background: rgba(15, 23, 42, 0.18);
   pointer-events: auto;
+}
+
+.sidebar__interface {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  .segmented { flex: 1; }
+  .segmented__btn { flex: 1; padding-inline: 6px; }
+}
+.app-shell.is-mobile .sidebar__interface {
+  padding: token('s-1') token('s-3');
+}
+.app-shell.is-collapsed .sidebar__interface,
+:root[data-keyboard-open] .app-shell.is-mobile .sidebar.is-expanded .sidebar__interface {
+  display: none;
 }

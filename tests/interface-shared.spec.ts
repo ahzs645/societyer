@@ -255,7 +255,13 @@ test("nested date and selection controls close independently of their record dra
   await province.click();
   const choices = page.getByRole("listbox");
   await expect(choices).toBeVisible();
-  expect(await choices.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  if (page.viewportSize()!.width <= 560) {
+    await expect(choices).toBeFocused();
+  } else {
+    const search = page.getByRole("textbox", { name: "Search Province / state", exact: true });
+    await expect(search).toBeFocused();
+    await expect(search).toHaveAttribute("aria-controls", (await choices.getAttribute("id"))!);
+  }
   await page.keyboard.press("Escape");
   await expect(choices).toBeHidden();
   await expect(drawer).toBeVisible();
@@ -266,6 +272,8 @@ test("nested date and selection controls close independently of their record dra
   await expect(choices).toBeHidden();
   await expect(drawer.getByLabel("Status", { exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
+  // Changing Joined left an unsaved member. Explicitly discard it.
+  await page.getByRole("dialog", { name: "Discard unsaved changes?" }).getByRole("button", { name: "Discard", exact: true }).click();
   await expect(drawer).toBeHidden();
   await expect(create).toBeFocused();
   expect(errors).toEqual([]);

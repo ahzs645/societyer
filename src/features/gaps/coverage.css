@@ -63,9 +63,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: var(--s-3);
+  margin-block: var(--s-3);
 }
+
+.coverage-toolbar > label { min-width: 0; max-width: 100%; }
+.coverage-toolbar > .segmented { align-self: flex-end; }
 
 .coverage-legend {
   display: flex;
@@ -137,7 +140,7 @@
 .continuity-cell {
   margin: 2px 1px;
   min-width: 34px;
-  min-height: 30px;
+  min-height: var(--control-h-action);
   border: 0;
   border-radius: 4px;
   font: inherit;
@@ -268,6 +271,7 @@
 
 .coverage-months label {
   display: inline-flex;
+  min-height: var(--control-h-action);
   align-items: center;
   gap: 3px;
   font-size: 12px;
@@ -276,16 +280,21 @@
   padding: 2px 6px;
 }
 
+@media (pointer: coarse), (max-width: 760px) {
+  /* Keep individual periods easy to tap within the horizontal scroller. */
+  .continuity-grid { --continuity-col: calc(var(--tap-target) + 2px); }
+  .continuity-grid .continuity-cell,
+  .coverage-months label { min-height: var(--tap-target); }
+}
+
 @media (max-width: 640px) {
-  /* Keep touch targets at least 36px wide. The scroller opens on the latest year. */
-  .continuity-grid { --continuity-label: 116px; --continuity-col: 38px; }
+  .continuity-grid { --continuity-label: 116px; }
   .continuity-grid__label { min-width: 0; max-width: 116px; padding: 6px; }
-  .continuity-grid .continuity-cell { min-width: 0; min-height: 36px; }
   .coverage-gap-row { grid-template-columns: minmax(0, 1fr); }
 }
 
 .coverage-root .card__head { flex-wrap: wrap; row-gap: 4px; }
-.coverage-root .card__title { flex-shrink: 0; }
+.coverage-root .card__title { max-width: 100%; }
 /* Title, info and one action fit a phone: the title wraps before the action does. */
 .coverage-root .coverage-head--inline { flex-wrap: nowrap; align-items: center; }
 .coverage-root .coverage-head--inline .card__title { flex-shrink: 1; min-width: 0; }

@@ -18,6 +18,17 @@ async function pageText(page: Page) {
   return await page.locator(".page").first().innerText();
 }
 
+// Simple view puts the page description in a portaled About dialog.
+async function expectCorporateGuidance(page: Page, title: string, description: string) {
+  const name = `About ${title}`;
+  await page.getByRole("button", { name, exact: true }).click();
+  const about = page.getByRole("dialog", { name, exact: true });
+  await expect(about.getByText(description, { exact: true })).toBeVisible();
+  await expect(about).not.toContainText(SOCIETY_ONLY);
+  await page.keyboard.press("Escape");
+  await expect(about).toBeHidden();
+}
+
 async function setupCorporation(page: Page, jurisdictionCode: "CA-FED-CBCA" | "CA-BC" = "CA-FED-CBCA") {
   await page.goto("/", { waitUntil: "networkidle" });
   await page.waitForFunction(() => Boolean(window.__societyerE2E));
@@ -176,7 +187,7 @@ test("governance and people pages show no Societies Act copy for a CBCA corporat
   const visit = visitor(page, CBCA_NAME);
 
   await visit("/app/meetings", "Meetings");
-  await expect(page.getByText("shareholder meetings (annual and special)", { exact: false })).toBeVisible();
+  await expectCorporateGuidance(page, "Meetings", "Working sessions, committee and board meetings, and annual or special shareholder meetings.");
   expect(await pageText(page)).not.toMatch(SOCIETY_ONLY);
 
   await visit(`/app/meetings/${agmId}/agm`, /Annual meeting workflow/);
@@ -206,7 +217,7 @@ test("governance and people pages show no Societies Act copy for a CBCA corporat
   }
   // s.56 is the Societies Act conflict section.
   await visit("/app/conflicts", "Conflicts of interest");
-  await expect(page.getByText("Directors’ disclosed interests and the recorded handling of each matter.", { exact: true })).toBeVisible();
+  await expectCorporateGuidance(page, "Conflicts of interest", "Directors’ disclosed interests and the recorded handling of each matter.");
   expect(await pageText(page)).not.toContain("(s.56)");
 
   expect(errors).toEqual([]);
@@ -234,7 +245,7 @@ test("a CBCA corporation sees corporate profile, communications, workflow, resea
 
   // Item 3: communications use shareholder and contact wording.
   await visit("/app/communications", "Communications");
-  await expect(page.getByText("Notices, campaigns and shareholder and contact preferences.", { exact: true })).toBeVisible();
+  await expectCorporateGuidance(page, "Communications", "Notices, campaigns and shareholder and contact preferences.");
   await page.getByRole("button", { name: "Preferences", exact: true }).click();
   await expect(page.getByText("Contact preferences", { exact: true }).first()).toBeVisible();
   expect(await pageText(page)).not.toContain("member contact preferences");
@@ -242,7 +253,7 @@ test("a CBCA corporation sees corporate profile, communications, workflow, resea
 
   // Item 4: workflows use annual-meeting wording; Societies Online recipes are not offered.
   await visit("/app/workflows", "Workflows");
-  await expect(page.getByText("Automations like annual meeting prep reminders and filing alerts.", { exact: true })).toBeVisible();
+  await expectCorporateGuidance(page, "Workflows", "Automations like annual meeting prep reminders and filing alerts.");
   await page.getByRole("button", { name: "More actions" }).filter({ hasText: "Templates" }).click();
   await expect(page.getByRole("menuitem", { name: "Annual meeting deadlines" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "AGM deadlines" })).toHaveCount(0);
@@ -297,14 +308,14 @@ test("a CBCA corporation sees corporate profile, communications, workflow, resea
   await visit("/app/elections", "Elections");
   await expect(page.getByTestId("election-voter-source")).toContainText("Shareholders holding voting shares on the share register: 1");
   // Corporate elections weight ballots by shares and verify proxies/representatives.
-  await expect(page.getByText("Shareholder elections with verified representation and share-weighted ballots.", { exact: true })).toBeVisible();
+  await expectCorporateGuidance(page, "Elections", "Shareholder elections with verified representation and share-weighted ballots.");
 
   await visit("/app/point-in-time-register", "Point-in-time register");
   // Each register is a card titled by its role, with its count beside the title.
   await expect(page.getByRole("heading", { name: "Shareholders", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Members", exact: true })).toHaveCount(0);
   await visit("/app/minute-book", "Minute book");
-  await expect(page.getByText("Your corporation's legal records and the evidence behind them.", { exact: true })).toBeVisible();
+  await expectCorporateGuidance(page, "Minute book", "Your corporation's legal records and the evidence behind them.");
 
   // Item 9: stored record-table labels are worded for the entity at render time.
   await visit("/app/role-holders?tab=records", "Corporation people");

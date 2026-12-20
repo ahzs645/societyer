@@ -1,3 +1,4 @@
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
 import { ViewportPopover } from "@/components/ViewportPopover";
 import { lowerLabel } from "../utils/lowerLabel";
 import { createElement, useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
@@ -5,6 +6,7 @@ import { flushSync } from "react-dom";
 import { useLocation } from "react-router-dom";
 import {
   ArrowDownUp,
+  Bookmark,
   CalendarDays,
   ChevronDown,
   Columns,
@@ -24,6 +26,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
+  computeIsSortEdited,
   useRecordTableIsDirty,
   useRecordTableIsViewEdited,
   useRecordTableState,
@@ -115,7 +118,7 @@ export function RecordTableToolbar({
   searchPlaceholder,
   hideTitle = false,
   leading,
-  compactTools = false,
+  compactTools: compactOverride,
   viewTypeNames,
   quickFilters,
   phoneActions,
@@ -217,6 +220,8 @@ export function RecordTableToolbar({
    */
   quietFilterFieldIds?: readonly string[];
 }) {
+  const mode = useInterfaceMode();
+  const compactTools = compactOverride ?? mode === "simple";
   const searchTerm = useRecordTableState((s) => s.searchTerm);
   const columns = useRecordTableState((s) => s.columns);
   const density = useRecordTableState((s) => s.density);
@@ -247,10 +252,8 @@ export function RecordTableToolbar({
   // Phones: search is an icon until tapped, and the "Select records" toggle
   // sits in this row instead of taking a row of its own above the table.
   const isMobile = useIsMobile();
-  // Phones (<= 560px) keep one row: the view picker, then just Filter and
-  // "View options". The options sheet holds view type, sort, group, density,
-  // fields, export, search and "Select records"; active filters and sorts
-  // stay on show as chips under the toolbar (RecordTableFilterChips).
+  // The phone toolbar keeps Search, Filter and View options in one row.
+  // Active filters and edited sorts appear just below it as removable chips.
   const isPhone = useIsBottomSheet();
   const [searchOpen, setSearchOpen] = useState(false);
   const [viewOptionsOpen, setViewOptionsOpen] = useState(false);
@@ -262,6 +265,7 @@ export function RecordTableToolbar({
     if (isPhone) setViewOptionsOpen(true);
   }, [isPhone, viewOptionsRequest]);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
   // The field shows what is typed straight away; long tables take it a pause
   // later (SEARCH_DEBOUNCE_MS). A search set from elsewhere (a view loading,
   // "Clear filters", a link) replaces what the field shows.
@@ -316,8 +320,11 @@ export function RecordTableToolbar({
     searchInputRef.current?.focus();
   };
   const closeSearch = () => {
-    writeSearch("", true);
-    setSearchOpen(false);
+    flushSync(() => {
+      writeSearch("", true);
+      setSearchOpen(false);
+    });
+    (searchButtonRef.current ?? searchInputRef.current)?.focus({ preventScroll: true });
   };
   const onSearchKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape" && (searchDraft || searchOpen)) {
@@ -325,7 +332,7 @@ export function RecordTableToolbar({
       event.preventDefault();
       event.stopPropagation();
       if (searchDraft) writeSearch("", true);
-      else { setSearchOpen(false); event.currentTarget.blur(); }
+      else closeSearch();
     } else if (event.key === "Enter") {
       writeSearch(event.currentTarget.value, true);
       // Phones: the keyboard's Search key puts the keyboard away to show the results.
@@ -449,11 +456,17 @@ export function RecordTableToolbar({
       {loadingStatus}
     </span>
   );
-  // Sorts and grouping live in the phone options sheet; its button counts them.
-  const viewOptionsActive = sorts.length + (groupByLabel && !listActive && viewType === "table" ? 1 : 0);
+  // Count only changes to the view's sort, in step with the removable sort chip.
+  const sortEdited = useRecordTableState(computeIsSortEdited);
+  const viewOptionsActive = (sortEdited ? sorts.length : 0) + (groupByLabel && !listActive && viewType === "table" ? 1 : 0);
 
-  // Phones share one toolbar row between the view picker and two icon
-  // buttons, so a long view name with a count chip could still be cut short.
+  // The default view can give its space to search, status or extra actions.
+  // Keep a custom view's name or page-owned switcher visible.
+  const compactView = isPhone && !leading && !!(showSearch || quickFilters || phoneActions)
+    && (!views?.length || hideViewPickerOnPhone || (currentView?.isSystem && currentView === views[0]));
+  const inlineSearch = compactView && showSearch && !quickFilters && !phoneActions;
+
+  // A long view name with a count chip can be cut short.
   // When the name doesn't fit beside the count, the count steps aside
   // (`is-tight`) and the name gets its room.
   useEffect(() => {
@@ -469,7 +482,7 @@ export function RecordTableToolbar({
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     if (switcher.parentElement) observer?.observe(switcher.parentElement);
     return () => observer?.disconnect();
-  }, [activeViewName, viewCount, viewEdited]);
+  }, [activeViewName, viewCount, viewEdited, compactView]);
 
   const filterCount = (quietFilterFieldIds?.length ? filters.filter((filter) => !quietFilterFieldIds.includes(filter.fieldMetadataId)).length : filters.length) + extraFilterCount;
   const filterButton = (
@@ -494,7 +507,12 @@ export function RecordTableToolbar({
   const setChipsSlot = useCallback((node: HTMLDivElement | null) => handle.get().setChipsSlot(node), [handle]);
 
   return (
-    <div className={`record-table__toolbar${compactTools ? " record-table__toolbar--compact-tools" : ""}`} ref={toolbarRef}>
+    <div className={[
+      "record-table__toolbar",
+      compactTools && "record-table__toolbar--compact-tools",
+      compactView && "record-table__toolbar--compact-view",
+      inlineSearch && "record-table__toolbar--inline-search",
+    ].filter(Boolean).join(" ")} ref={toolbarRef}>
       <div className={`record-table__toolbar-left${leading ? " record-table__toolbar-left--leading" : ""}`}>
         {leading ? leading : isPhone && hideViewPickerOnPhone ? (
           <div className="record-table__title record-table__title--count" aria-live="polite">
@@ -508,16 +526,17 @@ export function RecordTableToolbar({
               className="record-table__view-button"
               // The count chip can be visually hidden on phones (is-tight);
               // the name keeps it either way.
-              aria-label={`${activeViewName}${viewEdited ? " (edited)" : ""} ${viewCount}`}
-              title={viewEdited ? "Its filters or sort have changed. Choose the view again to reset them." : undefined}
+              aria-label={`${compactView ? "Saved views, " : ""}${activeViewName}${viewEdited ? " (edited)" : ""} ${viewCount}`}
+              title={compactView ? `Saved views · ${activeViewName}` : viewEdited ? "Its filters or sort have changed. Choose the view again to reset them." : undefined}
+              aria-expanded={viewMenuOpen}
               onClick={() => setViewMenuOpen((x) => !x)}
             >
-              {resolvedIcon}
-              <span className="record-table__view-name">{activeViewName}</span>
+              {compactView ? <Bookmark size={15} aria-hidden="true" /> : resolvedIcon}
+              {!compactView && <span className="record-table__view-name">{activeViewName}</span>}
               {/* The view's own filters or sort were changed: the name alone would claim rows it isn't showing. */}
               {viewEdited && <span className="record-table__view-edited">Edited</span>}
-              <span className="record-table__view-count">{viewCount}</span>
-              <ChevronDown size={12} />
+              {!compactView && <span className="record-table__view-count">{viewCount}</span>}
+              {!compactView && <ChevronDown size={12} />}
             </button>
             {viewMenuOpen && (
               <ViewportPopover open onClose={() => setViewMenuOpen(false)} anchorRef={viewMenuRef} label="Saved views" className="record-table__menu">
@@ -618,6 +637,7 @@ export function RecordTableToolbar({
             {!showSearch && !collapsibleSearch && (
               <button
                 type="button"
+                ref={searchButtonRef}
                 className="record-table__icon-button"
                 aria-label={`Search ${lowerLabel(objectMetadata.labelPlural)}`}
                 onClick={openSearch}
@@ -656,7 +676,7 @@ export function RecordTableToolbar({
           <input
             ref={searchInputRef}
             className="record-table__search-input"
-            placeholder={searchPlaceholder ?? `Search ${lowerLabel(objectMetadata.labelPlural)}…`}
+            placeholder={inlineSearch ? t("common.search", "Search") : searchPlaceholder ?? `Search ${lowerLabel(objectMetadata.labelPlural)}…`}
             aria-label={`Search ${lowerLabel(objectMetadata.labelPlural)}`}
             value={searchDraft}
             // Names and reference numbers: no autocorrect or capitals.
@@ -692,23 +712,14 @@ export function RecordTableToolbar({
       {!isPhone && <div className="record-table__toolbar-chips" ref={setChipsSlot} />}
 
       <div className="record-table__toolbar-right">
-        {/* Phones keep the button beside the open field (it shows the search is on); wider screens swap it for the field. */}
-        {(isPhone || (collapsibleSearch && !showSearch)) && (
+        {(isPhone || collapsibleSearch) && !showSearch && (
           <button
+            ref={searchButtonRef}
             type="button"
-            className={
-              "record-table__toolbar-button record-table__toolbar-button--collapsible record-table__toolbar-button--search" +
-              (searching ? " record-table__toolbar-button--active" : "")
-            }
-            aria-label={`Search ${lowerLabel(objectMetadata.labelPlural)}${searching ? " · on" : ""}`}
-            aria-expanded={showSearch}
+            className="record-table__toolbar-button record-table__toolbar-button--collapsible record-table__toolbar-button--search"
+            aria-label={`Search ${lowerLabel(objectMetadata.labelPlural)}`}
             title={`Search ${lowerLabel(objectMetadata.labelPlural)}`}
-            // Keeps the open field's focus, so a tap folds an empty field rather than blurring and reopening it.
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              if (showSearch && !searching) setSearchOpen(false);
-              else openSearch();
-            }}
+            onClick={openSearch}
           >
             <Search size={12} />
             <span>{t("common.search", "Search")}</span>
@@ -738,10 +749,11 @@ export function RecordTableToolbar({
                   setSaving(null);
                 }
               }}
+              aria-label={saving === "current" ? t("common.saving", "Saving…") : t("common.saveChanges", "Save changes")}
               title="Save the current column layout, filters and sort into this view"
             >
               <Save size={12} />
-              <span>{saving === "current" ? t("common.saving", "Saving…") : t("common.saveChanges", "Save changes")}</span>
+              <span>{saving === "current" ? t("common.saving", "Saving…") : isPhone ? t("common.save", "Save") : t("common.saveChanges", "Save changes")}</span>
             </button>
             <button
               type="button"
@@ -783,15 +795,16 @@ export function RecordTableToolbar({
               }
             }}
             title={saveCopy.message}
+            aria-label={saving === "copy" ? t("common.saving", "Saving…") : saveCopy.label}
           >
             <Save size={12} />
-            <span>{saving === "copy" ? t("common.saving", "Saving…") : saveCopy.label}</span>
+            <span>{saving === "copy" ? t("common.saving", "Saving…") : isPhone ? t("recordTable.saveAs", "Save as…") : saveCopy.label}</span>
           </button>
         )}
         </div>
 
         {!isPhone && (
-        <div className={`record-table__segmented${viewTypeNames ? " record-table__segmented--named" : ""}`} aria-label="View type">
+        <div className={`record-table__segmented${viewTypeNames ? " record-table__segmented--named" : ""}`} role="group" aria-label="View type">
           {listView && (
             <button
               type="button"

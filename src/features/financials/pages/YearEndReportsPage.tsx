@@ -298,7 +298,7 @@ export function YearEndReportsPage() {
         title="Year-end reports"
         icon={<PiggyBank size={16} />}
         iconColor="green"
-        subtitle="Assemble and export the year-end financial reports."
+        description="Assemble and export the year-end financial reports."
         info={
           // BC Community Gaming Grants are a nonprofit program; keep that
           // framing out of a non-society workspace.

@@ -1,3 +1,6 @@
+import { useInterfaceMode } from "@/hooks/useInterfaceMode";
+import { InfoPopover } from "@/components/InfoPopover";
+import { Tabs } from "@/components/primitives";
 import { InvoicePdfExportDialog } from "./InvoicePdfExportDialog";
 import type { InvoiceDocumentData } from "./InvoiceDocument";
 import { defaultInvoicePayments, type InvoiceReceivingMethod } from "../../../shared/invoicePaymentMethods";
@@ -418,6 +421,10 @@ export function InvoiceBuilder({ workspace, invoice, prefill, societyId, logoUrl
   };
 
   const senderReady = Boolean(workspace.delivery?.ready);
+  const advanced = useInterfaceMode() === "advanced";
+  const draftHelp = senderReady
+    ? "Save a draft to edit later. Finalize and send opens the delivery options."
+    : "Save a draft to edit later. Finalize and download prepares a PDF for you to send.";
   const [sendingId, setSendingId] = useState<string | null>(null);
   const finalizeAndSend = async (force = false) => {
     if (readOnly || !senderReady) return;
@@ -494,27 +501,31 @@ export function InvoiceBuilder({ workspace, invoice, prefill, societyId, logoUrl
   return (
     <div className="invoice-builder">
       <div className="invoice-builder__bar">
-        <button type="button" className="btn btn--ghost btn--sm" disabled={working} onClick={() => void back()}>
-          <ArrowLeft size={14} aria-hidden="true" /> Invoices
+        <button type="button" className="btn btn--ghost btn--sm invoice-builder__back" aria-label="Invoices" disabled={working} onClick={() => void back()}>
+          <ArrowLeft size={14} aria-hidden="true" /> <span>Invoices</span>
         </button>
         <h1 className="invoice-builder__title">
           {title}
           {invoice && <InvoiceStatusPill status={invoice.status} daysOverdue={invoice.daysOverdue} />}
         </h1>
+        {!advanced && !documentLocked && <InfoPopover label="About invoice drafts">{draftHelp}</InfoPopover>}
         <div className="invoice-builder__actions">
           {!readOnly && (
-            <button type="button" className="btn btn--sm" disabled={working} onClick={() => void saveDraft()}>
+            <button type="button" className="btn btn--sm invoice-builder__save" disabled={working} onClick={() => void saveDraft()}>
               <Save size={14} aria-hidden="true" /> {invoice && invoice.lifecycle !== "draft" ? "Save" : "Save draft"}
             </button>
           )}
           {!readOnly && (!invoice || invoice.lifecycle === "draft") && senderReady && (
-            <button type="button" className="btn btn--sm btn--accent" disabled={working} onClick={() => void finalizeAndSend()}>
-              <Send size={14} aria-hidden="true" /> Finalize and send…
+            <button type="button" className="btn btn--sm btn--accent invoice-builder__send" disabled={working} onClick={() => void finalizeAndSend()}
+              aria-label="Finalize and send…">
+              <Send size={14} aria-hidden="true" /> Finalize &amp; send…
             </button>
           )}
           {!readOnly && (!invoice || invoice.lifecycle === "draft") && !senderReady && (
-            <button type="button" className="btn btn--sm btn--accent" disabled={working || !canExport} onClick={() => void finalizeInvoice(true)}>
-              <Download size={14} aria-hidden="true" /> {finalizing ? "Finalizing…" : "Finalize & download"}
+            <button type="button" className="btn btn--sm btn--accent" disabled={working || !canExport} onClick={() => void finalizeInvoice(true)}
+              aria-label={finalizing ? "Finalizing…" : "Finalize & download"}>
+              <Download size={14} aria-hidden="true" />
+              {finalizing ? "Finalizing…" : <span>Finalize<span className="invoice-builder__download"> &amp; download</span></span>}
             </button>
           )}
           <Menu
@@ -548,20 +559,24 @@ export function InvoiceBuilder({ workspace, invoice, prefill, societyId, logoUrl
         </div>
       </div>
 
-      <div className="invoice-builder__toggle" role="tablist" aria-label="Builder view">
-        <button type="button" role="tab" aria-selected={mobileView === "edit"} className={mobileView === "edit" ? "is-active" : ""} onClick={() => setMobileView("edit")}>
-          <Pencil size={14} aria-hidden="true" /> Edit
-        </button>
-        <button type="button" role="tab" aria-selected={mobileView === "preview"} className={mobileView === "preview" ? "is-active" : ""} onClick={() => setMobileView("preview")}>
-          <Eye size={14} aria-hidden="true" /> Preview
-        </button>
+      <div className="invoice-builder__toggle">
+        <Tabs<"edit" | "preview">
+          tabRoles
+          ariaLabel="Builder view"
+          value={mobileView}
+          onChange={setMobileView}
+          items={[
+            { id: "edit", label: "Edit", icon: <Pencil size={14} aria-hidden="true" /> },
+            { id: "preview", label: "Preview", icon: <Eye size={14} aria-hidden="true" /> },
+          ]}
+        />
       </div>
 
       <div className={`invoice-builder__grid is-${mobileView}`}>
         <div className="invoice-builder__form">
           {invoice?.lifecycle === "void" && <Banner tone="warn" title="This invoice is void">Use the invoice panel to restore it, or duplicate it to prepare a replacement. Finalized document details remain locked.</Banner>}
           {invoice && documentLocked && invoice.lifecycle !== "void" && <Banner tone="info" title={invoice.lifecycle === "draft" ? "Prepared invoice" : "Finalized invoice"}>{invoice.lifecycle === "draft" ? "This document has been prepared and its details are locked. Use the invoice panel to finalize it, or duplicate it to prepare a changed version." : "These document details are locked. Use the invoice panel to record sending, a client response, payments, or adjustments. Duplicate the invoice to prepare a replacement."}</Banner>}
-          {!documentLocked && <p className="muted">Save a draft while you work. Finalize &amp; download removes Draft and prepares the invoice for you to send.</p>}
+          {advanced && !documentLocked && <p className="muted">{draftHelp}</p>}
           {invoice && invoice.payments.length > 0 && invoice.lifecycle !== "void" && (
             <Banner tone="info" title="Payments recorded"><Money cents={invoice.paidCents} currency={draft.currency} /> has been recorded against this invoice. Use the invoice panel to review payments and adjustments.</Banner>
           )}
@@ -616,7 +631,7 @@ export function InvoiceBuilder({ workspace, invoice, prefill, societyId, logoUrl
 
           <section className="invoice-builder__section invoice-builder__dates" aria-labelledby="ib-dates">
             <h2 id="ib-dates" className="invoice-builder__heading">Dates and terms</h2>
-            <div className="invoice-builder__row">
+            <div className="invoice-builder__row mobile-pair">
               <Field label="Issue date">
                 <DatePicker value={draft.issueDate} clearable={false} disabled={readOnly} onChange={(value) => value && update({ issueDate: value })} />
               </Field>

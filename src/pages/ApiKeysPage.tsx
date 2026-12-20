@@ -148,13 +148,11 @@ export function ApiKeysPage() {
       </Link>
       <SettingsShell
         title="API keys"
-        description={
-          <span className="settings-shell__description-row">
-            Programmatic access to Societyer.
-            <InfoPopover label="About API keys">
-              <p>Create clients, then mint tokens with scoped permissions.</p>
-            </InfoPopover>
-          </span>
+        description="Programmatic access to Societyer."
+        info={
+          <InfoPopover label="About API keys">
+            <p>Create clients, then mint tokens with scoped permissions.</p>
+          </InfoPopover>
         }
         tabs={[
           { id: "clients", label: "Clients", icon: <KeyRound size={14} /> },

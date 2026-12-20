@@ -125,7 +125,7 @@ export function AttestationsPage() {
         title={`Director attestations · ${year}`}
         icon={<ShieldCheck size={16} />}
         iconColor="red"
-        subtitle={DIRECTOR_ATTESTATION_COPY.subtitle}
+        description={DIRECTOR_ATTESTATION_COPY.subtitle}
         info={<p>{DIRECTOR_ATTESTATION_COPY.info}</p>}
       />
 

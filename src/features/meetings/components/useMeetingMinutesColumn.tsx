@@ -1646,16 +1646,24 @@ export function useMeetingMinutesColumn(props: MeetingMinutesColumnProps) {
     const index = minuteSectionIndexForAgendaEntry(entry, sections);
     return index !== null && sourceDumpSectionIndexes.has(index) ? null : index;
   };
-  const openAgendaSection = (entry: AgendaItemEntry) => {
-    const index = sectionIndexForAgendaEntry(entry);
-    if (index === null) return;
-    setOpenSectionIndexes((current) => new Set(current).add(index));
+  const [currentTopic, setCurrentTopic] = useState<number | null>(null);
+  const topics = sections.flatMap((section: any, index: number) => sourceDumpSectionIndexes.has(index) ? [] : [{ index, title: section.title }]);
+  const focusTopic = (index: number) => {
+    if (sectionEditIndex !== null || agendaEdit !== null || !sections[index]) return;
+    setCurrentTopic(index);
+    // Reveal the parent as well. A collapsed group does not mount its children.
+    const parent = rootGroups.find(group => group.includes(index))?.[0] ?? index;
+    setOpenSectionIndexes(current => new Set(current).add(parent).add(index));
     window.requestAnimationFrame(() => {
       document.getElementById(`meeting-minutes-section-${index}`)?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        block: "nearest",
       });
     });
+  };
+  const openAgendaSection = (entry: AgendaItemEntry) => {
+    const index = sectionIndexForAgendaEntry(entry);
+    if (index !== null) focusTopic(index);
   };
   const sectionRecovery = (sectionForm.recovery.error || sectionForm.recovery.savedOnDevice || sectionForm.recovery.recoveries.length > 0) ? <MeetingDraftRecovery draft={sectionForm.recovery} label="section" disabled={!canEditSections || sectionEditIndex !== null} onRestore={(payload) => {
     sectionEditBaseline.current = payload.baseline.expected;
@@ -1762,7 +1770,7 @@ export function useMeetingMinutesColumn(props: MeetingMinutesColumnProps) {
     meetingTaskById,
     renderSectionEditor,
     toggleSection,
-    openAgendaSection,
+    openAgendaSection, currentTopic, topics, focusTopic,
     sectionIndexForAgendaEntry,
   };
 }

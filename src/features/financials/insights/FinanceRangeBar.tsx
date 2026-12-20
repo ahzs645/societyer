@@ -1,3 +1,4 @@
+import { Segmented } from "@/components/primitives";
 import { useId, type ReactNode } from "react";
 import { Select } from "../../../components/Select";
 import { X } from "lucide-react";
@@ -34,20 +35,12 @@ export function FinanceRangeBar({
   const compareLabelId = useId();
   return (
     <div className="insights__filters">
-      <div className="segmented segmented--compact" role="group" aria-label="Date range">
-        {RANGE_PRESETS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={`segmented__btn${preset === item.id ? " is-active" : ""}`}
-            aria-pressed={preset === item.id}
-            title={item.title}
-            onClick={() => onPreset(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <Segmented<RangePreset>
+        aria-label="Date range"
+        value={preset}
+        onChange={onPreset}
+        items={RANGE_PRESETS.map(item => ({ ...item, ariaLabel: `${item.label}, ${item.title}` }))}
+      />
       <div className="insights__compare">
         <label className="insights__compare-label" htmlFor={compareLabelId}>Compare to</label>
         <Select id={compareLabelId} size="sm" value={compare} onChange={onCompare}

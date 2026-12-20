@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { useId, useState } from "react";
+import { useDirtyCloseGuard } from "@/hooks/useDirtyCloseGuard";
+import { Drawer } from "@/components/ui";
 import { useMutation } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { MANUAL_PAYMENT_METHODS, MANUAL_PAYMENT_METHOD_LABELS, PAYMENT_BATCH_FORMATS, PAYMENT_BATCH_FORMAT_LABELS } from "../../../../shared/paymentFiles";
@@ -139,6 +142,9 @@ export function PayeeSetup({ societyId, data, canManage }: { societyId: string; 
 }
 
 export function BatchEditor({ societyId, data, batch, onClose, onSaved }: { societyId: string; data: BatchWorkspace; batch?: Batch; onClose: () => void; onSaved?: (id: string) => void }) {
+  const formId = useId();
+  const [dirty, setDirty] = useState(false);
+  const close = useDirtyCloseGuard(dirty, onClose, "batch changes");
   const create = useMutation(api.paymentBatches.createBatch);
   const update = useMutation(api.paymentBatches.updateBatch);
   const [selection, setSelection] = useState<Record<string, boolean>>({});
@@ -161,8 +167,14 @@ export function BatchEditor({ societyId, data, batch, onClose, onSaved }: { soci
     title: candidate.label, amountCents: candidate.amountCents, item: candidate,
   }));
   const chooseAll = Boolean(batch || payrollRun);
-  return <FinancePanel title={batch ? `Edit ${batch.number}` : "New payment batch"}>
-    <form className="finance-workflow__stack" onSubmit={(event) => {
+  const requestClose = () => { if (!busy) void close(); };
+  return <Drawer open size="wide" className="batch-editor" title={batch ? `Edit ${batch.number}` : "New payment batch"} onClose={requestClose}
+    footer={<>
+      <button className="btn" type="button" disabled={busy} onClick={requestClose}>Cancel</button>
+      <button className="btn btn--accent" type="submit" form={formId} {...recordSaveShortcut}
+        disabled={busy || !rows.some(({ key }) => chooseAll || selection[key])}>Save draft batch</button>
+    </>}>
+    <form id={formId} className="finance-workflow finance-workflow__stack" onChange={() => setDirty(true)} onSubmit={(event) => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       void run(async () => {
@@ -187,7 +199,7 @@ export function BatchEditor({ societyId, data, batch, onClose, onSaved }: { soci
       });
     }}>
       <div className="finance-workflow__grid">
-        <label>Payment date<FormDateField name="date" required defaultValue={batch?.paymentDate ?? data.today} /></label>
+        <label>Payment date<FormDateField name="date" required defaultValue={batch?.paymentDate ?? data.today} onChange={() => setDirty(true)} /></label>
         <label>How it's paid<select name="format" value={format} onChange={(event) => { setFormat(event.target.value); if (event.target.value === "manual") setPayroll(""); }}>{PAYMENT_BATCH_FORMATS.map((option) => <option key={option} value={option}>{PAYMENT_BATCH_FORMAT_LABELS[option]}</option>)}</select></label>
         {manual && <label>Usually sent by<select name="method" defaultValue={batch?.items[0]?.method ?? "e_transfer"}>{MANUAL_PAYMENT_METHODS.map((method) => <option key={method} value={method}>{MANUAL_PAYMENT_METHOD_LABELS[method]}</option>)}</select></label>}
         {manual && <AccountSelect label="Paid from" accounts={data.bankAccounts} value={fundingAccountId} onChange={setFundingAccountId} required />}
@@ -222,11 +234,7 @@ export function BatchEditor({ societyId, data, batch, onClose, onSaved }: { soci
           </li>;
         })}
       </ul>
-      <div className="finance-workflow__actions">
-        <button className="btn btn--accent" disabled={busy || !rows.some(({ key }) => chooseAll || selection[key])}>Save draft batch</button>
-        <button className="btn" type="button" disabled={busy} onClick={onClose}>Cancel</button>
-      </div>
       {feedback}
     </form>
-  </FinancePanel>;
+  </Drawer>;
 }

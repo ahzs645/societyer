@@ -1,3 +1,5 @@
+import { recordSaveShortcut } from "@/lib/dialogForm";
+import { useDirtyCloseGuard } from "@/hooks/useDirtyCloseGuard";
 import { accountChoiceLabel, pickableAccounts } from "../../../shared/accountPicker";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -142,6 +144,7 @@ export function BillDrawer({
   const upsertVendor = usePermissionedMutation(api.bills.upsertVendor, canWrite);
   const tags = useFinanceTags(open ? societyId : undefined);
   const [form, setForm] = useState<FormState>(() => initialForm(bill, workspace.today, source, workspace.vendors));
+  const [initial, setInitial] = useState(form);
   const [createdVendor, setCreatedVendor] = useState<PickerVendor | null>(null);
   const [busy, setBusy] = useState(false);
   const [creatingVendor, setCreatingVendor] = useState(false);
@@ -149,7 +152,9 @@ export function BillDrawer({
 
   useEffect(() => {
     if (!open) return;
-    setForm(initialForm(bill, workspace.today, source, workspace.vendors));
+    const next = initialForm(bill, workspace.today, source, workspace.vendors);
+    setInitial(next);
+    setForm(next);
     setCreatedVendor(null);
     setTried(false);
     // Reset only when the drawer opens on another bill or document.
@@ -197,6 +202,8 @@ export function BillDrawer({
   const submitProblem = billSubmitProblem({ vendorId: form.vendorId || null, billDate: form.billDate, dueDate, lines: payloadLines });
   const editable = !bill || bill.lifecycle === "draft" || bill.lifecycle === "awaiting_approval";
   const disabled = !canWrite || !editable || busy;
+  const close = useDirtyCloseGuard(canWrite && editable && JSON.stringify(form) !== JSON.stringify(initial), onClose, "bill changes");
+  const requestClose = () => { if (!busy) void close(); };
 
   const chooseVendor = (vendor: PickerVendor | null) => {
     setForm((current) => {
@@ -275,18 +282,17 @@ export function BillDrawer({
       onSaved?.(id);
       if (another) {
         toast.success("Draft saved", "Enter the next bill.");
-        setForm((current) => {
-          const blank = initialForm(null, workspace.today, null, workspace.vendors);
-          const vendor = vendors.find((row) => row._id === current.vendorId);
-          return {
-            ...blank,
-            vendorId: current.vendorId,
-            billDate: current.billDate,
-            terms: current.terms,
-            dueDate: current.terms === "custom" ? current.dueDate : dueDateForTerms(current.billDate, current.terms),
-            lines: [{ ...newLine(), accountId: vendor?.defaultAccountId ?? "" }],
-          };
-        });
+        const vendor = vendors.find((row) => row._id === form.vendorId);
+        const next: FormState = {
+          ...initialForm(null, workspace.today, null, workspace.vendors),
+          vendorId: form.vendorId,
+          billDate: form.billDate,
+          terms: form.terms,
+          dueDate,
+          lines: [{ ...newLine(), accountId: vendor?.defaultAccountId ?? "" }],
+        };
+        setInitial(next);
+        setForm(next);
         setTried(false);
         return;
       }
@@ -330,7 +336,7 @@ export function BillDrawer({
   return (
     <Drawer
       open={open}
-      onClose={onClose}
+      onClose={requestClose}
       title={title}
       size="wide"
       className={`bill-editor${form.documentId ? " bill-editor--with-document" : ""}`}
@@ -342,11 +348,11 @@ export function BillDrawer({
             </button>
           )}
           <span className="register-drawer__spacer" />
-          <button type="button" className="btn" onClick={onClose}>{canWrite && editable ? "Cancel" : "Close"}</button>
+          <button type="button" className="btn" onClick={requestClose} disabled={busy}>{canWrite && editable ? "Cancel" : "Close"}</button>
           {canWrite && editable && (
             <>
               {canAddAnother && <SaveAndAddButton onClick={() => void persist(false, true)} disabled={disabled} title="Save this draft, then start the next bill" />}
-              <button type="button" className="btn" onClick={() => void persist(false)} disabled={disabled}>{bill?.lifecycle === "awaiting_approval" ? "Save changes" : "Save draft"}</button>
+              <button type="button" className="btn" {...(bill?.lifecycle !== "awaiting_approval" ? recordSaveShortcut : {})} onClick={() => void persist(false)} disabled={disabled}>{bill?.lifecycle === "awaiting_approval" ? "Save changes" : "Save draft"}</button>
               {bill?.lifecycle !== "awaiting_approval" && (
                 <button type="button" className="btn btn--accent" onClick={() => void persist(true)} disabled={disabled} title={submitProblem ?? undefined}>
                   <Send size={12} aria-hidden="true" /> Send for approval
@@ -400,7 +406,7 @@ export function BillDrawer({
           <Field label="Vendor" required error={tried && !form.vendorId ? "Choose the vendor." : undefined}>
             <VendorPicker vendorId={form.vendorId} vendors={vendors} onChange={chooseVendor} onCreate={canWrite ? createVendor : undefined} disabled={disabled} />
           </Field>
-          <div className="register-field-row">
+          <div className="register-field-row mobile-pair">
             <Field label="Bill #" hint={!bill && draft?.read.billNumber ? "Read from the bill." : "The vendor's invoice number."}>
               <input className="input" value={form.billNumber} onChange={(event) => setForm({ ...form, billNumber: event.target.value })} disabled={disabled} placeholder="e.g. INV-1042" />
             </Field>

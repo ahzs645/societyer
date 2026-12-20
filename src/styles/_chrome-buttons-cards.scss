@@ -6,12 +6,10 @@
 //
 // Canonical: `<Button>` from components/ui.tsx (variant + size props),
 // which renders `.btn`. Bare `<button className="btn ...">` is the same
-// thing without the prop guard. `.btn-action` (in _chrome-controls.scss) is
-// the compact tier for dense rows and card heads; it shares the scale below.
-//
-//   height   --control-h-sm 28  .btn--sm, .btn-action, <Button size="sm">
-//            --control-h-md 32  .btn, <Button>            (matches .input)
-//            --control-h-lg 40  .btn--lg, <Button size="lg">
+// thing without the prop guard. Button, .btn-action, form fields and selects
+// share --control-h-action (32px desktop, 40px phone or touch). Size "sm"
+// tightens horizontal padding. Dedicated toolbars and rows may opt into
+// smaller controls. Size "lg" has a 40px floor.
 //   radius   r-md (8px) everywhere
 //   hover    translucent wash (bg-hover-alpha) so it reads on any surface;
 //            filled variants (primary/accent/danger/warn) darken instead
@@ -46,8 +44,9 @@
   @include text-eyebrow;
 }
 
-/* Buttons */
-.btn {
+/* Shared geometry for all action variants. */
+.btn,
+.btn-action {
   @include inline-flex-center;
   // A button stretched by its container (a drawer footer, a phone action
   // row) keeps its label in the middle. `safe` keeps an overflowing label's
@@ -55,11 +54,12 @@
   justify-content: center;
   justify-content: safe center;
   gap: 6px;
-  height: token('control-h-md');
+  height: token('control-h-action');
   padding: 0 12px;
   border-radius: token('r-md');
-  font-size: token('fs-md');
+  font-size: token('fs-sm');
   font-weight: token('fw-medium');
+  line-height: 1.2;
   border: 1px solid token('border');
   background: token('bg-base');
   color: token('text-primary');
@@ -68,7 +68,8 @@
     border-color token('motion-fade-fast') token('ease-fade'),
     color token('motion-fade-fast') token('ease-fade');
   white-space: nowrap;
-
+}
+.btn {
   // Secondary hover: a translucent wash over the button's own fill, so the
   // same rule works on the canvas, a card or a modal. Hover-capable pointers
   // only: touch browsers keep :hover after a tap, leaving buttons tinted.
@@ -191,17 +192,11 @@
   height: 14px;
   stroke-width: 2;
 }
-.btn--sm .btn__icon svg {
-  width: 12px;
-  height: 12px;
-}
-.btn--sm {
-  height: token('control-h-sm');
-  padding: 0 10px;
-  font-size: token('fs-sm');
+.btn--sm, .btn-action {
+  padding-inline: 10px;
 }
 .btn--lg {
-  height: token('control-h-lg');
+  height: max(#{token('control-h-lg')}, #{token('control-h-action')});
   padding: 0 16px;
   font-size: token('fs-md');
 }
@@ -210,23 +205,50 @@
   width: 16px;
   height: 16px;
 }
-.btn--icon {
+.btn--icon, .btn-action--icon {
   padding: 0;
-  width: token('control-h-md');
+  width: token('control-h-action');
   justify-content: center;
 }
-.btn--sm.btn--icon { width: token('control-h-sm'); }
-.btn--lg.btn--icon { width: token('control-h-lg'); }
+.btn--lg.btn--icon { width: max(#{token('control-h-lg')}, #{token('control-h-action')}); }
 // A `.btn` used as a list row (icon, then text, from the leading edge).
 .btn--align-start { justify-content: flex-start; }
 
-/* Touch devices: buttons are 36px (icon buttons 32px) with an invisible
- * 44px hit area — see _control-density.scss. */
-.btn svg {
+.btn svg, .btn-action svg {
+  flex: none;
   width: 14px;
   height: 14px;
   color: currentColor;
   stroke-width: 2;
+}
+
+/* Action variants */
+.btn-action { color: token('text-secondary'); }
+.btn-action:hover {
+  background-image: linear-gradient(token('bg-hover-alpha'), token('bg-hover-alpha'));
+  color: token('text-primary');
+}
+.btn-action:active {
+  background-image: linear-gradient(token('bg-active-alpha'), token('bg-active-alpha'));
+}
+.btn-action--primary {
+  background: token('bg-base');
+  border-color: token('border-strong');
+  color: token('text-primary');
+  font-weight: 600;
+}
+
+/* Semantic tints — used by vote/outcome actions in MotionEditor */
+.btn-action--success {
+  color: token('success');
+  border-color: color-mix(in srgb, token('success') 40%, transparent);
+}
+.btn-action--danger {
+  color: token('danger');
+  border-color: color-mix(in srgb, token('danger') 40%, transparent);
+}
+.btn-action--warn {
+  color: token('warn');
 }
 
 /* Badges */
@@ -333,7 +355,9 @@ code.chip {
   padding: token('s-4');
 }
 .card__head {
-  padding: token('s-4');
+  padding: token('s-2') token('s-4');
+  min-height: calc(#{token('control-h-action')} + 2 * #{token('s-2')});
+  flex-wrap: wrap;
   border-bottom: 1px solid token('border');
   @include flex-center;
   gap: token('s-3');
@@ -343,7 +367,9 @@ code.chip {
  * with the native disclosure triangle as the affordance. */
 .card > summary {
   cursor: pointer;
-  padding: token('s-4');
+  align-content: center;
+  padding: token('s-2') token('s-4');
+  min-height: calc(#{token('control-h-action')} + 2 * #{token('s-2')});
   font-size: token('fs-md');
   font-weight: 600;
 }

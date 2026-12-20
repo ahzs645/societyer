@@ -220,7 +220,7 @@
   font-size: token(fs-sm);
   > summary {
     cursor: pointer;
-    min-height: 32px;
+    min-height: token(control-h-action);
     display: flex;
     align-items: center;
     gap: token(s-1);
@@ -244,28 +244,20 @@
   max-width: 420px;
   > .input { flex: 1 1 auto; min-width: 0; }
 }
-.approval-rule__payee { display: inline-flex; align-items: center; gap: token(s-1); }
-.approval-rule__payee-remove {
+.approval-rule__payee {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-  min-width: 20px;
-  min-height: 20px;
+  gap: token(s-1);
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  > .btn { flex: none; }
 }
 @media (max-width: 560px) {
   .approval-rule__scope { width: 100%; }
   .approval-rule__payee-entry { max-width: none; }
-  .approval-rule__payee-entry > .input,
-  .approval-rule__payee-entry > .btn { min-height: 44px; }
   .approval-rule__group-label { width: 100%; }
-}
-@media (pointer: coarse) {
-  .approval-rule__payee-remove { min-width: 44px; min-height: 44px; }
 }
 
 /* ------------------------------------------------------- change control */

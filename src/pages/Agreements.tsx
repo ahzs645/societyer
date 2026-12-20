@@ -24,7 +24,7 @@ import {
 import { formatDate, money, relative } from "../lib/format";
 import { AGREEMENT_KIND_LABELS, AGREEMENT_STATUS_LABELS, RENEWAL_DECISION_LABELS, type AgreementKind, type AgreementStatus, type RenewalDecision } from "../../shared/agreements";
 import { AgreementFormDrawer, emptyAgreementForm, formToPayload, type AgreementFormValue } from "../features/agreements/AgreementFormDrawer";
-import { StatTile } from "../components/StatTile";
+import { StatStrip, StatTile } from "../components/StatTile";
 
 export function agreementStatusTone(status: string): "success" | "warn" | "danger" | "info" | "neutral" {
   return status === "active" ? "success" : status === "expired" ? "warn" : status === "terminated" ? "danger" : status === "negotiating" ? "info" : "neutral";
@@ -152,7 +152,7 @@ export function AgreementsPage() {
         title="Agreements"
         icon={<FileSignature size={16} />}
         iconColor="turquoise"
-        subtitle="Contracts, funding agreements, leases and MOUs."
+        description="Contracts, funding agreements, leases and MOUs."
         info={<p>Who each agreement is with, when it ends, what it costs and what it requires. The tiles above the table filter it.</p>}
         actions={
           <>
@@ -177,7 +177,7 @@ export function AgreementsPage() {
         </div>
       )}
 
-      <div className="stat-grid">
+      <StatStrip className="stat-strip--fit" ariaLabel="Agreement filters">
         {([
           { id: "active", label: "Active", value: active.length, sub: overdue ? `${overdue} overdue obligation${overdue === 1 ? "" : "s"}` : `of ${all.length} agreements` },
           { id: "expiring", label: "Expiring in 90 days", value: expiring.length, sub: `${expiring.filter((row) => !row.renewalDecided).length} without a renewal decision` },
@@ -194,7 +194,7 @@ export function AgreementsPage() {
             actionLabel={`${tile.label}: ${tile.value}`}
           />
         ))}
-      </div>
+      </StatStrip>
 
       {quick !== "all" && (
         <div className="row" style={{ gap: 8, alignItems: "center", margin: "0 0 8px", fontSize: "var(--fs-sm)" }}>

@@ -140,7 +140,7 @@ export function CardDrawer({
         </Field>
       )}
       <Field label="Cardholder" required><input className="input" value={form.cardholderName ?? ""} onChange={(event) => setForm({ ...form, cardholderName: event.target.value })} disabled={!canWrite} /></Field>
-      <FieldRow>
+      <FieldRow mobilePair>
         <Field label="Last 4 digits" required error={last4Error}>
           <input className="input input--last4" inputMode="numeric" autoComplete="off" maxLength={4} value={form.last4 ?? ""} onChange={(event) => setForm({ ...form, last4: event.target.value.replace(/\D/g, "").slice(0, 4) })} disabled={!canWrite} />
         </Field>
@@ -158,7 +158,7 @@ export function CardDrawer({
       <Field label="Cardholder agreement">
         <Select value={form.agreementDocumentId ?? ""} onChange={(agreementDocumentId) => setForm({ ...form, agreementDocumentId })} options={documents.map((doc) => ({ value: doc._id, label: doc.title }))} searchable clearable clearLabel="None" placeholder="Choose a document" disabled={!canWrite} />
       </Field>
-      <FieldRow>
+      <FieldRow mobilePair>
         <Field label="Status">
           <Select value={form.status ?? "active"} onChange={(status) => setForm({ ...form, status })} options={[{ value: "active", label: "Active" }, { value: "closed", label: "Closed" }]} disabled={!canWrite} />
         </Field>
@@ -303,15 +303,15 @@ export function StatementDrawer({
             <Select value={form.cardId ?? ""} onChange={(cardId) => setForm({ ...form, cardId })} options={cards.map((card) => ({ value: card._id, label: `${card.nickname ?? card.issuer} ••${card.last4}` }))} disabled={!canWrite} />
           </Field>
         )}
-        <FieldRow>
+        <FieldRow mobilePair>
           <Field label="Period start" required><DatePicker value={form.periodStart ?? ""} onChange={(periodStart) => setForm({ ...form, periodStart })} disabled={!canWrite} /></Field>
           <Field label="Period end" required><DatePicker value={form.periodEnd ?? ""} onChange={(periodEnd) => setForm({ ...form, periodEnd })} disabled={!canWrite} /></Field>
         </FieldRow>
-        <FieldRow>
+        <FieldRow mobilePair>
           <MoneyField label="Previous balance" value={form.previous ?? ""} onChange={(previous) => setForm({ ...form, previous })} disabled={!canWrite} hint="Owed at the start of the period." />
           <MoneyField label="Statement balance" value={form.balance ?? ""} onChange={(balance) => setForm({ ...form, balance })} disabled={!canWrite} required hint="Owed at the end of the period." />
         </FieldRow>
-        <FieldRow>
+        <FieldRow mobilePair>
           <Field label="Statement date"><DatePicker value={form.statementDate ?? ""} onChange={(statementDate) => setForm({ ...form, statementDate })} disabled={!canWrite} /></Field>
           <Field label="Payment due"><DatePicker value={form.paymentDueDate ?? ""} onChange={(paymentDueDate) => setForm({ ...form, paymentDueDate })} disabled={!canWrite} /></Field>
         </FieldRow>

@@ -1,3 +1,4 @@
+import { Segmented } from "../components/primitives";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import {
@@ -21,7 +22,7 @@ import { useThemePreference } from "../hooks/useThemePreference";
 import { PageHeader, PageLoading, SeedPrompt } from "./_helpers";
 import { Badge, Field } from "../components/ui";
 import { Link, useSearchParams } from "react-router-dom";
-import { GitBranch, ListTree, Network, X } from "lucide-react";
+import { Network, X } from "lucide-react";
 import { DatePicker } from "../components/DatePicker";
 import { Select } from "../components/Select";
 import { todayDateOnly } from "../../shared/dateOnly";
@@ -372,7 +373,7 @@ export function OrgChartPage() {
         title="Org chart"
         icon={<Network size={16} />}
         iconColor="pink"
-        subtitle="Who reports to whom across the board, staff and volunteers."
+        description="Who reports to whom across the board, staff and volunteers."
         info={
           <>
             <p>Select a person to edit their internal title or reporting line. Anyone without a reporting line sits under their group.</p>
@@ -383,14 +384,12 @@ export function OrgChartPage() {
       />
 
       <div className="org-chart-toolbar">
-        <div className="segmented" role="group" aria-label="Org chart view">
-          <button type="button" className={`segmented__btn${mode === "chart" ? " is-active" : ""}`} aria-pressed={mode === "chart"} onClick={() => setMode("chart")}>
-            <GitBranch size={12} /> Chart
-          </button>
-          <button type="button" className={`segmented__btn${mode === "list" ? " is-active" : ""}`} aria-pressed={mode === "list"} onClick={() => setMode("list")}>
-            <ListTree size={12} /> Outline
-          </button>
-        </div>
+        <Segmented<"chart" | "list">
+          aria-label="Org chart view"
+          value={mode}
+          onChange={setMode}
+          items={[{ id: "chart", label: "Chart" }, { id: "list", label: "Outline" }]}
+        />
         <span className="org-chart-toolbar__legend" aria-label="People on the chart">
           <span className="org-legend org-legend--director">{counts.director} {counts.director === 1 ? "director" : "directors"}</span>
           <span className="org-legend org-legend--employee">{counts.employee} staff</span>

@@ -14,10 +14,11 @@ export function useSaveAndAddShortcut({ enabled, scope, onSaveAndAdd }: { enable
   useEffect(() => {
     if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.key !== "Enter" || !event.shiftKey || event.altKey || !(event.metaKey || event.ctrlKey)) return;
+      if (event.defaultPrevented || event.isComposing || event.key !== "Enter" || !event.shiftKey || event.altKey || !(event.metaKey || event.ctrlKey)) return;
       const target = event.target instanceof Element ? event.target : null;
       const form = target?.closest(scope);
-      if (!form) return;
+      if (!form || (target instanceof HTMLElement && target.isContentEditable)) return;
+      if (target?.closest('[inert], [role="menu"], [role="listbox"], [aria-expanded="true"][aria-haspopup], [role="combobox"][aria-expanded="true"]')) return;
       // A dialog over the form (a confirm) keeps its own keys.
       if (target?.closest('[role="dialog"], [role="alertdialog"]') !== form.closest('[role="dialog"]')) return;
       event.preventDefault();
@@ -33,8 +34,9 @@ export function useSaveAndAddShortcut({ enabled, scope, onSaveAndAdd }: { enable
 export function SaveAndAddButton({ onClick, disabled, title }: { onClick: () => void; disabled?: boolean; title?: string }) {
   return (
     <Tooltip content={<>{title ?? "Save, then start another"} <ShortcutHint keys={["Mod", "Shift", "Enter"]} tone="inverse" /></>}>
-      <button type="button" className="btn save-and-add" onClick={onClick} disabled={disabled} aria-keyshortcuts="Meta+Shift+Enter Control+Shift+Enter">
-        Save and add another
+      <button type="button" className="btn save-and-add" aria-label="Save and add another" onClick={onClick} disabled={disabled} aria-keyshortcuts="Meta+Shift+Enter Control+Shift+Enter">
+        <span className="save-and-add__long">Save and add another</span>
+        <span className="save-and-add__short">Save &amp; add</span>
       </button>
     </Tooltip>
   );

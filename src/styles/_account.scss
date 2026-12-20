@@ -24,6 +24,14 @@
   & + & { border-top: 1px solid token('border-alpha'); }
   .workspace-logo { flex: 0 0 auto; }
   .btn { flex: 0 0 auto; }
+
+  // Keep the workspace name readable alongside long invitation actions.
+  @media (max-width: 420px) {
+    flex-wrap: wrap;
+    gap: token('s-2');
+    .account-workspace__text { flex: 1 1 140px; }
+    .btn { max-width: 100%; margin-inline-start: auto; }
+  }
 }
 .account-workspace__text {
   @include flex-column;

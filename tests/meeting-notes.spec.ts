@@ -229,6 +229,10 @@ test("working meeting notes: AI notes, action items and a task", async ({ page }
 
   // "Add to team notes" appends the draft under the team notes.
   await aiNotes.getByRole("button", { name: "Add to team notes" }).click();
+  const review = page.getByRole("dialog", { name: "Review proposed additions" });
+  await expect(review).toContainText("Foundation wants a pilot report");
+  await review.getByRole("checkbox", { name: /Sam to send the budget/ }).uncheck();
+  await review.getByRole("button", { name: "Append selected" }).click();
   await showNotes(page, /Team notes/);
   await expect(notesEditor).toContainText("Foundation wants a pilot report");
   await expect(notesEditor.getByRole("heading", { name: "Summary" })).toBeVisible();
@@ -328,6 +332,8 @@ test("AI notes suggestions: name diarized speakers, see the people the AI knows"
 });
 
 test("templates, export, Ask bar and recording on the notes surface", async ({ page }) => {
+  // Direct access to the transcript tab is part of the Advanced layout.
+  await page.addInitScript(() => localStorage.setItem("societyer:interface-mode", "advanced"));
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await seed(page);
@@ -384,6 +390,14 @@ test("templates, export, Ask bar and recording on the notes surface", async ({ p
   const bar = page.getByRole("region", { name: "Meeting recording" });
   await expect(bar.getByText("Recording", { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: /Stop · 0:0/ })).toBeVisible();
+  await bar.getByRole("button", { name: "Pause recording" }).click();
+  await expect(bar.getByText("Paused", { exact: true })).toBeVisible();
+  const clock = bar.locator(".recording-bar__time");
+  const paused = await clock.innerText();
+  await page.waitForTimeout(1200);
+  await expect(clock).toHaveText(paused);
+  await bar.getByRole("button", { name: "Resume recording" }).click();
+  await expect(bar.getByText("Recording", { exact: true })).toBeVisible();
   // Moving around the app keeps recording (a reload would end it, and asks first).
   await page.getByRole("link", { name: "Meetings", exact: true }).first().click();
   await expect(page).toHaveURL(/\/app\/meetings$/);
@@ -469,7 +483,7 @@ test("notes surface on a phone: one view at a time, ••• holds the rest", a
   await page.getByRole("menuitem", { name: /Meeting details/ }).click();
   await expect(page).toHaveURL(/tab=overview/);
   // And back: the Notes tab is the default for a notes meeting.
-  await page.getByRole("tab", { name: /Notes/ }).first().click();
+  await page.getByRole("navigation", { name: "Meeting workflow" }).getByRole("button", { name: "Capture" }).click();
   await expect(whichNotes(page)).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -522,7 +536,7 @@ test("quotes: Quote in notes from a transcript selection, and the AI notes' key 
   });
   await page.getByRole("toolbar", { name: "Selected transcript text" }).getByRole("button", { name: "Quote in notes" }).click();
   await expect(page.getByText("Quoted in the team notes.")).toBeVisible();
-  await page.getByRole("tab", { name: /Notes/ }).first().click();
+  await page.getByRole("navigation", { name: "Meeting workflow" }).getByRole("button", { name: "Capture" }).click();
   await showNotes(page, /Team notes/);
   const editor = page.locator(".meeting-notes-doc [contenteditable=\"true\"]");
   await expect(editor.locator("blockquote")).toContainText("“Small pilots are where we learn the most.”");
@@ -538,6 +552,8 @@ test("quotes: Quote in notes from a transcript selection, and the AI notes' key 
 });
 
 test("recorder: Stop on the Notes tab keeps the file, closing asks first, an interrupted recording is offered back", async ({ page }) => {
+  // Direct access to the transcript tab is part of the Advanced layout.
+  await page.addInitScript(() => localStorage.setItem("societyer:interface-mode", "advanced"));
   test.setTimeout(240_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -651,7 +667,7 @@ test("use your own AI: import a VTT, copy the prompt, paste the JSON back, save 
   await page.getByRole("button", { name: "Done", exact: true }).last().click();
 
   // AI notes: built-in AI is off here, so draft with your own.
-  await page.getByRole("tab", { name: /Notes/ }).first().click();
+  await page.getByRole("navigation", { name: "Meeting workflow" }).getByRole("button", { name: "Capture" }).click();
   await showNotes(page, /AI notes/);
   await page.getByRole("button", { name: "Use your own AI" }).click();
   const dialog = page.getByRole("dialog", { name: "Draft with your own AI" });

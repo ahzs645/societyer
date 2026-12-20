@@ -248,7 +248,8 @@ export function SocietyPage() {
           ? form.formationStatus === "submitted"
             ? "Filed with the registry. The registry number and date come from the certificate of incorporation."
             : "Preparing incorporation. The registry number and date come from the certificate of incorporation."
-          : "Legal identity, registrations, offices, tax accounts and governing documents."}
+          : undefined}
+        description={preparing ? undefined : "Legal identity, registrations, offices, tax accounts and governing documents."}
         actions={
           <>
             <span className="muted society-header__updated" style={{ fontSize: "var(--fs-sm)" }}>{updated}</span>
