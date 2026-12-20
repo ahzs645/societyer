@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
 import { useState } from "react";
@@ -81,6 +82,7 @@ export function WrittenResolutionsPage() {
   const create = usePermissionedMutation(api.writtenResolutions.create, canWrite);
   const sign = usePermissionedMutation(api.writtenResolutions.sign, canWrite);
   const markFailed = usePermissionedMutation(api.writtenResolutions.markFailed, canWrite);
+  const { moveOne } = useRecycleRecords();
   const remove = usePermissionedMutation(api.writtenResolutions.remove, canWrite);
   const recordNotice = usePermissionedMutation(api.writtenResolutions.recordNotice, canWrite);
   const certifyVoteCount = usePermissionedMutation(api.writtenResolutions.certifyVoteCount, canWrite);
@@ -245,7 +247,7 @@ export function WrittenResolutionsPage() {
                 {r.status === "Circulating" && (
                   <button className="btn btn--ghost btn--sm" disabled={!canWrite} onClick={() => canWrite && markFailed({ id: r._id })}>Mark failed</button>
                 )}
-                <button className="btn btn--ghost btn--sm btn--icon" aria-label={`Delete written resolution ${r.title}`} disabled={!canWrite || (r.signatures?.length ?? 0) > 0} onClick={() => canWrite && remove({ id: r._id })}><Trash2 size={12} /></button>
+                <button className="btn btn--ghost btn--sm btn--icon" aria-label={`Move ${r.title} to Recycle Bin`} disabled={!canWrite || (r.signatures?.length ?? 0) > 0} onClick={() => canWrite && moveOne(() => remove({ id: r._id }))}><Trash2 size={12} /></button>
               </>
             )}
           />

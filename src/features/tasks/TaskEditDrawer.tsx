@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { recordSaveShortcut } from "@/lib/dialogForm";
 /** One staged, recoverable task editor for the register and global create action. */
 import { useEffect, useRef, useState } from "react";
@@ -66,6 +67,7 @@ function TaskEditor({ task, societyId, data, canManage, initialValues, presentat
   const advanced = useInterfaceMode() === "advanced";
   const update = usePermissionedMutation(api.tasks.update, canManage);
   const create = usePermissionedMutation(api.tasks.create, canManage);
+  const { moved } = useRecycleRecords();
   const remove = usePermissionedMutation(api.tasks.remove, canManage);
   const toast = useToast();
   const confirm = useConfirm();
@@ -144,21 +146,21 @@ function TaskEditor({ task, societyId, data, canManage, initialValues, presentat
   const deleteTask = async () => {
     if (!task || !canManage || inFlight.current) return;
     const subtasks = family.children.length;
-    if (!await confirm({ title: "Delete task?", message: subtasks
-      ? `"${task.title}" and its ${subtasks} sub-task${subtasks === 1 ? "" : "s"} will be permanently removed.`
-      : `"${task.title}" will be permanently removed.`, confirmLabel: "Delete", tone: "danger" })) return;
+    if (!await confirm({ title: "Move task to Recycle Bin?", message: subtasks
+      ? `"${task.title}" and its ${subtasks} sub-task${subtasks === 1 ? "" : "s"} will move to the Recycle Bin.`
+      : `"${task.title}" will move to the Recycle Bin.`, confirmLabel: "Move to Recycle Bin", tone: "danger" })) return;
     if (!state.recovery.journal?.isActive()) return;
     inFlight.current = true; setSaving(true);
     try {
-      await remove({ id: task._id });
-      if (state.recovery.journal?.isActive()) { controller.discard(); toast.success("Task deleted"); onClose(); }
-    } catch (error) { toast.error("Could not delete task", error instanceof Error ? error.message : "Please try again."); }
+      await moved(await remove({ id: task._id }));
+      if (state.recovery.journal?.isActive()) { controller.discard(); onClose(); }
+    } catch (error) { toast.error("Could not move task", error instanceof Error ? error.message : "Please try again."); }
     finally { inFlight.current = false; setSaving(false); }
   };
 
   const title = task ? (canManage ? "Edit task" : "View task") : "New task";
   const footer = !canManage ? <button type="button" className="btn" onClick={guardedClose}>Close</button> : <>
-    {task && <button type="button" className="btn btn--danger" style={{ marginRight: "auto" }} disabled={!canManage || saving} onClick={() => void deleteTask()}>Delete</button>}
+    {task && <button type="button" className="btn btn--danger" style={{ marginRight: "auto" }} disabled={!canManage || saving} onClick={() => void deleteTask()}>Move to bin</button>}
     <button type="button" className="btn" onClick={guardedClose} disabled={saving}>Cancel</button>
     <button type="button" className="btn btn--accent" {...recordSaveShortcut} onClick={() => void save()} disabled={!canManage || saving || !form?.title.trim()}>
       {saving ? "Saving…" : task ? "Save" : "Create"}

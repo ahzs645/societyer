@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 import { getPortable as getAccessibleDocument } from "./documents";
 /**
  * PORTABLE FUNCTIONS: the inventory hub domain — connections, items, locations,
@@ -504,26 +505,8 @@ export async function deleteLocationPortable(ctx: PortableMutationCtx, { id }: {
 }
 
 export async function deleteItemPortable(ctx: PortableMutationCtx, { id }: { id: string }) {
-  await requireOwnedRow(ctx, "inventoryItems", id);
-  const movements = await ctx.db
-    .query("stockMovements")
-    .withIndex("by_item_date", (q: any) => q.eq("inventoryItemId", id))
-    .collect();
-  if (movements.length > 0) {
-    throw new Error("This item has stock movement history. Archive it instead of deleting.");
-  }
-  const balances = await ctx.db
-    .query("inventoryBalances")
-    .withIndex("by_item", (q: any) => q.eq("inventoryItemId", id))
-    .collect();
-  for (const row of balances) await ctx.db.delete(row._id);
-  const lots = await ctx.db
-    .query("inventoryLots")
-    .withIndex("by_item", (q: any) => q.eq("inventoryItemId", id))
-    .collect();
-  for (const row of lots) await ctx.db.delete(row._id);
-  await ctx.db.delete(id);
-  return { deleted: true };
+  const row=await requireOwnedRow(ctx, "inventoryItems", id);
+  return recycle(ctx,"inventoryItems",row);
 }
 
 export async function upsertLotPortable(

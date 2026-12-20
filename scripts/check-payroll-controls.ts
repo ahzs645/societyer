@@ -125,8 +125,9 @@ for (const runtime of ["memory", "indexed-local"] as const) {
   await assert.rejects(() => run((ctx) => employees.employeeRemove(ctx, { id: "emp_statement" })), /pay statements/);
   assert.ok(await db.get("emp_paid", "employees"), "the refused employee is still there");
 
-  await run((ctx) => employees.employeeRemove(ctx, { id: "emp_new" }));
-  assert.equal(await db.get("emp_new", "employees"), null, `${runtime}: someone with no history can be deleted`);
+  const entry = await run((ctx) => employees.employeeRemove(ctx, { id: "emp_new" }));
+  assert.ok(entry);
+  assert.equal((await db.get("emp_new", "employees"))?.recycleEntryId, entry, `${runtime}: employees with no history can be recovered`);
 
   await assert.rejects(() => run((ctx) => employees.employeeEndEmployment(ctx, { id: "emp_paid", lastDay: "2026-02-27", reason: "vanished" })), /Reason/);
   await assert.rejects(() => run((ctx) => employees.employeeEndEmployment(ctx, { id: "emp_paid", lastDay: "2024-12-31", reason: "resigned" })), /on or after their start date/);

@@ -17,6 +17,7 @@ const t = convexTest(schema, {
   "./_generated/api.js": () => import("../convex/_generated/api.js"),
   "./_generated/server.js": () => import("../convex/_generated/server.js"),
   "./taskAttachments.js": () => import("../convex/taskAttachments"),
+  "./recycleBin.js": () => import("../convex/recycleBin"),
   "./tasks.js": () => import("../convex/tasks"),
   "./documents.js": () => import("../convex/documents"),
 } as Record<string, () => Promise<unknown>>);
@@ -110,11 +111,15 @@ assert.deepEqual(forTask.filter((action) => action === "detached").length, 1);
 assert.ok(activity.some((row) => row.summary === `Attached opportunity "Road 3" to task "Prepare bid"`));
 assert.ok(!activity.some((row) => row.summary?.includes("Board only")), "Activity never names a document, which some readers may not open");
 
-// Deleting a document takes it off its tasks; deleting a task takes its attachments.
-await admin.mutation(api.documents.remove, { id: ids.boardDoc });
+// A document's binned attachment keeps its original group until restored.
+const docEntry = await admin.mutation(api.documents.remove, { id: ids.boardDoc });
 assert.deepEqual(await titles(admin), ["document:Public notes (rev 2)", "opportunity:Road 3"]);
-await admin.mutation(api.tasks.remove, { id: ids.task });
+await assert.rejects(admin.mutation(api.tasks.remove, { id: ids.task }), /already in the Recycle Bin/);
+await admin.mutation(api.recycleBin.restore, { societyId: ids.societyId, ids: [docEntry] });
+assert.deepEqual(await titles(admin), ["document:Public notes (rev 2)", "document:Board only", "opportunity:Road 3"]);
+const taskEntry = await admin.mutation(api.tasks.remove, { id: ids.task });
 const left = await t.run((ctx) => ctx.db.query("taskAttachments").collect());
-assert.deepEqual(left.map((row) => `${String(row.taskId) === String(ids.other) ? "other" : "foreign"}:${row.refKey}`).sort(), ["foreign:opportunity:2", "other:opportunity:2"], "Only the deleted task's attachments go");
+assert.equal(left.filter(row => row.recycleEntryId === taskEntry).length, 3, "Related attachments stay recoverable");
+assert.deepEqual(left.filter(row => !row.recycleEntryId).map((row) => `${String(row.taskId) === String(ids.other) ? "other" : "foreign"}:${row.refKey}`).sort(), ["foreign:opportunity:2", "other:opportunity:2"], "Only the deleted task's attachments go");
 
 console.log("task attachments: ok");

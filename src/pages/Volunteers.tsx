@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -63,6 +64,7 @@ export function VolunteersPage() {
     society ? { societyId: society._id } : "skip",
   );
   const upsertVolunteer = useMutation(api.volunteers.upsertVolunteer);
+  const { moveOne } = useRecycleRecords();
   const removeVolunteer = useMutation(api.volunteers.removeVolunteer);
   const reviewApplication = useMutation(api.volunteers.reviewApplication);
   const convertApplication = useMutation(api.volunteers.convertApplication);
@@ -315,11 +317,10 @@ export function VolunteersPage() {
                 </button>
                 <button
                   className="btn btn--ghost btn--sm btn--icon" disabled={!canWrite}
-                  aria-label={`Delete volunteer ${row.firstName} ${row.lastName}`}
+                  aria-label={`Move ${row.firstName} ${row.lastName} to Recycle Bin`}
                   onClick={async (e) => {
                     e.stopPropagation();
-                    await removeVolunteer({ id: row._id });
-                    toast.success("Volunteer removed");
+                    if (!await moveOne(() => removeVolunteer({ id: row._id }))) return;
                   }}
                 >
                   <Trash2 size={12} />
@@ -372,11 +373,10 @@ export function VolunteersPage() {
                 </button>
                 <button
                   className="btn btn--ghost btn--sm btn--icon" disabled={!canWrite}
-                  aria-label={`Delete screening check for ${row.volunteerName}`}
+                  aria-label={`Move unused screening for ${row.volunteerName} to Recycle Bin`}
                   onClick={async (e) => {
                     e.stopPropagation();
-                    await removeScreening({ id: row._id });
-                    toast.success("Screening removed");
+                    if (!await moveOne(() => removeScreening({ id: row._id }))) return;
                   }}
                 >
                   <Trash2 size={12} />

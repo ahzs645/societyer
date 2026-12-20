@@ -123,8 +123,11 @@ const watch = client.watchQuery("legalOperations:votingPower", { societyId });
 
   await client.mutation("members:remove", { id: created });
   const after: any[] = await client.query("members:list", { societyId });
-  assert.ok(!after.some((m) => m._id === created), "member removed from the live store");
-  console.log("✓ members CRUD runs through the live client (create/list/update/get/remove)");
+  const archived = after.find((m) => m._id === created);
+  assert.equal(archived?.status, "Inactive", "the register preserves the departed member");
+  assert.equal(archived.votingRights, false);
+  assert.ok(archived.leftAt);
+  console.log("✓ members CRUD runs through the live client (create/list/update/get/archive)");
 }
 
 // === 6. a promoted transfer mutation derives holdings live (multi-row sync) ====

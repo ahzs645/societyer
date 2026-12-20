@@ -84,8 +84,9 @@ for (const backend of ["memory", "local"] as const) {
     await rollbackPortable(ctx, { versionId: "signed-v1" });
     await assert.rejects(mergeConnectorDocumentMetadataPortable(ctx, { documentId: "signed", sha256: "f".repeat(64) }), /recorded evidence unchanged/, "a rollback cannot make the pinned version mutable");
 
-    await removePortable(ctx, { id: "ordinary" });
-    assert.equal(await db.get("ordinary", "documents"), null, "unreferenced documents remain removable");
+    const recoveryId = await removePortable(ctx, { id: "ordinary" });
+    assert.ok(recoveryId);
+    assert.equal((await db.get("ordinary", "documents"))?.recycleEntryId, recoveryId, "ordinary documents are recoverable");
 
     // Version uploads clear the legacy parent pointer, but a retained snapshot
     // still authorizes the exact old blob through its original document ACL.

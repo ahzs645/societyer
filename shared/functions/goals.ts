@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 /**
  * PORTABLE FUNCTIONS: the goals domain
  * (list / get / byCommittee / create / update / toggleMilestone / remove).
@@ -127,5 +128,5 @@ export async function removePortable(ctx: PortableMutationCtx, { id }: { id: str
   if (!candidate || typeof candidate.societyId !== "string") throw new Error("goals not found.");
   await requireSocietyMembership(ctx, candidate.societyId);
   await getOwned(ctx, "goals", id, candidate.societyId);
-  await ctx.db.delete(id);
+  return recycle(ctx, "goals", candidate);
 }

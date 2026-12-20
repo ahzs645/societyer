@@ -7,6 +7,7 @@ import { v } from "convex/values";
  */
 export const documentSyncTables = {
   documentVersions: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     documentId: v.id("documents"),
     version: v.number(),

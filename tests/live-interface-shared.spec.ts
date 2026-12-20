@@ -150,8 +150,8 @@ test("live long meeting title keeps saved feedback and confirmation controls wit
   await page.goto("/app/meetings");
   const row = page.locator(".record-table__row").filter({ hasText: title });
   await openRowMenu(row, "Actions for this meeting");
-  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-  const confirmation = page.getByRole("dialog", { name: `Delete "${title}"?`, exact: true });
+  await page.getByRole("menuitem", { name: "Move to Recycle Bin", exact: true }).click();
+  const confirmation = page.getByRole("dialog", { name: `Move “${title}” to Recycle Bin?`, exact: true });
   await expectInsideViewport(page, confirmation);
   await expectInsideViewport(page, confirmation.getByRole("button", { name: "Close", exact: true }));
   await assertLiveFits(page);
@@ -159,8 +159,8 @@ test("live long meeting title keeps saved feedback and confirmation controls wit
   await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(row).toBeVisible();
   await openRowMenu(row, "Actions for this meeting");
-  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-  await confirmation.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Move to Recycle Bin", exact: true }).click();
+  await confirmation.getByRole("button", { name: "Move to Recycle Bin", exact: true }).click();
   await expect(row).toHaveCount(0);
 });
 

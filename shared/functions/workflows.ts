@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 /**
  * PORTABLE FUNCTIONS: the workflow read surface plus the light-touch record
  * mutations (list / listRuns / runsForWorkflow / getRun / listNodeTypes /
@@ -198,7 +199,9 @@ export async function removePortable(
     societyId: String(wf.societyId),
     required: "Director",
   });
-  await ctx.db.delete(id);
+  const entryId = await recycle(ctx,"workflows",wf);
+  await ctx.db.patch(id, {status:"paused", scheduleEnabled:false, scheduleAuthorization:undefined, nextRunAtISO:undefined});
+  return entryId;
 }
 
 export async function updateNodeConfigPortable(

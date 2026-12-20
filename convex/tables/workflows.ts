@@ -3,6 +3,7 @@ import { v } from "convex/values";
 
 export const workflowTables = {
   workflows: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     recipe: v.string(), // agm_prep | insurance_renewal | annual_report_filing | unbc_affiliate_id_request
     name: v.string(),
@@ -100,6 +101,7 @@ export const workflowTables = {
     sentChannel: v.optional(v.string()), // personal_email | other
     notes: v.optional(v.string()),
   })
+    .index("by_automationPdfStorageId", ["automationPdfStorageId"])
     .index("by_society", ["societyId"])
     .index("by_society_status", ["societyId", "status"]),
 

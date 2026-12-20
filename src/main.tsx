@@ -87,6 +87,7 @@ const WaveResourceDetailPage = React.lazy(() => import("./features/financials/pa
 const WaveResourceTablePage = React.lazy(() => import("./features/financials/pages/WavePages").then((m) => ({ default: m.WaveResourceTablePage })));
 const PrivacyPage = React.lazy(() => import("./pages/Privacy").then((m) => ({ default: m.PrivacyPage })));
 const PoliciesPage = React.lazy(() => import("./pages/Policies").then((m) => ({ default: m.PoliciesPage })));
+const RecycleBinPage = React.lazy(() => import("./pages/RecycleBin"));
 const SettingsPage = React.lazy(() => import("./pages/Settings").then((m) => ({ default: m.SettingsPage })));
 const ApiKeysPage = React.lazy(() => import("./pages/ApiKeysPage").then((m) => ({ default: m.ApiKeysPage })));
 const WebhooksPage = React.lazy(() => import("./pages/Webhooks").then((m) => ({ default: m.WebhooksPage })));
@@ -780,6 +781,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="outbox" element={<OutboxPage />} />
             <Route path="custom-fields" element={<CustomFieldsPage />} />
             {staticDemoRuntime && <Route path="table-field-lab" element={<RecordTableFieldLabPage />} />}
+            <Route path="recycle-bin" element={<RecycleBinPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="settings/api-keys" element={<ApiKeysPage />} />
             <Route path="webhooks" element={<WebhooksPage />} />

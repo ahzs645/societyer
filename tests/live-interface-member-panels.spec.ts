@@ -60,7 +60,7 @@ for (const role of ["Owner", "Admin", "Director", "Member", "Viewer"]) {
     if (!hasPermission(role, "tasks:write")) {
       await expect(page.getByRole("status").filter({ hasText: "Read-only notes." })).toBeVisible();
       await expect(page.locator(".notes-panel__compose")).toHaveCount(0);
-      await expect(page.getByRole("button", { name: /^(?:Post note|Edit note|Delete note)$/ })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /^(?:Post note|Edit note|Move note to Recycle Bin)$/ })).toHaveCount(0);
     } else {
       const composer = page.locator(".notes-panel__compose textarea");
       await expect(composer).toBeEditable();
@@ -72,8 +72,8 @@ for (const role of ["Owner", "Admin", "Director", "Member", "Viewer"]) {
         await expect(note).toBeVisible();
         await page.reload();
         await expect(note).toBeVisible();
-        await note.getByRole("button", { name: "Delete note", exact: true }).click();
-        await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+        await note.getByRole("button", { name: "Move note to Recycle Bin", exact: true }).click();
+        await page.getByRole("dialog").getByRole("button", { name: "Move to Recycle Bin", exact: true }).click();
         await expect(note).toHaveCount(0);
       }
     }

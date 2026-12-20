@@ -150,6 +150,7 @@ const GROUP_TO_CATEGORY: Record<RouteGroup, CommandCategory> = {
  * sidebar/header registry.
  */
 const ROUTE_KEYWORDS: Record<string, string[]> = {
+  "/app/recycle-bin": ["deleted records", "restore", "trash", "recover", "undo"],
   "/app/settings": [
     "logo", "change logo", "organization logo", "letterhead",
     "branding", "theme", "dark mode", "appearance", "customize",

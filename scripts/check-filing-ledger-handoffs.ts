@@ -22,6 +22,7 @@ assert.equal('periodLabel' in (paperlessFiling ?? {}), false);
 const native = convexTest(schema, {
   './_generated/api.js': () => import('../convex/_generated/api.js'),
   './_generated/server.js': () => import('../convex/_generated/server.js'),
+  './recycleBin.js': () => import('../convex/recycleBin'),
   './filings.js': () => import('../convex/filings'),
   './importSessions.js': () => import('../convex/importSessions'),
   './annualFilings.js': () => import('../convex/annualFilings'),
@@ -59,6 +60,15 @@ await assert.rejects(() => owner.mutation(api.annualFilings.upsert, { ...annualA
 const linked = { ...annualArgs, sourceFilingId: filingId };
 const ids = await Promise.all([owner.mutation(api.annualFilings.upsert, linked), owner.mutation(api.annualFilings.upsert, linked)]);
 assert.equal(ids[0], ids[1]);
+// Only an unsubmitted filing can move. Its ledger link resolves again on restore.
+const entry = await owner.mutation(api.filings.remove, { id: filingId });
+const [missing] = await owner.query(api.annualFilings.list, { societyId: fixture.societyId });
+assert.equal(missing.sourceMissing, true);
+assert.equal(missing.filed, false);
+await owner.mutation(api.recycleBin.restore, { societyId: fixture.societyId, ids: [entry] });
+const [restored] = await owner.query(api.annualFilings.list, { societyId: fixture.societyId });
+assert.equal(restored.sourceMissing, false);
+assert.equal(restored.sourceFilingId, filingId);
 await assert.rejects(() => owner.mutation(api.annualFilings.upsert, annualArgs), /already tracks/);
 assert.equal((await owner.query(api.annualFilings.list, { societyId: fixture.societyId })).length, 1);
 await owner.mutation(api.filings.markFiled, { id: filingId, filedAt: '2026-10-05', submissionMethod: 'ManualPortal', evidenceNotes: 'Human records completion after official portal filing; not independent verification.' });
@@ -91,9 +101,11 @@ await native.run(async ctx => {
 });
 await assert.rejects(() => owner.mutation(api.filings.importBcRegistryHistory, { societyId: fixture.societyId, records: [{ kind: 'BCSocietyAnnualReport', dueDate: '2026-12-31', periodLabel: '2025', status: 'Upcoming', sourceExternalIds: ['fixture:first'] }, { kind: 'BCSocietyAnnualReport', dueDate: '2026-12-31', status: 'Filed', sourceExternalIds: ['fixture:invalid'] }] }), /filed date/);
 assert.equal((await owner.query(api.filings.list, { societyId: fixture.societyId })).length, 1, 'Invalid second imported row must not partially write the first.');
-await owner.mutation(api.filings.remove, { id: filingId });
+// Returning to Upcoming does not erase the attestation or its evidence.
+await assert.rejects(owner.mutation(api.filings.remove, { id: filingId }), /submitted filings/);
+assert.equal((await native.run(ctx => ctx.db.get(filingId)))?.receiptDocumentId, evidenceId);
 ledger = (await owner.query(api.annualFilings.list, { societyId: fixture.societyId }))[0];
-assert.equal(ledger.sourceMissing, true); assert.equal(ledger.filed, false);
+assert.equal(ledger.sourceMissing, false); assert.equal(ledger.filed, false);
 assert.equal((await native.run(ctx => ctx.db.get(fixture.societyId)))?.incorporationNumber, undefined);
 
 const staged = await owner.mutation(api.importSessions.createFromBundle, { societyId: fixture.societyId, name: 'Filing validation staging', bundle: { filings: [

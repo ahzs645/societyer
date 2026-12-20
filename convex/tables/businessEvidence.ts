@@ -56,7 +56,8 @@ export const businessEvidenceTables = {
     // own recordedBy is the reviewer), and whether that is the reviewer too.
     enteredBy: v.optional(v.id("users")),
     selfReviewed: v.optional(v.boolean()),
-  }).index("by_society", ["societyId"]).index("by_previous", ["previousId"]),
+  })
+    .index("by_meeting", ["meetingId"]).index("by_society", ["societyId"]).index("by_previous", ["previousId"]),
   businessChannels: defineTable({
     ...evidenceFields,
     previousId: v.optional(v.id("businessChannels")),

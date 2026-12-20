@@ -229,7 +229,7 @@ test("document metadata opens its review workbench and validates page comments",
   // Row actions live in the per-document menu; a Viewer sees the writes disabled.
   await openRowMenu(publicBylaws, "Actions for this document");
   await expect(page.getByRole("menuitem", { name: "Flag for purge", exact: true })).toBeDisabled();
-  await expect(page.getByRole("menuitem", { name: "Delete…", exact: true })).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: "Move to Recycle Bin", exact: true })).toBeDisabled();
   await page.getByRole("menuitem", { name: "File history", exact: true }).click();
   const versions = page.getByRole("dialog");
   await expect(versions.getByText("Document editing permission is required to upload or restore versions.", { exact: true })).toBeVisible();

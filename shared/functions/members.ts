@@ -128,7 +128,8 @@ export async function memberRemove(ctx: PortableMutationCtx, { id }: { id: strin
   if (!candidate) return;
   await requireSocietyMembership(ctx, String(candidate.societyId));
   await getOwned(ctx, "members", id, String(candidate.societyId));
-  await ctx.db.delete(id);
+  // The register preserves departures, including calls from older clients.
+  await ctx.db.patch(id, {status: "Inactive", votingRights: false, leftAt: candidate.leftAt || new Date().toISOString().slice(0, 10)});
 }
 
 export async function memberMerge(

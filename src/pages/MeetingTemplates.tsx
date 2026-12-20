@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "convex/react";
@@ -232,6 +233,7 @@ export function MeetingTemplatesPage() {
     api.meetingTemplates.list,
     society ? { societyId: society._id } : "skip",
   ) as MeetingTemplate[] | undefined;
+  const { moveOne } = useRecycleRecords();
   const remove = usePermissionedMutation(api.meetingTemplates.remove, canWrite);
   const duplicate = usePermissionedMutation(api.meetingTemplates.duplicate, canWrite);
   const seed = usePermissionedMutation(api.meetingTemplates.seedDefaults, canWrite);
@@ -263,14 +265,13 @@ export function MeetingTemplatesPage() {
   const handleDeleteTemplate = async (template: MeetingTemplateRecord) => {
     if (!canWrite) return;
     const ok = await confirm({
-      title: `Delete "${template.name}"?`,
-      message: "Meetings already created from this template keep their agendas; new meetings will no longer be able to use it. This action cannot be undone.",
-      confirmLabel: "Delete",
+      title: `Move "${template.name}" to Recycle Bin?`,
+      message: "Meetings already created from this template keep their agendas; new meetings will no longer be able to use it. You can restore it from the Recycle Bin.",
+      confirmLabel: "Move to Recycle Bin",
       tone: "danger",
     });
     if (!ok) return;
-    await remove({ templateId: template._id });
-    toast.success("Template deleted", template.name);
+    if (!await moveOne(() => remove({ templateId: template._id }))) return;
   };
 
   // Schedule-from-template modal: prefilled from the chosen template, then
@@ -455,12 +456,12 @@ export function MeetingTemplatesPage() {
                       <Copy size={12} />
                     </button>
                   </Tooltip>
-                  <Tooltip content="Delete template">
+                  <Tooltip content="Move to Recycle Bin">
                     <button
                       className="btn btn--ghost btn--sm btn--icon"
                       type="button"
                       onClick={() => { void handleDeleteTemplate(template); }}
-                      aria-label={`Delete ${template.name}`}
+                      aria-label={`Move ${template.name} to Recycle Bin`}
                     disabled={!canWrite}
                    >
                       <Trash2 size={12} />

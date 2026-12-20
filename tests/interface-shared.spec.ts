@@ -93,8 +93,8 @@ test("long record titles leave confirmation actions reachable without page overf
     await expect.poll(() => scroller.evaluate((element) => element.scrollLeft)).toBe(30);
     await expect(actions).toBeVisible();
   }
-  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-  const confirmation = page.getByRole("dialog", { name: `Delete "${title}"?`, exact: true });
+  await page.getByRole("menuitem", { name: "Move to Recycle Bin", exact: true }).click();
+  const confirmation = page.getByRole("dialog", { name: `Move “${title}” to Recycle Bin?`, exact: true });
   await expectInViewport(page, confirmation);
   await expectInViewport(page, confirmation.getByRole("button", { name: "Close", exact: true }));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
@@ -342,7 +342,7 @@ test("saved view writes stay disabled for Member and Viewer while local sorting 
     await form.getByLabel("Email", { exact: true }).fill(`table-${role.toLowerCase()}@interface.example`);
     if (role === "Viewer") {
       await form.getByLabel("Role", { exact: true }).click();
-      await page.getByRole("option", { name: "Viewer", exact: true }).click();
+      await page.getByRole("option", { name: /^Viewer(?: ·|$)/ }).click();
     }
     await form.getByRole("button", { name: "Save", exact: true }).click();
     await expect(form).toBeHidden();
@@ -469,7 +469,7 @@ test("workflow preparation is readable for Viewer while workflow and package wri
   await form.getByLabel("Display name", { exact: true }).fill("Workflow Interface Viewer");
   await form.getByLabel("Email", { exact: true }).fill("workflow-viewer@interface.example");
   await form.getByLabel("Role", { exact: true }).click();
-  await page.getByRole("option", { name: "Viewer", exact: true }).click();
+  await page.getByRole("option", { name: /^Viewer(?: ·|$)/ }).click();
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await expect(form).toBeHidden();
   const picker = page.getByTitle("Switch acting user", { exact: true });
@@ -489,7 +489,7 @@ test("workflow preparation is readable for Viewer while workflow and package wri
   await expect(page.getByRole("button", { name: "New workflow", exact: true })).toBeDisabled();
   await expect(page.locator(".record-table__cell--editable")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(Pause|Resume)$/, includeHidden: true }).first()).toBeDisabled();
-  await expect(page.getByRole("button", { name: /^Remove /, includeHidden: true }).first()).toBeDisabled();
+  await expect(page.getByRole("button", { name: /^Move .+ to Recycle Bin$/, includeHidden: true }).first()).toBeDisabled();
   // A table row opens from its identifier; a phone card is itself the button.
   await page.locator(".record-table__identifier-button, .record-phone-card").first().click();
   const preview = page.getByRole("dialog");

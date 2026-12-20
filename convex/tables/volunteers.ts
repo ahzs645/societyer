@@ -7,6 +7,7 @@ import { v } from "convex/values";
  */
 export const volunteerTables = {
   volunteers: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     memberId: v.optional(v.id("members")),
     committeeId: v.optional(v.id("committees")),
@@ -54,6 +55,7 @@ export const volunteerTables = {
     .index("by_status", ["societyId", "status"]),
 
   volunteerScreenings: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     volunteerId: v.id("volunteers"),
     kind: v.string(), // Orientation | ReferenceCheck | CriminalRecordCheck | PolicyAttestation | Training

@@ -23,6 +23,7 @@ export const inventoryTables = {
     .index("by_society_status", ["societyId", "status"]),
 
   inventoryItems: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     connectionId: v.optional(v.id("inventoryConnections")),
     sku: v.optional(v.string()),
@@ -47,6 +48,7 @@ export const inventoryTables = {
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
   })
+    .index("by_imageStorageId", ["imageStorageId"])
     .index("by_society", ["societyId"])
     .index("by_society_sku", ["societyId", "sku"])
     .index("by_society_type", ["societyId", "itemType"])
@@ -80,6 +82,7 @@ export const inventoryTables = {
     .index("by_connection_external", ["connectionId", "externalId"]),
 
   inventoryLots: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     connectionId: v.optional(v.id("inventoryConnections")),
     inventoryItemId: v.id("inventoryItems"),
@@ -140,6 +143,7 @@ export const inventoryTables = {
     .index("by_connection_external", ["connectionId", "sourceExternalId"]),
 
   inventoryBalances: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     inventoryItemId: v.id("inventoryItems"),
     inventoryLotId: v.optional(v.id("inventoryLots")),

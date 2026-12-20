@@ -238,7 +238,8 @@ export const electionsMiscTables = {
     includedInAgenda: v.boolean(),
     status: v.string(), // Submitted | MeetsThreshold | Rejected | Included
     notes: v.optional(v.string()),
-  }).index("by_society", ["societyId"]),
+  })
+    .index("by_meeting", ["meetingId"]).index("by_society", ["societyId"]),
 
   elections: defineTable({
     societyId: v.id("societies"),
@@ -419,6 +420,7 @@ export const electionsMiscTables = {
     .index("by_signed_copy_storage", ["signedCopySnapshot.storageId"]),
 
   employees: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     firstName: v.string(),
     lastName: v.string(),

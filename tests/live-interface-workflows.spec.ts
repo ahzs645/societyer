@@ -114,30 +114,32 @@ test("live annual filing validates evidence and persists a pending record", asyn
   await expect(page.locator(".record-table__row", { hasText: "2027" })).toContainText("✗");
 });
 
-test("live governance motion template creates, edits and deletes with confirmation", async ({ page }, testInfo) => {
+test("live governance motion template creates, edits and moves to the bin with confirmation", async ({ page }, testInfo) => {
   await signInLive(page);
   await page.goto("/app/motion-library");
   const title = `Live motion ${testInfo.project.name} ${Date.now()}`;
-  const editor = page.locator(".motion-library__editor");
+  await page.getByRole("button", { name: "New template", exact: true }).click();
+  let editor = page.getByRole("dialog", { name: "New template", exact: true });
   await editor.getByLabel("Title", { exact: true }).fill(title);
   await editor.locator("[contenteditable=true]").fill("BE IT RESOLVED THAT the isolated live test be recorded.");
   await editor.getByRole("button", { name: "Add template", exact: true }).click();
   const template = page.locator(".motion-library__template").filter({ hasText: title });
   await expect(template).toHaveCount(1);
   await template.getByRole("button", { name: `Edit ${title}`, exact: true }).click();
+  editor = page.getByRole("dialog", { name: "Edit template", exact: true });
   await editor.getByLabel("Title", { exact: true }).fill(`${title} edited`);
   await editor.getByRole("button", { name: "Save changes", exact: true }).click();
   await page.reload();
   const edited = page.locator(".motion-library__template").filter({ hasText: `${title} edited` });
   await expect(edited).toHaveCount(1);
-  await edited.getByRole("button", { name: `Delete ${title} edited`, exact: true }).click();
-  let confirmation = page.getByRole("dialog", { name: "Delete motion template?" });
+  await edited.getByRole("button", { name: `Move ${title} edited to Recycle Bin`, exact: true }).click();
+  let confirmation = page.getByRole("dialog", { name: "Move motion template to Recycle Bin?" });
   await assertLiveFits(page);
   await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(edited).toHaveCount(1);
-  await edited.getByRole("button", { name: `Delete ${title} edited`, exact: true }).click();
-  confirmation = page.getByRole("dialog", { name: "Delete motion template?" });
-  await confirmation.getByRole("button", { name: "Delete", exact: true }).click();
+  await edited.getByRole("button", { name: `Move ${title} edited to Recycle Bin`, exact: true }).click();
+  confirmation = page.getByRole("dialog", { name: "Move motion template to Recycle Bin?" });
+  await confirmation.getByRole("button", { name: "Move to Recycle Bin", exact: true }).click();
   await expect(edited).toHaveCount(0);
 });
 
@@ -176,7 +178,7 @@ for (const role of ["Owner", "Admin", "Director", "Member", "Viewer"]) {
       await page.locator(".record-table__identifier-button, .record-cards__item .record-phone-card").filter({ visible: true }).first().click();
       await page.waitForURL(/\/app\/goals\/[^/?]+/);
       await page.getByRole("button", { name: "More actions", exact: true }).click();
-      const deleteGoal = page.getByRole("menuitem", { name: "Delete goal", exact: true });
+      const deleteGoal = page.getByRole("menuitem", { name: "Move to Recycle Bin", exact: true });
       if (["Owner", "Admin"].includes(role)) {
         await expect(deleteGoal).toBeEnabled();
         await page.keyboard.press("Escape");

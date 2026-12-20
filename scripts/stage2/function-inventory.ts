@@ -291,7 +291,9 @@ function convexEntries(portable: Map<string, PortableMetadata>): FunctionInvento
         const argumentTemplate = argsExpression && ts.isObjectLiteralExpression(argsExpression)
           ? parseArgsObject(argsExpression)
           : undefined;
-        const portableEntry = portable.get(name);
+        // A same-named local variant (such as the workspace recovery sweep)
+        // cannot change who can invoke an internal Convex function.
+        const portableEntry = convexKind.service ? undefined : portable.get(name);
         entries.push({
           key: `convex:${name}`,
           surface: "convex",

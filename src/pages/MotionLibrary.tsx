@@ -1,7 +1,8 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { recordSaveShortcut } from "@/lib/dialogForm";
 import { MotionTagField, withMotionTag } from "@/features/motions/MotionTagField";
 import { useRegisterDraft } from "@/features/governance/useRegisterDraft";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -57,15 +58,23 @@ export function MotionLibraryPage({ embedded = false }: { embedded?: boolean } =
   const [filter, setFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
   const [searchParams, setSearchParams] = useSearchParams();
+  // Editing changes begin's identity before the router can clear the intent.
+  // Consume it once so typing never tries to open a second draft.
+  const addIntentHandled = useRef(false);
   useEffect(() => {
-    if (searchParams.get("intent") !== "add") return;
+    if (searchParams.get("intent") !== "add") {
+      addIntentHandled.current = false;
+      return;
+    }
+    if (!canManage || addIntentHandled.current) return;
+    addIntentHandled.current = true;
     void begin(EMPTY_FORM);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete("intent");
       return next;
     }, { replace: true });
-  }, [searchParams, setSearchParams, begin]);
+  }, [canManage, searchParams, setSearchParams, begin]);
 
   const templates = useQuery(
     api.motionTemplates.list,
@@ -73,6 +82,7 @@ export function MotionLibraryPage({ embedded = false }: { embedded?: boolean } =
   );
   const create = useMutation(api.motionTemplates.create);
   const update = useMutation(api.motionTemplates.update);
+  const { moved } = useRecycleRecords();
   const remove = useMutation(api.motionTemplates.remove);
   const seed = useMutation(api.motionTemplates.seedDefaults);
 
@@ -311,17 +321,17 @@ export function MotionLibraryPage({ embedded = false }: { embedded?: boolean } =
                           <Pencil size={12} />
                         </button>
                       </Tooltip>
-                      <Tooltip content="Delete template">
+                      <Tooltip content="Move to Recycle Bin">
                         <button
                           className="btn-action btn-action--icon"
                           onClick={async () => {
-                            const ok = await confirm({ title: "Delete motion template?", message: `Delete “${t.title}” from the reusable library?`, confirmLabel: "Delete", tone: "danger" });
+                            const ok = await confirm({ title: "Move motion template to Recycle Bin?", message: `You can restore “${t.title}” to the reusable library later.`, confirmLabel: "Move to Recycle Bin", tone: "danger" });
                             if (!ok) return;
-                            try { await remove({ templateId: t._id }); toast.success("Template deleted"); }
-                            catch (error) { toast.error("Template could not be deleted", error instanceof Error ? error.message : "Please try again."); }
+                            try { await moved(await remove({ templateId: t._id })); }
+                            catch (error) { toast.error("Template could not be moved", error instanceof Error ? error.message : "Please try again."); }
                           }}
                           disabled={!canManage}
-                          aria-label={`Delete ${t.title}`}
+                          aria-label={`Move ${t.title} to Recycle Bin`}
                         >
                           <Trash2 size={12} />
                         </button>

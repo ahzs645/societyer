@@ -10,6 +10,7 @@ import { agendaItemExtensionFields, motionExtensionFields } from "../validators/
 export const meetingWorkflowTables = {
 
   agendas: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     meetingId: v.id("meetings"),
     title: v.string(),
@@ -22,6 +23,7 @@ export const meetingWorkflowTables = {
     .index("by_meeting", ["meetingId"]),
 
   agendaItems: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     agendaId: v.id("agendas"),
     order: v.number(),
@@ -39,10 +41,13 @@ export const meetingWorkflowTables = {
     ...agendaItemExtensionFields,
     createdAtISO: v.string(),
   })
+    .index("by_motion", ["motionId"])
+    .index("by_resolution", ["resolutionId"])
     .index("by_agenda", ["agendaId"])
     .index("by_society", ["societyId"]),
 
   motionTemplates: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     title: v.string(),
     body: v.string(),
@@ -66,6 +71,7 @@ export const meetingWorkflowTables = {
   // archive). Meetings/agendas/minutes reference a motion by id rather than
   // duplicating its data. See docs/motions-first-class-object-design.md.
   motions: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
 
     // Identity / content
@@ -195,6 +201,7 @@ export const meetingWorkflowTables = {
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
   })
+    .index("by_meeting", ["meetingId"])
     .index("by_society", ["societyId"])
     .index("by_society_type", ["societyId", "recordType"])
     .index("by_society_status", ["societyId", "status"])

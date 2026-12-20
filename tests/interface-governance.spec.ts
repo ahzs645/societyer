@@ -13,7 +13,7 @@ async function fitsPage(page: import("@playwright/test").Page) {
   expect(await page.locator(".page").last().evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 }
 
-test("motion library loads cold, creates, edits and confirms deletion", async ({ page }) => {
+test("motion library loads cold, creates, edits and confirms moving to the bin", async ({ page }) => {
   const errors = monitor(page);
   await page.goto("/demo/app/motion-library");
   await expect(page.getByRole("heading", { name: "Motions", exact: true })).toBeVisible();
@@ -33,13 +33,13 @@ test("motion library loads cold, creates, edits and confirms deletion", async ({
   await editor.getByRole("button", { name: "Save changes", exact: true }).click();
   const edited = page.locator(".motion-library__template").filter({ hasText: "Edited interface audit motion" });
   await expect(edited).toHaveCount(1);
-  await edited.getByRole("button", { name: "Delete Edited interface audit motion", exact: true }).click();
-  const confirmation = page.getByRole("dialog", { name: "Delete motion template?" });
+  await edited.getByRole("button", { name: "Move Edited interface audit motion to Recycle Bin", exact: true }).click();
+  const confirmation = page.getByRole("dialog", { name: "Move motion template to Recycle Bin?" });
   await expect(confirmation).toBeVisible();
   await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(edited).toHaveCount(1);
-  await edited.getByRole("button", { name: "Delete Edited interface audit motion", exact: true }).click();
-  await page.getByRole("dialog", { name: "Delete motion template?" }).getByRole("button", { name: "Delete", exact: true }).click();
+  await edited.getByRole("button", { name: "Move Edited interface audit motion to Recycle Bin", exact: true }).click();
+  await page.getByRole("dialog", { name: "Move motion template to Recycle Bin?" }).getByRole("button", { name: "Move to Recycle Bin", exact: true }).click();
   await expect(edited).toHaveCount(0);
   expect(errors).toEqual([]);
 });

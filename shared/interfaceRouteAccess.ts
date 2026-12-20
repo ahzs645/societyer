@@ -5,6 +5,7 @@ import type { Permission } from "./functions/permissions";
  * of leaving a read-only member at a permanent data-loading placeholder. */
 export const INTERFACE_ROUTE_READ_PERMISSIONS: Readonly<Record<string, Permission>> = {
   "/app": "society:read",
+  "/app/recycle-bin": "society:read",
   "/app/setup": "society:read",
   "/app/society": "society:read",
   "/app/organization-details": "society:read",

@@ -62,10 +62,14 @@ export const EXPLICIT_SERVER_ONLY = new Set([
   // Employee direct deposit changes are sealed into the hosted access vault.
   "employeePayBanking:submit", "employeePayBanking:approve",
 ]);
-// These are deliberate local demo implementations, not hosted delegations.
+// These are deliberate local runtime implementations, not hosted delegations.
 // Require the exact registry handler and a surviving Convex counterpart so
 // this exception cannot conceal a rename, deletion or live-provider exposure.
 export const LOCAL_RUNTIME_VARIANTS = new Map([
+  ["recycleBin:sweep", {
+    handler: "binFns.expireLocal",
+    reason: "Local Owners check their workspace when opening it. The hosted sweep is an internal scheduled mutation.",
+  }],
   ["financialHub:markConnectionConnected", {
     handler: "financialHubFns.markDemoConnectionConnectedPortable",
     reason: "Local demo Wave setup; hosted implementation validates operator workspace bindings.",

@@ -6,6 +6,7 @@ import { v } from "convex/values";
  */
 export const grantTables = {
   grants: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     committeeId: v.optional(v.id("committees")),
     boardOwnerUserId: v.optional(v.id("users")),
@@ -157,11 +158,14 @@ export const grantTables = {
     reviewedByUserId: v.optional(v.id("users")),
     notes: v.optional(v.string()),
   })
+    .index("by_linked_grant", ["linkedGrantId"])
     .index("by_society", ["societyId"])
     .index("by_grant", ["grantId"])
     .index("by_status", ["societyId", "status"]),
 
   grantReports: defineTable({
+    recoveryReviewPending: v.optional(v.boolean()),
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     grantId: v.id("grants"),
     title: v.string(),
@@ -193,6 +197,7 @@ export const grantTables = {
     .index("by_financial_transaction", ["financialTransactionId"]),
 
   grantEmployeeLinks: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     grantId: v.id("grants"),
     employeeId: v.id("employees"),

@@ -97,6 +97,7 @@ export const gapTables = {
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
   })
+    .index("by_meeting", ["meetingId"])
     .index("by_society", ["societyId"])
     .index("by_society_expectation_period", ["societyId", "expectationKey", "periodKey"]),
 };

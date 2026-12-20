@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 /**
  * PORTABLE FUNCTIONS: the policies domain
  * (list / adoptionOptions / upsert / remove / createReviewTask /
@@ -135,8 +136,8 @@ export async function policyDependents(ctx: PortableQueryCtx | PortableMutationC
 export async function removePortable(ctx: PortableMutationCtx, { id }: { id: string }) {
   const policy = await requireOwnedRow(ctx, "policies", id);
   const { openTasks, draftPublications } = await policyDependents(ctx, policy);
-  for (const row of [...openTasks, ...draftPublications]) await ctx.db.delete(row._id);
-  await ctx.db.delete(id);
+  if (openTasks.length || draftPublications.length) throw new Error("Review the linked tasks and publication drafts first. They have been kept.");
+  return recycle(ctx,"policies",policy);
 }
 
 export async function createReviewTaskPortable(ctx: PortableMutationCtx, { policyId, dueDate }: { policyId: string; dueDate?: string }) {

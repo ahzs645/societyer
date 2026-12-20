@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 /**
  * PORTABLE FUNCTIONS: the meeting-templates domain
  * (list / create / update / remove / duplicate / createFromMeeting).
@@ -167,9 +168,8 @@ export async function updatePortable(
 }
 
 export async function removePortable(ctx: PortableMutationCtx, { templateId }: { templateId: string }) {
-  await requireOwnedRow(ctx, "meetingTemplates", templateId);
-  await ctx.db.delete(templateId);
-  return templateId;
+  const row = await requireOwnedRow(ctx, "meetingTemplates", templateId);
+  return recycle(ctx, "meetingTemplates", row);
 }
 
 export async function duplicatePortable(

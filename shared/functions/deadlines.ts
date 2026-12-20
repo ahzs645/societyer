@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 /**
  * PORTABLE FUNCTIONS: the deadlines domain
  * (list / create / setStatus / toggleDone / update / remove / backfillStatus).
@@ -255,7 +256,7 @@ export async function updatePortable(
   } else if (patch.done !== undefined) {
     next.status = patch.done ? "complete" : "open";
   }
-  await ctx.db.patch(id, next);
+  await ctx.db.patch(id, {...next, recoveryReviewPending:undefined});
   // Roll a recurring deadline forward when this edit completes it.
   const wasComplete = before ? deriveStatus(before) === "complete" : false;
   const nowComplete = next.status === "complete";
@@ -271,7 +272,7 @@ export async function removePortable(ctx: PortableMutationCtx, { id }: { id: str
   await requireSocietyMembership(ctx, String(candidate.societyId));
   await getOwned(ctx, "deadlines", id, String(candidate.societyId));
   assertEditableDeadline(candidate);
-  await ctx.db.delete(id);
+  return recycle(ctx, "deadlines", candidate);
 }
 
 export async function backfillStatusPortable(

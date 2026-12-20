@@ -161,6 +161,7 @@ export const invoiceTables = {
   }).index("by_society", ["societyId"]).index("by_invoice", ["invoiceId"])
     .index("by_issuer_logo", ["issuerLogoStorageId"]),
   invoices: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     reopenedAtISO: v.optional(v.string()),
     issuedAtISO: v.optional(v.string()),
     issuerSnapshot: v.optional(invoiceIssuerSnapshotValidator),

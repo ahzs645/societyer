@@ -1,3 +1,5 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
+import { Archive, Trash2 } from "lucide-react";
 import { lastMeetingSync } from "../offline/meetingReviewStatus";
 import { meetingPreparationEnabled } from "../offline/config";
 import { MinutesPost } from "../features/meetings/components/MinutesPost";
@@ -308,6 +310,7 @@ function MeetingDetailWorkspace({ previewOnly }: { previewOnly: boolean }) {
   // Local and desktop workspaces draft with the on-device model when one is set up.
   const localDraft = useLocalMinutesDraft();
   const navigate = useNavigate();
+  const { moveRecords, archiveMeeting } = useRecycleRecords();
   const updateMeeting = usePermissionedMutation(api.meetings.update, can("meetings:write"));
   const markSourceReview = usePermissionedMutation(api.meetings.markSourceReview, can("meetings:write"));
   const setPackageReviewStatus = usePermissionedMutation(api.meetings.setPackageReviewStatus, can("meetings:write"));
@@ -2377,6 +2380,18 @@ function MeetingDetailWorkspace({ previewOnly }: { previewOnly: boolean }) {
                     },
                   ],
                 },
+                ...(canMeetingsWrite ? [{
+                  id: "recovery",
+                  items: [
+                    { id: "archive", label: meeting.archived ? "Unarchive meeting" : "Archive meeting", icon: <Archive size={12} />,
+                      onSelect: () => { void archiveMeeting(meeting._id, !meeting.archived); } },
+                    { id: "recycle", label: minutes?.approvedAt ? "Approved minutes protected" : "Move to Recycle Bin",
+                      disabled: !!minutes?.approvedAt, destructive: true, icon: <Trash2 size={12} />,
+                      onSelect: async () => {
+                        if (await moveRecords("meetings", [meeting._id], meeting.title)) navigate("/app/meetings", { replace: true });
+                      } },
+                  ],
+                }] : []),
                 ...(meeting.status === "Held"
                   ? [
                       {

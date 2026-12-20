@@ -3,6 +3,8 @@ import { internal } from "./_generated/api";
 
 const crons = cronJobs();
 
+crons.interval("expire eligible recycled records", { minutes: 15 }, internal.recycleBin.sweep, {});
+
 crons.hourly("purge expired Clerk second-factor proofs", { minuteUTC: 25 }, internal.workspaceMfa.purgeExpiredClerkSessions, {});
 
 // Clear sign-in throttle buckets that have long since refilled.

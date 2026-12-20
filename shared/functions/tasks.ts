@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 /**
  * PORTABLE FUNCTIONS: the tasks domain
  * (list / byCommittee / byGoal / byMeeting / create / update / remove).
@@ -23,7 +24,6 @@ import { assertTaskPosition } from "../taskPosition";
 import { isIsoDay, normalizeTaskRecurrence, type TaskRecurrence } from "../taskRecurrence";
 import { notifyTaskAssignees } from "./taskNotifications";
 import { createNextTaskOccurrence } from "./taskOccurrences";
-import { deleteTaskAttachments } from "./taskAttachments";
 
 /** The sub-tasks of a task (one level: sub-tasks have none of their own). */
 async function subtasksOf(ctx: PortableQueryCtx, taskId: string) {
@@ -328,7 +328,7 @@ export async function taskUpdate(
     next.completedByUserId = undefined;
     next.completionNote = undefined;
   }
-  await ctx.db.patch(id, next);
+  await ctx.db.patch(id, {...next, recoveryReviewPending:undefined});
   if (patch.responsibleUserIds) {
     await notifyTaskAssignees(ctx, { ...task, ...next }, task.responsibleUserIds ?? [], await principalUserId(ctx, candidate.societyId));
   }
@@ -349,19 +349,12 @@ export async function taskUpdate(
   }
 }
 
-export async function taskRemove(ctx: PortableMutationCtx, { id }: { id: string }): Promise<void> {
+export async function taskRemove(ctx: PortableMutationCtx, { id }: { id: string }) {
   const candidate = await ctx.db.get(id, "tasks");
   if (!candidate || typeof candidate.societyId !== "string") throw new Error("tasks not found.");
   await requireSocietyMembership(ctx, candidate.societyId);
   await getOwned(ctx, "tasks", id, candidate.societyId);
-  // A parent's sub-tasks go with it (the person confirmed the count first).
-  for (const child of await subtasksOf(ctx, id)) {
-    if (child.societyId !== candidate.societyId) continue;
-    await deleteTaskAttachments(ctx, String(child._id));
-    await ctx.db.delete(String(child._id));
-  }
-  await deleteTaskAttachments(ctx, id);
-  await ctx.db.delete(id);
+  return recycle(ctx, "tasks", candidate);
 }
 
 /** A rolling source action reuses the canonical task, scoped to its register. */

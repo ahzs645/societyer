@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 /**
  * PORTABLE FUNCTIONS: the grants domain (read-side queries + summary rollup +
  * the role-gated write/workflow surface).
@@ -454,6 +455,7 @@ async function collectGrantLinks(ctx: PortableQueryCtx, grantId: string, society
 function ledgerBlockers(links: Awaited<ReturnType<typeof collectGrantLinks>>): string[] {
   const parts: string[] = [];
   const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+  if (links.reports.some(row => row.submittedAtISO || row.status === "Submitted")) parts.push("submitted reports");
   if (links.ledger.length) parts.push(plural(links.ledger.length, "restricted-fund ledger entry", "restricted-fund ledger entries"));
   if (links.journalLines.length) parts.push(plural(links.journalLines.length, "journal line"));
   if (links.fundRestrictions.length) {
@@ -518,14 +520,8 @@ export async function removeGrantPortable(
       `"${grant.title}" cannot be deleted while ${blockers.join(", ")} reference it. Archive the grant instead to keep the financial history.`,
     );
   }
-  for (const report of links.reports) await ctx.db.delete(report._id);
-  for (const link of links.employeeLinks) await ctx.db.delete(link._id);
-  for (const application of links.applications) {
-    if (String(application.linkedGrantId ?? "") === id) await ctx.db.patch(application._id, { linkedGrantId: undefined });
-    if (String(application.grantId ?? "") === id) await ctx.db.patch(application._id, { grantId: undefined });
-  }
-  await ctx.db.delete(id);
-  return { deletedReports: links.reports.length, deletedEmployeeLinks: links.employeeLinks.length, unlinkedApplications: links.applications.length };
+  const entryId = await recycle(ctx, "grants", grant);
+  return { entryId, deletedReports: 0, deletedEmployeeLinks: 0, unlinkedApplications: 0 };
 }
 
 export async function upsertReportPortable(ctx: PortableMutationCtx, args: Record<string, any>) {
@@ -550,7 +546,7 @@ export async function upsertReportPortable(ctx: PortableMutationCtx, args: Recor
     rest.submittedByUserId = await principalUserId(ctx, args.societyId);
   }
   if (id) {
-    await ctx.db.patch(id, rest);
+    await ctx.db.patch(id, {...rest,recoveryReviewPending:undefined});
     return id;
   }
   return await ctx.db.insert("grantReports", rest);

@@ -217,7 +217,11 @@ const cMember = await t.run(async (ctx: any) => ctx.db.get(cMemberId));
 assert.equal(cMember.status, "Lapsed", "Convex member patched");
 await authedT.mutation(api.members.remove, { id: cMemberId });
 cList = await authedT.query(api.members.list, { societyId: seeded.societyId });
-assert.equal(cList.length, 0, "Convex member removed");
+assert.equal(cList.length, 1, "Convex preserves the member register");
+assert.equal(cList[0]._id, cMemberId);
+assert.equal(cList[0].status, "Inactive");
+assert.equal(cList[0].votingRights, false);
+assert.ok(cList[0].leftAt);
 
 // Local engines: the same CRUD sequence, identical observable behavior.
 async function localMembersCrud(db: TransactionalDb) {
@@ -232,11 +236,16 @@ async function localMembersCrud(db: TransactionalDb) {
   await rt.runMutation("members:update", { id, patch: { status: "Lapsed" } });
   assert.equal((await db.get(id))?.status, "Lapsed");
   await rt.runMutation("members:remove", { id });
-  assert.equal((await rt.runQuery<any[]>("members:list", { societyId: localSocietyId })).length, 0);
+  const archived = await rt.runQuery<any[]>("members:list", { societyId: localSocietyId });
+  assert.equal(archived.length, 1);
+  assert.equal(archived[0]._id, id);
+  assert.equal(archived[0].status, "Inactive");
+  assert.equal(archived[0].votingRights, false);
+  assert.ok(archived[0].leftAt);
 }
 await localMembersCrud(new MemoryDb());
 await localMembersCrud(new LocalStoreDb(new MemoryRowStore()));
-console.log("✓ members CRUD: real Convex == MemoryDb == LocalStoreDb (create/list/update/remove)");
+console.log("✓ members CRUD: real Convex == MemoryDb == LocalStoreDb (create/list/update/archive)");
 
 // === CAPABILITY bag: the converted notifications.sendDigest call-site ==========
 {

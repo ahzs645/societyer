@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { isLocalDataRuntime } from "../lib/staticRuntime";
 import { useDeploymentCapabilities } from "../components/DeploymentCapabilities";
 import { useMemo, useState } from "react";
@@ -140,6 +141,7 @@ export function WorkflowsPage() {
   const setupGovernanceN8nRecipes = useMutation(api.workflows.setupGovernanceN8nRecipes);
   const update = useMutation(api.workflows.update);
   const setStatus = useMutation(api.workflows.setStatus);
+  const { moveOne } = useRecycleRecords();
   const remove = useMutation(api.workflows.remove);
   const run = useAction(api.workflows.run);
   const actingUserId = useCurrentUserId() ?? undefined;
@@ -458,24 +460,19 @@ export function WorkflowsPage() {
                 </button>
                 <button
                   className="btn btn--ghost btn--sm btn--icon"
-                  aria-label={`Remove ${r.name}`}
+                  aria-label={`Move ${r.name} to Recycle Bin`}
                   disabled={!canManage}
                   onClick={async (e) => {
                     e.stopPropagation();
                     if (!canManage) return;
                     const approved = await confirm({
-                      title: "Remove workflow?",
-                      message: `"${r.name}" will be permanently removed. Past runs stay in the run history. To stop it from running without losing its setup, pause it instead.`,
-                      confirmLabel: "Remove workflow",
+                      title: "Move workflow to Recycle Bin?",
+                      message: `“${r.name}” will be paused, including after restoration. Workflows with past runs must be archived.`,
+                      confirmLabel: "Move to Recycle Bin",
                       tone: "danger",
                     });
                     if (!approved) return;
-                    try {
-                      await remove({ id: r._id });
-                      toast.success("Workflow removed");
-                    } catch (error: any) {
-                      toast.error("Could not remove workflow", error?.message);
-                    }
+                    await moveOne(() => remove({ id: r._id }));
                   }}
                 >
                   <Trash2 size={12} />

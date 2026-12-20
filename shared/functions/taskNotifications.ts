@@ -134,6 +134,7 @@ export async function scanTaskDueAlerts(
   ))).flat();
   let created = 0;
   for (const task of open) {
+    if (task.recoveryReviewPending) continue;
     if (task.societyId !== societyId || !isOpenOperationalTask(task) || !isIsoDay(task.dueDate)) continue;
     const dueDate = task.dueDate;
     const overdue = dueDate < today;
@@ -178,6 +179,7 @@ export async function weeklyTaskLine(
   for (const status of OPEN_TASK_STATUSES) {
     const rows = await ctx.db.query("tasks").withIndex("by_society_status", (q) => q.eq("societyId", societyId).eq("status", status)).collect();
     for (const task of rows) {
+      if (task.recoveryReviewPending) continue;
       if (!isOpenOperationalTask(task) || !isIsoDay(task.dueDate) || !userIdsOf(task.responsibleUserIds).includes(userId)) continue;
       if (task.dueDate < today) overdue++;
       else if (task.dueDate <= horizon) due++;

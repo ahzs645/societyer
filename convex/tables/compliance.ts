@@ -43,6 +43,8 @@ export const annualDeadlineEvidenceValidators = {
 
 export const complianceTables = {
   deadlines: defineTable({
+    recoveryReviewPending: v.optional(v.boolean()),
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     title: v.string(),
     description: v.optional(v.string()),

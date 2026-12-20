@@ -231,15 +231,15 @@ for (const { label, fixture, create, update, remove, read } of runtimes) {
   await update({ id: child, patch: { parentTaskId: parent } });
   const second = await create({ ...base, title: "Second child", parentTaskId: parent });
   // Deleting a parent takes its sub-tasks; other tasks stay.
-  await remove(parent);
-  assert.equal(await read(parent), null);
-  assert.equal(await read(child), null);
-  assert.equal(await read(second), null);
+  const group = await remove(parent);
+  assert.ok(group);
+  for (const id of [parent, child, second]) assert.equal((await read(id))?.recycleEntryId, group);
   assert.ok(await read(other));
   // Deleting a sub-task leaves its parent.
   const keeper = await create({ ...base, title: "Keeper" });
   const leaf = await create({ ...base, title: "Leaf", parentTaskId: keeper });
-  await remove(leaf);
+  const leafEntry = await remove(leaf);
+  assert.equal((await read(leaf))?.recycleEntryId, leafEntry);
   assert.ok(await read(keeper));
   ok(`${label}: sub-task depth, cycles, workspace isolation, history, cascade delete and separation`);
 

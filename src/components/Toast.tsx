@@ -213,6 +213,13 @@ function useStackExpansion(stackRef: RefObject<HTMLDivElement>, activeCount: num
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
     },
     onClick: (event: ReactMouseEvent<HTMLDivElement>) => {
+      // An action may navigate away while the pointer stays over the stack.
+      // Fold the remaining notices so they don't cover the destination.
+      if ((event.target as Element).closest(".toast__action")) {
+        setTapped(false);
+        setHovered(false);
+        return;
+      }
       if (lastPointerRef.current !== "touch") return;
       if ((event.target as Element).closest("button, a")) return;
       setTapped((open) => !open);

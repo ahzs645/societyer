@@ -189,7 +189,7 @@ export function TaskMoreMenu({ task, actions, tabIndex, order }: { task: TaskRec
           ...statusMenuSections(task, actions),
           {
             id: "danger",
-            items: [{ id: "delete", label: "Delete", icon: <Trash2 size={14} />, destructive: true, disabled: !actions.canManage, onSelect: () => void actions.remove(task) }],
+            items: [{ id: "delete", label: "Move to Recycle Bin", icon: <Trash2 size={14} />, destructive: true, disabled: !actions.canManage, onSelect: () => void actions.remove(task) }],
           },
         ]}
       />

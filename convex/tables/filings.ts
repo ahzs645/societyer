@@ -7,6 +7,8 @@ import { v } from "convex/values";
  */
 export const filingTables = {
   filings: defineTable({
+    recoveryReviewPending: v.optional(v.boolean()),
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     kind: v.string(),
     jurisdictionCode: v.optional(v.string()),

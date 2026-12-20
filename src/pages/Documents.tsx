@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { recordSaveShortcut } from "@/lib/dialogForm";
 import { useDirtyCloseGuard } from "@/hooks/useDirtyCloseGuard";
 import { useInterfaceMode } from "@/hooks/useInterfaceMode";
@@ -77,6 +78,7 @@ export function DocumentsPage() {
   const pendingImports = useOptionalQuery(api.importSessions.pendingByTarget, society && canReviewImports ? { societyId: society._id } : "skip");
   const create = useMutation(api.documents.create);
   const flag = useMutation(api.documents.flagForDeletion);
+  const { moved } = useRecycleRecords();
   const remove = useMutation(api.documents.remove);
   const getDownloadTarget = useAction(api.documentVersions.getDownloadTarget);
   const convex = useConvex();
@@ -293,19 +295,18 @@ export function DocumentsPage() {
 
   const deleteDocument = async (row: any) => {
     const ok = await confirm({
-      title: "Delete document?",
+      title: "Move document to Recycle Bin?",
       message: row.externalReference
-        ? `The Societyer record "${row.title}" will be permanently removed${row.linkedRecordCount ? `, and ${row.linkedRecordCount} linked record${row.linkedRecordCount === 1 ? "" : "s"} will lose this reference` : ""}. The file in its source service will remain.`
-        : `"${row.title}" will be permanently removed${row.linkedRecordCount ? `, and ${row.linkedRecordCount} linked record${row.linkedRecordCount === 1 ? "" : "s"} will lose this source` : ""}${documentHasFile(row) ? ". Its attached file metadata goes with it" : ""}.`,
-      confirmLabel: row.externalReference ? "Delete record" : "Delete",
+        ? `The Societyer record "${row.title}" will move to the Recycle Bin${row.linkedRecordCount ? `, and ${row.linkedRecordCount} linked record${row.linkedRecordCount === 1 ? "" : "s"} will lose this reference` : ""}. The file in its source service will remain.`
+        : `"${row.title}" will move to the Recycle Bin${row.linkedRecordCount ? `, and ${row.linkedRecordCount} linked record${row.linkedRecordCount === 1 ? "" : "s"} will lose this source` : ""}${documentHasFile(row) ? ". Its attached file metadata goes with it" : ""}.`,
+      confirmLabel: "Move to Recycle Bin",
       tone: "danger",
     });
     if (!ok) return;
     try {
-      await remove({ id: row._id });
-      toast.success("Document deleted");
+      await moved(await remove({ id: row._id }));
     } catch (error: any) {
-      toast.error("Could not delete document", error?.message ?? String(error));
+      toast.error("Could not move document", error?.message ?? String(error));
     }
   };
 
@@ -322,7 +323,7 @@ export function DocumentsPage() {
       id: "manage",
       items: [
         { id: "unlink", label: "Unlink…", icon: <Unlink size={14} />, disabled: !canEdit || Boolean(externalActions.busyDocumentId), onSelect: () => { void externalActions.unlink(row); } },
-        { id: "delete", label: "Delete record…", icon: <Trash2 size={14} />, disabled: !canEdit || Boolean(externalActions.busyDocumentId), destructive: true, onSelect: () => { void deleteDocument(row); } },
+        { id: "delete", label: "Move to Recycle Bin", icon: <Trash2 size={14} />, disabled: !canEdit || Boolean(externalActions.busyDocumentId), destructive: true, onSelect: () => { void deleteDocument(row); } },
       ],
     },
   ] : [
@@ -339,7 +340,7 @@ export function DocumentsPage() {
       id: "manage",
       items: [
         { id: "flag", label: row.flaggedForDeletion ? "Unflag for purge" : "Flag for purge", icon: <FlagIcon size={14} />, disabled: !canEdit, onSelect: () => { void flag({ id: row._id, flagged: !row.flaggedForDeletion }).catch((error: any) => toast.error("Could not update document flag", error?.message ?? String(error))); } },
-        { id: "delete", label: "Delete…", icon: <Trash2 size={14} />, destructive: true, disabled: !canEdit, onSelect: () => { void deleteDocument(row); } },
+        { id: "delete", label: "Move to Recycle Bin", icon: <Trash2 size={14} />, destructive: true, disabled: !canEdit, onSelect: () => { void deleteDocument(row); } },
       ],
     },
   ];

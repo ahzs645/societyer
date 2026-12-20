@@ -1,3 +1,4 @@
+import { recycleBinTables } from "./tables/recycleBin";
 import { businessEvidenceTables } from "./tables/businessEvidence";
 import { payrollRemittanceTables } from "./tables/payrollRemittance";
 import { payrollRoeWorkflowTables } from "./tables/payrollRoeWorkflow";
@@ -114,6 +115,7 @@ export default defineSchema({
   ...microsoftMeetingTables,
   ...workspaceTransferTables,
   ...workspaceDeletionTables,
+  ...recycleBinTables,
   ...procurementTables,
   ...procurementAnalyticsTables,
   ...taskAttachmentTables,

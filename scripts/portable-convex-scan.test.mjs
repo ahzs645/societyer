@@ -70,6 +70,14 @@ test("operator-only delegations and local demo variants retain hosted classifica
   assert.equal(demo.localRuntimeVariant.handler, "paperlessFns.recordConnectionTestPortable");
 });
 
+test("recovery sweep stays internal on Convex and workspace-scoped locally", () => {
+  const source = readFileSync(new URL("../convex/recycleBin.ts", import.meta.url), "utf8");
+  const sweep = scanModule(source, "recycleBin").find(fn => fn.name === "recycleBin:sweep");
+  assert.equal(sweep.kind, "internalMutation");
+  assert.equal(sweep.classification, "server-only");
+  assert.equal(sweep.localRuntimeVariant.handler, "binFns.expireLocal");
+});
+
 test("procurement status and analytical preparation remain hosted-only", () => {
   const expected = new Set(["procurementStatus:get", "procurementAnalytics:get", "procurementAnalytics:request"]);
   for (const module of ["procurementStatus", "procurementAnalytics"]) {

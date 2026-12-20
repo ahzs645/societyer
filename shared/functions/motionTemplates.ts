@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 /**
  * PORTABLE FUNCTIONS: the motion-templates domain (list / create / update /
  * remove).
@@ -185,5 +186,5 @@ export async function removePortable(ctx: PortableMutationCtx, { templateId }: {
   if (!candidate) return;
   await requireSocietyMembership(ctx, String(candidate.societyId));
   await getOwned(ctx, "motionTemplates", templateId, String(candidate.societyId));
-  await ctx.db.delete(templateId);
+  return recycle(ctx, "motionTemplates", candidate);
 }

@@ -283,10 +283,11 @@ await assert.rejects(m("agreements:terminate", { id: replacementId, terminatedAt
 await m("agreements:terminate", { id: replacementId, terminatedAtISO: today, reason: "Ended by mutual agreement" });
 assert.equal((await q("agreements:get", { id: replacementId })).agreement.effectiveStatus, "terminated");
 assert.ok(!deadlinesOf(replacementId).some((row) => row.status === "open"));
-// Delete clears the links of the chain.
-await m("agreements:remove", { id: replacementId });
-assert.equal(db.dump("agreements").some((row: any) => row._id === replacementId), false);
-assert.equal((db.dump("agreements") as any[]).find((row) => row._id === renewalId).supersededById, undefined, "the predecessor becomes current again");
+// A terminated replacement must keep the version chain intact.
+await assert.rejects(m("agreements:remove", { id: replacementId }),/Keep agreements/);
+assert.equal((db.dump("agreements") as any[]).find((row) => row._id === renewalId).supersededById, replacementId);
+const unused=await m("agreements:create",{societyId:"soc", title:"Unused draft", parties:leaseInput.parties,kind:"lease",status:"draft"});
+assert.ok(await m("agreements:remove",{id:unused}));
 
 /* ------------------------------- import bundle ------------------------------- */
 
@@ -361,9 +362,9 @@ const viewSource = await q("intake:provenanceForRecords", { societyId: "soc", ta
 assert.ok(viewSource.length > 0, "View source finds the converted agreement's provenance");
 const again = await m("agreements:convertGaps", { societyId: "soc" });
 assert.equal(again.created, 0, "conversion is idempotent");
-// Deleting a converted agreement reopens its gap.
-await m("agreements:remove", { id: fromGap._id });
-assert.equal((db.dump("representationGaps") as any[]).find((row) => row._id === "gap1").status, "open");
+// A converted agreement keeps its source history.
+await assert.rejects(m("agreements:remove", { id: fromGap._id }),/Keep agreements/);
+assert.equal((db.dump("representationGaps") as any[]).find((row) => row._id === "gap1").status, "resolved_native");
 const linked = await q("agreements:forRecord", { societyId: "soc", table: "grants", recordId: "grant1" });
 assert.ok(linked.length >= 2, "grant ↔ agreement links are listed on the grant");
 

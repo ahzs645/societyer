@@ -5,6 +5,7 @@ import { taskRecurrenceValidator } from "../validators/taskRecurrence";
 
 export const policyTables = {
   policies: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     policyName: v.string(),
     policyNumber: v.optional(v.string()),
@@ -142,6 +143,7 @@ export const policyTables = {
     .index("by_society_status", ["societyId", "status"]),
 
   goals: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     committeeId: v.optional(v.id("committees")),
     title: v.string(),
@@ -174,6 +176,8 @@ export const policyTables = {
     .index("by_committee", ["committeeId"]),
 
   tasks: defineTable({
+    recoveryReviewPending: v.optional(v.boolean()),
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     insurancePolicyId: v.optional(v.id("insurancePolicies")),
     insuranceRenewalKey: v.optional(v.string()),
     actionRegisterKey: v.optional(v.string()),

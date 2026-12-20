@@ -7,7 +7,8 @@ export const offlineMeetingTables = {
   offlineMeetingAggregates: defineTable({
     societyId: v.id("societies"), uuid: v.string(), revision: v.number(), mappings: v.string(),
     file: v.optional(v.string()), fileStorageId: v.optional(v.id("_storage")), updatedByUserId: v.id("users"),
-  }).index("by_society_uuid", ["societyId", "uuid"]),
+  })
+    .index("by_fileStorageId", ["fileStorageId"]).index("by_society_uuid", ["societyId", "uuid"]),
   offlineMeetingReceipts: defineTable({
     societyId: v.id("societies"), userId: v.id("users"), operationId: v.string(), payload: v.string(), result: v.string(),
   }).index("by_actor_operation", ["societyId", "userId", "operationId"]),

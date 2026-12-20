@@ -1,3 +1,4 @@
+import { activeRecordDb } from "./lib/activeRecords";
 import { authorizedAction, authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
 import { v } from "convex/values";
 import { query, mutation, action, internalMutation, internalAction, internalQuery } from "./_generated/server";
@@ -254,7 +255,7 @@ export const scanUpcoming = internalMutation({
     const societies = societyId
       ? [await ctx.db.get(societyId)]
       : await ctx.db.query("societies").collect();
-    const portable = await toPortableMutationCtx(ctx);
+    const portable = await toPortableMutationCtx({...ctx,db:activeRecordDb(ctx.db)});
     let created = 0;
     for (const s of societies) {
       // A workspace still being transferred in has no reachable members yet;
@@ -273,7 +274,7 @@ export const digestPlan = internalQuery({
   handler: async (ctx, { societyId, cadence }) => {
     const society = await ctx.db.get(societyId);
     if (!society) return { demo: false, recipients: [] };
-    const recipients = await buildDigestPlan(await toPortableQueryCtx(ctx), societyId, cadence);
+    const recipients = await buildDigestPlan(await toPortableQueryCtx({...ctx,db:activeRecordDb(ctx.db)}), societyId, cadence);
     return { demo: (society as any).demoMode === true, recipients };
   },
 });

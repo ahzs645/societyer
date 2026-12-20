@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 /**
  * Sub-tasks: one level of full tasks under a parent. The drawer section
  * adds, ticks, opens and deletes them straight away (they are their own
@@ -111,6 +112,7 @@ function TaskParentLink({ task, parent, canManage, onOpenTask }: { task: Doc<"ta
 function TaskSubtaskList({ societyId, parent, subtasks, canManage, onOpenTask }: { societyId: Id<"societies">; parent: Doc<"tasks">; subtasks: Doc<"tasks">[]; canManage: boolean; onOpenTask?: (id: string) => void }) {
   const create = usePermissionedMutation(api.tasks.create, canManage);
   const update = usePermissionedMutation(api.tasks.update, canManage);
+  const { moved } = useRecycleRecords();
   const remove = usePermissionedMutation(api.tasks.remove, canManage);
   const toast = useToast();
   const confirm = useConfirm();
@@ -149,12 +151,11 @@ function TaskSubtaskList({ societyId, parent, subtasks, canManage, onOpenTask }:
     }
   };
   const deleteSubtask = async (subtask: Doc<"tasks">) => {
-    if (!await confirm({ title: "Delete sub-task?", message: `"${subtask.title}" will be permanently removed.`, confirmLabel: "Delete", tone: "danger" })) return;
+    if (!await confirm({ title: "Move sub-task to Recycle Bin?", message: `"${subtask.title}" will move to the Recycle Bin.`, confirmLabel: "Move to Recycle Bin", tone: "danger" })) return;
     try {
-      await remove({ id: subtask._id });
-      toast.success("Sub-task deleted", subtask.title);
+      await moved(await remove({ id: subtask._id }));
     } catch (error) {
-      toast.error("Could not delete the sub-task", error instanceof Error ? error.message : "Please try again.");
+      toast.error("Could not move the sub-task", error instanceof Error ? error.message : "Please try again.");
     }
   };
 
@@ -189,7 +190,7 @@ function TaskSubtaskList({ societyId, parent, subtasks, canManage, onOpenTask }:
                 )}
                 <TaskDue dueDate={subtask.dueDate} status={subtask.status} />
                 {canManage && (
-                  <button type="button" className="task-icon-button task-subtasks__remove" aria-label={`Delete sub-task ${subtask.title}`} onClick={() => void deleteSubtask(subtask)}>
+                  <button type="button" className="task-icon-button task-subtasks__remove" aria-label={`Move sub-task ${subtask.title} to Recycle Bin`} onClick={() => void deleteSubtask(subtask)}>
                     <X size={12} />
                   </button>
                 )}

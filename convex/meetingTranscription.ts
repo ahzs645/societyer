@@ -24,7 +24,7 @@ async function human(ctx: QueryCtx | MutationCtx, societyId: Id<"societies">, se
 }
 async function meetingAccess(ctx: QueryCtx | MutationCtx, meetingId: Id<"meetings">, write = false) {
   const meeting = await ctx.db.get(meetingId);
-  if (!meeting) throw new Error("Meeting unavailable.");
+  if (!meeting || meeting.recycleEntryId) throw new Error("Meeting unavailable.");
   const actor = await human(ctx, meeting.societyId);
   if (write) await requirePermissionPortable(await toPortableQueryCtx(ctx), meeting.societyId, "meetings:write");
   return { meeting, actor };

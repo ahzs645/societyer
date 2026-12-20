@@ -104,6 +104,7 @@ export const peopleTables = {
     notes: v.optional(v.string()),
     createdAtISO: v.string(),
   })
+    .index("by_meeting", ["meetingId"])
     .index("by_society", ["societyId"])
     .index("by_society_date", ["societyId", "effectiveDate"]),
 

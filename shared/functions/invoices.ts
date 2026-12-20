@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 import { defaultInvoicePayments, cleanInvoicePaymentMethods, selectInvoicePaymentMethods, invoicePaymentText, type InvoiceReceivingMethod } from "../invoicePaymentMethods";
 import { requireFinancePermission } from "./financeAccess";
 import { invoiceDraftReopenBlocker } from "../invoiceDraftCorrection";
@@ -200,10 +201,15 @@ function settingsView(row: Row | null, invoices: Row[]) {
 }
 
 /** Allocate the next number and remember it, creating the settings row on first use. */
+async function reservedInvoiceSequence(ctx: PortableQueryCtx, societyId: string) {
+  const reserved = await ctx.db.query("recycleEntries").withIndex("by_invoice_sequence", q => q.eq("societyId", societyId).gt("invoiceSequence", 0)).order("desc").first();
+  return Number(reserved?.invoiceSequence) || 0;
+}
+
 async function allocateNumber(ctx: PortableMutationCtx, societyId: string) {
   const [settings, invoices] = await Promise.all([loadSettings(ctx, societyId), loadInvoices(ctx, societyId)]);
   const prefix = normalizeInvoicePrefix(settings?.prefix);
-  const sequence = nextInvoiceSequence(invoices, settings?.nextNumber);
+  const sequence = Math.max(nextInvoiceSequence(invoices, settings?.nextNumber), 1 + await reservedInvoiceSequence(ctx, societyId));
   if (settings) await ctx.db.patch(settings._id, { nextNumber: sequence + 1, updatedAtISO: nowISO() });
   else await ctx.db.insert("invoiceSettings", { societyId, prefix, nextNumber: sequence + 1, defaultTerms: DEFAULT_TERMS, updatedAtISO: nowISO() });
   return { sequence, number: formatInvoiceNumber(prefix, sequence) };
@@ -1567,13 +1573,8 @@ export async function removePortable(ctx: PortableMutationCtx, { id }: { id: str
   const row = await requireOwnedRow<Row>(ctx, "invoices", id);
   if (row.status !== "draft" || (row.payments ?? []).length || row.issuerSnapshot || row.issuerTaxRegistrationsSnapshot || row.reopenedAtISO) throw new Error("Only unpaid drafts that have not been prepared can be deleted. Void an issued or prepared invoice instead.");
   if (await ctx.db.query("invoiceDocumentRevisions").withIndex("by_invoice", q => q.eq("invoiceId", id)).first()) throw new Error("This invoice has a retained previous version. Void it instead of deleting it.");
-  await ctx.db.delete(id);
-  // A draft converted from a quote: release the quote so it can be converted again or revised.
-  const quotes = await ctx.db.query<Row>("billingQuotes").withIndex("by_converted_invoice", (q) => q.eq("convertedInvoiceId", id)).take(10);
-  for (const quote of quotes.filter((candidate) => candidate.societyId === row.societyId)) {
-    const at = nowISO();
-    await ctx.db.patch(quote._id, { convertedInvoiceId: undefined, updatedAtISO: at, timeline: [...(quote.timeline ?? []), { atISO: at, actorUserId: await principalUserId(ctx, row.societyId), action: "Converted draft invoice deleted" }] });
-  }
+  const entryId = await recycle(ctx, "invoices", row);
+  return entryId;
 }
 
 /** A money-in bank line this invoice may link: this workspace's, not linked to another payment, not matched elsewhere. */
@@ -2319,7 +2320,7 @@ export async function saveSettingsPortable(
 ) {
   await requireSocietyMembership(ctx, args.societyId);
   const [settings, invoices] = await Promise.all([loadSettings(ctx, args.societyId), loadInvoices(ctx, args.societyId)]);
-  const highest = invoices.reduce((max, invoice) => Math.max(max, Number(invoice.sequence) || 0), 0);
+  const highest = invoices.reduce((max, invoice) => Math.max(max, Number(invoice.sequence) || 0), await reservedInvoiceSequence(ctx, args.societyId));
   const nextNumber = Math.floor(Number(args.nextNumber));
   if (!Number.isFinite(nextNumber) || nextNumber < 1) throw new Error("The next number must be 1 or more.");
   if (nextNumber <= highest) throw new Error(`The next number must be above ${highest}, the highest number already used.`);

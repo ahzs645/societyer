@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 /**
  * PORTABLE FUNCTIONS: the volunteers domain (the pure `ctx.db` handlers).
  *
@@ -292,26 +293,7 @@ export async function removeVolunteerPortable(
     required: "Director",
   });
   await getOwned(ctx, "volunteers", id, String(volunteer.societyId));
-  const screenings = await ctx.db
-    .query("volunteerScreenings")
-    .withIndex("by_volunteer", (q) => q.eq("volunteerId", id))
-    .collect();
-  for (const screening of screenings) {
-    await ctx.db.delete(screening._id);
-  }
-  if (volunteer.publicApplicationId) {
-    await getOwned(
-      ctx,
-      "volunteerApplications",
-      volunteer.publicApplicationId,
-      String(volunteer.societyId),
-    );
-    await ctx.db.patch(volunteer.publicApplicationId, {
-      linkedVolunteerId: undefined,
-      status: "Approved",
-    });
-  }
-  await ctx.db.delete(id);
+  return recycle(ctx,"volunteers",volunteer);
 }
 
 export async function upsertScreeningPortable(
@@ -377,5 +359,5 @@ export async function removeScreeningPortable(
     required: "Director",
   });
   await getOwned(ctx, "volunteerScreenings", id, String(screening.societyId));
-  await ctx.db.delete(id);
+  return recycle(ctx,"volunteerScreenings",screening);
 }

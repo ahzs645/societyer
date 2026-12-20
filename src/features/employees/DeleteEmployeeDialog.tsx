@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -30,6 +31,7 @@ export function DeleteEmployeeDialog({
 }) {
   const toast = useToast();
   const history = useQuery(api.employees.payrollHistory, employee ? { id: employee._id } : "skip") as History;
+  const { moveOne } = useRecycleRecords();
   const remove = usePermissionedMutation(api.employees.remove, canWrite);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -44,8 +46,7 @@ export function DeleteEmployeeDialog({
     setBusy(true);
     setError("");
     try {
-      await remove({ id: employee._id });
-      toast.success("Employee deleted", `${employee.name} was removed.`);
+      if (!await moveOne(() => remove({ id: employee._id }))) return;
       close();
     } catch (cause) {
       setError(errorText(cause));
@@ -58,7 +59,7 @@ export function DeleteEmployeeDialog({
       open
       onClose={close}
       size="sm"
-      title={kept ? `${employee.name} can't be deleted` : `Delete ${employee.name}?`}
+      title={kept ? `${employee.name} can't be deleted` : `Move ${employee.name} to Recycle Bin?`}
       footer={
         kept ? (
           <>
@@ -71,7 +72,7 @@ export function DeleteEmployeeDialog({
           <>
             <button type="button" className="btn" onClick={close}>Cancel</button>
             <button type="button" className="btn btn--danger" disabled={!canWrite || busy || loading || history === null} onClick={() => void confirmDelete()}>
-              {busy ? "Deleting…" : "Delete"}
+              {busy ? "Moving…" : "Move to Recycle Bin"}
             </button>
           </>
         )
@@ -89,7 +90,7 @@ export function DeleteEmployeeDialog({
             <p>End their employment instead. That records their last day, leaves them out of new pay runs and keeps everything on file.</p>
           </>
         ) : (
-          <p>They have no pay runs, pay statements or other payroll records, so they can be deleted. This can't be undone.</p>
+          <p>No payroll history was found. You can restore this entry from the Recycle Bin.</p>
         )}
         {error && <p role="alert" className="end-employment__error">{error}</p>}
       </div>

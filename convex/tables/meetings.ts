@@ -13,6 +13,8 @@ import { v } from "convex/values";
 
 export const meetingTables = {
   meetings: defineTable({
+    recoveryReviewPending: v.optional(v.boolean()),
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     // Internal replay receipt for the atomic next-meeting scheduling command.
     followUpRequestId: v.optional(v.string()),
@@ -38,6 +40,7 @@ export const meetingTables = {
     quorumRuleEffectiveFromISO: v.optional(v.string()),
     quorumSourceLabel: v.optional(v.string()),
     quorumComputedAtISO: v.optional(v.string()),
+    archived: v.optional(v.boolean()),
     status: v.string(),
     attendeeIds: v.array(v.string()),
     // Deprecated: legacy stored agenda blob removed in 9bdf80b. Kept here as an
@@ -62,12 +65,14 @@ export const meetingTables = {
     notesDraft: v.optional(meetingNotesDraftValidator),
     noteActionItems: v.optional(v.array(meetingNoteActionItemValidator)),
   })
+    .index("by_follow_up_source", ["followUpSourceMeetingId"])
     .index("by_society", ["societyId"])
     .index("by_society_date", ["societyId", "scheduledAt"])
     .index("by_society_follow_up_request", ["societyId", "followUpRequestId"])
     .index("by_committee", ["committeeId"]),
 
   meetingTemplates: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     name: v.string(),
     description: v.optional(v.string()),
@@ -95,6 +100,7 @@ export const meetingTables = {
     .index("by_society_default", ["societyId", "isDefault"]),
 
   minutes: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     consentItems: v.optional(v.array(v.any())),
     conditionalDecisions: v.optional(v.array(v.any())),
     decisionRequirements: v.optional(v.array(v.any())),
@@ -308,10 +314,12 @@ export const meetingTables = {
     sourceReviewedByUserId: v.optional(v.id("users")),
     draftTranscript: v.optional(v.string()),
   })
+    .index("by_approval_meeting", ["approvedInMeetingId"])
     .index("by_society", ["societyId"])
     .index("by_meeting", ["meetingId"]),
 
   meetingAttendanceRecords: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     directoryPersonId:v.optional(v.id("peopleDirectory")),
     identityReviewStatus:v.optional(v.string()),
     societyId: v.id("societies"),

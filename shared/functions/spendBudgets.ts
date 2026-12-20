@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 /**
  * PORTABLE FUNCTIONS: committee spend budgets.
  *
@@ -413,5 +414,5 @@ export async function removePortable(ctx: PortableMutationCtx, { id }: { id: str
   if (transactions.some((txn) => String(txn.spendBudgetId ?? "") === String(id))) {
     throw new Error("Bank transactions are charged to this budget. Archive it instead so their history stays.");
   }
-  await ctx.db.delete(id);
+  return recycle(ctx, "spendBudgets", budget);
 }
