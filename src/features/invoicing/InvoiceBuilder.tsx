@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { useInterfaceMode } from "@/hooks/useInterfaceMode";
 import { InfoPopover } from "@/components/InfoPopover";
 import { Tabs } from "@/components/primitives";
@@ -177,6 +178,7 @@ export function InvoiceBuilder({ workspace, invoice, prefill, societyId, logoUrl
   const upsert = useMutation(api.invoices.upsert);
   const issue = useMutation(api.invoices.issue);
   const duplicate = useMutation(api.invoices.duplicate);
+  const { moved } = useRecycleRecords();
   const remove = useMutation(api.invoices.remove);
   const upsertSeries = useMutation(api.invoices.upsertSeries);
   const upsertCounterparty = useMutation(api.accounting.upsertCounterparty);
@@ -451,11 +453,10 @@ export function InvoiceBuilder({ workspace, invoice, prefill, societyId, logoUrl
 
   const doDelete = async () => {
     if (!invoice) return;
-    const ok = await confirm({ title: `Delete draft ${invoice.number}?`, message: "The draft is removed and its number is not reused.", confirmLabel: "Delete draft", tone: "danger" });
+    const ok = await confirm({ title: `Move draft ${invoice.number} to Recycle Bin?`, message: "You can restore the draft with its original number if still available.", confirmLabel: "Move to Recycle Bin", tone: "danger" });
     if (!ok) return;
     try {
-      await remove({ id: invoice._id as any });
-      toast.success("Draft deleted");
+      await moved(await remove({ id: invoice._id as any }));
       onClose();
     } catch (err: any) {
       toast.error("Could not delete", err?.message);
@@ -550,7 +551,7 @@ export function InvoiceBuilder({ workspace, invoice, prefill, societyId, logoUrl
                     : []),
                   ...(invoice ? [{ id: "duplicate", label: "Duplicate", icon: <Copy size={14} />, disabled: working || !canWrite, onSelect: () => void doDuplicate() }] : []),
                   ...(invoice?.lifecycle === "draft" && !documentLocked && !invoice.reopenedAtISO && !invoice.payments.length
-                    ? [{ id: "delete", label: "Delete draft", icon: <Trash2 size={14} />, destructive: true, disabled: working || !canWrite, onSelect: () => void doDelete() }]
+                    ? [{ id: "delete", label: "Move to Recycle Bin", icon: <Trash2 size={14} />, destructive: true, disabled: working || !canWrite, onSelect: () => void doDelete() }]
                     : []),
                 ],
               },

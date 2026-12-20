@@ -1,3 +1,5 @@
+import { activeRecords } from "../functions/activeRecords";
+import { needsRecoveryRows } from "../recordRecovery";
 /**
  * PORTABLE FUNCTION DEFINITIONS + LOCAL RUNTIME.
  *
@@ -319,6 +321,7 @@ export class PortableRuntime {
     if (def.kind !== "query") throw new Error(`${name} is a ${def.kind}, not a query`);
     this.accessHook(def, principal);
     const ctx = this.queryCtx(principal, db);
+    if (def.applicationPolicy && !needsRecoveryRows(name)) ctx.db = activeRecords(ctx.db);
     if (def.applicationPolicy) await requireFunctionAction(ctx, def.name, def.kind, args);
     return def.handler(ctx, args) as Promise<Result>;
   }
@@ -333,6 +336,7 @@ export class PortableRuntime {
     if (def.kind !== "mutation") throw new Error(`${name} is a ${def.kind}, not a mutation`);
     this.accessHook(def, principal);
     const ctx = this.mutationCtx(principal);
+    if (def.applicationPolicy && !needsRecoveryRows(name)) ctx.db = activeRecords(ctx.db);
     if (def.applicationPolicy) await requireFunctionAction(ctx, def.name, def.kind, args);
     return def.handler(ctx, args) as Promise<Result>;
   }
@@ -377,6 +381,7 @@ export class PortableRuntime {
     this.accessHook(def, principal);
     return this.db.transaction(async () => {
       const ctx = this.mutationCtx(principal);
+      if (def.applicationPolicy && !needsRecoveryRows(name)) ctx.db = activeRecords(ctx.db);
       if (def.applicationPolicy) await requireFunctionAction(ctx, def.name, def.kind, args);
       return def.handler(ctx, args);
     }) as Promise<Result>;

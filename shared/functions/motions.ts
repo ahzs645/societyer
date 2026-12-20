@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 /**
  * PORTABLE FUNCTIONS: the first-class motions domain
  * (list / listForMinutes / listForMeeting / backlog /
@@ -265,7 +266,6 @@ export async function recordVotePortable(
 }
 
 export async function removePortable(ctx: PortableMutationCtx, { motionId }: { motionId: string }) {
-  await requireOwnedRow(ctx, "motions", motionId);
-  await ctx.db.delete(motionId);
-  return null;
+  const row = await requireOwnedRow(ctx,"motions",motionId);
+  return recycle(ctx,"motions",row);
 }

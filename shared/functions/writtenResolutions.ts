@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 /** Portable, tenant-scoped records of circulated resolutions and consent evidence. */
 import type { PortableMutationCtx, PortableQueryCtx } from "../portable/ctx";
 import { getOwned, requireOwnedRow, requireSocietyMembership } from "./access";
@@ -355,5 +356,5 @@ export async function markFailedPortable(ctx: PortableMutationCtx, { id, note }:
 export async function removePortable(ctx: PortableMutationCtx, { id }: { id: string }) {
   const row = await requireOwnedRow(ctx, "writtenResolutions", id);
   if (row.signatures?.length) throw new Error("Keep resolutions with consent evidence in the minute book. Record a correction or superseding decision instead.");
-  await ctx.db.delete(id);
+  return recycle(ctx,"writtenResolutions",row);
 }

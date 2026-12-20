@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { useFinancePermissions } from "@/hooks/useFinancePermissions";
 import { CreateMenu } from "../components/CreateMenu";
 import { useMemo, useRef, useState } from "react";
@@ -89,6 +90,7 @@ export function InventoryPage() {
   const reconcileCount = useMutation(api.inventoryHub.postCountVarianceAdjustments);
   const importOpenBoxes = useMutation(api.inventoryHub.importOpenBoxesSnapshot);
   const upsertItem = useMutation(api.inventoryHub.upsertItem);
+  const { moveOne } = useRecycleRecords();
   const deleteItem = useMutation(api.inventoryHub.deleteItem);
   const upsertLocation = useMutation(api.inventoryHub.upsertLocation);
   const deleteLocation = useMutation(api.inventoryHub.deleteLocation);
@@ -333,18 +335,13 @@ export function InventoryPage() {
 
   const removeItem = async (item: any) => {
     const ok = await confirm({
-      title: `Delete ${item.name}?`,
+      title: `Move ${item.name} to Recycle Bin?`,
       message: "Items with stock movement history can't be deleted — archive them instead. This only removes items that were never used.",
-      confirmLabel: "Delete item",
+      confirmLabel: "Move to Recycle Bin",
       tone: "danger",
     });
     if (!ok) return;
-    try {
-      await deleteItem({ id: item._id });
-      toast.success("Item deleted");
-    } catch (error: any) {
-      toast.error(error?.message ?? "Could not delete item");
-    }
+    await moveOne(() => deleteItem({ id: item._id }));
   };
 
   const archiveItem = async (item: any) => {
@@ -474,7 +471,7 @@ export function InventoryPage() {
     const ok = await confirm({
       title: "Delete this lot/serial?",
       message: "Lots referenced by stock movements can't be deleted.",
-      confirmLabel: "Delete",
+      confirmLabel: "Move to Recycle Bin",
       tone: "danger",
     });
     if (!ok) return;

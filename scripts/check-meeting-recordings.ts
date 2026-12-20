@@ -55,7 +55,8 @@ await assert.rejects(() => client.mutation("meetingRecordings:setPreference", { 
 await client.mutation("meetingRecordings:setPreference", { societyId, preference: "transcripts_only" });
 await assert.rejects(() => client.mutation("meetingRecordings:attach", local), /transcripts only/);
 assert.equal((await client.query("meetingRecordings:list", { meetingId: "m_rec" }) as any[]).length, 1, "existing recordings stay after switching to transcripts only");
-assert.deepEqual(await client.mutation("meetingRecordings:remove", { id: attached.id }), { provider: "local-filesystem", storageKey: local.storageKey });
+const recordEntry=await client.mutation("meetingRecordings:remove", { id: attached.id });
+assert.ok(recordEntry);
 assert.equal((await client.query("meetingRecordings:list", { meetingId: "m_rec" }) as any[]).length, 0);
 console.log("✓ local runtime: attach a desktop file, validation, transcripts only refuses new recordings, remove");
 
@@ -119,16 +120,19 @@ await assert.rejects(() => owner.mutation(api.meetingRecordings.generateUploadUr
 await owner.mutation(api.meetingRecordings.remove, { id: listed[0].id });
 const after = await t.run(async (ctx) => ({
   rows: await ctx.db.query("meetingRecordings").collect(),
-  blob: await ctx.storage.get(ids.storageId),
+  blob: !!(await ctx.storage.get(ids.storageId)),
   claims: await ctx.db.query("storageOwnership").withIndex("by_storage", (q) => q.eq("storageId", ids.storageId)).collect(),
 }));
-assert.equal(after.rows.length, 0);
-assert.equal(after.blob, null, "the blob is deleted with the recording");
-assert.equal(after.claims.length, 0, "and its workspace claim");
+assert.equal(after.rows.length, 1);
+assert.ok(after.rows[0].recycleEntryId);
+assert.ok(after.blob, "the recording stays recoverable");
+assert.equal(after.claims.length, 1);
+assert.deepEqual(await owner.query(api.meetingRecordings.list, {meetingId}),[]);
+
 // A SharePoint workspace that keeps transcripts only: source files still take transcripts, never recordings.
 await t.run((ctx) => ctx.db.insert("workspaceStoragePolicies", { societyId: hostedSocietyId, nativeUploads: "disabled", documentVersionProvider: "sharepoint", reason: "test", updatedAtISO: "2026-01-01T00:00:00Z" }));
 assert.deepEqual((await owner.query(api.meetingRecordings.settings, { societyId: hostedSocietyId })).policy, { nativeUploads: false, documentVersionProvider: "sharepoint" });
 const allocate = (fileName: string) => owner.mutation(internal.meetingSources.allocate, { meetingId, fileName, size: 10, fingerprint: "a".repeat(64), nonce: "00000000-0000-0000-0000-000000000000" });
 await assert.rejects(() => allocate("call2.mp3"), /keeps transcripts only/, "SharePoint refuses recordings when the workspace keeps transcripts only");
 assert.ok(await allocate("call2.vtt"), "transcript files are still accepted");
-console.log("✓ hosted: settings, editors only, blob size and ownership from storage, transcripts only refuses uploads, remove deletes the blob, SharePoint refuses recordings too");
+console.log("✓ hosted: settings, editors only, blob size and ownership from storage, transcripts only refuses uploads, the bin retains the blob, SharePoint refuses recordings too");

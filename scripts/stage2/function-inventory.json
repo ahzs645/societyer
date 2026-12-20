@@ -9152,6 +9152,28 @@
     ]
   },
   {
+    "key": "convex:directors:endTerms",
+    "surface": "convex",
+    "name": "directors:endTerms",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/directors.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "ids",
+        "table": "directors",
+        "array": true,
+        "optional": false
+      }
+    ]
+  },
+  {
     "key": "convex:directors:list",
     "surface": "convex",
     "name": "directors:list",
@@ -31008,6 +31030,103 @@
     ]
   },
   {
+    "key": "convex:recycleBin:configure",
+    "surface": "convex",
+    "name": "recycleBin:configure",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/recycleBin.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:recycleBin:expire",
+    "surface": "convex",
+    "name": "recycleBin:expire",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/recycleBin.ts",
+    "idArguments": [
+      {
+        "path": "id",
+        "table": "recycleEntries",
+        "array": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "key": "convex:recycleBin:hold",
+    "surface": "convex",
+    "name": "recycleBin:hold",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/recycleBin.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:recycleBin:list",
+    "surface": "convex",
+    "name": "recycleBin:list",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/recycleBin.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:recycleBin:move",
+    "surface": "convex",
+    "name": "recycleBin:move",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/recycleBin.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:recycleBin:policy",
+    "surface": "convex",
+    "name": "recycleBin:policy",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/recycleBin.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:recycleBin:preview",
+    "surface": "convex",
+    "name": "recycleBin:preview",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "convex/recycleBin.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:recycleBin:purge",
+    "surface": "convex",
+    "name": "recycleBin:purge",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/recycleBin.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:recycleBin:restore",
+    "surface": "convex",
+    "name": "recycleBin:restore",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "convex/recycleBin.ts",
+    "idArguments": []
+  },
+  {
+    "key": "convex:recycleBin:sweep",
+    "surface": "convex",
+    "name": "recycleBin:sweep",
+    "kind": "mutation",
+    "access": "service",
+    "source": "convex/recycleBin.ts",
+    "idArguments": []
+  },
+  {
     "key": "convex:registerHistory:addressesAsOf",
     "surface": "convex",
     "name": "registerHistory:addressesAsOf",
@@ -45465,6 +45584,28 @@
         "table": "members",
         "array": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "key": "portable:directors:endTerms",
+    "surface": "portable",
+    "name": "directors:endTerms",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": [
+      {
+        "path": "societyId",
+        "table": "societies",
+        "array": false,
+        "optional": false
+      },
+      {
+        "path": "ids",
+        "table": "directors",
+        "array": true,
+        "optional": false
       }
     ]
   },
@@ -62911,6 +63052,87 @@
         "optional": false
       }
     ]
+  },
+  {
+    "key": "portable:recycleBin:configure",
+    "surface": "portable",
+    "name": "recycleBin:configure",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:recycleBin:expireLocal",
+    "surface": "portable",
+    "name": "recycleBin:expireLocal",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:recycleBin:hold",
+    "surface": "portable",
+    "name": "recycleBin:hold",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:recycleBin:list",
+    "surface": "portable",
+    "name": "recycleBin:list",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:recycleBin:move",
+    "surface": "portable",
+    "name": "recycleBin:move",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:recycleBin:policy",
+    "surface": "portable",
+    "name": "recycleBin:policy",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:recycleBin:preview",
+    "surface": "portable",
+    "name": "recycleBin:preview",
+    "kind": "query",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:recycleBin:purge",
+    "surface": "portable",
+    "name": "recycleBin:purge",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
+  },
+  {
+    "key": "portable:recycleBin:restore",
+    "surface": "portable",
+    "name": "recycleBin:restore",
+    "kind": "mutation",
+    "access": "authenticated",
+    "source": "shared/functions/registry.ts",
+    "idArguments": []
   },
   {
     "key": "portable:registerHistory:addressesAsOf",

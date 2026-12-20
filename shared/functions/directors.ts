@@ -203,7 +203,22 @@ export async function directorUpdate(ctx: PortableMutationCtx, { id, patch }: { 
 
 export async function directorRemove(ctx: PortableMutationCtx, { id }: { id: string }): Promise<void> {
   await requireOwnedRow(ctx, "directors", id);
-  await ctx.db.delete(id);
+  throw new Error("The director register keeps term history. Record a resignation or removal date instead.");
+}
+
+export async function endTerms(ctx: PortableMutationCtx, {societyId, ids, termEnd, status}: {
+  societyId:string; ids:string[]; termEnd:string; status:"Resigned"|"Removed";
+}) {
+  await requirePermissionPortable(ctx, societyId, "directors:write");
+  if (!Array.isArray(ids) || !ids.length || ids.length > 50 || new Set(ids).size !== ids.length) throw new Error("Select up to 50 directors.");
+  if (!exactDay(termEnd) || termEnd > todayDateOnly() || !["Resigned","Removed"].includes(status)) {
+    throw new Error("Choose the day the term ended and how the director left office.");
+  }
+  for (const id of ids) {
+    const row = await getOwned(ctx, "directors", id, societyId);
+    if (row.status !== "Active" || termEnd < row.termStart) throw new Error("Check each director’s current status and term start.");
+    await directorUpdate(ctx, {id, patch: {status,termEnd}});
+  }
 }
 
 type PositionEditArgs = { societyId: string; id: string; row: Record<string, any>; position: string };

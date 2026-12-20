@@ -68,6 +68,7 @@ export const assetTables = {
     createdAtISO: v.string(),
     updatedAtISO: v.string(),
   })
+    .index("by_imageStorageId", ["imageStorageId"])
     .index("by_society", ["societyId"])
     .index("by_society_tag", ["societyId", "assetTag"])
     .index("by_society_status", ["societyId", "status"])

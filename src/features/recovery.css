@@ -1,0 +1,96 @@
+.recovery {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.recovery .card__head {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.recovery .card__head .btn {
+  margin-inline-start: auto;
+}
+.recovery-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.recovery-row,
+.recovery-check,
+.recovery-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.recovery-row {
+  flex-wrap: wrap;
+}
+.recovery-row > .input {
+  flex: 1 1 120px;
+  width: auto;
+  min-width: 0;
+}
+.recovery-row > strong {
+  flex: 1 1 9rem;
+}
+.recovery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 4px 12px;
+}
+.recovery-check,
+.recovery summary {
+  min-height: 32px;
+  cursor: pointer;
+  align-content: center;
+}
+.recovery-check input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.recovery-item {
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+  gap: 12px;
+}
+.recovery-info {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+}
+.recovery-item small {
+  line-height: 1.45;
+}
+.recovery .recovery-search {
+  flex: 3 1 180px;
+}
+.recovery .recovery-action {
+  margin-inline-start: auto;
+}
+.recovery-empty {
+  padding: 32px 0;
+  text-align: center;
+}
+@media (max-width: 700px) {
+  .recovery-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px 10px;
+  }
+  .recovery-item .recovery-row {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+  .recovery-check,
+  .recovery summary,
+  .recovery .btn,
+  .recovery .input {
+    min-height: 44px;
+  }
+  .recovery-check input {
+    width: 18px;
+    height: 18px;
+  }
+}

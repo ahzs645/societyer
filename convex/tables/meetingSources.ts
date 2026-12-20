@@ -3,6 +3,7 @@ import { v } from "convex/values";
 
 export const meetingSourceTables = {
   meetingSources: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"), meetingId: v.id("meetings"), actorId: v.id("users"),
     fileName: v.string(), size: v.number(), kind: v.string(), fingerprint: v.string(),
     status: v.string(), offset: v.number(), createdAt: v.number(),
@@ -18,6 +19,7 @@ export const meetingSourceTables = {
   // Recordings kept in workspace file storage (hosted native storage, or the
   // desktop app's disk). SharePoint recordings stay in meetingSources.
   meetingRecordings: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     meetingId: v.id("meetings"),
     fileName: v.string(),
@@ -29,11 +31,12 @@ export const meetingSourceTables = {
     sha256: v.optional(v.string()),
     uploadedByUserId: v.optional(v.id("users")),
     createdAtISO: v.string(),
-  }).index("by_meeting", ["meetingId"]).index("by_society", ["societyId"]),
+  }).index("by_meeting", ["meetingId"]).index("by_society", ["societyId"]).index("by_storage_key", ["storageKey"]),
   // A person's own notes on a meeting (shared/functions/meetingPersonalNotes.ts):
   // private until shared. userId is a string: local workspaces have an owner
   // with no users row.
   meetingPersonalNotes: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     meetingId: v.id("meetings"),
     userId: v.string(),

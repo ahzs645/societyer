@@ -17,6 +17,7 @@ import { hasApplicablePrivacyLaw } from "../../shared/privacyRuleProfiles";
 import {
   AlertTriangle,
   Archive,
+  Trash2,
   ArrowDownToLine,
   ArrowLeftRight,
   Repeat,
@@ -456,6 +457,7 @@ export const ROUTE_IDENTITY: Record<string, RouteIdentity> = {
   "/app/custom-fields": { icon: Sliders, group: "administration", label: "Custom fields" },
   "/app/imports": { icon: FileJson, group: "administration", label: "Import sessions" },
   "/app/intake": { icon: Sparkles, group: "administration", label: "AI intake" },
+  "/app/recycle-bin": { icon: Trash2, group: "administration", label: "Recycle Bin" },
   "/app/settings": { icon: Settings, group: "administration", label: "Settings" },
   "/app/settings/api-keys": { icon: KeyRound, group: "administration", label: "API keys" },
   "/app/webhooks": { icon: Webhook, group: "administration", label: "Webhooks" },

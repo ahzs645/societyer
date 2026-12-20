@@ -1,3 +1,4 @@
+import * as binFns from "./recycleBin";
 import * as businessEvidenceFns from "./businessEvidence";
 import * as journalNumberReportsFns from "./journalNumberReports";
 import * as personHistoryFns from './personHistory';
@@ -782,7 +783,40 @@ const JOURNAL_NUMBER_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "transactionRules:startJournalNumberBackfill", handler: transactionJobsFns.startJournalNumberBackfillPortable }),
 ];
 
+const REGISTER_FUNCTIONS: PortableFunctionDef[] = [
+  // Members domain (CRUD).
+  definePortableQuery({ name: "members:list", handler: membersList }),
+  definePortableQuery({ name: "members:get", handler: memberGet }),
+  definePortableMutation({ name: "members:create", handler: memberCreate }),
+  definePortableMutation({ name: "members:importMember", handler: membersFns.memberImport }),
+  definePortableMutation({ name: "members:update", handler: memberUpdate }),
+  definePortableMutation({ name: "members:remove", handler: memberRemove }),
+
+  // directors
+  definePortableQuery({ name: "directors:list", handler: directorsFns.directorsList }),
+  definePortableMutation({ name: "directors:create", handler: directorsFns.directorCreate }),
+  definePortableMutation({ name: "directors:update", handler: directorsFns.directorUpdate }),
+  definePortableMutation({ name: "directors:endTerms", handler: directorsFns.endTerms }),
+  definePortableMutation({ name: "directors:remove", handler: directorsFns.directorRemove }),
+  definePortableQuery({ name: "directors:rosterSuggestions", handler: rosterPromotionFns.rosterSuggestions }),
+  definePortableMutation({ name: "directors:promoteRosterObservation", handler: rosterPromotionFns.promoteRosterObservation }),
+
+];
+
+const RECOVERY_FUNCTIONS: PortableFunctionDef[] = [
+  definePortableQuery({ name: "recycleBin:list", handler: binFns.list }),
+  definePortableQuery({ name: "recycleBin:policy", handler: binFns.policy }),
+  definePortableMutation({ name: "recycleBin:configure", handler: binFns.configure }),
+  definePortableQuery({ name: "recycleBin:preview", handler: binFns.preview }),
+  definePortableMutation({ name: "recycleBin:move", handler: binFns.move }),
+  definePortableMutation({ name: "recycleBin:restore", handler: binFns.restore }),
+  definePortableMutation({ name: "recycleBin:purge", handler: binFns.purge }),
+  definePortableMutation({ name: "recycleBin:hold", handler: binFns.hold }),
+  definePortableMutation({ name: "recycleBin:expireLocal", handler: binFns.expireLocal }),
+];
+
 export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
+  ...RECOVERY_FUNCTIONS,
   ...PERFORMANCE_FUNCTIONS,
   ...REPORT_TOTALS_FUNCTIONS,
   ...BOARD_FIGURES_FUNCTIONS,
@@ -845,22 +879,7 @@ export const PORTABLE_FUNCTIONS: PortableFunctionDef[] = [
   definePortableMutation({ name: "legalOperations:upsertRightsholdingTransfer", handler: upsertRightsholdingTransferPortable }),
   definePortableMutation({ name: "legalOperations:removeRightsholdingTransfer", handler: removeRightsholdingTransferPortable }),
   definePortableMutation({ name: "legalOperations:removeRightsClass", handler: removeRightsClassPortable }),
-  // Members domain (CRUD).
-  definePortableQuery({ name: "members:list", handler: membersList }),
-  definePortableQuery({ name: "members:get", handler: memberGet }),
-  definePortableMutation({ name: "members:create", handler: memberCreate }),
-  definePortableMutation({ name: "members:importMember", handler: membersFns.memberImport }),
-  definePortableMutation({ name: "members:update", handler: memberUpdate }),
-  definePortableMutation({ name: "members:remove", handler: memberRemove }),
-
-  // directors
-  definePortableQuery({ name: "directors:list", handler: directorsFns.directorsList }),
-  definePortableMutation({ name: "directors:create", handler: directorsFns.directorCreate }),
-  definePortableMutation({ name: "directors:update", handler: directorsFns.directorUpdate }),
-  definePortableMutation({ name: "directors:remove", handler: directorsFns.directorRemove }),
-  definePortableQuery({ name: "directors:rosterSuggestions", handler: rosterPromotionFns.rosterSuggestions }),
-  definePortableMutation({ name: "directors:promoteRosterObservation", handler: rosterPromotionFns.promoteRosterObservation }),
-
+  ...REGISTER_FUNCTIONS,
   // employees
   definePortableQuery({ name: "employees:list", handler: employeesFns.employeesList }),
   definePortableMutation({ name: "employees:create", handler: employeesFns.employeeCreate }),

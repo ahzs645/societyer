@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { DocumentFileInput } from "@/features/paperless/PaperlessPickerContext";
 /**
  * "Recordings" for a meeting whose workspace keeps recordings in its own file
@@ -67,6 +68,7 @@ function KeptRecordings({ societyId, meetingId, desktop, where, serverTranscript
   const recordings = useQuery(api.meetingRecordings.list, { meetingId: meetingId as any }) as WorkspaceRecording[] | undefined;
   const generateUploadUrl = useMutation(api.meetingRecordings.generateUploadUrl);
   const attach = useMutation(api.meetingRecordings.attach);
+  const { moveOne } = useRecycleRecords();
   const remove = useMutation(api.meetingRecordings.remove);
   const transcribe = useAction(api.transcripts.runPipeline);
   const input = useRef<HTMLInputElement>(null);
@@ -143,19 +145,13 @@ function KeptRecordings({ societyId, meetingId, desktop, where, serverTranscript
 
   const removeRecording = async (recording: WorkspaceRecording) => {
     const ok = await confirm({
-      title: `Remove ${recording.fileName}?`,
-      message: desktop
-        ? "The recording is removed from this meeting. Its transcript, notes and tasks stay."
-        : "The recording is deleted from workspace storage. Its transcript, notes and tasks stay.",
-      confirmLabel: "Remove",
+      title: `Move ${recording.fileName} to Recycle Bin?`,
+      message: desktop ? "The recording link can be restored. The file stays on this device." : "The file stays recoverable until permanent deletion. Transcripts, notes and tasks stay in the meeting.",
+      confirmLabel: "Move to Recycle Bin",
       tone: "danger",
     });
     if (!ok) return;
-    try {
-      await remove({ id: recording.id as any });
-    } catch (error) {
-      toast.error("Could not remove the recording", error instanceof Error ? error.message : String(error));
-    }
+    await moveOne(() => remove({ id: recording.id as any }));
   };
 
   return (
@@ -247,7 +243,7 @@ function RecordingRow({ recording, serverTranscriptionMax, transcribing, onPlay,
         <button
           type="button"
           className="btn-action btn-action--icon"
-          aria-label={`Remove ${recording.fileName}`}
+          aria-label={`Move ${recording.fileName} to Recycle Bin`}
           onClick={onRemove}
         >
           <Trash2 size={12} aria-hidden="true" />

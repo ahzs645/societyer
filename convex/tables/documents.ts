@@ -7,6 +7,7 @@ import { externalDocumentMarkerValidator } from "./documentSources";
  */
 export const documentTables = {
   documents: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     committeeId: v.optional(v.id("committees")),
     meetingId: v.optional(v.id("meetings")),
@@ -57,6 +58,7 @@ export const documentTables = {
     .searchIndex("search_title", { searchField: "title", filterFields: ["societyId"] }),
 
   meetingMaterials: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     meetingId: v.id("meetings"),
     documentId: v.id("documents"),
@@ -89,6 +91,7 @@ export const documentTables = {
     .index("by_agenda_item", ["agendaItemId"]),
 
   documentComments: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     documentId: v.id("documents"),
     pageNumber: v.optional(v.number()),
@@ -122,5 +125,5 @@ export const documentTables = {
     approvedAtISO: v.optional(v.string()),
     featured: v.optional(v.boolean()),
     createdAtISO: v.string(),
-  }).index("by_society", ["societyId"]),
+  }).index("by_document", ["documentId"]).index("by_society", ["societyId"]),
 };

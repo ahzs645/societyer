@@ -39,6 +39,7 @@ export const documentSourceTables = {
   // Stable IDs are private to the resolver. Microsoft metadata is returned
   // only after the current person has been checked by Graph, never cached here.
   externalDocumentReferences: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     documentId: v.id("documents"),
     sourceId: v.id("documentSources"),

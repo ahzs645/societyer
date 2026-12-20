@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { recordSaveShortcut } from "@/lib/dialogForm";
 import { ContextHelp } from "@/components/ContextHelp";
 import { noticeWindowLabel } from "../features/meetings/lib/noticeWindow";
@@ -35,10 +36,10 @@ import {
 import { Tooltip } from "../components/Tooltip";
 import { useToast } from "../components/Toast";
 import { useUndoableAction } from "../hooks/useUndoableAction";
-import { Plus, NotebookPen, FileInput, Table2, ChartGantt, Calendar, AlertTriangle, CheckCircle2, Copy, Monitor, Pencil, RotateCcw, Tag, Trash2, ExternalLink, Merge } from "lucide-react";
+import { Archive, Plus, NotebookPen, FileInput, Table2, ChartGantt, Calendar, AlertTriangle, CheckCircle2, Copy, Monitor, Pencil, RotateCcw, Tag, Trash2, ExternalLink, Merge } from "lucide-react";
 import type { ToneVariant } from "../components/ui";
 import { type MenuSection } from "../components/Menu";
-import { Modal, useConfirm } from "../components/Modal";
+import { Modal } from "../components/Modal";
 import { Select } from "../components/Select";
 import { normalizedMeetingTitle, suggestedMeetingTitle } from "../features/meetings/lib/meetingDetailHelpers";
 import { isGeneralMeeting, isPastMeeting, meetingCreateLabels, meetingScheduleConflicts, newGeneralMeetingNoticeProblem, OVERLAP_WINDOW_MS, statusForNewMeeting } from "../features/meetings/lib/noticeWindow";
@@ -108,16 +109,17 @@ export function MeetingsPage() {
     try { localStorage.setItem(LAYOUT_KEY, next); } catch { /* Not remembered: storage unavailable. */ }
   };
   const data = useMeetingFormData(society?._id, form?.scheduledAt);
-  const meetings = data.meetings;
+  const [showArchived, setShowArchived] = useState(false);
+  const meetings = useMemo(() => data.meetings?.filter(row => !!row.archived === showArchived), [data.meetings, showArchived]);
   const meetingTemplates = data.meetingTemplates;
   const committees = data.committees;
   // Light per-meeting summaries — never the full minutes rows (F26).
   const minutesSummaries = useQuery(api.minutes.listSummaries, society && can("minutes:read") ? { societyId: society._id } : "skip") as any[] | undefined;
   const create = useMutation(api.meetings.create);
   const updateMeeting = useMutation(api.meetings.update);
-  const removeMeeting = useMutation(api.meetings.remove);
+  const { moveRecords, archiveMeeting } = useRecycleRecords();
   const markSourceReview = useMutation(api.meetings.markSourceReview);
-  const confirm = useConfirm();
+
   const navigate = useNavigate();
   const toast = useToast();
   const undoable = useUndoableAction();
@@ -206,21 +208,6 @@ export function MeetingsPage() {
     setOpen(true);
   };
 
-  const handleDelete = async (meeting: Doc<"meetings">) => {
-    const hasMinutes = !!summaryByMeeting.get(String(meeting._id))?.started;
-    const ok = await confirm({
-      title: `Delete "${meeting.title}"?`,
-      message: hasMinutes
-        ? "This meeting has minutes with recorded content. Deleting it also deletes its agenda and minutes. This action cannot be undone."
-        : "This will remove the meeting along with its agenda and minutes scaffolding. This action cannot be undone.",
-      confirmLabel: "Delete",
-      tone: "danger",
-    });
-    if (!ok) return;
-    await removeMeeting({ id: meeting._id });
-    toast.success("Meeting deleted", meeting.title);
-  };
-
   const meetingMenuSections = (meeting: any): MenuSection[] => !canManage ? [{ id: "actions", items: [{ id: "open", label: "Open", icon: <ExternalLink size={14} />, onSelect: () => navigate(`/app/meetings/${meeting._id}`) }] }] : [
     {
       id: "actions",
@@ -255,11 +242,18 @@ export function MeetingsPage() {
       id: "danger",
       items: [
         {
+          id: "archive",
+          label: meeting.archived ? "Unarchive meeting" : "Archive meeting",
+          icon: <Archive size={14} />,
+          onSelect: () => { void archiveMeeting(meeting._id, !meeting.archived); },
+        },
+        {
           id: "delete",
-          label: "Delete",
+          label: meeting._summary?.approvedAt ? "Approved minutes protected" : "Move to Recycle Bin",
+          disabled: !!meeting._summary?.approvedAt,
           icon: <Trash2 size={14} />,
           destructive: true,
-          onSelect: () => { void handleDelete(meeting); },
+          onSelect: () => { void moveRecords("meetings", [meeting._id], meeting.title); },
         },
       ],
     },
@@ -382,6 +376,11 @@ export function MeetingsPage() {
           : "Working sessions, committee and board meetings, and general meetings (AGM/SGM)."}
         actions={
           <>
+          {(showArchived || data.meetings?.some(row => row.archived)) && (
+            <button type="button" className="btn-action" aria-pressed={showArchived} onClick={() => setShowArchived(value => !value)}>
+              <Archive size={14} /> {showArchived ? "Back to active" : "Archived"}
+            </button>
+          )}
           <Segmented<MeetingsLayout>
             aria-label="Meetings layout"
             className="meetings-layout-toggle"
@@ -496,7 +495,8 @@ export function MeetingsPage() {
           <MeetingsTimeline
             meetings={(meetings ?? []) as any}
             committees={committeeRows}
-            canRecord={canManage}
+            canRecord={canManage && !showArchived}
+            actions={canManage ? row => meetingMenuSections({...row,_summary:summaryByMeeting.get(row._id)}) : undefined}
             minutesApproved={(meetingId) => Boolean(summaryByMeeting.get(meetingId)?.approvedAt)}
             minutesStarted={(meetingId) => Boolean(summaryByMeeting.get(meetingId)?.started)}
           />
@@ -656,21 +656,10 @@ export function MeetingsPage() {
                 },
                 {
                   id: "bulk-delete",
-                  label: "Delete",
+                  label: "Move to Recycle Bin",
                   icon: <Trash2 size={12} />,
                   tone: "danger",
-                  onRun: async (_ids, rows) => {
-                    const withMinutes = rows.filter((row: any) => row._summary?.started).length;
-                    const ok = await confirm({
-                      title: `Delete ${rows.length} meeting${rows.length === 1 ? "" : "s"}?`,
-                      message: `Their agendas and minutes are deleted too${withMinutes ? ` — ${withMinutes} have recorded minutes content` : ""}. This cannot be undone.`,
-                      confirmLabel: "Delete",
-                      tone: "danger",
-                    });
-                    if (!ok) return;
-                    for (const row of rows) await removeMeeting({ id: row._id });
-                    toast.success(`Deleted ${rows.length} meeting${rows.length === 1 ? "" : "s"}`);
-                  },
+                  onRun: async (_ids, rows) => { await moveRecords("meetings", rows.map(row => row._id)); },
                 },
               ] : []}
             />

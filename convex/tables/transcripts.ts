@@ -19,6 +19,7 @@ export const transcriptSegmentValidator = v.object({
 
 export const transcriptTables = {
   transcripts: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     meetingId: v.id("meetings"),
     provider: v.string(), // whisper | demo
@@ -42,10 +43,12 @@ export const transcriptTables = {
     createdAtISO: v.string(),
     demo: v.boolean(),
   })
+    .index("by_storageKey", ["storageKey"])
     .index("by_society", ["societyId"])
     .index("by_meeting", ["meetingId"]),
 
   transcriptionJobs: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     meetingId: v.id("meetings"),
     status: v.string(), // queued | running | complete | failed

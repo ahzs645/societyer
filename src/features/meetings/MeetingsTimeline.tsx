@@ -5,7 +5,8 @@
  */
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Mic, NotebookPen, Sparkles, Video } from "lucide-react";
+import { Menu, type MenuSection } from "../../components/Menu";
+import { MoreHorizontal, Mic, NotebookPen, Sparkles, Video } from "lucide-react";
 import { meetingBodyLabel } from "../../../shared/meetingBodyPicker";
 import { meetingRecordKind } from "../../../shared/meetingRecordKind";
 import { groupMeetingsByDay } from "../../../shared/meetingTimeline";
@@ -38,11 +39,12 @@ export function MeetingsTimeline({
   meetings,
   committees,
   canRecord,
-  minutesStarted, minutesApproved,
+  minutesStarted, minutesApproved, actions,
 }: {
   meetings: readonly Row[];
   committees: ReadonlyArray<{ _id: string; name: string }>;
   canRecord: boolean;
+  actions?: (row:Row) => MenuSection[];
   /** Meetings whose minutes have content. */
   minutesApproved: (meetingId: string) => boolean;
   minutesStarted: (meetingId: string) => boolean;
@@ -105,6 +107,9 @@ export function MeetingsTimeline({
                         <NotebookPen size={12} aria-hidden="true" /> Notes
                       </Link>
                     )}
+                    {actions && <Menu align="right" sections={actions(row)} trigger={
+                      <button type="button" className="btn-action" aria-label={`Actions for ${row.title}`}><MoreHorizontal size={14}/></button>
+                    }/>}
                     {recorder.meetingId === row._id && recordingNow && <span className="meetings-timeline__chip is-recording"><Mic size={10} aria-hidden="true" /> Recording</span>}
                   </span>
                 </li>

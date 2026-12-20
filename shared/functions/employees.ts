@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 /**
  * PORTABLE FUNCTIONS: the employees domain (list / create / update / remove).
  *
@@ -261,7 +262,7 @@ export async function employeePayrollHistory(ctx: PortableQueryCtx, { id }: { id
   return { kinds, labels: kinds.map((kind) => EMPLOYEE_HISTORY_LABELS[kind]), canDelete: kinds.length === 0 };
 }
 
-export async function employeeRemove(ctx: PortableMutationCtx, { id }: { id: string }): Promise<void> {
+export async function employeeRemove(ctx: PortableMutationCtx, { id }: { id: string }) {
   const candidate = await ctx.db.get(id, "employees");
   if (!candidate) return;
   await requireSocietyMembership(ctx, String(candidate.societyId));
@@ -273,7 +274,7 @@ export async function employeeRemove(ctx: PortableMutationCtx, { id }: { id: str
       `${name} can't be deleted because they have ${historyList(kinds)}. Payroll records must be kept for six years, so end their employment instead.`,
     );
   }
-  await ctx.db.delete(id);
+  return recycle(ctx,"employees",candidate);
 }
 
 export interface EmployeeEndEmploymentArgs {

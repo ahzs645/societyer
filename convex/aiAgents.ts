@@ -1049,6 +1049,7 @@ async function executeLogicFunction(ctx: any, societyId: Id<"societies">, tool: 
     const filings = await ctx.db
       .query("filings")
       .withIndex("by_society", (q: any) => q.eq("societyId", societyId))
+      .filter((q:any)=>q.eq(q.field("recycleEntryId"),undefined))
       .take(10)
       .catch(() => []);
     return {

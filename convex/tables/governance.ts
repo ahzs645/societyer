@@ -183,6 +183,7 @@ export const governanceTables = {
     .index("by_society_created", ["societyId", "createdAtISO"]),
 
   notes: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     entityType: v.string(),
     entityId: v.string(),
@@ -261,6 +262,7 @@ export const governanceTables = {
     .index("by_director_year", ["directorId", "year"]),
 
   writtenResolutions: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     title: v.string(),
     text: v.string(),

@@ -32,6 +32,7 @@ const agreementSignatory = v.object({
 
 export const agreementTables = {
   agreements: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     title: v.string(),
     kind: v.optional(v.string()), // service | funding | lease | consulting | MOU | partnership | employment | licence | data_sharing | other

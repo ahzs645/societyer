@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 /**
  * PORTABLE FUNCTIONS: the agreements register (schema finding A5).
  *
@@ -606,40 +607,7 @@ export async function setObligationStatusPortable(
 
 export async function removePortable(ctx: PortableMutationCtx, { id }: { id: string }) {
   const existing = await ownedAgreement(ctx, id);
-  const deadlines = await ctx.db.query<Row>("deadlines").withIndex("by_agreement", (q) => q.eq("agreementId", existing._id)).collect();
-  let removedDeadlines = 0;
-  for (const row of deadlines) {
-    const open = (row.status ?? (row.done ? "complete" : "open")) === "open";
-    if (open && row.sourceKey) { await ctx.db.delete(row._id); removedDeadlines += 1; }
-    else await ctx.db.patch(row._id, { agreementId: undefined, sourceKey: undefined });
-  }
-  // Keep the chain consistent: successors lose the link, a superseded predecessor becomes current again.
-  const renewals = await ctx.db.query<Row>("agreements").withIndex("by_renewal_of", (q) => q.eq("renewalOfId", existing._id)).collect();
-  for (const row of renewals) await ctx.db.patch(row._id, { renewalOfId: undefined });
-  if (existing.supersededById) {
-    const successor = await ctx.db.get<Row>(existing.supersededById, "agreements");
-    if (successor && successor.societyId === existing.societyId) await ctx.db.patch(successor._id, { supersedesId: undefined });
-  }
-  const previousId = existing.supersedesId ?? existing.renewalOfId;
-  if (previousId) {
-    const previous = await ctx.db.get<Row>(previousId, "agreements");
-    if (previous && previous.societyId === existing.societyId) {
-      const restore: Record<string, any> = { renewalDecision: undefined, updatedAtISO: nowISO() };
-      if (String(previous.supersededById ?? "") === String(existing._id)) { restore.supersededById = undefined; if (previous.status === "superseded") restore.status = "unknown"; }
-      await ctx.db.patch(previous._id, restore);
-      await syncAgreementDeadlines(ctx, (await ctx.db.get<Row>(previous._id, "agreements"))!);
-    }
-  }
-  // Gaps this agreement resolved go back to open so nothing silently disappears.
-  for (const gapId of existing.representationGapIds ?? []) {
-    const gap = await ctx.db.get<Row>(gapId, "representationGaps");
-    if (gap && gap.societyId === existing.societyId && gap.status === "resolved_native") {
-      await ctx.db.patch(gap._id, { status: "open", resolvedTable: undefined, resolvedId: undefined, updatedAtISO: nowISO(), reviewHistory: [...(gap.reviewHistory ?? []), { atISO: nowISO(), fromStatus: "resolved_native", toStatus: "open", note: `Agreement "${existing.title}" was deleted.` }].slice(-50) });
-    }
-  }
-  await ctx.db.delete(existing._id);
-  await logActivity(ctx, existing.societyId, existing._id, "deleted", `Deleted agreement "${existing.title}"`);
-  return { ok: true, removedDeadlines };
+  return recycle(ctx,"agreements",existing);
 }
 
 /** Re-derive the deadlines of every agreement (after a date passes or rules change). */

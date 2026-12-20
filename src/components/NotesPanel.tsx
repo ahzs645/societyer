@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { useState } from "react";
@@ -48,6 +49,7 @@ export function NotesPanel({
   ) as Note[] | undefined;
   const createNote = usePermissionedMutation(api.notes.create, canWrite);
   const updateNote = usePermissionedMutation(api.notes.update, canWrite);
+  const { moveOne } = useRecycleRecords();
   const removeNote = usePermissionedMutation(api.notes.remove, canWrite);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
@@ -83,13 +85,13 @@ export function NotesPanel({
   const destroy = async (note: Note) => {
     if (!canWrite || note.author !== author) return;
     const ok = await confirm({
-      title: `Delete ${noun}?`,
-      message: "This can't be undone.",
-      confirmLabel: "Delete",
+      title: `Move ${noun} to Recycle Bin?`,
+      message: "You can restore it from the Recycle Bin.",
+      confirmLabel: "Move to Recycle Bin",
       tone: "danger",
     });
     if (!ok) return;
-    await removeNote({ id: note._id as any });
+    if (!await moveOne(() => removeNote({ id: note._id as any }))) return;
   };
 
   if (loaded && !canRead) {
@@ -171,7 +173,7 @@ export function NotesPanel({
                       <button
                         type="button"
                         className="btn btn--ghost btn--sm btn--icon"
-                        aria-label={`Delete ${noun}`}
+                        aria-label={`Move ${noun} to Recycle Bin`}
                         onClick={() => destroy(note)}
                       >
                         <Trash2 size={12} />

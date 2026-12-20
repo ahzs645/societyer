@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { useInterfaceMode } from "@/hooks/useInterfaceMode";
 import { ActionRegisterCard } from "../components/ActionRegisterCard";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -106,7 +107,7 @@ export function TasksPage() {
       Object.entries({ position: patch.position, status: patch.status, priority: patch.priority }).filter(([, value]) => value !== undefined),
     ));
   });
-  const remove = useMutation(api.tasks.remove);
+  const { moveRecords } = useRecycleRecords();
   const consolidate = useMutation(api.tasks.consolidateHistoricalActions);
   const promote = useMutation(api.tasks.promoteHistoricalAction);
   const currentUserId = useCurrentUserId();
@@ -393,22 +394,7 @@ export function TasksPage() {
 
   const confirmDelete = async (id: Id<"tasks">, title: string) => {
     if (!canManage) return;
-    const subtasks = records.filter((task) => task.parentTaskId === id).length;
-    const approved = await confirm({
-      title: "Delete task?",
-      message: subtasks
-        ? `"${title}" and its ${subtasks} sub-task${subtasks === 1 ? "" : "s"} will be permanently removed.`
-        : `"${title}" will be permanently removed.`,
-      confirmLabel: "Delete",
-      tone: "danger",
-    });
-    if (!approved) return;
-    try {
-      await remove({ id });
-      toast.success("Task deleted");
-    } catch (error) {
-      toast.error("Could not delete task", error instanceof Error ? error.message : "Please try again.");
-    }
+    await moveRecords("tasks", [id], title);
   };
 
   /** P3: completing a historical source action records a present-day judgement; ask first. */
@@ -534,61 +520,11 @@ export function TasksPage() {
     }
   };
 
-  const bulkDelete = async (selectedIds: string[], selectedRecords: TaskRecord[]) => {
-    if (!canManage || selectedIds.length === 0) return;
-    // A selected parent takes its sub-tasks with it, so they are not deleted twice.
-    const selected = new Set(selectedIds);
-    const ids = selectedIds.filter((id) => {
-      const parentId = records.find((task) => String(task._id) === id)?.parentTaskId;
-      return !parentId || !selected.has(String(parentId));
-    });
-    const kept = new Set(ids);
-    const subtasksWith = records.filter((task) => task.parentTaskId && kept.has(String(task.parentTaskId))).length;
-    const previewTitles = selectedRecords.slice(0, 5).map((task) => task.title);
-    const overflow = selectedRecords.length - previewTitles.length;
-    const approved = await confirm({
-      title: `Delete ${ids.length} task${ids.length === 1 ? "" : "s"}?`,
-      message: (
-        <>
-          <p style={{ margin: "0 0 8px" }}>
-            This permanently removes the selected task{ids.length === 1 ? "" : "s"}
-            {subtasksWith > 0 ? ` and ${subtasksWith} sub-task${subtasksWith === 1 ? "" : "s"} that go with ${ids.length === 1 ? "it" : "them"}` : ""}.
-            This action cannot be undone.
-          </p>
-          <ul style={{ margin: 0, paddingLeft: 18 }}>
-            {previewTitles.map((title) => (
-              <li key={title}>{title}</li>
-            ))}
-          </ul>
-          {overflow > 0 && (
-            <p className="muted" style={{ margin: "6px 0 0", fontSize: "var(--fs-sm)" }}>
-              …and {overflow} more
-            </p>
-          )}
-        </>
-      ),
-      confirmLabel: `Delete ${ids.length}`,
-      tone: "danger",
-    });
-    if (!approved) return;
-
+  const bulkDelete = async (ids: string[]) => {
+    if (!canManage || !ids.length) return;
     setBulkDeleting(true);
     try {
-      let failures = 0;
-      for (const id of ids) {
-        try {
-          await remove({ id: id as Id<"tasks"> });
-        } catch {
-          failures += 1;
-        }
-      }
-      const succeeded = ids.length - failures;
-      if (succeeded > 0) {
-        toast.success(`${succeeded} task${succeeded === 1 ? "" : "s"} deleted`);
-      }
-      if (failures > 0) {
-        toast.error(`${failures} task${failures === 1 ? "" : "s"} could not be deleted`);
-      }
+      await moveRecords("tasks", ids);
     } finally {
       setBulkDeleting(false);
     }
@@ -903,11 +839,11 @@ export function TasksPage() {
                       <Pencil size={12} />
                     </button>
                   </Tooltip>
-                  <Tooltip content="Delete task">
+                  <Tooltip content="Move to Recycle Bin">
                     <button
                       type="button"
                       className="btn btn--ghost btn--sm btn--icon"
-                      aria-label={`Delete task ${record.title}`}
+                      aria-label={`Move ${record.title} to Recycle Bin`}
                       disabled={!canManage}
                       onClick={() => confirmDelete(record._id, record.title)}
                     >
@@ -941,11 +877,11 @@ export function TasksPage() {
                 : []),
               {
                 id: "delete",
-                label: bulkDeleting ? "Deleting…" : "Delete",
+                label: bulkDeleting ? "Moving…" : "Move to Recycle Bin",
                 icon: <Trash2 size={12} />,
                 tone: "danger",
                 onRun: (ids, selectedRecords) =>
-                  bulkDelete(ids, selectedRecords as TaskRecord[]),
+                  bulkDelete(ids),
               },
             ] : []}
           />
@@ -1127,7 +1063,7 @@ function TaskPhoneList({
                     id: "task",
                     items: [
                       { id: "edit", label: canManage ? "Edit" : "View", icon: <Pencil size={14} />, onSelect: () => onEdit(task) },
-                      { id: "delete", label: "Delete", icon: <Trash2 size={14} />, destructive: true, disabled: !canManage, onSelect: () => void onDelete(task._id, task.title) },
+                      { id: "delete", label: "Move to Recycle Bin", icon: <Trash2 size={14} />, destructive: true, disabled: !canManage, onSelect: () => void onDelete(task._id, task.title) },
                     ],
                   }]}
                 />

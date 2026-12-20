@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -87,6 +88,7 @@ export function DeadlinesPage() {
     },
   );
   const update = usePermissionedMutation(api.deadlines.update, canWrite);
+  const { moveOne } = useRecycleRecords();
   const remove = usePermissionedMutation(api.deadlines.remove, canWrite);
   const confirm = useConfirm();
   const toast = useToast();
@@ -161,13 +163,13 @@ export function DeadlinesPage() {
   const handleDelete = async (record: any) => {
     if (!canWrite || isPayrollRoeDeadline(record)) return;
     const ok = await confirm({
-      title: "Delete deadline?",
-      message: `"${record.title}" will be permanently removed.`,
-      confirmLabel: "Delete",
+      title: "Move deadline to Recycle Bin?",
+      message: `"${record.title}" will move to the Recycle Bin.`,
+      confirmLabel: "Move to Recycle Bin",
       tone: "danger",
     });
     if (!ok) return;
-    await remove({ id: record._id });
+    if (!await moveOne(() => remove({ id: record._id }))) return;
   };
 
   // Reopen the completed deadline and drop the occurrence its completion spawned.
@@ -402,7 +404,7 @@ export function DeadlinesPage() {
                     </button>
                     <button
                       className="btn btn--ghost btn--sm btn--icon"
-                      aria-label={`Delete deadline ${r.title}`}
+                      aria-label={`Move deadline ${r.title} to Recycle Bin`}
                       onClick={() => handleDelete(r)}
                     disabled={!canWrite}
                    >

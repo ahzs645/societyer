@@ -320,7 +320,7 @@ export function EmployeesPage() {
                           icon: <UserMinus size={14} />,
                           onSelect: () => setEnding({ _id: r._id, name: r.name, startDate: r.startDate, endDate: r.endDate, endReason: r.endReason, employmentType: r.employmentType }),
                         },
-                        { id: "delete", label: "Delete…", icon: <Trash2 size={14} />, destructive: true, onSelect: () => setDeleting({ _id: r._id, name: r.name }) },
+                        { id: "delete", label: "Move to Recycle Bin", icon: <Trash2 size={14} />, destructive: true, onSelect: () => setDeleting({ _id: r._id, name: r.name }) },
                       ]
                     : []),
                 ],

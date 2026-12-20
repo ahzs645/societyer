@@ -1,3 +1,4 @@
+import { RecoverySettings } from "../features/RecoverySettings";
 import { useInterfaceMode } from "@/hooks/useInterfaceMode";
 import { ContextHelp } from "@/components/ContextHelp";
 import { InfoPopover } from "@/components/InfoPopover";
@@ -715,6 +716,7 @@ export function SettingsPage() {
       )}
       {/* Tokens for the hosted MCP endpoint; the local runtimes have no endpoint. */}
       {!isLocalDataRuntime() && society && <AiConnectorsCard key={society._id} societyId={society._id} workspace={society.name} />}
+      {society && <RecoverySettings key={society._id} societyId={society._id} />}
       {/* Owners only, on a hosted workspace: deletion locks it at once and purges it after 30 days. */}
       {society && canDeleteWorkspace && (
         <div className="card" id="workspace-delete" style={{ borderColor: "var(--danger)" }}>

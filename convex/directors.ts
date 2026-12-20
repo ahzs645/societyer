@@ -1,7 +1,7 @@
 import { authorizedMutation, authorizedQuery } from "./lib/authorizedServer";
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
-import { directorsList, directorConsentStates, directorCreate, directorUpdate, directorRemove } from "../shared/functions/directors";
+import { directorsList, directorConsentStates, directorCreate, directorUpdate, directorRemove, endTerms as endTermsPortable } from "../shared/functions/directors";
 import { toPortableQueryCtx, toPortableMutationCtx } from "./lib/portable";
 import * as rosterPromotionModule from "../shared/functions/rosterPromotion";
 
@@ -71,6 +71,12 @@ export const update = authorizedMutation("directors:update", mutation)({
   },
   returns: v.any(),
   handler: async (ctx, args) => directorUpdate(await toPortableMutationCtx(ctx), args),
+});
+
+export const endTerms = authorizedMutation("directors:endTerms", mutation)({
+  args: { societyId:v.id("societies"), ids:v.array(v.id("directors")), termEnd:v.string(), status:v.union(v.literal("Resigned"),v.literal("Removed")) },
+  returns: v.null(),
+  handler: async (ctx, args) => endTermsPortable(await toPortableMutationCtx(ctx), args),
 });
 
 export const remove = authorizedMutation("directors:remove", mutation)({

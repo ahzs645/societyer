@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 /**
  * PORTABLE FUNCTIONS: meeting recordings kept in workspace file storage
  * (`meetingRecordings`), and the workspace's choice to keep recordings at all.
@@ -143,15 +144,5 @@ export async function attachPortable(
 export async function removePortable(ctx: PortableMutationCtx, { id }: { id: string }) {
   const row = await requireOwnedRow(ctx, "meetingRecordings", id);
   await requireRecordingWriter(ctx, String(row.meetingId));
-  if (row.provider === "convex") {
-    // Only this workspace's claim on the blob is removed with it.
-    await ctx.capabilities.storage.delete({ storageKey: String(row.storageKey) });
-    const claims = await ctx.db
-      .query("storageOwnership")
-      .withIndex("by_storage", (q) => q.eq("storageId", String(row.storageKey)))
-      .collect();
-    for (const claim of claims) if (String(claim.societyId) === String(row.societyId)) await ctx.db.delete(String(claim._id));
-  }
-  await ctx.db.delete(id);
-  return { provider: row.provider as RecordingProvider, storageKey: String(row.storageKey) };
+  return recycle(ctx,"meetingRecordings",row);
 }

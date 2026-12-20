@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 /**
  * PORTABLE FUNCTIONS: the filings domain
  * (get / list / guidance / create / markFiled / update /
@@ -263,7 +264,7 @@ export async function updatePortable(
     safePatch.jurisdictionCode ?? existing.jurisdictionCode ?? await jurisdictionCodeForSociety(ctx, societyId),
   );
   await ctx.db.patch(id, {
-    ...safePatch,
+    ...safePatch, recoveryReviewPending:undefined,
     ...(submittedByUserId ? { submittedByUserId } : {}),
     ...(attestedByUserId ? { attestedByUserId } : {}),
     registryUrl: safePatch.registryUrl ?? existing.registryUrl ?? defaults.registryUrl,
@@ -394,6 +395,6 @@ export async function importBcRegistryHistoryPortable(
 }
 
 export async function removePortable(ctx: PortableMutationCtx, { id }: { id: string }) {
-  await requireOwnedRow(ctx, "filings", id);
-  await ctx.db.delete(id);
+  const row=await requireOwnedRow(ctx, "filings", id);
+  return recycle(ctx,"filings",row);
 }

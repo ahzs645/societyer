@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { recordSaveShortcut } from "@/lib/dialogForm";
 import { MotionTagField, withMotionTag } from "@/features/motions/MotionTagField";
 import { useRegisterDraft } from "@/features/governance/useRegisterDraft";
@@ -73,6 +74,7 @@ export function MotionLibraryPage({ embedded = false }: { embedded?: boolean } =
   );
   const create = useMutation(api.motionTemplates.create);
   const update = useMutation(api.motionTemplates.update);
+  const { moved } = useRecycleRecords();
   const remove = useMutation(api.motionTemplates.remove);
   const seed = useMutation(api.motionTemplates.seedDefaults);
 
@@ -311,17 +313,17 @@ export function MotionLibraryPage({ embedded = false }: { embedded?: boolean } =
                           <Pencil size={12} />
                         </button>
                       </Tooltip>
-                      <Tooltip content="Delete template">
+                      <Tooltip content="Move to Recycle Bin">
                         <button
                           className="btn-action btn-action--icon"
                           onClick={async () => {
-                            const ok = await confirm({ title: "Delete motion template?", message: `Delete “${t.title}” from the reusable library?`, confirmLabel: "Delete", tone: "danger" });
+                            const ok = await confirm({ title: "Move motion template to Recycle Bin?", message: `You can restore “${t.title}” to the reusable library later.`, confirmLabel: "Move to Recycle Bin", tone: "danger" });
                             if (!ok) return;
-                            try { await remove({ templateId: t._id }); toast.success("Template deleted"); }
-                            catch (error) { toast.error("Template could not be deleted", error instanceof Error ? error.message : "Please try again."); }
+                            try { await moved(await remove({ templateId: t._id })); }
+                            catch (error) { toast.error("Template could not be moved", error instanceof Error ? error.message : "Please try again."); }
                           }}
                           disabled={!canManage}
-                          aria-label={`Delete ${t.title}`}
+                          aria-label={`Move ${t.title} to Recycle Bin`}
                         >
                           <Trash2 size={12} />
                         </button>

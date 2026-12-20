@@ -13,6 +13,7 @@ import { v } from "convex/values";
  */
 export const taskAttachmentTables = {
   taskAttachments: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     taskId: v.id("tasks"),
     // "document" | "opportunity" (TASK_ATTACHMENT_KINDS); a string so more kinds need no migration.

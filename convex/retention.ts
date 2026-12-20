@@ -28,7 +28,7 @@ export const flagExpired = internalMutation({
     // Skip workspaces still being transferred in: abort must find only rows the transfer wrote.
     const quarantined = new Map<string, boolean>();
     for (const d of batch.page) {
-      if (d.archivedAtISO) continue;
+      if (d.recycleEntryId || d.archivedAtISO) continue;
       if (!quarantined.has(d.societyId)) {
         const society = await ctx.db.get(d.societyId);
         quarantined.set(d.societyId, Boolean(society?.transferQuarantinedAtISO) || isDeletionPending(society));

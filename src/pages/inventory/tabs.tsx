@@ -180,7 +180,7 @@ export function StockTab({
                     ...(row.trackLot || row.trackSerial ? [{ id: "lot", label: "Add lot", icon: <Layers size={14} />, disabled: !canWrite, onSelect: () => onAddLot(row._id) }] : []),
                     ...(row.assetId ? [{ id: "asset", label: "Open asset", icon: <ExternalLink size={14} />, onSelect: () => navigate(`/app/assets/${row.assetId}`) }] : []),
                     { id: "archive", label: row.status === "archived" ? "Restore" : "Archive", icon: <Archive size={14} />, disabled: !canWrite, onSelect: () => onArchive(row) },
-                    { id: "delete", label: "Delete", icon: <Trash2 size={14} />, destructive: true, disabled: !canWrite, onSelect: () => onDelete(row) },
+                    { id: "delete", label: "Move to Recycle Bin", icon: <Trash2 size={14} />, destructive: true, disabled: !canWrite, onSelect: () => onDelete(row) },
                   ],
                 }]}
               />

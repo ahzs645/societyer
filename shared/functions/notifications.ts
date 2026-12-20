@@ -560,6 +560,7 @@ async function collectAlerts(ctx: PortableQueryCtx, societyId: string, nowMs: nu
   };
 
   for (const d of deadlines) {
+    if (d.recoveryReviewPending) continue;
     if (d.done || d.status === "complete" || d.status === "closed") continue;
     const state = dueState(d.dueDate);
     if (!state) continue;
@@ -574,6 +575,7 @@ async function collectAlerts(ctx: PortableQueryCtx, societyId: string, nowMs: nu
   }
 
   for (const f of filings) {
+    if (f.recoveryReviewPending) continue;
     if (f.status === "Filed") continue;
     const state = dueState(f.dueDate);
     if (!state) continue;
@@ -588,6 +590,7 @@ async function collectAlerts(ctx: PortableQueryCtx, societyId: string, nowMs: nu
   }
 
   for (const report of grantReports) {
+    if (report.recoveryReviewPending) continue;
     if (report.status === "Submitted") continue;
     const state = dueState(report.dueAtISO);
     if (!state) continue;
@@ -831,12 +834,12 @@ async function weeklySummaryLines(
     };
     if (can("deadlines:read")) {
       for (const d of await ctx.db.query("deadlines").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
-        if (!(d.done || d.status === "complete" || d.status === "closed")) count(d.dueDate);
+        if (!(d.recoveryReviewPending || d.done || d.status === "complete" || d.status === "closed")) count(d.dueDate);
       }
     }
     if (can("filings:read")) {
       for (const f of await ctx.db.query("filings").withIndex("by_society", (q) => q.eq("societyId", societyId)).collect()) {
-        if (f.status !== "Filed") count(f.dueDate);
+        if (!f.recoveryReviewPending && f.status !== "Filed") count(f.dueDate);
       }
     }
     if (due || overdue) {

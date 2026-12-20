@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -130,6 +131,7 @@ export function SpendBudgetsPage() {
   const { canWrite } = useFinancePermissions();
   const data = useQuery(api.spendBudgets.list, society ? { societyId: society._id } : "skip") as SpendBudgetsData | undefined;
   const setArchived = useMutation(api.spendBudgets.setArchived);
+  const { moved } = useRecycleRecords();
   const remove = useMutation(api.spendBudgets.remove);
   const confirm = useConfirm();
   const toast = useToast();
@@ -173,13 +175,12 @@ export function SpendBudgetsPage() {
     }
   };
   const del = async (row: SpendBudgetRow) => {
-    const ok = await confirm({ title: `Delete ${row.name}?`, message: "Only budgets no claim was charged to can be deleted.", confirmLabel: "Delete", tone: "danger" });
+    const ok = await confirm({ title: `Move ${row.name} to Recycle Bin?`, message: "Budgets with claims or transactions must stay in the books.", confirmLabel: "Move to Recycle Bin", tone: "danger" });
     if (!ok) return;
     try {
-      await remove({ id: row._id });
-      toast.success("Spend budget deleted");
+      await moved(await remove({ id: row._id }));
     } catch (error: unknown) {
-      toast.error("Could not delete the spend budget", errorMessage(error));
+      toast.error("Could not move the spend budget", errorMessage(error));
     }
   };
 
@@ -268,7 +269,7 @@ export function SpendBudgetsPage() {
                   row.archived
                     ? { id: "restore", label: "Restore", icon: <ArchiveRestore size={14} />, disabled: !canWrite, onSelect: () => void archive(row, false) }
                     : { id: "archive", label: "Archive", icon: <Archive size={14} />, disabled: !canWrite, onSelect: () => void archive(row, true) },
-                  { id: "delete", label: "Delete", icon: <Trash2 size={14} />, destructive: true, disabled: !canWrite || row.claims.length > 0 || row.transactions.length > 0, hint: row.claims.length ? "Has claims" : row.transactions.length ? "Has bank transactions" : undefined, onSelect: () => void del(row) },
+                  { id: "delete", label: "Move to Recycle Bin", icon: <Trash2 size={14} />, destructive: true, disabled: !canWrite || row.claims.length > 0 || row.transactions.length > 0, hint: row.claims.length ? "Has claims" : row.transactions.length ? "Has bank transactions" : undefined, onSelect: () => void del(row) },
                 ],
               },
             ];

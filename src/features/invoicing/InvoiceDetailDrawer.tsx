@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { InvoicePayLink } from "../financials/automation/InvoicePayLink";
 import { InvoicePdfExportDialog } from "./InvoicePdfExportDialog";
 import type { InvoiceDocumentData } from "./InvoiceDocument";
@@ -82,6 +83,7 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
   const voidInvoices = useMutation(api.invoices.voidInvoices);
   const restoreVoided = useMutation(api.invoices.restoreVoided);
   const duplicate = useMutation(api.invoices.duplicate);
+  const { moved } = useRecycleRecords();
   const remove = useMutation(api.invoices.remove);
   const revertToUnpaid = useMutation(api.invoices.revertToUnpaid);
   const removePayment = useMutation(api.invoices.removePayment);
@@ -246,10 +248,14 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
   };
 
   const doDelete = async () => {
-    const ok = await confirm({ title: `Delete draft ${invoice.number}?`, message: "The draft is removed and its number is not reused.", confirmLabel: "Delete draft", tone: "danger" });
+    const ok = await confirm({ title: `Move draft ${invoice.number} to Recycle Bin?`, message: "You can restore the draft with its original number if still available.", confirmLabel: "Move to Recycle Bin", tone: "danger" });
     if (!ok) return;
-    await run(() => remove({ id: invoice._id as any }), "Draft deleted");
-    onClose();
+    try {
+      await moved(await remove({ id: invoice._id as any }));
+      onClose();
+    } catch (error) {
+      toast.error("Could not move draft", error instanceof Error ? error.message : "Try again.");
+    }
   };
 
   const moreItems = [
@@ -265,7 +271,7 @@ export function InvoiceDetailDrawer({ invoice, workspace, logoUrl, canWrite, can
     ...(invoice.lifecycle === "void"
       ? [{ id: "restore", label: "Restore from void", icon: <RotateCcw size={14} />, disabled: documentBusy || !canWrite, onSelect: () => void run(() => restoreVoided({ id: invoice._id as any }), `${invoice.number} restored`) }]
       : [{ id: "void", label: "Void invoice", icon: <Ban size={14} />, destructive: true, disabled: documentBusy || !canWrite, onSelect: () => void doVoid() }]),
-    ...(invoice.lifecycle === "draft" && !invoice.issuerSnapshot && !invoice.issuerTaxRegistrationsSnapshot && !invoice.reopenedAtISO && !invoice.payments.length ? [{ id: "delete", label: "Delete draft", icon: <Trash2 size={14} />, destructive: true, disabled: documentBusy || !canWrite, onSelect: () => void doDelete() }] : []),
+    ...(invoice.lifecycle === "draft" && !invoice.issuerSnapshot && !invoice.issuerTaxRegistrationsSnapshot && !invoice.reopenedAtISO && !invoice.payments.length ? [{ id: "delete", label: "Move to Recycle Bin", icon: <Trash2 size={14} />, destructive: true, disabled: documentBusy || !canWrite, onSelect: () => void doDelete() }] : []),
   ];
 
   // The footer's actions follow the invoice's status: a draft is finalized,

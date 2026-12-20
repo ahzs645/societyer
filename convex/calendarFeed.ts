@@ -53,7 +53,7 @@ export const feedByToken = internalQuery({
 
     const events: ICalEvent[] = [];
     for (const d of deadlines) {
-      if (d.done || (d.status && d.status !== "open")) continue;
+      if (d.recycleEntryId || d.recoveryReviewPending || d.done || (d.status && d.status !== "open")) continue;
       events.push({
         uid: `deadline-${d._id}@societyer`,
         start: d.dueDate,
@@ -63,7 +63,7 @@ export const feedByToken = internalQuery({
       });
     }
     for (const f of filings) {
-      if (f.status === "Filed") continue;
+      if (f.recycleEntryId || f.recoveryReviewPending || f.status === "Filed") continue;
       events.push({
         uid: `filing-${f._id}@societyer`,
         start: f.dueDate,
@@ -72,7 +72,7 @@ export const feedByToken = internalQuery({
       });
     }
     for (const m of meetings) {
-      if (m.status === "Cancelled") continue;
+      if (m.recycleEntryId || m.recoveryReviewPending || m.archived || m.status === "Cancelled") continue;
       events.push({
         uid: `meeting-${m._id}@societyer`,
         start: m.scheduledAt,

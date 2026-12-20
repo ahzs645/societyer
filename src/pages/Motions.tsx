@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { recordSaveShortcut } from "@/lib/dialogForm";
 import { MotionTagField, withMotionTag } from "@/features/motions/MotionTagField";
 import { useRegisterDraft } from "@/features/governance/useRegisterDraft";
@@ -168,6 +169,8 @@ function MotionsTableTab() {
 
   const motions = useQuery(api.motions.list, society ? { societyId: society._id } : "skip");
   const meetings = useQuery(api.meetings.list, society ? { societyId: society._id } : "skip");
+  const { moveOne } = useRecycleRecords();
+  const removeDraft = usePermissionedMutation(api.motions.remove, canWrite);
   const setTags = usePermissionedMutation(api.motions.setTags, canWrite);
   const update = usePermissionedMutation(api.motions.update, canWrite);
 
@@ -490,6 +493,12 @@ function MotionsTableTab() {
         title="Edit motion"
         footer={
           <>
+            {canWrite && form && ["Backlog","Draft"].includes(form.status) && (
+              <button className="btn" disabled={saving || editor.dirty} title={editor.dirty ? "Save or discard changes first" : "Move to Recycle Bin"}
+                onClick={async () => { if (await moveOne(() => removeDraft({motionId:form._id}))) editor.finish(); }}>
+                Move to bin
+              </button>
+            )}
             <button className="btn" onClick={editor.cancel} disabled={saving}>Cancel</button>
             <button className="btn btn--accent" onClick={saveEdit} disabled={!canWrite || saving || !form?.text.trim() || formIssues.length > 0}>
               {saving ? "Saving…" : "Save"}

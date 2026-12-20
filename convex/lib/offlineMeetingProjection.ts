@@ -68,7 +68,7 @@ export async function rebuildMeetingDownloads(ctx: any, societyId: string) {
     const mappings: Mapping[] = JSON.parse(aggregate.mappings);
     const meetingMapping = mappings.find(row => row.table === "meetings");
     const meeting = meetingMapping ? await ctx.db.get(meetingMapping.nativeId) : null;
-    if (!meeting || meeting.societyId !== societyId) { await ctx.db.delete(aggregate._id); continue; }
+    if (!meeting || meeting.recycleEntryId || meeting.societyId !== societyId) { await ctx.db.delete(aggregate._id); continue; }
     const agenda = await ctx.db.query("agendas").withIndex("by_meeting", (q: any) => q.eq("meetingId", meeting._id)).unique();
     const items = agenda ? await ctx.db.query("agendaItems").withIndex("by_agenda", (q: any) => q.eq("agendaId", agenda._id)).collect() : [];
     const updated = mappings.filter(row => !["agendaItems"].includes(row.table));

@@ -34,6 +34,7 @@ const RECORDS = "Workspace record.";
 
 /** Plain `copy` tables; listed once, never also given an explicit entry below. */
 export const TRANSFER_COPY_TABLES = [
+  "recycleEntries", "recyclePolicies",
   "accountingAccountMappings", "accountingCounterparties", "accountingFiscalPeriods", "activity", "adjustingEntries", "agendaItems", "agendas", "agmRuns", "agreements",
   "aiAgentAuditEvents", "aiAgentRuns", "aiChatThreads", "aiLogicFunctions", "aiMessages", "aiSkills", "aiToolDrafts", "annualFilingLedger",
   "annualMaintenanceRecords", "approvalPolicyChanges", "archiveAccessions", "assetEvents", "assetMaintenance", "assetReceiptLinks", "assetVerificationItems", "assetVerificationRuns",

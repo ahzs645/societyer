@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { AlertTriangle, Archive, ArchiveRestore, Trash2 } from "lucide-react";
@@ -15,7 +16,7 @@ function plural(count: number, one: string, many = `${one}s`) {
 /**
  * Remove-a-grant dialog. Archiving is the default: it hides the grant from the
  * pipeline but keeps reports, ledger rows, journal lines and restricted funds.
- * Permanent deletion is only offered when no ledger history references the
+ * Recovery is only offered when no ledger history references the
  * grant (the server enforces the same rule), and it names everything it removes.
  */
 export function GrantRemoveDialog({
@@ -30,6 +31,7 @@ export function GrantRemoveDialog({
   const toast = useToast();
   const impact = useQuery(api.grants.deletionImpact, grant ? { id: grant._id as any } : "skip");
   const setArchived = useMutation(api.grants.setArchived);
+  const { moved } = useRecycleRecords();
   const removeGrant = useMutation(api.grants.removeGrant);
   const [busy, setBusy] = useState<"archive" | "delete" | null>(null);
   const open = Boolean(grant);
@@ -45,13 +47,13 @@ export function GrantRemoveDialog({
         toast.success(archived ? "Grant restored" : "Grant archived", archived ? title : `${title} is hidden from the pipeline. Its ledger history is kept.`);
         onRemoved?.(archived ? "restored" : "archived");
       } else {
-        await removeGrant({ id: grant._id as any });
-        toast.success("Grant deleted", title);
+        const { entryId } = await removeGrant({ id: grant._id as any });
+        await moved(entryId);
         onRemoved?.("deleted");
       }
       onClose();
     } catch (error: any) {
-      toast.error(kind === "archive" ? "Could not archive grant" : "Could not delete grant", error?.data?.message ?? error?.message ?? "Please try again.");
+      toast.error(kind === "archive" ? "Could not archive grant" : "Could not move grant", error?.data?.message ?? error?.message ?? "Please try again.");
     } finally {
       setBusy(null);
     }
@@ -65,7 +67,7 @@ export function GrantRemoveDialog({
     <Modal
       open={open}
       onClose={onClose}
-      title={archived ? `Restore or delete "${title}"?` : `Archive or delete "${title}"?`}
+      title={archived ? `Restore or move "${title}"?` : `Archive or move "${title}"?`}
       size="md"
       resizable={false}
       footer={
@@ -75,9 +77,9 @@ export function GrantRemoveDialog({
             className="btn btn--danger"
             onClick={() => void run("delete")}
             disabled={loading || !canHardDelete || busy !== null}
-            title={canHardDelete ? undefined : "Grants with ledger history can only be archived."}
+            title={canHardDelete ? undefined : "Grants with ledger history or submitted reports can only be archived."}
           >
-            <Trash2 size={12} /> Delete permanently
+            <Trash2 size={12} /> Move to Recycle Bin
           </button>
           <button className="btn btn--accent" onClick={() => void run("archive")} disabled={loading || busy !== null} autoFocus>
             {archived ? <><ArchiveRestore size={12} /> Restore to pipeline</> : <><Archive size={12} /> Archive grant</>}
@@ -115,11 +117,11 @@ export function GrantRemoveDialog({
             </ul>
             {canHardDelete ? (
               <p className="muted" style={{ margin: 0 }}>
-                Delete permanently removes the grant{reports.length ? ` and its ${plural(reports.length, "report")}` : ""}. This cannot be undone.
+                Move the grant{reports.length ? ` and its ${plural(reports.length, "report")}` : ""} to the Recycle Bin.
               </p>
             ) : (
               <p className="muted" style={{ margin: 0 }} role="note">
-                Permanent deletion is unavailable: {impact?.blockers?.join(", ")} reference this grant. Archive it to keep the financial history intact.
+                Linked records include {impact?.blockers?.join(", ")}. Archive this grant to keep its history.
               </p>
             )}
           </div>

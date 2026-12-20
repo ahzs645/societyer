@@ -124,9 +124,9 @@ await assert.rejects(() => runtime.runMutation("policies:upsert", { societyId, p
 const policyId = await runtime.runMutation("policies:upsert", { societyId, policyName: "Privacy Policy", status: "Active" }) as string;
 await runtime.runMutation("policies:createReviewTask", { policyId });
 await runtime.runMutation("policies:createTransparencyDraft", { policyId });
-await runtime.runMutation("policies:remove", { id: policyId });
-assert.equal((await db.query("publications").collect()).length, 0, "the policy's unpublished transparency draft is removed");
-assert.equal((await db.query("tasks").collect()).filter((task: any) => String(task.eventId ?? "").startsWith("policy:")).length, 0, "the policy's open review task is removed");
+await assert.rejects(runtime.runMutation("policies:remove", { id: policyId }), /linked tasks/);
+assert.equal((await db.query("publications").collect()).length, 1, "the draft stays available for review");
+assert.equal((await db.query("tasks").collect()).filter((task: any) => String(task.eventId ?? "").startsWith("policy:")).length, 1, "the policy review task is kept");
 
 await assert.rejects(() => runtime.runMutation("transparency:upsertPublication", { societyId, title: " ", category: "Notice", status: "Draft" }), /needs a title/);
 

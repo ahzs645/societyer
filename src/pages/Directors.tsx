@@ -22,9 +22,9 @@ import { Select } from "../components/Select";
 import { DatePicker } from "../components/DatePicker";
 import { Segmented } from "../components/primitives";
 import { Checkbox } from "../components/Controls";
-import { useConfirm } from "../components/Modal";
+import { Modal, useConfirm } from "../components/Modal";
 import { useToast } from "../components/Toast";
-import { Archive, ChevronRight, FileSignature, Plus, Trash2, UserCog } from "lucide-react";
+import { Archive, ChevronRight, FileSignature, Plus, UserCog } from "lucide-react";
 import { formatDate } from "../lib/format";
 import { RecordTableMetadataEmpty } from "../components/RecordTableMetadataEmpty";
 import { entityHref } from "../components/HoverCard/entityRefs";
@@ -89,7 +89,9 @@ export function DirectorsPage() {
   const consentForms = useDirectorConsentForms(society);
   const create = useMutation(api.directors.create);
   const update = useMutation(api.directors.update);
-  const remove = useMutation(api.directors.remove);
+  const endTerms = useMutation(api.directors.endTerms);
+  const [departure,setDeparture] = useState<{ids:string[]; status:string; termEnd:string}>();
+  const [ending,setEnding] = useState(false);
   const confirm = useConfirm();
   const toast = useToast();
   const editor = useRegisterDraft<any>("director details");
@@ -248,22 +250,18 @@ export function DirectorsPage() {
   const positionChanged = Boolean(selected?._id && originalPosition !== undefined && selected.position !== originalPosition);
   const positionChangeKind: "correction" | "change" = selected?.positionChangeEvidence?.kind ?? "change";
   const showSelectedProblems = selectedProblems.length > 0 && (Boolean(selected?._id) || problemsRevealed);
-  const deleteSelected = async () => {
-    if (!selected?._id || !canManage || saving) return;
-    const name = `${selected.firstName ?? ""} ${selected.lastName ?? ""}`.trim() || "this unnamed director";
-    const ok = await confirm({
-      title: `Delete ${name}?`,
-      message: `${name} will be removed from the director register and from active-director and residency counts. To record that a real director left office, set Status to Resigned or Removed and Term end to the day they left instead, so the term history is kept.`,
-      confirmLabel: "Delete director",
-      tone: "danger",
-    });
-    if (!ok) return;
-    setSaving(true);
+  const endSelectedTerms = async () => {
+    if (!society || !departure || ending || !canManage) return;
+    setEnding(true);
     try {
-      await remove({ id: selected._id });
-      editor.finish();
-      toast.success("Director deleted");
-    } catch (error: any) { toast.error(error.message); } finally { setSaving(false); }
+      await endTerms({...departure,societyId:society._id});
+      toast.success("Director register updated");
+      setDeparture(undefined);
+    } catch (error) {
+      toast.error("Could not end terms",error instanceof Error ? error.message : "Check each term.");
+    } finally {
+      setEnding(false);
+    }
   };
 
   const save = async () => {
@@ -461,20 +459,15 @@ export function DirectorsPage() {
             <RecordTableBulkBar
               actions={canManage ? [
                 {
-                  id: "bulk-remove",
-                  label: "Remove",
-                  icon: <Trash2 size={12} />,
-                  tone: "danger",
-                  onRun: async (_ids, rows) => {
-                    const ok = await confirm({
-                      title: `Remove ${rows.length} director${rows.length === 1 ? "" : "s"}?`,
-                      message: "They will be removed from the director register.",
-                      confirmLabel: "Remove",
-                      tone: "danger",
-                    });
-                    if (!ok) return;
-                    for (const r of rows) await remove({ id: r._id });
-                    toast.success(`Removed ${rows.length} director${rows.length === 1 ? "" : "s"}`);
+                  id: "end-terms",
+                  label: "End terms",
+                  icon: <Archive size={12} />,
+                  onRun: (_ids, rows) => {
+                    if (rows.some(row => row.status !== "Active")) {
+                      toast.error("Select only active directors.");
+                      return;
+                    }
+                    setDeparture({ids:rows.map(row=>row._id),status:"Resigned",termEnd:""});
                   },
                 },
               ] : []}
@@ -498,6 +491,16 @@ export function DirectorsPage() {
         />
       )}
 
+      {departure && <Modal open title="End director terms" onClose={()=>{if(!ending)setDeparture(undefined);}} footer={<>
+        <button className="btn" disabled={ending} onClick={()=>setDeparture(undefined)}>Cancel</button>
+        <button className="btn btn--accent" disabled={ending || !departure.termEnd} onClick={endSelectedTerms}>End terms</button>
+      </>}>
+        <div className="col">
+          <span>Keep the term history of {departure.ids.length} selected director{departure.ids.length===1 ? "" : "s"} on the register.</span>
+          <Field label="Status"><Select value={departure.status} options={["Resigned","Removed"].map(value=>({value,label:value}))} onChange={status=>setDeparture({...departure,status})} /></Field>
+          <Field label="Last day in office"><DatePicker value={departure.termEnd} max={todayDateOnly()} onChange={termEnd=>setDeparture({...departure,termEnd})}/></Field>
+        </div>
+      </Modal>}
       <Drawer
         open={!!selected}
         onClose={editor.cancel}
@@ -505,11 +508,12 @@ export function DirectorsPage() {
         title={selected?._id ? (canManage ? "Edit director" : "View director") : "Add director"}
         footer={
           <>
-            {selected?._id && canManage ? (
-              <button className="btn btn--danger" style={{ marginRight: "auto" }} onClick={deleteSelected} disabled={saving}>
-                <Trash2 size={12} /> Delete
-              </button>
-            ) : null}
+            {selected?._id && canManage && selected.status === "Active" && (
+              <button type="button" className="btn" style={{ marginRight:"auto" }} disabled={saving} onClick={()=>{
+                setSelected({...selected,status:"Resigned",termEnd:todayDateOnly()});
+                document.getElementById("director-term-fields")?.scrollIntoView({block:"center"});
+              }}>End term</button>
+            )}
             <button className="btn" onClick={editor.cancel} disabled={saving}>Cancel</button>
             <button className="btn btn--accent" {...recordSaveShortcut} onClick={save} disabled={!canManage || saving || showSelectedProblems}>{saving ? "Saving…" : "Save"}</button>
           </>
@@ -602,7 +606,7 @@ export function DirectorsPage() {
                 )}
               </>}
             </div>}
-            <div className="row director-drawer__pair mobile-pair">
+            <div id="director-term-fields" className="row director-drawer__pair mobile-pair">
               <Field label="Term start">
                 <DatePicker value={selected.termStart} onChange={(v) => setSelected({ ...selected, termStart: v })} />
               </Field>

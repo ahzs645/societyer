@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 import { summarizeMinutes } from "./minutesSummaries";
 import { isNotesDraftTemplateId } from "../ai/notesDraft";
 import { FOLLOW_UP_RECEIPT_FIELDS, followUpMotionFingerprint, followUpMotionSelection, followUpRequestDigest } from "../followUpScheduling";
@@ -895,6 +896,7 @@ export async function updatePortable(
       quorumRuleEffectiveFromISO?: string;
       quorumSourceLabel?: string;
       quorumComputedAtISO?: string;
+      archived?: boolean;
       status?: string;
       attendeeIds?: string[];
       meetingTemplateId?: string;
@@ -949,7 +951,7 @@ export async function updatePortable(
   const existing = rest.scheduledAt !== undefined
     ? await getOwned(ctx, "meetings", id, societyId)
     : null;
-  await ctx.db.patch(id, next);
+  await ctx.db.patch(id, {...next, ...(authorizedRow.recoveryReviewPending && (patch.title !== undefined || patch.scheduledAt !== undefined) ? {recoveryReviewPending:undefined} : {})});
   // Rescheduling: keep the auto-created minutes stub in step. Only touch
   // minutes whose heldAt still mirrors the old scheduledAt and that aren't
   // approved — a manually recorded or approved heldAt must never move.
@@ -1169,30 +1171,8 @@ export async function setPackageReviewStatusPortable(
 }
 
 export async function removePortable(ctx: PortableMutationCtx, { id }: { id: string }) {
-  await requireOwnedRow(ctx, "meetings", id);
-  const minutesRows = await ctx.db
-    .query("minutes")
-    .withIndex("by_meeting", (q) => q.eq("meetingId", id))
-    .collect();
-  if (minutesRows.some((row) => row.approvedAt || row.adoptedSnapshot || Array.isArray(row.motionSnapshots))) {
-    throw new Error("This meeting has approved minutes. Use the minutes amendment process before removing its meeting record.");
-  }
-  // Cascade to the scaffolding created alongside the meeting so deletes don't
-  // leave orphan minutes/agendas that render as broken links elsewhere.
-  const agendas = await ctx.db
-    .query("agendas")
-    .withIndex("by_meeting", (q) => q.eq("meetingId", id))
-    .collect();
-  for (const agenda of agendas) {
-    const items = await ctx.db
-      .query("agendaItems")
-      .withIndex("by_agenda", (q) => q.eq("agendaId", agenda._id))
-      .collect();
-    for (const item of items) await ctx.db.delete(item._id);
-    await ctx.db.delete(agenda._id);
-  }
-  for (const row of minutesRows) await ctx.db.delete(row._id);
-  await ctx.db.delete(id);
+  const row = await requireOwnedRow(ctx, "meetings", id);
+  return recycle(ctx, "meetings", row);
 }
 
 export async function backfillQuorumSnapshotPortable(ctx: PortableMutationCtx, { id }: { id: string }) {

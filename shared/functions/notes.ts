@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 /**
  * PORTABLE FUNCTIONS: the notes domain (listForRecord / create / update / remove).
  *
@@ -63,5 +64,5 @@ export async function noteRemovePortable(ctx: PortableMutationCtx, { id }: { id:
   if (!candidate) return;
   await requireSocietyMembership(ctx, String(candidate.societyId));
   await getOwned(ctx, "notes", id, String(candidate.societyId));
-  await ctx.db.delete(id);
+  return recycle(ctx, "notes", candidate);
 }

@@ -1042,6 +1042,12 @@ export const INTERFACE_ROUTES: InterfaceRoute[] = [
     "fixture": "route"
   },
   {
+    "pattern": "/app/recycle-bin",
+    "path": "/demo/app/recycle-bin",
+    "kind": "app",
+    "fixture": "route"
+  },
+  {
     "pattern": "/app/settings",
     "path": "/demo/app/settings",
     "kind": "app",

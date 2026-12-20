@@ -144,6 +144,7 @@ export const update = authorizedMutation("meetings:update", mutation)({
       quorumRuleEffectiveFromISO: v.optional(v.string()),
       quorumSourceLabel: v.optional(v.string()),
       quorumComputedAtISO: v.optional(v.string()),
+      archived: v.optional(v.boolean()),
       status: v.optional(v.string()),
       attendeeIds: v.optional(v.array(v.string())),
       meetingTemplateId: v.optional(v.id("meetingTemplates")),

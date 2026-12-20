@@ -1,3 +1,5 @@
+import { Trash2 } from "lucide-react";
+import { isLocalDataRuntime } from "../lib/staticRuntime";
 import { orderedFavoriteRoutes } from "../lib/favoriteProjection";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
@@ -82,7 +84,7 @@ import {
   useState,
   Suspense,
 } from "react";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
 import { DemoBanner } from "./DemoBanner";
 import { DeletedWorkspacesBanner, DeletedWorkspacesMenuSection } from "../features/workspaceDeletion/WorkspaceDeletion";
@@ -735,7 +737,13 @@ export function Layout() {
   const counts = localWorkspaceReady ? rawCounts : undefined;
   const pinnedRouteSet = useMemo(() => new Set(pinnedRoutes), [pinnedRoutes]);
   const pinnedNav = useMemo(() => getPinnedNav(pinnedRoutes), [pinnedRoutes]);
-  const { can } = usePermissions();
+  const { can, role } = usePermissions();
+  const expireLocal = useMutation(api.recycleBin.expireLocal);
+  useEffect(() => {
+    if (isLocalDataRuntime() && society && role === "Owner") {
+      void expireLocal({societyId: society._id}).catch(error => console.warn("Local recovery sweep failed", error));
+    }
+  }, [society?._id, role, expireLocal]);
   // The hide-amounts switch is for people who see the books.
   const canSeeFinance = can("financials:read");
   // Paperless is opt-in per workspace: its page joins the menu once it's connected
@@ -1927,6 +1935,10 @@ export function Layout() {
                   </button>
                 </div>
               ))}
+              {society && can("society:read") && <button type="button" role="menuitem" className="workspace-menu__option"
+                onClick={() => { setWorkspaceOpen(false); setMobileSidebarOpen(false); navigate("/app/recycle-bin"); }}>
+                <Trash2 size={15} /> Recycle Bin
+              </button>}
               <DeletedWorkspacesMenuSection />
               {(!societies || societies.length === 0) && (
                 <div className="empty-state empty-state--sm empty-state--start">

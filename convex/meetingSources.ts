@@ -13,7 +13,7 @@ import { isDeletionPending } from "../shared/workspaceDeletionLock";
 
 async function access(ctx: QueryCtx | MutationCtx, meetingId: Id<"meetings">) {
   const meeting = await ctx.db.get(meetingId);
-  if (!meeting) throw new Error("Meeting unavailable.");
+  if (!meeting || meeting.recycleEntryId) throw new Error("Meeting unavailable.");
   // Raw recordings and working transcripts are restricted to meeting editors.
   const actor = await requirePermissionPortable(await toPortableQueryCtx(ctx), meeting.societyId, "meetings:write");
   return { meeting, actor };

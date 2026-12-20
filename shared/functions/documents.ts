@@ -1,3 +1,4 @@
+import { recycle } from "./recycleBin";
 import { buildPrivacyPolicyDraft, privacyPolicyDraftTitle, privacyPolicyDraftTags } from "../privacyPolicyTemplate";
 /**
  * PORTABLE FUNCTIONS: the documents domain (list / get / getMany / create /
@@ -1514,13 +1515,9 @@ export async function removePortable(ctx: PortableMutationCtx, { id }: { id: str
         || reference.sourceId !== document.externalReference.sourceId)) {
       throw new Error("External document reference not found.");
     }
-    if (reference) await ctx.db.delete(reference._id);
   }
-  // A deleted document comes off every task it was attached to (taskAttachments).
-  const attachments = await ctx.db.query("taskAttachments")
-    .withIndex("by_society", (q) => q.eq("societyId", String(document.societyId)).eq("kind", "document").eq("refKey", id)).collect();
-  for (const attachment of attachments) await ctx.db.delete(attachment._id);
-  await ctx.db.delete(id);
+  await requireDocumentAccess(ctx, id, "manage");
+  return recycle(ctx, "documents", document);
 }
 
 /* ------------------------------ pure helpers ------------------------------ */

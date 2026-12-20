@@ -126,6 +126,7 @@ export const bankingTables = {
     .index("by_transaction", ["matchedTransactionId"]),
 
   spendBudgets: defineTable({
+    recycleEntryId: v.optional(v.id("recycleEntries")),
     societyId: v.id("societies"),
     name: v.string(),
     limitCents: v.number(),

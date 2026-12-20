@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { SourceProvenanceButton } from "../components/SourceProvenanceButton";
 import { usePermissionedMutation } from "../hooks/usePermissionedMutation";
@@ -185,6 +186,7 @@ export function PoliciesPage() {
   const documents = useQuery(api.documents.list, society ? { societyId: society._id } : "skip");
   const adoptionOptions = useQuery(api.policies.adoptionOptions, society ? { societyId: society._id } : "skip");
   const upsert = usePermissionedMutation(api.policies.upsert, canWrite);
+  const { moveOne } = useRecycleRecords();
   const remove = usePermissionedMutation(api.policies.remove, canWrite);
   // Global search links to `?record=<id>`: the record table opens that policy's preview and marks its row.
   const createReviewTask = usePermissionedMutation(api.policies.createReviewTask, canWrite);
@@ -271,14 +273,13 @@ export function PoliciesPage() {
     const openTasks = (row.lifecycle?.openTaskCount ?? 0) as number;
     const drafts = (row.lifecycle?.draftPublicationCount ?? 0) as number;
     const ok = await confirm({
-      title: "Delete policy?",
-      message: `"${row.policyName}" will be removed from the policy registry, together with ${openTasks} open review/signature task(s) and ${drafts} unpublished transparency draft(s). Published items and completed tasks are kept.`,
-      confirmLabel: "Delete",
+      title: "Move draft policy to Recycle Bin?",
+      message: `Only unused drafts can move. Linked open tasks (${openTasks}) and unpublished drafts (${drafts}) must be reviewed first.`,
+      confirmLabel: "Move to Recycle Bin",
       tone: "danger",
     });
     if (!ok) return;
-    await remove({ id: row._id });
-    toast.success("Policy deleted");
+    if (!await moveOne(() => remove({ id: row._id }))) return;
   };
 
   const createLifecycleTask = async (row: any, kind: "review" | "signers") => {
@@ -405,7 +406,7 @@ export function PoliciesPage() {
                   : []),
                 { id: "publish", label: "Publish draft", disabled: !canWrite, onSelect: () => createPublication(row) },
                 { id: "edit", label: "Edit", disabled: !canWrite, onSelect: () => { if (!canWrite) return; setDraft({ ...row }); setOpen(true); } },
-                { id: "delete", label: "Delete", icon: <Trash2 size={14} />, destructive: true, disabled: !canWrite, onSelect: () => confirmDelete(row) },
+                { id: "delete", label: "Move to Recycle Bin", icon: <Trash2 size={14} />, destructive: true, disabled: !canWrite || row.status !== "Draft", onSelect: () => confirmDelete(row) },
               ],
             },
           ];

@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { InsuranceClausePanel } from "../features/insurance/InsuranceClausePanel";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -63,6 +64,7 @@ export function AgreementDetailPage() {
   const update = usePermissionedMutation(api.agreements.update, canWrite);
   const terminate = usePermissionedMutation(api.agreements.terminate, canWrite);
   const renew = usePermissionedMutation(api.agreements.renew, canWrite);
+  const { moveOne } = useRecycleRecords();
   const remove = usePermissionedMutation(api.agreements.remove, canWrite);
   const setDecision = usePermissionedMutation(api.agreements.setRenewalDecision, canWrite);
   const setObligation = usePermissionedMutation(api.agreements.setObligationStatus, canWrite);
@@ -112,15 +114,14 @@ export function AgreementDetailPage() {
 
   const deleteAgreement = async () => {
     const ok = await confirm({
-      title: `Delete "${agreement.title}"?`,
-      message: `The agreement record, its ${openDeadlines.length} open generated deadline${openDeadlines.length === 1 ? "" : "s"} and its links to the version chain are removed. Completed deadlines and source documents are kept${agreement.representationGapIds?.length ? "; the system gaps it resolved reopen" : ""}. To end an agreement that was in force, terminate it instead.`,
-      confirmLabel: "Delete agreement",
+      title: `Move “${agreement.title}” to Recycle Bin?`,
+      message: `The draft and ${openDeadlines.length} open generated deadlines move together. Signed agreements and version history are protected.`,
+      confirmLabel: "Move to Recycle Bin",
       tone: "danger",
     });
     if (!ok) return;
     try {
-      await remove({ id: agreement._id });
-      toast.success("Agreement deleted");
+      if (!await moveOne(() => remove({ id: agreement._id }))) return;
       navigate("/app/agreements");
     } catch (error) {
       toast.error("Could not delete", error instanceof Error ? error.message : "Please try again.");
@@ -197,7 +198,7 @@ export function AgreementDetailPage() {
                 { id: "renew", label: "Renew", icon: <RefreshCcw size={14} />, disabled: !canWrite || closed, onSelect: () => setRenewForm({ mode: "renew", title: agreement.title, effectiveDate: agreement.currentTermEnd ?? agreement.endDate ?? "", endDate: "", valueDollars: "", carry: true }) },
                 { id: "replace", label: "Replace", icon: <GitBranch size={14} />, disabled: !canWrite || closed, onSelect: () => setRenewForm({ mode: "supersede", title: agreement.title, effectiveDate: today, endDate: "", valueDollars: "", carry: true }) },
                 { id: "terminate", label: "Terminate", icon: <Ban size={14} />, disabled: !canWrite || closed, onSelect: () => setTerminateForm({ date: today, reason: "" }) },
-                { id: "delete", label: "Delete agreement", icon: <Trash2 size={14} />, destructive: true, disabled: !canWrite, onSelect: () => { void deleteAgreement(); } },
+                { id: "delete", label: "Move to Recycle Bin", icon: <Trash2 size={14} />, destructive: true, disabled: !canWrite, onSelect: () => { void deleteAgreement(); } },
               ]}
             />
             <button type="button" className="btn-action btn-action--primary" disabled={!canWrite} onClick={() => { setServerError(""); setEditing(true); }}><Pencil size={12} /> Edit</button>

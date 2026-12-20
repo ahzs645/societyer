@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { RecordFormDrawer } from "../components/RecordFormDrawer";
 import { statedReportingYear } from "../../shared/agmEvidence";
 import { isModuleEnabled } from "../lib/modules";
@@ -93,6 +94,7 @@ export function FilingsPage() {
   const create = usePermissionedMutation(api.filings.create, canWrite);
   const update = usePermissionedMutation(api.filings.update, canWrite);
   const markFiled = usePermissionedMutation(api.filings.markFiled, canWrite);
+  const { moveOne } = useRecycleRecords();
   const removeFiling = usePermissionedMutation(api.filings.remove, canWrite);
   const confirm = useConfirm();
   const toast = useToast();
@@ -388,20 +390,19 @@ export function FilingsPage() {
                  >
                     <Check size={12} /> Mark filed
                   </button>
-                  <Tooltip content="Delete this filing">
+                  <Tooltip content="Move to Recycle Bin">
                     <button
                       className="btn btn--ghost btn--sm btn--icon"
-                      aria-label="Delete filing"
+                      aria-label="Move filing to Recycle Bin"
                       onClick={async () => {
                         const ok = await confirm({
-                          title: "Delete filing?",
-                          message: `Permanently remove "${[kindLabel(r.kind), r.periodLabel || r.dueDate].filter(Boolean).join(": ")}". This can't be undone. Use it only for filings created in error — already-filed records can't be deleted.`,
-                          confirmLabel: "Delete",
+                          title: "Move filing to Recycle Bin?",
+                          message: "Only filings without submission history or attestation can be moved.",
+                          confirmLabel: "Move to Recycle Bin",
                           tone: "danger",
                         });
                         if (!ok) return;
-                        await removeFiling({ id: r._id });
-                        toast.success("Filing deleted");
+                        if (!await moveOne(() => removeFiling({ id: r._id }))) return;
                       }}
                     disabled={!canWrite}
                    >

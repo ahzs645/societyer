@@ -1,3 +1,4 @@
+import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import { useRecordQuery } from "../hooks/useRecordQuery";
@@ -29,6 +30,7 @@ export function GoalDetailPage() {
   const allTasks = useQuery(api.tasks.list, society ? { societyId: society._id } : "skip");
   const toggleMilestone = useMutation(api.goals.toggleMilestone);
   const update = useMutation(api.goals.update);
+  const { moveOne } = useRecycleRecords();
   const removeGoal = useMutation(api.goals.remove);
   const confirm = useConfirm();
   const toast = useToast();
@@ -87,21 +89,20 @@ export function GoalDetailPage() {
                 },
                 {
                   id: "delete",
-                  label: "Delete goal",
+                  label: "Move to Recycle Bin",
                   icon: <Trash2 size={14} />,
                   destructive: true,
                   disabled: !canWrite,
                   onSelect: async () => {
                     if (!canWrite) return;
                     const ok = await confirm({
-                      title: "Delete goal?",
-                      message: `"${goal.title}" and its milestones will be permanently deleted. Linked tasks are kept but unlinked.`,
-                      confirmLabel: "Delete",
+                      title: "Move goal to Recycle Bin?",
+                      message: `"${goal.title}" and its milestones will move to the Recycle Bin. Linked tasks are kept but unlinked.`,
+                      confirmLabel: "Move to Recycle Bin",
                       tone: "danger",
                     });
                     if (!ok) return;
-                    await removeGoal({ id: goal._id });
-                    toast.success("Goal deleted");
+                    if (!await moveOne(() => removeGoal({ id: goal._id }))) return;
                     navigate("/app/goals");
                   },
                 },

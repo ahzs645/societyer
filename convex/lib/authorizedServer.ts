@@ -1,3 +1,5 @@
+import { activeRecordDb } from "./activeRecords";
+import { needsRecoveryRows } from "../../shared/recordRecovery";
 /** Public function wrappers apply the shared action policy before handler work. */
 import { makeFunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -23,6 +25,9 @@ function wrap(builder: any, name: string, kind: "query" | "mutation" | "action",
           name, kind, args: authorizationArgs ? authorizationArgs(args) : args,
         });
       } else {
+        if (!needsRecoveryRows(name) && !name.startsWith("workspaceImport:") && !name.startsWith("workspaceDeletion:")) {
+          ctx = { ...ctx, db: activeRecordDb(ctx.db) };
+        }
         await requireFunctionAction(await toPortableQueryCtx(ctx), name, kind, args);
       }
       // These two domain handlers atomically maintain their own aggregate revision and projection.
