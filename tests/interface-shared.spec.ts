@@ -342,7 +342,7 @@ test("saved view writes stay disabled for Member and Viewer while local sorting 
     await form.getByLabel("Email", { exact: true }).fill(`table-${role.toLowerCase()}@interface.example`);
     if (role === "Viewer") {
       await form.getByLabel("Role", { exact: true }).click();
-      await page.getByRole("option", { name: "Viewer", exact: true }).click();
+      await page.getByRole("option", { name: /^Viewer(?: ·|$)/ }).click();
     }
     await form.getByRole("button", { name: "Save", exact: true }).click();
     await expect(form).toBeHidden();
@@ -469,7 +469,7 @@ test("workflow preparation is readable for Viewer while workflow and package wri
   await form.getByLabel("Display name", { exact: true }).fill("Workflow Interface Viewer");
   await form.getByLabel("Email", { exact: true }).fill("workflow-viewer@interface.example");
   await form.getByLabel("Role", { exact: true }).click();
-  await page.getByRole("option", { name: "Viewer", exact: true }).click();
+  await page.getByRole("option", { name: /^Viewer(?: ·|$)/ }).click();
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await expect(form).toBeHidden();
   const picker = page.getByTitle("Switch acting user", { exact: true });

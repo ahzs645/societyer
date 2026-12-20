@@ -2,7 +2,7 @@ import { useRecycleRecords } from "@/hooks/useRecycleRecords";
 import { recordSaveShortcut } from "@/lib/dialogForm";
 import { MotionTagField, withMotionTag } from "@/features/motions/MotionTagField";
 import { useRegisterDraft } from "@/features/governance/useRegisterDraft";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/lib/convexApi";
@@ -58,15 +58,23 @@ export function MotionLibraryPage({ embedded = false }: { embedded?: boolean } =
   const [filter, setFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
   const [searchParams, setSearchParams] = useSearchParams();
+  // Editing changes begin's identity before the router can clear the intent.
+  // Consume it once so typing never tries to open a second draft.
+  const addIntentHandled = useRef(false);
   useEffect(() => {
-    if (searchParams.get("intent") !== "add") return;
+    if (searchParams.get("intent") !== "add") {
+      addIntentHandled.current = false;
+      return;
+    }
+    if (!canManage || addIntentHandled.current) return;
+    addIntentHandled.current = true;
     void begin(EMPTY_FORM);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete("intent");
       return next;
     }, { replace: true });
-  }, [searchParams, setSearchParams, begin]);
+  }, [canManage, searchParams, setSearchParams, begin]);
 
   const templates = useQuery(
     api.motionTemplates.list,

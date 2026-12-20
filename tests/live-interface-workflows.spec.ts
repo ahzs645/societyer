@@ -114,17 +114,19 @@ test("live annual filing validates evidence and persists a pending record", asyn
   await expect(page.locator(".record-table__row", { hasText: "2027" })).toContainText("✗");
 });
 
-test("live governance motion template creates, edits and deletes with confirmation", async ({ page }, testInfo) => {
+test("live governance motion template creates, edits and moves to the bin with confirmation", async ({ page }, testInfo) => {
   await signInLive(page);
   await page.goto("/app/motion-library");
   const title = `Live motion ${testInfo.project.name} ${Date.now()}`;
-  const editor = page.locator(".motion-library__editor");
+  await page.getByRole("button", { name: "New template", exact: true }).click();
+  let editor = page.getByRole("dialog", { name: "New template", exact: true });
   await editor.getByLabel("Title", { exact: true }).fill(title);
   await editor.locator("[contenteditable=true]").fill("BE IT RESOLVED THAT the isolated live test be recorded.");
   await editor.getByRole("button", { name: "Add template", exact: true }).click();
   const template = page.locator(".motion-library__template").filter({ hasText: title });
   await expect(template).toHaveCount(1);
   await template.getByRole("button", { name: `Edit ${title}`, exact: true }).click();
+  editor = page.getByRole("dialog", { name: "Edit template", exact: true });
   await editor.getByLabel("Title", { exact: true }).fill(`${title} edited`);
   await editor.getByRole("button", { name: "Save changes", exact: true }).click();
   await page.reload();

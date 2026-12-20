@@ -109,6 +109,7 @@ export const NAV_ITEM_LABEL_KEYS: Record<string, string> = {
   "Users & access": "nav.users",
   "Import sessions": "nav.importSessions",
   "AI intake": "nav.aiIntake",
+  "Recycle Bin": "nav.recycleBin",
   Settings: "nav.settings",
   "Audit log": "nav.auditLog",
   "Data export": "nav.dataExport",

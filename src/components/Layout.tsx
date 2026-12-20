@@ -1937,7 +1937,7 @@ export function Layout() {
               ))}
               {society && can("society:read") && <button type="button" role="menuitem" className="workspace-menu__option"
                 onClick={() => { setWorkspaceOpen(false); setMobileSidebarOpen(false); navigate("/app/recycle-bin"); }}>
-                <Trash2 size={15} /> Recycle Bin
+                <Trash2 size={15} /> {t("nav.recycleBin")}
               </button>}
               <DeletedWorkspacesMenuSection />
               {(!societies || societies.length === 0) && (
