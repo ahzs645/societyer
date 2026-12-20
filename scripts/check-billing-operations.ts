@@ -36,13 +36,16 @@ assert.equal(convertedInvoice.documentTemplate.name, "Offer design");
 assert.equal(convertedInvoice.documentExtras.termsAndConditions, fields.termsAndConditions);
 assert.match(convertedInvoice.reference, /revision 2/);
 await assert.rejects(() => documents.reviseQuotePortable(ctx, { id: quoteId }), /converted/);
-// Deleting the unpaid converted draft releases the quote instead of stranding it on a deleted invoice.
-await invoices.removePortable(ctx, { id: converted });
+// Recycling an unpaid converted draft releases the quote and reserves the original number.
+const draftEntry = await invoices.removePortable(ctx, { id: converted });
+assert.ok(draftEntry);
+assert.equal((await db.get(converted))?.recycleEntryId, draftEntry);
 const releasedQuote: any = await db.get(quoteId);
 assert.equal(releasedQuote.convertedInvoiceId, undefined, "draft deletion clears the quote's invoice link");
-assert.equal(releasedQuote.timeline.at(-1).action, "Converted draft invoice deleted");
+assert.equal(releasedQuote.timeline.at(-1).action, "Converted draft invoice moved to Recycle Bin");
 const reconverted = await documents.convertQuotePortable(ctx, { id: quoteId, issueDate: today });
 assert.notEqual(reconverted, converted, "the released quote converts to a fresh draft");
+assert.notEqual((await db.get(reconverted))?.number, convertedInvoice.number);
 // Rows written before that cleanup can still point at a deleted draft: reads hide the link and conversion recovers.
 await db.delete(reconverted);
 assert.equal((await documents.workspacePortable(ctx, { societyId, collection: "quote", quoteId })).quote?.convertedInvoiceId, undefined, "a dangling link is not offered as View invoice");

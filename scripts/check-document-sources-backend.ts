@@ -16,6 +16,8 @@ import { latestPortable, getPortable as getVersion } from "../shared/functions/d
 import { exportTablePagePortable } from "../shared/functions/exports";
 import { actionPermission, requireFunctionAction } from "../shared/functions/actionPolicy";
 import * as hosted from "../convex/documentSources";
+import { activeRecords } from "../shared/functions/activeRecords";
+import { restore } from "../shared/functions/recycleBin";
 
 const issuer = "https://source-tests.example";
 const config = {
@@ -194,14 +196,24 @@ try {
   sourceDenied = false;
 
   const second = await runAction("link", { ...actionArgs, item: { itemId: "second-item" }, title: "User's record" });
-  await removePortable(owner, { id: second.documentId });
-  assert.equal(db.dump("externalDocumentReferences").length, 1, "ordinary document removal cleans up only its private reference");
+  const beforeMove = requests.length;
+  const entry = await removePortable(owner, { id: second.documentId });
+  const visible = activeRecords(db);
+  const [remaining] = await visible.query("externalDocumentReferences").collect();
+  assert.equal(remaining.documentId, linked.documentId);
+  assert.equal(await visible.get(second.documentId, "documents"), null);
+  assert.equal(db.dump("externalDocumentReferences").find(row => row.documentId === second.documentId)?.recycleEntryId, entry);
+  assert.equal(requests.length, beforeMove, "moving a link must not modify its external original");
   await setEnabledPortable(admin, { societyId: "workspace", sourceId, enabled: false });
   await db.patch("workspace", { disabledModules: [] });
   const beforeUnlink = requests.length;
   await unlinkPortable(owner, { documentId: linked.documentId });
   assert.equal(requests.length, beforeUnlink, "unlink is an app-only operation even with module and source off");
-  assert.equal(db.dump("externalDocumentReferences").length, 0);
+  assert.equal((await visible.query("externalDocumentReferences").collect()).length, 0);
+  await restore(owner, { societyId: "workspace", ids: [entry] });
+  const restored = await visible.query("externalDocumentReferences").collect();
+  assert.deepEqual(restored.map(row => row.documentId), [second.documentId]);
+  assert.equal(requests.length, beforeUnlink, "restoring the record does not contact a disabled source");
   assert.equal((await db.get(linked.documentId))?.title, "Linked document", "unlink keeps the Societyer record");
   assert.equal((await db.get(linked.documentId))?.externalReference, undefined);
   assert.ok(await db.get(materialId), "unlink preserves meeting associations");
