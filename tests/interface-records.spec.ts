@@ -11,6 +11,10 @@ async function openNavigation(page: Page) {
 
 type DemoOrganization = "society" | "company";
 const companyOnlyDialogRoutes = new Set(["certificate-register", "significant-individuals"]);
+const confirmDiscardRoutes = new Set([
+  "filings", "deadlines", "policies", "auditors", "court-orders", "inspections",
+  "pipa-training", "service-providers", "documents", "minute-book", "governance-registers",
+]);
 
 // Exercise the same demo persona switch as the entity-copy sweep. The desktop
 // selector and compact phone menu both change the actual /demo workspace.
@@ -20,7 +24,11 @@ async function selectDemoOrganization(page: Page, organization: DemoOrganization
   if (await desktopTrigger.isVisible()) await desktopTrigger.click();
   else await page.getByRole("button", { name: /^Demo controls\. Viewing as/ }).click();
   await page.getByRole("menuitem", { name: organization === "company" ? /^Federal CBCA corporation/ : /^BC society/ }).click();
-  await expect(page.locator(".demo-banner")).toContainText(organization === "company" ? "Maple Demo Federal Inc." : "Riverside Community Society");
+  // The first visit seeds the full company workspace in the browser.
+  await expect(page.locator(".demo-banner")).toContainText(
+    organization === "company" ? "Maple Demo Federal Inc." : "Riverside Community Society",
+    { timeout: 30_000 },
+  );
   await page.waitForURL(/\/demo\/app\/?$/);
 }
 
@@ -84,6 +92,10 @@ for (const width of [320, 390, 768, 1440]) {
       await expect(dialog.getByLabel(field, { exact: true })).toHaveValue(`Interface audit ${width}`);
       await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      if (confirmDiscardRoutes.has(route)) {
+        const prompt = page.getByRole("dialog", { name: "Discard unsaved changes?", exact: true });
+        await prompt.getByRole("button", { name: "Discard", exact: true }).click();
+      }
       await expect(dialog).toHaveCount(0);
       const bodyWidth = await page.evaluate(() => document.documentElement.scrollWidth);
       expect(bodyWidth, `${route} extends beyond its ${width}px viewport`).toBeLessThanOrEqual(width + 2);
@@ -128,6 +140,7 @@ test("rejected certificate and formation evidence stays visible without unhandle
 });
 
 test("company certificate writes remain disabled for its Viewer", async ({ page }) => {
+  test.setTimeout(60_000);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("/demo/app");
